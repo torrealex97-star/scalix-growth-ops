@@ -6,6 +6,14 @@ import { fileURLToPath } from 'node:url'
 
 import { allowedPrefixesFor, NAV_PAGES, ROLE_LABELS } from '@/lib/auth/permissions'
 import { CURSO_ESTANDAR } from '@/lib/formacion/curso-estandar'
+import {
+  catalogoParaRoles,
+  etiquetaPantalla,
+  MAX_PANTALLAS_POR_LECCION,
+  PANTALLAS,
+  pantallaVisibleParaRol,
+  validarPantallas,
+} from '@/lib/formacion/pantallas'
 import { cursoVisibleParaRol, ordenarLecciones, resumenProgreso, siguientePendiente } from '@/lib/formacion/progreso'
 import { MAX_SOPS_POR_LECCION, validarSop } from '@/lib/formacion/recurso'
 import { parsearVideo } from '@/lib/formacion/video'
@@ -409,4 +417,101 @@ test('UI SOPs: bajo el vídeo en Formación y en la pestaña SOPs de Recursos �
   assert.match(tab, /\/evergreen\/formacion`/)
   assert.doesNotMatch(tab, /method: 'POST'|\.insert\(|\.delete\(/)
   assert.match(tab, /ac\.abort\(\)/)
+})
+
+// ---------------------------------------------------------------- pantallas de la lección (paneles de la app)
+test('catálogo de pantallas: sale de NAV_PAGES, sin duplicados y con etiqueta corta', () => {
+  assert.ok(PANTALLAS.length >= 50)
+  assert.equal(new Set(PANTALLAS.map((p) => p.href)).size, PANTALLAS.length)
+  const hrefsNav = new Set(NAV_PAGES.map((p) => p.href))
+  for (const p of PANTALLAS) {
+    assert.ok(hrefsNav.has(p.href), `pantalla fuera del catálogo de páginas: ${p.href}`)
+    assert.match(p.href, /^\//)
+    assert.ok(p.label.length > 0 && p.corto.length > 0 && p.grupo.length > 0)
+  }
+  assert.ok(PANTALLAS.some((p) => p.href === '/dashboard'))
+  assert.deepEqual(etiquetaPantalla('/ventas/pagos'), { label: 'Ventas & Cobros · Pagos', corto: 'Pagos' })
+  // Una ruta que ya no está en el catálogo no revienta la página: se muestra tal cual.
+  assert.deepEqual(etiquetaPantalla('/pantalla-borrada'), { label: '/pantalla-borrada', corto: '/pantalla-borrada' })
+})
+
+test('validarPantallas: solo rutas del catálogo, sin duplicados y con tope', () => {
+  assert.equal(validarPantallas(undefined), null)
+  assert.equal(validarPantallas(null), null)
+  assert.equal(validarPantallas([]), null)
+  assert.deepEqual(validarPantallas(['/dashboard', '/dashboard', '/comisiones']), ['/dashboard', '/comisiones'])
+  for (const malo of [
+    'no-es-array',
+    42,
+    ['/dashboard', 42],
+    ['/inventada'],
+    ['https://evil.com/x'],
+    ['/dashboard/../../admin'],
+    PANTALLAS.slice(0, MAX_PANTALLAS_POR_LECCION + 1).map((p) => p.href),
+  ]) {
+    assert.equal(validarPantallas(malo), 'invalido', JSON.stringify(malo).slice(0, 80))
+  }
+  assert.equal(MAX_PANTALLAS_POR_LECCION, 12)
+  assert.equal(validarPantallas(PANTALLAS.slice(0, MAX_PANTALLAS_POR_LECCION).map((p) => p.href))?.length, 12)
+})
+
+test('catálogo por público: no se ofrece un panel que ese rol no puede abrir', () => {
+  const closer = catalogoParaRoles(['closer']).map((p) => p.href)
+  assert.ok(closer.includes('/dashboard'))
+  assert.ok(closer.includes('/comisiones'))
+  assert.ok(closer.includes('/crm/agendas'))
+  assert.ok(!closer.includes('/finanzas/analitica/pnl'))
+  assert.ok(!closer.includes('/settings'))
+  const cobros = catalogoParaRoles(['cobros']).map((p) => p.href)
+  assert.ok(cobros.includes('/ventas/pagos'))
+  assert.ok(cobros.includes('/finanzas/morosidad'))
+  assert.ok(!cobros.includes('/dashboard'))
+  // Sin público = todo el equipo: todas. Liderazgo: sin restricción.
+  assert.equal(catalogoParaRoles([]).length, PANTALLAS.length)
+  assert.deepEqual(
+    catalogoParaRoles(['admin']).map((p) => p.href),
+    PANTALLAS.map((p) => p.href)
+  )
+  assert.equal(pantallaVisibleParaRol('/settings', 'admin'), true)
+  assert.equal(pantallaVisibleParaRol('/finanzas/analitica/pnl', 'setter'), false)
+})
+
+test('migración pantallas: columna aditiva en training_lessons, CHECK de forma y sin cambios destructivos', () => {
+  const crudo = leer('supabase/migrations/20261121100000_formacion_pantallas.sql')
+  const sql = sinComentariosSql(crudo)
+  assert.match(sql, /ALTER TABLE public\.training_lessons ADD COLUMN IF NOT EXISTS panel_hrefs TEXT\[\]/)
+  assert.match(sql, /training_lessons_panel_hrefs_check/)
+  assert.match(sql, /cardinality\(panel_hrefs\) BETWEEN 1 AND 12/)
+  assert.match(sql, /array_to_string\(panel_hrefs, ','\)/)
+  assert.match(sql, /pg_constraint/, 'la restricción se crea una sola vez (idempotente)')
+  assert.doesNotMatch(sql, /DROP TABLE|DROP COLUMN|TRUNCATE|DELETE FROM/i)
+  assert.match(crudo, /ESTADO: NO APLICADA/)
+})
+
+test('API pantallas: valida contra el catálogo y no vacía la selección si el cuerpo no la trae', () => {
+  const api = sinComentarios(leer('app/api/[tenant]/evergreen/formacion/route.ts'))
+  assert.match(api, /validarPantallas\(body\.panels\)/)
+  assert.match(api, /panels === 'invalido'/)
+  // Editar una lección sin `panels` no puede borrar sus pantallas.
+  assert.match(api, /'panels' in body \? validarPantallas\(body\.panels\) : undefined/)
+  assert.match(api, /panels !== undefined \? \{ panel_hrefs: panels \} : \{\}/)
+  assert.match(api, /panel_hrefs: panels/)
+  // El GET las sirve con el resto de la lección (y el modo ligero de la tarjeta sigue sin pedirlas).
+  assert.match(api, /video_provider, panel_hrefs, position/)
+  // A cada persona se le sirven solo las pantallas que su rol puede abrir; quien administra las ve todas.
+  assert.match(api, /pantallaVisibleParaRol\(h, rol\)/)
+  assert.match(api, /!t\.administraTenant/)
+})
+
+test('UI pantallas: el admin las elige en el editor y el miembro las abre desde la lección', () => {
+  const page = leer('app/[tenant]/formacion/page.tsx')
+  assert.match(page, /<SelectorPantallas/)
+  assert.match(page, /panels: editor\.panels/)
+  assert.match(page, /panels: actual\.panel_hrefs \?\? \[\]/)
+  assert.match(page, /actual\.panel_hrefs\.map/)
+  assert.match(page, /href=\{`\/\$\{tenant\}\$\{href\}`\}/)
+  assert.match(page, /etiquetaPantalla\(href\)\.corto/)
+  const selector = leer('components/formacion/SelectorPantallas.tsx')
+  assert.match(selector, /catalogoParaRoles\(roles\)/)
+  assert.doesNotMatch(selector, /method: 'POST'|\.insert\(|\.delete\(/, 'el selector no guarda nada por su cuenta')
 })

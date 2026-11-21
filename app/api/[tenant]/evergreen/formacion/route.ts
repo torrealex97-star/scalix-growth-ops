@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { ROLE_LABELS } from '@/lib/auth/permissions'
 import { requirePantalla } from '@/lib/auth/requirePantalla'
 import { CURSO_ESTANDAR } from '@/lib/formacion/curso-estandar'
+import { pantallaVisibleParaRol, validarPantallas } from '@/lib/formacion/pantallas'
 import { MAX_SOPS_POR_LECCION, validarSop } from '@/lib/formacion/recurso'
 import { servicioFormacion } from '@/lib/formacion/servicio'
 import { parsearVideo } from '@/lib/formacion/video'
@@ -63,11 +64,11 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     .order('created_at', { ascending: true })
     .order('id', { ascending: true })
     .limit(MAX_CURSOS)
+  // El rol sale de la sesión (nunca del cliente) y solo se usa si tiene la forma de una clave de rol.
+  const rol = t.role && /^[a-z_]+$/.test(t.role) ? t.role : null
   // Solo el modo «gestionar» de un administrador ve todo; la pantalla normal y la tarjeta (`resumen`) son «lo que me
   // toca a mí» y filtran por el rol de cada persona, administradores incluidos.
   if (!gestionar || resumen) {
-    // El rol sale de la sesión (nunca del cliente) y solo se interpola si tiene la forma de una clave de rol.
-    const rol = t.role && /^[a-z_]+$/.test(t.role) ? t.role : null
     cursosQ = rol ? cursosQ.or(`audience_roles.is.null,audience_roles.cs.{${rol}}`) : cursosQ.is('audience_roles', null)
   }
   const cursos = await cursosQ
@@ -90,7 +91,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
       .select(
         resumen
           ? 'id, course_id, title, position'
-          : 'id, course_id, title, description, video_url, video_provider, position'
+          : 'id, course_id, title, description, video_url, video_provider, panel_hrefs, position'
       )
       .eq('tenant_id', t.tenantId)
       .in('course_id', idsCursos)
@@ -130,9 +131,20 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     }
     recursos = ((sops.data ?? []) as unknown as { lesson_id: string }[]).filter((r) => idsLecciones.has(r.lesson_id))
   }
+  // A cada persona se le sirven solo las pantallas que su rol puede abrir: la lección lleva a paneles de SU menú, no a
+  // enlaces que la reboten a su inicio a mitad de la formación. Quien administra la subcuenta las ve todas.
+  const filasLecciones = (
+    (lecciones.data ?? []) as unknown as (Record<string, unknown> & {
+      panel_hrefs?: string[] | null
+    })[]
+  ).map((l) =>
+    l.panel_hrefs && rol && !t.administraTenant
+      ? { ...l, panel_hrefs: l.panel_hrefs.filter((h) => pantallaVisibleParaRol(h, rol)) }
+      : l
+  )
   return NextResponse.json({
     cursos: filasCursos,
-    lecciones: lecciones.data ?? [],
+    lecciones: filasLecciones,
     recursos,
     hechas: (progreso.data ?? []).map((p) => (p as { lesson_id: string }).lesson_id),
     puedeEditar: t.administraTenant,
@@ -180,6 +192,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
   const ERR_SOP = 'El SOP necesita un nombre (hasta 120 caracteres) y un enlace https válido.'
   const ERR_VIDEO = 'Enlace de vídeo no admitido. Usa YouTube, Loom, Wistia, Vimeo o Bunny (https).'
   const ERR_PUBLICO = 'El público del curso no es válido.'
+  // Las pantallas salen del catálogo de la app (`lib/formacion/pantallas.ts`), nunca de una ruta inventada por el cliente.
+  const ERR_PANTALLAS = 'Las pantallas de la lección no son válidas.'
 
   switch (body.action) {
     case 'crear_curso': {
@@ -241,8 +255,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       const title = texto(body.title, 160)
       const description = opcional(body.description, 4000)
       const video = videoDe(body.videoUrl)
+      const panels = validarPantallas(body.panels)
       if (!esUuid(body.courseId) || !title || description === undefined) return error('Datos no válidos')
       if (video === 'invalido') return error(ERR_VIDEO)
+      if (panels === 'invalido') return error(ERR_PANTALLAS)
       // El curso debe ser de ESTA subcuenta (la FK compuesta lo exige también en BD).
       const { data: curso } = await sb
         .from('training_courses')
@@ -260,6 +276,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
           description,
           video_url: video.url,
           video_provider: video.proveedor,
+          panel_hrefs: panels,
           position: await siguientePosicion('training_lessons', body.courseId),
         })
         .select('id')
@@ -271,8 +288,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       const title = texto(body.title, 160)
       const description = opcional(body.description, 4000)
       const video = videoDe(body.videoUrl)
+      // Si el cuerpo no trae `panels` la selección NO se toca: omitirlo no puede vaciar las pantallas de la lección.
+      const panels = 'panels' in body ? validarPantallas(body.panels) : undefined
       if (!esUuid(body.id) || !title || description === undefined) return error('Datos no válidos')
       if (video === 'invalido') return error(ERR_VIDEO)
+      if (panels === 'invalido') return error(ERR_PANTALLAS)
       const { data, error: errBD } = await sb
         .from('training_lessons')
         .update({
@@ -280,6 +300,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
           description,
           video_url: video.url,
           video_provider: video.proveedor,
+          ...(panels !== undefined ? { panel_hrefs: panels } : {}),
           updated_at: ahora,
         })
         .eq('tenant_id', t.tenantId)
