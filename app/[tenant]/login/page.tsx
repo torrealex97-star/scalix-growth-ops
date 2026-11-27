@@ -49,6 +49,9 @@ export default function LoginPage() {
     // Fallo al COMPROBAR el acceso (no «no tienes acceso»): se dice lo que pasó para que reintente.
     else if (motivo === 'access_check_failed') setError('No se pudo comprobar tu acceso. Inténtalo de nuevo.')
     else if (motivo === 'auth_callback_failed') setError('Google no pudo completar el inicio de sesión.')
+    // Ver como: la sesión del colaborador se abrió pero no se pudo dejar en auditoría, así que se cerró.
+    else if (motivo === 'ver_como_sin_auditoria')
+      setError('No se pudo registrar el acceso en auditoría, así que no se ha abierto la sesión. Inténtalo de nuevo.')
   }, [])
 
   const handleGoogleLogin = async () => {

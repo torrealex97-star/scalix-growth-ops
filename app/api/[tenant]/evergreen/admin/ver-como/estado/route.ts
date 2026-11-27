@@ -12,7 +12,10 @@ export const runtime = 'nodejs'
 export async function GET(req: NextRequest, { params }: { params: Promise<{ tenant: string }> }) {
   const { tenant } = await params
   const auth = await requireTenant(tenant)
-  if ('error' in auth) return NextResponse.json({ activo: false, superadmin: false })
+  // Un fallo de lectura NO es «no hay modo ver como»: el banner es la ÚNICA salida de una sesión
+  // ajena, así que se devuelve el error tal cual (500/401/403) y el cliente CONSERVA el banner que
+  // ya tenía en vez de borrarlo. Antes, un corte de red hacía desaparecer la salida de "ver como".
+  if ('error' in auth) return auth.error
 
   const t = abrirTicket(req.cookies.get(cookieNombre())?.value)
   const activo = t.ok && t.ticket.tenant === tenant

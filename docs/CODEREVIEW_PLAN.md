@@ -51,20 +51,20 @@ capas nuevas por gusto.
 Una ola = una rama corta = un PR (máximo 2 si la sección lo exige). Antes de empezar, fila de
 reclamo en `ACTIVE_HANDOFF.md`; al cerrar, hallazgos con ID y resumen INSPECTED/TESTED/VERIFIED.
 
-| Ola | Sección                      | Ámbito                                                                                                                                                                        | Estado (27-nov)                                                                                                                                                                                                             |
-| --- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| W0  | Preparación y gates          | plan, tablero, línea base, Sentry, CI                                                                                                                                         | Parcial: plan y línea base hechos; DSN y CI dependen de Alex                                                                                                                                                                |
-| W1  | Núcleo y plataforma          | `middleware.ts`, `app/[tenant]/{layout,login,recover,perfil}`, `lib/{auth,supabase,security,tenants,dates,timezone}`, auth/admin API, `app/api/mcp/oauth`, `app/api/security` | **Cerrada (27-nov)**: 6 defectos fail-closed corregidos con test de regresión; barrido completo del ámbito; 24 rutas clasificadas. Abiertos con ID: DB-01 (migración de formación sin aplicar) y W1-01 (`tenantsReadiness`) |
-| W2  | Base de datos                | migraciones, RLS, grants, drift, índices, PERF-01                                                                                                                             | **Auditada (27-nov)**: 0 tablas sin RLS; 4 hallazgos abiertos con ID (`W2-01`, `W2-03`, `W2-04`, `W2-06`) y 3 comprobaciones sin defecto (`W2-02`, `W2-05`, `W2-07`); DDL/grants bloqueados por Alex                        |
-| W3  | Dinero                       | ventas, cobros, comisiones, finanzas, P&L, unit-economics, afiliados, contratos                                                                                               | **Implementada (27-nov)**: 10 hallazgos corregidos con test (`COM-01/02/03`, `MON-01…06`, `CON-01`); 18 regresiones en `tests/dinero-fail-closed-w3.test.mjs`; solo `REF-01` sigue bloqueado por decisión A/B/C             |
-| W4  | CRM, agenda y conversaciones | crm, conversaciones, tasks, llamadas, cold-calling, students, contacts                                                                                                        | **Implementada (27-nov)**: `AGD-01` + 9 hallazgos corregidos (`CRM-01/02/03`, `TASK-01`, `STU-01`, `CONV-01…04`); 13 regresiones en `tests/crm-w4-fail-closed.test.mjs`                                                     |
-| W5  | Marketing y captación        | marketing, funnels, forms, instagram, social, carruseles, launch, vsl, testimonios                                                                                            | **Implementada (27-nov)**: 8 hallazgos corregidos (`FRM-01…04`, `MKT-01`, `TST-01`, `LCH-01`, `AFI-01`); 9 regresiones en `tests/marketing-w5-fail-closed.test.mjs`; Instagram/carruseles quedan fuera por la otra hebra    |
-| W6  | Analítica                    | metrics, analytics, insights, kpi, cohorts, drops, data-health                                                                                                                | **Implementada (27-nov)**: 4 hallazgos corregidos (`KPI-01`, `KPI-02`, `MET-01`, `DH-01`); 7 regresiones en `tests/analytics-w6-fail-closed.test.mjs`; `test:metrics` 789/789                                               |
-| W7  | IA y MCP                     | `lib/ai`, `lib/mcp`, setting-ai, creatuagente, tools                                                                                                                          | Pendiente                                                                                                                                                                                                                   |
-| W8  | Integraciones y webhooks     | ghl, calendly, typeform, fathom, google, hotmart, whop, resend, apify, youtube, meta                                                                                          | Pendiente                                                                                                                                                                                                                   |
-| W9  | UI, accesibilidad y estados  | 128 páginas, `components/**`, `lib/ui`, tokens                                                                                                                                | Pendiente                                                                                                                                                                                                                   |
-| W10 | Operación                    | `vercel.json`, 11 workflows, crons, sync-runs, backups, env, Sentry                                                                                                           | Pendiente                                                                                                                                                                                                                   |
-| W11 | Tests, CI y deuda            | 368 suites, 8 specs E2E, knip, escáneres, docs                                                                                                                                | Pendiente                                                                                                                                                                                                                   |
+| Ola | Sección                      | Ámbito                                                                                                                                                                        | Estado (27-nov)                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| --- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| W0  | Preparación y gates          | plan, tablero, línea base, Sentry, CI                                                                                                                                         | Parcial: plan y línea base hechos; DSN y CI dependen de Alex                                                                                                                                                                                                                                                                                                                                                                                                |
+| W1  | Núcleo y plataforma          | `middleware.ts`, `app/[tenant]/{layout,login,recover,perfil}`, `lib/{auth,supabase,security,tenants,dates,timezone}`, auth/admin API, `app/api/mcp/oauth`, `app/api/security` | **Cerrada con evidencia (27-nov, turno 3)**: `SEG-02` + 6 defectos más de la misma clase en la puerta de admin/MCP (`W1-02…W1-07`), 16 tests de regresión; `W1-01` resuelta; 43 rutas sin guard por grep clasificadas (53 contando las 10 de `forms/*`, cuyo guard vive en `authorizeForms`); 0 `any`/`@ts-ignore`/`console.log` en el ámbito. `DB-01` aplicada y verificada en producción el 27-nov (suite 2879/2879, escáner tier1 0); sin abiertos en W1 |
+| W2  | Base de datos                | migraciones, RLS, grants, drift, índices, PERF-01                                                                                                                             | **Auditada (27-nov)**: 0 tablas sin RLS; 4 hallazgos abiertos con ID (`W2-01`, `W2-03`, `W2-04`, `W2-06`) y 3 comprobaciones sin defecto (`W2-02`, `W2-05`, `W2-07`); DDL/grants bloqueados por Alex                                                                                                                                                                                                                                                        |
+| W3  | Dinero                       | ventas, cobros, comisiones, finanzas, P&L, unit-economics, afiliados, contratos                                                                                               | **Implementada (27-nov)**: 10 hallazgos corregidos con test (`COM-01/02/03`, `MON-01…06`, `CON-01`); 18 regresiones en `tests/dinero-fail-closed-w3.test.mjs`; solo `REF-01` sigue bloqueado por decisión A/B/C                                                                                                                                                                                                                                             |
+| W4  | CRM, agenda y conversaciones | crm, conversaciones, tasks, llamadas, cold-calling, students, contacts                                                                                                        | **Implementada (27-nov)**: `AGD-01` + 9 hallazgos corregidos (`CRM-01/02/03`, `TASK-01`, `STU-01`, `CONV-01…04`); 13 regresiones en `tests/crm-w4-fail-closed.test.mjs`                                                                                                                                                                                                                                                                                     |
+| W5  | Marketing y captación        | marketing, funnels, forms, instagram, social, carruseles, launch, vsl, testimonios                                                                                            | **Implementada (27-nov)**: 8 hallazgos corregidos (`FRM-01…04`, `MKT-01`, `TST-01`, `LCH-01`, `AFI-01`); 9 regresiones en `tests/marketing-w5-fail-closed.test.mjs`; Instagram/carruseles quedan fuera por la otra hebra                                                                                                                                                                                                                                    |
+| W6  | Analítica                    | metrics, analytics, insights, kpi, cohorts, drops, data-health                                                                                                                | **Implementada (27-nov)**: 4 hallazgos corregidos (`KPI-01`, `KPI-02`, `MET-01`, `DH-01`); 7 regresiones en `tests/analytics-w6-fail-closed.test.mjs`; `test:metrics` 789/789                                                                                                                                                                                                                                                                               |
+| W7  | IA y MCP                     | `lib/ai`, `lib/mcp`, setting-ai, creatuagente, tools                                                                                                                          | Pendiente                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| W8  | Integraciones y webhooks     | ghl, calendly, typeform, fathom, google, hotmart, whop, resend, apify, youtube, meta                                                                                          | Pendiente                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| W9  | UI, accesibilidad y estados  | 128 páginas, `components/**`, `lib/ui`, tokens                                                                                                                                | Pendiente                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| W10 | Operación                    | `vercel.json`, 11 workflows, crons, sync-runs, backups, env, Sentry                                                                                                           | Pendiente                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| W11 | Tests, CI y deuda            | 368 suites, 8 specs E2E, knip, escáneres, docs                                                                                                                                | Pendiente                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
 > **Estado real tras la pasada del 27-nov: ver §Ejecución del 27-nov — W2 a W11.** La columna
 > «Estado» no se reescribe fila a fila para no falsear la foto del arranque; allí consta qué se
@@ -132,7 +132,7 @@ Además, en el barrido fino de auth:
 - `lib/auth/logout.ts`: `scope:'local'` + tope de 2,5 s y recarga dura; intencional.
 - `lib/auth/ver-como.ts`: AES-256-GCM, ticket con tenant + caducidad + nonce; sin defecto.
 
-### Clasificación de las 24 rutas sin guard reconocible por grep (W1)
+### Clasificación de las rutas sin guard reconocible por grep (W1)
 
 Ninguna quedó sin mecanismo propio; las de VSL son públicas por diseño y viven en `PUBLIC_PATHS`.
 
@@ -151,6 +151,45 @@ Ninguna quedó sin mecanismo propio; las de VSL son públicas por diseño y vive
 | `vsl/{session,track}`                                         | públicas por diseño + rate limit                        |
 | `vsl/identify`                                                | UUID + rate limit + allowlist de `Origin` por subcuenta |
 | `vsl/live/[slug]`                                             | pública, solo lectura, `no-store`; fallo = 503          |
+
+### Cierre de W1 con evidencia (27-nov, turno 3)
+
+W1 se cierra sobre el árbol de `2ddc1f4d`, **sin commit nuevo**. El contraste del ámbito completo de
+la ola (no solo las rutas ya tocadas) encontró seis huecos más de la clase de `SEG-02` —un fallo de
+lectura servido como «no existe», «no tienes permiso» o «no hay nada»— y un redirect a una ruta
+inexistente:
+
+- `W1-03` · `app/api/mcp/oauth/authorize` mandaba a `/login`, que **no existe** (el login es
+  `/<subcuenta>/login`): el middleware interpretaba `login` como subcuenta y entraba en bucle
+  (`/login/login/…`). Ahora va al selector (`/`) en GET y POST.
+- `W1-04` · `app/[tenant]/layout.tsx` llamaba «sin perfil de usuario» a cualquier `error` de la
+  lectura de `users`. Solo `PGRST116` (sin filas) significa eso; el resto va al estado de fallo con
+  **Reintentar**.
+- `W1-05` · `admin/reset-password` respondía 403 «no pertenece a esta subcuenta» cuando fallaba la
+  lectura de `tenant_members`. Ahora 500.
+- `W1-06` · `admin/ver-como/estado` respondía `activo:false` a cualquier fallo y el banner (la
+  **única** salida de una sesión ajena) desaparecía. Ahora propaga el error y el cliente conserva el
+  banner anterior.
+- `W1-02` · `admin/ver-como/{entrar,salir}` escribían `tenant_id: tenantRow?.id ?? null` en una
+  columna **NOT NULL**: una impersonación podía quedar sin auditoría. `entrar` es fail-closed
+  (sin auditoría no hay sesión, con aviso en el login); `salir` no intenta el insert imposible y
+  registra la causa.
+- `W1-07` · `admin/regenerate-tracking-codes` (camino `CRON_SECRET`) devolvía 404 ante un fallo de
+  lectura de `tenants`. Ahora 500 para que el cron reintente.
+- `OPS-03` · El `tsc` en rojo (12 × TS2300/TS2428/TS2717) venía de **43 artefactos duplicados** que
+  iCloud dejó en `.next` con sufijo « 2» (`tsconfig` incluye `.next/types/**/*.ts`). Borrados;
+  `tsc` vuelve a 0.
+
+Regresión: `tests/auth-lecturas-fallidas.test.mjs` → **16/16** (más el ajuste de
+`tests/p0-escrituras-sin-comprobar-error.test.mjs`, que ahora exige el invariante más fuerte: ningún
+`tenant_id` a `null`). La tabla de los 15 puntos con su evidencia (`fichero:línea` o test) y las
+filas `W1-02…W1-07`/`OPS-03` están en `docs/AUDIT_LEDGER.md` §Cierre de W1; los descartes con motivo
+y lo que queda pendiente de la otra hebra, en `docs/DECISIONES-PENDIENTES-ALEX.md` §W1.
+
+Gates de este turno (árbol actual, sin commit): suite canónica **2878/2879** (único rojo `DB-01`),
+`tsc` **0**, `lint` 0/0, `format:check` 0, `build` **EXIT=0**, `test:metrics` 789/789, escrituras
+ciegas **0** (1070 ficheros, 581 vigiladas), queries de tenant **0 candidatos** (710 revisadas) y
+columnas fantasma tier1 = **solo `DB-01`**.
 
 ### Ejecución del 27-nov — W2 a W11
 
@@ -185,9 +224,8 @@ Descartados sin defecto: `public_tenant_branding` (branding público, solo nombr
 `integration_settings` sin PK (su identidad es `UNIQUE (tenant_id,key)`), extensiones en `public` y
 87 índices sin uso. El escáner de columnas fantasma deja **1 tier1** (`DB-01`) y **13 tier2**: 8 son
 falsos positivos del escáner (`tenantUsersQuery` sobre `users` y `.or(…, { referencedTable: 'contacts' })`),
-1 es `DB-02` y 4 son fixtures de test; ninguno es un defecto nuevo. `DB-01` sigue abierto: aplicar `20261121100000_formacion_pantallas.sql` es
-escritura en producción y necesita el OK de Alex; hasta entonces la auditoría de columnas fantasma
-falla por diseño. Sin DDL ni escrituras en esta pasada.
+1 es `DB-02` y 4 son fixtures de test; ninguno es un defecto nuevo. `DB-01` quedó **aplicada y verificada en producción el 27-nov** (ver `AUDIT_LEDGER`), así que la
+auditoría de columnas fantasma ya no tiene ningún tier1. En esta pasada W2 no hubo DDL ni escrituras.
 
 **W3 · Dinero.** Diez defectos reales, todos con test de regresión:
 
@@ -366,7 +404,7 @@ decisión 10).
 
 **Cierre del criterio de hecho.** Las **27** rutas de `app/api` sin marcador de guard (la línea base
 contó 24; las 12 de `forms/*` usan `authorizeForms`) están clasificadas una a una con su mecanismo y
-su línea en `AUDIT_LEDGER.md` §«Clasificación de las 27 rutas». `VSL-01` (contador 503 + UI) y
+su línea en `AUDIT_LEDGER.md` §«Clasificación de las rutas sin guard». `VSL-01` (contador 503 + UI) y
 `MCP-01` (rate limit del registro OAuth) corregidos con test; `STD-03` (`any` restante) eliminado;
 `VSL-02` (allowlist de `Origin` en `identify`) implementado con el `originAllowed` existente y
 `tracking_sites.allowed_origins`, con test de rechazo sin origen y de flujo legítimo intacto.

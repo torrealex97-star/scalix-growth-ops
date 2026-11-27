@@ -50,18 +50,32 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
 
   // AUDITORÍA de la salida (quién entró como quién ya está registrado; esto cierra el círculo).
   // audit_logs.tenant_id es NOT NULL: sin resolver el slug a UUID el insert fallaba SIEMPRE
-  // (y el try/catch anterior no lo veía — supabase-js no lanza, devuelve { error }).
+  // (supabase-js no lanza: devuelve `{ error }`).
   const svcClient = svc()
-  const { data: tenantRow } = await svcClient.from('tenants').select('id').eq('slug', tenant).maybeSingle()
-  const { error: auditErr } = await svcClient.from('audit_logs').insert({
-    tenant_id: tenantRow?.id ?? null,
-    actor_user_id: t.superAdmin.user_id,
-    entity_type: 'ver_como',
-    entity_id: t.objetivo.userId,
-    action: 'salir',
-    new_values: { tenant },
-  })
-  if (auditErr) console.error('[ver-como/salir] no se pudo registrar en audit_logs:', auditErr.message)
+  const { data: tenantRow, error: tenantErr } = await svcClient
+    .from('tenants')
+    .select('id')
+    .eq('slug', tenant)
+    .maybeSingle()
+  if (tenantErr || !tenantRow) {
+    // Sin el id NO se intenta el insert: `tenant_id` es NOT NULL y fallaría siempre. La salida no se
+    // bloquea (la sesión propia ya está restaurada, dejarla sin botón sería peor), pero el hueco de
+    // auditoría queda registrado con su causa en vez de como un error genérico de PostgREST.
+    console.error(
+      '[ver-como/salir] sin auditoría de salida: no se pudo resolver la subcuenta',
+      tenantErr?.message ?? tenant
+    )
+  } else {
+    const { error: auditErr } = await svcClient.from('audit_logs').insert({
+      tenant_id: tenantRow.id,
+      actor_user_id: t.superAdmin.user_id,
+      entity_type: 'ver_como',
+      entity_id: t.objetivo.userId,
+      action: 'salir',
+      new_values: { tenant },
+    })
+    if (auditErr) console.error('[ver-como/salir] no se pudo registrar en audit_logs:', auditErr.message)
+  }
 
   // La sesión se escribe con el adaptador SSR canónico de @supabase/ssr, el MISMO que lee el cliente
   // del navegador. Antes se fabricaba a mano una cookie única y HttpOnly: el navegador no podía leerla,

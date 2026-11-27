@@ -78,15 +78,21 @@ test('contracts/student: si el update del contrato existente falla, no se manda 
   assert.ok(idxUpdate > -1 && idxThrow > -1 && idxUpdate < idxThrow)
 })
 
-test('ver-como entrar/salir: audit_logs lleva tenant_id (NOT NULL) y el error se comprueba', () => {
+test('ver-como entrar/salir: audit_logs lleva tenant_id (NOT NULL) resuelto, nunca null', () => {
+  // La lectura del id se comprueba ANTES de escribir: nunca se manda `null` a una columna NOT NULL.
+  // (Que además la sesión se cierre cuando no hay auditoría se congela en `auth-lecturas-fallidas`.)
   for (const w of [
     'app/api/[tenant]/evergreen/admin/ver-como/entrar/route.ts',
     'app/api/[tenant]/evergreen/admin/ver-como/salir/route.ts',
   ]) {
     const src = leer(w)
-    assert.match(src, /tenant_id: tenantRow\?\.id \?\? null/, w)
-    assert.match(src, /if \(auditErr\) console\.error/, w)
+    assert.doesNotMatch(src, /tenant_id: tenantRow\?\.id \?\? null/, `${w}: no se escribe null en una columna NOT NULL`)
+    assert.match(src, /tenant_id: tenantRow\.id/, w)
   }
+  // Salir: la restauración de la sesión no se bloquea, pero el hueco de auditoría queda con su causa.
+  const salir = leer('app/api/[tenant]/evergreen/admin/ver-como/salir/route.ts')
+  assert.match(salir, /sin auditoría de salida/)
+  assert.match(salir, /if \(auditErr\) console\.error/)
 })
 
 test('erase-person: el audit log de borrado no usa entity_id null (columna NOT NULL) y comprueba error', () => {

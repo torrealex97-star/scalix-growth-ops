@@ -110,3 +110,62 @@ test('el login no cierra la sesión por un fallo al comprobar la membresía', ()
     'la comprobación de error va antes del cierre de sesión'
   )
 })
+
+// ── Cierre de W1: la misma regla en el resto de la puerta ────────────────────────────────────────
+// El barrido fino encontró seis sitios más donde «no se pudo leer» se pintaba como «no existe», «no
+// tienes permiso» o «no hay nada». Aquí se congela cada uno.
+
+test('el consentimiento MCP no manda a /login: esa ruta no existe y el middleware entra en bucle', () => {
+  const src = sinComentarios(leer('app/api/mcp/oauth/authorize/route.ts'))
+  assert.doesNotMatch(src, /new URL\('\/login'/, 'no hay /login global: la sesión vive en /<subcuenta>/login')
+  assert.match(src, /new URL\('\/', request\.nextUrl\.origin\)/, 'se manda al selector de subcuenta')
+})
+
+test('un fallo al leer el perfil no se disfraza de «sin perfil de usuario»', () => {
+  const src = sinComentarios(leer('app/[tenant]/layout.tsx'))
+  assert.match(src, /error\.code !== 'PGRST116'/, 'solo «sin filas» (PGRST116) es «no hay perfil»')
+  assert.match(src, /throw new Error\(error\.message\)/, 'el resto va al estado de fallo, que tiene Reintentar')
+  assert.doesNotMatch(src, /if \(error \|\| !data\)/)
+})
+
+test('reset-password no culpa al usuario de un fallo de lectura', () => {
+  const src = sinComentarios(leer('app/api/[tenant]/evergreen/admin/reset-password/route.ts'))
+  assert.match(src, /error: membershipErr/)
+  assert.ok(
+    src.indexOf('if (membershipErr)') < src.indexOf("'El usuario no pertenece a esta subcuenta'"),
+    'el 500 va antes del 403 de «no pertenece»'
+  )
+})
+
+test('el estado de «ver como» no borra el banner (la única salida) cuando no puede leerlo', () => {
+  const src = sinComentarios(leer('app/api/[tenant]/evergreen/admin/ver-como/estado/route.ts'))
+  assert.match(src, /if \('error' in auth\) return auth\.error/)
+  assert.doesNotMatch(src, /activo: false, superadmin: false/)
+  const banner = sinComentarios(leer('components/os/BannerVerComo.tsx'))
+  assert.match(banner, /if \(!j\) return/, 'sin respuesta legible se conserva el banner anterior')
+})
+
+test('«ver como» no deja abierta una sesión que no puede auditar', () => {
+  const src = sinComentarios(leer('app/api/[tenant]/evergreen/admin/ver-como/entrar/route.ts'))
+  assert.match(src, /error: tenantErr/)
+  // Un único cierre para las tres salidas posteriores al OTP: objetivo dudoso o auditoría imposible.
+  assert.match(src, /const cerrarSesion = async \(motivo: string\) => \{[\s\S]{0,200}signOut\(\)/)
+  assert.match(src, /cerrarSesion\('ver_como_desajuste'\)/, 'si la sesión no es la del objetivo, se cierra')
+  assert.match(src, /if \(tenantErr \|\| !tenantRow\) return cerrarSesion\('ver_como_sin_auditoria'\)/)
+  assert.match(
+    src,
+    /if \(auditErr\) return cerrarSesion\('ver_como_sin_auditoria'\)/,
+    'un insert de auditoría fallido no puede seguir al panel'
+  )
+  assert.doesNotMatch(src, /if \(auditErr\) console\.error/, 'no basta con loguear el hueco de auditoría')
+  assert.doesNotMatch(src, /tenant_id: tenantRow\?\.id \?\? null/)
+  assert.ok(src.indexOf('if (auditErr)') < src.lastIndexOf('dashboard'), 'la auditoría se comprueba antes de entrar')
+  const login = sinComentarios(leer('app/[tenant]/login/page.tsx'))
+  assert.match(login, /ver_como_sin_auditoria/, 'la pantalla tiene que explicar por qué no se abrió')
+})
+
+test('regenerar códigos con CRON_SECRET distingue el fallo de lectura del 404', () => {
+  const src = sinComentarios(leer('app/api/[tenant]/evergreen/admin/regenerate-tracking-codes/route.ts'))
+  assert.match(src, /error: tenantErr/)
+  assert.ok(src.indexOf('if (tenantErr)') < src.indexOf("'Subcuenta no encontrada'"), 'el 500 va antes del 404')
+})

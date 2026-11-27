@@ -32,13 +32,35 @@ Correcciones de W1: fuera los `any` de Meta/Instagram/testimonios/carruseles/OS 
 subcuenta, 403 sin origen) y devuelve 404 si la sesión no existe; y el
 fail-closed de autorización (`SEG-02`): un fallo de lectura en `requireTenant`, `requirePantalla`,
 login, callback o recover deja de ser 404/403 o un cierre de sesión y pasa a ser 500 (helper
-`lib/auth/lectura-acceso.ts`, 9 tests de regresión). Las 24 rutas sin guard por grep quedaron
-clasificadas: todas tienen token, firma, rate limit o son públicas de solo lectura. Abierto con ID:
-`W1-01` (`tenantsReadiness` pinta lista/contadores vacíos si falla la lectura; necesita estado
-«desconocido» en la pantalla, W9).
+`lib/auth/lectura-acceso.ts`, **16 tests de regresión**). Las 27 rutas sin guard por grep quedaron
+clasificadas (tabla RT-01…RT-27 del ledger): todas tienen token, firma, rate limit o son públicas de
+solo lectura. `W1-01` (`tenantsReadiness`) quedó resuelta con `null` + «s/d» y
+`tests/tenant-readiness-hueco.test.mjs`.
+
+**Cierre de W1 (turno 3, árbol de `2ddc1f4d`, sin commit nuevo):** seis huecos más de la MISMA clase
+de `SEG-02` en la puerta de admin/MCP —`authorize` redirigía a un `/login` inexistente (bucle del
+middleware), el layout llamaba «sin perfil» a un fallo de red, `reset-password` respondía «no
+pertenece a esta subcuenta» a un fallo de lectura, `ver-como/estado` borraba el banner (única salida
+de una sesión ajena) ante un error, `ver-como/entrar` podía abrir una sesión sin auditoría y
+`regenerate-tracking-codes` devolvía 404—, todos con test en `tests/auth-lecturas-fallidas.test.mjs`
+(16/16) y filas `W1-02…W1-07`/`OPS-03` en `docs/AUDIT_LEDGER.md`. Gates del turno: suite
+**2878/2879** (único rojo `DB-01`), `tsc` **0** (tras borrar 43 duplicados `* 2.ts` que iCloud había
+dejado en `.next` y rompían el typecheck con TS2300), `lint` 0/0, `format:check` 0, `build`
+**EXIT=0**, `test:metrics` 789/789, escrituras ciegas **0**, queries de tenant **0 candidatos**.
 **NO está commiteado**: el checkout es compartido y hay trabajo de otra hebra sin commitear.
-Bloqueos: facturación de GitHub (CI y 11 crons parados), DSN de Sentry sin verificar, aplicar la
-migración de DB-01 (W2, OK de Alex) y sesión QA para los E2E.
+Bloqueos: facturación de GitHub (CI y 11 crons parados), DSN de Sentry sin verificar y sesión QA para los E2E.
+(La migración de `DB-01` quedó **aplicada y verificada en producción el 27-nov**; ver la sección siguiente.)
+
+### ✅ RESUELTO — `20261121100000_formacion_pantallas.sql` aplicada y verificada en producción (27-nov)
+
+Aplicada el 27-nov con el contenido **íntegro** del fichero (md5 `037f59d41031ed9dda997241b626942b`, 2127 bytes, las
+2 sentencias del fichero) y su registro `20261121100000 = formacion_pantallas` en `schema_migrations` en la **misma
+transacción**; después `NOTIFY pgrst, 'reload schema';`. Verificado en el esquema vivo: columna
+`training_lessons.panel_hrefs` (`text[]`), CHECK con la regex y la guarda `..`, las 3 lecciones existentes en `NULL`,
+ninguna fila de prueba y ningún índice nuevo; el alta real de una lección con `/dashboard` + `/comisiones?tab=1` se
+comprobó y se borró dentro de la transacción; sonda REST con `anon` → `401 42501` (permisos), no `42703` de columna
+inexistente. Gates: suite **2879/2879**, `tsc` 0, escáner de columnas fantasma **tier1 0**. **Ya no bloquea el
+merge.** Detalle y secuencia en `docs/AUDIT_LEDGER.md` (`DB-01`).
 
 ### W2–W11 (barrido del 27-nov, mismos gates)
 
@@ -130,12 +152,12 @@ migración ni se escribió en producción.
 **Lo que NO se hizo en esta pasada** (no se declara verificado): revisión visual/contraste en
 navegador (`W9-02`) y los 8 specs E2E (necesitan sesión QA). `knip` y `npm run build` sí se
 ejecutaron (27-nov; el build termina con EXIT=0). `REF-01` sigue esperando la decisión A/B/C;
-`DB-01`/`DB-02`/`W2-01`/`W2-03`/`W2-04`/`W2-06`, el registro de migraciones, los grants por lotes y
-la protección de contraseñas filtradas necesitan el OK de Alex
-(`docs/DECISIONES-PENDIENTES-ALEX.md`). `DB-02`: la versión `20260921100000` está registrada como
-`contacts_lifecycle`, así que la migración `f6_fathom_match_review_contact_id` nunca se aplicó y el
-upsert de `lib/fathom/ingesta.ts:180` envía una columna inexistente (lanza). Es DDL en producción:
-bloqueado por el mismo OK que `DB-01`.
+`DB-02`/`W2-01`/`W2-03`/`W2-04`/`W2-06`, el registro de migraciones, los grants por lotes y la
+protección de contraseñas filtradas necesitan el OK de Alex (`docs/DECISIONES-PENDIENTES-ALEX.md`).
+`DB-01` **ya no**: su migración se aplicó y se registró el 27-nov. `DB-02`: la versión `20260921100000`
+está registrada como `contacts_lifecycle`, así que la migración `f6_fathom_match_review_contact_id`
+nunca se aplicó y el upsert de `lib/fathom/ingesta.ts:180` envía una columna inexistente (lanza).
+Es DDL en producción: bloqueado por su propio OK.
 
 # CERRADO — Aislamiento entre subcuentas (18-nov, #767 + #769)
 

@@ -124,7 +124,7 @@ en producción, configuración del panel o acceso externo**, por eso no se ejecu
 
 | #   | Decisión                                                                                                                                                                                                                                                                                                                                            | Por qué no la tomé solo                                                                                                 | Coste        |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------ |
-| 4   | **Aplicar `20261121100000_formacion_pantallas.sql`** (`training_lessons.panel_hrefs`, `DB-01`) **y `20260921100000_f6_fathom_match_review_contact_id.sql`** (`DB-02`: la versión está ocupada por `contacts_lifecycle`, la de Fathom nunca corrió) y regenerar tipos                                                                                | Es DDL en la BD viva; las migraciones ya están escritas y probadas contra el esquema, pero aplicarlas cambia producción | ~20 min      |
+| 4   | **Aplicar `20260921100000_f6_fathom_match_review_contact_id.sql`** (`DB-02`: la versión está ocupada por `contacts_lifecycle`, la de Fathom nunca corrió) y regenerar tipos. (`DB-01` —`20261121100000_formacion_pantallas.sql`— quedó **aplicada y verificada en producción el 27-nov**.)                                                          | Es DDL en la BD viva; las migraciones ya están escritas y probadas contra el esquema, pero aplicarlas cambia producción | ~20 min      |
 | 5   | **Registrar el drift de migraciones** (`W2-01`/`W2-03`): 149 ficheros (147 versiones) vs **124 filas**, **62 versiones sin fila** y **39 filas sin fichero**; dos versiones duplicadas en disco (`20260919230000` ×2 y `20260921100000` ×2); cold calling quedó como `20261110151123` y `20260921100000` figura como `contacts_lifecycle` (`DB-02`) | Registrar versiones a mano sin tu OK deja el historial tocado; `supabase db push` está prohibido en este repo           | ~30 min      |
 | 6   | **Grants por lotes a `anon`/`authenticated`** (`W2-04`): `anon` con `INSERT/UPDATE/DELETE/TRUNCATE` en **114 tablas** y `authenticated` con `TRUNCATE` en **122** (sin exposición demostrada: RLS los bloquea y PostgREST no expone `TRUNCATE`)                                                                                                     | Cambia permisos de 114 tablas; exige dry-run `BEGIN…ROLLBACK` y advisors antes del commit                               | 1 sesión     |
 | 7   | **Buckets públicos** `carrusel-uploads` (16 archivos) e `ig-competitor-reels` (3) → privados + URLs firmadas                                                                                                                                                                                                                                        | Privatizarlos exige cambiar `getPublicUrl` y verificar publicación en Instagram y transcripción                         | media sesión |
@@ -136,9 +136,8 @@ en producción, configuración del panel o acceso externo**, por eso no se ejecu
 | 13  | **`W2-06`**: activar «Leaked password protection» en Supabase Auth (hoy desactivada; el registro puede aceptar contraseñas de HaveIBeenPwned)                                                                                                                                                                                                       | Es configuración del panel de Supabase, no DDL ni código del repo; no hay test posible                                  | minutos      |
 
 Ninguna de estas bloquea el código de esta pasada: el barrido W2–W11 quedó con los defectos
-corregidos y con test, y estas son las únicas acciones que dependen de ti. `DB-01` es la única que
-mantiene un test en rojo (`npm test` 2844 tests, 2843 verdes; `DB-02` está bloqueada por la misma
-DDL y no tiene test propio porque no rompe la suite, solo el sync de Fathom en producción).
+corregidos y con test, y estas son las únicas acciones que dependen de ti. `DB-01` ya está resuelta (`npm test` **2879/2879**); `DB-02` sigue bloqueada por su propia DDL y no
+tiene test propio porque no rompe la suite, solo el sync de Fathom en producción.
 
 ### 12) `VSL-02` — allowlist de `Origin` en `/api/vsl/identify`: RESUELTA (27-nov)
 
@@ -150,6 +149,66 @@ sirve desde ahí y su `fetch` es same-origin; las landings externas que ya tiene
 con sus dominios. Sin `Origin` ni `Referer` ⇒ **403**, y el `UPDATE` se acota además a
 `tenant_id`. El flujo legítimo no cambia (mismo `COALESCE` de email/nombre y mismo `sync`).
 Regresión: `tests/vsl-identify-autorizacion.test.mjs` (5 tests).
+
+---
+
+## W1 · Núcleo y plataforma — cierre y descartes (27-nov, turno 3)
+
+W1 se cierra sobre el árbol de `2ddc1f4d` con **seis defectos más** de la clase de `SEG-02`
+(`W1-02…W1-07` en `AUDIT_LEDGER.md`) y **16 tests** en `tests/auth-lecturas-fallidas.test.mjs`.
+Nada de esta ola queda «pendiente» sin salida: o está corregido con test, o descartado aquí.
+
+### Descartado por escrito (revisado, sin defecto medido)
+
+- **`lib/supabase/middleware.ts`: `getUser()` sin `{ error }`.** Un fallo de Auth se trata como «sin
+  sesión» y manda al login. Es fail-closed y recuperable (la persona vuelve a entrar); convertir un
+  blip de Auth en 500 global dejaría toda la app caída, que es peor. No se toca.
+- **`lib/supabase/server.ts` sin deadline propio.** `maxDuration` es el techo del request y no hay
+  fallo medido; añadir un timeout al cliente de servidor es una capa nueva sin evidencia (ya estaba
+  descartado en la primera pasada de W1).
+- **`app/[tenant]/layout.tsx`: `select('*, roles(key, name)')` sobre `users`.** Decisión explícita de
+  Alex («más adelante»); es una lectura por usuario y no un listado. No se toca aquí.
+- **`app/[tenant]/layout.tsx`: el bloqueo por contrato es fail-open** si falla
+  `/contracts/my-status` (se deja pasar). Intencional y comentado: un error transitorio de red no
+  puede dejar a un colaborador fuera de su cuenta.
+- **`admin/ver-como/salir`: la auditoría no bloquea la restauración de la sesión.** La sesión propia
+  ya está puesta cuando se escribe el `audit_logs`; fallar ahí dejaría a la persona con la sesión
+  ajena y sin vuelta. El hueco queda registrado con su causa (`W1-02`), no en silencio.
+- **`middleware.ts` deja pasar rutas con punto** (assets estáticos): intencional; cada handler vuelve
+  a comprobar sesión/subcuenta. **`lib/auth/logout.ts`** (`scope:'local'` + tope de 2,5 s + recarga
+  dura): intencional, es lo que impide el botón «pillado».
+- **`app/api/mcp/management`: el comentario dice que `requireTenant` valida sesión+tenant y no se
+  llama.** La autorización real es `getUser()` + filtrado por `owner_user_id` en `lib/mcp/store.ts`
+  (cada usuario ve y revoca solo lo suyo), así que no hay acceso cruzado; lo que sobra es el
+  comentario. Fuera del ámbito de W1 (`app/api/mcp/oauth`): **asignado a W7 (IA y MCP)**, que ya está
+  abierta en el plan; no se toca aquí para no mezclar olas.
+- **`W9-02`** (verificación visual de «s/d»/Reintentar y contraste) sigue necesitando sesión QA real:
+  el código y los tests cubren la rama, pero no se ha mirado en navegador. Es de W9, no de W1.
+
+### Lo que queda pendiente de la otra hebra (y por qué)
+
+W1 incluyó correcciones que viven **dentro** de ficheros reclamados por la hebra de Instagram. Están
+aplicadas en el árbol compartido pero **no se commitearon** en `2ddc1f4d` (orden explícita de Alex):
+`lib/instagram/client.ts` (`any` → `FilaGraph`), `lib/instagram/sync.ts` (`console.log` → `evt:`),
+`app/[tenant]/instagram/page.tsx`, `app/api/[tenant]/evergreen/cron/instagram/route.ts`,
+`app/api/[tenant]/evergreen/instagram/{competitors,sync,transcribe}/route.ts` y
+`tests/instagram-sync-acotada.test.mjs`. Tampoco se tocaron los untracked de esa hebra
+(`components/carruseles/*`, `lib/carruseles/{theme,validaciones,zonaSegura}.ts`, `hooks/`,
+`verificacion-visual-778/`).
+
+**Motivo:** esa hebra tiene el presupuesto de Instagram a medias y sin commitear; publicar sus
+ficheros desde aquí rompería su relevo y mezclaría dos olas en un mismo commit. **No bloquea W1**: en
+el ámbito propio de W1 (auth, supabase, security, tenants, dates, timezone, auth/admin API, mcp/oauth,
+security API) el `grep` de `any`/`@ts-ignore`/`console.log` da **cero**, y las correcciones de
+Instagram quedan en el árbol para que su dueño las publique con su propio mensaje y sus gates.
+
+### Sin commit, push ni PR
+
+El trabajo de este turno son **9 ficheros de código** (`app/api/mcp/oauth/authorize`,
+`app/[tenant]/layout.tsx`, `app/[tenant]/login/page.tsx`, `admin/{reset-password,regenerate-tracking-codes}`,
+`admin/ver-como/{estado,entrar,salir}` y `components/os/BannerVerComo.tsx`), **2 de tests**
+(`tests/auth-lecturas-fallidas.test.mjs` y `tests/p0-escrituras-sin-comprobar-error.test.mjs`) y **4
+docs** (`AUDIT_LEDGER`, `CODEREVIEW_PLAN`, `ACTIVE_HANDOFF`, este). `git HEAD` sigue en `2ddc1f4d`.
 
 ---
 

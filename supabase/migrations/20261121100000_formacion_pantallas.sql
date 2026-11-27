@@ -15,7 +15,8 @@ ALTER TABLE public.training_lessons ADD COLUMN IF NOT EXISTS panel_hrefs TEXT[];
 
 -- Defensa en profundidad: aunque algo escriba sin pasar por `lib/formacion/pantallas.ts`, la columna solo puede contener
 -- rutas internas (una barra inicial, sin esquema ni host, sin `..`), como máximo 12 y sin elementos vacíos. Se valida el
--- array entero con `array_to_string` porque un CHECK no admite subconsultas.
+-- array entero con `array_to_string` porque un CHECK no admite subconsultas. La clase de caracteres admite `.`, así que
+-- `..` se bloquea aparte: en una ruta interna legítima no aparece y en una travesía sí (lo detectó el dry-run del 27-nov).
 DO $$
 BEGIN
   IF NOT EXISTS (
@@ -30,6 +31,7 @@ BEGIN
         OR (
           cardinality(panel_hrefs) BETWEEN 1 AND 12
           AND array_to_string(panel_hrefs, ',') ~ '^/[a-z0-9/?=_.-]+(,/[a-z0-9/?=_.-]+)*$'
+          AND array_to_string(panel_hrefs, ',') !~ '\.\.'
         )
       );
   END IF;

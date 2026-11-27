@@ -208,7 +208,13 @@ export default function TenantLayout({ children }: { children: React.ReactNode }
       setTenantId(tenantRow.id)
       setIsSuperAdmin(!!superAdminCheck)
 
-      if (error || !data) {
+      if (error && error.code !== 'PGRST116') {
+        // Un fallo de LECTURA no significa «no existe tu perfil»: `.single()` sin filas devuelve
+        // PGRST116, y eso sí es «no hay perfil». Cualquier otro error se lanza al estado de fallo
+        // (mensaje + Reintentar) en vez de mandar a alguien a «aplica el schema» por un corte de red.
+        throw new Error(error.message)
+      }
+      if (!data) {
         // Schema not applied or no profile — show helpful error instead of infinite loop
         setNoProfile(true)
         setLoading(false)

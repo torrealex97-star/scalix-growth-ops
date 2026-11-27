@@ -31,12 +31,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     } else {
       // El camino sin sesión (CRON_SECRET) tampoco debe regenerar códigos de una subcuenta que ya
       // no está activa: sus sites quedan congelados tal como estaban.
-      const { data: tenantRow } = await sb
+      const { data: tenantRow, error: tenantErr } = await sb
         .from('tenants')
         .select('id')
         .eq('slug', tenant)
         .eq('status', 'active')
         .maybeSingle()
+      // Un fallo de lectura no es «subcuenta inexistente»: 500 para que el cron lo reintente.
+      if (tenantErr) return NextResponse.json({ error: 'No se pudo comprobar la subcuenta' }, { status: 500 })
       if (!tenantRow) return NextResponse.json({ error: 'Subcuenta no encontrada' }, { status: 404 })
       tenantId = tenantRow.id
     }

@@ -68,10 +68,12 @@ export async function GET(request: NextRequest) {
   }
 
   const sesion = await sesionActual()
+  // NO existe una ruta global `/login`: la sesión vive en `/<subcuenta>/login`. Mandar a `/login`
+  // metía al navegador en un bucle del middleware (`/login` → `/login/login` → …), porque ese primer
+  // segmento se interpreta como un slug de subcuenta que no existe. Se manda al selector (`/`), que
+  // es donde se inicia sesión sin conocer la subcuenta; el cliente MCP reintenta el consentimiento.
   if (!sesion) {
-    const login = new URL('/login', request.nextUrl.origin)
-    login.searchParams.set('next', request.nextUrl.pathname + request.nextUrl.search)
-    return NextResponse.redirect(login, { headers: { 'Cache-Control': 'no-store' } })
+    return NextResponse.redirect(new URL('/', request.nextUrl.origin), { headers: { 'Cache-Control': 'no-store' } })
   }
 
   return paginaConsentimiento({
@@ -137,7 +139,7 @@ export async function POST(request: NextRequest) {
   }
 
   const sesion = await sesionActual()
-  if (!sesion) return redirigirTrasPost(new URL('/login', request.nextUrl.origin))
+  if (!sesion) return redirigirTrasPost(new URL('/', request.nextUrl.origin))
 
   const code = await emitirCodigo({
     clientId: p.get('client_id')!,

@@ -32,6 +32,11 @@ test('el player muestra «no se pudo leer» con reintento y no pinta ceros', () 
   assert.match(src, /setSpIlegible\(false\)/, 'una lectura buena debe limpiar la marca')
   assert.match(src, /No se pudo leer el contador/, 'el hueco se representa como desconocido, no como cero')
   assert.match(src, /setSpReintento\(\(n\) => n \+ 1\)/, 'el reintento vuelve a pedir el contador')
+  assert.match(
+    src,
+    /\}, \[cfg\.socialProof, video\.slug, spReintento\]\)/,
+    '`spReintento` tiene que estar en las dependencias o el botón no vuelve a pedir nada'
+  )
   assert.match(src, /!spIlegible && sp &&/, 'mientras es ilegible no se pinta el contador')
 })
 
