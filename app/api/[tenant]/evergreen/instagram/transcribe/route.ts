@@ -5,7 +5,8 @@ import { analyzeReel } from '@/lib/ai/claude'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { getInstagramConfig, resolveIgUserId, refreshOwnMediaUrl, fetchBusinessDiscovery } from '@/lib/instagram/client'
 import { tenantAiEnv } from '@/lib/ai/provider'
-import { GROQ_LIMIT_BYTES, transcribeAudio } from '@/lib/ai/groq'
+import { GROQ_LIMIT_BYTES, transcribeAudioDetallado } from '@/lib/ai/groq'
+import { limpiarPalabras, type MedicionAudio, type MedicionVisual } from '@/lib/social/reel-style'
 import { esUrlPublicaSegura } from '@/lib/security/safe-url'
 
 export const runtime = 'nodejs'
@@ -13,6 +14,8 @@ export const maxDuration = 60
 
 const ALLOWED_ROLES = ['admin', 'director', 'manager', 'marketing', 'editor']
 const VIDEO_BUCKET = 'ig-competitor-reels'
+
+type MedicionPrevia = { medicion?: MedicionAudio | null; estilo_visual?: MedicionVisual | null }
 
 // Sube el vídeo ya descargado a Storage propio y devuelve su URL pública, para
 // que deje de depender de la URL firmada de Meta (caduca / cae fuera de la
@@ -56,11 +59,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     if ('error' in t) return t.error
 
     const body = await req.json()
-    const { mediaId, competitorMediaId, mediaUrl, caption } = body as {
+    const { mediaId, competitorMediaId, mediaUrl, caption, remedir } = body as {
       mediaId?: string
       competitorMediaId?: string
       mediaUrl?: string
       caption?: string
+      /** true = vuelve a bajar y transcribir con timestamps aunque ya haya transcripción (reels antiguos). */
+      remedir?: boolean
     }
     if (!mediaId && !competitorMediaId && !mediaUrl) {
       return NextResponse.json({ error: 'Falta mediaId, competitorMediaId o mediaUrl' }, { status: 400 })
@@ -79,13 +84,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     let externalId = ''
     let competitorUsername = ''
     let competitorPermalink = ''
+    // Lo ya medido se conserva: re-analizar el texto no debe borrar la medición del audio ni la visual.
+    let previo: MedicionPrevia | null = null
 
     if (mediaId) {
       table = 'ig_media'
       rowId = mediaId
       const { data, error } = await sb
         .from('ig_media')
-        .select('id, external_id, media_url, caption, transcript, views, saved, engagement_rate')
+        .select('id, external_id, media_url, caption, transcript, views, saved, engagement_rate, ai_analysis')
         .eq('id', mediaId)
         .eq('tenant_id', t.tenantId)
         .single()
@@ -93,6 +100,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       url = data.media_url || ''
       externalId = data.external_id || ''
       existingTranscript = data.transcript || ''
+      previo = (data.ai_analysis as MedicionPrevia | null) || null
       ctx = {
         caption: data.caption || undefined,
         views: data.views ?? undefined,
@@ -105,7 +113,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       const { data, error } = await sb
         .from('ig_competitor_media')
         .select(
-          'id, external_id, media_url, permalink, caption, transcript, like_count, comments_count, ig_competitors(username)'
+          'id, external_id, media_url, permalink, caption, transcript, like_count, comments_count, ai_analysis, ig_competitors(username)'
         )
         .eq('id', competitorMediaId)
         .eq('tenant_id', t.tenantId)
@@ -116,6 +124,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       competitorPermalink = data.permalink || ''
       competitorUsername = (data.ig_competitors as { username?: string } | null)?.username || ''
       existingTranscript = data.transcript || ''
+      previo = (data.ai_analysis as MedicionPrevia | null) || null
       ctx = { caption: data.caption || undefined }
     }
 
@@ -213,7 +222,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
         ? 'Instagram no entrega el vídeo de este reel a través de la API (pasa con muchos Reels de terceros, no es un fallo nuestro ni depende de reintentar). Prueba con otro reel del mismo competidor.'
         : 'Este reel ya no está entre los 50 más recientes del competidor: Instagram no permite recuperar su vídeo. Elige un reel más reciente.'
 
-    let transcript = existingTranscript
+    // Re-medir solo tiene sentido si aún no hay medición del audio: no se paga dos veces lo mismo.
+    let medicion: MedicionAudio | null = previo?.medicion || null
+    let transcript = remedir && !medicion ? '' : existingTranscript
     if (!transcript) {
       let refreshReason: 'not_in_recent' | 'no_media_url' | null = null
       if (!url) {
@@ -299,7 +310,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       }
       // Clave de Groq de ESTA subcuenta (antes: process.env, así que la del panel no se usaba).
       const groqKey = (await getTenantConfigWithFallback(t.tenantId)).GROQ_API_KEY
-      transcript = await transcribeAudio(buf, mime, groqKey, { filename: 'reel' })
+      const detallada = await transcribeAudioDetallado(buf, mime, groqKey, { filename: 'reel' })
+      transcript = detallada.text
+      const palabras = limpiarPalabras(detallada.words)
+      medicion = palabras.length
+        ? { version: 1, duracion: detallada.duration || palabras[palabras.length - 1].t1, palabras }
+        : null
     }
 
     if (!transcript || transcript.trim().length < 10) {
@@ -314,7 +330,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     // volver a descargar/transcribir el vídeo.
     let analysis: Awaited<ReturnType<typeof analyzeReel>>
     try {
-      analysis = await analyzeReel(transcript, ctx, await tenantAiEnv(t.tenantId))
+      analysis = await analyzeReel(transcript, ctx, await tenantAiEnv(t.tenantId), medicion)
+      if (previo?.estilo_visual) analysis.estilo_visual = previo.estilo_visual
     } catch (e) {
       let transcriptSaved = true
       if (table === 'ig_media') {

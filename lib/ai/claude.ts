@@ -1,6 +1,12 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { completeText, type TextRequest } from '@/lib/ai/provider'
 import { groqVision } from '@/lib/ai/groq'
+import {
+  resumirHabla,
+  transcripcionTemporizada,
+  type MedicionAudio,
+  type MedicionVisual,
+} from '@/lib/social/reel-style'
 
 // Tareas de alto nivel de IA. Todo lo que es TEXTO pasa por lib/ai/provider (cadena de relevo:
 // DeepSeek → Anthropic → Groq). La excepción es leer facturas, que necesita VISIÓN para imágenes:
@@ -228,25 +234,62 @@ export type ReelAnalysis = {
   tema: string // de qué va, en 1 frase
   por_que_funciona: string // hipótesis de por qué rinde bien
   tags: string[] // temáticas/formato para agrupar contenido similar
+  // ── Desde nov-26 (inspirado en Visual Style Builder): estructura anclada a tiempos y reglas para
+  // replicar. Opcionales: los análisis guardados antes no los tienen y la UI lo tolera.
+  beats?: { desde: number; hasta: number; tipo: string; resumen: string }[]
+  angulo?: string // ángulo primario (skill marketing §1)
+  nivel_conciencia?: string // Unaware … Most-Aware (skill marketing §2)
+  impulso?: string // impulso LF8 que activa el hook (skill marketing §2)
+  reglas?: string[] // instrucciones para escribir un guión NUEVO con esta estructura
+  /** Medición del audio (Whisper por palabra). La escribe el servidor, nunca la IA. */
+  medicion?: MedicionAudio | null
+  /** Medición de los píxeles (navegador). La escribe la ruta de estilo, nunca la IA. */
+  estilo_visual?: MedicionVisual | null
 }
 
 // Analiza la transcripción de un reel y explica QUÉ lo hace funcionar.
 export async function analyzeReel(
   transcript: string,
   context?: { caption?: string; views?: number; saves?: number; engagement?: number },
-  env?: AiEnv
+  env?: AiEnv,
+  medicion?: MedicionAudio | null
 ): Promise<ReelAnalysis> {
+  // Con timestamps por palabra el análisis deja de ser una opinión sobre texto plano: el hook es lo
+  // que se DICE en 0-3 s (medido) y cada beat lleva su segundo real.
+  const resumen = medicion ? resumirHabla(medicion) : null
+  const temporizada = medicion ? transcripcionTemporizada(medicion.palabras) : ''
   const system = `Eres un estratega de contenido viral en Instagram para un creador de nicho de IA/negocio.
 Analizas la transcripción de un reel y devuelves SOLO un objeto JSON:
-{"hook": string (el gancho literal o parafraseado de los primeros 3s), "estructura": string (cómo está montado el guión: hook→desarrollo→CTA, listicle, storytelling, etc.), "tema": string (de qué va en 1 frase), "por_que_funciona": string (hipótesis concreta de por qué retiene/genera guardados/comparte, en 2-3 frases), "tags": string[] (3-6 etiquetas de temática y formato para agrupar contenido parecido)}
+{"hook": string (el gancho de los primeros 3s${resumen?.textoHook ? ', usa LITERALMENTE lo medido en 0-3 s' : ', literal o parafraseado'}), "estructura": string (cómo está montado el guión: hook→desarrollo→CTA, listicle, storytelling, etc.), "tema": string (de qué va en 1 frase), "por_que_funciona": string (hipótesis concreta de por qué retiene/genera guardados/comparte, en 2-3 frases), "tags": string[] (3-6 etiquetas de temática y formato para agrupar contenido parecido), "beats": [{"desde": number (segundos), "hasta": number, "tipo": "hook"|"contexto"|"problema"|"giro"|"mecanismo"|"prueba"|"lista"|"cta", "resumen": string (máx 12 palabras)}] (de 3 a 8 beats, contiguos, cubriendo el vídeo${temporizada ? '; usa los segundos de la transcripción temporizada, NO los inventes' : '; si no hay tiempos, estímalos por proporción de texto'}), "angulo": string (ángulo primario: resultado, mecanismo, enemigo común, prueba social, historia o contraintuitivo), "nivel_conciencia": "Unaware"|"Problem-Aware"|"Solution-Aware"|"Product-Aware"|"Most-Aware", "impulso": string (impulso LF8 que activa el hook: supervivencia, confort, estatus, libertad del miedo, cuidado de los suyos, aprobación social…), "reglas": string[] (3-5 instrucciones imperativas para escribir un guión NUEVO con esta misma estructura sin copiar el contenido; concretas, con segundos cuando aplique)}
 Responde en español. Sé concreto y accionable; nada de generalidades.`
   const metrics = context
     ? `Métricas: ${context.views ?? '?'} views, ${context.saves ?? '?'} guardados, ${context.engagement ?? '?'}% engagement.\n`
     : ''
-  const user = `${context?.caption ? `Caption: ${context.caption}\n` : ''}${metrics}Transcripción del reel:\n"""${transcript.slice(0, 20000)}"""`
+  const medido = resumen
+    ? `Medido en el audio (no lo contradigas): duración ${resumen.duracion.toFixed(1)} s; la voz entra en ${resumen.arranque.toFixed(1)} s; dicho en 0-3 s: "${resumen.textoHook}"; ${resumen.ppm.toFixed(0)} palabras/minuto; ${resumen.pausas} pausas ≥0,6 s${resumen.cta != null ? `; CTA verbal en ${resumen.cta.toFixed(1)} s` : ''}.\n`
+    : ''
+  const cuerpo = temporizada
+    ? `Transcripción temporizada:\n"""${temporizada.slice(0, 20000)}"""`
+    : `Transcripción del reel:\n"""${transcript.slice(0, 20000)}"""`
+  const user = `${context?.caption ? `Caption: ${context.caption}\n` : ''}${metrics}${medido}${cuerpo}`
 
-  const { text } = await completeText({ system, user, maxTokens: 900, smart: true }, env)
-  return parseJson<ReelAnalysis>(text)
+  const { text } = await completeText({ system, user, maxTokens: 1600, smart: true }, env)
+  const analysis = parseJson<ReelAnalysis>(text)
+  // La medición la firma el servidor: se adjunta DESPUÉS de parsear para que la IA no pueda
+  // sobrescribirla, y los beats se recortan a la duración real.
+  if (medicion) {
+    analysis.medicion = medicion
+    if (resumen?.textoHook && !analysis.hook) analysis.hook = resumen.textoHook
+  } else delete analysis.medicion
+  if (Array.isArray(analysis.beats)) {
+    const tope = resumen?.duracion ?? Infinity
+    analysis.beats = analysis.beats
+      .map((b) => ({ ...b, desde: Number(b.desde), hasta: Math.min(Number(b.hasta), tope) }))
+      .filter((b) => Number.isFinite(b.desde) && Number.isFinite(b.hasta) && b.hasta > b.desde && b.tipo)
+      .slice(0, 10)
+  } else delete analysis.beats
+  delete analysis.estilo_visual
+  return analysis
 }
 
 export type ScriptDraft = {

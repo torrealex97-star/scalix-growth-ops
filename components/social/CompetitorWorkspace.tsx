@@ -25,6 +25,8 @@ import {
   Zap,
   Check,
   AlertTriangle,
+  ScanLine,
+  Loader2,
 } from 'lucide-react'
 import { CTAS } from '@/lib/ctas'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -34,6 +36,7 @@ import { useScriptQueue } from '@/components/os/ScriptQueue'
 import { useTenant, useTenantId } from '@/lib/tenant-context'
 import { formatNumber, formatDateTime } from '@/lib/utils'
 import { ExternalThumbnail } from '@/components/social/ExternalThumbnail'
+import { ReelAnalysisView, type AnalisisReelUI } from '@/components/social/ReelAnalysisView'
 
 type Competitor = {
   id: string
@@ -57,7 +60,13 @@ type CMedia = {
   transcript: string | null
   ai_analysis: ReelAI | null
 }
-type ReelAI = { hook: string; estructura: string; tema: string; por_que_funciona: string; tags: string[] }
+type ReelAI = AnalisisReelUI & {
+  hook: string
+  estructura: string
+  tema: string
+  por_que_funciona: string
+  tags: string[]
+}
 type ScriptDraft = {
   title: string
   hook: string
@@ -89,6 +98,9 @@ export function CompetitorWorkspace() {
   const { enqueue } = useScriptQueue()
   const [competitors, setCompetitors] = useState<Competitor[]>([])
   const [media, setMedia] = useState<CMedia[]>([])
+  // Análisis por piezas de estilo de un reel (id del reel abierto) y el que se está transcribiendo.
+  const [analisisId, setAnalisisId] = useState<string | null>(null)
+  const [analizandoId, setAnalizandoId] = useState<string | null>(null)
   const [ideaUrls, setIdeaUrls] = useState<Set<string>>(new Set())
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -299,6 +311,29 @@ export function CompetitorWorkspace() {
       } catch {
         toast.error('No se pudo transcribir. Pega la transcripción a mano.')
       }
+    }
+  }
+
+  // Abre el análisis por piezas; si el reel aún no tiene análisis, lo transcribe (con tiempos) antes.
+  const abrirAnalisis = async (m: CMedia) => {
+    if (m.ai_analysis) return setAnalisisId(m.id)
+    setAnalizandoId(m.id)
+    try {
+      const res = await fetch(`/api/${tenant}/evergreen/instagram/transcribe`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ competitorMediaId: m.id }),
+      })
+      const json = await res.json()
+      if (!res.ok) throw new Error(json.error)
+      setMedia((ms) =>
+        ms.map((x) => (x.id === m.id ? { ...x, transcript: json.transcript, ai_analysis: json.analysis } : x))
+      )
+      setAnalisisId(m.id)
+    } catch (e) {
+      toast.error('No se pudo analizar el reel', { description: e instanceof Error ? e.message : '' })
+    } finally {
+      setAnalizandoId(null)
     }
   }
 
@@ -728,6 +763,21 @@ export function CompetitorWorkspace() {
                   >
                     <Wand2 className="w-3 h-3" /> Crear guión
                   </button>
+                  {(m.ai_analysis || m.transcript || m.media_url) && (
+                    <button
+                      onClick={() => abrirAnalisis(m)}
+                      disabled={analizandoId === m.id}
+                      className="text-xs text-foreground bg-muted hover:bg-muted/70 px-2 py-1 rounded flex items-center gap-1 disabled:opacity-60"
+                      title="Hook, ritmo, estructura, montaje y color, medidos pieza a pieza"
+                    >
+                      {analizandoId === m.id ? (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <ScanLine className="w-3 h-3" />
+                      )}
+                      {analizandoId === m.id ? 'Analizando…' : m.ai_analysis ? 'Estilo' : 'Analizar estilo'}
+                    </button>
+                  )}
                 </div>
               </div>
             )
@@ -775,6 +825,33 @@ export function CompetitorWorkspace() {
           </button>
         </div>
       )}
+
+      {/* Análisis por piezas de estilo */}
+      {(() => {
+        const m = analisisId ? media.find((x) => x.id === analisisId) : null
+        if (!m?.ai_analysis) return null
+        const usuario = competitors.find((c) => c.id === m.competitor_id)?.username
+        return (
+          <Dialog open onOpenChange={(o) => !o && setAnalisisId(null)}>
+            <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+              <DialogHeader>
+                <DialogTitle>Estilo del reel{usuario ? ` de @${usuario}` : ''}</DialogTitle>
+              </DialogHeader>
+              <ReelAnalysisView
+                tenant={tenant}
+                analysis={m.ai_analysis}
+                tabla="ig_competitor_media"
+                id={m.id}
+                videoUrl={m.media_url}
+                fuente={`${usuario ? `@${usuario}` : 'Competencia'} · ${fecha(m.published_at)}`}
+                onAnalysisChange={(a) =>
+                  setMedia((ms) => ms.map((x) => (x.id === m.id ? { ...x, ai_analysis: a as ReelAI } : x)))
+                }
+              />
+            </DialogContent>
+          </Dialog>
+        )
+      })()}
 
       {/* Modal de ajustes (estilo / negocio) */}
       {settingsTab && (
