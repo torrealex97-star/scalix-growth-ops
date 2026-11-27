@@ -42,11 +42,18 @@ export async function requirePantalla(tenantSlug: string, ruta: string): Promise
   // layout, donde `allowedPrefixesFor` no restringe a los roles de liderazgo.
   if (sesion.isSuperAdmin) return sesion
 
-  const { data } = await servicio()
+  const { data, error } = await servicio()
     .from('users')
     .select('dept_overrides, page_overrides')
     .eq('id', sesion.userId)
     .maybeSingle()
+  // Si los overrides no se pueden leer NO se cae al rol por defecto: sin ellos el acceso sería más
+  // ancho del que un admin configuró. Se falla cerrado con 500, no se adivina.
+  if (error) {
+    return {
+      error: NextResponse.json({ error: 'No se pudo comprobar tu acceso a esta pantalla' }, { status: 500 }),
+    }
+  }
   const overrides = (data ?? {}) as { dept_overrides?: string[] | null; page_overrides?: string[] | null }
 
   const zonas = allowedPrefixesFor(

@@ -46,11 +46,9 @@ async function borrarTabla(
   tenantId: string,
   errores: string[]
 ): Promise<number | null> {
-  // select('id', { count: 'exact' }) tras .delete() devuelve el nº de filas borradas; el cast
-  // es necesario porque los tipos de supabase-js no exponen opciones en el select de delete.
-  const { count, error } = await (sb.from(tabla).delete().eq('tenant_id', tenantId) as any).select('id', {
-    count: 'exact',
-  })
+  // `count: 'exact'` en el delete devuelve el nº de filas borradas (sin el cast a `any` que hacía
+  // falta cuando el recuento se pedía con un select posterior).
+  const { count, error } = await sb.from(tabla).delete({ count: 'exact' }).eq('tenant_id', tenantId)
   if (error) {
     errores.push(`${tabla}: ${error.message}`)
     return null

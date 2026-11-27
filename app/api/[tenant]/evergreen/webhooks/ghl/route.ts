@@ -621,7 +621,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     const isAppointmentEvent = !!(externalId || aptRaw || status || event.startsWith('appointment'))
     if (!isAppointmentEvent) {
       // Solo era un lead opt-in (pre-VSL): contacto + atribución, sin agenda.
-      console.log('[ghl-webhook] ok: lead', contact.id)
+      console.log(JSON.stringify({ evt: 'ghl.webhook.lead', contactId: contact.id }))
       return await responder({ ok: true, kind: 'lead', contactId: contact.id })
     }
 
@@ -695,7 +695,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
           { status: 500 }
         )
       }
-      console.log('[ghl-webhook] ok: appointment.updated', appt.id, status ?? '')
+      console.log(
+        JSON.stringify({ evt: 'ghl.webhook.appointment.updated', appointmentId: appt.id, status: status ?? null })
+      )
       return await responder({
         ok: true,
         kind: 'appointment.updated',
@@ -759,7 +761,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
         { status: 500 }
       )
     }
-    console.log('[ghl-webhook] ok: appointment.created', created.id)
+    console.log(JSON.stringify({ evt: 'ghl.webhook.appointment.created', appointmentId: created.id }))
     return await responder({
       ok: true,
       kind: 'appointment.created',

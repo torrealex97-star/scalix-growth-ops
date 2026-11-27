@@ -5,6 +5,138 @@ aplicadas en producción, con lo que hace falta para subirlas. Al fusionarse una
 
 Todo lo que depende de Alex, paso a paso: **[PASOS_ALEX.md](PASOS_ALEX.md)**.
 
+# TABLERO — Reclamado: code review por secciones, olas W0–W11 (27-nov, Buffy)
+
+| Agente | Qué                                                                                                                                                                                            | Rama                                                                      | Ficheros / tablas                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Fecha  |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Buffy  | Code review por secciones según `docs/CODEREVIEW_PLAN.md` (v2): **W0/W1 cerradas; W2 auditada; W3, W4 y W5 implementadas; W6–W11 barridas** con los hallazgos corregidos y los bloqueos con ID | sin rama nueva (árbol compartido: `feat/formacion-pantallas-por-miembro`) | `lib/{auth,instagram,meta,testimonios*,carruseles,commissions,tenants,e2e,conversaciones}`, `app/[tenant]/{login,layout,settings/subcuentas,crm,conversaciones,tasks,students}`, auth API (callback/recover/set-password), `app/api/[tenant]/evergreen/{collections,refunds,sales,appointments,tasks,students,contacts,cron,ai,organic,webhooks}/**`, `app/api/{vsl,security}/**`, `components/os/QualificationInsights.tsx`, `components/vsl/VslPlayer.tsx`, `lib/funnels/queries.ts`, `tests/{auth-lecturas-fallidas,vsl-contador-hueco,comisiones-reconciliacion-fallos,dinero-lecturas-fallidas,agenda-lecturas-fallidas,crm-w4-fail-closed,tenant-readiness-hueco,cron-presupuesto-global}.test.mjs`, docs | 27-nov |
+
+Estado W0/W1 (27-nov): plan v2 publicado. **Gates completos, medidos de punta a punta**: `tsc
+--noEmit --incremental false` del repo → **0 errores**; `npm test` canónico → **2826 tests,**
+**2843 verdes**, EXIT=1 por un único fallo ajeno a W1 (`DB-01`: la migración de formación
+`20261121100000_formacion_pantallas.sql` no está aplicada en el esquema vivo y la auditoría de
+columnas fantasma lo detecta). `format:check` 0, `lint` 0/0, `test:metrics` 789/789, escáneres de
+escrituras ciegas (0) y de queries de tenant (0 candidatos).
+
+**Los «cuelgues» no eran del código** (`OPS-02`): (a) las ejecuciones morían en el tope de la
+herramienta, y (b) el árbol instalado tenía Sentry 11.10.0 frente a 11.14.0 del lockfile, y
+`require('@sentry/node')` entraba en un require circular infinito (>180 s, 100 % CPU) que tumbaba
+`tests/sentry-build-config`. Reparado con `npm ci` (árbol exacto del lock) y restaurando
+`react-icons` (no declarado; lo usa el untracked del otro hilo). `package.json` y `package-lock.json`
+**sin cambios**.
+
+Correcciones de W1: fuera los `any` de Meta/Instagram/testimonios/carruseles/OS y del recuento E2E;
+`console.log` de GHL e Instagram en formato `evt:`; `/api/vsl/live` devuelve 503 con
+`code: 'contador_no_disponible'` y el player muestra «No se pudo leer el contador» + Reintentar;
+`/api/vsl/identify` valida UUID, exige `Origin`/`Referer` autorizado (allowlist del pixel por
+subcuenta, 403 sin origen) y devuelve 404 si la sesión no existe; y el
+fail-closed de autorización (`SEG-02`): un fallo de lectura en `requireTenant`, `requirePantalla`,
+login, callback o recover deja de ser 404/403 o un cierre de sesión y pasa a ser 500 (helper
+`lib/auth/lectura-acceso.ts`, 9 tests de regresión). Las 24 rutas sin guard por grep quedaron
+clasificadas: todas tienen token, firma, rate limit o son públicas de solo lectura. Abierto con ID:
+`W1-01` (`tenantsReadiness` pinta lista/contadores vacíos si falla la lectura; necesita estado
+«desconocido» en la pantalla, W9).
+**NO está commiteado**: el checkout es compartido y hay trabajo de otra hebra sin commitear.
+Bloqueos: facturación de GitHub (CI y 11 crons parados), DSN de Sentry sin verificar, aplicar la
+migración de DB-01 (W2, OK de Alex) y sesión QA para los E2E.
+
+### W2–W11 (barrido del 27-nov, mismos gates)
+
+Medido de punta a punta tras W6: `npm test` → **2873 tests, 2872 verdes**, EXIT=1 solo por
+`DB-01`; `tsc --noEmit --incremental false` → **0 errores**; `lint` 0/0; `format:check` 0;
+`test:metrics` 789/789; escrituras ciegas **0**; queries service-role sin tenant **0 candidatos**;
+`knip` 10 ficheros/31 exports/8 tipos/3 devDeps sin usar (solo informa); `npm run build` **EXIT=0**.
+
+**W3 · Dinero (implementación, 27-nov).** Diez hallazgos corregidos: `COM-01/02/03`, `MON-01…06`,
+`CON-01`. Los siete nuevos (`COM-02/03`, `MON-03…06`, `CON-01`) cierran lecturas de dinero que
+degradaban a «no hay nada»: pagos/cuotas, cobro existente, comisiones liquidadas, factura pagada,
+venta/contrato previo, plantillas, reglas de comisión, perfil de empresa y atribución. La
+reconciliación de comisiones ahora calcula todo antes de borrar y restaura si el INSERT falla.
+Regresión: `tests/dinero-fail-closed-w3.test.mjs` (18 tests, unitario + estáticos). `REF-01` sigue
+bloqueado por la decisión A/B/C; nada más de W3 queda pendiente.
+
+**W4 · CRM, agenda y conversaciones (implementación, 27-nov).** Diez hallazgos: `AGD-01` (ya
+cerrado) más `CRM-01` (PATCH de contacto borraba campos personalizados si fallaba la lectura),
+`CRM-02` (versiones de formulario/orden de campos/actividades y validación de dirección y
+duración), `TASK-01` (duplicados por email posterior al INSERT; zod; tablero vacío ante error),
+`STU-01` (acceso al curso concedido sin webhook configurado/OK), `CONV-01` (configuración ilegible
+pintada como default), `CONV-02` (borrador borrado al no poder releer el evento), `CONV-03`
+(orquestador sin tope/historial/idempotencia si fallaba una lectura), `CONV-04` (conversación sin
+`contact_id` y bandeja sin reintento) y `CRM-03` (ficha/notas/agendas/alumnos pintados como
+vacío/cero). Regresión: `tests/crm-w4-fail-closed.test.mjs` (**13/13**); no sustituye a E2E.
+
+**W5 · Marketing y captación (implementación, 27-nov).** Ocho hallazgos: `FRM-01` (loader público
+fallaba a 404 y saltaba el tope), `FRM-02` (admin de formularios: counts/clon/slug/versión/publicación),
+`FRM-03` (webhooks de formularios y topes), `FRM-04` (submit/sesión/feedback), `MKT-01` (orgánico
+como vacío), `TST-01` (slug/orden de testimonios) y `LCH-01` (checklist/pieza/confirmación de
+lanzamientos) y `AFI-01` (asignación de afiliados). Regresión: `tests/marketing-w5-fail-closed.test.mjs` (**9/9**).
+
+**W6 · Analítica (implementación, 27-nov).** Cuatro hallazgos: `KPI-01` (KPI automático devolvía
+ceros si fallaba una lectura y el panel del closer podía guardarlos; ahora 500 y sin upsert con
+`auto` vacío, con error/Reintentar en la pantalla), `MET-01` (la cobertura de atribución del brief
+pintaba «0 de 0» si fallaban los counts; ahora `null` + fuente con error) y `DH-01` (el historial
+de syncs convertía cualquier error en «nunca ejecutada»; ahora solo la tabla ausente es `{}` y un
+error real lanza) y `KPI-02` (plantillas KPI con esqueleto infinito si fallaba la lectura; ahora
+error + Reintentar). Regresión: `tests/analytics-w6-fail-closed.test.mjs` (**7/7**). Las pantallas
+de ranking/embudo/actividad ya consumían `error`/`truncated`; `test:metrics` sigue 789/789.
+
+| ID        | Qué se corrigió                                                                                                                                                                                    | Regresión                                                                                            |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `W1-01`   | `tenantsReadiness`: contadores y lista de miembros viajan como `null` si la tabla no se pudo leer; la pantalla dice «s/d» y «no se pudo leer la lista»                                             | `tests/tenant-readiness-hueco.test.mjs`                                                              |
+| `COM-01`  | `reconcileSaleCommissions` ya no borra comisiones si falla la lectura de `collections` ni duplica las liquidadas si falla la de `commissions`; `saleNeedsCommissionReview` no se salta la revisión | `tests/comisiones-reconciliacion-fallos.test.mjs`                                                    |
+| `MON-01`  | `refunds/create`: errores consumidos y comisiones/cobros leídos ANTES del INSERT del refund (sin clawback a medias ni doble devolución)                                                            | `tests/dinero-lecturas-fallidas.test.mjs`                                                            |
+| `MON-02`  | `sales/update`: el cobro de una reserva no se queda con el importe viejo en silencio; lectura acotada por `tenant_id`                                                                              | `tests/dinero-lecturas-fallidas.test.mjs`                                                            |
+| `AGD-01`  | Siete rutas de agenda: lectura fallida = 500, no 404; `delete` se corta si no puede comprobar la venta enlazada                                                                                    | `tests/agenda-lecturas-fallidas.test.mjs`                                                            |
+| `CRM-01`  | PATCH de contacto: campos personalizados/nombre se leen antes de mergear; sin borrado silencioso                                                                                                   | `tests/crm-w4-fail-closed.test.mjs`                                                                  |
+| `CRM-02`  | Formularios, orden de campos y actividades: error 500 y validación de dirección/duración                                                                                                           | `tests/crm-w4-fail-closed.test.mjs`                                                                  |
+| `TASK-01` | Tareas: zod, lecturas antes del INSERT, email best-effort, salida de IA validada y tablero con error/Reintentar                                                                                    | `tests/crm-w4-fail-closed.test.mjs`                                                                  |
+| `STU-01`  | Acceso al curso fail-closed: 503 sin webhook, 502 si falla, `externalApplied` si GHL aplicó; la UI revierte la marca optimista                                                                     | `tests/crm-w4-fail-closed.test.mjs`                                                                  |
+| `CONV-01` | Agente, respuestas rápidas y borradores: configuración ilegible = 500, no default; la bandeja avisa si no cargan las respuestas                                                                    | `tests/crm-w4-fail-closed.test.mjs`                                                                  |
+| `CONV-02` | Envío/descarte de borradores: no se pisa `data` con `{}` ni se pierde el texto                                                                                                                     | `tests/crm-w4-fail-closed.test.mjs`                                                                  |
+| `CONV-03` | Orquestador: configuración, historial, tope, idempotencia y contacto consumen `error`                                                                                                              | `tests/crm-w4-fail-closed.test.mjs`                                                                  |
+| `CONV-04` | Persistencia con atribución y bandeja con error + Reintentar                                                                                                                                       | `tests/crm-w4-fail-closed.test.mjs`                                                                  |
+| `CRM-03`  | Ficha, notas, agendas y alumnos distinguen error de vacío; no vacían lo visible                                                                                                                    | `tests/crm-w4-fail-closed.test.mjs`                                                                  |
+| `FRM-01`  | Formulario público fail-closed: tenants/forms/versión/count fallidos = 500, sin saltar el tope                                                                                                     | `tests/marketing-w5-fail-closed.test.mjs`                                                            |
+| `FRM-02`  | Admin de formularios: counts, clon, slug, versión, respuestas, analítica y publicación no inventan datos                                                                                           | `tests/marketing-w5-fail-closed.test.mjs`                                                            |
+| `FRM-03`  | Webhooks de formularios: errores propagados, topes comprobados y sin entregas silenciadas                                                                                                          | `tests/marketing-w5-fail-closed.test.mjs`                                                            |
+| `FRM-04`  | Submit/sesión/feedback: no se reprocesa, no se pierde monotonía y el vacío no oculta errores                                                                                                       | `tests/marketing-w5-fail-closed.test.mjs`                                                            |
+| `MKT-01`  | Orgánico: lectura fallida = 500, no cuenta sin métricas                                                                                                                                            | `tests/marketing-w5-fail-closed.test.mjs`                                                            |
+| `TST-01`  | Testimonios: slug/orden solo con lecturas fiables                                                                                                                                                  | `tests/marketing-w5-fail-closed.test.mjs`                                                            |
+| `LCH-01`  | Lanzamientos: checklist/pieza/confirmación distinguen error de no encontrado                                                                                                                       | `tests/marketing-w5-fail-closed.test.mjs`                                                            |
+| `AFI-01`  | Asignación de afiliados: sin la lista actual no se abre el modal ni se guarda a ciegas                                                                                                             | `tests/marketing-w5-fail-closed.test.mjs`                                                            |
+| `KPI-01`  | KPI automático: error de lectura = 500; el panel no guarda un informe con `auto` vacío y muestra error/Reintentar                                                                                  | `tests/analytics-w6-fail-closed.test.mjs`                                                            |
+| `MET-01`  | Brief: counts de atribución ilegibles viajan como `null` y como fuente con error, no «0 de 0»                                                                                                      | `tests/analytics-w6-fail-closed.test.mjs`                                                            |
+| `DH-01`   | Data Health: `lastRunsByJob` solo devuelve `{}` si falta la tabla; un error real lanza en vez de pintar «nunca ejecutada»                                                                          | `tests/analytics-w6-fail-closed.test.mjs`                                                            |
+| `KPI-02`  | Plantillas KPI: error de lectura apaga el esqueleto, muestra el mensaje y ofrece Reintentar                                                                                                        | `tests/analytics-w6-fail-closed.test.mjs`                                                            |
+| `CRON-01` | Nueve crons multi-subcuenta con presupuesto global (`crearPresupuestoCron(45_000, …)`) y corte declarado `omitida`                                                                                 | `tests/cron-presupuesto-global.test.mjs`                                                             |
+| `W10-01`  | Deadline en las 4 descargas de Drive de `ai/call` y en el count de VSL de `funnels/queries`                                                                                                        | gates + revisión del fuente                                                                          |
+| `VSL-01`  | Contador público: 503 sin ceros y el player oculta el contador mientras es ilegible (no repite un valor viejo)                                                                                     | `tests/vsl-contador-hueco.test.mjs` (3)                                                              |
+| `MCP-01`  | Registro OAuth público de MCP con rate limit 20/min por IP (429 + `Retry-After`)                                                                                                                   | `tests/mcp-registro-limite.test.mjs` (2)                                                             |
+| `STD-03`  | Último `any` real (`SupabaseClient<any>` en `instagram/transcribe`) tipado; grep global = 0                                                                                                        | `tsc` 0                                                                                              |
+| `W9-02`   | «s/d» con `aria-label`/`sr-only`, error `role="alert"` y botón Reintentar con foco visible                                                                                                         | `tests/subcuentas-estado-desconocido.test.mjs` (2); contraste en navegador **pendiente** (sesión QA) |
+
+Auditoría de solo lectura al proyecto `growth-ops-app` vía MCP (W2 cerrada como auditoría): **0
+tablas de `public` sin RLS** y **0 grants `anon`/`authenticated` sobre tablas sin RLS** (`W2-02`,
+sin hallazgo); 423 policies, 0 con `auth.uid()` sin initplan. **Drift** (`W2-01`): 149 ficheros
+(147 versiones) frente a **124 filas**, **62 versiones sin fila** y **39 filas sin fichero**; dos
+versiones duplicadas en disco (`W2-03`: `20260919230000` y `20260921100000`). **Grants** (`W2-04`):
+`anon` con `INSERT/UPDATE/DELETE/TRUNCATE` en **114 tablas**, `authenticated` con `TRUNCATE` en
+**122**; sin exposición demostrada por RLS/PostgREST, pero privilegio excesivo (decisión 6).
+**RLS sin policies** en `platform_settings`/`pgss_*` es intencional (service role, `W2-05`).
+**Índices** (`W2-07`): 30 FKs sin índice, todas en tablas ≤236 filas; 0 duplicados, no se crea DDL.
+**Auth** (`W2-06`): leaked-password protection desactivada (panel de Supabase). No se aplicó ninguna
+migración ni se escribió en producción.
+
+**Lo que NO se hizo en esta pasada** (no se declara verificado): revisión visual/contraste en
+navegador (`W9-02`) y los 8 specs E2E (necesitan sesión QA). `knip` y `npm run build` sí se
+ejecutaron (27-nov; el build termina con EXIT=0). `REF-01` sigue esperando la decisión A/B/C;
+`DB-01`/`DB-02`/`W2-01`/`W2-03`/`W2-04`/`W2-06`, el registro de migraciones, los grants por lotes y
+la protección de contraseñas filtradas necesitan el OK de Alex
+(`docs/DECISIONES-PENDIENTES-ALEX.md`). `DB-02`: la versión `20260921100000` está registrada como
+`contacts_lifecycle`, así que la migración `f6_fathom_match_review_contact_id` nunca se aplicó y el
+upsert de `lib/fathom/ingesta.ts:180` envía una columna inexistente (lanza). Es DDL en producción:
+bloqueado por el mismo OK que `DB-01`.
+
 # CERRADO — Aislamiento entre subcuentas (18-nov, #767 + #769)
 
 En `main` y aplicado en producción. Causa de la pantalla de Usuarios que mostraba gente de otra subcuenta: listados de `users`

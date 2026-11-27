@@ -46,6 +46,8 @@ export default function LoginPage() {
   useEffect(() => {
     const motivo = new URLSearchParams(window.location.search).get('error')
     if (motivo === 'no_tenant_access') setError('Tu cuenta de Google no tiene acceso a esta subcuenta.')
+    // Fallo al COMPROBAR el acceso (no «no tienes acceso»): se dice lo que pasó para que reintente.
+    else if (motivo === 'access_check_failed') setError('No se pudo comprobar tu acceso. Inténtalo de nuevo.')
     else if (motivo === 'auth_callback_failed') setError('Google no pudo completar el inicio de sesión.')
   }, [])
 
@@ -83,7 +85,19 @@ export default function LoginPage() {
       // Verificación de membresía: RLS en `tenants` solo devuelve la fila si el
       // usuario es miembro de esta subcuenta o es super_admin de plataforma.
       // Credenciales válidas para OTRA subcuenta no bastan — sin fila, no entra.
-      const { data: tenantRow } = await supabase.from('tenants').select('id, status').eq('slug', tenant).maybeSingle()
+      const { data: tenantRow, error: tenantError } = await supabase
+        .from('tenants')
+        .select('id, status')
+        .eq('slug', tenant)
+        .maybeSingle()
+
+      // Un fallo de red al comprobar la membresía NO es «no tienes acceso»: antes se cerraba la sesión
+      // recién abierta y se culpaba a los permisos. Se dice lo que pasó y se deja reintentar.
+      if (tenantError) {
+        setError('No se pudo comprobar tu acceso. Inténtalo de nuevo.')
+        setLoading(false)
+        return
+      }
 
       if (!tenantRow || tenantRow.status !== 'active') {
         await supabase.auth.signOut()

@@ -26,8 +26,9 @@ type Readiness = {
   status: string
   createdAt: string
   brandName: string | null
-  counts: { miembros: number; productos: number; planes: number; integraciones: number }
-  members: Member[]
+  // `null` = la tabla no se pudo leer (distinto de 0: ver tenantsReadiness).
+  counts: { miembros: number | null; productos: number | null; planes: number | null; integraciones: number | null }
+  members: Member[] | null
 }
 type Member = { userId: string; email: string | null; fullName: string | null; role: string }
 type Payload = {
@@ -253,9 +254,21 @@ export default function SubcuentasPage() {
           <Loader2 className="h-4 w-4 animate-spin" /> Cargando subcuentas…
         </div>
       ) : error ? (
-        <div className="flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-400">
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-400"
+        >
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-          {error}
+          <div className="space-y-2">
+            <p>{error}</p>
+            <button
+              type="button"
+              onClick={() => void load()}
+              className="rounded-lg border border-red-500/40 px-2 py-1 text-xs font-medium text-red-300 hover:bg-red-500/10 focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:outline-none"
+            >
+              Reintentar
+            </button>
+          </div>
         </div>
       ) : !data ? null : (
         <div className="space-y-3">
@@ -292,8 +305,12 @@ export default function SubcuentasPage() {
                     </button>
                   </header>
                   <p className="text-muted-foreground mt-2 text-xs">
-                    Datos conservados ({t.counts.miembros} miembros · {t.counts.productos} productos · {t.counts.planes}{' '}
-                    planes). Bloqueada para login, API, webhooks y crons hasta restaurarla.
+                    Datos conservados ({t.counts.miembros ?? 's/d'} miembros · {t.counts.productos ?? 's/d'} productos ·{' '}
+                    {t.counts.planes ?? 's/d'} planes).
+                    {t.counts.miembros == null || t.counts.productos == null || t.counts.planes == null
+                      ? ' Algunos contadores no se pudieron leer.'
+                      : ''}{' '}
+                    Bloqueada para login, API, webhooks y crons hasta restaurarla.
                   </p>
                 </article>
               ))}
@@ -323,7 +340,22 @@ export default function SubcuentasPage() {
                 ).map(([label, value]) => (
                   <div key={label}>
                     <dt>{label}</dt>
-                    <dd className={value === 0 ? 'text-amber-400' : 'text-foreground'}>{value}</dd>
+                    <dd
+                      className={
+                        value === null ? 'text-muted-foreground' : value === 0 ? 'text-amber-400' : 'text-foreground'
+                      }
+                      title={value === null ? 'No se pudo leer esta tabla' : undefined}
+                      aria-label={value === null ? `${label}: no se pudo leer` : undefined}
+                    >
+                      {value === null ? (
+                        <>
+                          <span aria-hidden="true">s/d</span>
+                          <span className="sr-only">no se pudo leer</span>
+                        </>
+                      ) : (
+                        value
+                      )}
+                    </dd>
                   </div>
                 ))}
               </dl>
@@ -335,7 +367,10 @@ export default function SubcuentasPage() {
 
               <div className="border-border mt-3 space-y-3 border-t pt-3">
                 <div className="space-y-1">
-                  {t.members.map((m) => (
+                  {t.members === null ? (
+                    <p className="text-muted-foreground text-xs">No se pudo leer la lista de miembros.</p>
+                  ) : null}
+                  {(t.members ?? []).map((m) => (
                     <div key={m.userId} className="flex flex-wrap items-center gap-2 text-xs">
                       <span className="text-foreground">{m.fullName || m.email || m.userId}</span>
                       <span className="text-muted-foreground">{m.role}</span>

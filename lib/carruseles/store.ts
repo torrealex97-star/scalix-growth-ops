@@ -28,19 +28,25 @@ function uid(): string {
   return globalThis.crypto?.randomUUID?.() ?? 'id-' + Math.random().toString(36).slice(2) + Date.now().toString(36)
 }
 
-function rowToProject(r: any): CarruselProject {
+// Fila sin genérico de Supabase (deuda documentada): objeto de claves desconocidas y conversión
+// explícita por campo, en vez de dejar que `any` silencie un cambio de esquema.
+function textoDe(v: unknown): string {
+  return typeof v === 'string' ? v : ''
+}
+
+function rowToProject(r: Record<string, unknown>): CarruselProject {
   return {
-    id: r.id,
-    title: r.title,
+    id: textoDe(r.id),
+    title: textoDe(r.title),
     kind: r.kind as ProjectKind,
     aspectRatio: r.aspect_ratio as AspectRatio,
-    slides: Array.isArray(r.slides) ? r.slides : [],
-    referenceImages: Array.isArray(r.reference_images) ? r.reference_images : [],
-    caption: r.caption ?? null,
-    hashtags: Array.isArray(r.hashtags) ? r.hashtags : [],
+    slides: Array.isArray(r.slides) ? (r.slides as Slide[]) : [],
+    referenceImages: Array.isArray(r.reference_images) ? (r.reference_images as ReferenceImage[]) : [],
+    caption: typeof r.caption === 'string' ? r.caption : null,
+    hashtags: Array.isArray(r.hashtags) ? (r.hashtags as string[]) : [],
     isTemplate: !!r.is_template,
-    createdAt: r.created_at,
-    updatedAt: r.updated_at,
+    createdAt: textoDe(r.created_at),
+    updatedAt: textoDe(r.updated_at),
   }
 }
 
@@ -329,13 +335,13 @@ export async function listTemplates(tenantId: string): Promise<CarruselTemplate[
     .eq('tenant_id', tenantId)
     .order('created_at', { ascending: false })
   if (error) throw new Error(error.message)
-  return (data ?? []).map((r: any) => ({
-    id: r.id,
-    title: r.title,
+  return (data ?? []).map((r: Record<string, unknown>) => ({
+    id: textoDe(r.id),
+    title: textoDe(r.title),
     kind: r.kind as ProjectKind,
     aspectRatio: r.aspect_ratio as AspectRatio,
-    slides: Array.isArray(r.slides) ? r.slides : [],
-    createdAt: r.created_at,
+    slides: Array.isArray(r.slides) ? (r.slides as Slide[]) : [],
+    createdAt: textoDe(r.created_at),
   }))
 }
 

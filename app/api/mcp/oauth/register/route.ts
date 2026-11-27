@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { hashToken, randomToken } from '@/lib/mcp/crypto'
+import { ipDe, limitar } from '@/lib/security/rate-limit'
 import { redirectUriPermitida } from '@/lib/mcp/oauth'
 import { insertClient } from '@/lib/mcp/store'
 
@@ -10,11 +11,19 @@ import { insertClient } from '@/lib/mcp/store'
  * consentimiento al usuario en la pantalla de la app.
  *
  * Coste de abuso bajo: cada registro crea una fila que no puede usarse si el usuario nunca
- * aprueba el consentimiento; el secret se devuelve UNA vez.
+ * aprueba el consentimiento; el secret se devuelve UNA vez. Aun así el endpoint es público y
+ * escribe: se limita por IP para que nadie llene la tabla de clientes a base de POSTs.
  */
 const METODOS_AUTH = ['none', 'client_secret_post', 'client_secret_basic'] as const
 
 export async function POST(request: NextRequest) {
+  const lim = limitar(`mcp-register:${ipDe(request.headers)}`, 20, 60_000)
+  if (!lim.ok) {
+    return NextResponse.json(
+      { error: 'Demasiados registros' },
+      { status: 429, headers: { 'Retry-After': String(lim.reintentarEnSeg) } }
+    )
+  }
   let body: { client_name?: unknown; redirect_uris?: unknown; token_endpoint_auth_method?: unknown }
   try {
     body = await request.json()

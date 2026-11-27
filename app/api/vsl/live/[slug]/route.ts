@@ -56,6 +56,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ slug: st
     )
   } catch (e) {
     console.error('[vsl/live]', e)
-    return NextResponse.json({ watching: 0, watched: 0 }, { status: 200 })
+    // Un fallo de lectura NO es "0 viendo": 503 para que el player conserve el último dato bueno
+    // en vez de afirmar que no hay nadie. Un hueco no es un cero, tampoco en un contador.
+    return NextResponse.json(
+      { error: 'Contador no disponible', code: 'contador_no_disponible' },
+      { status: 503, headers: { 'Cache-Control': 'no-store' } }
+    )
   }
 }

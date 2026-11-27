@@ -115,8 +115,10 @@ export type TenantReadiness = {
   status: string
   createdAt: string
   brandName: string | null
-  counts: { miembros: number; productos: number; planes: number; integraciones: number }
-  members: { userId: string; email: string | null; fullName: string | null; role: string }[]
+  // `null` = no se pudo leer la tabla. NO es 0: la pantalla debe decir «no se pudo leer» en vez de
+  // pintar una subcuenta vacía que sí tiene datos.
+  counts: { miembros: number | null; productos: number | null; planes: number | null; integraciones: number | null }
+  members: { userId: string; email: string | null; fullName: string | null; role: string }[] | null
 }
 
 /**
@@ -131,9 +133,9 @@ export async function tenantsReadiness(sb: SupabaseClient): Promise<TenantReadin
     .order('created_at', { ascending: true })
   if (error) throw error
 
-  const counts = new Map<string, { miembros: number; productos: number; planes: number; integraciones: number }>()
+  const counts = new Map<string, TenantReadiness['counts']>()
   for (const t of (tenants ?? []) as { id: string }[]) {
-    counts.set(t.id, { miembros: 0, productos: 0, planes: 0, integraciones: 0 })
+    counts.set(t.id, { miembros: null, productos: null, planes: null, integraciones: null })
   }
 
   // Los miembros se listan además de contarse: para dar o quitar acceso hay que ver quién está.
@@ -157,7 +159,7 @@ export async function tenantsReadiness(sb: SupabaseClient): Promise<TenantReadin
     }
   }
 
-  const tablas: [string, keyof NonNullable<ReturnType<typeof counts.get>>][] = [
+  const tablas: [string, keyof TenantReadiness['counts']][] = [
     ['tenant_members', 'miembros'],
     ['products', 'productos'],
     ['payment_plans', 'planes'],
@@ -165,13 +167,15 @@ export async function tenantsReadiness(sb: SupabaseClient): Promise<TenantReadin
   ]
   for (const [table, campo] of tablas) {
     const { data, error: tableError } = await sb.from(table).select('tenant_id').limit(20_000)
-    // Un fallo al contar NO se convierte en 0: se deja el contador como estaba y la UI dice que no
+    // Un fallo al contar NO se convierte en 0: el contador se queda en `null` y la UI dice que no
     // se pudo leer, en vez de mostrar "0 productos" en una subcuenta que sí los tiene.
     if (tableError) continue
+    // Lectura correcta: el campo ya es un cero real (aunque no haya filas).
+    for (const bucket of counts.values()) if (bucket[campo] === null) bucket[campo] = 0
     for (const row of (data ?? []) as { tenant_id: string | null }[]) {
       if (!row.tenant_id) continue
       const bucket = counts.get(row.tenant_id)
-      if (bucket) bucket[campo]++
+      if (bucket) bucket[campo] = (bucket[campo] ?? 0) + 1
     }
   }
 
@@ -185,8 +189,9 @@ export async function tenantsReadiness(sb: SupabaseClient): Promise<TenantReadin
       status: t.status as string,
       createdAt: t.created_at as string,
       brandName,
-      counts: counts.get(t.id as string) ?? { miembros: 0, productos: 0, planes: 0, integraciones: 0 },
-      members: members.get(t.id as string) ?? [],
+      counts: counts.get(t.id as string) ?? { miembros: null, productos: null, planes: null, integraciones: null },
+      // La lista de miembros tampoco es una lista vacía cuando la lectura falló.
+      members: memberError ? null : (members.get(t.id as string) ?? []),
     }
   })
 }

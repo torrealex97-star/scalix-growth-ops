@@ -130,6 +130,12 @@ export function VslPlayer({
   const [resumeSec, setResumeSec] = useState<number | null>(null) // posición para ofrecer "continuar"
   const wantResumeRef = useRef(false) // bloquea el autoplay hasta que el usuario elija
   const [sp, setSp] = useState<{ watching: number; watched: number } | null>(null) // prueba social
+  // El contador es público y se lee cada 10 s. Si la lectura falla (503), NO se pinta el último
+  // valor como si fuera actual: un número viejo presentado como "viendo ahora" es otra forma de
+  // mentir. Se oculta el contador hasta que vuelva a leerse bien.
+  const [spIlegible, setSpIlegible] = useState(false)
+  // Reintento manual del contador: cambia la dependencia del efecto para volver a pedirlo ya.
+  const [spReintento, setSpReintento] = useState(0)
   const [showExitHook, setShowExitHook] = useState(false) // overlay "no te vayas"
   const exitShownRef = useRef(0) // veces mostrado (máx 2/sesión)
   const [showCta, setShowCta] = useState(false) // CTA programado (paridad Vidalytics)
@@ -344,9 +350,17 @@ export function VslPlayer({
       let alive = true
       const pull = () => {
         fetch(`/api/vsl/live/${video.slug}?tenant=${encodeURIComponent(video.tenant)}`)
-          .then((r) => r.json())
+          .then((r) => (r.ok ? r.json() : null))
           .then((d) => {
-            if (alive) setSp({ watching: Number(d.watching) || 0, watched: Number(d.watched) || 0 })
+            if (!alive) return
+            // 503 = contador ilegible: se marca y se oculta en el render, en vez de pintar 0 o
+            // repetir un número viejo como si fuera de ahora.
+            if (!d) {
+              setSpIlegible(true)
+              return
+            }
+            setSpIlegible(false)
+            setSp({ watching: Number(d.watching) || 0, watched: Number(d.watched) || 0 })
           })
           .catch(() => {})
       }
@@ -372,7 +386,7 @@ export function VslPlayer({
     }, 5_000)
     return () => clearInterval(id)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cfg.socialProof, video.slug])
+  }, [cfg.socialProof, video.slug, spReintento])
 
   // ---- Envío de latidos -----------------------------------------------------
   const sendBeat = useCallback(
@@ -990,9 +1004,21 @@ export function VslPlayer({
       )}
 
       {/* Prueba social: "viendo ahora" / "ya lo vieron" (esquina superior izquierda) */}
-      {sp && (cfg.socialProof === 'fake' || cfg.socialProof === 'real') && (
+      {spIlegible && cfg.socialProof === 'real' && !preview && (
+        <div className="absolute left-2.5 top-2.5 z-20 flex items-center gap-2 rounded-full bg-black/60 px-2.5 py-1 text-2xs text-white/85 backdrop-blur-sm">
+          <span role="status">No se pudo leer el contador</span>
+          <button
+            type="button"
+            onClick={() => setSpReintento((n) => n + 1)}
+            className="rounded-full border border-white/30 px-2 py-0.5 font-medium text-white hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:outline-none"
+          >
+            Reintentar
+          </button>
+        </div>
+      )}
+      {!spIlegible && sp && (cfg.socialProof === 'fake' || cfg.socialProof === 'real') && (
         <div className="pointer-events-none absolute left-2.5 top-2.5 z-20 flex flex-col gap-1">
-          {sp.watching > 0 && (
+          {!spIlegible && sp.watching > 0 && (
             <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-black/60 px-2.5 py-1 text-2xs font-medium text-white backdrop-blur-sm">
               <span className="relative flex h-2 w-2">
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-75" />

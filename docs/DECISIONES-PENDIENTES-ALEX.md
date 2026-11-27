@@ -113,3 +113,145 @@ diseño de `raw_events` que está en curso — por eso esta decisión es tambié
 | 3   | Reintento de onboarding de alumno             | **A** (outbox, coord. F1) o **B** (botón) | media sesión–1 sesión |
 
 Responde con "A5: X · Firma: X · Onboarding: X" y las ejecuto en ese orden.
+
+---
+
+# Actualización 27-nov — decisiones de la code review W2–W11
+
+Las tres de arriba siguen abiertas (la de devoluciones es `REF-01`; la pasada del 27-nov solo cerró
+los huecos de lectura, no el rediseño de idempotencia). Estas son las nuevas, todas de **escritura
+en producción, configuración del panel o acceso externo**, por eso no se ejecutaron:
+
+| #   | Decisión                                                                                                                                                                                                                                                                                                                                            | Por qué no la tomé solo                                                                                                 | Coste        |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------ |
+| 4   | **Aplicar `20261121100000_formacion_pantallas.sql`** (`training_lessons.panel_hrefs`, `DB-01`) **y `20260921100000_f6_fathom_match_review_contact_id.sql`** (`DB-02`: la versión está ocupada por `contacts_lifecycle`, la de Fathom nunca corrió) y regenerar tipos                                                                                | Es DDL en la BD viva; las migraciones ya están escritas y probadas contra el esquema, pero aplicarlas cambia producción | ~20 min      |
+| 5   | **Registrar el drift de migraciones** (`W2-01`/`W2-03`): 149 ficheros (147 versiones) vs **124 filas**, **62 versiones sin fila** y **39 filas sin fichero**; dos versiones duplicadas en disco (`20260919230000` ×2 y `20260921100000` ×2); cold calling quedó como `20261110151123` y `20260921100000` figura como `contacts_lifecycle` (`DB-02`) | Registrar versiones a mano sin tu OK deja el historial tocado; `supabase db push` está prohibido en este repo           | ~30 min      |
+| 6   | **Grants por lotes a `anon`/`authenticated`** (`W2-04`): `anon` con `INSERT/UPDATE/DELETE/TRUNCATE` en **114 tablas** y `authenticated` con `TRUNCATE` en **122** (sin exposición demostrada: RLS los bloquea y PostgREST no expone `TRUNCATE`)                                                                                                     | Cambia permisos de 114 tablas; exige dry-run `BEGIN…ROLLBACK` y advisors antes del commit                               | 1 sesión     |
+| 7   | **Buckets públicos** `carrusel-uploads` (16 archivos) e `ig-competitor-reels` (3) → privados + URLs firmadas                                                                                                                                                                                                                                        | Privatizarlos exige cambiar `getPublicUrl` y verificar publicación en Instagram y transcripción                         | media sesión |
+| 8   | **DSN de Sentry** (`NEXT_PUBLIC_SENTRY_DSN` en Production) y provocar un error controlado (`OBS-01`)                                                                                                                                                                                                                                                | No tengo acceso a las variables del proyecto en Vercel                                                                  | ~15 min      |
+| 9   | **GitHub Billing** (desbloquea CI y los 11 crons; `OPS-01`)                                                                                                                                                                                                                                                                                         | Solo el dueño de la cuenta puede levantarlo                                                                             | minutos      |
+| 10  | **Sesión QA real** para los 8 specs E2E y para ver `/formacion` y los paneles con datos reales                                                                                                                                                                                                                                                      | Requiere credenciales de una cuenta QA; el entorno de agentes no llega al preview                                       | 1 sesión     |
+| 11  | **`STD-02(b)`**: el fallback de marca `#8b8b93` ¿pasa a token de Tailwind o se queda como default de UI?                                                                                                                                                                                                                                            | Es una decisión de diseño, no un defecto medido                                                                         | minutos      |
+| 12  | **`VSL-02`**: allowlist de `Origin` en `/api/vsl/identify` (pública) — **resuelta 27-nov**, no requiere decisión                                                                                                                                                                                                                                    | Se implementó con el `originAllowed` existente + `tracking_sites.allowed_origins`; el embed same-origin sigue pasando   | 0            |
+| 13  | **`W2-06`**: activar «Leaked password protection» en Supabase Auth (hoy desactivada; el registro puede aceptar contraseñas de HaveIBeenPwned)                                                                                                                                                                                                       | Es configuración del panel de Supabase, no DDL ni código del repo; no hay test posible                                  | minutos      |
+
+Ninguna de estas bloquea el código de esta pasada: el barrido W2–W11 quedó con los defectos
+corregidos y con test, y estas son las únicas acciones que dependen de ti. `DB-01` es la única que
+mantiene un test en rojo (`npm test` 2844 tests, 2843 verdes; `DB-02` está bloqueada por la misma
+DDL y no tiene test propio porque no rompe la suite, solo el sync de Fathom en producción).
+
+### 12) `VSL-02` — allowlist de `Origin` en `/api/vsl/identify`: RESUELTA (27-nov)
+
+La crítica era correcta: identificar escribe email/nombre (PII) sobre una sesión y el UUID no podía
+ser la única capacidad. Ahora la ruta exige `Origin` (o, en su defecto, el origen del `Referer`) y lo
+valida con el helper que ya existía para el pixel (`originAllowed`) contra `tracking_sites.allowed_origins`
+de la subcuenta dueña de la sesión. Se permite siempre el propio origen de la app porque el embed se
+sirve desde ahí y su `fetch` es same-origin; las landings externas que ya tienen pixel se autorizan
+con sus dominios. Sin `Origin` ni `Referer` ⇒ **403**, y el `UPDATE` se acota además a
+`tenant_id`. El flujo legítimo no cambia (mismo `COALESCE` de email/nombre y mismo `sync`).
+Regresión: `tests/vsl-identify-autorizacion.test.mjs` (5 tests).
+
+---
+
+## W3 · Dinero — cierre y descartes (27-nov)
+
+W3 quedó implementada con 10 hallazgos corregidos (`COM-01/02/03`, `MON-01…06`, `CON-01`) y 18
+regresiones en `tests/dinero-fail-closed-w3.test.mjs`. No queda ningún hallazgo de W3 «pendiente».
+
+**Descartado por escrito, con motivo:**
+
+- **`REF-01`** (tope e idempotencia de devoluciones parciales) sigue bloqueado por la decisión
+  A5/A/B/C de arriba. Esta pasada cerró los huecos de lectura; no rediseña el clawback.
+- **Atomicidad multi-tabla sin RPC.** `sales/delete` ya compensaba; `collections/[id]` ahora también
+  restaura las comisiones si el cobro no llega a borrarse. No se añade una función RPC transaccional:
+  sería DDL nueva y cambiaría el contrato de las rutas; la compensación deja estado consistente o un
+  500 explícito con el snapshot en `audit_logs`/el id a revisar, nunca un `ok` sobre dinero perdido.
+- **Carrera de `payments/mark` con `23505`.** El ganador inserta y genera; el perdedor responde
+  `already`. El reintento posterior pasa por la rama idempotente, que ahora reconcilia. No se añade
+  una segunda reconciliación en el perdedor: duplicaría trabajo sin cambiar el resultado.
+- **`lib/finance/*` (`pnl`, `cohortes`, `reservationRefundSync`, `stripeFees`, `integrityGuards`).**
+  Barrido estático de lecturas sin `{ error }`: 0. `pnl`/`cohortes` calculan en memoria sobre filas
+  ya leídas con error consumido; no se encontró defecto nuevo que corregir.
+- **`contracts/my-status`** no se toca: no decide dinero; su lectura fallida no borra ni paga nada y
+  el bloqueo de acceso es disuasorio (los roles tienen acceso por diseño y pueden firmar fuera).
+
+Los gates de cierre están en `docs/CODEREVIEW_PLAN.md` §Verificación: `npm test` 2844/2843 (solo
+`DB-01`), `tsc` 0, `lint` 0/0, `format:check` 0, escrituras ciegas 0 y queries de tenant 0 candidatos.
+
+---
+
+## W4 · CRM, agenda y conversaciones — cierre y descartes (27-nov)
+
+W4 quedó implementada con `AGD-01` y 9 hallazgos más (`CRM-01/02/03`, `TASK-01`, `STU-01`,
+`CONV-01…04`), 13 regresiones en `tests/crm-w4-fail-closed.test.mjs`. No queda ningún hallazgo de
+W4 «pendiente». Los gates están en `docs/CODEREVIEW_PLAN.md` §Verificación: 2857 tests/2856 verdes
+(solo `DB-01`), `tsc` 0, `lint` 0/0, `format:check` 0, escrituras ciegas 0, tenant 0 candidatos y
+`build` EXIT=0.
+
+**Descartado por escrito, con motivo:**
+
+- **`lib/conversaciones/asignar.ts` / `eco.ts` / `memoria-bd.ts`.** Sus lecturas secundarias son
+  best-effort por diseño: si falla el reparto no se asigna (no se escribe una atribución
+  inventada); si falla el eco, el mensaje saliente se trata como humano y **pausa** la IA (fail-safe,
+  no fail-open); la memoria es contexto no crítico y su pérdida no cambia dinero, permisos ni
+  estado. No se convierten en 500 porque tumbarían la bandeja entera por una optimización.
+- **`lib/cold-calling/panel.ts` (nombres de responsables).** Un fallo de lectura solo deja el nombre
+  vacío en el panel; no decide ni escribe. No se añade una consulta nueva ni se duplica el helper.
+- **`tenantActiveUsers` (`lib/users.ts`).** Si la lista de miembros falla, las propuestas de tareas
+  por IA salen sin responsable y el usuario las revisa antes de crear; no se inserta nada sin
+  confirmación. Cambiarlo a `throw` obligaría a tocar comisiones (fuera de W4) y convertiría una
+  lista best-effort en un fallo de toda la pantalla.
+- **Atomicidad multitabla de acceso al curso.** `students/course-access` ya declara
+  `externalApplied: true` si GHL aplicó y falló el registro local; no se añade una RPC transaccional
+  (DDL nueva y cambio de contrato) en este pase.
+- **E2E y revisión visual.** No se ejecutaron los specs E2E ni una revisión de contraste en
+  navegador (sesión QA pendiente). Los 13 tests son estáticos/unitarios y no sustituyen esa prueba.
+
+---
+
+## W5 · Marketing y captación — cierre y descartes (27-nov)
+
+W5 quedó implementada con 8 hallazgos (`FRM-01…04`, `MKT-01`, `TST-01`, `LCH-01`, `AFI-01`) y 9
+regresiones en `tests/marketing-w5-fail-closed.test.mjs`. No queda ningún hallazgo de W5 «pendiente».
+Gates: 2857+9 = **2866 tests, 2865 verdes** (solo `DB-01`), `tsc` 0, `lint` 0/0, `format:check` 0,
+escrituras ciegas 0, tenant 0 candidatos y `build` EXIT=0.
+
+**Descartado por escrito, con motivo:**
+
+- **Instagram y carruseles.** Sus ficheros están reclamados por otra hebra y el usuario pidió
+  expresamente no tocarlos. Se revisó el contrato desde fuera (presupuestos por paso, cuota global
+  `CRON-01`) y no se modificó ni un byte; cualquier hallazgo interno se releva en esa rama.
+- **`resolverContacto` de lanzamientos.** Un fallo de lectura devuelve «no identificado» y la
+  entrega queda en el sobre para enlace manual; no se escribe una atribución inventada. Se corrigió
+  `recordConfirmation` (que sí convertía el fallo en «sin apuntado»); el matching sigue siendo
+  deliberadamente conservador (regla «ante la duda, encola»).
+- **`lib/funnels/queries.ts`** sigue construyendo el count de VSL a mano por TS2589; ya tiene
+  deadline y `error` consumido. Reescribir el patrón no aporta un defecto medido.
+- **Efectos best-effort posteriores al submit** (atribución/cualificación): la respuesta ya está
+  guardada y el fallo se registra; no se convierten en 500 que inciten a reenviar el formulario.
+- **E2E y revisión visual:** pendientes de la sesión QA; los 8 tests son estáticos/unitarios.
+
+---
+
+## W6 · Analítica — cierre y descartes (27-nov)
+
+W6 quedó implementada con 4 hallazgos (`KPI-01`, `KPI-02`, `MET-01`, `DH-01`) y 7 regresiones en
+`tests/analytics-w6-fail-closed.test.mjs`. No queda ningún hallazgo de W6 «pendiente». Gates:
+2866+7 = **2873 tests, 2872 verdes** (solo `DB-01`), `tsc` 0, `lint` 0/0, `format:check` 0,
+escrituras ciegas 0, tenant 0 candidatos, `test:metrics` 789/789 y `build` EXIT=0.
+
+**Descartado por escrito, con motivo:**
+
+- **`analitica/embudo`: anotaciones del equipo.** `fetch(...).catch(() => {})` deja la gráfica sin
+  marcas si falla la API de anotaciones; son metadatos secundarios, no una cifra del embudo ni una
+  decisión de dinero. Convertirlo en 500 tumbaría toda la pantalla por una capa decorativa.
+- **`select('*')` de `targets` en `analitica/ranking`.** Deuda de proyección preexistente y ya
+  registrada; no hay 400 ni lentitud medida y cambiarla exige verificar cada consumidor.
+- **`lib/instagram/snapshot.ts` y métricas de conversaciones IG.** El snapshot devuelve `null` si
+  no puede leer, pero esos ficheros pertenecen a la hebra de Instagram reclamada.
+- **Cap de 10.000 filas en Data Health.** Las lecturas masivas de contactos/agendas/campañas/
+  Instagram/eventos usan `.limit(10000)`; no hay medición de que una subcuenta los supere y
+  paginar las seis fuentes cambiaría el coste de la pantalla sin un fallo observado. Si aparece
+  una subcuenta por encima del cap, se convierte en hallazgo con su propia regresión.
+
+Los E2E y la revisión visual siguen pendientes de la sesión QA; los 7 tests son estáticos/unitarios.

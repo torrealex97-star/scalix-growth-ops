@@ -38,6 +38,9 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ ok: true })
   } catch (err) {
-    return NextResponse.json({ error: err instanceof Error ? err.message : String(err) }, { status: 500 })
+    // El detalle va al log, no al cliente: esta ruta es pública y el mensaje de una excepción puede
+    // contener internals (URLs, nombres de tabla). El cliente solo necesita saber que reintente.
+    console.error('[api/auth/set-password POST]', err)
+    return NextResponse.json({ error: 'No se pudo guardar la contraseña. Inténtalo de nuevo.' }, { status: 500 })
   }
 }
