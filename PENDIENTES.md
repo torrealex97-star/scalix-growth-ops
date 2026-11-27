@@ -1,3 +1,12 @@
+## ACCIÓN REQUERIDA — verificar en producción el análisis de estilo de reels y el packaging de Shorts (27-nov)
+
+Nuevo módulo: reels divididos en piezas medidas (hook, habla, estructura, montaje, transiciones, color),
+«Mi estilo», nota de hook, radar con mediana mínima de 4 posts y título/descripción de Shorts por linter.
+Probado con tests y en Chromium con vídeos sintéticos; **falta comprobarlo con datos reales**:
+(1) transcribir un reel y ver que `ai_analysis.medicion` trae palabras con tiempo (Groq), (2) «Medir montaje
+y color» en un reel ya transcrito sin error de CORS, (3) revisar el primer Short que suba el cron.
+Checklist completa y estado INSPECTED/TESTED/VERIFIED en `docs/CONTENIDO_ESTILO_REELS_YOUTUBE.md` §5-§6.
+
 ## Hallazgo de arquitectura — patrón de acceso a `appointments` (27-oct, medición del bucle EXPLAIN del #635)
 
 Cerrado el bucle del InitPlan RLS (#635): los helpers de Auth ya se resuelven una vez por

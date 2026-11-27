@@ -1,5 +1,13 @@
 // Adapted from the MIT-licensed instagram-research-tool by manthanpatelll.
 // The implementation is intentionally provider-neutral and keeps unknown metrics as null.
+import { clasificarFormula } from '@/lib/content/hookscore'
+
+/**
+ * Mínimo de posts del MISMO creador para que su mediana sea una línea base (regla de swipe.py,
+ * youtube-agent-skill, MIT): con 1-2 posts la «mediana» es el propio post y el múltiplo es ruido
+ * — un creador con un solo reel salía siempre como 1,0× y dos posts se repartían 1,8× / 0,2×.
+ */
+export const MIN_POSTS_MEDIANA = 4
 
 export type ParsedSocialVideoUrl = {
   platform: 'instagram' | 'tiktok' | 'youtube'
@@ -95,6 +103,10 @@ export function rankRadarPosts<T extends RadarCandidate>(
     views_per_hour: number | null
     outlier_score: number | null
     suspicious_reach: boolean
+    /** Posts del creador en la muestra: si es < MIN_POSTS_MEDIANA no hay outlier_score. */
+    baseline_posts: number
+    /** Fórmula de hook que usa el caption (las 21 de hooks.json); juicio sobre las palabras, no sobre el resultado. */
+    hook_formula: string | null
   }
 > {
   const byCreator = new Map<string, number[]>()
@@ -105,12 +117,16 @@ export function rankRadarPosts<T extends RadarCandidate>(
   }
   return posts
     .map((post) => {
-      const baseline = post.username ? median(byCreator.get(post.username) || []) : null
+      const muestra = post.username ? byCreator.get(post.username) || [] : []
+      const baseline = muestra.length >= MIN_POSTS_MEDIANA ? median(muestra) : null
+      const caption = typeof post.caption === 'string' ? post.caption.split('\n')[0] : ''
       return {
         ...post,
         views_per_hour: viewsPerHour(post.views_count, post.published_at, now),
         outlier_score: outlierScore(post.views_count, baseline),
         suspicious_reach: isSuspiciousReach(post.views_count, post.likes_count),
+        baseline_posts: muestra.length,
+        hook_formula: caption ? clasificarFormula(caption) : null,
       }
     })
     .sort((a, b) => (b.outlier_score ?? b.views_per_hour ?? -1) - (a.outlier_score ?? a.views_per_hour ?? -1))

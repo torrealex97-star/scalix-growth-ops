@@ -108,8 +108,8 @@ function Tarjeta({ p, guardada, onToggle }: { p: PiezaEstilo; guardada: boolean;
       <dl className="mt-2 space-y-0.5 text-xs">
         {p.specs.map(([k, v]) => (
           <div key={k} className="flex justify-between gap-3">
-            <dt className="text-muted-foreground">{k}</dt>
-            <dd className="text-right text-foreground">{v}</dd>
+            <dt className="shrink-0 text-muted-foreground">{k}</dt>
+            <dd className="min-w-0 break-words text-right text-foreground">{v}</dd>
           </div>
         ))}
       </dl>

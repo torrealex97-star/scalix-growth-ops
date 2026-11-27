@@ -29,6 +29,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { formatNumber, formatDateTime } from '@/lib/utils'
 import { ExternalThumbnail } from '@/components/social/ExternalThumbnail'
 import { ReelAnalysisView, type AnalisisReelUI } from '@/components/social/ReelAnalysisView'
+import { ShortsEnCola } from '@/components/social/ShortsEnCola'
 
 type Media = {
   id: string
@@ -522,6 +523,7 @@ export default function InstagramPage() {
           />
         </div>
       )}
+      {platform === 'youtube' && <ShortsEnCola items={media.filter((m) => matchYoutube(m)?.status === 'pending')} />}
 
       {/* Tabs */}
       <div className="flex gap-1 border-b border-border">

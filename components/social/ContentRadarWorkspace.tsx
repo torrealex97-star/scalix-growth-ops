@@ -48,6 +48,9 @@ type RadarPost = {
   outlier_score: number | null
   suspicious_reach: boolean
   published_at: string | null
+  /** Posts del creador en la muestra; con menos de 4 no hay mediana ni outlier. */
+  baseline_posts?: number
+  hook_formula?: string | null
 }
 type RadarData = {
   windowHours: number
@@ -258,11 +261,27 @@ export function ContentRadarWorkspace({ initialView }: { initialView: ContentRad
                         />
                       </div>
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="text-xs text-muted-foreground">@{post.username || 'desconocido'}</span>
                           {post.outlier_score != null && post.outlier_score >= 2 && (
                             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-2xs text-emerald-500">
                               <TrendingUp className="h-3 w-3" /> outlier
+                            </span>
+                          )}
+                          {post.outlier_score == null && post.baseline_posts != null && post.baseline_posts < 4 && (
+                            <span
+                              className="rounded-full bg-muted px-2 py-0.5 text-2xs text-muted-foreground"
+                              title="Con menos de 4 posts del creador su mediana no es una base fiable: se ordena por velocidad."
+                            >
+                              sin base ({post.baseline_posts} post{post.baseline_posts === 1 ? '' : 's'})
+                            </span>
+                          )}
+                          {post.hook_formula && (
+                            <span
+                              className="rounded-full bg-primary/10 px-2 py-0.5 text-2xs text-primary"
+                              title="Fórmula de hook que usan las palabras del caption (juicio sobre el texto, no sobre por qué funcionó)"
+                            >
+                              {post.hook_formula}
                             </span>
                           )}
                         </div>

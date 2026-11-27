@@ -18,6 +18,7 @@
 //    como medido algo que solo ha inferido.
 
 import { formatNumber } from '@/lib/utils'
+import { hookHablado, puntuarHook } from '@/lib/content/hookscore'
 
 // ── Tipos ────────────────────────────────────────────────────────────────────
 
@@ -202,7 +203,11 @@ export function velocidadHabla(pps: number): string {
 
 export function piezasDeAudio(m: MedicionAudio | null | undefined): PiezaEstilo[] {
   const r = m ? resumirHabla(m) : null
-  if (!r) return []
+  if (!r || !m) return []
+  // Puntuación del hook hablado (port de hookscore.py de youtube-agent-skill). Es una HEURÍSTICA sobre
+  // palabras medidas: se dice en la propia etiqueta para que nadie la lea como predicción.
+  const frase = hookHablado(m.palabras)
+  const nota = puntuarHook(frase)
   const hook: PiezaEstilo = {
     clave: 'hook',
     titulo: TITULO_PIEZA.hook,
@@ -215,6 +220,13 @@ export function piezasDeAudio(m: MedicionAudio | null | undefined): PiezaEstilo[
       ['Palabras en 0-3 s', String(r.palabrasHook)],
       ['Velocidad del hook', `${d1(r.ppsHook)} palabras/s`],
       ['Dicho en 0-3 s', r.textoHook ? `«${r.textoHook}»` : '—'],
+      ...(nota
+        ? ([
+            ['Nota del hook (heurística)', `${nota.veredicto}/100 · ${nota.banda}`],
+            ['Fórmula', nota.formula ?? 'ninguna (suena a resumen, no a hook)'],
+            ['Propiedad más floja', `${nota.masDebil} (${nota.propiedades[nota.masDebil]})`],
+          ] as [string, string][])
+        : []),
     ],
     reglas: [
       r.arranque <= 0.4
@@ -222,6 +234,8 @@ export function piezasDeAudio(m: MedicionAudio | null | undefined): PiezaEstilo[
         : `Recorta el arranque: aquí la voz entra en el ${seg(r.arranque)}; en tu versión, que entre antes de 0,4 s.`,
       `Mete unas ${r.palabrasHook} palabras en los 3 primeros segundos (${d1(r.ppsHook)} por segundo).`,
       ...(r.textoHook ? [`Estructura del gancho a imitar (no copiar): «${r.textoHook}».`] : []),
+      ...(nota && nota.banda !== 'fuerte' ? [`Para mejorarlo: ${nota.arreglo}.`] : []),
+      ...(nota?.formula ? [`Fórmula a reutilizar: «${nota.formula}».`] : []),
     ],
     origen: 'medido',
     fuente: 'audio',
