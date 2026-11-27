@@ -11,6 +11,8 @@
 //  - Las etiquetas casi no cuentan: no se generan. Hashtags: como mucho 3 (YouTube muestra 3).
 // Determinista y sin IA: corre en el cron, no cuesta nada y siempre da el mismo resultado.
 
+import { puntuarHook } from '@/lib/content/hookscore'
+
 const ESCRITORIO = 60
 const MOVIL = 40
 const DURO = 100
@@ -181,8 +183,15 @@ export function paqueteShort(input: {
     vistos.add(t.toLowerCase())
     candidatos.push({ origen, lint: lintTitulo(t) })
   }
-  // Estable: a igualdad de nota gana el orden de la lista (hook > caption > frase > tema).
-  const ganador = [...candidatos].sort((a, b) => b.lint.nota - a.lint.nota)[0]
+  // El tema de la IA DESCRIBE el vídeo, no engancha («Responder leads con IA»): por ser corto sacaría
+  // buena nota, así que solo compite si no hay hook ni caption utilizables.
+  const titulables = candidatos.filter((c) => c.origen !== 'tema')
+  // Empate en el linter (mide FORMA: longitud, cifra, mayúsculas): desempata la nota del hook, que mide
+  // si engancha — «Hola chicos, hoy un vídeo increíble» y un buen caption pueden sacar el mismo 76.
+  const enganche = (c: CandidatoTitulo) => puntuarHook(c.lint.titulo)?.veredicto ?? 0
+  const ganador = [...(titulables.length ? titulables : candidatos)].sort(
+    (a, b) => b.lint.nota - a.lint.nota || enganche(b) - enganche(a)
+  )[0]
   const titulo = ganador?.lint.titulo || 'Nuevo Short'
 
   const ctaIg = ctaInstagram(caption)

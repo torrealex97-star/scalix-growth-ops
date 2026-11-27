@@ -252,3 +252,13 @@ test('fusionarEnEstilo es idempotente y respeta el texto manual', async () => {
   assert.ok(!/Habla ya/.test(dos))
   assert.equal(fusionarEnEstilo(dos, ''), 'Tono directo.')
 })
+
+test('una medición guardada con cortes pero sin transiciones no rompe las piezas', () => {
+  const piezas = piezasDelReel({
+    estilo_visual: { version: 1, fps: 8, duracion: 10, cortes: [1, 3], transiciones: [], grado: null },
+  })
+  assert.deepEqual(
+    piezas.map((p) => p.clave),
+    ['montaje']
+  )
+})

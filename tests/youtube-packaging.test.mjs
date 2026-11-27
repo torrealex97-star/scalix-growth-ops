@@ -78,3 +78,31 @@ test('el espejo del cron usa el paquete y el cliente no duplica #Shorts', () => 
   const client = readFileSync(new URL('../lib/youtube/client.ts', import.meta.url), 'utf8')
   assert.match(client, /\/#shorts\/i\.test\(description\)/)
 })
+
+test('el tema de la IA solo es título si no hay hook ni caption utilizables', () => {
+  const p = paqueteShort({
+    caption: 'El error que hace que tus leads no contesten nunca',
+    permalink: null,
+    analysis: { tema: 'Responder leads con IA' },
+  })
+  assert.equal(p.titulo, 'El error que hace que tus leads no contesten nunca')
+  assert.ok(
+    p.candidatos.some((c) => c.origen === 'tema'),
+    'el tema sigue listado como candidato'
+  )
+  assert.equal(
+    paqueteShort({ caption: '#solohashtags', permalink: null, analysis: { tema: 'Responder leads con IA' } }).titulo,
+    'Responder leads con IA'
+  )
+})
+
+test('a igualdad de nota de título, gana la candidata que mejor engancha (hookscore)', () => {
+  const p = paqueteShort({
+    caption: 'El error que hace que tus leads no contesten nunca',
+    permalink: null,
+    analysis: { hook: 'Hola chicos, hoy un vídeo increíble' },
+  })
+  const notas = p.candidatos.map((c) => c.lint.nota)
+  assert.equal(notas[0], notas[1], 'el caso de prueba es un empate real en el linter')
+  assert.equal(p.titulo, 'El error que hace que tus leads no contesten nunca')
+})

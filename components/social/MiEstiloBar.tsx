@@ -50,13 +50,9 @@ const guiaJSON = (estilo: MiEstilo) =>
     2
   )
 
-/** Barra compacta + diálogo con la guía combinada de las piezas guardadas. */
-export function MiEstiloBar({ tenant }: { tenant: string }) {
-  const estilo = useMiEstilo(tenant)
-  const [abierto, setAbierto] = useState(false)
+/** Botones de la guía (copiar, JSON, enviar a guiones, vaciar): los mismos en el diálogo y en la página. */
+export function AccionesMiEstilo({ tenant, estilo }: { tenant: string; estilo: MiEstilo }) {
   const [enviando, setEnviando] = useState(false)
-  const n = ORDEN_PIEZAS.filter((k) => estilo[k]).length
-  if (!n) return null
 
   const copiar = async () => {
     try {
@@ -94,6 +90,45 @@ export function MiEstiloBar({ tenant }: { tenant: string }) {
       setEnviando(false)
     }
   }
+
+  return (
+    <div className="flex flex-wrap gap-2">
+      <button
+        onClick={copiar}
+        className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs text-primary-foreground hover:opacity-90"
+      >
+        <Copy className="h-3.5 w-3.5" /> Copiar guía (Markdown)
+      </button>
+      <button
+        onClick={() => descargar('mi-estilo.json', guiaJSON(estilo), 'application/json')}
+        className="flex items-center gap-1.5 rounded-md bg-muted px-3 py-1.5 text-xs text-foreground hover:bg-muted/70"
+      >
+        <Download className="h-3.5 w-3.5" /> JSON
+      </button>
+      <button
+        onClick={enviarAGuiones}
+        disabled={enviando}
+        className="flex items-center gap-1.5 rounded-md bg-muted px-3 py-1.5 text-xs text-foreground hover:bg-muted/70 disabled:opacity-60"
+        title="Añade las reglas de hook, habla y estructura al estilo que usa el generador de guiones"
+      >
+        <Send className="h-3.5 w-3.5" /> Enviar a estilo de guiones
+      </button>
+      <button
+        onClick={() => vaciarMiEstilo(tenant)}
+        className="ml-auto flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground"
+      >
+        <Trash2 className="h-3.5 w-3.5" /> Vaciar
+      </button>
+    </div>
+  )
+}
+
+/** Barra compacta + diálogo con la guía combinada de las piezas guardadas. */
+export function MiEstiloBar({ tenant }: { tenant: string }) {
+  const estilo = useMiEstilo(tenant)
+  const [abierto, setAbierto] = useState(false)
+  const n = ORDEN_PIEZAS.filter((k) => estilo[k]).length
+  if (!n) return null
 
   return (
     <>
@@ -148,33 +183,8 @@ export function MiEstiloBar({ tenant }: { tenant: string }) {
               )
             })}
           </div>
-          <div className="flex flex-wrap gap-2 pt-1">
-            <button
-              onClick={copiar}
-              className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs text-primary-foreground hover:opacity-90"
-            >
-              <Copy className="h-3.5 w-3.5" /> Copiar guía (Markdown)
-            </button>
-            <button
-              onClick={() => descargar('mi-estilo.json', guiaJSON(estilo), 'application/json')}
-              className="flex items-center gap-1.5 rounded-md bg-muted px-3 py-1.5 text-xs text-foreground hover:bg-muted/70"
-            >
-              <Download className="h-3.5 w-3.5" /> JSON
-            </button>
-            <button
-              onClick={enviarAGuiones}
-              disabled={enviando}
-              className="flex items-center gap-1.5 rounded-md bg-muted px-3 py-1.5 text-xs text-foreground hover:bg-muted/70 disabled:opacity-60"
-              title="Añade las reglas de hook, habla y estructura al estilo que usa el generador de guiones"
-            >
-              <Send className="h-3.5 w-3.5" /> Enviar a estilo de guiones
-            </button>
-            <button
-              onClick={() => vaciarMiEstilo(tenant)}
-              className="ml-auto flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground"
-            >
-              <Trash2 className="h-3.5 w-3.5" /> Vaciar
-            </button>
+          <div className="pt-1">
+            <AccionesMiEstilo tenant={tenant} estilo={estilo} />
           </div>
         </DialogContent>
       </Dialog>

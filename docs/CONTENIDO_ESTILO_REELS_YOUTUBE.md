@@ -14,6 +14,8 @@ o el radar, actualiza este documento en el mismo PR.
 | Cualquier análisis › «Mi estilo» | Guarda la mejor pieza de cada reel, las combina en una guía, la exporta (Markdown/JSON) y envía las reglas de guion al estilo del generador. |
 | Instagram › filtro YouTube | «Así saldrán los próximos Shorts»: título y descripción que el espejo automático va a usar, con la nota del linter y por qué ganó ese título. |
 | Instagram › Radar | Outlier solo con ≥4 posts del creador; badge «sin base (N posts)» y la **fórmula de hook** del caption. |
+| **Vídeos cortos** (menú propio) | Reels + Shorts en una cuadrícula con nota de hook y ritmo de montaje; Mi estilo a página completa; Shorts en YouTube; Probar hooks. Ver §7. |
+| **Long form** (menú propio) | Vídeos largos del canal con múltiplo sobre tu mediana, revisión de título/descripción/capítulos y «Arregla esto primero»; Título y miniatura; Probar hooks. Ver §7. |
 
 ## 2. De dónde sale cada regla
 
@@ -106,6 +108,10 @@ Espejo IG → YouTube (cron youtube-backfill)
 | Groq devuelve timestamps por palabra | **INSPECTED** | Contrato de la API revisado; no se llamó a Groq real (sin clave en el entorno) |
 | Pantallas con sesión real en la app | **PENDIENTE** | Supabase no accesible desde el entorno de desarrollo |
 | Primer Short subido con el packaging nuevo | **PENDIENTE** | Lo hará el próximo cron |
+| Secciones Vídeos cortos y Long form (7 pantallas) | VERIFIED (aislado) | Renderizadas en Chromium con datos simulados y el CSS real: sin errores de consola, sin scroll horizontal a 390 px; estado «sin conectar» comprobado. Las capturas destaparon y arreglaron 4 cosas (ver §7) |
+| Estructura, menú y permisos de las secciones | TESTED | `tests/secciones-video.test.mjs` |
+| Revisión de long form (capítulos, descripción, múltiplo) | TESTED | `tests/youtube-long-form.test.mjs` |
+| Lectura real del canal (`GET /youtube/videos`) | **INSPECTED** | Llamadas de la Data API revisadas; sin canal conectado en el entorno de desarrollo |
 
 ## 6. Checklist pendiente
 
@@ -128,3 +134,38 @@ Marca cada punto cuando esté hecho (con fecha). Lo verificable en producción v
 - [ ] Siguiente iteración (no hecho): retención real de los Shorts (YouTube Analytics API, requiere scope
       nuevo de OAuth) — port de `yt-retention`.
 - [ ] Decisión: ¿persistir «Mi estilo» en servidor por subcuenta? Requiere tabla nueva (DDL con confirmación).
+- [ ] **Abrir Long form con el canal conectado** y comprobar que salen los vídeos de más de 3 min con views,
+      miniatura y revisión. Si sale «YouTube rechazó la conexión», reconectar en Integraciones.
+- [ ] Decisión: ¿el rol **Editor** debe ver Vídeos cortos y Long form? Hoy NO (su lista de pestañas está fijada
+      por test a propósito). Si sí: añadir `'/videos-cortos', '/long-form'` a `editor` en
+      `lib/auth/permissions.ts`, `'editor'` a sus entradas de `lib/nav.ts` y actualizar los dos tests.
+- [ ] Siguiente iteración (no hecho): retención por vídeo en Long form con YouTube Analytics (el scope
+      `yt-analytics.readonly` ya se pide al conectar) — port de `yt-retention`.
+
+## 7. Secciones Vídeos cortos y Long form (27-nov)
+
+Mismo patrón visual que Instagram para que las tres se usen igual: **pestañas con URL propia arriba →
+cabecera (icono + título + una frase de para qué sirve + acciones) → fila de KPIs → contenido**, y en las
+herramientas, **tres pasos numerados de «cómo funciona»** para que la primera visita no necesite manual.
+Piezas comunes en `components/video/SeccionVideo.tsx` (`LayoutSeccion`, `CabeceraPagina`, `Kpi`,
+`ComoFunciona`, `ChipNota`). Colores de nota: packaging 80/60; hook 72/55 (escala del hookscore original).
+
+| Ruta | Pantalla | Fuente de datos |
+| --- | --- | --- |
+| `/videos-cortos` | Rendimiento: reels + Shorts en tarjetas (views IG/YT, nota del hook, ritmo de montaje), filtros y orden, «Ver estilo» / «Analizar» | `ig_media` (REELS) + `youtube_uploads` |
+| `/videos-cortos/estilo` | Mi estilo a página completa: 6 huecos (llenos o «elegir de un vídeo») + acciones | localStorage por subcuenta |
+| `/videos-cortos/youtube` | Shorts en YouTube: publicados, en cola (con título/descripción que llevarán) y fallidos con su error | `youtube_uploads` + `ig_media` |
+| `/videos-cortos/hooks` y `/long-form/hooks` | Probar hooks: varios a la vez, nota, 5 propiedades, fórmula, arreglo; las 21 fórmulas desplegables | navegador (sin coste) |
+| `/long-form` | Rendimiento: vídeos >3 min del canal, ×mediana (≥4 vídeos), nota de packaging, «Arregla esto primero», detalle con buscador simulado y capítulos | `GET /api/[tenant]/evergreen/youtube/videos` (conexión «youtube», solo lectura, 3 unidades de cuota, caché 5 min) |
+| `/long-form/titulos` | Título y miniatura: varios títulos + texto de miniatura, cortes móvil/escritorio, fallos y aciertos | navegador (sin coste) |
+
+**Encontrado y corregido al verificar el render** (todo con test de regresión):
+1. Una medición guardada con cortes pero sin transiciones tumbaba la página de Mi estilo → la pieza se omite.
+2. «Arregla esto primero» daba como motivo el corte en móvil (el fallo más leve) → fallos por gravedad.
+3. El tema de la IA («Responder leads con IA») ganaba como título del Short a un caption que engancha → el tema
+   solo es título si no hay hook ni caption.
+4. Empate en el linter de título entre un hook flojo y un buen caption → desempata la nota del hook.
+
+**Permisos**: las dos secciones cuelgan del departamento marketing (roles de liderazgo + marketing). El rol
+Editor **no** las ve todavía: es una decisión pendiente (§6), no un olvido.
+

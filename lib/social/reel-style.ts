@@ -628,18 +628,20 @@ export function piezasVisuales(v: MedicionVisual | null | undefined, palabras: P
     const cuenta = new Map<TipoTransicion, number>()
     for (const t of v.transiciones) cuenta.set(t.tipo, (cuenta.get(t.tipo) || 0) + 1)
     const ranking = [...cuenta.entries()].sort((a, b) => b[1] - a[1])
-    out.push({
-      clave: 'transiciones',
-      titulo: TITULO_PIEZA.transiciones,
-      titular: `${mayus(ranking[0][0])} en el ${pct(ranking[0][1] / v.transiciones.length)} de los cambios`,
-      specs: ranking.map(([k, n]) => [mayus(k), pct(n / v.transiciones.length)] as [string, string]),
-      reglas: [
-        `Transiciones: ${ranking.map(([k, n]) => `${k} ${pct(n / v.transiciones.length)}`).join(', ')}.`,
-        ...(cuenta.get('flash blanco') ? ['Usa el flash blanco solo para marcar los cambios de bloque.'] : []),
-      ],
-      origen: 'medido',
-      fuente: 'píxeles',
-    })
+    // Una fila guardada con cortes pero sin transiciones (mal formada) no debe tumbar la pantalla.
+    if (ranking.length)
+      out.push({
+        clave: 'transiciones',
+        titulo: TITULO_PIEZA.transiciones,
+        titular: `${mayus(ranking[0][0])} en el ${pct(ranking[0][1] / v.transiciones.length)} de los cambios`,
+        specs: ranking.map(([k, n]) => [mayus(k), pct(n / v.transiciones.length)] as [string, string]),
+        reglas: [
+          `Transiciones: ${ranking.map(([k, n]) => `${k} ${pct(n / v.transiciones.length)}`).join(', ')}.`,
+          ...(cuenta.get('flash blanco') ? ['Usa el flash blanco solo para marcar los cambios de bloque.'] : []),
+        ],
+        origen: 'medido',
+        fuente: 'píxeles',
+      })
   }
   const color = piezaColor(v.grado)
   if (color) out.push(color)
@@ -763,4 +765,42 @@ export function fusionarEnEstilo(promptActual: string, reglas: string): string {
   if (!reglas.trim()) return base
   const bloque = `${MARCA_INICIO}\nReglas de Mi estilo (medidas en reels de referencia):\n${reglas.trim()}\n${MARCA_FIN}`
   return base ? `${base}\n\n${bloque}` : bloque
+}
+
+/**
+ * Lo mínimo de un análisis para pintar una TARJETA sin abrirlo: nota del hook (del hook hablado si
+ * hay audio medido; si no, del hook que escribió la IA) y velocidad de montaje si se midió.
+ */
+export function resumenEstilo(a: AnalisisConMedicion | null | undefined): {
+  analizado: boolean
+  notaHook: number | null
+  bandaHook: string | null
+  formulaHook: string | null
+  hookMedido: boolean
+  montaje: string | null
+  planoMediano: number | null
+} {
+  if (!a)
+    return {
+      analizado: false,
+      notaHook: null,
+      bandaHook: null,
+      formulaHook: null,
+      hookMedido: false,
+      montaje: null,
+      planoMediano: null,
+    }
+  const hablado = a.medicion?.palabras?.length ? hookHablado(a.medicion.palabras) : ''
+  const nota = puntuarHook(hablado || a.hook || '')
+  const v = a.estilo_visual
+  const plano = v && v.duracion > 0 && v.cortes.length ? resumirMontaje(v).planoMediano : null
+  return {
+    analizado: true,
+    notaHook: nota?.veredicto ?? null,
+    bandaHook: nota?.banda ?? null,
+    formulaHook: nota?.formula ?? null,
+    hookMedido: !!hablado,
+    montaje: v ? (v.cortes.length ? velocidadMontaje(plano!) : 'plano secuencia') : null,
+    planoMediano: plano,
+  }
 }

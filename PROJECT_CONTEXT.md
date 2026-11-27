@@ -396,6 +396,8 @@ Reels divididos en piezas de estilo MEDIDAS (audio con timestamps de Whisper + p
 ESTIMADAS (IA), combinables en «Mi estilo»; nota de hook en español y 21 fórmulas; Shorts espejados con
 título elegido por linter y CTA de ManyChat traducido; radar sin outlier con <4 posts del creador. Port de
 dos repos MIT (Visual Style Builder y youtube-agent-skill; las 11 skills `yt-*` están en `.claude/skills/`).
+Secciones de menú **Vídeos cortos** (`/videos-cortos`) y **Long form** (`/long-form`, vídeos del canal
+vía conexión «youtube» de solo lectura) con el mismo patrón visual que Instagram (`components/video/`).
 Todo en el JSONB `ai_analysis` (sin DDL). Detalle, decisiones, verificación y checklist pendiente:
 `docs/CONTENIDO_ESTILO_REELS_YOUTUBE.md`.
 

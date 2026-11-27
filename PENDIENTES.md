@@ -5,7 +5,9 @@ Nuevo módulo: reels divididos en piezas medidas (hook, habla, estructura, monta
 Probado con tests y en Chromium con vídeos sintéticos; **falta comprobarlo con datos reales**:
 (1) transcribir un reel y ver que `ai_analysis.medicion` trae palabras con tiempo (Groq), (2) «Medir montaje
 y color» en un reel ya transcrito sin error de CORS, (3) revisar el primer Short que suba el cron.
-Checklist completa y estado INSPECTED/TESTED/VERIFIED en `docs/CONTENIDO_ESTILO_REELS_YOUTUBE.md` §5-§6.
+(4) abrir **Long form** con el canal de YouTube conectado. Nuevas secciones en el menú: **Vídeos cortos** y
+**Long form**, con el mismo patrón que Instagram. Decisión pendiente: ¿el rol Editor debe verlas?
+Checklist completa y estado INSPECTED/TESTED/VERIFIED en `docs/CONTENIDO_ESTILO_REELS_YOUTUBE.md` §5-§7.
 
 ## Hallazgo de arquitectura — patrón de acceso a `appointments` (27-oct, medición del bucle EXPLAIN del #635)
 
