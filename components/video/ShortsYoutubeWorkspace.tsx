@@ -13,6 +13,7 @@ import { ShortsEnCola } from '@/components/social/ShortsEnCola'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Skeleton } from '@/components/ui/skeleton'
 import { CabeceraPagina, Kpi } from '@/components/video/SeccionVideo'
+import { GraficaViewsCortos } from '@/components/video/GraficasVideo'
 
 type Upload = {
   ig_media_external_id: string
@@ -113,6 +114,21 @@ export function ShortsYoutubeWorkspace() {
         />
       ) : (
         <>
+          <GraficaViewsCortos
+            soloYoutube
+            puntos={[...subidos]
+              .sort((a, b) => Date.parse(a.updated_at || '0') - Date.parse(b.updated_at || '0'))
+              .slice(-12)
+              .map((u) => ({
+                etiqueta: u.updated_at
+                  ? new Intl.DateTimeFormat('es-ES', { day: '2-digit', month: 'short' }).format(new Date(u.updated_at))
+                  : '—',
+                titulo: titulo(u),
+                ig: 0,
+                yt: u.views || 0,
+                nota: null,
+              }))}
+          />
           <ShortsEnCola items={enCola.map((u) => reelDe.get(u.ig_media_external_id)).filter((r): r is Reel => !!r)} />
           {fallidos.length > 0 && (
             <div className="rounded-xl border border-red-500/30 bg-red-500/5 p-4">

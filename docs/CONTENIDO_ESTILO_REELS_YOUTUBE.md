@@ -159,6 +159,24 @@ Piezas comunes en `components/video/SeccionVideo.tsx` (`LayoutSeccion`, `Cabecer
 | `/long-form` | Rendimiento: vídeos >3 min del canal, ×mediana (≥4 vídeos), nota de packaging, «Arregla esto primero», detalle con buscador simulado y capítulos | `GET /api/[tenant]/evergreen/youtube/videos` (conexión «youtube», solo lectura, 3 unidades de cuota, caché 5 min) |
 | `/long-form/titulos` | Título y miniatura: varios títulos + texto de miniatura, cortes móvil/escritorio, fallos y aciertos | navegador (sin coste) |
 
+**Gráficas (28-nov)** — para que las secciones sean igual de visuales que Instagram (que tiene tarjetas de
+plataforma y gráficas de crecimiento). Todas en `components/video/GraficasVideo.tsx`, mismo `ChartCard`, ejes y
+tooltip que Instagram, tokens `--brand-500/--brand-300/--destructive` (nunca hex), eje en cero, línea de
+referencia en vez de doble eje, % en la leyenda y **una frase de conclusión** sobre cada gráfica:
+
+| Pantalla | Gráfica | Qué responde |
+| --- | --- | --- |
+| Vídeos cortos | Tarjetas de plataforma Todas · Instagram · YouTube Shorts (filtran todo, como en Instagram) | ¿Dónde están mis views? |
+| Vídeos cortos | Views de los 12 últimos, apiladas IG + YT | ¿Cuál rindió más y cuánto aporta YouTube? |
+| Vídeos cortos | Nota del hook vs views (dispersión, referencia en 55) | ¿Rinden más mis hooks con más nota? (correlación, no causa; con ≥2 vídeos por lado) |
+| Shorts en YouTube | Views de los 12 últimos Shorts | ¿Qué Short funcionó? |
+| Long form | Views por vídeo con la mediana como línea; los ≥2× destacados y con su «3,5×» encima | ¿Qué vídeo estudiar? |
+| Long form | Estado del packaging: título / descripción / capítulos apilado bien-mejorable-arreglar | ¿Qué está más roto en el canal? |
+
+Verificado en Chromium: rellenos resueltos a los tokens (`getComputedStyle`), sin errores de consola, sin scroll
+horizontal a 390 px. Ojo al revisar capturas: una captura de página completa redimensiona la ventana y reinicia la
+animación de entrada de Recharts (barras vacías en la foto, no en la app).
+
 **Encontrado y corregido al verificar el render** (todo con test de regresión):
 1. Una medición guardada con cortes pero sin transiciones tumbaba la página de Mi estilo → la pieza se omite.
 2. «Arregla esto primero» daba como motivo el corte en móvil (el fallo más leve) → fallos por gravedad.

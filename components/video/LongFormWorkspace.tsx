@@ -34,6 +34,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { EmptyState } from '@/components/ui/empty-state'
 import { Skeleton } from '@/components/ui/skeleton'
 import { CabeceraPagina, ChipNota, Kpi } from '@/components/video/SeccionVideo'
+import { GraficaPackaging, GraficaViewsLargos, type PuntoLargo } from '@/components/video/GraficasVideo'
 
 type Respuesta =
   | { conectado: false }
@@ -114,6 +115,21 @@ export function LongFormWorkspace() {
     return fallo ? { video: peor, fallo } : null
   }, [largos, revisiones])
 
+  // Serie de la gráfica: los 15 últimos vídeos largos en orden de publicación (izquierda = más antiguo).
+  const serie: PuntoLargo[] = useMemo(
+    () =>
+      [...largos]
+        .filter((v) => v.views != null)
+        .sort((a, b) => Date.parse(a.publicado || '0') - Date.parse(b.publicado || '0'))
+        .slice(-15)
+        .map((v) => ({
+          etiqueta: fecha(v.publicado).replace(/ \d{4}$/, ''),
+          titulo: v.titulo,
+          views: v.views!,
+          multiplo: mult.get(v.id) ?? null,
+        })),
+    [largos, mult]
+  )
   const notaMedia = largos.length
     ? Math.round(largos.reduce((s, v) => s + revisiones.get(v.id)!.nota, 0) / largos.length)
     : null
@@ -238,6 +254,13 @@ export function LongFormWorkspace() {
             </p>
           </div>
         </button>
+      )}
+
+      {largos.length >= 2 && (
+        <div className="grid gap-3 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <GraficaViewsLargos puntos={serie} medianaCanal={mediana} />
+          <GraficaPackaging revisiones={largos.map((v) => revisiones.get(v.id)!)} />
+        </div>
       )}
 
       {largos.length === 0 ? (

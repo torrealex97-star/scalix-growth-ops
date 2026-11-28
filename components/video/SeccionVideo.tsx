@@ -127,3 +127,46 @@ export function ChipNota({
     </span>
   )
 }
+
+const COLOR_PLATAFORMA = {
+  brand: { activa: 'border-brand-500 bg-brand-500/10', icono: 'text-brand-400' },
+  pink: { activa: 'border-pink-500 bg-pink-500/10', icono: 'text-pink-400' },
+  red: { activa: 'border-red-500 bg-red-500/10', icono: 'text-red-400' },
+} as const
+
+/** Tarjeta grande y clicable de plataforma: la misma que usa Instagram › Rendimiento para filtrar. */
+export function TarjetaPlataforma({
+  activa,
+  onClick,
+  icon: Icon,
+  color,
+  etiqueta,
+  valor,
+  pista,
+}: {
+  activa: boolean
+  onClick: () => void
+  icon: LucideIcon
+  color: keyof typeof COLOR_PLATAFORMA
+  etiqueta: string
+  valor: string
+  pista: string
+}) {
+  const c = COLOR_PLATAFORMA[color]
+  return (
+    <button
+      onClick={onClick}
+      aria-pressed={activa}
+      className={cn(
+        'rounded-xl border-2 p-4 text-left transition-colors',
+        activa ? c.activa : 'border-border bg-card/50 hover:border-border/80'
+      )}
+    >
+      <div className={cn('flex items-center gap-2 text-sm font-semibold', activa ? c.icono : 'text-muted-foreground')}>
+        <Icon className="h-4 w-4" /> {etiqueta}
+      </div>
+      <p className="mt-2 text-2xl font-bold text-foreground tabular-nums">{valor}</p>
+      <p className="mt-0.5 text-xs text-muted-foreground">{pista}</p>
+    </button>
+  )
+}

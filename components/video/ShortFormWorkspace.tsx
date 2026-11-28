@@ -7,7 +7,18 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { toast } from 'sonner'
-import { AlertTriangle, Eye, Film, Loader2, MonitorPlay, ScanLine, Smartphone, Sparkles, Wand2 } from 'lucide-react'
+import {
+  AlertTriangle,
+  Camera,
+  Clock,
+  Film,
+  Loader2,
+  MonitorPlay,
+  ScanLine,
+  Smartphone,
+  Sparkles,
+  Wand2,
+} from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { useTenant, useTenantId } from '@/lib/tenant-context'
 import { formatNumber, cn } from '@/lib/utils'
@@ -17,7 +28,8 @@ import { ReelAnalysisView, type AnalisisReelUI } from '@/components/social/ReelA
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Skeleton } from '@/components/ui/skeleton'
-import { CabeceraPagina, ChipNota, Kpi, UMBRALES_HOOK } from '@/components/video/SeccionVideo'
+import { CabeceraPagina, ChipNota, Kpi, TarjetaPlataforma, UMBRALES_HOOK } from '@/components/video/SeccionVideo'
+import { GraficaHookViews, GraficaViewsCortos, type PuntoCorto } from '@/components/video/GraficasVideo'
 
 type Reel = {
   id: string
@@ -36,6 +48,7 @@ type Short = { ig_media_external_id: string; youtube_video_id: string | null; st
 
 type Orden = 'views' | 'recientes' | 'hook'
 type Filtro = 'todos' | 'analizados' | 'sin'
+type Plataforma = 'todas' | 'instagram' | 'youtube'
 
 const compacto = (n: number | null | undefined) =>
   n == null ? '—' : formatNumber(n, { notation: 'compact', maximumFractionDigits: 1 })
@@ -81,6 +94,7 @@ export function ShortFormWorkspace() {
   const [error, setError] = useState<string | null>(null)
   const [orden, setOrden] = useState<Orden>('views')
   const [filtro, setFiltro] = useState<Filtro>('todos')
+  const [plataforma, setPlataforma] = useState<Plataforma>('todas')
   const [abierto, setAbierto] = useState<string | null>(null)
   const [analizando, setAnalizando] = useState<string | null>(null)
 
@@ -115,8 +129,10 @@ export function ShortFormWorkspace() {
   const shortDe = useMemo(() => new Map(shorts.map((s) => [s.ig_media_external_id, s])), [shorts])
   const filas = useMemo(() => {
     const conResumen = reels.map((r) => ({ r, e: resumenEstilo(r.ai_analysis), yt: shortDe.get(r.external_id) }))
-    const filtradas = conResumen.filter(({ e }) =>
-      filtro === 'todos' ? true : filtro === 'analizados' ? e.analizado : !e.analizado
+    const filtradas = conResumen.filter(
+      ({ e, yt }) =>
+        (filtro === 'todos' ? true : filtro === 'analizados' ? e.analizado : !e.analizado) &&
+        (plataforma === 'youtube' ? yt?.status === 'uploaded' : true)
     )
     return filtradas.sort((a, b) =>
       orden === 'views'
@@ -125,7 +141,7 @@ export function ShortFormWorkspace() {
           ? (b.e.notaHook ?? -1) - (a.e.notaHook ?? -1)
           : Date.parse(b.r.published_at || '0') - Date.parse(a.r.published_at || '0')
     )
-  }, [reels, shortDe, filtro, orden])
+  }, [reels, shortDe, filtro, orden, plataforma])
 
   const analizados = reels.filter((r) => r.ai_analysis).length
   const notas = reels.map((r) => resumenEstilo(r.ai_analysis).notaHook).filter((n): n is number => n != null)
@@ -133,6 +149,28 @@ export function ShortFormWorkspace() {
   const viewsIg = reels.reduce((s, r) => s + (r.views || 0), 0)
   const subidos = shorts.filter((s) => s.status === 'uploaded')
   const viewsYt = subidos.reduce((s, y) => s + (y.views || 0), 0)
+  const enCola = shorts.filter((s) => s.status === 'pending').length
+  // Serie de las gráficas: los 12 últimos publicados, en orden de publicación (izquierda = más antiguo).
+  const serie: PuntoCorto[] = useMemo(
+    () =>
+      [...reels]
+        .filter(
+          (r) => r.published_at && (plataforma !== 'youtube' || shortDe.get(r.external_id)?.status === 'uploaded')
+        )
+        .sort((a, b) => Date.parse(a.published_at!) - Date.parse(b.published_at!))
+        .slice(-12)
+        .map((r) => {
+          const yt = shortDe.get(r.external_id)
+          return {
+            etiqueta: fecha(r.published_at),
+            titulo: r.caption?.split('\n')[0] || 'Sin descripción',
+            ig: plataforma === 'youtube' ? 0 : r.views || 0,
+            yt: plataforma === 'instagram' || yt?.status !== 'uploaded' ? 0 : yt.views || 0,
+            nota: resumenEstilo(r.ai_analysis).notaHook,
+          }
+        }),
+    [reels, shortDe, plataforma]
+  )
 
   const analizar = async (r: Reel) => {
     setAnalizando(r.id)
@@ -170,20 +208,43 @@ export function ShortFormWorkspace() {
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <Kpi icon={Film} etiqueta="Vídeos cortos" valor={formatNumber(reels.length)} color="text-pink-400" />
-        <Kpi icon={Eye} etiqueta="Views en Instagram" valor={compacto(viewsIg)} color="text-pink-400" />
-        <Kpi
-          icon={MonitorPlay}
-          etiqueta="Views en YouTube Shorts"
-          valor={compacto(viewsYt)}
-          pista={`${formatNumber(subidos.length)} subidos`}
-          color="text-red-400"
+      {/* Mismo patrón que Instagram › Rendimiento: tarjetas grandes de plataforma que filtran todo lo de abajo. */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <TarjetaPlataforma
+          activa={plataforma === 'todas'}
+          onClick={() => setPlataforma('todas')}
+          icon={Film}
+          color="brand"
+          etiqueta="Todas"
+          valor={compacto(viewsIg + viewsYt)}
+          pista={`views en ${formatNumber(reels.length)} vídeos`}
         />
+        <TarjetaPlataforma
+          activa={plataforma === 'instagram'}
+          onClick={() => setPlataforma('instagram')}
+          icon={Camera}
+          color="pink"
+          etiqueta="Instagram"
+          valor={compacto(viewsIg)}
+          pista={`views · ${formatNumber(reels.length)} reels`}
+        />
+        <TarjetaPlataforma
+          activa={plataforma === 'youtube'}
+          onClick={() => setPlataforma('youtube')}
+          icon={MonitorPlay}
+          color="red"
+          etiqueta="YouTube Shorts"
+          valor={compacto(viewsYt)}
+          pista={`views · ${formatNumber(subidos.length)} publicados`}
+        />
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         <Kpi
           icon={ScanLine}
           etiqueta="Analizados"
           valor={`${formatNumber(analizados)}/${formatNumber(reels.length)}`}
+          pista="con hook, ritmo y montaje"
           color="text-primary"
         />
         <Kpi
@@ -193,7 +254,21 @@ export function ShortFormWorkspace() {
           pista="heurística, sobre los analizados"
           color="text-amber-400"
         />
+        <Kpi
+          icon={Clock}
+          etiqueta="Shorts en cola"
+          valor={formatNumber(enCola)}
+          pista="saldrán solos en YouTube"
+          color="text-red-400"
+        />
       </div>
+
+      {!cargando && serie.length >= 2 && (
+        <div className="grid gap-3 lg:grid-cols-2">
+          <GraficaViewsCortos puntos={serie} />
+          <GraficaHookViews puntos={serie} />
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Segmentado

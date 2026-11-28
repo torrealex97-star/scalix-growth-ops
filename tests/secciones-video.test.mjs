@@ -59,3 +59,23 @@ test('resumen de tarjeta: sin análisis no hay nota; con análisis, nota del hoo
   assert.equal(r.hookMedido, false)
   assert.equal(r.montaje, 'muy rápido')
 })
+
+test('las secciones de vídeo son tan visuales como Instagram: tarjetas de plataforma y gráficas', () => {
+  const cortos = read('components/video/ShortFormWorkspace.tsx')
+  assert.match(cortos, /<TarjetaPlataforma/)
+  assert.match(cortos, /<GraficaViewsCortos/)
+  assert.match(cortos, /<GraficaHookViews/)
+  const largos = read('components/video/LongFormWorkspace.tsx')
+  assert.match(largos, /<GraficaViewsLargos/)
+  assert.match(largos, /<GraficaPackaging/)
+  assert.match(read('components/video/ShortsYoutubeWorkspace.tsx'), /<GraficaViewsCortos/)
+})
+
+test('las gráficas usan tokens de diseño, nunca colores hex (regla de CLAUDE.md)', () => {
+  const graficas = read('components/video/GraficasVideo.tsx')
+  assert.doesNotMatch(graficas, /#[0-9a-f]{3,8}\b/i)
+  assert.match(graficas, /hsl\(var\(--brand-500\)/)
+  // Barras con eje en cero y referencia en vez de doble eje (skill data-visualization-pro).
+  assert.doesNotMatch(graficas, /yAxisId/)
+  assert.match(graficas, /<ReferenceLine/)
+})
