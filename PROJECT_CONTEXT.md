@@ -331,13 +331,14 @@ Leer `docs/ACTIVE_HANDOFF.md` cuando se necesite contexto histórico detallado.
 
 ## 12. GOTCHAS de arquitectura — Crons, Vercel & GitHub Actions
 
-### Arquitectura de Crons (límite Vercel Free)
+### Arquitectura de Crons (Vercel Cron desde el 28-nov-2026)
 
 La política operativa canónica de rendimiento, capacidad y coste vive en `docs/FREE_TIER_OPERATIONS.md`; no dupliques ni relajes sus presupuestos en documentos secundarios.
 
-- **Distribución:** Vercel Hobby limita a máximo 2 crons en `vercel.json` (`meta-ads`, `reminders`).
-- **Delegación a GitHub Actions:** los 7 crons restantes (`monthly`, `sequra-morosos`, `analyze-calls`, `ai-insights`, `meta`, `meta-daily`, `instagram`) se disparan desde `.github/workflows/cron-*.yml` con sus horarios originales + `workflow_dispatch`.
-- **Autenticación:** cada workflow hace un **GET** a la URL de producción con el header `Authorization: Bearer CRON_SECRET`; el endpoint recorre TODAS las subcuentas activas.
+- **Planificador:** todos los crons de producción viven en `vercel.json` (Hobby admite hasta 100 crons diarios; la vieja nota de «máximo 2» era falsa). Inventario y horarios en `docs/FREE_TIER_OPERATIONS.md` › Inventario de cron jobs.
+- **GitHub Actions:** los `.github/workflows/cron-*.yml` quedan **solo para disparo manual** (sin `schedule`). Excepciones: `cron-fathom-closers` (cada 30 min, Hobby no lo permite; Vercel le da un respaldo diario) y `backup-nocturno` (necesita `pg_dump`). `tests/crons-planificador-unico.test.mjs` impide programar un cron en los dos sitios.
+- **Por qué se movió:** GitHub Actions dejó de ejecutar nada del 23 al 28-nov-2026 por un bloqueo de la cuenta y los crons de producción estuvieron cinco días parados sin que nada avisara.
+- **Autenticación:** Vercel Cron hace **GET** con `Authorization: Bearer CRON_SECRET` (lo inyecta solo si la variable existe en Production); el endpoint recorre TODAS las subcuentas activas.
 
 ### Reglas críticas para evitar incidentes
 

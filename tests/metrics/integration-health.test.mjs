@@ -1,16 +1,24 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { CHECK_TTL_MS, FIXES, assessIntegration, fixFor, isStale } from '../../lib/integrations/health.ts'
+import { readFileSync } from 'node:fs'
+
+// Las rutas que vercel.json programa DE VERDAD (como VERCEL_CRON_ROUTES en lib/ops/vercel-crons.ts). Un
+// fixture con «ninguna ruta programada» ya no describe producción: desde el 28-nov-2026 todas las syncs
+// diarias las dispara Vercel Cron, y sin ellas el panel diría «sin planificador» con razón.
+const RUTAS_VERCEL = JSON.parse(readFileSync(new URL('../../vercel.json', import.meta.url), 'utf8')).crons.map((c) =>
+  c.path.replace(/^\/api\/[^/]+\/evergreen\//, '')
+)
 
 const AHORA = Date.parse('2026-09-13T12:00:00Z')
 const hace = (ms) => new Date(AHORA - ms).toISOString()
 
-// Facts mínimos: sin rutas programadas ni pg_cron, todo a cero, para que cada test declare solo lo
-// que le importa.
+// Facts mínimos: las rutas reales de vercel.json, sin pg_cron y todo a cero, para que cada test declare
+// solo lo que le importa (un test que quiera «sin planificador» pasa `vercel: []`).
 const facts = (over = {}) => ({
   configuredKeys: new Set(over.keys ?? []),
   rowCounts: over.rowCounts ?? {},
-  vercelScheduled: new Set(over.vercel ?? []),
+  vercelScheduled: new Set(over.vercel ?? RUTAS_VERCEL),
   pgCronReady: over.pgCronReady ?? false,
 })
 
@@ -103,7 +111,7 @@ test('credenciales buenas pero sincronización sin planificador es rojo', () => 
   const h = assessIntegration(
     { id: 'meta', required: ['META_ACCESS_TOKEN'], testable: true },
     {
-      facts: facts({ keys: ['META_ACCESS_TOKEN'], rowCounts: { campaigns: 0 } }),
+      facts: facts({ keys: ['META_ACCESS_TOKEN'], rowCounts: { campaigns: 0 }, vercel: [] }),
       lastCheck: { ok: true, message: '2 cuentas', checkedAt: hace(1000) },
       now: AHORA,
     }
