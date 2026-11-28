@@ -68,6 +68,10 @@
       "schedule": "0 8 * * *"
     },
     {
+      "path": "/api/_/evergreen/cron/fathom-closers",
+      "schedule": "0 20 * * *"
+    },
+    {
       "path": "/api/_/evergreen/cron/sequra-morosos",
       "schedule": "0 8 * * 1"
     },

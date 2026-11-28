@@ -335,8 +335,8 @@ Leer `docs/ACTIVE_HANDOFF.md` cuando se necesite contexto histórico detallado.
 
 La política operativa canónica de rendimiento, capacidad y coste vive en `docs/FREE_TIER_OPERATIONS.md`; no dupliques ni relajes sus presupuestos en documentos secundarios.
 
-- **Planificador:** todos los crons de producción viven en `vercel.json` (Hobby admite hasta 100 crons diarios; la vieja nota de «máximo 2» era falsa). Inventario y horarios en `docs/FREE_TIER_OPERATIONS.md` › Inventario de cron jobs.
-- **GitHub Actions:** los `.github/workflows/cron-*.yml` quedan **solo para disparo manual** (sin `schedule`). Excepciones: `cron-fathom-closers` (cada 30 min, Hobby no lo permite; Vercel le da un respaldo diario) y `backup-nocturno` (necesita `pg_dump`). `tests/crons-planificador-unico.test.mjs` impide programar un cron en los dos sitios.
+- **Planificador:** todos los crons de producción viven en `vercel.json`. Límite oficial de Vercel Hobby (https://vercel.com/docs/cron-jobs/usage-and-pricing, comprobado el 28-nov-2026): 100 crons por proyecto, cada expresión como mucho una vez al día, ±59 min; una expresión más frecuente hace fallar el despliegue. La vieja nota de «máximo 2» era falsa. Inventario y horarios en `docs/FREE_TIER_OPERATIONS.md` › Inventario de cron jobs.
+- **GitHub Actions:** los `.github/workflows/cron-*.yml` quedan **solo para disparo manual** (sin `schedule`). Fathom corre dos veces al día con dos entradas en `vercel.json`. Única excepción: `backup-nocturno` (necesita `pg_dump`). `tests/crons-planificador-unico.test.mjs` impide programar un cron en los dos sitios.
 - **Por qué se movió:** GitHub Actions dejó de ejecutar nada del 23 al 28-nov-2026 por un bloqueo de la cuenta y los crons de producción estuvieron cinco días parados sin que nada avisara.
 - **Autenticación:** Vercel Cron hace **GET** con `Authorization: Bearer CRON_SECRET` (lo inyecta solo si la variable existe en Production); el endpoint recorre TODAS las subcuentas activas.
 
