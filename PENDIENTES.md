@@ -1,3 +1,14 @@
+## URGENTE — GitHub Actions no ejecuta nada desde el 27-nov (crons de producción y backup parados)
+
+Detectado el 28-nov al intentar validar el PR #781. Desde al menos **2026-11-27 00:25 UTC** TODOS los workflows
+fallan en 2-4 s sin ejecutar un solo paso (los jobs no tienen log: HTTP 404). No es el código: le pasa igual a
+los crons programados que nadie ha tocado — `cron: stripe-payments`, `meta`, `meta-daily`, `instagram`,
+`calendly-ghl`, `analyze-calls`, `fathom-closers`, `ai-insights`, `social-radar` y **`backup: nocturno`**. El
+último CI que corrió de verdad fue el 21-nov. Patrón típico de cuenta bloqueada en GitHub (facturación, límite de
+gasto o minutos de Actions agotados). **Revisar GitHub › Settings › Billing and plans › Actions** y, una vez
+resuelto, relanzar a mano el backup y los crons de cobros/Meta del periodo perdido. Comprobar con
+`Actions` que la siguiente ejecución dura minutos, no segundos.
+
 ## ACCIÓN REQUERIDA — verificar en producción el análisis de estilo de reels y el packaging de Shorts (27-nov)
 
 Nuevo módulo: reels divididos en piezas medidas (hook, habla, estructura, montaje, transiciones, color),
