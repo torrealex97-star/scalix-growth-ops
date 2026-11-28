@@ -692,6 +692,8 @@ export function validarMedicionVisual(raw: unknown): MedicionVisual | null {
   const transiciones = o.transiciones
     .map((t) => ({ t: Number(t?.t), tipo: t?.tipo as TipoTransicion }))
     .filter((t) => Number.isFinite(t.t) && t.t >= 0 && t.t <= duracion && tipos.includes(t.tipo))
+    // resumirMontaje calcula los planos como diferencias consecutivas: los cortes deben ir en orden.
+    .sort((a, b) => a.t - b.t)
   let grado: Grado | null = null
   if (o.grado) {
     const g = o.grado

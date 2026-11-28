@@ -13,6 +13,10 @@ import {
   type MiEstilo,
 } from '@/lib/social/reel-style'
 import { quitarPieza, useMiEstilo, vaciarMiEstilo } from '@/lib/social/mi-estilo-store'
+import { useSesion } from '@/lib/tenant-context'
+
+/** Quién puede cambiar el estilo de guiones: lo mismo que exige PUT /settings/ig-style. */
+const PUEDEN_ENVIAR = ['admin', 'director']
 
 const NOMBRE = 'Mi estilo'
 
@@ -53,6 +57,9 @@ const guiaJSON = (estilo: MiEstilo) =>
 /** Botones de la guía (copiar, JSON, enviar a guiones, vaciar): los mismos en el diálogo y en la página. */
 export function AccionesMiEstilo({ tenant, estilo }: { tenant: string; estilo: MiEstilo }) {
   const [enviando, setEnviando] = useState(false)
+  const sesion = useSesion()
+  // Sin esto, marketing/manager pulsaban y recibían un error genérico: el servidor solo deja a admin/director.
+  const puedeEnviar = !!sesion && (sesion.isSuperAdmin || PUEDEN_ENVIAR.includes(sesion.rol ?? ''))
 
   const copiar = async () => {
     try {
@@ -107,9 +114,13 @@ export function AccionesMiEstilo({ tenant, estilo }: { tenant: string; estilo: M
       </button>
       <button
         onClick={enviarAGuiones}
-        disabled={enviando}
-        className="flex items-center gap-1.5 rounded-md bg-muted px-3 py-1.5 text-xs text-foreground hover:bg-muted/70 disabled:opacity-60"
-        title="Añade las reglas de hook, habla y estructura al estilo que usa el generador de guiones"
+        disabled={enviando || !puedeEnviar}
+        className="flex items-center gap-1.5 rounded-md bg-muted px-3 py-1.5 text-xs text-foreground hover:bg-muted/70 disabled:cursor-not-allowed disabled:opacity-60"
+        title={
+          puedeEnviar
+            ? 'Añade las reglas de hook, habla y estructura al estilo que usa el generador de guiones'
+            : 'Solo admin o director pueden cambiar el estilo de guiones. Copia la guía y pásasela.'
+        }
       >
         <Send className="h-3.5 w-3.5" /> Enviar a estilo de guiones
       </button>

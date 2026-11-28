@@ -145,7 +145,15 @@ export function ReelAnalysisView({
   // Medir es trabajo del navegador: si se cierra la vista, se cancela.
   useEffect(() => () => control.current?.abort(), [])
 
-  const actualizar = (nuevo: AnalisisReelUI) => {
+  // Siempre sobre el análisis MÁS RECIENTE (no el del cierre): medir audio y píxeles pueden solaparse y
+  // ninguno debe borrar lo que acaba de guardar el otro.
+  const ultimo = useRef(a)
+  useEffect(() => {
+    ultimo.current = a
+  }, [a])
+  const actualizar = (cambio: (previo: AnalisisReelUI) => AnalisisReelUI) => {
+    const nuevo = cambio(ultimo.current)
+    ultimo.current = nuevo
     setA(nuevo)
     onAnalysisChange?.(nuevo)
   }
@@ -166,7 +174,7 @@ export function ReelAnalysisView({
       })
       const json = await res.json()
       if (!res.ok) throw new Error(json.error)
-      actualizar({ ...a, estilo_visual: medicion })
+      actualizar((previo) => ({ ...previo, estilo_visual: medicion }))
       toast.success(`Montaje medido: ${medicion.cortes.length} cortes`)
     } catch (e) {
       if ((e as Error).name !== 'AbortError')
@@ -187,7 +195,11 @@ export function ReelAnalysisView({
       })
       const json = await res.json()
       if (!res.ok) throw new Error(json.error)
-      actualizar(json.analysis)
+      // Si la medición visual llegó mientras se transcribía, se conserva.
+      actualizar((previo) => ({
+        ...json.analysis,
+        estilo_visual: json.analysis?.estilo_visual ?? previo.estilo_visual ?? null,
+      }))
       toast.success(
         json.analysis?.medicion ? 'Audio medido palabra a palabra' : 'Re-analizado (Whisper no devolvió tiempos)'
       )

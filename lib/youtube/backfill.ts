@@ -41,13 +41,26 @@ async function loadPendingRows(sb: SupabaseClient, tenantId: string): Promise<Pe
   if (!pendingUploads?.length) return []
   const { data: pendingMedia } = await sb
     .from('ig_media')
-    .select('external_id, caption, permalink, media_url, published_at, ai_analysis')
+    // Solo hook/tema del análisis: el JSONB entero lleva la medición palabra a palabra (egress del cron).
+    .select(
+      'external_id, caption, permalink, media_url, published_at, ai_hook:ai_analysis->>hook, ai_tema:ai_analysis->>tema'
+    )
     .eq('tenant_id', tenantId)
     .in(
       'external_id',
       pendingUploads.map((r) => r.ig_media_external_id)
     )
-  const mediaByExternalId = new Map((pendingMedia ?? []).map((m) => [m.external_id, m]))
+  type FilaMedia = Omit<PendingMedia, 'ai_analysis'> & {
+    external_id: string
+    ai_hook: string | null
+    ai_tema: string | null
+  }
+  const mediaByExternalId = new Map(
+    ((pendingMedia ?? []) as unknown as FilaMedia[]).map(({ ai_hook, ai_tema, ...m }) => [
+      m.external_id,
+      { ...m, ai_analysis: ai_hook || ai_tema ? { hook: ai_hook ?? undefined, tema: ai_tema ?? undefined } : null },
+    ])
+  )
   return pendingUploads.map((r) => ({
     ig_media_external_id: r.ig_media_external_id,
     ig_media: mediaByExternalId.get(r.ig_media_external_id) ?? null,

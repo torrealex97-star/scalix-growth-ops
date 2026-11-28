@@ -98,32 +98,41 @@ export function ShortFormWorkspace() {
   const [abierto, setAbierto] = useState<string | null>(null)
   const [analizando, setAnalizando] = useState<string | null>(null)
 
-  const cargar = useCallback(async () => {
-    const sb = createClient()
-    const [r, y] = await Promise.all([
-      sb
-        .from('ig_media')
-        .select(
-          'id, external_id, caption, permalink, thumbnail_url, media_url, published_at, views, likes, saved, ai_analysis'
-        )
-        .eq('tenant_id', tenantId)
-        .eq('media_product_type', 'REELS')
-        .order('published_at', { ascending: false })
-        .limit(200),
-      sb
-        .from('youtube_uploads')
-        .select('ig_media_external_id, youtube_video_id, status, views')
-        .eq('tenant_id', tenantId),
-    ])
-    // Un fallo de lectura NO se pinta como «0 vídeos»: se dice.
-    setError(r.error?.message || y.error?.message || null)
-    setReels((r.data as Reel[]) || [])
-    setShorts((y.data as Short[]) || [])
-    setCargando(false)
-  }, [tenantId])
+  const cargar = useCallback(
+    async (signal: AbortSignal) => {
+      const sb = createClient()
+      const [r, y] = await Promise.all([
+        sb
+          .from('ig_media')
+          .select(
+            'id, external_id, caption, permalink, thumbnail_url, media_url, published_at, views, likes, saved, ai_analysis'
+          )
+          .eq('tenant_id', tenantId)
+          .eq('media_product_type', 'REELS')
+          .order('published_at', { ascending: false })
+          .limit(200)
+          .abortSignal(signal),
+        sb
+          .from('youtube_uploads')
+          .select('ig_media_external_id, youtube_video_id, status, views')
+          .eq('tenant_id', tenantId)
+          .abortSignal(signal),
+      ])
+      if (signal.aborted) return
+      // Un fallo de lectura NO se pinta como «0 vídeos»: se dice.
+      setError(r.error?.message || y.error?.message || null)
+      setReels((r.data as Reel[]) || [])
+      setShorts((y.data as Short[]) || [])
+      setCargando(false)
+    },
+    [tenantId]
+  )
 
   useEffect(() => {
-    void cargar()
+    // Al desmontar se cancela la lectura (regla de docs/FREE_TIER_OPERATIONS.md).
+    const ac = new AbortController()
+    void cargar(ac.signal)
+    return () => ac.abort()
   }, [cargar])
 
   const shortDe = useMemo(() => new Map(shorts.map((s) => [s.ig_media_external_id, s])), [shorts])

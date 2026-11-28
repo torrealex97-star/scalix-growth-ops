@@ -224,7 +224,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
 
     // Re-medir solo tiene sentido si aún no hay medición del audio: no se paga dos veces lo mismo.
     let medicion: MedicionAudio | null = previo?.medicion || null
-    let transcript = remedir && !medicion ? '' : existingTranscript
+    // Si la IA falló tras transcribir, solo se guardó el texto (los tiempos por palabra viven en ai_analysis,
+    // que no se escribió). En el reintento, si el vídeo ya está en NUESTRO almacenamiento (descarga fiable),
+    // se vuelve a medir en vez de analizar sin hook ni ritmo medidos.
+    const enAlmacen = url.includes(`/storage/v1/object/public/${VIDEO_BUCKET}/`)
+    const remedirTrasFallo = !previo && !!existingTranscript && enAlmacen
+    let transcript = (remedir || remedirTrasFallo) && !medicion ? '' : existingTranscript
     if (!transcript) {
       let refreshReason: 'not_in_recent' | 'no_media_url' | null = null
       if (!url) {
@@ -331,7 +336,19 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     let analysis: Awaited<ReturnType<typeof analyzeReel>>
     try {
       analysis = await analyzeReel(transcript, ctx, await tenantAiEnv(t.tenantId), medicion)
-      if (previo?.estilo_visual) analysis.estilo_visual = previo.estilo_visual
+      // La medición visual puede haberse guardado MIENTRAS se transcribía (ruta /estilo): se relee justo
+      // antes de escribir para no pisarla con la copia leída al principio.
+      let visual = previo?.estilo_visual ?? null
+      if (table) {
+        const { data: fresco } = await sb
+          .from(table)
+          .select('ai_analysis')
+          .eq('id', rowId)
+          .eq('tenant_id', t.tenantId)
+          .maybeSingle()
+        visual = (fresco?.ai_analysis as MedicionPrevia | null)?.estilo_visual ?? visual
+      }
+      if (visual) analysis.estilo_visual = visual
     } catch (e) {
       let transcriptSaved = true
       if (table === 'ig_media') {

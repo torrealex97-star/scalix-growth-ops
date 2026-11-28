@@ -71,7 +71,11 @@ export function LongFormWorkspace() {
       setCargando(true)
       try {
         const res = await fetch(`/api/${tenant}/evergreen/youtube/videos`, { signal })
-        setDatos((await res.json()) as Respuesta)
+        const json = (await res.json().catch(() => ({}))) as Partial<Respuesta> & { error?: string }
+        // Un 401/403/500 sin «conectado» no es «canal sin conectar»: se enseña el error.
+        if (typeof json.conectado !== 'boolean')
+          setDatos({ conectado: true, error: json.error || `No se pudo leer el canal (HTTP ${res.status}).` })
+        else setDatos(json as Respuesta)
       } catch (e) {
         if ((e as Error).name !== 'AbortError')
           setDatos({ conectado: true, error: 'No se pudo contactar con el servidor.' })

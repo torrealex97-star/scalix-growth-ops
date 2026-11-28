@@ -18,8 +18,27 @@ export async function GET(_req: Request, { params }: { params: Promise<{ tenant:
 
   const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
   const env = await loadYoutubeEnv(sb, t.tenantId, 'youtube')
-  // No conectado no es un error: la pantalla enseña cómo conectarlo.
-  if (!isYoutubeConfigured(env)) return NextResponse.json({ conectado: false })
+  if (!isYoutubeConfigured(env)) {
+    // loadYoutubeEnv devuelve {} tanto si no hay conexión como si el token ya no se puede renovar
+    // (permiso revocado/caducado). Son remedios distintos: mirar si la fila existe.
+    const { data: fila } = await sb
+      .from('google_oauth_connections')
+      .select('status')
+      .eq('tenant_id', t.tenantId)
+      .eq('provider', 'youtube')
+      .maybeSingle()
+    if (fila?.status === 'conectada')
+      return NextResponse.json(
+        {
+          conectado: true,
+          error:
+            'El permiso de YouTube caducó o se retiró. Vuelve a conectar el canal en Configuración › Integraciones.',
+        },
+        { status: 502 }
+      )
+    // No conectado no es un error: la pantalla enseña cómo conectarlo.
+    return NextResponse.json({ conectado: false })
+  }
   try {
     const { canal, videos } = await leerCanal(env)
     return NextResponse.json(

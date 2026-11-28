@@ -115,6 +115,8 @@ export function rankRadarPosts<T extends RadarCandidate>(
       byCreator.set(post.username, [...(byCreator.get(post.username) || []), post.views_count])
     }
   }
+  // outlier_score (múltiplo, ~0,1-10) y views_per_hour (cientos o miles) no son comparables: los
+  // posts con base van primero por múltiplo; los «sin base» después, por velocidad.
   return posts
     .map((post) => {
       const muestra = post.username ? byCreator.get(post.username) || [] : []
@@ -129,5 +131,10 @@ export function rankRadarPosts<T extends RadarCandidate>(
         hook_formula: caption ? clasificarFormula(caption) : null,
       }
     })
-    .sort((a, b) => (b.outlier_score ?? b.views_per_hour ?? -1) - (a.outlier_score ?? a.views_per_hour ?? -1))
+    .sort((a, b) => {
+      if (a.outlier_score != null && b.outlier_score != null) return b.outlier_score - a.outlier_score
+      if (a.outlier_score != null) return -1
+      if (b.outlier_score != null) return 1
+      return (b.views_per_hour ?? -1) - (a.views_per_hour ?? -1)
+    })
 }

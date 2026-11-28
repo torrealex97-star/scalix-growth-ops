@@ -44,28 +44,44 @@ export function ShortsYoutubeWorkspace() {
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  const cargar = useCallback(async () => {
-    const sb = createClient()
-    const [u, r] = await Promise.all([
-      sb
-        .from('youtube_uploads')
-        .select('ig_media_external_id, youtube_video_id, status, views, likes, comments, error, updated_at')
-        .eq('tenant_id', tenantId)
-        .order('updated_at', { ascending: false }),
-      sb
-        .from('ig_media')
-        .select('id, external_id, caption, permalink, ai_analysis')
-        .eq('tenant_id', tenantId)
-        .eq('media_product_type', 'REELS'),
-    ])
-    setError(u.error?.message || r.error?.message || null)
-    setUploads((u.data as Upload[]) || [])
-    setReels((r.data as Reel[]) || [])
-    setCargando(false)
-  }, [tenantId])
+  const cargar = useCallback(
+    async (signal: AbortSignal) => {
+      const sb = createClient()
+      const [u, r] = await Promise.all([
+        sb
+          .from('youtube_uploads')
+          .select('ig_media_external_id, youtube_video_id, status, views, likes, comments, error, updated_at')
+          .eq('tenant_id', tenantId)
+          .order('updated_at', { ascending: false })
+          .abortSignal(signal),
+        // Solo hook/tema del análisis: el JSONB entero lleva la medición palabra a palabra (egress).
+        sb
+          .from('ig_media')
+          .select('id, external_id, caption, permalink, ai_hook:ai_analysis->>hook, ai_tema:ai_analysis->>tema')
+          .eq('tenant_id', tenantId)
+          .eq('media_product_type', 'REELS')
+          .abortSignal(signal),
+      ])
+      if (signal.aborted) return
+      setError(u.error?.message || r.error?.message || null)
+      setUploads((u.data as Upload[]) || [])
+      type Fila = Omit<Reel, 'ai_analysis'> & { ai_hook: string | null; ai_tema: string | null }
+      setReels(
+        ((r.data as unknown as Fila[]) || []).map(({ ai_hook, ai_tema, ...x }) => ({
+          ...x,
+          ai_analysis: ai_hook || ai_tema ? { hook: ai_hook ?? undefined, tema: ai_tema ?? undefined } : null,
+        }))
+      )
+      setCargando(false)
+    },
+    [tenantId]
+  )
 
   useEffect(() => {
-    void cargar()
+    // Al desmontar se cancela la lectura (regla de docs/FREE_TIER_OPERATIONS.md).
+    const ac = new AbortController()
+    void cargar(ac.signal)
+    return () => ac.abort()
   }, [cargar])
 
   const reelDe = useMemo(() => new Map(reels.map((r) => [r.external_id, r])), [reels])

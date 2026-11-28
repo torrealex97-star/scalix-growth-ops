@@ -27,6 +27,8 @@ function fotogramaPresentado(video: HTMLVideoElement): Promise<void> {
 
 const esperar = (el: HTMLMediaElement, evento: string, signal: AbortSignal) =>
   new Promise<void>((ok, ko) => {
+    // Un abort que llegó ANTES de escuchar no dispara 'abort' nunca más: se comprueba aquí.
+    if (signal.aborted) return ko(new DOMException('Cancelado', 'AbortError'))
     const fin = () => {
       el.removeEventListener(evento, listo)
       el.removeEventListener('error', fallo)
@@ -80,6 +82,7 @@ export async function medirVideo(
       video.currentTime = t
       await esperar(video, 'seeked', signal)
       await presentado
+      if (signal.aborted) throw new DOMException('Cancelado', 'AbortError')
       // Guarda: si el seek no llegó a su sitio, mejor fallar en voz alta que medir el fotograma equivocado.
       if (Math.abs(video.currentTime - t) > 0.5) throw new Error('El navegador no pudo recorrer este vídeo.')
       ctx.drawImage(video, 0, 0, ANCHO, ALTO)
