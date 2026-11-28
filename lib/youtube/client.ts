@@ -84,7 +84,8 @@ export async function uploadReelToYoutube(
     requestBody: {
       snippet: {
         title: title.slice(0, 100),
-        description: `${description}\n\n#Shorts`.slice(0, 4900),
+        // El paquete ya trae #shorts; se añade solo si falta (nunca duplicado).
+        description: (/#shorts/i.test(description) ? description : `${description}\n\n#Shorts`).slice(0, 4900),
         categoryId: '22', // People & Blogs
       },
       status: { privacyStatus: 'public', selfDeclaredMadeForKids: false },

@@ -17,9 +17,16 @@ import { useTenant } from '@/lib/tenant-context'
 import { formatNumber } from '@/lib/utils'
 import { SOURCE_LABEL } from '@/lib/social/types'
 import { ExternalThumbnail } from '@/components/social/ExternalThumbnail'
+import { ReelAnalysisView, type AnalisisReelUI } from '@/components/social/ReelAnalysisView'
 
 type Job = { id: string; status: string; created_at: string }
-type Analysis = { hook: string; estructura: string; tema: string; por_que_funciona: string; tags: string[] }
+type Analysis = AnalisisReelUI & {
+  hook: string
+  estructura: string
+  tema: string
+  por_que_funciona: string
+  tags: string[]
+}
 type Post = {
   id: string
   caption: string | null
@@ -225,6 +232,12 @@ export default function AnalyzeReelPage() {
                     </span>
                   ))}
                 </div>
+                <ReelAnalysisView
+                  tenant={tenant}
+                  analysis={latest.analysis_json}
+                  fuente={`Investigación · ${latest.post_url || latest.id}`}
+                  soloPiezas
+                />
               </div>
             ) : (
               <div className="dashboard-card flex flex-col items-start gap-4 p-6">

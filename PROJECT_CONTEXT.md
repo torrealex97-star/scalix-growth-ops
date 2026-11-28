@@ -389,3 +389,15 @@ solo por rutas de servidor (sin RLS anónima); webhooks salientes firmados reint
 diario ya existente. Dos mejoras de rendimiento del mismo periodo viven en `vercel.json`
 (`regions: ["dub1"]`, junto a Supabase eu-west-1) y `lib/auth/requireTenant.ts` (lecturas de auth en
 paralelo).
+
+## 16. Análisis de estilo de reels y packaging de YouTube (noviembre 2026)
+
+Reels divididos en piezas de estilo MEDIDAS (audio con timestamps de Whisper + píxeles en el navegador) o
+ESTIMADAS (IA), combinables en «Mi estilo»; nota de hook en español y 21 fórmulas; Shorts espejados con
+título elegido por linter y CTA de ManyChat traducido; radar sin outlier con <4 posts del creador. Port de
+dos repos MIT (Visual Style Builder y youtube-agent-skill; las 11 skills `yt-*` están en `.claude/skills/`).
+Secciones de menú **Vídeos cortos** (`/videos-cortos`) y **Long form** (`/long-form`, vídeos del canal
+vía conexión «youtube» de solo lectura) con el mismo patrón visual que Instagram (`components/video/`).
+Todo en el JSONB `ai_analysis` (sin DDL). Detalle, decisiones, verificación y checklist pendiente:
+`docs/CONTENIDO_ESTILO_REELS_YOUTUBE.md`.
+

@@ -1,12 +1,15 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { refreshOwnMediaUrl, type IgConfig } from '@/lib/instagram/client'
 import { isYoutubeConfigured, uploadReelToYoutube, fetchVideoStats, type YoutubeEnv } from './client'
+import { paqueteShort } from './packaging'
 
 type PendingMedia = {
   caption: string | null
   permalink: string | null
   media_url: string | null
   published_at: string | null
+  /** Si el reel ya se analizó, su hook/tema compiten como título del Short. */
+  ai_analysis?: { hook?: string; tema?: string } | null
 }
 type PendingRow = { ig_media_external_id: string; ig_media: PendingMedia | null }
 
@@ -38,13 +41,26 @@ async function loadPendingRows(sb: SupabaseClient, tenantId: string): Promise<Pe
   if (!pendingUploads?.length) return []
   const { data: pendingMedia } = await sb
     .from('ig_media')
-    .select('external_id, caption, permalink, media_url, published_at')
+    // Solo hook/tema del análisis: el JSONB entero lleva la medición palabra a palabra (egress del cron).
+    .select(
+      'external_id, caption, permalink, media_url, published_at, ai_hook:ai_analysis->>hook, ai_tema:ai_analysis->>tema'
+    )
     .eq('tenant_id', tenantId)
     .in(
       'external_id',
       pendingUploads.map((r) => r.ig_media_external_id)
     )
-  const mediaByExternalId = new Map((pendingMedia ?? []).map((m) => [m.external_id, m]))
+  type FilaMedia = Omit<PendingMedia, 'ai_analysis'> & {
+    external_id: string
+    ai_hook: string | null
+    ai_tema: string | null
+  }
+  const mediaByExternalId = new Map(
+    ((pendingMedia ?? []) as unknown as FilaMedia[]).map(({ ai_hook, ai_tema, ...m }) => [
+      m.external_id,
+      { ...m, ai_analysis: ai_hook || ai_tema ? { hook: ai_hook ?? undefined, tema: ai_tema ?? undefined } : null },
+    ])
+  )
   return pendingUploads.map((r) => ({
     ig_media_external_id: r.ig_media_external_id,
     ig_media: mediaByExternalId.get(r.ig_media_external_id) ?? null,
@@ -84,9 +100,9 @@ async function uploadOne(
     // media_url de IG expira; la refrescamos justo antes de descargar por si el reel es de hace días.
     const freshUrl = (await refreshOwnMediaUrl(cfg, row.ig_media_external_id)) || media.media_url
     if (!freshUrl) throw new Error('Sin media_url disponible')
-    const caption = media.caption || ''
-    const title = caption.split('\n')[0]?.slice(0, 90) || 'Nuevo Reel'
-    const result = await uploadReelToYoutube(freshUrl, title, `${caption}\n\nOriginal: ${media.permalink ?? ''}`, env)
+    // Packaging con las reglas de yt-package/yt-seo (lib/youtube/packaging.ts), no la primera línea del caption.
+    const paquete = paqueteShort({ caption: media.caption, permalink: media.permalink, analysis: media.ai_analysis })
+    const result = await uploadReelToYoutube(freshUrl, paquete.titulo, paquete.descripcion, env)
     const { error: markUploadedErr } = await sb
       .from('youtube_uploads')
       .update({
