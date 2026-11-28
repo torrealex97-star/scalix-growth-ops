@@ -51,7 +51,7 @@ export async function POST() {
   return NextResponse.json(
     {
       error:
-        'La programación de 30 min se retiró: Meta se sincroniza por GitHub Actions (diario 03:00 UTC). Usa DELETE para retirar un job residual.',
+        'La programación de 30 min se retiró: Meta se sincroniza a diario con Vercel Cron (04:00 UTC). Usa DELETE para retirar un job residual.',
     },
     { status: 405 }
   )

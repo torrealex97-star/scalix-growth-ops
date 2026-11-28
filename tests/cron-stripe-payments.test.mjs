@@ -51,10 +51,15 @@ test('el cron omite sin error las subcuentas sin Stripe y no inventa tenants', (
   assert.doesNotMatch(code, /\.neq\(|\.or\(/, 'no filtros raros: solo status=active')
 })
 
-test('el workflow delegado existe, apunta a la ruta real y usa el secret', () => {
+test('Vercel ejecuta el cron a diario y el workflow queda solo como disparo manual', () => {
+  const vercel = JSON.parse(read('vercel.json'))
+  const diarios = vercel.crons.filter(
+    (c) => c.path === '/api/_/evergreen/cron/stripe-payments' && / \* \* \*$/.test(c.schedule)
+  )
+  assert.equal(diarios.length, 1, 'un único horario diario en vercel.json')
   const yml = read(WORKFLOW)
   assert.match(yml, /name: ['"]cron: stripe-payments['"]/, 'el name entrecomillado (gotcha YAML con dos puntos)')
-  assert.match(yml, /- cron: '\d+ \d+ \* \* \*'/, 'schedule diario válido')
+  assert.doesNotMatch(yml, /^\s+schedule:/m, 'con schedule activo correría dos veces al día')
   assert.match(yml, /workflow_dispatch:/, 'debe poder dispararse a mano (backfill inicial)')
   assert.match(yml, /\/api\/_\/evergreen\/cron\/stripe-payments/, 'la URL debe ser la ruta global del cron')
   assert.match(yml, /secrets\.CRON_SECRET/, 'sin el secret el endpoint responde 401')

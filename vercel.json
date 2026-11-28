@@ -4,7 +4,9 @@
   "fluid": true,
   "regions": ["dub1"],
   "functions": {
-    "app/api/**/*.ts": { "maxDuration": 60 }
+    "app/api/**/*.ts": {
+      "maxDuration": 60
+    }
   },
   "git": {
     "deploymentEnabled": {
@@ -17,7 +19,93 @@
   },
   "ignoreCommand": "BASE=${VERCEL_GIT_PREVIOUS_SHA:-HEAD^}; if git diff --quiet $BASE HEAD -- . ':!docs/**' ':!*.md' ':!.agents/**' ':!.claude/skills/**'; then exit 0; else exit 1; fi",
   "crons": [
-    { "path": "/api/_/evergreen/cron/meta-ads", "schedule": "0 2 * * *" },
-    { "path": "/api/_/evergreen/cron/reminders", "schedule": "0 7 * * *" }
+    {
+      "path": "/api/_/evergreen/cron/meta-ads",
+      "schedule": "0 2 * * *"
+    },
+    {
+      "path": "/api/_/evergreen/cron/instagram",
+      "schedule": "0 3 * * *"
+    },
+    {
+      "path": "/api/_/evergreen/cron/social-radar",
+      "schedule": "0 3 * * *"
+    },
+    {
+      "path": "/api/_/evergreen/cron/meta",
+      "schedule": "0 4 * * *"
+    },
+    {
+      "path": "/api/_/evergreen/cron/analyze-calls",
+      "schedule": "0 4 * * *"
+    },
+    {
+      "path": "/api/_/evergreen/cron/meta-daily",
+      "schedule": "0 5 * * *"
+    },
+    {
+      "path": "/api/_/evergreen/cron/calendly-ghl",
+      "schedule": "0 5 * * *"
+    },
+    {
+      "path": "/api/_/evergreen/cron/stripe-payments",
+      "schedule": "0 6 * * *"
+    },
+    {
+      "path": "/api/_/evergreen/cron/monthly",
+      "schedule": "0 6 1 * *"
+    },
+    {
+      "path": "/api/_/evergreen/cron/reminders",
+      "schedule": "0 7 * * *"
+    },
+    {
+      "path": "/api/_/evergreen/cron/ai-insights",
+      "schedule": "0 7 * * *"
+    },
+    {
+      "path": "/api/_/evergreen/cron/fathom-closers",
+      "schedule": "0 8 * * *"
+    },
+    {
+      "path": "/api/_/evergreen/cron/sequra-morosos",
+      "schedule": "0 8 * * 1"
+    },
+    {
+      "path": "/api/_/evergreen/cron/instagram",
+      "schedule": "0 10 28 11 *"
+    },
+    {
+      "path": "/api/_/evergreen/cron/social-radar",
+      "schedule": "0 10 28 11 *"
+    },
+    {
+      "path": "/api/_/evergreen/cron/calendly-ghl",
+      "schedule": "0 10 28 11 *"
+    },
+    {
+      "path": "/api/_/evergreen/cron/meta",
+      "schedule": "0 11 28 11 *"
+    },
+    {
+      "path": "/api/_/evergreen/cron/analyze-calls",
+      "schedule": "0 11 28 11 *"
+    },
+    {
+      "path": "/api/_/evergreen/cron/stripe-payments",
+      "schedule": "0 11 28 11 *"
+    },
+    {
+      "path": "/api/_/evergreen/cron/meta-daily",
+      "schedule": "0 12 28 11 *"
+    },
+    {
+      "path": "/api/_/evergreen/cron/fathom-closers",
+      "schedule": "0 12 28 11 *"
+    },
+    {
+      "path": "/api/_/evergreen/cron/ai-insights",
+      "schedule": "0 13 28 11 *"
+    }
   ]
 }

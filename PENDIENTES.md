@@ -1,13 +1,18 @@
-## URGENTE — GitHub Actions no ejecuta nada desde el 27-nov (crons de producción y backup parados)
+## ACCIÓN REQUERIDA — GitHub Actions bloqueado desde el 23-nov: crons movidos a Vercel, backup aún parado
 
-Detectado el 28-nov al intentar validar el PR #781. Desde al menos **2026-11-27 00:25 UTC** TODOS los workflows
-fallan en 2-4 s sin ejecutar un solo paso (los jobs no tienen log: HTTP 404). No es el código: le pasa igual a
-los crons programados que nadie ha tocado — `cron: stripe-payments`, `meta`, `meta-daily`, `instagram`,
-`calendly-ghl`, `analyze-calls`, `fathom-closers`, `ai-insights`, `social-radar` y **`backup: nocturno`**. El
-último CI que corrió de verdad fue el 21-nov. Patrón típico de cuenta bloqueada en GitHub (facturación, límite de
-gasto o minutos de Actions agotados). **Revisar GitHub › Settings › Billing and plans › Actions** y, una vez
-resuelto, relanzar a mano el backup y los crons de cobros/Meta del periodo perdido. Comprobar con
-`Actions` que la siguiente ejecución dura minutos, no segundos.
+Desde el **23-nov-2026** TODOS los workflows fallan en 2-4 s sin ejecutar un paso (jobs sin log, HTTP 404).
+El repo es público, así que no son minutos: es un bloqueo de la cuenta (facturación/plan). Último cron sano:
+22-nov 12:50 UTC.
+
+- **Hecho (28-nov):** los crons de producción pasaron a **Vercel Cron** (`vercel.json`) y ya no dependen de
+  GitHub. Para recuperar los cinco días hay entradas de un solo día (28-nov, 10:00-13:00 UTC); como Meta
+  diario mira 180 días, Calendly 14 y Stripe/Fathom/llamadas retoman lo pendiente, una pasada recupera casi
+  todo. **No se recuperan** las fotos diarias de seguidores de Instagram de esos días.
+- **Pendiente tuyo:** revisar **GitHub › Settings › Billing and plans** y desbloquear la cuenta. Hasta
+  entonces **no hay backup nocturno** (`backup-nocturno.yml` necesita `pg_dump` y sigue en GitHub), Fathom va
+  solo con el respaldo diario y el CI de los PR no corre.
+- **Al desbloquear:** lanzar a mano `backup: nocturno` y comprobar que el siguiente run dura minutos.
+- **29-nov en adelante:** borrar de `vercel.json` las entradas `H 28 11 *` de la recuperación.
 
 ## ACCIÓN REQUERIDA — verificar en producción el análisis de estilo de reels y el packaging de Shorts (27-nov)
 
