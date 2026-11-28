@@ -9,8 +9,8 @@ El repo es público, así que no son minutos: es un bloqueo de la cuenta (factur
   diario mira 180 días, Calendly 14 y Stripe/Fathom/llamadas retoman lo pendiente, una pasada recupera casi
   todo. **No se recuperan** las fotos diarias de seguidores de Instagram de esos días.
 - **Pendiente tuyo:** revisar **GitHub › Settings › Billing and plans** y desbloquear la cuenta. Hasta
-  entonces **no hay backup nocturno** (`backup-nocturno.yml` necesita `pg_dump` y sigue en GitHub), Fathom va
-  solo con el respaldo diario y el CI de los PR no corre.
+  entonces **no hay backup nocturno** (`backup-nocturno.yml` necesita `pg_dump` y sigue en GitHub) y el CI de
+  los PR no corre. Fathom ya no depende de GitHub (dos pasadas diarias en Vercel).
 - **Al desbloquear:** lanzar a mano `backup: nocturno` y comprobar que el siguiente run dura minutos.
 - **29-nov en adelante:** borrar de `vercel.json` las entradas `H 28 11 *` de la recuperación.
 

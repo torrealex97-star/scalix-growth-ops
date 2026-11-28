@@ -95,7 +95,9 @@ y [Ignored Build Step](https://vercel.com/docs/project-configuration/project-set
 
 Desde el **28-nov-2026** todos los crons de producción los dispara **Vercel Cron** (`vercel.json`). Hasta
 entonces 2 vivían en Vercel y el resto en GitHub Actions, por una nota que daba Hobby por limitado a 2
-crons (el límite real es 100, ver arriba). GitHub Actions dejó de ejecutar nada del 23 al 28-nov por un
+crons. Límite oficial comprobado el 28-nov en https://vercel.com/docs/cron-jobs/usage-and-pricing:
+**Hobby 100 crons por proyecto, cada expresión como mucho una vez al día, precisión ±59 min**; una
+expresión que corra más de una vez al día hace fallar el despliegue. GitHub Actions dejó de ejecutar nada del 23 al 28-nov por un
 bloqueo de la cuenta y, con él, se pararon cinco días de sincronizaciones: por eso se movieron. Los
 workflows `cron-*.yml` quedan **solo para disparo manual** (`workflow_dispatch`, sin `schedule`), y
 `tests/crons-planificador-unico.test.mjs` impide que un cron vuelva a programarse en los dos sitios.
@@ -113,13 +115,13 @@ workflows `cron-*.yml` quedan **solo para disparo manual** (`workflow_dispatch`,
 | `cron/monthly`        | día 1 de cada mes, 06:00                |
 | `cron/reminders`      | diaria, 07:00                           |
 | `cron/ai-insights`    | diaria, 07:00                           |
-| `cron/fathom-closers` | diaria, 08:00 (respaldo; ver abajo)     |
+| `cron/fathom-closers` | dos al día, 08:00 y 20:00 (dos entradas) |
 | `cron/sequra-morosos` | lunes, 08:00                            |
 
 - Las llamadas a la API de Meta (`meta-ads`, `instagram`, `meta`, `meta-daily`) van en **horas distintas**
   para no solaparse dentro de la ventana de Hobby; lo comprueba `tests/cron-calendly-ghl.test.mjs`.
-- `fathom-closers` necesita cada 30 min, que Hobby no permite: lo sigue disparando GitHub Actions
-  cuando funciona, y Vercel le da un respaldo diario. Es idempotente (avanza por `last_sync_at`).
+- `fathom-closers` corre **dos veces al día con dos entradas** en `vercel.json` (cada una diaria, que es
+  lo que Hobby permite). Antes iba cada 30 min por GitHub; dos al día bastan. Es idempotente.
 - El **backup nocturno** sigue en GitHub Actions: necesita `pg_dump`, que no corre en una Function.
 - `vercel.json` lleva además entradas `H 28 11 *` (solo se cumplen el 28-nov): la recuperación del
   corte de GitHub. Se pueden borrar a partir del 29-nov.
