@@ -112,9 +112,9 @@ const VERIFICACION_MANUAL = {
     probe: `exists (select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='commission_base_for_collection' and p.pronargs=1)`,
   },
   20261009200000: {
-    veredicto: 'pendiente-decision',
+    veredicto: 'aplicado-verificado',
     detalle:
-      'data repair financiero: 9 ventas siguen sin cita enlazada y cumplen la regla; enlazarlas toca atribución/comisiones, decide el dueño',
+      'data repair aplicado el 29-nov con autorización del dueño: 9 ventas enlazadas (1 tenant, 7 filas de comisión con base afectada); la sonda confirma 0 pendientes',
     probe: `(select count(*) = 0 from (select s.id from public.sales s join public.appointments a on a.tenant_id=s.tenant_id and a.contact_id=s.contact_id and a.appointment_datetime >= s.sale_date::timestamp - interval '90 days' and a.appointment_datetime < s.sale_date::timestamp + interval '1 day' and a.status in ('show','attended') where s.appointment_id is null and s.status='active' group by s.id having count(*)=1) x)`,
   },
 }

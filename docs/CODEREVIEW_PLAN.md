@@ -55,7 +55,7 @@ reclamo en `ACTIVE_HANDOFF.md`; al cerrar, hallazgos con ID y resumen INSPECTED/
 | --- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | W0  | Preparación y gates          | plan, tablero, línea base, Sentry, CI                                                                                                                                         | Parcial: plan y línea base hechos; los 8 ficheros de Instagram quedaron en `fix/instagram-presupuesto-2026-11` (`592423bf`, desde `origin/main`, sin push); DSN y CI dependen de Alex                                                                                                                                                                                                                                                                                                                                                                          |
 | W1  | Núcleo y plataforma          | `middleware.ts`, `app/[tenant]/{layout,login,recover,perfil}`, `lib/{auth,supabase,security,tenants,dates,timezone}`, auth/admin API, `app/api/mcp/oauth`, `app/api/security` | **Cerrada con evidencia (27-nov, turno 3)**: `SEG-02` + 6 defectos más de la misma clase en la puerta de admin/MCP (`W1-02…W1-07`), 16 tests de regresión; `W1-01` resuelta; 43 rutas sin guard por grep clasificadas (53 contando las 10 de `forms/*`, cuyo guard vive en `authorizeForms`); 0 `any`/`@ts-ignore`/`console.log` en el ámbito salvo los 3 `any` de Instagram, cuyo tipado va en `fix/instagram-presupuesto-2026-11` (`592423bf`). `DB-01` aplicada y verificada en producción el 27-nov (suite 2879/2879, escáner tier1 0); sin abiertos en W1 |
-| W2  | Base de datos                | migraciones, RLS, grants, drift, índices, PERF-01                                                                                                                             | **Auditada (27-nov)**: 0 tablas sin RLS; 4 hallazgos abiertos con ID (`W2-01`, `W2-03`, `W2-04`, `W2-06`) y 3 comprobaciones sin defecto (`W2-02`, `W2-05`, `W2-07`); DDL/grants bloqueados por Alex                                                                                                                                                                                                                                                                                                                                                           |
+| W2  | Base de datos                | migraciones, RLS, grants, drift, índices, PERF-01                                                                                                                             | **Cerrada (29-nov)**: 0 tablas sin RLS; `W2-01`, `W2-03` y `W2-04` resueltos con evidencia medida en el catálogo; `W2-06` es panel de Alex; 3 comprobaciones sin defecto (`W2-02`, `W2-05`, `W2-07`)                                                                                                                                                                                                                                                                                                                                                           |
 | W3  | Dinero                       | ventas, cobros, comisiones, finanzas, P&L, unit-economics, afiliados, contratos                                                                                               | **Implementada (27-nov)**: 10 hallazgos corregidos con test (`COM-01/02/03`, `MON-01…06`, `CON-01`); 18 regresiones en `tests/dinero-fail-closed-w3.test.mjs`; solo `REF-01` sigue bloqueado por decisión A/B/C                                                                                                                                                                                                                                                                                                                                                |
 | W4  | CRM, agenda y conversaciones | crm, conversaciones, tasks, llamadas, cold-calling, students, contacts                                                                                                        | **Implementada (27-nov)**: `AGD-01` + 9 hallazgos corregidos (`CRM-01/02/03`, `TASK-01`, `STU-01`, `CONV-01…04`); 13 regresiones en `tests/crm-w4-fail-closed.test.mjs`                                                                                                                                                                                                                                                                                                                                                                                        |
 | W5  | Marketing y captación        | marketing, funnels, forms, instagram, social, carruseles, launch, vsl, testimonios                                                                                            | **Implementada (27-nov)**: 8 hallazgos corregidos (`FRM-01…04`, `MKT-01`, `TST-01`, `LCH-01`, `AFI-01`); 9 regresiones en `tests/marketing-w5-fail-closed.test.mjs`; Instagram/carruseles quedan fuera por la otra hebra                                                                                                                                                                                                                                                                                                                                       |
@@ -206,15 +206,16 @@ los bloqueos con ID. No se aplicó ninguna migración ni se escribió en producc
 - **RLS sin policies** (`W2-05`, sin hallazgo): `platform_settings`, `pgss_snapshots` y
   `pgss_snapshot_statements` son globales/sin `tenant_id` y solo las usa el service role; deny-all
   intencional. `platform_settings` no tiene grants para `anon`/`authenticated`.
-- **Grants** (`W2-04`): `anon` tiene `INSERT`/`UPDATE`/`DELETE`/`TRUNCATE` en **114 tablas** y
-  `authenticated` tiene `TRUNCATE` en **122**. Sin exposición demostrada (RLS activo, 0 policies
-  `USING (true)` para `anon` salvo `roles` SELECT, PostgREST no expone `TRUNCATE`), pero es
-  privilegio excesivo: REVOKE por lotes, decisión 6 de Alex.
+- **Grants** (`W2-04`, resuelto el 29-nov con `20261129134000_revoke_anon_write_grants.sql`): `anon`
+  tenía `INSERT`/`UPDATE`/`DELETE`/`TRUNCATE` en **114 tablas** y `authenticated` `TRUNCATE` en
+  **122**; hoy `anon` solo conserva `SELECT` (114) y `authenticated` no tiene `TRUNCATE` (0). Se pudo
+  revocar la escritura entera porque la medición dio 0 políticas con rol `anon` y 0 `TO public` con
+  predicado trivial; el `SELECT` público no se tocó y los advisors no cambiaron (6/3/1/18/1).
 - **Drift** (`W2-01`): **149 ficheros / 147 versiones únicas** frente a **124 filas**; **62 versiones
   sin fila** y **39 filas sin fichero** (medición del 27-nov). **Colisión de versión** (`W2-03`):
   había `20260919230000` ×2 (`knowledge_embeddings`, `social_research`) y `20260921100000` ×2
   (`contacts_lifecycle`, `f6_fathom_match_review_contact_id`); **resuelta en el repositorio el
-  28-nov** renombrando a `20260919231000` y `20260921110000` (hoy 150/150 con `20261129120000`). La de Fathom
+  28-nov** renombrando a `20260919231000` y `20260921110000` (hoy 151/151 con `20261129120000` y `20261129134000`). La de Fathom
   nunca corrió (`DB-02`): sigue pendiente aplicarla y registrarla.
 - **Índices** (`W2-07`, sin hallazgo): 30 FKs de una columna sin índice, 0 multicomponente y 0
   duplicados; la mayor es `mcp_oauth_tokens` (236 filas) y el resto ≤40, así que no se crea DDL.
@@ -400,9 +401,9 @@ decisión 10).
   sync), no un hueco silencioso.
 - `lib/funnels/queries.ts` construye el count de VSL contra PostgREST a mano por culpa de TS2589;
   ahora con deadline, pero no se reescribe el patrón.
-- Grants por lotes a `anon`/`authenticated`, registro/renombrado de migraciones y protección de
-  contraseñas filtradas: decisiones 5, 6 y 13 de Alex (`W2-01`, `W2-03`, `W2-04`, `W2-06`,
-  `DECISIONES-PENDIENTES-ALEX.md`).
+- Protección de contraseñas filtradas: decisión 13 de Alex (`W2-06`). El registro/renombrado de
+  migraciones (`W2-01`, `W2-03`) y los grants por lotes (`W2-04`) se resolvieron el 29-nov con
+  evidencia en el catálogo.
 - `select('*')` (132 medidas) y los 6 `console.log`: auditados uno a uno en `AUDIT_LEDGER.md`
   (`STD-04`, `STD-05`). Los `console.log` son telemetría `evt:` estructurada; las 2 líneas nuevas
   del diff son lecturas existentes movidas/reformateadas, no proyecciones nuevas.
@@ -541,12 +542,12 @@ abiertas, con dueño y bloqueo concretos (detalle completo en `docs/AUDIT_LEDGER
 | STD-02  | `abierto` (b) `INSPECTED`                      | Alex decide el token del fallback de marca (`#8b8b93`)         |
 | OBS-01  | `INSPECTED` (0 issues, 27-nov)                 | Alex comprueba `NEXT_PUBLIC_SENTRY_DSN` en Vercel              |
 | OPS-01  | `VERIFIED` (27-nov, `gh run list`)             | Alex → GitHub Settings → Billing & plans                       |
-| W2-01   | `TESTED` (schema_migrations vs disco)          | Alex registra/renombra versiones (nunca `supabase db push`)    |
-| W2-03   | `TESTED` (versiones duplicadas en disco)       | Alex renombra la migración no aplicada de Fathom               |
-| W2-04   | `TESTED` (grants `anon`)                       | Alex aprueba el `REVOKE` por lotes con dry-run                 |
+| W2-01   | `VERIFIED` (29-nov, auditor 151/151)           | Cerrado: 164 filas, 0 sin fila, 13 sin fichero clasificadas    |
+| W2-03   | `resuelto` (28-nov, repositorio)               | Nada: versiones renombradas y únicas (151 ficheros)            |
+| W2-04   | `VERIFIED` (29-nov, `20261129134000`)          | Cerrado: `anon` solo `SELECT`, `authenticated` sin `TRUNCATE`  |
 | W2-06   | `TESTED` (advisor auth)                        | Alex activa leaked-password protection en el panel de Supabase |
 | W9-02   | `TESTED` estático; visual pendiente            | Sesión QA (navegador con sesión real)                          |
-| DB-02   | `TESTED` (columna ausente en vivo)             | Alex aprueba aplicar la migración de Fathom                    |
+| DB-02   | `VERIFIED` (aplicada y registrada el 29-nov)   | Nada: `fathom_match_review.contact_id` existe con su índice    |
 
 Las 65 restantes de las 80 tienen estado `resuelto` (con su test de regresión o su verificación en
 producción), `descartado` (con motivo), `sin hallazgo` o `medido` (solo informa). Ninguna fila sin

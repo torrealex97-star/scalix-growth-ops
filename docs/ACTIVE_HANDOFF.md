@@ -11,8 +11,10 @@ Todo lo que depende de Alex, paso a paso: **[PASOS_ALEX.md](PASOS_ALEX.md)**.
 **Aprendizajes del cierre de BD (29-nov):** las reglas para no repetir los errores de la
 reconciliación están en `AGENTS.md` §«Reglas de migraciones, advisors y deriva» (registrar solo con
 efecto verificado en catálogo, filas huérfanas clasificadas una a una, advisors contados por
-identificador, cifras de informes generadas, pooler local, limpieza de `.next`) y el porqué en
-`docs/decisions/log.md` (entrada del 29-nov).
+identificador, cifras de informes generadas, pooler local, limpieza de `.next`). Dos más del turno de
+cierre: **una fila registrada no prueba que el cuerpo corrió** (manda la sonda de efecto) y **un
+`REVOKE` se decide contando políticas y se verifica por capacidad**. El porqué, en `docs/decisions/log.md`
+(dos entradas del 29-nov).
 
 **Base de datos cerrada el 29-nov (medido contra el proyecto real vía MCP, no leído del repo).** Las dos versiones
 pendientes ya están en `supabase_migrations.schema_migrations` (**127 filas**): `20260921110000` aplicada de verdad
@@ -22,15 +24,19 @@ registrada **sin** re-ejecutar su cuerpo (el índice HNSW y la híbrida ya estab
 la variante de 5 argumentos, hoy envoltorio de la de 6 con `p_types` y gate de subcuenta). Dry-run previo
 `BEGIN … verify … ROLLBACK` en ambos casos. `npm run tipos:bd` regenerado y commiteado: `lib/types/database-generated.ts`
 (147 relaciones) ya incluye `contact_id`, así que el upsert de Fathom deja de fallar con 42703. **Sigue abierto de BD:**
-`W2-01` (**resuelto también el 29-nov**: 150/150 ficheros registrados y las 13 filas sin fichero
+`W2-01` (**resuelto también el 29-nov**: 151/151 ficheros registrados y las 13 filas sin fichero
 clasificadas con evidencia en `docs/AUDITORIA_DRIFT_MIGRACIONES.md`; se aplicaron `20261110110000_cold_calling`,
 que estaba sin aplicar y dejaba sus 3 tablas inexistentes con 43 referencias en `lib/cold-calling/*`, y
 `20261129120000_cold_calling_indices_fk.sql`, que cubre las 6 FKs que el advisor marcó y devuelve
 `unindexed_foreign_keys` a 31. Los dos hallazgos conocidos de advisors siguen presentes y documentados:
 `auth_leaked_password_protection` y `anon_security_definer_function_executable` en `public_tenant_branding`;
-comparación completa en `docs/AUDIT_LEDGER.md` §«Advisors, hallazgo por hallazgo»), `W2-04` y
-`W2-06` (ver abajo). **Decisión pendiente del dueño:** el data repair de `20261009200000` — 9 ventas posteriores
-cumplen su regla y enlazarlas mueve atribución de comisiones; no se ejecutó.
+comparación completa en `docs/AUDIT_LEDGER.md` §«Advisors, hallazgo por hallazgo»). **`W2-04` cerrado el 29-nov
+con `20261129134000_revoke_anon_write_grants.sql`:** `anon` se queda solo con `SELECT` (114 tablas) y
+`authenticated` pierde `TRUNCATE` (0 de 122), con dry-run `BEGIN…ROLLBACK`, advisors contados antes y después
+(security 6/3/1/18/1 sin cambios; `unindexed_foreign_keys` sigue en **31**) y `SELECT` público intacto
+(`vsl_videos` y `public_tenant_branding` siguen legibles por `anon`). **Data repair `20261009200000` aplicado el
+29-nov** con autorización del dueño: 9 ventas enlazadas en 1 tenant (7 filas de comisión con base afectada),
+0 candidatas restantes y 0 enlaces inconsistentes. De BD solo queda `W2-06` (interruptor del panel de Auth).
 
 # TABLERO — Reclamado: code review por secciones, olas W0–W11 (27-nov, Buffy)
 
@@ -64,7 +70,7 @@ nada fuera de él importa (HEAD compila y la suite pasa sin ellos), más `verifi
 
 **Lo que solo puede hacer Alex** está paso a paso en `docs/PASOS_ALEX.md` §6: aplicar y registrar las
 dos versiones renombradas (y conciliar el historial de `W2-01`), más `OPS-01`, `OBS-01`, `INT-01`,
-`REF-01`, `PERF-01`, `TRK-01(a)`, `W2-04` y `W2-06`.
+`REF-01`, `PERF-01`, `TRK-01(a)` y `W2-06`.
 
 **Verificación final e independiente (29-nov).** Primero sobre `3e27065d` (rama) y repetida sobre `main` tras la fusión,
 con estos recuentos medidos, no heredados:
@@ -255,7 +261,7 @@ tablas de `public` sin RLS** y **0 grants `anon`/`authenticated` sobre tablas si
 sin hallazgo); 423 policies, 0 con `auth.uid()` sin initplan. **Drift** (`W2-01`): 149 ficheros
 (147 versiones) frente a **124 filas**, **62 versiones sin fila** y **39 filas sin fichero**; dos
 versiones duplicadas en disco (`W2-03`: `20260919230000` y `20260921100000`; **renombradas el
-28-nov** a `20260919231000` y `20260921110000`, hoy 150/150 únicas con `20261129120000`). **Grants** (`W2-04`):
+28-nov** a `20260919231000` y `20260921110000`, hoy 151/151 únicas con `20261129120000` y `20261129134000`). **Grants** (`W2-04`, resuelto el 29-nov con `20261129134000`):
 `anon` con `INSERT/UPDATE/DELETE/TRUNCATE` en **114 tablas**, `authenticated` con `TRUNCATE` en
 **122**; sin exposición demostrada por RLS/PostgREST, pero privilegio excesivo (decisión 6).
 **RLS sin policies** en `platform_settings`/`pgss_*` es intencional (service role, `W2-05`).
@@ -266,8 +272,7 @@ migración ni se escribió en producción.
 **Lo que NO se hizo en esta pasada** (no se declara verificado): revisión visual/contraste en
 navegador (`W9-02`) y los 8 specs E2E (necesitan sesión QA). `knip` y `npm run build` sí se
 ejecutaron (27-nov; el build termina con EXIT=0). `REF-01` sigue esperando la decisión A/B/C;
-`DB-02`/`W2-01`/`W2-03`/`W2-04`/`W2-06`, el registro de migraciones, los grants por lotes y la
-protección de contraseñas filtradas necesitan el OK de Alex (`docs/DECISIONES-PENDIENTES-ALEX.md`).
+`DB-02`/`W2-01`/`W2-03`/`W2-06` y la protección de contraseñas filtradas necesitan el OK de Alex (`docs/DECISIONES-PENDIENTES-ALEX.md`).
 `DB-01` **ya no**: su migración se aplicó y se registró el 27-nov. `DB-02`: la versión `20260921100000`
 está registrada como `contacts_lifecycle`, así que la migración `f6_fathom_match_review_contact_id`
 nunca se aplicó y el upsert de `lib/fathom/ingesta.ts:180` envía una columna inexistente (lanza).
@@ -5784,7 +5789,7 @@ credenciales de tenant en el entorno); se mide el marcado real con el CSS real.
 
 Gate final del árbol: `npm run quality` **EXIT=0** (`tsc` 0, `npm test` **2959/2959**, `test:metrics` 789/789, `format:check` limpio, `lint` 0/0), `npm run build` **EXIT=0** y `npm run audit:ui` **EXIT=0**. Sin commit, push, PR ni merge.
 
-**Migraciones consistentes.** `tests/migraciones-versiones-unicas.test.mjs` (4): 150 ficheros / 150
+**Migraciones consistentes.** `tests/migraciones-versiones-unicas.test.mjs` (4): 151 ficheros / 151
 versiones únicas, patrón de nombre, SQL de Fathom (`ADD COLUMN IF NOT EXISTS contact_id` + backfill) y de
 `knowledge_embeddings` intactos bajo el nombre nuevo, y cero referencias a los nombres viejos en código,
 tests, scripts y docs recorriendo **todo el árbol** (antes eran seis carpetas: una cita en `components/`

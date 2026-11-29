@@ -85,3 +85,33 @@ descartada: tablas nuevas sin tráfico, `W2-07` manda ventana de estadísticas.
 
 **Owner:** Buffy (mide y documenta), Alex (decide los puntos bloqueados: data repair `20261009200000`,
 `W2-04`, `W2-06`).
+
+---
+
+## 2026-11-29 — Ejecutar el data repair y revocar la escritura de `anon` (W2-04)
+
+**Decisión:** con la autorización explícita del dueño en la misión, se ejecutan las dos piezas que
+seguían bloqueadas por decisión: (1) el cuerpo de `20261009200000_link_sales_to_unambiguous_appointments`
+—que estaba **registrado sin haberse ejecutado**— enlaza 9 ventas con su única cita con asistencia en
+90 días (1 tenant, 7 filas de comisión con base afectada), dejando 0 candidatas y 0 enlaces
+inconsistentes; (2) `20261129134000_revoke_anon_write_grants.sql` quita `INSERT/UPDATE/DELETE/TRUNCATE/
+REFERENCES/TRIGGER` a `anon` y `TRUNCATE` a `authenticated`, tabla a tabla, más `ALTER DEFAULT
+PRIVILEGES`, **sin tocar el `SELECT` de `anon`**.
+
+**Por qué:** el data repair era la última migración con efecto ausente y su regla seguía siendo la
+escrita (mismo tenant y contacto, una sola cita `show`/`attended`); el riesgo era de atribución, no de
+integridad, y el dueño lo asumió. En grants, la duda era si el `REVOKE` masivo rompía lecturas
+públicas: la medición dio **0 políticas con rol `anon`** y **0 `TO public` con predicado trivial** para
+escritura, así que RLS ya negaba esas escrituras y el grant sobraba; el `SELECT` sí se conserva porque
+116 de 150 tablas tienen política `TO public` (branding, VSL, formularios). El dry-run
+`BEGIN…ROLLBACK` pasó y los advisors quedaron idénticos antes y después (security 6/3/1/18/1;
+`unindexed_foreign_keys` 31). Qué lo cambiaría: que aparezca una pantalla pública que escriba con la
+clave `anon` — hoy no existe ninguna política que lo permita.
+
+**Alternativas consideradas:** (1) dejar el data repair sin ejecutar — descartada: era una fila
+registrada sin efecto, el peor estado para `db push`; (2) `REVOKE … ON ALL TABLES` de una sola línea —
+descartada: la migración por catálogo es idempotente, auditable y no toca el `SELECT`;
+(3) cambiar las políticas `TO public` a `TO authenticated` — descartada: son 116 tablas y rompería
+lecturas públicas sin ganancia medida.
+
+**Owner:** Alex (autoriza), Buffy (ejecuta, mide y documenta).

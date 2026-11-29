@@ -77,7 +77,7 @@ de Lanzamientos; y permite al MCP listar conversaciones (sin mensajes).
 > **queda** de este apartado es solo el punto 1 (`W2-01`). Los pasos 2–4 se dejan escritos por si hay que reproducirlo en
 > otro proyecto.
 
-El repositorio ya está corregido: **150 ficheros con 150 versiones únicas** (`tests/migraciones-versiones-unicas.test.mjs`
+El repositorio ya está corregido: **151 ficheros con 151 versiones únicas** (`tests/migraciones-versiones-unicas.test.mjs`
 lo vigila). **No ejecutes `supabase db push` a secas**: el historial tenía **62 versiones de disco sin fila y 39 filas sin
 fichero** en la medición del 27-nov (`W2-01`); el 29-nov quedó cerrado en **0 ficheros sin fila y 13 filas sin fichero
 clasificadas** (`docs/AUDITORIA_DRIFT_MIGRACIONES.md`), pero el CLI sigue sin ser la herramienta para este historial.
@@ -93,9 +93,10 @@ reintenta a ciegas—.
    `scripts/reconciliar-drift-migraciones.mjs` renumeró 26 filas (mismo SQL que su fichero), registró 35
    migraciones con efecto verificado y eliminó una fila duplicada. Las 13 filas sin fichero que quedan
    están clasificadas con evidencia en `docs/AUDITORIA_DRIFT_MIGRACIONES.md` (11 efecto vivo, 2 del
-   esquema `career` creado y eliminado). Lo único que sigue siendo decisión tuya: el data repair de
-   `20261009200000` — **9 ventas** posteriores siguen cumpliendo la regla y enlazarlas mueve atribución
-   de comisiones; no se ejecutó.
+   esquema `career` creado y eliminado). El data repair de `20261009200000` se **aplicó el 29-nov con tu
+   autorización**: 9 ventas enlazadas en 1 tenant (7 filas de comisión con base afectada), 0 candidatas
+   restantes y 0 enlaces inconsistentes. `W2-04` también quedó cerrado ese día
+   (`20261129134000_revoke_anon_write_grants.sql`: `anon` solo `SELECT`, `authenticated` sin `TRUNCATE`).
 
 2. _(Referencia, ya ejecutado)_ SQL Editor → New query. Pega el contenido íntegro de
    `supabase/migrations/20260919231000_knowledge_embeddings.sql` dentro de:
@@ -133,13 +134,12 @@ reintenta a ciegas—.
 
 ### Resto que depende de ti
 
-| ID        | Qué falta                                                            | Cómo                                                                                                                                                                                                                                                                                                                                                                    |
-| --------- | -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| OPS-01    | Los 11 workflows de Actions fallan a los 3 s por facturación         | GitHub → Billing: pagar o levantar el límite de gasto                                                                                                                                                                                                                                                                                                                   |
-| OBS-01    | Sentry no tiene ningún issue histórico                               | Revisar `NEXT_PUBLIC_SENTRY_DSN` en Vercel Production y provocar un error de prueba                                                                                                                                                                                                                                                                                     |
-| INT-01    | Tokens de Meta/Instagram caducados o sin `ads_read`                  | Reconectar en Integraciones y volver a autorizar `ads_read`                                                                                                                                                                                                                                                                                                             |
-| REF-01    | Devoluciones acumuladas sin tope ni idempotency key                  | Elegir A/B/C en `docs/DECISIONES-PENDIENTES-ALEX.md` §1; después, ~1 sesión de implementación                                                                                                                                                                                                                                                                           |
-| PERF-01   | `appointments`: OR entre roles impide índice para `ORDER BY … LIMIT` | Hoy 10–17 ms con ~800 filas; decidir el rediseño solo si crece (o medir de nuevo y dejarlo)                                                                                                                                                                                                                                                                             |
-| TRK-01(a) | La landing (GHL) no carga `embed/loader.js` ni el player             | Pegar el loader en la landing; la parte de código del arreglo ya está hecha                                                                                                                                                                                                                                                                                             |
-| W2-04     | `anon` conserva INSERT/UPDATE/DELETE en 114 tablas                   | En SQL Editor **como `postgres`**: `revoke insert, update, delete, truncate on all tables in schema public from anon;` y, para las tablas futuras, `alter default privileges in schema public revoke insert, update, delete, truncate on tables from anon;`. Repetir el advisor hasta 0 (los defaults solo cubren objetos que cree el mismo rol que ejecuta el `alter`) |
-| W2-06     | Protección de contraseñas filtradas desactivada                      | Supabase → Authentication → Providers → activar «leaked password protection»                                                                                                                                                                                                                                                                                            |
+| ID        | Qué falta                                                            | Cómo                                                                                          |
+| --------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| OPS-01    | Los 11 workflows de Actions fallan a los 3 s por facturación         | GitHub → Billing: pagar o levantar el límite de gasto                                         |
+| OBS-01    | Sentry no tiene ningún issue histórico                               | Revisar `NEXT_PUBLIC_SENTRY_DSN` en Vercel Production y provocar un error de prueba           |
+| INT-01    | Tokens de Meta/Instagram caducados o sin `ads_read`                  | Reconectar en Integraciones y volver a autorizar `ads_read`                                   |
+| REF-01    | Devoluciones acumuladas sin tope ni idempotency key                  | Elegir A/B/C en `docs/DECISIONES-PENDIENTES-ALEX.md` §1; después, ~1 sesión de implementación |
+| PERF-01   | `appointments`: OR entre roles impide índice para `ORDER BY … LIMIT` | Hoy 10–17 ms con ~800 filas; decidir el rediseño solo si crece (o medir de nuevo y dejarlo)   |
+| TRK-01(a) | La landing (GHL) no carga `embed/loader.js` ni el player             | Pegar el loader en la landing; la parte de código del arreglo ya está hecha                   |
+| W2-06     | Protección de contraseñas filtradas desactivada                      | Supabase → Authentication → Providers → activar «leaked password protection»                  |
