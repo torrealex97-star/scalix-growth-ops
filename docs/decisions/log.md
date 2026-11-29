@@ -115,3 +115,22 @@ descartada: la migración por catálogo es idempotente, auditable y no toca el `
 lecturas públicas sin ganancia medida.
 
 **Owner:** Alex (autoriza), Buffy (ejecuta, mide y documenta).
+
+---
+
+## 2026-11-29 — Los informes generados se commitean crudos, no reformateados
+
+**Decisión:** `docs/AUDITORIA_DRIFT_MIGRACIONES.md` se commitea exactamente como lo escribe
+`npm run auditar:drift`; nadie lo pasa por `prettier` ni lo retoca a mano. Si el informe debe cambiar
+de forma, se cambia el generador.
+
+**Por qué:** en la re-auditoría del 29-nov el fichero estaba formateado por prettier y volver a correr
+el auditor lo dejaba modificado (`git status` sucio) sin que hubiera cambiado ni una cifra: parece
+deriva y obliga a distinguir «cambió el dato» de «cambió el formato». `format:check` solo cubre
+`ts/tsx/mjs/json/css`, así que la salida cruda no rompe el gate.
+
+**Alternativas consideradas:** añadirlo a `.prettierignore` — innecesario, porque el gate no mira
+Markdown y basta con no formatearlo; formatear dentro del generador — añade una dependencia de formato
+al script de auditoría sin beneficio medido.
+
+**Owner:** Buffy (regla y generador), Alex (puede cambiarla si algún día el informe se publica).

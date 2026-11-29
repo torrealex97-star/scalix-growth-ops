@@ -13,8 +13,9 @@ reconciliación están en `AGENTS.md` §«Reglas de migraciones, advisors y deri
 efecto verificado en catálogo, filas huérfanas clasificadas una a una, advisors contados por
 identificador, cifras de informes generadas, pooler local, limpieza de `.next`). Dos más del turno de
 cierre: **una fila registrada no prueba que el cuerpo corrió** (manda la sonda de efecto) y **un
-`REVOKE` se decide contando políticas y se verifica por capacidad**. El porqué, en `docs/decisions/log.md`
-(dos entradas del 29-nov).
+`REVOKE` se decide contando políticas y se verifica por capacidad**, y **el informe de `auditar:drift` se
+commitea crudo** (formatearlo hace que el siguiente run ensucie el árbol sin cambiar cifras). El porqué,
+en `docs/decisions/log.md` (tres entradas del 29-nov).
 
 **Base de datos cerrada el 29-nov (medido contra el proyecto real vía MCP, no leído del repo).** Las dos versiones
 pendientes ya están en `supabase_migrations.schema_migrations` (**127 filas**): `20260921110000` aplicada de verdad
