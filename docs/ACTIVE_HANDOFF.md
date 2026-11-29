@@ -7,16 +7,19 @@ Todo lo que depende de Alex, paso a paso: **[PASOS_ALEX.md](PASOS_ALEX.md)**.
 
 # TABLERO — Reclamado: code review por secciones, olas W0–W11 (27-nov, Buffy)
 
-| Agente | Qué                                                                                                                                                                                            | Rama                                                                      | Ficheros / tablas                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Fecha  |
-| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| Buffy  | Code review por secciones según `docs/CODEREVIEW_PLAN.md` (v2): **W0/W1 cerradas; W2 auditada; W3, W4 y W5 implementadas; W6–W11 barridas** con los hallazgos corregidos y los bloqueos con ID | sin rama nueva (árbol compartido: `feat/formacion-pantallas-por-miembro`) | `lib/{auth,instagram,meta,testimonios*,carruseles,commissions,tenants,e2e,conversaciones}`, `app/[tenant]/{login,layout,settings/subcuentas,crm,conversaciones,tasks,students}`, auth API (callback/recover/set-password), `app/api/[tenant]/evergreen/{collections,refunds,sales,appointments,tasks,students,contacts,cron,ai,organic,webhooks}/**`, `app/api/{vsl,security}/**`, `components/os/QualificationInsights.tsx`, `components/vsl/VslPlayer.tsx`, `lib/funnels/queries.ts`, `tests/{auth-lecturas-fallidas,vsl-contador-hueco,comisiones-reconciliacion-fallos,dinero-lecturas-fallidas,agenda-lecturas-fallidas,crm-w4-fail-closed,tenant-readiness-hueco,cron-presupuesto-global}.test.mjs`, docs | 27-nov |
+| Agente | Qué                                                                                                                                                                                            | Rama                                                                                                               | Ficheros / tablas                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Fecha  |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Buffy  | Code review por secciones según `docs/CODEREVIEW_PLAN.md` (v2): **W0/W1 cerradas; W2 auditada; W3, W4 y W5 implementadas; W6–W11 barridas** con los hallazgos corregidos y los bloqueos con ID | `feat/formacion-pantallas-por-miembro`; los 8 de Instagram van en `fix/instagram-presupuesto-2026-11` (`592423bf`) | `lib/{auth,instagram,meta,testimonios*,carruseles,commissions,tenants,e2e,conversaciones}`, `app/[tenant]/{login,layout,settings/subcuentas,crm,conversaciones,tasks,students}`, auth API (callback/recover/set-password), `app/api/[tenant]/evergreen/{collections,refunds,sales,appointments,tasks,students,contacts,cron,ai,organic,webhooks}/**`, `app/api/{vsl,security}/**`, `components/os/QualificationInsights.tsx`, `components/vsl/VslPlayer.tsx`, `lib/funnels/queries.ts`, `tests/{auth-lecturas-fallidas,vsl-contador-hueco,comisiones-reconciliacion-fallos,dinero-lecturas-fallidas,agenda-lecturas-fallidas,crm-w4-fail-closed,tenant-readiness-hueco,cron-presupuesto-global}.test.mjs`, docs | 27-nov |
+| Buffy  | Auditoría del lote del tercer barrido: distinción error/ausencia y matriz de reversión; W9-02, STD-02 y la parte de repositorio de DB-02/W2-03                                                 | `feat/formacion-pantallas-por-miembro`                                                                             | `tests/{fail-closed-distincion-w13,ui-contraste-subcuentas}.test.mjs`, `tests/fail-closed/*`, `lib/instagram/sync.ts`, `app/globals.css`, `app/[tenant]/settings/integraciones/page.tsx`, `supabase/migrations/20260921110000_f6_…sql`                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | 28-nov |
 
-Estado W0/W1 (27-nov): plan v2 publicado. **Gates completos, medidos de punta a punta**: `tsc
---noEmit --incremental false` del repo → **0 errores**; `npm test` canónico → **2826 tests,**
-**2843 verdes**, EXIT=1 por un único fallo ajeno a W1 (`DB-01`: la migración de formación
-`20261121100000_formacion_pantallas.sql` no está aplicada en el esquema vivo y la auditoría de
-columnas fantasma lo detecta). `format:check` 0, `lint` 0/0, `test:metrics` 789/789, escáneres de
-escrituras ciegas (0) y de queries de tenant (0 candidatos).
+Estado W0–W11 (27-nov, cierre): plan v2 publicado y las once olas barridas. **Gates completos,
+medidos de punta a punta**: `npm run quality` → **EXIT=0** (`tsc` 0 errores, `npm test`
+**2882/2882**, `format:check` 0, `lint` 0/0, `test:metrics` 789/789); `npm run build` **EXIT=0**;
+escáneres de escrituras ciegas **581 vigiladas / 0 ciegas** (1070 ficheros), queries de tenant
+**710 revisadas / 0 candidatos** y columnas fantasma **tier1 0** (tier2 13: solo `DB-02` es real).
+Los 8 ficheros de Instagram salieron del árbol a `fix/instagram-presupuesto-2026-11` (`592423bf`,
+sobre `origin/main`, sin push): aquí ya no quedan modificados.
+`DB-01` quedó aplicada y registrada en producción, con su `NOTIFY pgrst, 'reload schema'`.
 
 **Los «cuelgues» no eran del código** (`OPS-02`): (a) las ejecuciones morían en el tope de la
 herramienta, y (b) el árbol instalado tenía Sentry 11.10.0 frente a 11.14.0 del lockfile, y
@@ -24,6 +27,28 @@ herramienta, y (b) el árbol instalado tenía Sentry 11.10.0 frente a 11.14.0 de
 `tests/sentry-build-config`. Reparado con `npm ci` (árbol exacto del lock) y restaurando
 `react-icons` (no declarado; lo usa el untracked del otro hilo). `package.json` y `package-lock.json`
 **sin cambios**.
+
+**Cierre del barrido manual de superficie admin (28-nov, sin commit, HEAD `45d895e5`):** leídas a mano
+las 11 rutas de `app/api/[tenant]/evergreen/admin` y las 3 de `.../auth`. Dos defectos reales
+corregidos: `ADM-01` (`backfill-stripe-sales`: seis lecturas que decidían sobre un hueco —usuario y
+pertenencia, plan, venta y cobro existentes—, sin presupuesto global y sin validar el cuerpo) y
+`ADM-02` (siete rutas admin respondían 403 «No autorizado» cuando fallaba la lectura de
+`users.roles`). Regresión: `tests/admin-backfill-fail-closed.test.mjs` (5). Veredictos por ruta y
+descartes con motivo en `docs/AUDIT_LEDGER.md` §Cierre del barrido manual y
+`docs/DECISIONES-PENDIENTES-ALEX.md` §W1 · Superficie admin.
+
+**Cierre del criterio de «hecho» (28-nov):** publicado el mapa **inventario → veredicto** en
+`docs/CODEREVIEW_PLAN.md` §Inventario → veredicto. Comprobado que **43/43** rutas sin marcador de
+auth (y las 8 sin ningún marcador textual: `ver-como/salir`, `auth/{callback,set-password}`,
+`webhooks/{lanzamiento,typeform}`, `mcp`, `mcp/oauth/token`, `webhooks/apify`) tienen fila
+`RT-01…RT-53`; `@ts-ignore` 0; `console.log` 6 (5 telemetría `evt:` descartada, 1 en la rama de
+Instagram); `select('*')` 117/133 con **0 añadidas** por este trabajo; y el «83 TODO/FIXME» de la
+línea base era **0 marcadores reales** (`STD-06`). Defecto nuevo corregido en el barrido: `LCH-02`
+(`resolverContacto` del webhook de lanzamiento respondía 200 «no se identificó» ante un fallo de
+lectura y GHL no reintentaba; ahora 500 con el centinela `'error'` de Typeform). Gates: `npm run
+quality` **EXIT=0** (`npm test` **2927/2927**, `test:metrics` 789/789, `tsc` 0, `lint` 0/0,
+`format:check` 0), escrituras ciegas **581 ok / 0**, tenant **710 / 0 candidatos** y columnas
+fantasma **tier1 0**.
 
 Correcciones de W1: fuera los `any` de Meta/Instagram/testimonios/carruseles/OS y del recuento E2E;
 `console.log` de GHL e Instagram en formato `evt:`; `/api/vsl/live` devuelve 503 con
@@ -43,8 +68,8 @@ middleware), el layout llamaba «sin perfil» a un fallo de red, `reset-password
 pertenece a esta subcuenta» a un fallo de lectura, `ver-como/estado` borraba el banner (única salida
 de una sesión ajena) ante un error, `ver-como/entrar` podía abrir una sesión sin auditoría y
 `regenerate-tracking-codes` devolvía 404—, todos con test en `tests/auth-lecturas-fallidas.test.mjs`
-(16/16) y filas `W1-02…W1-07`/`OPS-03` en `docs/AUDIT_LEDGER.md`. Gates del turno: suite
-**2878/2879** (único rojo `DB-01`), `tsc` **0** (tras borrar 43 duplicados `* 2.ts` que iCloud había
+(16/16) y filas `W1-02…W1-07`/`OPS-03` en `docs/AUDIT_LEDGER.md`. Gates de cierre (27-nov, con `DB-01` ya aplicada): `npm run quality` **EXIT=0** y suite
+**2879/2879**; `tsc` **0** (tras borrar 43 duplicados `* 2.ts` que iCloud había
 dejado en `.next` y rompían el typecheck con TS2300), `lint` 0/0, `format:check` 0, `build`
 **EXIT=0**, `test:metrics` 789/789, escrituras ciegas **0**, queries de tenant **0 candidatos**.
 **NO está commiteado**: el checkout es compartido y hay trabajo de otra hebra sin commitear.
@@ -141,7 +166,8 @@ Auditoría de solo lectura al proyecto `growth-ops-app` vía MCP (W2 cerrada com
 tablas de `public` sin RLS** y **0 grants `anon`/`authenticated` sobre tablas sin RLS** (`W2-02`,
 sin hallazgo); 423 policies, 0 con `auth.uid()` sin initplan. **Drift** (`W2-01`): 149 ficheros
 (147 versiones) frente a **124 filas**, **62 versiones sin fila** y **39 filas sin fichero**; dos
-versiones duplicadas en disco (`W2-03`: `20260919230000` y `20260921100000`). **Grants** (`W2-04`):
+versiones duplicadas en disco (`W2-03`: `20260919230000` y `20260921100000`; **renombradas el
+28-nov** a `20260919231000` y `20260921110000`, hoy 149/149 únicas). **Grants** (`W2-04`):
 `anon` con `INSERT/UPDATE/DELETE/TRUNCATE` en **114 tablas**, `authenticated` con `TRUNCATE` en
 **122**; sin exposición demostrada por RLS/PostgREST, pero privilegio excesivo (decisión 6).
 **RLS sin policies** en `platform_settings`/`pgss_*` es intencional (service role, `W2-05`).
@@ -5122,7 +5148,7 @@ El plan prohíbe que un agente toque producción por su cuenta. Espera confirmac
 - ~~P0 del RAG~~ **APLICADA el 2026-09-21** con aprobación de Alex, como
   `20260921172046_s0_4_match_knowledge_chunks_gate_subcuenta.sql` (renombrada a su versión real).
   Verificado: las 3 firmas sin EXECUTE para `anon`; la de 6 argumentos exige pertenencia.
-- `20260921100000_f6_fathom_match_review_contact_id.sql` — vincula 69 de 177 filas de
+- `20260921110000_f6_fathom_match_review_contact_id.sql` — vincula 69 de 177 filas de
   `fathom_match_review` a su contacto. Las otras 108 son correos de personas que no son contactos:
   ningún borrado por `contact_id` las alcanza, y `erase_person` las cubre borrando por correo.
 
@@ -5575,3 +5601,104 @@ react-table) · #439 (googleapis 183) · #516 (runbook de backups). #436/#437/#4
 - **Pendiente de Alex:** repegar en Integraciones `META_APP_SECRET`, `RESEND_API_KEY` y `YOUTUBE_CLIENT_SECRET`
   (aparecen con `decrypt_error`: guardados con otra `CONFIG_ENC_KEY`); que cada closer pulse «Mi Fathom» y
   «Google Calendar»; elegir A/B/C de backups (hoy no hay; plan Free).
+
+## Cierre del segundo barrido (28-nov, sin commit)
+
+Pedido: «solucionalo todo y revisa todo otra vez». Se midió otra vez el patrón «un hueco no es un
+cero» (`const { data } = await …` sin `{ error }`) y se corrigieron **43 lecturas en 20 ficheros**, en cuatro
+filas del ledger: `SEG-03` (rol y subcuenta en API), `SEG-04` (webhooks y formación), `SEG-05`
+(atribución: tracking, closer, colaborador) y
+`SEG-06` (las seis tools del asistente). Antes, un fallo de BD se servía como 403, 404 «no
+encontrado», «sin bloqueo», «0 campañas» o **agenda duplicada**. Los descartes del barrido (correo,
+ajustes, snapshots de GHL, etiqueta de marketing, listas de UI) están con su motivo en
+`DECISIONES-PENDIENTES-ALEX.md`.
+
+Regresión: `tests/lecturas-rol-fail-closed.test.mjs` (5) y `tests/lecturas-fail-closed-w12.test.mjs`
+(10) — **15/15**, ejecutados con el runner canónico.
+
+Gate final: `npm run quality` **EXIT=0**; `format:check` limpio, `lint` 0/0, `tsc` 0 errores,
+`npm test` **2927/2927**, `test:metrics` **789/789**; escrituras ciegas **1070 ficheros / 581 ok / 0**;
+tenant **710 / 0 candidatos**; columnas fantasma **tier1 0 / tier2 13** (solo `DB-02` es real).
+
+Sigue sin resolverse lo que depende de Alex o de accesos:
+(`OPS-01`, `OBS-01`, `W9-02`, `REF-01`, `TRK-01`(a), `INT-01`, `PERF-01`, `STD-02(b)`, `DB-02`, `W2-01/03/04/06`): está en
+`docs/CODEREVIEW_PLAN.md` §Pendiente-de-Alex.
+
+## Prueba en ejecución de las lecturas (28-nov, sin commit)
+
+Pedido: demostrar **ejecutando** (no leyendo) que las lecturas corregidas fallan cerrado. Hecho con
+`tests/lecturas-fail-closed-ejecucion.test.mjs` (**23 tests** en el runner canónico) y los dobles de
+`tests/fail-closed/`: cliente Supabase falso por tabla, cookies y helpers de sesión sustituidos,
+handlers reales.
+
+Cubierto: rutas de rol/subcuenta (form-config, suggestions, collections/[id], documents/*,
+cron/sequra-morosos, eventos/replay, requireTenant), firma pública (sign y sign-student),
+contracts/my-status, ga4, formación, los cuatro webhooks y la atribución (tracking, closer,
+colaborador). Todas responden **500** con su mensaje, nunca 403/404/vacío/`ok:true`.
+
+**Desviación encontrada y corregida en el mismo pase**: los webhooks de contrato, Calendly y GHL
+resolvían la subcuenta sin `{ error }`; un fallo de BD daba **401 «secreto inválido»** y el
+proveedor no reintentaba (entrega perdida). Ahora 500 «No se pudo comprobar la subcuenta»,
+re-probado en el mismo fichero de test.
+
+Asistente AI: las 6 tools lanzan en vez de devolver `[]` y `runAgent` (contra un endpoint Anthropic
+falso) entrega al modelo `is_error: true`.
+
+Gate final sobre el árbol completo: `npm run quality` **EXIT=0**; `format:check` limpio, `lint` 0/0, `tsc` 0 errores,
+`npm test` **2927/2927**, `test:metrics` **789/789**. Sin commit, sin push, sin PR.
+
+## Tercer barrido de lecturas (28-nov, sin commit)
+
+El escáner de lecturas sin `{ error }` dio **198 candidatos**; se corrigieron los que cambian un
+resultado (entrega de webhook, firma, PII, dinero, duplicados) y se documentó el resto en
+`docs/DECISIONES-PENDIENTES-ALEX.md` §Tercer barrido.
+
+**12 correcciones**: subcuenta en `webhooks/{stripe,fathom,ghl-mensajes,onboarding}` (404/401 → 500),
+compra (Hotmart/Whop) y Typeform (401 → 500), contrato y ventas de `onboarding` (404 → 500),
+`sign-student` POST (no firma sin poder leer al alumno), `erase-person` (no declara «completo» sin
+correos), `meta/sync` (aborta en vez de funnel a cero / campañas duplicadas), `youtube/backfill`
+(no re-encola todo), `generar-pieza` (mensaje propio) y cutoff de colaboradores (no atribuye sin fecha).
+
+`tests/lecturas-fail-closed-w13.test.mjs`: **14 tests** en el runner canónico (los casos de ruta y
+de lib ejecutan el código real con el fallo inyectado; el resto asegura los guards que necesitan red/LLM).
+Falsos positivos cerrados: `DB-02`, `kpi_daily_reports.is_active`, `W0-01` (knip ejecutado).
+
+## Auditoría del lote W13 y de los 10 «bloqueados» (28-nov, sin commit)
+
+**Distinción en dos direcciones.** `tests/fail-closed-distincion-w13.test.mjs` (**11**) demuestra que
+una fila ausente sigue dando su 401/404/resultado vacío en los cinco webhooks y en las libs
+(`erase-person`, `generar-pieza`, `youtube/backfill`), y que en `onboarding`, `sign-student` y el
+cutoff de `ghl` el guard del error está ANTES del «no hay» sin cambiarlo. `lecturas-fail-closed-w13`
+(**14**) cubre la otra mitad (fallo → 500 / aborta).
+
+**Matriz de reversión, 13/13.** Cada guard se revirtió en el árbol real (`if (XErr)` → `if (false)`),
+se ejecutó su prueba, se comprobó que se ponía roja por la aserción correcta y se restauró el
+fichero verificado byte a byte. Ninguna prueba se quedó verde sin la corrección.
+
+**Ítems «bloqueados» revisados contra el código**: resueltos `STD-02(a)`, `STD-02(b)` (token
+`--brand-fallback`), `W9-02` —**probado en navegador real**, no solo con aritmética—, `TRK-01(b)`
+(ya implementado, con prueba) y la parte de repositorio de `DB-02`/`W2-03`.
+Siguen externos, con la acción exacta escrita en el ledger: `OPS-01`, `OBS-01`, `INT-01`, `REF-01`,
+`PERF-01`, `TRK-01(a)`, `W2-01/04/06`.
+
+Gate final sobre el árbol completo: `npm run quality` **EXIT=0** (`tsc` 0 errores, `npm test` **2961/2961**, `test:metrics` 789/789, `format:check` limpio, `lint` 0/0) y `npm run build` **EXIT=0**. Matriz de reversión 13/13, restaurados y verificados byte a byte. Sin commit, push, PR ni merge. (Tras la limpieza posterior de tests, la suite mide **2959/2959**: se quitó una aserción duplicada y se fusionaron dos tests de migraciones.)
+
+### Cierre del 28-nov (segunda pasada): W9-02 en Chromium y migraciones únicas
+
+**W9-02 probado de verdad.** `scripts/verificar-ui-subcuentas.mjs` (`npm run audit:ui`) lanza Chromium
+(Playwright ya instalado en el repo; faltaba el navegador: `npx playwright install chromium`, ~99 MiB)
+con el CSS compilado de `.next/static/css`, renderiza el marcado exacto de la fila de subcuentas y mide:
+**4.70:1** en claro y **6.76:1** en oscuro para el «s/d», y box-shadow de **4 px** al llegar con Tab en
+ambos temas. `--fracaso=token` y `--fracaso=foco` lo ponen en rojo (exit 1), así que la medida no es
+decorativa. Limitación explícita: no se navega la ruta autenticada `/settings/subcuentas` (no hay
+credenciales de tenant en el entorno); se mide el marcado real con el CSS real.
+`tests/ui-contraste-subcuentas.test.mjs` queda etiquetado como **aproximación aritmética** para el gate (sus 3 tests no repiten el nombre accesible ni el aviso de contadores ilegibles: eso vive en `tests/subcuentas-estado-desconocido.test.mjs`); se comprobó que se pone roja al romper el token (`215 16% 82%` → 1.55:1) y al anular el anillo de foco, y que lee las mismas clases que el componente (`text-muted-foreground` sobre `bg-card`). Dependencia para reproducirlo: Playwright ya estaba en el repo; solo faltaba el navegador (`npx playwright install chromium`, ~99 MiB).
+
+Gate final del árbol: `npm run quality` **EXIT=0** (`tsc` 0, `npm test` **2959/2959**, `test:metrics` 789/789, `format:check` limpio, `lint` 0/0), `npm run build` **EXIT=0** y `npm run audit:ui` **EXIT=0**. Sin commit, push, PR ni merge.
+
+**Migraciones consistentes.** `tests/migraciones-versiones-unicas.test.mjs` (4): 149 ficheros / 149
+versiones únicas, patrón de nombre, SQL de Fathom (`ADD COLUMN IF NOT EXISTS contact_id` + backfill) y de
+`knowledge_embeddings` intactos bajo el nombre nuevo, y cero referencias a los nombres viejos en código,
+tests, scripts y docs recorriendo **todo el árbol** (antes eran seis carpetas: una cita en `components/`
+o en un `.md` de la raíz se escapaba). Renombrada también la migración de `knowledge_embeddings` que compartía la versión 23:00 → `20260919231000`
+(DDL idempotente) para eliminar la última colisión. Aplicar y registrar sigue siendo de Alex.

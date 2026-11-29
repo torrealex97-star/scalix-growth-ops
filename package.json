@@ -26,7 +26,8 @@
     "test:e2e:headed": "playwright test --headed",
     "test:rls:live": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/qa/rls-multitenant.mjs",
     "emails:build": "tsx scripts/build-emails.tsx",
-    "emails:check": "tsx scripts/build-emails.tsx --check"
+    "emails:check": "tsx scripts/build-emails.tsx --check",
+    "audit:ui": "node scripts/verificar-ui-subcuentas.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.137.0",

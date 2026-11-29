@@ -7,6 +7,9 @@
   --dark-bg: #0f0f1a;
   --dark-card: #1a1a2e;
   --dark-border: #2a2a3e;
+  /* Neutro de marca para integraciones sin color propio (STD-02(b)): token en vez de hex suelto
+     en el componente. Mismo gris que el fallback anterior (#8b8b93) para no cambiar el diseño. */
+  --brand-fallback: 240 4% 56%;
 
   /* Rampa de color de marca (azul eléctrico) — default, tenant "evergreen"/data-accent="brand".
      Formato "H S% L%" sin hsl() para que tailwind.config.ts pueda envolverlas en
