@@ -53,6 +53,15 @@ mantiene tipos generados» era falsa —hay `npm run tipos:bd` (`scripts/generar
 `lib/types/database-generated.ts` desde el OpenAPI vivo y se commitea—; el §6 de `PASOS_ALEX.md` y las filas
 `DB-02`/`W2-03` del ledger ya ordenan regenerarlo y commitearlo después de aplicar las migraciones.
 
+**Fusión con `main` y recuentos vigentes (29-nov).** Antes de subir se fusionó `origin/main` (5 commits: #779/#780 de
+comisiones, #781 de contenido y #782/#783 de crons en Vercel Cron) con tres conflictos reales, resueltos conservando
+ambas verdades: en `reconcileSaleCommissions` quedan la guarda de lectura de la venta y el borrado diferido con
+restauración de la rama, más el filtro `soloUsuarioId` y el retorno de atribución de `main`; en YouTube conviven el
+packaging de `main` y el deadline de la rama (`paqueteShort` + presupuesto), y el `#shorts` no se duplica. Gates
+re-medidos sobre la fusión: `npm run quality` **EXIT=0** con **`# tests 3026 / pass 3026 / fail 0`** y
+`test:metrics` **791/791**; `npm run audit:ui` **EXIT=0** con 4,7:1 / 6,76:1 y anillo de 4 px. Los 2959/789 de arriba
+son la medición **previa** a la fusión; los vigentes son 3026/791.
+
 Estado W0–W11 (27-nov, cierre): plan v2 publicado y las once olas barridas. **Gates completos,
 medidos de punta a punta**: `npm run quality` → **EXIT=0** (`tsc` 0 errores, `npm test`
 **2882/2882**, `format:check` 0, `lint` 0/0, `test:metrics` 789/789); `npm run build` **EXIT=0**;
