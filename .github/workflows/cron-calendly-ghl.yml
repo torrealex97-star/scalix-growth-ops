@@ -1,10 +1,12 @@
+# PLANIFICADOR: Vercel Cron (vercel.json) desde el 28-nov-2026. Este workflow queda SOLO para disparo
+# manual (workflow_dispatch): con su `schedule` activo se ejecutaría dos veces al día. Se movió porque
+# GitHub Actions dejó de ejecutar nada (bloqueo de cuenta, 23→28-nov) y los crons de producción
+# quedaron parados; Vercel Hobby admite hasta 100 crons diarios (docs/FREE_TIER_OPERATIONS.md).
 # Cron de CITAS: pull diario de Calendly y GHL. La sincronización solo existía como botón manual
 # (history-sync) y la importación inicial jamás tuvo planificador: las agendas nuevas dejaron de
 # entrar sin aviso. Autenticación idéntica a los demás crons delegados: Bearer CRON_SECRET.
 name: 'cron: calendly-ghl'
 on:
-  schedule:
-    - cron: '20 4 * * *' # diario 04:20 UTC — hueco libre entre meta-daily (03:30) y stripe-payments (04:40)
   workflow_dispatch: # permite disparar la primera carga / reintentos a mano
 permissions: {}
 concurrency:

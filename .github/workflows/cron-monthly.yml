@@ -1,10 +1,11 @@
-# Cron retirado de vercel.json (Vercel Hobby: máx. 2 crons). GitHub Actions lo ejecuta con el
-# mismo horario UTC y la misma autenticación (Bearer CRON_SECRET) que usaba Vercel Cron.
+# PLANIFICADOR: Vercel Cron (vercel.json) desde el 28-nov-2026. Este workflow queda SOLO para disparo
+# manual (workflow_dispatch): con su `schedule` activo se ejecutaría dos veces al día. Se movió porque
+# GitHub Actions dejó de ejecutar nada (bloqueo de cuenta, 23→28-nov) y los crons de producción
+# quedaron parados; Vercel Hobby admite hasta 100 crons diarios (docs/FREE_TIER_OPERATIONS.md).
+# Disparo manual con la misma autenticación (Bearer CRON_SECRET) que usa Vercel Cron.
 # El endpoint recorre TODAS las subcuentas activas (patrón estándar de los crons del proyecto).
 name: 'cron: monthly'
 on:
-  schedule:
-    - cron: '0 6 1 * *' # 1º de cada mes 06:00 UTC — gastos mensuales automáticos (sueldos + recurrentes)
   workflow_dispatch:
 permissions: {}
 concurrency:

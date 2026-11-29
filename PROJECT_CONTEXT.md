@@ -331,13 +331,14 @@ Leer `docs/ACTIVE_HANDOFF.md` cuando se necesite contexto histórico detallado.
 
 ## 12. GOTCHAS de arquitectura — Crons, Vercel & GitHub Actions
 
-### Arquitectura de Crons (límite Vercel Free)
+### Arquitectura de Crons (Vercel Cron desde el 28-nov-2026)
 
 La política operativa canónica de rendimiento, capacidad y coste vive en `docs/FREE_TIER_OPERATIONS.md`; no dupliques ni relajes sus presupuestos en documentos secundarios.
 
-- **Distribución:** Vercel Hobby limita a máximo 2 crons en `vercel.json` (`meta-ads`, `reminders`).
-- **Delegación a GitHub Actions:** los 7 crons restantes (`monthly`, `sequra-morosos`, `analyze-calls`, `ai-insights`, `meta`, `meta-daily`, `instagram`) se disparan desde `.github/workflows/cron-*.yml` con sus horarios originales + `workflow_dispatch`.
-- **Autenticación:** cada workflow hace un **GET** a la URL de producción con el header `Authorization: Bearer CRON_SECRET`; el endpoint recorre TODAS las subcuentas activas.
+- **Planificador:** todos los crons de producción viven en `vercel.json`. Límite oficial de Vercel Hobby (https://vercel.com/docs/cron-jobs/usage-and-pricing, comprobado el 28-nov-2026): 100 crons por proyecto, cada expresión como mucho una vez al día, ±59 min; una expresión más frecuente hace fallar el despliegue. La vieja nota de «máximo 2» era falsa. Inventario y horarios en `docs/FREE_TIER_OPERATIONS.md` › Inventario de cron jobs.
+- **GitHub Actions:** los `.github/workflows/cron-*.yml` quedan **solo para disparo manual** (sin `schedule`). Fathom corre dos veces al día con dos entradas en `vercel.json`. Única excepción: `backup-nocturno` (necesita `pg_dump`). `tests/crons-planificador-unico.test.mjs` impide programar un cron en los dos sitios.
+- **Por qué se movió:** GitHub Actions dejó de ejecutar nada del 23 al 28-nov-2026 por un bloqueo de la cuenta y los crons de producción estuvieron cinco días parados sin que nada avisara.
+- **Autenticación:** Vercel Cron hace **GET** con `Authorization: Bearer CRON_SECRET` (lo inyecta solo si la variable existe en Production); el endpoint recorre TODAS las subcuentas activas.
 
 ### Reglas críticas para evitar incidentes
 
@@ -389,3 +390,15 @@ solo por rutas de servidor (sin RLS anónima); webhooks salientes firmados reint
 diario ya existente. Dos mejoras de rendimiento del mismo periodo viven en `vercel.json`
 (`regions: ["dub1"]`, junto a Supabase eu-west-1) y `lib/auth/requireTenant.ts` (lecturas de auth en
 paralelo).
+
+## 16. Análisis de estilo de reels y packaging de YouTube (noviembre 2026)
+
+Reels divididos en piezas de estilo MEDIDAS (audio con timestamps de Whisper + píxeles en el navegador) o
+ESTIMADAS (IA), combinables en «Mi estilo»; nota de hook en español y 21 fórmulas; Shorts espejados con
+título elegido por linter y CTA de ManyChat traducido; radar sin outlier con <4 posts del creador. Port de
+dos repos MIT (Visual Style Builder y youtube-agent-skill; las 11 skills `yt-*` están en `.claude/skills/`).
+Secciones de menú **Vídeos cortos** (`/videos-cortos`) y **Long form** (`/long-form`, vídeos del canal
+vía conexión «youtube» de solo lectura) con el mismo patrón visual que Instagram (`components/video/`).
+Todo en el JSONB `ai_analysis` (sin DDL). Detalle, decisiones, verificación y checklist pendiente:
+`docs/CONTENIDO_ESTILO_REELS_YOUTUBE.md`.
+

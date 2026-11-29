@@ -56,6 +56,10 @@ import {
   MessageSquare,
   Rocket,
   Headphones,
+  Smartphone,
+  MonitorPlay,
+  Sparkles,
+  Type,
 } from 'lucide-react'
 import { allowedPrefixesFor, ROLE_LABELS, type AppRole, type Department } from '@/lib/auth/permissions'
 
@@ -340,6 +344,46 @@ export const NAV_SECTIONS: NavSection[] = [
             icon: Images,
             roles: [...LEAD, 'marketing', 'editor'],
           },
+        ],
+      },
+      // Vídeos cortos y Long form siguen el MISMO patrón que Instagram (pestañas + cabecera + KPIs):
+      // un sitio por formato, no por red social. Detalle en docs/CONTENIDO_ESTILO_REELS_YOUTUBE.md §7.
+      {
+        label: 'Vídeos cortos',
+        href: '/videos-cortos',
+        icon: Smartphone,
+        roles: [...LEAD, 'marketing'],
+        children: [
+          { label: 'Rendimiento', href: '/videos-cortos', icon: Smartphone, roles: [...LEAD, 'marketing'] },
+          {
+            label: 'Mi estilo',
+            href: '/videos-cortos/estilo',
+            icon: Sparkles,
+            roles: [...LEAD, 'marketing'],
+          },
+          {
+            label: 'Shorts en YouTube',
+            href: '/videos-cortos/youtube',
+            icon: MonitorPlay,
+            roles: [...LEAD, 'marketing'],
+          },
+          { label: 'Probar hooks', href: '/videos-cortos/hooks', icon: Type, roles: [...LEAD, 'marketing'] },
+        ],
+      },
+      {
+        label: 'Long form',
+        href: '/long-form',
+        icon: MonitorPlay,
+        roles: [...LEAD, 'marketing'],
+        children: [
+          { label: 'Rendimiento', href: '/long-form', icon: MonitorPlay, roles: [...LEAD, 'marketing'] },
+          {
+            label: 'Título y miniatura',
+            href: '/long-form/titulos',
+            icon: Type,
+            roles: [...LEAD, 'marketing'],
+          },
+          { label: 'Probar hooks', href: '/long-form/hooks', icon: Sparkles, roles: [...LEAD, 'marketing'] },
         ],
       },
       { label: 'Contenido', href: '/marketing/contenido', icon: Clapperboard, roles: [...LEAD, 'marketing', 'editor'] },

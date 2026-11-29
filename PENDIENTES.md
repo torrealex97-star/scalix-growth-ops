@@ -1,3 +1,30 @@
+## ACCIÓN REQUERIDA — GitHub Actions bloqueado desde el 23-nov: crons movidos a Vercel, backup aún parado
+
+Desde el **23-nov-2026** TODOS los workflows fallan en 2-4 s sin ejecutar un paso (jobs sin log, HTTP 404).
+El repo es público, así que no son minutos: es un bloqueo de la cuenta (facturación/plan). Último cron sano:
+22-nov 12:50 UTC.
+
+- **Hecho (28-nov):** los crons de producción pasaron a **Vercel Cron** (`vercel.json`) y ya no dependen de
+  GitHub. Para recuperar los cinco días hay entradas de un solo día (28-nov, 10:00-13:00 UTC); como Meta
+  diario mira 180 días, Calendly 14 y Stripe/Fathom/llamadas retoman lo pendiente, una pasada recupera casi
+  todo. **No se recuperan** las fotos diarias de seguidores de Instagram de esos días.
+- **Pendiente tuyo:** revisar **GitHub › Settings › Billing and plans** y desbloquear la cuenta. Hasta
+  entonces **no hay backup nocturno** (`backup-nocturno.yml` necesita `pg_dump` y sigue en GitHub) y el CI de
+  los PR no corre. Fathom ya no depende de GitHub (dos pasadas diarias en Vercel).
+- **Al desbloquear:** lanzar a mano `backup: nocturno` y comprobar que el siguiente run dura minutos.
+- **29-nov en adelante:** borrar de `vercel.json` las entradas `H 28 11 *` de la recuperación.
+
+## ACCIÓN REQUERIDA — verificar en producción el análisis de estilo de reels y el packaging de Shorts (27-nov)
+
+Nuevo módulo: reels divididos en piezas medidas (hook, habla, estructura, montaje, transiciones, color),
+«Mi estilo», nota de hook, radar con mediana mínima de 4 posts y título/descripción de Shorts por linter.
+Probado con tests y en Chromium con vídeos sintéticos; **falta comprobarlo con datos reales**:
+(1) transcribir un reel y ver que `ai_analysis.medicion` trae palabras con tiempo (Groq), (2) «Medir montaje
+y color» en un reel ya transcrito sin error de CORS, (3) revisar el primer Short que suba el cron.
+(4) abrir **Long form** con el canal de YouTube conectado. Nuevas secciones en el menú: **Vídeos cortos** y
+**Long form**, con el mismo patrón que Instagram. Decisión pendiente: ¿el rol Editor debe verlas?
+Checklist completa y estado INSPECTED/TESTED/VERIFIED en `docs/CONTENIDO_ESTILO_REELS_YOUTUBE.md` §5-§7.
+
 ## Hallazgo de arquitectura — patrón de acceso a `appointments` (27-oct, medición del bucle EXPLAIN del #635)
 
 Cerrado el bucle del InitPlan RLS (#635): los helpers de Auth ya se resuelven una vez por

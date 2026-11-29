@@ -1,9 +1,11 @@
+# PLANIFICADOR: Vercel Cron (vercel.json) desde el 28-nov-2026. Este workflow queda SOLO para disparo
+# manual (workflow_dispatch): con su `schedule` activo se ejecutaría dos veces al día. Se movió porque
+# GitHub Actions dejó de ejecutar nada (bloqueo de cuenta, 23→28-nov) y los crons de producción
+# quedaron parados; Vercel Hobby admite hasta 100 crons diarios (docs/FREE_TIER_OPERATIONS.md).
 # Comprobación diaria del Radar externo. La ruta cuesta cero por defecto: solo lanza Apify para
 # subcuentas con opt-in explícito y perfiles configurados, con tope global e idempotencia diaria.
 name: 'cron: social-radar'
 on:
-  schedule:
-    - cron: '50 3 * * *'
   workflow_dispatch:
 permissions: {}
 concurrency:

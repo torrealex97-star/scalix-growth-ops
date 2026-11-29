@@ -11,15 +11,14 @@ export const maxDuration = 60
 
 // CRON del espejo de pagos de Stripe (fuente primaria de Cash Collected). Mismo patrón que
 // stripe-customers: GET global protegido por CRON_SECRET que recorre TODAS las subcuentas activas,
-// porque el planificador (GitHub Actions, igual que los otros 7 crons delegados) pega a una URL
+// porque el planificador (Vercel Cron) pega a una URL
 // estática y la autorización por Bearer es la que evita que cualquiera dispare la ingesta.
 //
 // Por qué existe: la primera carga del espejo (backfill histórico) y el refresco diario de
 // `refunded_amount`/`status` no pueden depender de que alguien pulse el botón de Integraciones.
 // El webhook cubre el tiempo real de los pagos NUEVOS; este cron es el pull que completa el
-// histórico y repara lo que el push pudo perder. Sigue SIN estar en vercel.json (plan Hobby:
-// ya hay 2 crons y un tercero desplazaria Meta o recordatorios) — se ejecuta desde
-// .github/workflows/cron-stripe-payments.yml, como el resto de crons delegados.
+// histórico y repara lo que el push pudo perder. Lo dispara Vercel Cron a diario (vercel.json); el
+// workflow .github/workflows/cron-stripe-payments.yml queda solo para lanzarlo a mano.
 export async function GET(req: NextRequest) {
   const auth = req.headers.get('authorization')
   if (!process.env.CRON_SECRET || auth !== `Bearer ${process.env.CRON_SECRET}`) {

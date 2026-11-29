@@ -96,36 +96,33 @@ test('el cron comparte un presupuesto global justo entre todos los tenants y pro
   )
 })
 
-test('el workflow delegado existe, apunta a la ruta real y usa el secret', () => {
+test('Vercel ejecuta el cron a diario y el workflow queda solo como disparo manual', () => {
+  const vercel = JSON.parse(read('vercel.json'))
+  const diarios = vercel.crons.filter(
+    (c) => c.path === '/api/_/evergreen/cron/calendly-ghl' && / \* \* \*$/.test(c.schedule)
+  )
+  assert.equal(diarios.length, 1, 'un único horario diario en vercel.json')
   const yml = read(WORKFLOW)
   assert.match(yml, /name: ["']cron: calendly-ghl["']/, 'el name entrecomillado (gotcha YAML con dos puntos)')
-  assert.match(yml, /- cron: '\d+ \d+ \* \* \*'/, 'schedule diario válido')
+  assert.doesNotMatch(yml, /^\s+schedule:/m, 'con schedule activo correría dos veces al día')
   assert.match(yml, /workflow_dispatch:/, 'debe poder dispararse a mano (primera carga / reintentos)')
   assert.match(yml, /\/api\/_\/evergreen\/cron\/calendly-ghl/, 'la URL debe ser la ruta global del cron')
   assert.match(yml, /secrets\.CRON_SECRET/, 'sin el secret el endpoint responde 401')
   assert.match(yml, /concurrency:\s*\n\s*group: cron-calendly-ghl/, 'grupo de concurrencia propio')
 })
 
-test('el horario 04:20 no colisiona con ningún otro cron delegado', () => {
-  const ocupados = new Set()
-  for (const f of [
-    'cron-ai-insights',
-    'cron-analyze-calls',
-    'cron-instagram',
-    'cron-meta-daily',
-    'cron-meta',
-    'cron-monthly',
-    'cron-sequra-morosos',
-    'cron-stripe-payments',
-    'cron-calendly-ghl',
-  ]) {
-    const yml = read(`.github/workflows/${f}.yml`)
-    const m = yml.match(/- cron: '(\d+) (\d+)/)
-    assert.ok(m, `${f} tiene schedule`)
-    const key = `${m[2]}:${m[1]}`
-    assert.ok(!ocupados.has(key), `colisión de horario entre ${f} y otro cron en ${key}`)
-    ocupados.add(key)
-  }
+test('ningún cron diario de vercel.json comparte hora con otro que use la misma API', () => {
+  // Hobby ejecuta cada cron en una ventana de ~59 min: dos crons del mismo proveedor en la misma hora
+  // pueden solaparse y comerse el rate limit. Meta (anuncios, campañas, gasto diario, Instagram) y las
+  // syncs de citas van en horas distintas.
+  const vercel = JSON.parse(read('vercel.json'))
+  const hora = (ruta) =>
+    vercel.crons
+      .filter((c) => c.path.endsWith(`/cron/${ruta}`) && / \* \* \*$/.test(c.schedule))
+      .map((c) => c.schedule.split(' ')[1])
+  const meta = ['meta-ads', 'meta', 'meta-daily', 'instagram'].flatMap(hora)
+  assert.equal(new Set(meta).size, meta.length, `crons de Meta en la misma hora: ${meta.join(', ')}`)
+  assert.equal(hora('calendly-ghl').length, 1)
 })
 
 test('SYNC_DEFS declara las syncs de citas con su ruta real', () => {

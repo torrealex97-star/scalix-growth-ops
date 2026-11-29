@@ -1,9 +1,11 @@
+# PLANIFICADOR: Vercel Cron (vercel.json) desde el 28-nov-2026. Este workflow queda SOLO para disparo
+# manual (workflow_dispatch): con su `schedule` activo se ejecutaría dos veces al día. Se movió porque
+# GitHub Actions dejó de ejecutar nada (bloqueo de cuenta, 23→28-nov) y los crons de producción
+# quedaron parados; Vercel Hobby admite hasta 100 crons diarios (docs/FREE_TIER_OPERATIONS.md).
 # Backfill y refresco diario del espejo de pagos Stripe (fuente primaria de Cash Collected).
 # Autenticación idéntica a los demás crons delegados: Bearer CRON_SECRET contra producción.
 name: 'cron: stripe-payments'
 on:
-  schedule:
-    - cron: '40 4 * * *' # diario 04:40 UTC — hueco libre entre analyze-calls (04:00) y monthly/sequra; rellena el espejo stripe_payments
   workflow_dispatch:
 permissions: {}
 concurrency:
