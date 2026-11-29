@@ -58,9 +58,9 @@ antes de que la auditoría estuviera fusionada, las cifras de drift iban sin fec
 **Revisión final sobre `main` (29-nov, commit de código `6952fc9f`).** Medido en esta pasada sobre `main`:
 `npm run quality` **EXIT=0** (`# tests 3026 / pass 3026 / fail 0`, `test:metrics` **791/791**, `tsc` 0, `lint` 0/0,
 prettier limpio), `npm run audit:ui` **EXIT=0** (**4,7:1** claro, **6,76:1** oscuro, anillo 4 px) y `npm run build`
-**EXIT=0** (compilado y 20/20 páginas). Producción: el deployment de `6952fc9f` está **`READY` + `PROMOTED`** con
-alias asignado en Vercel (proyecto `growth-ops-app`); el commit de docs posterior lo descarta el `ignoreCommand` del
-proyecto por ser diff solo de markdown. Sin marcadores de conflicto en el árbol y una sola copia de cada lógica
+**EXIT=0** (compilado y 20/20 páginas). Producción: el deployment de `189abe85` (docs-only sobre el merge `a472ba20`) está **`READY` + `PROMOTED`** con alias
+asignado en Vercel (proyecto `growth-ops-app`); los commits de docs posteriores los descarta el `ignoreCommand` con
+`CANCELED` («Ignored Build Step»), así que el alias no se mueve a un build de solo markdown. Sin marcadores de conflicto en el árbol y una sola copia de cada lógica
 fusionada (`reconcileSaleCommissions`: un `let deleted`, un `saleError`; YouTube: una llamada a `uploadReelToYoutube`
 con packaging y deadline, y un solo `#Shorts`). **Rectificación de la misma pasada:** la frase «el repo no
 mantiene tipos generados» era falsa —hay `npm run tipos:bd` (`scripts/generar-tipos-bd.mjs`), que regenera

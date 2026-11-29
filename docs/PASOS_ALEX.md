@@ -1,7 +1,7 @@
 # Pasos que dependen de Alex (26-oct-2026)
 
-Todo lo demás está hecho y en `main`, **incluida la auditoría W0–W13**: se fusionó el 29-nov (`a472ba20`, con su
-commit de docs encima) y producción sirve ese commit. Lo de esta lista no se puede hacer desde el desarrollo
+Todo lo demás está hecho y en `main`, **incluida la auditoría W0–W13**: se fusionó el 29-nov (`a472ba20`, con
+commits de docs encima) y producción sirve ese código (deployment `189abe85`, `READY` + `PROMOTED`). Lo de esta lista no se puede hacer desde el desarrollo
 (permisos de base de datos, paneles de terceros o decisiones de negocio); el §6 va primero porque `DB-02` sigue
 rompiendo la revisión de Fathom con 42703 en la base real. Orden por impacto. Marca cada paso al terminarlo y avisa
 para que se verifique.
