@@ -134,3 +134,17 @@ Markdown y basta con no formatearlo; formatear dentro del generador — añade u
 al script de auditoría sin beneficio medido.
 
 **Owner:** Buffy (regla y generador), Alex (puede cambiarla si algún día el informe se publica).
+
+---
+
+## 2026-11-29 — Matiz: el único diff reproducible del informe es `_Medido:_`
+
+**Decisión:** complementa la entrada anterior de hoy. El informe lleva la marca de medición
+(`_Medido: <ISO> · 421 tablas/vistas…_`), así que cada ejecución cambia esa línea por diseño. Un diff
+limitado a `_Medido:_` no es deriva; cualquier otra diferencia (cifras o formato) sí lo es y se investiga.
+
+**Por qué:** se comprobó reproduciendo `npm run auditar:drift` dos veces: el diff era exactamente la
+línea de medición, con las mismas 151/164/0/13. Fijar la regla evita que un agente «arregle» el árbol
+reformateando el informe o reescribiendo una cifra que era correcta.
+
+**Owner:** Buffy.

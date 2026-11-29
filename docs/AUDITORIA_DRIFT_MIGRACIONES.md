@@ -188,4 +188,4 @@ Ficheros: **151** · filas registradas: **164** · sin fila: **0** · filas sin 
 
 Huérfanas renumerables (mismo SQL): **0** · efecto vivo: **11** · histórica eliminada: **2** · parcial: **0** · sin objetos: **0**
 
-_Medido: 2026-11-29T13:45:26.785Z · 421 tablas/vistas, 435 políticas, 324 funciones en el catálogo._
+_Medido: 2026-11-29T13:45:32.435Z · 421 tablas/vistas, 435 políticas, 324 funciones en el catálogo._
