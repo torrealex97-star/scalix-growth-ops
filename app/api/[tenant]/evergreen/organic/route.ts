@@ -70,6 +70,11 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
       .limit(90),
   ])
 
+  // Una lectura fallida no es una cuenta sin métricas: no se devuelve `plataformas: []`.
+  if (perfilRes.error || mediasRes.error || snapsRes.error) {
+    return NextResponse.json({ error: 'No se pudieron leer las métricas oficiales' }, { status: 500 })
+  }
+
   const perfil: FilaPerfilOficial | null = perfilRes.data?.[0]
     ? {
         platform: 'instagram',
@@ -130,6 +135,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
   const r = await fetch(`${origin}/api/${tenant}/evergreen/instagram/sync`, {
     method: 'POST',
     headers: { cookie: req.headers.get('cookie') || '' },
+    // La ruta interna tiene su propio maxDuration; sin deadline esta petición podía quedarse
+    // colgada hasta el corte de la función y el usuario veía un 504 sin motivo.
+    signal: AbortSignal.timeout(45_000),
   })
   const j = (await r.json().catch(() => ({}))) as Record<string, unknown>
   return NextResponse.json(j, { status: r.status })

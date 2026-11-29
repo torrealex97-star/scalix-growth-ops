@@ -25,6 +25,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ ten
   if (error) return NextResponse.json({ error: 'No se pudieron cargar los formularios' }, { status: 500 })
 
   // Conteos por formulario (pocos formularios por subcuenta: una consulta head por cada uno).
+  let countError = false
   const withCounts = await Promise.all(
     (forms ?? []).map(async (f) => {
       const [done, views] = await Promise.all([
@@ -40,9 +41,14 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ ten
           .eq('tenant_id', auth.tenantId)
           .eq('form_id', f.id),
       ])
+      if (done.error || views.error) {
+        countError = true
+      }
       return { ...f, responses: done.count ?? 0, sessions: views.count ?? 0 }
     })
   )
+  // Un count fallido no es 0 respuestas/vistas: se declara en vez de pintar el formulario vacío.
+  if (countError) return NextResponse.json({ error: 'No se pudieron contar las respuestas' }, { status: 500 })
   return NextResponse.json({
     forms: withCounts,
     canWrite: ['admin', 'director', 'marketing'].includes(auth.role ?? ''),
@@ -78,24 +84,27 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
   // Duplicar: copia el BORRADOR de otro formulario de esta subcuenta (nunca lo publicado ni sus respuestas).
   let source: { name: string; category: string; audience: string; draft_config: unknown } | null = null
   if (b.cloneFrom) {
-    const { data: src } = await sb
+    const { data: src, error: srcErr } = await sb
       .from('forms')
       .select('name, category, audience, draft_config')
       .eq('tenant_id', auth.tenantId)
       .eq('id', b.cloneFrom)
       .maybeSingle()
+    if (srcErr) return NextResponse.json({ error: 'No se pudo leer el formulario de origen' }, { status: 500 })
     if (!src) return NextResponse.json({ error: 'Formulario no encontrado' }, { status: 404 })
     source = src
   }
 
   const name = b.name ?? (source ? `${source.name} (copia)`.slice(0, 160) : (tpl?.name ?? 'Nuevo formulario'))
   const baseSlug = slugify(tpl?.slug ?? name)
-  const { data: taken } = await sb
+  const { data: taken, error: takenErr } = await sb
     .from('forms')
     .select('slug')
     .eq('tenant_id', auth.tenantId)
     .like('slug', `${baseSlug}%`)
     .limit(100)
+  // Sin los slugs ocupados no se puede garantizar unicidad: no se inventa uno a ciegas.
+  if (takenErr) return NextResponse.json({ error: 'No se pudo comprobar el slug' }, { status: 500 })
   const used = new Set((taken ?? []).map((r) => r.slug as string))
   let slug = baseSlug
   for (let i = 2; used.has(slug); i++) slug = `${baseSlug}-${i}`.slice(0, 80)

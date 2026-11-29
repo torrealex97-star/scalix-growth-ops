@@ -65,12 +65,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
       auth: { autoRefreshToken: false, persistSession: false },
     })
-    const { data: tenantRow } = await sb
+    const { data: tenantRow, error: tenantErr } = await sb
       .from('tenants')
       .select('id, status')
       .eq('slug', tenant)
       .eq('status', 'active')
       .maybeSingle()
+    // Un fallo de BD NO es «firma inválida»: Fathom no reintenta un 401 y la reunión se perdería.
+    if (tenantErr) {
+      console.error('[fathom-webhook] no se pudo comprobar la subcuenta:', tenantErr.message)
+      return NextResponse.json({ error: 'No se pudo comprobar la subcuenta' }, { status: 500 })
+    }
     // Subcuenta inexistente y firma inválida responden IGUAL: si no, este endpoint sirve para
     // averiguar qué subcuentas existen (mismo criterio que el webhook de Calendly).
     if (!tenantRow) return NextResponse.json({ error: 'Firma inválida' }, { status: 401 })

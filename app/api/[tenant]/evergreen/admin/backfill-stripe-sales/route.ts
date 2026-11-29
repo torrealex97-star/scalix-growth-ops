@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { z } from 'zod'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { resolveSaleAppointment } from '@/lib/sales/appointment-link'
@@ -29,6 +30,12 @@ const PRICE_CUTOFF = new Date('2026-08-01T00:00:00Z').getTime()
 const PRICE_BEFORE = 1497
 const PRICE_FROM = 1997
 const PRODUCT_NAME_MATCH = '%women digital closer%'
+
+// El cuerpo se valida antes de tocar nada: un email mal escrito no debe llegar a la query.
+const esquemaCuerpo = z.object({
+  ownerEmail: z.string().email(),
+  dryRun: z.boolean().optional(),
+})
 
 function svc() {
   return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
@@ -122,6 +129,7 @@ async function resolvePaymentPlanId(
     .eq('gross_price', grossPrice)
     .limit(1)
     .maybeSingle()
+  if (existing.error) throw new Error(existing.error.message)
   if (existing.data) return existing.data.id as string
   const inserted = await sb
     .from('payment_plans')
@@ -156,10 +164,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     )
   }
 
-  const body = (await req.json().catch(() => ({}))) as { ownerEmail?: string; dryRun?: boolean }
-  if (!body.ownerEmail) {
-    return NextResponse.json({ error: 'Falta ownerEmail (responsable de las ventas importadas)' }, { status: 400 })
+  const parseado = esquemaCuerpo.safeParse(await req.json().catch(() => ({})))
+  if (!parseado.success) {
+    return NextResponse.json(
+      {
+        error: 'Cuerpo inválido: ownerEmail debe ser un email y, si viene, dryRun debe ser booleano.',
+      },
+      { status: 400 }
+    )
   }
+  const body = parseado.data
   const dryRun = body.dryRun !== false // por defecto true — hay que pedir explícitamente dryRun:false para escribir
 
   const sb = svc()
@@ -169,24 +183,34 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
   // users es global (sin tenant_id): el email se resuelve globalmente y la pertenencia
   // al tenant se verifica en tenant_members.
   const ownerCandidate = await sb.from('users').select('id,full_name').ilike('email', body.ownerEmail).maybeSingle()
-  const owner = ownerCandidate.data
-    ? (
-        await sb
-          .from('tenant_members')
-          .select('user_id')
-          .eq('tenant_id', auth.tenantId)
-          .eq('user_id', ownerCandidate.data.id)
-          .maybeSingle()
-      ).data
-      ? ownerCandidate
-      : { data: null }
-    : { data: null }
-  if (!owner.data) {
+  if (ownerCandidate.error) {
+    return NextResponse.json(
+      { error: `No se pudo leer el usuario responsable: ${ownerCandidate.error.message}` },
+      { status: 500 }
+    )
+  }
+  const membresia = ownerCandidate.data
+    ? await sb
+        .from('tenant_members')
+        .select('user_id')
+        .eq('tenant_id', auth.tenantId)
+        .eq('user_id', ownerCandidate.data.id)
+        .maybeSingle()
+    : null
+  if (membresia?.error) {
+    return NextResponse.json(
+      { error: `No se pudo comprobar la pertenencia al tenant: ${membresia.error.message}` },
+      { status: 500 }
+    )
+  }
+  const ownerData = ownerCandidate.data && membresia?.data ? ownerCandidate.data : null
+  if (!ownerData) {
     return NextResponse.json(
       { error: `No se encontró ningún usuario con email ${body.ownerEmail} en este tenant` },
       { status: 404 }
     )
   }
+  const ownerId = ownerData.id as string
 
   let productId: string
   try {
@@ -209,6 +233,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     skippedAlreadyHasSale: 0,
     skippedNoPayments: 0,
     errors: [] as string[],
+    truncated: false,
+    pendientes: 0,
     preview: [] as Array<{ contactId: string; name: string | null; price: number; payments: number; saleDate: string }>,
   }
 
@@ -222,7 +248,18 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     return id
   }
 
-  for (const sc of stripeCustomers ?? []) {
+  // Presupuesto global por debajo del `maxDuration` (60 s): cada cliente hace 2–3 llamadas
+  // externas con timeout propio de 15 s, así que sin corte la función moriría sin decir qué
+  // quedó pendiente. Al agotarse se marca `truncated` y se informa de cuántos faltan.
+  const lista = stripeCustomers ?? []
+  const deadline = Date.now() + 45_000
+  for (let i = 0; i < lista.length; i++) {
+    if (Date.now() > deadline) {
+      results.truncated = true
+      results.pendientes = lista.length - i
+      break
+    }
+    const sc = lista[i]
     const contactId = sc.contact_id as string
     const existingSale = await sb
       .from('sales')
@@ -231,6 +268,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       .eq('contact_id', contactId)
       .limit(1)
       .maybeSingle()
+    if (existingSale.error) {
+      results.errors.push(`${sc.email || sc.stripe_customer_id}: ${existingSale.error.message}`)
+      continue
+    }
     if (existingSale.data) {
       results.skippedAlreadyHasSale++
       continue
@@ -283,8 +324,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
         refund_deadline_at: refundDeadline,
         gross_amount: price,
         status: 'active',
-        closer_id: owner.data.id,
-        created_by: owner.data.id,
+        closer_id: ownerId,
+        created_by: ownerId,
         notes: 'Importado automáticamente desde Stripe (backfill)',
       })
       .select('id')
@@ -304,6 +345,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
         .eq('payment_reference', payment.reference)
         .limit(1)
         .maybeSingle()
+      if (already.error) {
+        results.errors.push(`${sc.email || sc.stripe_customer_id} / ${payment.reference}: ${already.error.message}`)
+        continue
+      }
       if (already.data) continue
       const insertedCollection = await sb.from('collections').insert({
         tenant_id: auth.tenantId,

@@ -1,6 +1,7 @@
 'use client'
 
 import { Skeleton } from '@/components/ui/skeleton'
+import { Button } from '@/components/ui/button'
 
 import { useState, useEffect, useCallback } from 'react'
 import { useSearchParams } from 'next/navigation'
@@ -20,8 +21,11 @@ export default function KPITemplatesPage() {
   const [setterTemplates, setSetterTemplates] = useState<KpiFormTemplate[]>([])
   const [closerTemplates, setCloserTemplates] = useState<KpiFormTemplate[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
 
   const fetchTemplates = useCallback(async () => {
+    setLoading(true)
+    setLoadError(null)
     const supabase = createClient()
     const { data, error } = await supabase
       .from('kpi_form_templates')
@@ -30,7 +34,10 @@ export default function KPITemplatesPage() {
       .order('sort_order')
 
     if (error) {
-      toast.error('Error al cargar plantillas')
+      // Sin este `setLoading(false)` la pantalla se quedaba en el esqueleto para siempre.
+      setLoadError(error.message || 'No se pudieron leer las plantillas')
+      toast.error('Error al cargar plantillas', { description: error.message })
+      setLoading(false)
       return
     }
 
@@ -53,6 +60,13 @@ export default function KPITemplatesPage() {
 
       {loading ? (
         <Skeleton className="h-64" />
+      ) : loadError ? (
+        <div role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 p-4">
+          <p className="text-sm text-red-300">No se pudieron cargar las plantillas: {loadError}</p>
+          <Button variant="outline" size="sm" className="mt-3" onClick={() => void fetchTemplates()}>
+            Reintentar
+          </Button>
+        </div>
       ) : (
         <Tabs defaultValue={initialTab}>
           <TabsList className="bg-card border border-border">

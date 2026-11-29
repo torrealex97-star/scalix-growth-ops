@@ -212,6 +212,8 @@ export default function StudentsPage() {
   const tenant = useTenant()
   const [rows, setRows] = useState<StudentRow[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
+  const [reloadKey, setReloadKey] = useState(0)
   const [openingPdfId, setOpeningPdfId] = useState<string | null>(null)
   const [filter, setFilter] = useState<EngagementScore | 'all'>('all')
   const [onbView, setOnbView] = useState<OnbView>('all')
@@ -245,11 +247,12 @@ export default function StudentsPage() {
           .eq('is_reservation', false),
       ])
       if (!mounted) return
-      if (salesRes.error) {
-        toast.error('No se pudieron cargar los alumnos', { description: salesRes.error.message })
-      }
-      if (contractsRes.error) {
-        toast.error('No se pudo cargar el tracking de contratos', { description: contractsRes.error.message })
+      if (salesRes.error || contractsRes.error) {
+        const err = salesRes.error ?? contractsRes.error
+        toast.error('No se pudieron cargar los alumnos', { description: err?.message })
+        setLoadError(true)
+        setLoading(false)
+        return
       }
       // Índice del tracking del contrato de alumno por sale_id (y por contact_id como fallback).
       type CTrack = {
@@ -282,6 +285,7 @@ export default function StudentsPage() {
           }
         })
       setRows(merged)
+      setLoadError(false)
       setLoading(false)
     }
     load()
@@ -289,12 +293,13 @@ export default function StudentsPage() {
       mounted = false
     }
     // Idem: espera al tenantId del contexto antes de la primera lectura.
-  }, [tenantId])
+  }, [tenantId, reloadKey])
 
   const updateContact = async (
     contactId: string,
     patch: Partial<Pick<StudentContact, 'engagement_score' | 'nps' | 'promise_fulfilled' | 'ttfv_date'>>
   ) => {
+    const prevContact = rows.find((r) => r.contacts?.id === contactId)?.contacts
     setRows((prev) =>
       prev.map((r) => (r.contacts?.id === contactId ? { ...r, contacts: { ...r.contacts!, ...patch } } : r))
     )
@@ -307,6 +312,22 @@ export default function StudentsPage() {
     })
     if (!res.ok) {
       const d = await res.json().catch(() => ({}))
+      setRows((prev) =>
+        prev.map((r) =>
+          r.contacts?.id === contactId
+            ? {
+                ...r,
+                contacts: {
+                  ...r.contacts,
+                  engagement_score: prevContact?.engagement_score ?? null,
+                  nps: prevContact?.nps ?? null,
+                  promise_fulfilled: prevContact?.promise_fulfilled ?? null,
+                  ttfv_date: prevContact?.ttfv_date ?? null,
+                },
+              }
+            : r
+        )
+      )
       toast.error('No se pudo actualizar el contacto', { description: d?.error })
     }
   }
@@ -314,6 +335,7 @@ export default function StudentsPage() {
   const [accessSavingId, setAccessSavingId] = useState<string | null>(null)
   const setCourseAccess = async (saleId: string, action: 'grant' | 'revoke') => {
     setAccessSavingId(saleId)
+    const prevRow = rows.find((r) => r.id === saleId)
     const now = new Date().toISOString()
     setRows((prev) =>
       prev.map((r) =>
@@ -334,6 +356,19 @@ export default function StudentsPage() {
     const d = await res.json().catch(() => ({}))
     setAccessSavingId(null)
     if (!res.ok) {
+      // La fila se pintó de forma optimista: si el servidor no aplicó nada, se revierte para no
+      // mostrar un acceso concedido que no existe en `sales` (mismo criterio que el resto de W4).
+      setRows((prev) =>
+        prev.map((r) =>
+          r.id === saleId
+            ? {
+                ...r,
+                course_access_granted_at: prevRow?.course_access_granted_at ?? null,
+                course_access_revoked_at: prevRow?.course_access_revoked_at ?? null,
+              }
+            : r
+        )
+      )
       toast.error(action === 'grant' ? 'No se pudo conceder el acceso' : 'No se pudo revocar el acceso', {
         description: d?.error,
       })
@@ -354,6 +389,7 @@ export default function StudentsPage() {
     saleId: string,
     patch: Partial<Pick<StudentRow, 'onboarding_date' | 'first_coaching_date' | 'graduation_date'>>
   ) => {
+    const prevRow = rows.find((r) => r.id === saleId)
     setRows((prev) => prev.map((r) => (r.id === saleId ? { ...r, ...patch } : r)))
     // Vía API con service-role: sales solo tiene políticas RLS de SELECT e INSERT — NINGÚN rol
     // puede hacer UPDATE directo desde el cliente (0 filas, sin error). Esto hacía que marcar el
@@ -365,6 +401,18 @@ export default function StudentsPage() {
     })
     if (!res.ok) {
       const d = await res.json().catch(() => ({}))
+      setRows((prev) =>
+        prev.map((r) =>
+          r.id === saleId
+            ? {
+                ...r,
+                onboarding_date: prevRow?.onboarding_date ?? null,
+                first_coaching_date: prevRow?.first_coaching_date ?? null,
+                graduation_date: prevRow?.graduation_date ?? null,
+              }
+            : r
+        )
+      )
       toast.error('No se pudo actualizar la matrícula', { description: d?.error })
     }
   }
@@ -438,6 +486,34 @@ export default function StudentsPage() {
       engagementCounts,
     }
   }, [periodRows])
+
+  if (loadError) {
+    return (
+      <div className="p-6 space-y-6">
+        <div>
+          <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
+            <GraduationCap className="w-6 h-6 text-brand-400" /> Alumnos
+          </h1>
+          <p className="text-muted-foreground text-sm mt-1">
+            Journey del alumno — onboarding, coaching, graduación, engagement
+          </p>
+        </div>
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-400"
+        >
+          <span>No se pudieron cargar los alumnos. No se muestran KPIs a cero como si no hubiera datos.</span>
+          <button
+            type="button"
+            onClick={() => setReloadKey((k) => k + 1)}
+            className="rounded border border-amber-500/40 px-2 py-1 text-xs hover:bg-amber-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+          >
+            Reintentar
+          </button>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="p-6 space-y-6">

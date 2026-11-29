@@ -193,6 +193,7 @@ export default function ContactDetailPage() {
   const [contracts, setContracts] = useState<ContactContract[]>([])
   const [loading, setLoading] = useState(true)
   const [notFound, setNotFound] = useState(false)
+  const [loadError, setLoadError] = useState(false)
   const [saving, setSaving] = useState(false)
   const [newNote, setNewNote] = useState('')
   const [savingNote, setSavingNote] = useState(false)
@@ -261,6 +262,7 @@ export default function ContactDetailPage() {
 
   const load = async () => {
     const supabase = createClient()
+    setLoadError(false)
 
     const [contactRes, attrRes, appRes, csmRes, salesRes, notesRes, activitiesRes, contractsRes, defsRes, colabRes] =
       await Promise.all([
@@ -319,7 +321,13 @@ export default function ContactDetailPage() {
 
     if (sesion) setCurrentUser({ id: sesion.userId })
 
-    if (contactRes.error || !contactRes.data) {
+    // Un fallo de lectura NO es "contacto no encontrado": borraría la ficha de la vista.
+    if (contactRes.error) {
+      setLoadError(true)
+      setLoading(false)
+      return
+    }
+    if (!contactRes.data) {
       setNotFound(true)
       setLoading(false)
       return
@@ -337,6 +345,8 @@ export default function ContactDetailPage() {
       toast.error('Error al cargar las interacciones', { description: activitiesRes.error.message })
     if (contractsRes.error) toast.error('Error al cargar los contratos', { description: contractsRes.error.message })
     if (csmRes.error) toast.error('Error al cargar los eventos CSM', { description: csmRes.error.message })
+    if (defsRes.error) toast.error('Error al cargar los campos personalizados', { description: defsRes.error.message })
+    if (colabRes.error) toast.error('Error al cargar los colaboradores', { description: colabRes.error.message })
 
     // No cargamos cuotas, cobros ni comisiones de todo el tenant para filtrarlos en el navegador:
     // además de ser costoso, exponía datos financieros de otros contactos. La venta ya está
@@ -495,12 +505,17 @@ export default function ContactDetailPage() {
     toast.success('Nota añadida')
     setNewNote('')
 
-    const { data: notesData } = await supabase
+    const { data: notesData, error: notesErr } = await supabase
       .from('contact_notes')
       .select('*, author:author_id(full_name)')
       .eq('contact_id', id)
       .eq('tenant_id', tenantId)
       .order('created_at', { ascending: false })
+    // La nota SÍ se guardó; si falla el refresco no se vacía la lista que ya se veía.
+    if (notesErr) {
+      toast.error('Nota guardada, pero no se pudo refrescar el historial', { description: notesErr.message })
+      return
+    }
     setNotes((notesData as ContactNote[]) ?? [])
   }
 
@@ -593,6 +608,23 @@ export default function ContactDetailPage() {
         <Skeleton className="h-8 w-48 rounded" />
         <Skeleton className="h-32" />
         <Skeleton className="h-64" />
+      </div>
+    )
+  }
+
+  if (loadError) {
+    return (
+      <div className="p-6">
+        <div className="dashboard-card flex flex-col items-center p-12 text-center">
+          <AlertCircle className="mb-3 h-10 w-10 text-amber-400" />
+          <p className="mb-1 font-medium text-foreground">No se pudo cargar el contacto</p>
+          <p className="mb-4 text-sm text-muted-foreground">
+            La fuente no respondió. Reintenta sin recargar toda la app.
+          </p>
+          <Button variant="outline" size="sm" onClick={() => void load()}>
+            Reintentar
+          </Button>
+        </div>
       </div>
     )
   }

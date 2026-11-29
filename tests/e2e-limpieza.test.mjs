@@ -75,7 +75,8 @@ test('cada tabla del orden es escopable por tenant_id (CREATE, ALTER o bucle mul
 // ── COMPORTAMIENTO DEL LIMPIADOR (con fake client, sin BD) ───────────────────
 
 /**
- * Fake de SupabaseClient: encadena .delete().eq().select() y devuelve conteo por tabla.
+ * Fake de SupabaseClient: `.delete({ count: 'exact' }).eq()` devuelve el conteo por tabla; la
+ * lectura de contratos (purga de Storage) va por `.select().eq()`.
  * La lectura de contratos (purga de Storage) y storage.remove se simulan aparte:
  *   · opciones.pathsContratos → filas devueltas por la lectura de contracts.
  *   · errores.storage         → fallo simulado de storage.remove.
@@ -87,24 +88,25 @@ function fakeSb(contenidoPorTabla, errores = {}, opciones = {}) {
   const sb = {
     from(tabla) {
       const chain = {
-        delete() {
+        delete(opts) {
+          // La API real de Supabase pide el recuento AQUÍ (`delete({ count: 'exact' })`), no en un
+          // `select` posterior: el limpiador ya no encadena `.select()` tras el delete.
           chain.__delete = true
+          chain.__deleteCount = opts?.count
           return chain
         },
         eq() {
-          return chain
-        },
-        select(_cols, opts) {
-          // Síncrono a propósito: el limpiador llama .select(...).eq(...) sobre la lectura
-          // (y await al final), así que select no puede devolver una Promise plana.
           if (chain.__delete) {
             if (errores[tabla]) return { count: null, error: { message: errores[tabla] } }
-            const count = contenidoPorTabla[tabla] ?? 0
             llamadas.push(tabla, `__borrado_${tabla}`)
-            return { count: opts?.count === 'exact' ? count : null, error: null }
+            return { count: chain.__deleteCount === 'exact' ? (contenidoPorTabla[tabla] ?? 0) : null, error: null }
           }
-          // Lectura (sin .delete() previo): la única que hace el limpiador es la de
-          // contratos para la purga de Storage.
+          return chain
+        },
+        select(_cols, _opts) {
+          // Síncrono a propósito: el limpiador llama .select(...).eq(...) sobre la lectura
+          // (y await al final), así que select no puede devolver una Promise plana.
+          // Tras un delete ya no se encadena select: el conteo viaja en delete({ count: 'exact' }).
           llamadas.push(`__read_${tabla}`)
           if (errores[tabla]) {
             return { eq: () => Promise.resolve({ data: null, error: { message: errores[tabla] } }) }

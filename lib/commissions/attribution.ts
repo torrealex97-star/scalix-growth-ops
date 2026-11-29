@@ -36,12 +36,14 @@ export async function resolveSaleAttribution(
 
   // 1) Si la venta viene de una agenda, respeta el setter que ya asignó Calendly/GHL (por utm/email).
   if (needSetter && sale.appointment_id) {
-    const { data: appt } = await sb
+    const { data: appt, error: apptErr } = await sb
       .from('appointments')
       .select('setter_id')
       .eq('id', sale.appointment_id)
       .eq('tenant_id', tenantId)
       .maybeSingle()
+    // Un fallo de lectura no puede convertirse en "sin setter": la comisión iría a nadie.
+    if (apptErr) throw new Error(`No se pudo leer la agenda para atribuir la venta: ${apptErr.message}`)
     if (appt?.setter_id) patch.setter_id = appt.setter_id
   }
 
@@ -55,7 +57,7 @@ export async function resolveSaleAttribution(
   let colaboradorIdDelContacto: string | null = null
   let collaboratorAttributionBlocked = false
   if (sale.contact_id && ((needSetter && !patch.setter_id) || needAffiliate)) {
-    const { data: attr } = await sb
+    const { data: attr, error: attrErr } = await sb
       .from('contact_attributions')
       .select(
         'utm_term, first_utm_term, last_utm_term, utm_content, first_utm_content, last_utm_content, collaborator_id, collaborator_attribution_blocked, is_primary, last_touch_at'
@@ -66,6 +68,7 @@ export async function resolveSaleAttribution(
       .order('last_touch_at', { ascending: false })
       .limit(1)
       .maybeSingle()
+    if (attrErr) throw new Error(`No se pudo leer la atribución del contacto: ${attrErr.message}`)
     if (attr) {
       const a = attr as {
         first_utm_term: string | null
@@ -90,11 +93,12 @@ export async function resolveSaleAttribution(
   // del ledger lo decide después participantTypeForUser() comparando contra los perfiles
   // activos; aquí solo rellena lo vacío: una asignación manual del admin no se pisa nunca.
   if (needAffiliate && !collaboratorAttributionBlocked && !patch.affiliate_id && colaboradorIdDelContacto) {
-    const { data: perfil } = await sb
+    const { data: perfil, error: perfilErr } = await sb
       .from('collaborator_profiles')
       .select('user_id, default_commission_percent')
       .eq('id', colaboradorIdDelContacto)
       .maybeSingle()
+    if (perfilErr) throw new Error(`No se pudo leer el perfil del colaborador: ${perfilErr.message}`)
     const p = perfil as { user_id: string; default_commission_percent: number | string | null } | null
     if (p?.user_id) {
       patch.affiliate_id = p.user_id
@@ -112,11 +116,12 @@ export async function resolveSaleAttribution(
 
   // 4) Afiliado por utm_content → affiliate_code (con su % por defecto si la venta no lo trae)
   if (needAffiliate && !collaboratorAttributionBlocked && content) {
-    const { data: affs } = await sb
+    const { data: affs, error: affsErr } = await sb
       .from('users')
       .select('id, affiliate_code, default_affiliate_commission_percent')
       .not('affiliate_code', 'is', null)
       .limit(5000)
+    if (affsErr) throw new Error(`No se pudieron leer los afiliados: ${affsErr.message}`)
     // `users` es GLOBAL: el afiliado tiene que ser miembro de ESTA subcuenta, o una venta de una
     // acabaría pagando comisión a un afiliado de otra.
     const candidatos = (affs ?? []).filter((u) => norm(u.affiliate_code as string) === content)

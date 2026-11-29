@@ -48,7 +48,7 @@ export type ResultadoConsulta = {
    * Cuántos contactos históricos tienen atribución registrada (no necesariamente publicitaria). Es un hueco, no una métrica, y va aparte
    * para que el panel pueda decirlo en vez de dejarlo invisible.
    */
-  atribucion: { contactos: number; conAtribucion: number }
+  atribucion: { contactos: number | null; conAtribucion: number | null }
   /**
    * Las citas leídas, para poder medir la COBERTURA DEL MARCADO sin volver a la base. No se devuelven
    * las demás filas a propósito: de estas solo se usan estado y fecha, y arrastrar ventas o cobros
@@ -224,9 +224,15 @@ export async function consultarMetricas(
   ])
 
   const fuentes = { ventas, cobros, citas, campanas, contactos, gastosCogs, stripe, devolucionesStripe }
-  const fuentesConError = Object.entries(fuentes)
-    .filter(([, r]) => r.error !== null)
-    .map(([fuente, r]) => ({ fuente, error: r.error as string }))
+  const fuentesConError = [
+    ...Object.entries(fuentes)
+      .filter(([, r]) => r.error !== null)
+      .map(([fuente, r]) => ({ fuente, error: r.error as string })),
+    // Los counts de atribución también son fuentes: si fallan, su cobertura es desconocida,
+    // no «0 de 0 contactos».
+    ...(totalContactos.error ? [{ fuente: 'totalContactos', error: totalContactos.error.message }] : []),
+    ...(conAtribucion.error ? [{ fuente: 'conAtribucion', error: conAtribucion.error.message }] : []),
+  ]
   const fuentesRecortadas = Object.entries(fuentes)
     .filter(([, r]) => r.truncated)
     .map(([fuente]) => fuente)
@@ -312,7 +318,10 @@ export async function consultarMetricas(
         )
       : [],
     costeEntregaCogsPeriodo,
-    atribucion: { contactos: totalContactos.count ?? 0, conAtribucion: conAtribucion.count ?? 0 },
+    atribucion: {
+      contactos: totalContactos.error ? null : totalContactos.count,
+      conAtribucion: conAtribucion.error ? null : conAtribucion.count,
+    },
     filasLeidas: {
       ventas: ventas.rows.length,
       cobros: cobros.rows.length,

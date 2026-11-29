@@ -4,6 +4,7 @@ import { syncStripePayments } from '@/lib/finance/stripePaymentsSync'
 import { syncReservationRefunds } from '@/lib/finance/reservationRefundSync'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { recordSyncRun, SyncBusyError } from '@/lib/integrations/sync-runs'
+import { crearPresupuestoCron, cuotaAgotada } from '@/lib/perf/presupuesto-cron'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -32,7 +33,21 @@ export async function GET(req: NextRequest) {
     if (tenantsErr) throw new Error(tenantsErr.message)
 
     const porSubcuenta: Record<string, unknown> = {}
+    // El deadline por subcuenta (30 s) no acota el run: con dos subcuentas la suma teórica ya son
+    // 60 s exactos y Vercel mata la función sin respuesta. El reparto canónico deja 45 s de trabajo
+    // global; la subcuenta que no cabe se declara omitida y la pasada siguiente continúa.
+    const presupuesto = crearPresupuestoCron(45_000, Date.now(), (tenants || []).length)
+    let indice = -1
     for (const tn of tenants || []) {
+      indice++
+      const cuota = presupuesto.cuotas[indice]
+      if (!cuota || cuotaAgotada(cuota.deadlineMs, Date.now())) {
+        porSubcuenta[tn.slug] = {
+          omitida: true,
+          motivo: 'Presupuesto global del cron agotado: la siguiente pasada continúa (upsert idempotente)',
+        }
+        continue
+      }
       // Config EXPLÍCITA por subcuenta: la clave de Stripe de una no puede acabar sincronizando la
       // cuenta de otra (mismo invariant que stripe-customers).
       const cfg = await getTenantConfigWithFallback(tn.id, true)
@@ -58,7 +73,7 @@ export async function GET(req: NextRequest) {
           // que cabe, `truncated` lo declara y la siguiente ejecución continúa (upsert idempotente).
           () =>
             syncStripePayments(sb, tn.id, cfg.STRIPE_SECRET_KEY!, cfg.STRIPE_ACCOUNT_ID, {
-              deadline: Date.now() + 30_000,
+              deadline: Math.min(Date.now() + 30_000, cuota.deadlineMs),
             }),
           (r) => ({
             rowsWritten: r.written,

@@ -24,13 +24,15 @@ async function pickTemplate(
   paymentMethod: string | null,
   tenantId: string
 ) {
-  const { data: rows } = await sb
+  const { data: rows, error } = await sb
     .from('contract_templates')
     .select('id, body, welcome_message, payment_method')
     .eq('kind', kind)
     .eq('is_active', true)
     .eq('tenant_id', tenantId)
     .order('created_at', { ascending: false })
+  // Sin plantillas legibles no se genera un contrato con cuerpo vacío.
+  if (error) throw new Error(`No se pudieron leer las plantillas de ${kind}: ${error.message}`)
   const list = (rows ?? []) as {
     id: string
     body: string
@@ -70,7 +72,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     const sb = service()
     const cols =
       'id, status, signing_token, read_at, signed_at, signed_pdf_url, accesos_enviados_at, accesos_abiertos_at, onboarding_webhook_ok, email_sent_at, is_reservation, contract_party'
-    const { data } = await sb
+    const { data, error: contractsErr } = await sb
       .from('contracts')
       .select(cols)
       .eq('sale_id', saleId)
@@ -78,10 +80,13 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
       .eq('tenant_id', t.tenantId)
       .not('signing_token', 'is', null)
       .order('created_at', { ascending: false })
+    // Un fallo de lectura devolvía "no hay contrato" y la UI ofrecía crear otro.
+    if (contractsErr)
+      return NextResponse.json({ error: `No se pudieron leer los contratos: ${contractsErr.message}` }, { status: 500 })
 
     // Tracking de onboarding (vive en la venta): agendó sesión + fecha de la sesión.
     // También datos para el selector de destinatario del contrato.
-    const { data: saleRow } = await sb
+    const { data: saleRow, error: saleRowErr } = await sb
       .from('sales')
       .select(
         'onboarding_scheduled_at, onboarding_session_at, onboarding_date, buyer_is_scheduler, payer_data, payment_method, payment_plans(method)'
@@ -89,6 +94,11 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
       .eq('id', saleId)
       .eq('tenant_id', t.tenantId)
       .maybeSingle()
+    if (saleRowErr)
+      return NextResponse.json(
+        { error: `No se pudo leer la venta para los contratos: ${saleRowErr.message}` },
+        { status: 500 }
+      )
 
     const payer = (saleRow?.payer_data ?? null) as { name?: string } | null
     const hasDistinctPayer = saleRow?.buyer_is_scheduler === false && !!payer?.name
@@ -151,7 +161,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     const signUrlFor = (token: string) => `${base}/firmar-alumno/${token}`
 
     // Venta + relaciones necesarias.
-    const { data: sale } = await sb
+    const { data: sale, error: saleErr } = await sb
       .from('sales')
       .select(
         'id, contact_id, gross_amount, payment_method, custom_plan, installments_count, buyer_is_scheduler, payer_data, products(name, duration_months), payment_plans(name, method), contacts(full_name, email, phone, ghl_contact_id)'
@@ -159,6 +169,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       .eq('id', saleId)
       .eq('tenant_id', t.tenantId)
       .maybeSingle()
+    // Un fallo de lectura no es "venta no encontrada": no se debe generar un contrato sin datos.
+    if (saleErr) return NextResponse.json({ error: `No se pudo leer la venta: ${saleErr.message}` }, { status: 500 })
     if (!sale) return NextResponse.json({ error: 'Venta no encontrada' }, { status: 404 })
 
     // La verificación de identidad está pospuesta. La generación del contrato no se bloquea
@@ -206,7 +218,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
             ? `Contrato de reserva — ${terms.product_name}`
             : `Contrato de alumno — ${terms.product_name}`
 
-      const { data: existing } = await sb
+      const { data: existing, error: existingErr } = await sb
         .from('contracts')
         .select('id, signing_token, status')
         .eq('sale_id', saleId)
@@ -216,6 +228,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
         .not('signing_token', 'is', null)
         .order('created_at', { ascending: false })
         .maybeSingle()
+      // Sin comprobar el existente, un fallo de lectura creaba un SEGUNDO contrato firmable.
+      if (existingErr) throw new Error(`No se pudo comprobar el contrato existente: ${existingErr.message}`)
 
       let contractId: string
       let token: string

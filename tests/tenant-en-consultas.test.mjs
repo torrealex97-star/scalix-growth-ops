@@ -29,8 +29,6 @@ const ACOTA_POR_ID = /\.(eq|in)\(\s*'(id|contact_id|sale_id|appointment_id|colle
 const EXCEPCIONES = {
   'lib/integrations/sync-runs.ts|integration_sync_runs':
     'barrido global de ejecuciones colgadas: cierra los `running` viejos de TODAS las subcuentas por diseño',
-  'app/api/[tenant]/evergreen/collections/[id]/route.ts|collections':
-    'solo se llama con el installment_id del cobro que la ruta ya validó contra la subcuenta',
   'app/api/[tenant]/evergreen/emails/[id]/route.ts|email_events':
     'los eventos se piden por email_message_id justo después de leer ese mensaje con tenant_id',
 }

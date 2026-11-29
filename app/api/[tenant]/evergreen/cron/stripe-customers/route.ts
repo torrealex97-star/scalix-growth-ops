@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js'
 import { syncStripeCustomers } from '@/lib/finance/stripeCustomers'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { recordSyncRun, SyncBusyError } from '@/lib/integrations/sync-runs'
+import { crearPresupuestoCron, cuotaAgotada } from '@/lib/perf/presupuesto-cron'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -35,7 +36,20 @@ export async function GET(req: NextRequest) {
     if (tenantsErr) throw new Error(tenantsErr.message)
 
     const porSubcuenta: Record<string, unknown> = {}
+    // Presupuesto global del run (ver lib/perf/presupuesto-cron): la sync de clientes pagina la API
+    // de Stripe por subcuenta y el bucle no tenía techo propio.
+    const presupuesto = crearPresupuestoCron(45_000, Date.now(), (tenants || []).length)
+    let indice = -1
     for (const tn of tenants || []) {
+      indice++
+      const cuota = presupuesto.cuotas[indice]
+      if (!cuota || cuotaAgotada(cuota.deadlineMs, Date.now())) {
+        porSubcuenta[tn.slug] = {
+          omitida: true,
+          motivo: 'Presupuesto global del cron agotado: la siguiente pasada continúa',
+        }
+        continue
+      }
       // Config EXPLÍCITA por subcuenta: la clave de Stripe de una no puede acabar sincronizando la
       // cuenta de otra, que es lo que pasaba cuando la config viajaba por process.env.
       const cfg = await getTenantConfigWithFallback(tn.id, true)

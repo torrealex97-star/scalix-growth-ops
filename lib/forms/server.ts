@@ -30,15 +30,21 @@ export type LoadResult = { ok: true; form: PublishedForm } | { ok: false; status
  * ha alcanzado su tope de respuestas. Cada lectura va acotada al tenant_id resuelto.
  */
 export async function loadPublishedForm(sb: SupabaseClient, tenantSlug: string, formSlug: string): Promise<LoadResult> {
-  const { data: tenant } = await sb.from('tenants').select('id, status').eq('slug', tenantSlug).maybeSingle()
+  const { data: tenant, error: tenantErr } = await sb
+    .from('tenants')
+    .select('id, status')
+    .eq('slug', tenantSlug)
+    .maybeSingle()
+  if (tenantErr) return { ok: false, status: 500, error: 'No se pudo cargar el formulario' }
   if (!tenant || tenant.status !== 'active') return { ok: false, status: 404, error: 'Formulario no encontrado' }
 
-  const { data: form } = await sb
+  const { data: form, error: formErr } = await sb
     .from('forms')
     .select('id, name, category, audience, status, settings, published_version_id')
     .eq('tenant_id', tenant.id)
     .eq('slug', formSlug)
     .maybeSingle()
+  if (formErr) return { ok: false, status: 500, error: 'No se pudo cargar el formulario' }
   if (!form || form.status !== 'published' || !form.published_version_id) {
     return { ok: false, status: 404, error: 'Formulario no encontrado' }
   }
@@ -48,22 +54,25 @@ export async function loadPublishedForm(sb: SupabaseClient, tenantSlug: string, 
     return { ok: false, status: 410, error: 'Este formulario ya no admite respuestas.' }
   }
 
-  const { data: version } = await sb
+  const { data: version, error: versionErr } = await sb
     .from('form_versions')
     .select('id, version, config')
     .eq('tenant_id', tenant.id)
     .eq('id', form.published_version_id)
     .maybeSingle()
+  if (versionErr) return { ok: false, status: 500, error: 'No se pudo cargar el formulario' }
   const parsed = version ? formConfigSchema.safeParse(version.config) : null
   if (!version || !parsed?.success) return { ok: false, status: 404, error: 'Formulario no disponible' }
 
   if (settings.maxResponses) {
-    const { count } = await sb
+    const { count, error: countErr } = await sb
       .from('form_responses')
       .select('id', { count: 'exact', head: true })
       .eq('tenant_id', tenant.id)
       .eq('form_id', form.id)
       .eq('status', 'completed')
+    // Sin recuento fiable no se puede garantizar el tope: se rechaza, no se deja pasar.
+    if (countErr) return { ok: false, status: 500, error: 'No se pudo comprobar el formulario' }
     if ((count ?? 0) >= settings.maxResponses) {
       return { ok: false, status: 410, error: 'Este formulario ha alcanzado su límite de respuestas.' }
     }

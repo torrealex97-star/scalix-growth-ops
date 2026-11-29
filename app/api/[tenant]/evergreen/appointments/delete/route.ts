@@ -28,20 +28,29 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       return NextResponse.json({ error: 'Solo un admin puede borrar agendas' }, { status: 403 })
     }
 
-    const { data: appt } = await sb
+    const { data: appt, error: apptErr } = await sb
       .from('appointments')
       .select('*')
       .eq('id', appointmentId)
       .eq('tenant_id', t.tenantId)
       .single()
+    // Un fallo de lectura no es «agenda no encontrada»: se distingue para no borrar a ciegas.
+    if (apptErr) return NextResponse.json({ error: `No se pudo leer la agenda: ${apptErr.message}` }, { status: 500 })
     if (!appt) return NextResponse.json({ error: 'Agenda no encontrada' }, { status: 404 })
 
     // ¿Hay una venta colgando de esta agenda? Entonces no es un duplicado limpio.
-    const { data: linkedSales } = await sb
+    const { data: linkedSales, error: linkedErr } = await sb
       .from('sales')
       .select('id, status')
       .eq('appointment_id', appointmentId)
       .eq('tenant_id', t.tenantId)
+    // Si no se puede comprobar, NO se borra: la salvaguarda que protege el dinero no puede
+    // confundir un hueco con «no hay ventas enlazadas».
+    if (linkedErr)
+      return NextResponse.json(
+        { error: `No se pudo comprobar si la agenda tiene una venta enlazada: ${linkedErr.message}` },
+        { status: 500 }
+      )
     if (linkedSales && linkedSales.length > 0) {
       return NextResponse.json(
         {

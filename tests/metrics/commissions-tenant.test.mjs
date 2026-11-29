@@ -19,6 +19,7 @@ const collection = (over = {}) => ({
   collected_at: '2026-09-01T10:00:00Z',
   gross_amount: 1000,
   commissionable_amount: 1000,
+  status: 'collected',
   is_eligible_for_commission: true,
   ...over,
 })

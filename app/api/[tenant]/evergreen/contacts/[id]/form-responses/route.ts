@@ -31,11 +31,14 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ ten
   const versionIds = [...new Set(rows.map((r) => r.version_id))]
   const titles = new Map<string, Map<string, string>>()
   if (versionIds.length) {
-    const { data: vs } = await sb
+    const { data: vs, error: vsErr } = await sb
       .from('form_versions')
       .select('id, config')
       .eq('tenant_id', auth.tenantId)
       .in('id', versionIds)
+    // Sin las versiones no se pueden poner títulos: devolver respuestas con qa vacío parecería
+    // "no contestó nada".
+    if (vsErr) return NextResponse.json({ error: 'No se pudieron cargar las preguntas' }, { status: 500 })
     for (const v of vs ?? []) {
       const cfg = formConfigSchema.safeParse(v.config)
       if (cfg.success)

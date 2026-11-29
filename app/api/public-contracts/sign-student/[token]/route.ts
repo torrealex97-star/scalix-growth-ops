@@ -33,8 +33,10 @@ function service() {
 // token). El tenant se resuelve leyendo el contrato por `signing_token`, que tiene índice UNIQUE
 // global (20260910110000_restore_original_features.sql) — el token en sí (aleatorio, único) es
 // el mecanismo de seguridad principal, no la subcuenta.
-async function requireActiveTenant(sb: SupabaseClient, tenantId: string): Promise<boolean> {
-  const { data } = await sb.from('tenants').select('id').eq('id', tenantId).eq('status', 'active').maybeSingle()
+async function requireActiveTenant(sb: SupabaseClient, tenantId: string): Promise<boolean | 'error'> {
+  const { data, error } = await sb.from('tenants').select('id').eq('id', tenantId).eq('status', 'active').maybeSingle()
+  // Un fallo de lectura no es «subcuenta inactiva»: la página de firma diría que el enlace no existe.
+  if (error) return 'error'
   return !!data
 }
 
@@ -73,7 +75,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ tok
     )
   const { token } = await params
   const sb = service()
-  const { data } = await sb
+  const { data, error: contratoErr } = await sb
     .from('contracts')
     .select(
       'id, tenant_id, title, body_snapshot, terms, status, signer_name, signer_data, signed_at, signed_pdf_url, contact_id, template_id, read_at'
@@ -81,9 +83,21 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ tok
     .eq('signing_token', token)
     .eq('kind', 'venta')
     .maybeSingle()
-  if (!data || !(await requireActiveTenant(sb, data.tenant_id))) {
-    return NextResponse.json({ error: 'Contrato no encontrado' }, { status: 404 })
+  if (contratoErr) {
+    return NextResponse.json(
+      { error: 'No se pudo comprobar el enlace del contrato. Vuelve a intentarlo.' },
+      { status: 500 }
+    )
   }
+  if (!data) return NextResponse.json({ error: 'Contrato no encontrado' }, { status: 404 })
+  const tenantActivo = await requireActiveTenant(sb, data.tenant_id)
+  if (tenantActivo === 'error') {
+    return NextResponse.json(
+      { error: 'No se pudo comprobar el enlace del contrato. Vuelve a intentarlo.' },
+      { status: 500 }
+    )
+  }
+  if (!tenantActivo) return NextResponse.json({ error: 'Contrato no encontrado' }, { status: 404 })
   const tenantId = data.tenant_id
 
   const company = await getCompanyProfile(sb, tenantId)
@@ -174,7 +188,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
     }
 
     const sb = service()
-    const { data: c } = await sb
+    const { data: c, error: contratoErr } = await sb
       .from('contracts')
       .select(
         'id, tenant_id, title, body_snapshot, terms, status, created_by, contact_id, sale_id, is_reservation, contract_party'
@@ -182,7 +196,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
       .eq('signing_token', token)
       .eq('kind', 'venta')
       .maybeSingle()
-    if (!c || !(await requireActiveTenant(sb, c.tenant_id))) {
+    if (contratoErr) throw new Error(`No se pudo comprobar el contrato: ${contratoErr.message}`)
+    const tenantActivo = c ? await requireActiveTenant(sb, c.tenant_id) : false
+    if (tenantActivo === 'error') throw new Error('No se pudo comprobar la subcuenta del contrato')
+    if (!c || !tenantActivo) {
       return NextResponse.json({ error: 'Contrato no encontrado' }, { status: 404 })
     }
     if (c.status === 'firmado') return NextResponse.json({ error: 'Este contrato ya está firmado' }, { status: 409 })
@@ -202,11 +219,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
     let contactCountry: string | null = null
     let contactInstagram: string | null = null
     if (c.contact_id) {
-      const { data: contact } = await sb
+      const { data: contact, error: contactErr } = await sb
         .from('contacts')
         .select('email, phone, ghl_contact_id, first_name, last_name, country, instagram')
         .eq('id', c.contact_id)
         .maybeSingle()
+      // Al FIRMAR, un fallo de lectura no puede seguir como «alumno sin datos»: firmaría sin correo
+      // y los accesos (onboarding) no le llegarían a nadie. El catch del POST lo convierte en 500.
+      if (contactErr) throw new Error('No se pudo comprobar el alumno del contrato')
       studentEmail = contact?.email ?? null
       studentPhone = contact?.phone ?? sd.phone ?? null
       ghlContactId = contact?.ghl_contact_id ?? null

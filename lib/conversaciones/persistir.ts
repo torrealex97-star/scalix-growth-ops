@@ -77,7 +77,7 @@ export async function registrarMensaje(
   if (!conv) {
     let contactId: string | null = null
     if (m.contactExternalId) {
-      const { data: c } = await sb
+      const { data: c, error: contactErr } = await sb
         .from('contacts')
         .select('id')
         .eq('tenant_id', tenantId)
@@ -85,6 +85,8 @@ export async function registrarMensaje(
         .is('merged_into', null)
         .limit(1)
         .maybeSingle()
+      // Un fallo de lectura no puede crear la conversación sin contacto (perdería la atribución).
+      if (contactErr) return { ok: false, error: contactErr.message }
       contactId = (c as { id: string } | null)?.id ?? null
     }
     // Una conversación nueva nace con IA apagada y pendiente de que una persona la vea.

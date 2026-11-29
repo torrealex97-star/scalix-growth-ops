@@ -51,7 +51,10 @@ export async function resolveUserIdByTrackingCode(
   if (!c || !tenantId) return null
   // c no contiene comodines (%,_) porque el alfabeto es alfanumérico, así que ilike == igualdad
   // insensible a mayúsculas.
-  const { data } = await sb.from('users').select('id').ilike('tracking_code', c).limit(20)
+  const { data, error } = await sb.from('users').select('id').ilike('tracking_code', c).limit(20)
+  // Un fallo de lectura leído como «no hay usuario» deja la agenda sin setter y su comisión a nadie:
+  // se lanza para que el webhook responda 500 y reintente.
+  if (error) throw new Error(`No se pudo resolver el código de tracking: ${error.message}`)
   const ids = (data ?? []).map((u) => (u as { id: string }).id)
   if (ids.length === 0) return null
   return firstMemberOf(sb, tenantId, ids)
@@ -60,12 +63,13 @@ export async function resolveUserIdByTrackingCode(
 /** De una lista de usuarios, el primero que sea miembro de esta subcuenta. */
 export async function firstMemberOf(sb: SupabaseClient, tenantId: string, userIds: string[]): Promise<string | null> {
   if (userIds.length === 0 || !tenantId) return null
-  const { data } = await sb
+  const { data, error } = await sb
     .from('tenant_members')
     .select('user_id')
     .eq('tenant_id', tenantId)
     .in('user_id', userIds)
     .limit(1)
+  if (error) throw new Error(`No se pudo comprobar la pertenencia a la subcuenta: ${error.message}`)
   const row = (data ?? [])[0] as { user_id: string } | undefined
   return row?.user_id ?? null
 }

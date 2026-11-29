@@ -64,6 +64,7 @@ export default function BandejaTab() {
   const [errorLista, setErrorLista] = useState(false)
   const [sel, setSel] = useState<string | null>(null)
   const [mensajes, setMensajes] = useState<Mensaje[] | null>(null)
+  const [errorHilo, setErrorHilo] = useState(false)
   const [trabajando, setTrabajando] = useState(false)
   const [borradores, setBorradores] = useState<Borrador[]>([])
   const [eventoTrazas, setEventoTrazas] = useState<Evento[] | null>(null)
@@ -86,13 +87,18 @@ export default function BandejaTab() {
   useEffect(() => {
     const ctrl = new AbortController()
     fetch(`/api/${tenant}/evergreen/conversaciones/respuestas-rapidas`, { signal: ctrl.signal })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((b) => {
-        if (!b) return
+      .then(async (r) => {
+        const b = await r.json().catch(() => ({}))
+        if (!r.ok) throw new Error(b?.error || 'No se pudieron cargar las respuestas rápidas')
         setRapidas(Array.isArray(b.respuestas) ? b.respuestas : [])
         setPuedeEditarRapidas(b.puedeEditar === true)
       })
-      .catch(() => {})
+      .catch((e) => {
+        if (ctrl.signal.aborted) return
+        toast.error('No se pudieron cargar las respuestas rápidas', {
+          description: e instanceof Error ? e.message : undefined,
+        })
+      })
     return () => ctrl.abort()
   }, [tenant])
 
@@ -143,13 +149,17 @@ export default function BandejaTab() {
   const cargarEventos = useCallback(
     async (id: string) => {
       const sb = createClient()
-      const { data } = await sb
+      const { data, error } = await sb
         .from('conversation_events')
         .select('id,kind,data,created_at')
         .eq('tenant_id', tenantId)
         .eq('conversation_id', id)
         .order('created_at', { ascending: false })
         .limit(300)
+      if (error) {
+        setErrorHilo(true)
+        return []
+      }
       const evs = (data ?? []) as Evento[]
       setEventoTrazas(evs)
       setBorradores(
@@ -171,6 +181,7 @@ export default function BandejaTab() {
       const resp = await fetch(`/api/${tenant}/evergreen/conversaciones/${id}/notas`)
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null)
+      if (!resp) setErrorHilo(true)
       setNotas(resp && Array.isArray(resp.notas) ? resp.notas : [])
       setEquipo(resp && Array.isArray(resp.equipo) ? resp.equipo : [])
       return resp
@@ -188,6 +199,7 @@ export default function BandejaTab() {
       return
     }
     let vivo = true
+    setErrorHilo(false)
     setMensajes(null)
     setNotas(null)
     setEquipo([])
@@ -197,7 +209,7 @@ export default function BandejaTab() {
     setReplayAbierto(false)
     ;(async () => {
       const sb = createClient()
-      const { data } = await sb
+      const { data, error } = await sb
         .from('conversation_messages')
         .select('id,direction,author,body,sent_at')
         .eq('tenant_id', tenantId)
@@ -205,6 +217,7 @@ export default function BandejaTab() {
         .order('sent_at', { ascending: true })
         .limit(300)
       if (!vivo) return
+      if (error) setErrorHilo(true)
       setMensajes((data ?? []) as Mensaje[])
       if (!vivo) return
       await Promise.all([cargarEventos(sel), cargarNotas(sel)])
@@ -559,6 +572,21 @@ export default function BandejaTab() {
                 </label>
               ) : null}
 
+              {errorHilo ? (
+                <div
+                  role="alert"
+                  className="flex items-center justify-between gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-400"
+                >
+                  <span>No se pudo leer el hilo completo. Puede faltar contexto o notas.</span>
+                  <button
+                    type="button"
+                    onClick={() => void recargarHilo()}
+                    className="rounded border border-amber-500/40 px-2 py-1 text-xs hover:bg-amber-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+                  >
+                    Reintentar
+                  </button>
+                </div>
+              ) : null}
               <div className="max-h-[50vh] space-y-2 overflow-y-auto rounded-lg border border-border/60 bg-background/40 p-3">
                 {mensajes === null ? (
                   <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" aria-label="Cargando" />

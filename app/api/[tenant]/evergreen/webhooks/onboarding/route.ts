@@ -25,32 +25,37 @@ async function resolveContact(
   sb: SupabaseClient,
   tenantId: string,
   ids: { ghlContactId: string | null; email: string | null; phone: string | null }
-): Promise<{ id: string } | null> {
+): Promise<{ id: string } | null | 'error'> {
+  // Un fallo de lectura NO es «alumno no encontrado»: el webhook respondería 404 y el evento
+  // (accesos, fecha de inicio…) se perdería sin reintento.
   if (ids.ghlContactId) {
-    const { data } = await sb
+    const { data, error } = await sb
       .from('contacts')
       .select('id')
       .eq('ghl_contact_id', ids.ghlContactId)
       .eq('tenant_id', tenantId)
       .maybeSingle()
+    if (error) return 'error'
     if (data) return data
   }
   if (ids.email) {
-    const { data } = await sb
+    const { data, error } = await sb
       .from('contacts')
       .select('id')
       .eq('email', ids.email)
       .eq('tenant_id', tenantId)
       .maybeSingle()
+    if (error) return 'error'
     if (data) return data
   }
   if (ids.phone) {
-    const { data } = await sb
+    const { data, error } = await sb
       .from('contacts')
       .select('id')
       .eq('phone', ids.phone)
       .eq('tenant_id', tenantId)
       .maybeSingle()
+    if (error) return 'error'
     if (data) return data
   }
   return null
@@ -92,16 +97,24 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     // Sin sesión de usuario (lo llama GHL): el tenant se resuelve directamente del
     // slug de la ruta, con el cliente service-role (bypassa RLS).
     const { tenant } = await params
-    const { data: tenantRow } = await sb
+    const { data: tenantRow, error: tenantErr } = await sb
       .from('tenants')
       .select('id, status')
       .eq('slug', tenant)
       .eq('status', 'active')
       .single()
+    // Un fallo de BD NO es «subcuenta no encontrada»: ese 404 no lo reintenta GHL.
+    if (tenantErr) {
+      console.error('[webhooks/onboarding] no se pudo comprobar la subcuenta:', tenantErr.message)
+      return NextResponse.json({ error: 'No se pudo comprobar la subcuenta' }, { status: 500 })
+    }
     if (!tenantRow) return NextResponse.json({ error: 'Subcuenta no encontrada' }, { status: 404 })
     const tenantId = tenantRow.id
 
     const contact = await resolveContact(sb, tenantId, { ghlContactId, email, phone })
+    if (contact === 'error') {
+      return NextResponse.json({ error: 'No se pudo comprobar el alumno' }, { status: 500 })
+    }
     if (!contact) {
       return NextResponse.json({ error: 'Alumno no encontrado por ghl_contact_id/email/teléfono' }, { status: 404 })
     }
@@ -109,7 +122,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     // --- event=click : abrió la landing de accesos ---
     if (event === 'click' || event === 'onboarding.clicked' || event === 'accesos.abiertos') {
       // Contrato de alumno (venta completa, no reserva, no tomador) más reciente.
-      const { data: c } = await sb
+      const { data: c, error: cErr } = await sb
         .from('contracts')
         .select('id, accesos_abiertos_at')
         .eq('contact_id', contact.id)
@@ -120,6 +133,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
         .order('signed_at', { ascending: false, nullsFirst: false })
         .limit(1)
         .maybeSingle()
+      // «Sin contrato» solo si de verdad no hay: un fallo de lectura tiene que reintentarse.
+      if (cErr) return NextResponse.json({ error: 'No se pudo comprobar el contrato' }, { status: 500 })
       if (!c) return NextResponse.json({ error: 'Sin contrato de alumno para este contacto' }, { status: 404 })
       // Idempotente: solo grabamos el PRIMER click (no lo pisamos en cada visita).
       if (!c.accesos_abiertos_at) {
@@ -157,7 +172,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
         if (!Number.isNaN(d.getTime())) sessionAt = d.toISOString()
       }
       // Venta más reciente del alumno.
-      const { data: sale } = await sb
+      const { data: sale, error: saleErr } = await sb
         .from('sales')
         .select('id')
         .eq('contact_id', contact.id)
@@ -165,6 +180,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
         .order('sale_date', { ascending: false })
         .limit(1)
         .maybeSingle()
+      if (saleErr) return NextResponse.json({ error: 'No se pudo comprobar la venta' }, { status: 500 })
       if (!sale) return NextResponse.json({ error: 'Sin venta para este contacto' }, { status: 404 })
       const patch: Record<string, unknown> = { onboarding_scheduled_at: now }
       if (sessionAt) patch.onboarding_session_at = sessionAt
@@ -190,7 +206,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
         const d = new Date(completedRaw)
         if (!Number.isNaN(d.getTime())) completedAt = d.toISOString()
       }
-      const { data: sale } = await sb
+      const { data: sale, error: saleErr } = await sb
         .from('sales')
         .select('id, onboarding_date')
         .eq('contact_id', contact.id)
@@ -198,6 +214,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
         .order('sale_date', { ascending: false })
         .limit(1)
         .maybeSingle()
+      if (saleErr) return NextResponse.json({ error: 'No se pudo comprobar la venta' }, { status: 500 })
       if (!sale) return NextResponse.json({ error: 'Sin venta para este contacto' }, { status: 404 })
       // Idempotente: si ya se marcó (a mano o por este mismo webhook), no lo pisamos.
       if (!sale.onboarding_date) {

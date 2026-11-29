@@ -55,17 +55,25 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ te
       if (incoming == null || typeof incoming !== 'object' || Array.isArray(incoming)) {
         return NextResponse.json({ error: 'custom_fields inválido' }, { status: 400 })
       }
-      const { data: defs } = await sb
+      const { data: defs, error: defsErr } = await sb
         .from('custom_field_defs')
         .select('id, field_type, label')
         .eq('tenant_id', t.tenantId)
+      // Sin catálogo no se puede validar: un fallo de lectura no es "no hay campos".
+      if (defsErr)
+        return NextResponse.json(
+          { error: `No se pudieron leer los campos personalizados: ${defsErr.message}` },
+          { status: 500 }
+        )
       const byId = new Map((defs ?? []).map((d) => [d.id as string, d as { field_type: string; label: string }]))
-      const { data: current } = await sb
+      const { data: current, error: currentErr } = await sb
         .from('contacts')
         .select('custom_fields')
         .eq('id', id)
         .eq('tenant_id', t.tenantId)
         .single()
+      // Si no se lee lo actual, el merge partiría de {} y BORRARÍA el resto de campos.
+      if (currentErr) return NextResponse.json({ error: 'No se pudo leer el contacto' }, { status: 500 })
       const merged: Record<string, unknown> = {
         ...((current?.custom_fields as Record<string, unknown> | null) ?? {}),
       }
@@ -94,12 +102,14 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ te
       patch.custom_fields = merged
     }
     if ('first_name' in patch || 'last_name' in patch) {
-      const { data: current } = await sb
+      const { data: current, error: currentErr } = await sb
         .from('contacts')
         .select('first_name, last_name')
         .eq('id', id)
         .eq('tenant_id', t.tenantId)
         .single()
+      // Si falla, el full_name se recalcularía con una mitad null y borraría la otra.
+      if (currentErr) return NextResponse.json({ error: 'No se pudo leer el contacto' }, { status: 500 })
       const firstName = ('first_name' in patch ? patch.first_name : current?.first_name) as string | null
       const lastName = ('last_name' in patch ? patch.last_name : current?.last_name) as string | null
       patch.full_name = [firstName, lastName].filter(Boolean).join(' ') || null

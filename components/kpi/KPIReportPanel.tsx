@@ -16,7 +16,8 @@ import type { KpiFormTemplate, KpiDailyReport } from '@/lib/types/database'
 import { isLeadership, type AppRole } from '@/lib/auth/permissions'
 import { PeriodFilterBar } from '@/components/os/PeriodFilterBar'
 import { DEFAULT_PERIOD, getPeriodRange, inPeriod, type PeriodPreset } from '@/lib/filters/period'
-import { buildAutoValues, autoFieldKeys } from '@/lib/kpi/auto'
+import { buildAutoValues, autoFieldKeys, type KpiAutoMetrics } from '@/lib/kpi/auto'
+import { primerError } from '@/lib/supabase/resultado'
 import { Sparkles } from 'lucide-react'
 import { useSesion, useTenant, useTenantId } from '@/lib/tenant-context'
 
@@ -41,6 +42,8 @@ export function KPIReportPanel() {
   const [autoValues, setAutoValues] = useState<Record<string, number>>({})
   const [autoFields, setAutoFields] = useState<Set<string>>(new Set())
   const [fullyAuto, setFullyAuto] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [autoError, setAutoError] = useState<string | null>(null)
 
   const [periodPreset, setPeriodPreset] = useState<PeriodPreset>(DEFAULT_PERIOD)
   const [customFrom, setCustomFrom] = useState('')
@@ -58,6 +61,8 @@ export function KPIReportPanel() {
 
   const fetchData = async (date: string) => {
     setLoading(true)
+    setLoadError(null)
+    setAutoError(null)
     const supabase = createClient()
 
     // DOS VIAJES DE RED MENOS, en serie: el layout ya trajo la sesión y la fila de `users`.
@@ -105,8 +110,19 @@ export function KPIReportPanel() {
             .limit(14),
       lead
         ? tenantUsersQuery(supabase, tenantId, 'id, full_name').eq('is_active', true)
-        : Promise.resolve({ data: null }),
+        : Promise.resolve({ data: null, error: null }),
     ])
+
+    // `.single()` devuelve PGRST116 cuando todavía no hay informe de ese día: eso es «vacío»,
+    // no un fallo. Cualquier otro error de estas cuatro lecturas impide pintar el formulario.
+    const sinInforme = reportRes.error?.code === 'PGRST116'
+    const errorLectura = primerError(templatesRes, sinInforme ? null : reportRes, recentRes, membersRes)
+    if (errorLectura) {
+      setLoadError(errorLectura)
+      toast.error('No se pudo cargar el KPI', { description: errorLectura })
+      setLoading(false)
+      return
+    }
 
     const tpls = templatesRes.data ?? []
     setTemplates(tpls)
@@ -119,16 +135,30 @@ export function KPIReportPanel() {
     setFullyAuto(isFullyAuto)
 
     let auto: Record<string, number> = {}
+    let falloAuto: string | null = null
     if (autoKeys.size > 0) {
       try {
         const res = await fetch(`/api/${tenant}/evergreen/kpi/auto?date=${date}`)
-        const d = await res.json()
-        if (res.ok && d.metrics) auto = buildAutoValues(role, d.metrics)
-      } catch {
-        /* si falla, los auto quedan a 0 */
+        const d = (await res.json().catch(() => null)) as { metrics?: KpiAutoMetrics; error?: string } | null
+        if (!res.ok || !d?.metrics) throw new Error(d?.error || `HTTP ${res.status}`)
+        auto = buildAutoValues(role, d.metrics)
+      } catch (e) {
+        falloAuto = e instanceof Error ? e.message : String(e)
+        setAutoError(falloAuto)
+        toast.error('No se pudieron calcular los KPI automáticos', { description: falloAuto })
       }
     }
     setAutoValues(auto)
+    if (falloAuto) {
+      // Sin las métricas no se puede guardar el informe del rol 100% automático: hacerlo con
+      // `...auto` vacío borraría las cifras reales que ya hubiera. En el resto, los campos
+      // automáticos se dejan editables en vez de pintar un 0 falso.
+      setAutoFields(new Set())
+      if (isFullyAuto) {
+        setLoading(false)
+        return
+      }
+    }
 
     if (isFullyAuto) {
       // Rol 100% automático (closer): se genera y sincroniza solo con los datos
@@ -215,6 +245,13 @@ export function KPIReportPanel() {
 
       {loading ? (
         <Skeleton className="h-64" />
+      ) : loadError ? (
+        <div role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 p-4">
+          <p className="text-sm text-red-300">No se pudo cargar el KPI: {loadError}</p>
+          <Button variant="outline" size="sm" className="mt-3" onClick={() => void fetchData(selectedDate)}>
+            Reintentar
+          </Button>
+        </div>
       ) : templates.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-20 text-center">
           <ClipboardList className="w-12 h-12 text-muted-foreground mb-4" />
@@ -238,7 +275,16 @@ export function KPIReportPanel() {
             )}
           </div>
 
-          {fullyAuto ? (
+          {autoError && (
+            <div role="alert" className="mb-5 rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2.5">
+              <p className="text-sm text-red-300">No se pudieron calcular los KPI automáticos: {autoError}</p>
+              <Button variant="outline" size="sm" className="mt-2" onClick={() => void fetchData(selectedDate)}>
+                Reintentar
+              </Button>
+            </div>
+          )}
+
+          {fullyAuto && !autoError ? (
             <div className="mb-5 flex items-start gap-2 rounded-md border border-brand-500/30 bg-brand-500/10 px-3 py-2.5">
               <Sparkles className="w-4 h-4 text-brand-300 mt-0.5 shrink-0" />
               <p className="text-sm text-brand-200">
@@ -246,7 +292,7 @@ export function KPIReportPanel() {
                 rellenar nada.
               </p>
             </div>
-          ) : autoFields.size > 0 ? (
+          ) : !autoError && autoFields.size > 0 ? (
             <div className="mb-5 flex items-start gap-2 rounded-md border border-border bg-muted/40 px-3 py-2.5">
               <Sparkles className="w-4 h-4 text-brand-300 mt-0.5 shrink-0" />
               <p className="text-sm text-foreground">
@@ -256,14 +302,16 @@ export function KPIReportPanel() {
             </div>
           ) : null}
 
-          <KPIForm
-            templates={templates}
-            defaultValues={{ ...(existingReport?.data as Record<string, unknown> | undefined), ...autoValues }}
-            onSubmit={handleSubmit}
-            readOnly={readOnly}
-            autoFields={autoFields}
-            autoValues={autoValues}
-          />
+          {(!fullyAuto || !autoError) && (
+            <KPIForm
+              templates={templates}
+              defaultValues={{ ...(existingReport?.data as Record<string, unknown> | undefined), ...autoValues }}
+              onSubmit={handleSubmit}
+              readOnly={readOnly}
+              autoFields={autoFields}
+              autoValues={autoValues}
+            />
+          )}
         </div>
       )}
 

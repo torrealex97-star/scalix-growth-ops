@@ -42,7 +42,7 @@ export async function saleNeedsCommissionReview(
 ): Promise<boolean> {
   if (planMethod === 'reserva' && !reservationCompletedAt) return true
   if (planMethod !== 'custom') return false
-  const { data: existingEligible } = await sb
+  const { data: existingEligible, error: eligibleError } = await sb
     .from('collections')
     .select('id')
     .eq('tenant_id', tenantId)
@@ -50,6 +50,10 @@ export async function saleNeedsCommissionReview(
     .eq('is_eligible_for_commission', true)
     .neq('status', 'reversed')
     .limit(1)
+  // Sin este guard, un fallo de lectura se leía como "no hay cobro elegible" y la comisión de un
+  // plan personalizado se generaba al instante saltándose la revisión manual (fail-open con dinero).
+  if (eligibleError)
+    throw new Error(`No se pudo comprobar si la venta ${saleId} ya tenía un cobro elegible: ${eligibleError.message}`)
   return !!(existingEligible && existingEligible.length > 0)
 }
 
@@ -121,7 +125,7 @@ export async function recomputeRepCommissionTiers(
     const rule = pickCommissionRule(rules, role, repId, now, total, tramoMap[repId] ?? null)
     const percent = rule?.percent ?? (role === 'setter' ? 5 : 10)
 
-    const { data: comms } = await sb
+    const { data: comms, error: commsError } = await sb
       .from('commissions')
       .select('id, base_amount, percent')
       .eq('tenant_id', tenantId)
@@ -129,6 +133,12 @@ export async function recomputeRepCommissionTiers(
       .eq('participant_type', role)
       .eq('direction', 'positive')
       .neq('status', 'liquidated')
+    // Una lectura fallida dejaría los porcentajes viejos sin decirlo (un hueco leído como "no hay
+    // comisiones que recalcular"). Se propaga: el reintento es idempotente.
+    if (commsError)
+      throw new Error(
+        `No se pudieron leer las comisiones de ${repId} (${role}) para recalcular el tramo: ${commsError.message}`
+      )
 
     // Batcheado en un solo upsert por PK en vez de un UPDATE individual por comisión —
     // esto corre en el hot path de "registrar cobro" (generateCommissionsForCollection),
@@ -158,7 +168,14 @@ async function activeRules(sb: SupabaseClient, tenantId: string): Promise<Commis
 async function usuariosSinComision(sb: SupabaseClient, userIds: (string | null | undefined)[]): Promise<Set<string>> {
   const ids = Array.from(new Set(userIds.filter((x): x is string => !!x)))
   if (!ids.length) return new Set()
-  const { data } = await sb.from('users').select('id, pays_commissions').in('id', ids).eq('pays_commissions', false)
+  const { data, error } = await sb
+    .from('users')
+    .select('id, pays_commissions')
+    .in('id', ids)
+    .eq('pays_commissions', false)
+  // Sin esta lectura no se sabe quién está exento: generar la comisión de un socio es dinero que
+  // no se le debe pagar. Se corta antes de insertar; el reintento es idempotente.
+  if (error) throw new Error(`No se pudieron leer las exenciones de comisión: ${error.message}`)
   return new Set((data ?? []).map((u) => u.id as string))
 }
 
@@ -269,6 +286,9 @@ export async function generateCommissionsForCollection(
   // puesto en revisión no puede generar comisión aunque llegue aquí por una
   // ruta directa, una reentrega o una reparación posterior.
   if (collection.is_eligible_for_commission !== true) return 0
+  // La elegibilidad no basta: solo el cash cobrado comisiona. Un cobro revertido o en disputa
+  // conserva su flag por historia, pero no puede generar una positiva nueva.
+  if (collection.status !== 'collected') return 0
 
   // Solo generamos si hay alguien a quien comisionar
   if (!sale.setter_id && !sale.closer_id && !(sale.affiliate_id && sale.affiliate_commission_percent)) {
@@ -347,7 +367,15 @@ export async function reconcileSaleCommissions(
   alsoRecompute: { repId: string | null | undefined; role: Role }[] = [],
   opts: { skipTierRecompute?: boolean } = {}
 ): Promise<{ created: number; deleted: number; keptLiquidated: number }> {
-  const { data: sale } = await sb.from('sales').select('*').eq('tenant_id', tenantId).eq('id', saleId).maybeSingle()
+  const { data: sale, error: saleError } = await sb
+    .from('sales')
+    .select('*')
+    .eq('tenant_id', tenantId)
+    .eq('id', saleId)
+    .maybeSingle()
+  // Un error de lectura NO es una venta inexistente: devolver ceros como si no hubiera nada que
+  // reconciliar deja las comisiones desalineadas sin que nadie se entere.
+  if (saleError) throw new Error(`No se pudo leer la venta ${saleId} para reconciliar comisiones: ${saleError.message}`)
   if (!sale) return { created: 0, deleted: 0, keptLiquidated: 0 }
   const s = sale as Sale
 
@@ -356,7 +384,7 @@ export async function reconcileSaleCommissions(
   const attrPatch = await resolveSaleAttribution(sb, s, tenantId)
   Object.assign(s, attrPatch)
 
-  const { data: collsData } = await sb
+  const { data: collsData, error: collsError } = await sb
     .from('collections')
     .select('*')
     .eq('tenant_id', tenantId)
@@ -364,13 +392,23 @@ export async function reconcileSaleCommissions(
     .eq('status', 'collected')
     .eq('needs_commission_review', false)
     .eq('is_eligible_for_commission', true)
+  // ANTES de borrar nada: un fallo aquí se leía como "la venta no tiene cobros" y el borrado de
+  // abajo eliminaba TODAS las comisiones positivas no liquidadas sin reconstruir ninguna.
+  if (collsError)
+    throw new Error(
+      `No se pudieron leer los cobros de la venta ${saleId} para reconciliar comisiones: ${collsError.message}`
+    )
   const colls = (collsData ?? []) as Collection[]
 
-  const { data: existingData } = await sb
+  const { data: existingData, error: existingError } = await sb
     .from('commissions')
     .select('*')
     .eq('tenant_id', tenantId)
     .eq('sale_id', saleId)
+  // Sin las comisiones existentes no se sabe cuáles están liquidadas: se insertarían duplicados de
+  // comisiones YA PAGADAS. Se corta antes de tocar la tabla.
+  if (existingError)
+    throw new Error(`No se pudieron leer las comisiones de la venta ${saleId}: ${existingError.message}`)
   const existing = (existingData ?? []) as {
     id: string
     collection_id: string | null
@@ -387,23 +425,13 @@ export async function reconcileSaleCommissions(
       .map((c) => `${c.collection_id}|${c.user_id}|${c.participant_type}`)
   )
 
-  // Borra las positivas ligadas a cobro que NO estén liquidadas (se reconstruyen abajo).
-  // Las negativas (devoluciones) y las liquidadas quedan fuera.
+  // Positivas ligadas a cobro que NO estén liquidadas: se reconstruyen abajo. Las negativas
+  // (devoluciones) y las liquidadas quedan fuera. NO se borran todavía: primero se calcula todo
+  // lo necesario; si una lectura falla, la tabla queda intacta. Antes el delete iba antes de
+  // `activeRules`/`repNetCash` y un fallo posterior dejaba la venta SIN sus comisiones.
   const toDelete = existing.filter((c) => c.direction === 'positive' && c.status !== 'liquidated' && c.collection_id)
-  let deleted = 0
-  if (toDelete.length) {
-    const { data: gone, error } = await sb
-      .from('commissions')
-      .delete()
-      .eq('tenant_id', tenantId)
-      .in(
-        'id',
-        toDelete.map((c) => c.id)
-      )
-      .select('id')
-    if (error) throw new Error(`No se pudieron limpiar las comisiones a reconstruir: ${error.message}`)
-    deleted = gone?.length ?? 0
-  }
+  const toDeleteIds = new Set(toDelete.map((c) => c.id))
+  const filasABorrar = (existingData ?? []).filter((c) => toDeleteIds.has(c.id)) as Record<string, unknown>[]
 
   const rules = await activeRules(sb, tenantId)
 
@@ -443,10 +471,37 @@ export async function reconcileSaleCommissions(
       toInsert.push(r)
     }
   }
+  // Ya está todo calculado: ahora sí se sustituyen las filas. Si el insert falla, se restauran
+  // las completas que se acababan de borrar (el snapshot es la única forma de no perder dinero
+  // prometido por un error transitorio).
+  let deleted = 0
+  if (toDelete.length) {
+    const { data: gone, error } = await sb
+      .from('commissions')
+      .delete()
+      .eq('tenant_id', tenantId)
+      .in(
+        'id',
+        toDelete.map((c) => c.id)
+      )
+      .select('id')
+    if (error) throw new Error(`No se pudieron limpiar las comisiones a reconstruir: ${error.message}`)
+    deleted = gone?.length ?? 0
+  }
+
   let created = 0
   if (toInsert.length) {
     const { data, error } = await sb.from('commissions').insert(toInsert).select('id')
-    if (error) throw new Error(`No se pudieron reconstruir las comisiones: ${error.message}`)
+    if (error) {
+      if (filasABorrar.length) {
+        const { error: restoreError } = await sb.from('commissions').insert(filasABorrar)
+        if (restoreError)
+          throw new Error(
+            `No se pudieron reconstruir las comisiones (${error.message}) y la restauración de las borradas también falló (${restoreError.message}); revisar a mano.`
+          )
+      }
+      throw new Error(`No se pudieron reconstruir las comisiones: ${error.message}`)
+    }
     created = data?.length ?? 0
   }
 

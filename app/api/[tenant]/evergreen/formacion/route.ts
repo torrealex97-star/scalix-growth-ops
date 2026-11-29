@@ -174,10 +174,18 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
 
   // Siguiente posición = máxima actual + 1, dentro del ámbito (subcuenta para cursos, curso para lecciones).
   // Dos altas simultáneas pueden empatar: el listado desempata por fecha e id, así que el orden sigue siendo estable.
-  const siguientePosicion = async (tabla: 'training_courses' | 'training_lessons', cursoId?: string) => {
+  const siguientePosicion = async (
+    tabla: 'training_courses' | 'training_lessons',
+    cursoId?: string
+  ): Promise<number | null> => {
     let q = sb.from(tabla).select('position').eq('tenant_id', t.tenantId)
     if (cursoId) q = q.eq('course_id', cursoId)
-    const { data } = await q.order('position', { ascending: false }).limit(1)
+    const { data, error: posErr } = await q.order('position', { ascending: false }).limit(1)
+    // Un fallo se leía como «posición 0» y duplicaba el orden de los cursos/lecciones.
+    if (posErr) {
+      console.error('[formacion] siguiente posición:', posErr.message)
+      return null
+    }
     return ((data?.[0] as { position?: number } | undefined)?.position ?? -1) + 1
   }
 
@@ -202,6 +210,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       const publico = publicoDe(body.audienceRoles)
       if (!title || description === undefined) return error('Título obligatorio (máx. 160) y descripción de hasta 2000')
       if (publico === 'invalido') return error(ERR_PUBLICO)
+      const posicion = await siguientePosicion('training_courses')
+      if (posicion === null) return error('No se pudo guardar el cambio', 500)
       const { data, error: errBD } = await sb
         .from('training_courses')
         .insert({
@@ -209,7 +219,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
           title,
           description,
           audience_roles: publico,
-          position: await siguientePosicion('training_courses'),
+          position: posicion,
           created_by: t.userId,
         })
         .select('id')
@@ -260,13 +270,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       if (video === 'invalido') return error(ERR_VIDEO)
       if (panels === 'invalido') return error(ERR_PANTALLAS)
       // El curso debe ser de ESTA subcuenta (la FK compuesta lo exige también en BD).
-      const { data: curso } = await sb
+      const { data: curso, error: cursoErr } = await sb
         .from('training_courses')
         .select('id')
         .eq('tenant_id', t.tenantId)
         .eq('id', body.courseId)
         .maybeSingle()
+      if (cursoErr) return fallaBD('crear_leccion_curso', cursoErr)
       if (!curso) return error('Curso no encontrado', 404)
+      const posicionLeccion = await siguientePosicion('training_lessons', body.courseId)
+      if (posicionLeccion === null) return error('No se pudo guardar el cambio', 500)
       const { data, error: errBD } = await sb
         .from('training_lessons')
         .insert({
@@ -277,7 +290,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
           video_url: video.url,
           video_provider: video.proveedor,
           panel_hrefs: panels,
-          position: await siguientePosicion('training_lessons', body.courseId),
+          position: posicionLeccion,
         })
         .select('id')
         .single()
@@ -326,18 +339,21 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       const sop = validarSop(body.url, body.title)
       if (!esUuid(body.lessonId) || !sop.ok) return error(ERR_SOP)
       // La lección debe ser de ESTA subcuenta y no pasarse del máximo de SOPs.
-      const { data: leccion } = await sb
+      const { data: leccion, error: leccionErr } = await sb
         .from('training_lessons')
         .select('id')
         .eq('tenant_id', t.tenantId)
         .eq('id', body.lessonId)
         .maybeSingle()
+      if (leccionErr) return fallaBD('crear_sop_leccion', leccionErr)
       if (!leccion) return error('Lección no encontrada', 404)
-      const { count } = await sb
+      const { count, error: countErr } = await sb
         .from('training_resources')
         .select('id', { count: 'exact', head: true })
         .eq('tenant_id', t.tenantId)
         .eq('lesson_id', body.lessonId)
+      // Un count fallido leído como 0 saltaba el máximo por lección y duplicaba la posición.
+      if (countErr) return fallaBD('crear_sop_count', countErr)
       if ((count ?? 0) >= MAX_SOPS_POR_LECCION) return error(`Máximo ${MAX_SOPS_POR_LECCION} SOPs por lección.`)
       const { data, error: errBD } = await sb
         .from('training_resources')
@@ -381,6 +397,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     case 'curso_estandar': {
       // Idempotente de verdad: la clave `seed_key` es única por subcuenta en BD, así que dos clics o dos pestañas
       // a la vez no duplican y renombrar el curso no provoca que se vuelva a sembrar.
+      const posicionSeed = await siguientePosicion('training_courses')
+      if (posicionSeed === null) return error('No se pudo guardar el cambio', 500)
       const { data: curso, error: errCurso } = await sb
         .from('training_courses')
         .insert({
@@ -389,7 +407,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
           description: CURSO_ESTANDAR.description,
           seed_key: SEED_ESTANDAR,
           audience_roles: ['affiliate'],
-          position: await siguientePosicion('training_courses'),
+          position: posicionSeed,
           created_by: t.userId,
         })
         .select('id')

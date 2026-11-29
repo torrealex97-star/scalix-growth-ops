@@ -87,11 +87,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
 
     // D9 (docs/MONEY.md): quien no comisiona no factura comisiones.
-    const { data: persona } = await sb
+    const { data: persona, error: personaErr } = await sb
       .from('users')
       .select('full_name, pays_commissions')
       .eq('id', auth.userId)
       .maybeSingle()
+    if (personaErr)
+      return NextResponse.json({ error: `No se pudo leer tu perfil: ${personaErr.message}` }, { status: 500 })
     if (!persona) return NextResponse.json({ error: 'Usuario no encontrado' }, { status: 404 })
     if ((persona as { pays_commissions?: boolean | null }).pays_commissions === false) {
       return NextResponse.json({ error: 'Tu perfil no genera comisiones' }, { status: 403 })
@@ -110,13 +112,20 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     }
 
     // Estado actual ANTES de escribir nada (y antes de gastar una llamada a la IA): lo ya pagado no se pisa.
-    const { data: previa } = await sb
+    const { data: previa, error: previaErr } = await sb
       .from('commission_invoices')
       .select('id, status')
       .eq('tenant_id', auth.tenantId)
       .eq('user_id', auth.userId)
       .eq('period_month', periodo.periodMonth)
       .maybeSingle()
+    // Si no se puede comprobar, NO se escribe: un fallo de lectura convertía "ya pagada" en null
+    // y el upsert posterior sustituía la factura pagada.
+    if (previaErr)
+      return NextResponse.json(
+        { error: `No se pudo comprobar la factura del periodo: ${previaErr.message}` },
+        { status: 500 }
+      )
     if ((previa as { status?: string } | null)?.status === 'pagada') {
       return NextResponse.json(
         { error: `La factura de ${etiquetaMes(periodo.ym)} ya está pagada y no se puede sustituir` },

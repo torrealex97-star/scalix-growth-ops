@@ -35,12 +35,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     }
 
     const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
-    const { data: appt } = await sb
+    const { data: appt, error: apptErr } = await sb
       .from('appointments')
       .select('id, closer_id, external_source, external_id, calendly_event_uuid, appointment_datetime')
       .eq('id', appointmentId)
       .eq('tenant_id', t.tenantId)
       .single()
+    if (apptErr) return NextResponse.json({ error: `No se pudo leer la agenda: ${apptErr.message}` }, { status: 500 })
     if (!appt) return NextResponse.json({ error: 'Agenda no encontrada' }, { status: 404 })
 
     const closer = closerId ? await closerDeLaSubcuenta(sb, t.tenantId, closerId, t.isSuperAdmin) : null

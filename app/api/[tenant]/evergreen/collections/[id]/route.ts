@@ -19,7 +19,9 @@ async function requireAdmin(sb: ReturnType<typeof serviceClient>) {
     data: { user },
   } = await authed.auth.getUser()
   if (!user) return { error: 'No autenticado', status: 401 as const }
-  const { data } = await sb.from('users').select('roles(key)').eq('id', user.id).single()
+  const { data, error: rolErr } = await sb.from('users').select('roles(key)').eq('id', user.id).single()
+  // Un fallo de lectura NO es «sin permisos»: editar/borrar un cobro afecta a contabilidad y comisiones.
+  if (rolErr) return { error: `No se pudo comprobar el rol: ${rolErr.message}`, status: 500 as const }
   const role = (data?.roles as { key?: string } | null)?.key
   if (role !== 'admin' && role !== 'director') return { error: 'Sin permisos', status: 403 as const }
   return { ok: true as const, userId: user.id }
@@ -27,19 +29,37 @@ async function requireAdmin(sb: ReturnType<typeof serviceClient>) {
 
 // Si tras borrar/editar la cuota asociada se queda sin ningún cobro (no revertido), la devolvemos a
 // 'pending' para que pueda re-cobrarse limpiamente; si sigue teniendo un cobro, la dejamos 'collected'.
-async function syncInstallmentStatus(sb: ReturnType<typeof serviceClient>, installmentId: string | null) {
+async function syncInstallmentStatus(
+  sb: ReturnType<typeof serviceClient>,
+  tenantId: string,
+  installmentId: string | null
+) {
   if (!installmentId) return
-  const { data: remaining } = await sb
+  const { data: remaining, error: remainingErr } = await sb
     .from('collections')
     .select('id')
+    .eq('tenant_id', tenantId)
     .eq('expected_installment_id', installmentId)
     .neq('status', 'reversed')
     .limit(1)
+  // Si no se puede leer, NO se marca la cuota como impagada: volvería a estar "pendiente" con su
+  // cobro vivo y se podría re-cobrar. Se deja como está y se registra el fallo.
+  if (remainingErr) {
+    console.warn(
+      JSON.stringify({
+        evt: 'collections.installment_status_error',
+        installmentId,
+        error: remainingErr.message,
+      })
+    )
+    return
+  }
   const hasCollection = !!(remaining && remaining.length > 0)
   const { error } = await sb
     .from('sale_expected_installments')
     .update({ status: hasCollection ? 'collected' : 'pending' })
     .eq('id', installmentId)
+    .eq('tenant_id', tenantId)
   if (error) console.error('[collections/[id]] sale_expected_installments no se pudo sincronizar:', error.message)
 }
 
@@ -56,7 +76,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ te
 
     const body = await req.json()
 
-    const { data: coll } = await sb
+    const { data: coll, error: collErr } = await sb
       .from('collections')
       .select(
         'id, sale_id, expected_installment_id, gross_amount, commissionable_amount, sales!inner(payment_plans(cash_collection_ratio, fee_percent))'
@@ -64,6 +84,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ te
       .eq('id', id)
       .eq('tenant_id', t.tenantId)
       .single()
+    if (collErr) return NextResponse.json({ error: `No se pudo leer el cobro: ${collErr.message}` }, { status: 500 })
     if (!coll) return NextResponse.json({ error: 'Cobro no encontrado' }, { status: 404 })
 
     const plan = (
@@ -120,7 +141,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ te
     // a 'reversed' o 'disputed'); si sigue teniendo uno, queda 'collected'. Antes solo se llamaba
     // en DELETE: revertir el ÚNICO cobro de una cuota vía PATCH la dejaba 'collected' para
     // siempre, bloqueada para volver a cobrarse limpiamente.
-    await syncInstallmentStatus(sb, coll.expected_installment_id)
+    await syncInstallmentStatus(sb, t.tenantId, coll.expected_installment_id)
 
     // Reconcilia comisiones (positivas no liquidadas) de la venta con los cobros actuales.
     const recon = await reconcileSaleCommissions(sb, t.tenantId, coll.sale_id)
@@ -159,22 +180,32 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
     const guard = await requireAdmin(sb)
     if ('error' in guard) return NextResponse.json({ error: guard.error }, { status: guard.status })
 
-    const { data: coll } = await sb
+    const { data: coll, error: collErr } = await sb
       .from('collections')
       .select('id, sale_id, expected_installment_id, gross_amount')
       .eq('id', id)
       .eq('tenant_id', t.tenantId)
       .single()
+    if (collErr) return NextResponse.json({ error: `No se pudo leer el cobro: ${collErr.message}` }, { status: 500 })
     if (!coll) return NextResponse.json({ error: 'Cobro no encontrado' }, { status: 404 })
 
     // No permitir borrar un cobro con comisiones ya LIQUIDADAS (ya pagadas al comercial).
-    const { data: liq } = await sb
+    // Un fallo de esta lectura NO es «no hay liquidadas»: borrar el cobro se llevaría por delante
+    // comisiones ya pagadas y su rastro.
+    // Snapshot completo (no solo ids): si el borrado del cobro falla después de borrar sus
+    // comisiones, hay que poder reinsertarlas tal cual. Antes se borraban y el fallo dejaba el
+    // cobro vivo SIN comisiones, respondiendo 500 sin restaurar nada.
+    const { data: comisionesDelCobro, error: liqErr } = await sb
       .from('commissions')
-      .select('id')
+      .select('*')
+      .eq('tenant_id', t.tenantId)
       .eq('collection_id', id)
-      .eq('status', 'liquidated')
-      .limit(1)
-    if (liq && liq.length > 0) {
+    if (liqErr)
+      return NextResponse.json(
+        { error: `No se pudo comprobar si el cobro tiene comisiones liquidadas: ${liqErr.message}` },
+        { status: 500 }
+      )
+    if ((comisionesDelCobro ?? []).some((c) => c.status === 'liquidated')) {
       return NextResponse.json(
         { error: 'Este cobro tiene comisiones ya liquidadas; no se puede eliminar.' },
         { status: 409 }
@@ -184,7 +215,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
     // Borra primero las comisiones del cobro (evita conflictos de FK), luego el cobro.
     // El delete devuelve el resultado, no lanza: si falla y no se comprueba, quedan comisiones
     // huérfanas apuntando a un cobro ya borrado — exactamente el invariante que el cash no cruza.
-    const { error: comErr } = await sb.from('commissions').delete().eq('collection_id', id)
+    const { error: comErr } = await sb.from('commissions').delete().eq('tenant_id', t.tenantId).eq('collection_id', id)
     if (comErr) return NextResponse.json({ error: comErr.message }, { status: 500 })
     const { data: borradas, error: delErr } = await sb
       .from('collections')
@@ -192,13 +223,26 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
       .eq('id', id)
       .eq('tenant_id', t.tenantId)
       .select('id')
-    if (delErr) return NextResponse.json({ error: delErr.message }, { status: 500 })
-    if (!borradas || borradas.length === 0) {
-      return NextResponse.json({ error: 'No se pudo eliminar el cobro' }, { status: 500 })
+    if (delErr || !borradas || borradas.length === 0) {
+      // El cobro NO se borró: devolver sus comisiones para no dejar el cash sin espejo.
+      let restauracion: string | null = null
+      if (comisionesDelCobro?.length) {
+        const { error: restoreErr } = await sb.from('commissions').insert(comisionesDelCobro)
+        if (restoreErr) restauracion = restoreErr.message
+      }
+      const detalle = delErr?.message ?? 'no se borró ninguna fila'
+      return NextResponse.json(
+        {
+          error: restauracion
+            ? `No se pudo eliminar el cobro (${detalle}) ni restaurar sus comisiones (${restauracion}); revisar a mano con el cobro ${id}.`
+            : `No se pudo eliminar el cobro (${detalle}); comisiones restauradas, nada borrado.`,
+        },
+        { status: 500 }
+      )
     }
 
     // La cuota asociada vuelve a 'pending' si se queda sin cobros; si tenía otro (duplicado), 'collected'.
-    await syncInstallmentStatus(sb, coll.expected_installment_id)
+    await syncInstallmentStatus(sb, t.tenantId, coll.expected_installment_id)
 
     // Reconcilia comisiones de la venta con los cobros restantes (recalcula tramos de los reps).
     const recon = await reconcileSaleCommissions(sb, t.tenantId, coll.sale_id)

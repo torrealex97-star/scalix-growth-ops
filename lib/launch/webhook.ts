@@ -63,29 +63,33 @@ export async function resolverContacto(
   sb: Servicio,
   tenantId: string,
   input: { ghlContactId?: string | null; email?: string | null; phone?: string | null }
-): Promise<ConfirmMatch | null> {
+): Promise<ConfirmMatch | null | 'error'> {
   const { ghlContactId } = input
   const email = input.email?.toLowerCase().trim() || null
   const phoneRaw = input.phone?.trim() || null
 
   if (ghlContactId) {
-    const { data } = await sb
+    const { data, error } = await sb
       .from('contacts')
       .select('id, full_name')
       .eq('tenant_id', tenantId)
       .eq('ghl_contact_id', ghlContactId)
       .limit(1)
+    // Un fallo de lectura NO es «no hay contacto»: sin esta salida, una confirmación se respondería
+    // 200 como «no se identificó» y GHL no reintentaría. Mismo centinela que el webhook de Typeform.
+    if (error) return 'error'
     const r = (data as { id: string; full_name: string | null }[] | null)?.[0]
     if (r) return { contactId: r.id, fullName: r.full_name, matchedBy: 'ghl_contact_id' }
   }
 
   if (email) {
-    const { data } = await sb
+    const { data, error } = await sb
       .from('contacts')
       .select('id, full_name')
       .eq('tenant_id', tenantId)
       .ilike('email', email)
       .limit(1)
+    if (error) return 'error'
     const r = (data as { id: string; full_name: string | null }[] | null)?.[0]
     if (r) return { contactId: r.id, fullName: r.full_name, matchedBy: 'email' }
   }
@@ -93,12 +97,13 @@ export async function resolverContacto(
   if (phoneRaw) {
     const e164 = normalizePhoneE164(phoneRaw)
     if (e164) {
-      const { data } = await sb
+      const { data, error } = await sb
         .from('contacts')
         .select('id, full_name')
         .eq('tenant_id', tenantId)
         .eq('phone', e164)
         .limit(1)
+      if (error) return 'error'
       const r = (data as { id: string; full_name: string | null }[] | null)?.[0]
       if (r) return { contactId: r.id, fullName: r.full_name, matchedBy: 'phone' }
     }
@@ -108,13 +113,14 @@ export async function resolverContacto(
       // El match por sufijo necesita REGEXP_REPLACE: los teléfonos convivieron en la BD con todo tipo
       // de formatos. Con supabase-js se hace por RPC de SQL… que aquí no hay: se resuelve leyendo los
       // candidatos por prefijo largo y comparando el sufijo en memoria, con límite honesto.
-      const { data } = await sb
+      const { data, error } = await sb
         .from('contacts')
         .select('id, full_name, phone')
         .eq('tenant_id', tenantId)
         .not('phone', 'is', null)
         .like('phone', `%${suf}`)
         .limit(10)
+      if (error) return 'error'
       const conSufijo = ((data ?? []) as { id: string; full_name: string | null; phone: string | null }[]).filter(
         (r) => phoneSuffix(r.phone) === suf
       )
@@ -141,13 +147,15 @@ export async function recordConfirmation(
   launchId: string,
   source = 'webhook-movil'
 ): Promise<ResultadoConfirmacion> {
-  const { data: previa } = await sb
+  const { data: previa, error: previaErr } = await sb
     .from('contact_launches')
     .select('id, confirmed_at')
     .eq('tenant_id', tenantId)
     .eq('contact_id', contactId)
     .eq('launch_id', launchId)
     .maybeSingle()
+  // Un fallo de lectura no es "no está apuntado": el webhook debe reintentar, no perder la confirmación.
+  if (previaErr) throw new Error(`No se pudo comprobar el apuntado: ${previaErr.message}`)
 
   if (!previa) {
     // Sin apuntado previo no se confirma nada en el vacío: la fila la crea el alta del lead. La
@@ -324,7 +332,7 @@ export async function procesarWebhookLanzamiento(opciones: {
   const sourceEventId = crypto.createHash('sha256').update(crudo, 'utf8').digest('hex')
   const ahora = new Date().toISOString()
 
-  const { data: sobrePrevio } = await sb
+  const { data: sobrePrevio, error: errorPrevio } = await sb
     .from('raw_events')
     .select('id')
     .eq('tenant_id', tenantId)
@@ -372,6 +380,14 @@ export async function procesarWebhookLanzamiento(opciones: {
     return Response.json(cuerpo, { status })
   }
 
+  // Si no se pudo comprobar el sobre previo, un reintento acabará en la misma fila (unicidad por
+  // tenant+source+source_event_id) y el procesado es idempotente, pero el dato de «duplicado» sería
+  // inventado: mejor 500 y que GHL reintente con la lectura buena.
+  if (errorPrevio) {
+    console.error('[lanzamiento-webhook] no se pudo comprobar el evento previo:', errorPrevio.message)
+    return responder({ error: 'No se pudo comprobar el evento previo' }, 500)
+  }
+
   if (!entrega) {
     return responder({ recibido: true, procesado: false, motivo: `evento desconocido: ${eventoParam}` }, 400)
   }
@@ -389,6 +405,10 @@ export async function procesarWebhookLanzamiento(opciones: {
 
     if (entrega.evento === 'confirmacion' || entrega.evento === 'desconfirmacion') {
       const match = await resolverContacto(sb, tenantId, entrega)
+      if (match === 'error') {
+        // Fallo nuestro y transitorio: 500 para que GHL reintente; la confirmación sigue en el sobre.
+        return responder({ ...base, contacto: false, motivo: 'no se pudo leer la persona; reintentar' }, 500)
+      }
       if (!match) {
         // Ante la duda, no se decide: la confirmación queda en el sobre para revisión manual.
         return responder({ ...base, contacto: false, motivo: 'no se identificó a la persona; enlazar es manual' })
@@ -406,6 +426,9 @@ export async function procesarWebhookLanzamiento(opciones: {
 
     if (entrega.evento === 'encuesta') {
       const match = await resolverContacto(sb, tenantId, entrega)
+      if (match === 'error') {
+        return responder({ ...base, contacto: false, motivo: 'no se pudo leer la persona; reintentar' }, 500)
+      }
       if (!match)
         return responder({ ...base, contacto: false, motivo: 'no se identificó a la persona; enlazar es manual' })
       await guardarCualificacion(sb, tenantId, match.contactId, { respuestas: entrega.respuestas }, ahora)

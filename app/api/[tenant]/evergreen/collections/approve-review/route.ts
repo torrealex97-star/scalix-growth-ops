@@ -36,6 +36,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     if (!coll.needs_commission_review) {
       return NextResponse.json({ error: 'Este cobro no está en revisión' }, { status: 400 })
     }
+    // Solo el cash realmente cobrado puede comisionar: una devolución o una disputa deja el cobro
+    // fuera del ledger aunque alguien lo hubiera dejado en la cola de revisión.
+    if (coll.status !== 'collected') {
+      return NextResponse.json(
+        { error: `Solo se puede aprobar un cobro cobrado (estado actual: ${coll.status})` },
+        { status: 400 }
+      )
+    }
 
     // La venta se lee ANTES de tocar el cobro: si esta lectura falla, no se ha mutado nada
     // todavía y el cobro sigue 'needs_commission_review' — se puede reintentar sin más.

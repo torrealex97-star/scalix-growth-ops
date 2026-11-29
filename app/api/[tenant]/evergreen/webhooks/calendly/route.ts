@@ -99,12 +99,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     // GHL (#127). La variable de entorno se conserva como respaldo para quien no la haya guardado.
     const { tenant } = await params
     const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
-    const { data: tenantRow } = await sb
+    const { data: tenantRow, error: tenantErr } = await sb
       .from('tenants')
       .select('id, status')
       .eq('slug', tenant)
       .eq('status', 'active')
       .single()
+    // Un fallo de lectura NO es «firma inválida»: con 401 Calendly no reintenta y la cita se pierde.
+    if (tenantErr) {
+      console.error('[calendly] no se pudo comprobar la subcuenta:', tenantErr.message)
+      return NextResponse.json({ error: 'No se pudo comprobar la subcuenta' }, { status: 500 })
+    }
     // Subcuenta inexistente y firma inválida responden IGUAL: si no, este endpoint sirve para
     // averiguar qué subcuentas existen.
     if (!tenantRow) return NextResponse.json({ error: 'Firma inválida' }, { status: 401 })
@@ -400,11 +405,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     // El dueño del calendario en Calendly puede tener un email distinto al de login en la app
     // (ej: cuenta de trabajo vs gmail personal) → se busca también por calendly_email.
     if (ownerEmail) {
-      const { data } = await sb
+      const { data, error: ownerErr } = await sb
         .from('users')
         .select('id')
         .or(`email.eq.${ownerEmail},calendly_email.eq.${ownerEmail}`)
         .limit(20)
+      // Sin esta lectura no se sabe quién cerró: la cita quedaría sin closer y su comisión a nadie.
+      if (ownerErr) throw new Error(`No se pudo leer el closer del calendario: ${ownerErr.message}`)
       // `users` es GLOBAL (la pertenencia vive en tenant_members): sin acotar a la subcuenta, el
       // closer de otra podía quedarse la agenda — y con ella su comisión. Y `.maybeSingle()` devolvía
       // null en silencio si dos usuarios de subcuentas distintas compartían el email de Calendly.
@@ -448,12 +455,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       setter_id?: string | null
     } | null = null
     if (externalId) {
-      const { data } = await sb
+      const { data, error: apptErr } = await sb
         .from('appointments')
         .select('id, status, qualification, closer_id, setter_id')
         .eq('external_id', externalId)
         .eq('tenant_id', tenantId)
         .maybeSingle()
+      // Un fallo leído como «no existe» crea una agenda DUPLICADA para el mismo evento.
+      if (apptErr) throw new Error(`No se pudo comprobar la cita: ${apptErr.message}`)
       appt = data
     }
 
@@ -467,12 +476,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     if (!appt && typeof p.old_invitee === 'string' && p.old_invitee) {
       const oldEventUri = p.old_invitee.split('/invitees/')[0] || null
       if (oldEventUri && oldEventUri !== externalId) {
-        const { data } = await sb
+        const { data, error: oldErr } = await sb
           .from('appointments')
           .select('id, status, qualification, closer_id, setter_id')
           .eq('external_id', oldEventUri)
           .eq('tenant_id', tenantId)
           .maybeSingle()
+        if (oldErr) throw new Error(`No se pudo comprobar la cita anterior: ${oldErr.message}`)
         if (data) {
           appt = data
           migratedReschedule = true

@@ -36,7 +36,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       data: { user },
     } = await authed.auth.getUser()
     if (!user) return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
-    const { data: urow } = await authed.from('users').select('roles(key)').eq('id', user.id).single()
+    const { data: urow, error: rolError } = await authed.from('users').select('roles(key)').eq('id', user.id).single()
+    if (rolError) {
+      return NextResponse.json({ error: `No se pudo comprobar el rol: ${rolError.message}` }, { status: 500 })
+    }
     const role = (urow?.roles as { key?: string } | null)?.key
     if (!t.isSuperAdmin && !['admin', 'director'].includes(role || '')) {
       return NextResponse.json({ error: 'No autorizado' }, { status: 403 })

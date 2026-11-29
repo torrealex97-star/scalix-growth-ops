@@ -37,23 +37,25 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
   if (!parsed.success) return NextResponse.json({ error: 'Filtros no válidos' }, { status: 400 })
   const q = parsed.data
 
-  const { data: form } = await sb
+  const { data: form, error: formErr } = await sb
     .from('forms')
     .select('id, name, draft_config, published_version_id')
     .eq('tenant_id', auth.tenantId)
     .eq('id', id)
     .maybeSingle()
+  if (formErr) return NextResponse.json({ error: 'No se pudo cargar el formulario' }, { status: 500 })
   if (!form) return NextResponse.json({ error: 'Formulario no encontrado' }, { status: 404 })
 
   // Las etiquetas de las preguntas salen de la versión publicada (las respuestas son de ella).
   let cfgRaw: unknown = form.draft_config
   if (form.published_version_id) {
-    const { data: v } = await sb
+    const { data: v, error: vErr } = await sb
       .from('form_versions')
       .select('config')
       .eq('tenant_id', auth.tenantId)
       .eq('id', form.published_version_id)
       .maybeSingle()
+    if (vErr) return NextResponse.json({ error: 'No se pudo cargar la versión publicada' }, { status: 500 })
     if (v) cfgRaw = v.config
   }
   const cfg = formConfigSchema.safeParse(cfgRaw)

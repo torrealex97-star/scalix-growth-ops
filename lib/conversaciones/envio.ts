@@ -47,12 +47,13 @@ export async function enviarComoPersona(
   if (!texto) return { ok: false, status: 400, error: 'El mensaje está vacío' }
   if (texto.length > MAX_TEXTO) return { ok: false, status: 400, error: `El mensaje supera ${MAX_TEXTO} caracteres` }
 
-  const { data: fila } = await sb
+  const { data: fila, error: filaErr } = await sb
     .from('conversations')
     .select('id,external_id,channel,status,contact_external_id,last_inbound_at')
     .eq('tenant_id', tenantId)
     .eq('id', conversationId)
     .maybeSingle()
+  if (filaErr) return { ok: false, status: 500, error: 'No se pudo leer la conversación' }
   if (!fila) return { ok: false, status: 404, error: 'Conversación no encontrada' }
   const c = fila as FilaConv
   if (!c.contact_external_id)
@@ -69,7 +70,7 @@ export async function enviarComoPersona(
 
   // Para borradores: se reclama ANTES de enviar (un doble clic o dos pestañas no pueden enviarlo dos veces).
   if (origen.tipo === 'borrador') {
-    const { data: ev } = await sb
+    const { data: ev, error: evErr } = await sb
       .from('conversation_events')
       .select('id,data')
       .eq('tenant_id', tenantId)
@@ -77,6 +78,8 @@ export async function enviarComoPersona(
       .eq('id', origen.eventoId)
       .eq('kind', 'borrador')
       .maybeSingle()
+    // Sin poder leer el borrador no se sabe si sigue pendiente: no se envía.
+    if (evErr) return { ok: false, status: 500, error: 'No se pudo leer el borrador' }
     const d = (ev as { data: Record<string, unknown> } | null)?.data
     if (!ev || !d) return { ok: false, status: 404, error: 'Borrador no encontrado' }
     if (d.estado !== 'pendiente') return { ok: false, status: 409, error: 'Este borrador ya se resolvió' }
@@ -100,20 +103,28 @@ export async function enviarComoPersona(
   } catch (e) {
     // Si falla el envío de un borrador, vuelve a pendiente para poder reintentarlo.
     if (origen.tipo === 'borrador') {
-      const { data: ev } = await sb
+      const { data: ev, error: evErr } = await sb
         .from('conversation_events')
         .select('data')
         .eq('tenant_id', tenantId)
         .eq('id', origen.eventoId)
         .maybeSingle()
-      const d = (ev as { data: Record<string, unknown> } | null)?.data ?? {}
-      const { error: revertErr } = await sb
-        .from('conversation_events')
-        .update({ data: { ...d, estado: 'pendiente' } })
-        .eq('tenant_id', tenantId)
-        .eq('id', origen.eventoId)
-      // Devolver el borrador a pendiente es la red de reintento: si falla, se dice.
-      if (revertErr) console.warn('[conversaciones] no se pudo devolver el borrador a pendiente:', revertErr.message)
+      // Sin leer el texto NO se reescribe `data`: antes se hacía con `{}` y BORRABA el borrador.
+      if (evErr || !ev) {
+        console.warn(
+          '[conversaciones] no se pudo leer el borrador para devolverlo a pendiente:',
+          evErr?.message ?? 'evento no encontrado'
+        )
+      } else {
+        const d = (ev as { data: Record<string, unknown> }).data ?? {}
+        const { error: revertErr } = await sb
+          .from('conversation_events')
+          .update({ data: { ...d, estado: 'pendiente' } })
+          .eq('tenant_id', tenantId)
+          .eq('id', origen.eventoId)
+        // Devolver el borrador a pendiente es la red de reintento: si falla, se dice.
+        if (revertErr) console.warn('[conversaciones] no se pudo devolver el borrador a pendiente:', revertErr.message)
+      }
     }
     return { ok: false, status: 502, error: e instanceof Error ? e.message : 'No se pudo enviar el mensaje' }
   }
@@ -151,7 +162,7 @@ export async function descartarBorrador(
   eventoId: string,
   usuarioId: string
 ): Promise<ResultadoEnvio> {
-  const { data: ev } = await sb
+  const { data: ev, error: evErr } = await sb
     .from('conversation_events')
     .select('id,data')
     .eq('tenant_id', tenantId)
@@ -159,6 +170,7 @@ export async function descartarBorrador(
     .eq('id', eventoId)
     .eq('kind', 'borrador')
     .maybeSingle()
+  if (evErr) return { ok: false, status: 500, error: 'No se pudo leer el borrador' }
   const d = (ev as { data: Record<string, unknown> } | null)?.data
   if (!ev || !d) return { ok: false, status: 404, error: 'Borrador no encontrado' }
   if (d.estado !== 'pendiente') return { ok: false, status: 409, error: 'Este borrador ya se resolvió' }

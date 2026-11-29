@@ -11,11 +11,13 @@ function serviceClient() {
 
 // Helper: obtener el rol del usuario autenticado
 async function getUserRole(supabase: ReturnType<typeof serviceClient>, userId: string): Promise<string | null> {
-  const { data } = await supabase.from('users').select('role_id').eq('id', userId).single()
+  const { data, error } = await supabase.from('users').select('role_id').eq('id', userId).single()
+  if (error && error.code !== 'PGRST116') throw new Error(`No se pudo comprobar el rol: ${error.message}`)
 
   if (!data?.role_id) return null
 
-  const { data: role } = await supabase.from('roles').select('key').eq('id', data.role_id).single()
+  const { data: role, error: roleErr } = await supabase.from('roles').select('key').eq('id', data.role_id).single()
+  if (roleErr && roleErr.code !== 'PGRST116') throw new Error(`No se pudo leer el rol: ${roleErr.message}`)
 
   return role?.key || null
 }

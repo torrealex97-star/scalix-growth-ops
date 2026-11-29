@@ -6,6 +6,7 @@ import { syncSequraDelinquents } from '@/lib/sequra/syncDelinquents'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { recordSyncRun, SyncBusyError, SyncOmitidaError } from '@/lib/integrations/sync-runs'
 import { requireTenant } from '@/lib/auth/requireTenant'
+import { crearPresupuestoCron, cuotaAgotada } from '@/lib/perf/presupuesto-cron'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -37,7 +38,20 @@ async function handle(req: NextRequest, tenantSlug: string) {
     if (tenantsErr) throw new Error(tenantsErr.message)
 
     const perTenant: Record<string, unknown> = {}
+    // Presupuesto global del run (ver lib/perf/presupuesto-cron): el bucle por subcuentas no tenía
+    // techo propio y la pasada semanal podía morir sin respuesta.
+    const presupuesto = crearPresupuestoCron(45_000, Date.now(), (tenants || []).length)
+    let indice = -1
     for (const tn of tenants || []) {
+      indice++
+      const cuota = presupuesto.cuotas[indice]
+      if (!cuota || cuotaAgotada(cuota.deadlineMs, Date.now())) {
+        perTenant[tn.slug] = {
+          omitida: true,
+          motivo: 'Presupuesto global del cron agotado: la siguiente pasada continúa',
+        }
+        continue
+      }
       // Configuración EXPLÍCITA por subcuenta: la de una no puede sincronizar el comercio de otra.
       const cfg = await getTenantConfigWithFallback(tn.id, true)
       try {
@@ -83,7 +97,10 @@ async function handle(req: NextRequest, tenantSlug: string) {
       data: { user },
     } = await anon.auth.getUser()
     if (!user) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
-    const { data } = await sb.from('users').select('roles(key)').eq('id', user.id).single()
+    const { data, error: rolErr } = await sb.from('users').select('roles(key)').eq('id', user.id).single()
+    if (rolErr) {
+      return NextResponse.json({ error: `No se pudo comprobar el rol: ${rolErr.message}` }, { status: 500 })
+    }
     const role = (data?.roles as { key?: string } | null)?.key
     if (!(role === 'admin' || role === 'director' || role === 'cobros')) {
       return NextResponse.json({ error: 'No autorizado' }, { status: 401 })

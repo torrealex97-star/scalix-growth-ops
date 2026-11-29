@@ -18,7 +18,7 @@ export async function POST(
   if (!['admin', 'director'].includes(auth.role ?? ''))
     return NextResponse.json({ error: 'Solo administración' }, { status: 403 })
   const sb = serviceClient()
-  const [{ data: w }, { data: f }] = await Promise.all([
+  const [{ data: w, error: wErr }, { data: f, error: fErr }] = await Promise.all([
     sb
       .from('form_webhooks')
       .select('url, secret_enc')
@@ -28,6 +28,7 @@ export async function POST(
       .maybeSingle(),
     sb.from('forms').select('id, name, slug').eq('tenant_id', auth.tenantId).eq('id', id).maybeSingle(),
   ])
+  if (wErr || fErr) return NextResponse.json({ error: 'No se pudo cargar el webhook' }, { status: 500 })
   if (!w || !f) return NextResponse.json({ error: 'No encontrado' }, { status: 404 })
   if (!isSafeWebhookUrl(w.url)) return NextResponse.json({ error: 'URL no permitida' }, { status: 400 })
   const r = await sendTest(w.secret_enc, w.url, f)

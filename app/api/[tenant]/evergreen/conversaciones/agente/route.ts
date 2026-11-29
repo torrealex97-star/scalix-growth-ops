@@ -17,12 +17,14 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ ten
   if (!sesion.isSuperAdmin && !permitido(sesion.role ?? ''))
     return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
   const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
-  const { data } = await sb
+  const { data, error } = await sb
     .from('integration_settings')
     .select('value')
     .eq('tenant_id', sesion.tenantId)
     .eq('key', CLAVE_CONFIG_AGENTE)
     .maybeSingle()
+  // Un fallo de lectura no puede pintar la configuración por defecto (agente apagado).
+  if (error) return NextResponse.json({ error: `No se pudo leer la configuración: ${error.message}` }, { status: 500 })
   return NextResponse.json(leerConfigAgente((data as { value?: string } | null)?.value ?? null))
 }
 

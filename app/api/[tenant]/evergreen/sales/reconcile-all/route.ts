@@ -30,7 +30,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       }
       tenantId = t.tenantId
     } else {
-      const { data: tenantRow } = await sb.from('tenants').select('id').eq('slug', tenant).maybeSingle()
+      const { data: tenantRow, error: tenantErr } = await sb
+        .from('tenants')
+        .select('id')
+        .eq('slug', tenant)
+        .maybeSingle()
+      if (tenantErr) return NextResponse.json({ error: tenantErr.message }, { status: 500 })
       tenantId = tenantRow?.id ?? null
     }
     if (!tenantId) return NextResponse.json({ error: 'Subcuenta no encontrada' }, { status: 404 })

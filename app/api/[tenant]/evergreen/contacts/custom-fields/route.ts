@@ -61,12 +61,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       .replace(/^_+|_+$/g, '') ||
     `campo_${Date.now()}`
 
-  const { data: maxRow } = await sb()
+  const { data: maxRow, error: maxErr } = await sb()
     .from('custom_field_defs')
     .select('sort_order')
     .eq('tenant_id', t.tenantId)
     .order('sort_order', { ascending: false })
     .limit(1)
+  if (maxErr) return NextResponse.json({ error: `No se pudo leer el orden: ${maxErr.message}` }, { status: 500 })
 
   const { data: def, error } = await sb()
     .from('custom_field_defs')

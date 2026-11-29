@@ -23,12 +23,13 @@ export async function marcarItem(
   userId: string
 ): Promise<void> {
   if (!CLAVES_CHECKLIST.has(key)) throw new Error('Ítem no válido')
-  const { data: lanz } = await sb
+  const { data: lanz, error: lanzErr } = await sb
     .from('launches')
     .select('id')
     .eq('tenant_id', tenantId)
     .eq('id', launchId)
     .maybeSingle()
+  if (lanzErr) throw new Error(`No se pudo comprobar el lanzamiento: ${lanzErr.message}`)
   if (!lanz) throw new Error('Lanzamiento no encontrado')
   const q = hecho
     ? sb

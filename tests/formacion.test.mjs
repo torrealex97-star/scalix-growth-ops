@@ -483,6 +483,11 @@ test('migración pantallas: columna aditiva en training_lessons, CHECK de forma 
   assert.match(sql, /training_lessons_panel_hrefs_check/)
   assert.match(sql, /cardinality\(panel_hrefs\) BETWEEN 1 AND 12/)
   assert.match(sql, /array_to_string\(panel_hrefs, ','\)/)
+  assert.match(
+    sql,
+    /array_to_string\(panel_hrefs, ','\) !~ '\\\.\\\.'/,
+    'la clase de caracteres admite `.`, así que la travesía `..` se bloquea aparte'
+  )
   assert.match(sql, /pg_constraint/, 'la restricción se crea una sola vez (idempotente)')
   assert.doesNotMatch(sql, /DROP TABLE|DROP COLUMN|TRUNCATE|DELETE FROM/i)
   assert.match(crudo, /ESTADO: NO APLICADA/)

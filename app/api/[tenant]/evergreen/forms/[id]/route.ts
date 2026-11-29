@@ -21,15 +21,17 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ ten
     .eq('tenant_id', auth.tenantId)
     .eq('id', id)
     .maybeSingle()
-  if (error || !data) return NextResponse.json({ error: 'Formulario no encontrado' }, { status: 404 })
+  if (error) return NextResponse.json({ error: 'No se pudo cargar el formulario' }, { status: 500 })
+  if (!data) return NextResponse.json({ error: 'Formulario no encontrado' }, { status: 404 })
   let publishedVersion: number | null = null
   if (data.published_version_id) {
-    const { data: v } = await sb
+    const { data: v, error: vErr } = await sb
       .from('form_versions')
       .select('version')
       .eq('tenant_id', auth.tenantId)
       .eq('id', data.published_version_id)
       .maybeSingle()
+    if (vErr) return NextResponse.json({ error: 'No se pudo cargar la versión publicada' }, { status: 500 })
     publishedVersion = v?.version ?? null
   }
   return NextResponse.json({

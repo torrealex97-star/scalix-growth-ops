@@ -147,9 +147,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ ten
 
     // Estado por CONECTOR: sale del historial de ejecuciones y del manifiesto, no de las filas que
     // haya en las tablas. Una integración que lleva días fallando enseña la fecha del último dato
-    // bueno y parece sana; esto dice si la tubería sigue abierta. Si el historial falla, la sección
-    // se queda vacía y el resto de la pantalla sigue informando.
-    const ejecuciones = await lastRunsByJob(sb, auth.tenantId).catch(() => ({}))
+    // bueno y parece sana; esto dice si la tubería sigue abierta. Si el historial no se puede leer,
+    // la respuesta falla: pintar «nunca ejecutada» sería un cero inventado.
+    const ejecuciones = await lastRunsByJob(sb, auth.tenantId)
     // Solo NOMBRES de claves: de la configuración no sale ni un valor hacia la pantalla.
     const clavesConfiguradas = new Set(
       Object.entries(cfg)

@@ -68,14 +68,22 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     if (result && !VALID_RESULTS.includes(result)) {
       return NextResponse.json({ error: 'Resultado inválido' }, { status: 400 })
     }
+    if (direction && !['entrante', 'saliente'].includes(direction)) {
+      return NextResponse.json({ error: 'Dirección inválida' }, { status: 400 })
+    }
+    if (duration_min !== undefined && (!Number.isFinite(duration_min) || duration_min < 0)) {
+      return NextResponse.json({ error: 'Duración inválida' }, { status: 400 })
+    }
 
     const sb = await createClient()
-    const { data: contact } = await sb
+    const { data: contact, error: contactErr } = await sb
       .from('contacts')
       .select('id')
       .eq('id', contactId)
       .eq('tenant_id', t.tenantId)
       .maybeSingle()
+    if (contactErr)
+      return NextResponse.json({ error: `No se pudo leer el contacto: ${contactErr.message}` }, { status: 500 })
     if (!contact) return NextResponse.json({ error: 'Contacto no encontrado' }, { status: 404 })
 
     const { data, error } = await sb

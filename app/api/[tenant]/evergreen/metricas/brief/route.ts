@@ -163,7 +163,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
   // separar lo orgánico de la web de los anuncios: el panel enseñaría un CAC global y nadie sabría de
   // qué canal viene. Se avisa con el número exacto para que no parezca una opinión.
   const { contactos, conAtribucion } = consulta.atribucion
-  if (contactos > 0 && conAtribucion < contactos) {
+  // Si alguno de los dos counts no se pudo leer, la cobertura es desconocida: el aviso de fuente
+  // ilegible ya viaja en `fuentesConError`; no se inventa «0 de N».
+  if (contactos !== null && conAtribucion !== null && contactos > 0 && conAtribucion < contactos) {
     alertas.push(
       alertaCalidadDato({
         key: 'atribucion_contactos',

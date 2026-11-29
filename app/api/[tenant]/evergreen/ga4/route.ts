@@ -29,12 +29,14 @@ type Connection = {
 }
 
 async function loadConnection(sb: SupabaseClient, tenantId: string): Promise<Connection | null> {
-  const { data } = await sb
+  const { data, error } = await sb
     .from('google_oauth_connections')
     .select('id,refresh_token,access_token,access_token_expires_at,ga4_property_id,status,last_sync_at,google_email')
     .eq('tenant_id', tenantId)
     .eq('provider', 'ga4')
     .maybeSingle()
+  // Un fallo de lectura no es «GA4 no conectado»: la pantalla pediría reconectar una conexión sana.
+  if (error) throw new Error(`No se pudo leer la conexión de GA4: ${error.message}`)
   return (data as Connection) ?? null
 }
 

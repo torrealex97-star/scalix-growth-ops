@@ -67,30 +67,38 @@ export async function uploadReelToYoutube(
   videoUrl: string,
   title: string,
   description: string,
-  env: YoutubeEnv
+  env: YoutubeEnv,
+  // Presupuesto de la operación completa (descarga + insert). Por defecto holgado —es un vídeo—,
+  // pero el sync de Instagram pasa el tiempo que le queda para no llevarse la lambda por delante.
+  presupuestoMs = 45_000
 ): Promise<YoutubeUploadResult> {
   if (!isYoutubeConfigured(env))
     throw new Error('Faltan credenciales de YouTube (YOUTUBE_CLIENT_ID/SECRET/REFRESH_TOKEN)')
 
-  // Timeout: es una descarga de vídeo, así que es holgado — pero sin ninguno, un CDN colgado
-  // bloquea la subida y el backfill se queda a medias sin decir por qué.
-  const videoRes = await fetch(videoUrl, { signal: AbortSignal.timeout(45_000) })
+  const inicio = Date.now()
+  // Sin timeout, un CDN colgado bloquea la subida y el backfill se queda a medias sin decir por qué.
+  const videoRes = await fetch(videoUrl, { signal: AbortSignal.timeout(presupuestoMs) })
   if (!videoRes.ok || !videoRes.body) throw new Error(`No se pudo descargar el vídeo de Instagram (${videoRes.status})`)
   const buffer = Buffer.from(await videoRes.arrayBuffer())
 
   const youtube = google.youtube({ version: 'v3', auth: getAuthClient(env) })
-  const res = await youtube.videos.insert({
-    part: ['snippet', 'status'],
-    requestBody: {
-      snippet: {
-        title: title.slice(0, 100),
-        description: `${description}\n\n#Shorts`.slice(0, 4900),
-        categoryId: '22', // People & Blogs
+  const res = await youtube.videos.insert(
+    {
+      part: ['snippet', 'status'],
+      requestBody: {
+        snippet: {
+          title: title.slice(0, 100),
+          description: `${description}\n\n#Shorts`.slice(0, 4900),
+          categoryId: '22', // People & Blogs
+        },
+        status: { privacyStatus: 'public', selfDeclaredMadeForKids: false },
       },
-      status: { privacyStatus: 'public', selfDeclaredMadeForKids: false },
+      media: { body: Readable.from(buffer) },
     },
-    media: { body: Readable.from(buffer) },
-  })
+    // La subida también se acota con lo que queda del presupuesto (5 s de suelo: con menos no se
+    // intenta siquiera).
+    { timeout: Math.max(5_000, presupuestoMs - (Date.now() - inicio)) }
+  )
 
   const videoId = res.data.id
   if (!videoId) throw new Error('YouTube no devolvió el id del vídeo subido')

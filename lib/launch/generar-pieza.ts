@@ -115,20 +115,23 @@ export async function generarPieza(
   cfg: Cfg,
   inyectado?: Parameters<typeof generarTexto>[2]
 ): Promise<{ texto: string; motor: string }> {
-  const { data: pieza } = await sb
+  const { data: pieza, error: piezaErr } = await sb
     .from('launch_content')
     .select('launch_id, canal, titulo, texto, dia')
     .eq('tenant_id', tenantId)
     .eq('id', piezaId)
     .maybeSingle()
+  // Fallo de lectura ≠ pieza inexistente: decía «no encontrada» y se leía como un 404 del panel.
+  if (piezaErr) throw new Error('No se pudo leer la pieza: vuelve a intentarlo')
   if (!pieza) throw new Error('Pieza no encontrada')
   const p = pieza as { launch_id: string; canal: Canal; titulo: string; texto: string | null; dia: number | null }
-  const { data: lanz } = await sb
+  const { data: lanz, error: lanzErr } = await sb
     .from('launches')
     .select('label, fecha, guion_webinar')
     .eq('tenant_id', tenantId)
     .eq('id', p.launch_id)
     .maybeSingle()
+  if (lanzErr) throw new Error('No se pudo leer el lanzamiento: vuelve a intentarlo')
   if (!lanz) throw new Error('Lanzamiento no encontrado')
   const l = lanz as { label: string; fecha: string; guion_webinar: string | null }
   if (!l.guion_webinar?.trim()) throw new Error('Pega primero el guion del webinar: es la fuente de todo el contenido')

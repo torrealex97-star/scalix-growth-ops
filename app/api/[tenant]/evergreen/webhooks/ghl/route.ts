@@ -145,12 +145,18 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     // El entorno se mantiene como respaldo para no romper una instalación que ya dependiera de él.
     const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
     const { tenant } = await params
-    const { data: tenantRow } = await sb
+    const { data: tenantRow, error: tenantErr } = await sb
       .from('tenants')
       .select('id, status')
       .eq('slug', tenant)
       .eq('status', 'active')
       .single()
+
+    // Un fallo de lectura NO es «secreto incorrecto»: con 401 GHL no reintenta y la entrega se pierde.
+    if (tenantErr) {
+      console.error('[ghl-webhook] no se pudo comprobar la subcuenta:', tenantErr.message)
+      return NextResponse.json({ error: 'No se pudo comprobar la subcuenta' }, { status: 500 })
+    }
 
     // Subcuenta inexistente y secreto incorrecto responden IGUAL. Resolver el tenant antes de
     // autenticar permitiría, si no, distinguir 404 de 401 y enumerar slugs sin credencial alguna.
@@ -467,13 +473,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       } else {
         // Re-entrega de un contacto existente: el cutoff se decide por su fecha
         // real (first_seen_at de GHL). Solo se consulta cuando hay código.
-        const { data: fechas } = await sb
+        const { data: fechas, error: fechasErr } = await sb
           .from('contacts')
           .select('first_seen_at, created_at')
           .eq('id', contact.id)
           .eq('tenant_id', tenantId)
           .maybeSingle()
-        if (!attributionDateBeforeCutoff(fechas ?? {})) {
+        // Fail-closed para dinero: sin la fecha real no se puede decidir el cutoff, y atribuir a
+        // ciegas comisionaría a un colaborador por un contacto anterior a agosto. No se atribuye.
+        if (fechasErr) {
+          console.warn('[colaborador] no se pudo leer la fecha del contacto; no se atribuye:', fechasErr.message)
+        } else if (!attributionDateBeforeCutoff(fechas ?? {})) {
           colaboradorId = ref.id
         } else {
           console.info('[colaborador] contacto anterior al cutoff 2026-08-01: no se atribuye a colaboradores')
@@ -628,17 +638,19 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     // --- 5) Upsert idempotente de la agenda ---
     let appt: { id: string; status?: string | null } | null = null
     if (externalId) {
-      const { data } = await sb
+      const { data, error: apptErr } = await sb
         .from('appointments')
         .select('id, status')
         .eq('external_id', externalId)
         .eq('tenant_id', tenantId)
         .maybeSingle()
+      // Un fallo leído como «no existe» crea una agenda DUPLICADA para el mismo evento.
+      if (apptErr) throw new Error(`No se pudo comprobar la agenda: ${apptErr.message}`)
       appt = data
     }
     // Fallback: actualización de estado sin external_id → última agenda del contacto
     if (!appt && status && !aptRaw) {
-      const { data } = await sb
+      const { data, error: ultimaErr } = await sb
         .from('appointments')
         .select('id, status')
         .eq('contact_id', contact.id)
@@ -646,6 +658,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
         .order('appointment_datetime', { ascending: false })
         .limit(1)
         .maybeSingle()
+      if (ultimaErr) throw new Error(`No se pudo comprobar la última agenda: ${ultimaErr.message}`)
       appt = data
     }
 

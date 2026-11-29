@@ -1420,7 +1420,7 @@ export default function IntegracionesPage() {
                     <button
                       type="button"
                       onClick={() => setSelectedId(g.id)}
-                      style={{ ['--brand' as string]: brand?.color ?? '#8b8b93' }}
+                      style={{ ['--brand' as string]: brand?.color ?? 'hsl(var(--brand-fallback))' }}
                       className="group relative isolate flex min-h-60 flex-col justify-between overflow-hidden rounded-2xl border border-border bg-card p-5 text-left transition-all duration-300 hover:border-[color:var(--brand)]/40 hover:shadow-[0_0_40px_-12px_var(--brand)]"
                     >
                       {/* El resplandor de marca vive en una capa propia y solo sube de opacidad al
