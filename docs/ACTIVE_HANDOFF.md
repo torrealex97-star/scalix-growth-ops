@@ -8,6 +8,12 @@ desde ese commit. Lo que sigue abierto abajo es solo lo que necesita acceso de A
 
 Todo lo que depende de Alex, paso a paso: **[PASOS_ALEX.md](PASOS_ALEX.md)**.
 
+**Aprendizajes del cierre de BD (29-nov):** las reglas para no repetir los errores de la
+reconciliación están en `AGENTS.md` §«Reglas de migraciones, advisors y deriva» (registrar solo con
+efecto verificado en catálogo, filas huérfanas clasificadas una a una, advisors contados por
+identificador, cifras de informes generadas, pooler local, limpieza de `.next`) y el porqué en
+`docs/decisions/log.md` (entrada del 29-nov).
+
 **Base de datos cerrada el 29-nov (medido contra el proyecto real vía MCP, no leído del repo).** Las dos versiones
 pendientes ya están en `supabase_migrations.schema_migrations` (**127 filas**): `20260921110000` aplicada de verdad
 —`fathom_match_review.contact_id` existe con `ON DELETE SET NULL`, índice parcial creado y **69 de 177** filas

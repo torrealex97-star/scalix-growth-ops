@@ -59,3 +59,29 @@ IDs da continuidad sin tocar la evidencia original.
 destruye la trazabilidad de cada evidencia original y es trabajo grande de bajo valor.
 
 **Owner:** Buffy (implementa), Alex (aprueba la práctica para futuras auditorías).
+
+---
+
+## 2026-11-29 — Registrar migraciones solo con efecto verificado; advisors contados hallazgo a hallazgo
+
+**Decisión:** la deriva de `supabase_migrations.schema_migrations` se cierra con evidencia del catálogo,
+no con el listado de ficheros: una migración se aplica y se registra solo después de comprobar en
+`pg_catalog` su efecto (tablas, índices, políticas, triggers, funciones por nombre), una fila huérfana
+se clasifica una a una (efecto vivo vs esquema retirado) y los advisors se comparan **por identificador**
+antes y después de cada DDL, sin aceptar ningún hallazgo nuevo como ruido. Las reglas operativas quedan
+en `AGENTS.md` §«Reglas de migraciones, advisors y deriva».
+
+**Por qué:** en el cierre del 29-nov el auditor daba 149/149 mientras 13 filas no tenían fichero y una
+migración de cold calling estaba sin aplicar con 43 referencias vivas en `lib/cold-calling/*`; el DDL
+aplicado movió `unindexed_foreign_keys` de 31 a 37 y solo se vio al contar por identificador, no por
+grupo. Registrarlo como «aceptado» habría dejado 6 FKs calientes sin índice, y registrar la versión
+vieja re-ejecutando su cuerpo habría revertido la RPC de 5 args. Qué lo cambiaría: que Supabase exponga
+un estado de migraciones fiable por API (hoy el catálogo se interroga a mano).
+
+**Alternativas consideradas:** (1) reaplicar todo el historial desde cero — descartada: destructivo sobre
+producción y sin rollback probado; (2) aceptar los 6 hallazgos nuevos de performance como deuda —
+descartada: índice líder por FK es barato y medible; (3) borrar índices «unused» para bajar el advisor —
+descartada: tablas nuevas sin tráfico, `W2-07` manda ventana de estadísticas.
+
+**Owner:** Buffy (mide y documenta), Alex (decide los puntos bloqueados: data repair `20261009200000`,
+`W2-04`, `W2-06`).
