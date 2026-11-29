@@ -61,3 +61,53 @@ de Lanzamientos; y permite al MCP listar conversaciones (sin mensajes).
 
 - **SDK de Anthropic 1.x**: quita `temperature` de `messages.create` y rompe `lib/ai/provider.ts`. Migrar a mano con pruebas
   cuando quieras; Dependabot ya lo ignora.
+
+## 6. Migraciones renombradas y lo externo de la auditoría (29-nov)
+
+El repositorio ya está corregido: **149 ficheros con 149 versiones únicas** (`tests/migraciones-versiones-unicas.test.mjs`
+lo vigila). Falta lo que solo se puede hacer contra la base real. **No ejecutes `supabase db push` a secas**: el historial
+tiene 62 versiones de disco sin fila (`W2-01`) y el CLI intentaría reaplicar migraciones viejas. Aplica SOLO los dos
+ficheros, cada uno en su transacción y con su registro en `supabase_migrations.schema_migrations`.
+
+1. SQL Editor → New query. Pega el contenido íntegro de
+   `supabase/migrations/20260919231000_knowledge_embeddings.sql` dentro de:
+
+   ```sql
+   begin;
+   -- aquí, el contenido íntegro del fichero
+   insert into supabase_migrations.schema_migrations (version, name)
+   values ('20260919231000', 'knowledge_embeddings');
+   commit;
+   ```
+
+2. Igual con `supabase/migrations/20260921110000_f6_fathom_match_review_contact_id.sql`, con
+   `('20260921110000', 'f6_fathom_match_review_contact_id')`. Sin esto, el upsert de revisión de Fathom sigue fallando con
+   42703 y una reunión ambigua no se registra para revisión (`DB-02`).
+
+3. Refresca el esquema: `notify pgrst, 'reload schema';`. **El repo no mantiene tipos generados** (no hay `Database` ni
+   script `supabase gen types`), así que no hay nada que regenerar: la comprobación es la de abajo.
+
+4. Comprueba que quedó aplicado y registrado:
+
+   ```sql
+   select column_name from information_schema.columns
+    where table_name = 'fathom_match_review' and column_name = 'contact_id';
+   select version, name from supabase_migrations.schema_migrations
+    where version in ('20260919231000', '20260921110000');
+   ```
+
+   Debe devolver la columna y las dos filas. Después, en `W2-01`, `supabase migration list` y conciliar a mano las 62
+   versiones sin fila y las 39 filas sin fichero (registrar las aplicadas de facto; nunca reaplicarlas).
+
+### Resto que depende de ti
+
+| ID      | Qué falta                                                                  | Cómo                                                                                                         |
+| ------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| OPS-01  | Los 11 workflows de Actions fallan a los 3 s por facturación               | GitHub → Billing: pagar o levantar el límite de gasto                                                        |
+| OBS-01  | Sentry no tiene ningún issue histórico                                     | Revisar `NEXT_PUBLIC_SENTRY_DSN` en Vercel Production y provocar un error de prueba                          |
+| INT-01  | Tokens de Meta/Instagram caducados o sin `ads_read`                        | Reconectar en Integraciones y volver a autorizar `ads_read`                                                   |
+| REF-01  | Devoluciones acumuladas sin tope ni idempotency key                        | Elegir A/B/C en `docs/DECISIONES-PENDIENTES-ALEX.md` §1; después, ~1 sesión de implementación                 |
+| PERF-01 | `appointments`: OR entre roles impide índice para `ORDER BY … LIMIT`       | Hoy 10–17 ms con ~800 filas; decidir el rediseño solo si crece (o medir de nuevo y dejarlo)                   |
+| TRK-01(a) | La landing (GHL) no carga `embed/loader.js` ni el player                 | Pegar el loader en la landing; la parte de código del arreglo ya está hecha                                   |
+| W2-04   | `anon` conserva INSERT/UPDATE/DELETE en 114 tablas                         | En SQL Editor: `revoke insert, update, delete, truncate on all tables in schema public from anon;` + `alter default privileges`; repetir el advisor hasta 0 |
+| W2-06   | Protección de contraseñas filtradas desactivada                            | Supabase → Authentication → Providers → activar «leaked password protection»                                  |

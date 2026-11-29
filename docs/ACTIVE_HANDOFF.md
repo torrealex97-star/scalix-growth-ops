@@ -12,6 +12,33 @@ Todo lo que depende de Alex, paso a paso: **[PASOS_ALEX.md](PASOS_ALEX.md)**.
 | Buffy  | Code review por secciones según `docs/CODEREVIEW_PLAN.md` (v2): **W0/W1 cerradas; W2 auditada; W3, W4 y W5 implementadas; W6–W11 barridas** con los hallazgos corregidos y los bloqueos con ID | `feat/formacion-pantallas-por-miembro`; los 8 de Instagram van en `fix/instagram-presupuesto-2026-11` (`592423bf`) | `lib/{auth,instagram,meta,testimonios*,carruseles,commissions,tenants,e2e,conversaciones}`, `app/[tenant]/{login,layout,settings/subcuentas,crm,conversaciones,tasks,students}`, auth API (callback/recover/set-password), `app/api/[tenant]/evergreen/{collections,refunds,sales,appointments,tasks,students,contacts,cron,ai,organic,webhooks}/**`, `app/api/{vsl,security}/**`, `components/os/QualificationInsights.tsx`, `components/vsl/VslPlayer.tsx`, `lib/funnels/queries.ts`, `tests/{auth-lecturas-fallidas,vsl-contador-hueco,comisiones-reconciliacion-fallos,dinero-lecturas-fallidas,agenda-lecturas-fallidas,crm-w4-fail-closed,tenant-readiness-hueco,cron-presupuesto-global}.test.mjs`, docs | 27-nov |
 | Buffy  | Auditoría del lote del tercer barrido: distinción error/ausencia y matriz de reversión; W9-02, STD-02 y la parte de repositorio de DB-02/W2-03                                                 | `feat/formacion-pantallas-por-miembro`                                                                             | `tests/{fail-closed-distincion-w13,ui-contraste-subcuentas}.test.mjs`, `tests/fail-closed/*`, `lib/instagram/sync.ts`, `app/globals.css`, `app/[tenant]/settings/integraciones/page.tsx`, `supabase/migrations/20260921110000_f6_…sql`                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | 28-nov |
 
+**Cierre con commits (29-nov, rama `feat/formacion-pantallas-por-miembro`).** Lo que los cierres de
+abajo describían como «en el árbol, sin commitear» ya está commiteado encima de `45d895e5`, en tres
+tramos, y **no queda ninguna ruta segurada modificada** (`git status --porcelain -uno` vacío):
+
+| Commit     | Qué contiene                                                                                                                                                                                                                                                                                                                     |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `6d9f9542` | W9-02 medido en Chromium (`scripts/verificar-ui-subcuentas.mjs` + `npm run audit:ui` + `tests/ui-contraste-subcuentas.test.mjs`), guard `tests/migraciones-versiones-unicas.test.mjs`, las dos migraciones renombradas (**149 ficheros / 149 versiones únicas**), `app/globals.css` y los cuatro docs de la auditoría                                                                                |
+| `d0ce92b1` | **118 rutas**: una lectura fallida deja de leerse como dato válido — webhooks que responden 500 en vez de 401/200, rutas con 500 en vez de lista vacía/403/404, guardas de dinero en comisiones/cobros/devoluciones, `lib/*` (Instagram, Meta, conversaciones, forms, YouTube, tracking, privacidad) y 9 pantallas con «fuente ilegible + reintentar» |
+| `983df2db` | **22 ficheros**: 15 tests de regresión fail-closed (W3–W13: dinero, CRM, marketing, analítica, agenda, admin, lecturas por rol, presupuesto de cron) y 7 stubs deterministas (`tests/fail-closed/*`)                                                                                                                              |
+
+Gates medidos sobre ese árbol exacto: `npm run quality` **EXIT=0** (`format:check` 0, `lint` 0/0,
+`tsc` 0, `npm test` **2959/2959**, `test:metrics` **789/789**) y `npm run audit:ui` **EXIT=0**
+(4,70:1 en claro, 6,76:1 en oscuro, anillo de foco de 4 px en ambos temas, con los modos de fallo
+saliendo en 1/2 y no en verde). Sin push ni PR: la rama no tiene remoto. Los «sin commitear» de los
+cierres del 27–28-nov quedan superados por este bloque; lo que sigue abierto es lo externo, no código.
+
+**Sin seguimiento y FUERA del commit (no borrar: no es de esta auditoría).**
+`components/carruseles/{SlideDemo,SlideMenu,SlideTexto}.tsx`,
+`hooks/{useSlideFondo,useSlideNavigation,useSlideTexto}.ts` y
+`lib/carruseles/{theme,validaciones,zonaSegura}.ts` forman un racimo del carril de carruseles que
+nada fuera de él importa (HEAD compila y la suite pasa sin ellos), más `verificacion-visual-778/*.png`
+(3 capturas). Su dueño decide si se integran con su PR o se borran.
+
+**Lo que solo puede hacer Alex** está paso a paso en `docs/PASOS_ALEX.md` §6: aplicar y registrar las
+dos versiones renombradas (y conciliar el historial de `W2-01`), más `OPS-01`, `OBS-01`, `INT-01`,
+`REF-01`, `PERF-01`, `TRK-01(a)`, `W2-04` y `W2-06`.
+
 Estado W0–W11 (27-nov, cierre): plan v2 publicado y las once olas barridas. **Gates completos,
 medidos de punta a punta**: `npm run quality` → **EXIT=0** (`tsc` 0 errores, `npm test`
 **2882/2882**, `format:check` 0, `lint` 0/0, `test:metrics` 789/789); `npm run build` **EXIT=0**;
