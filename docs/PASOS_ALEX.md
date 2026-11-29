@@ -94,8 +94,10 @@ reintenta a ciegas—.
    42703 y una reunión ambigua no se registra para revisión (`DB-02`). El `VERIFY` final lanza `RAISE EXCEPTION` si
    había filas casables y no vinculó ninguna: en ese caso el `rollback` deja la base como estaba.
 
-3. Refresca el esquema: `notify pgrst, 'reload schema';`. **El repo no mantiene tipos generados** (no hay `Database` ni
-   script `supabase gen types`), así que no hay nada que regenerar: la comprobación es la de abajo.
+3. Refresca el esquema y el espejo de tipos: `notify pgrst, 'reload schema';`. Después, en el repo, `npm run tipos:bd`
+   (`scripts/generar-tipos-bd.mjs`: lee el OpenAPI de PostgREST con `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` de
+   `.env.local`, nunca imprime la clave) y **commitea** `lib/types/database-generated.ts`. Sin ese paso el espejo se queda
+   sin `contact_id`; `tests/esquema-tenant-invariante.test.mjs` vigila que no envejezca.
 
 4. Comprueba que quedó aplicado y registrado:
 

@@ -48,7 +48,10 @@ por commit; `149` ficheros y `149` versiones de migración; `15` tests + `7` stu
 las **12** rutas sin seguimiento son exactamente las listadas arriba; **0** remotos y **0** PR. Tres imprecisiones
 corregidas en esta pasada, sin borrar histórico: el encabezado de `docs/PASOS_ALEX.md` decía «todo está en `main`»
 (la auditoría sigue sin fusionar), las cifras de drift iban sin fecha de medición, y la fila `W2-04` daba solo el
-`REVOKE` sin el `ALTER DEFAULT PRIVILEGES` ejecutable.
+`REVOKE` sin el `ALTER DEFAULT PRIVILEGES` ejecutable. **Rectificación de la misma pasada:** la frase «el repo no
+mantiene tipos generados» era falsa —hay `npm run tipos:bd` (`scripts/generar-tipos-bd.mjs`), que regenera
+`lib/types/database-generated.ts` desde el OpenAPI vivo y se commitea—; el §6 de `PASOS_ALEX.md` y las filas
+`DB-02`/`W2-03` del ledger ya ordenan regenerarlo y commitearlo después de aplicar las migraciones.
 
 Estado W0–W11 (27-nov, cierre): plan v2 publicado y las once olas barridas. **Gates completos,
 medidos de punta a punta**: `npm run quality` → **EXIT=0** (`tsc` 0 errores, `npm test`
