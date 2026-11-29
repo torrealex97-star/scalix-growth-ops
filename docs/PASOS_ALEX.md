@@ -1,7 +1,10 @@
 # Pasos que dependen de Alex (26-oct-2026)
 
-Todo lo demás está hecho y en `main`. Lo de esta lista no se puede hacer desde el desarrollo (permisos de base de datos,
-paneles de terceros o decisiones de negocio). Orden por impacto. Marca cada paso al terminarlo y avisa para que se verifique.
+Todo lo demás está hecho y en `main`, **salvo la auditoría W0–W11**: está commiteada en
+`feat/formacion-pantallas-por-miembro` (HEAD `3e27065d` al escribir esto) y todavía **no está fusionada**; de esta
+lista, lo que bloquea ese merge es el §6. Lo de esta lista no se puede hacer desde el desarrollo (permisos de base
+de datos, paneles de terceros o decisiones de negocio). Orden por impacto. Marca cada paso al terminarlo y avisa para
+que se verifique.
 
 ## 1. Aplicar las 4 migraciones pendientes (5 min)
 
@@ -66,8 +69,14 @@ de Lanzamientos; y permite al MCP listar conversaciones (sin mensajes).
 
 El repositorio ya está corregido: **149 ficheros con 149 versiones únicas** (`tests/migraciones-versiones-unicas.test.mjs`
 lo vigila). Falta lo que solo se puede hacer contra la base real. **No ejecutes `supabase db push` a secas**: el historial
-tiene 62 versiones de disco sin fila (`W2-01`) y el CLI intentaría reaplicar migraciones viejas. Aplica SOLO los dos
-ficheros, cada uno en su transacción y con su registro en `supabase_migrations.schema_migrations`.
+tenía **62 versiones de disco sin fila y 39 filas sin fichero** en la última medición (27-nov, `W2-01`; no se ha vuelto
+a medir desde aquí) y el CLI intentaría reaplicar migraciones viejas. Aplica SOLO los dos ficheros, cada uno en su
+transacción y con su registro en `supabase_migrations.schema_migrations`.
+
+Los dos ficheros asumen `pgvector` instalado (el `GRANT` final usa el tipo `vector`; Supabase lo trae de serie: si
+`Database → Extensions` no lo tiene, actívalo antes). Y el `VERIFY` del segundo aborta la transacción entera si el
+backfill no vincula nada: si ves ese error, no quedó nada aplicado —se investiga la normalización de correo, no se
+reintenta a ciegas—.
 
 1. SQL Editor → New query. Pega el contenido íntegro de
    `supabase/migrations/20260919231000_knowledge_embeddings.sql` dentro de:
@@ -82,7 +91,8 @@ ficheros, cada uno en su transacción y con su registro en `supabase_migrations.
 
 2. Igual con `supabase/migrations/20260921110000_f6_fathom_match_review_contact_id.sql`, con
    `('20260921110000', 'f6_fathom_match_review_contact_id')`. Sin esto, el upsert de revisión de Fathom sigue fallando con
-   42703 y una reunión ambigua no se registra para revisión (`DB-02`).
+   42703 y una reunión ambigua no se registra para revisión (`DB-02`). El `VERIFY` final lanza `RAISE EXCEPTION` si
+   había filas casables y no vinculó ninguna: en ese caso el `rollback` deja la base como estaba.
 
 3. Refresca el esquema: `notify pgrst, 'reload schema';`. **El repo no mantiene tipos generados** (no hay `Database` ni
    script `supabase gen types`), así que no hay nada que regenerar: la comprobación es la de abajo.
@@ -97,7 +107,8 @@ ficheros, cada uno en su transacción y con su registro en `supabase_migrations.
    ```
 
    Debe devolver la columna y las dos filas. Después, en `W2-01`, `supabase migration list` y conciliar a mano las 62
-   versiones sin fila y las 39 filas sin fichero (registrar las aplicadas de facto; nunca reaplicarlas).
+   versiones sin fila y las 39 filas sin fichero que había en la medición del 27-nov (registrar las aplicadas de facto;
+   nunca reaplicarlas; la lista puede haber cambiado si se aplicó algo desde entonces).
 
 ### Resto que depende de ti
 
@@ -109,5 +120,5 @@ ficheros, cada uno en su transacción y con su registro en `supabase_migrations.
 | REF-01  | Devoluciones acumuladas sin tope ni idempotency key                        | Elegir A/B/C en `docs/DECISIONES-PENDIENTES-ALEX.md` §1; después, ~1 sesión de implementación                 |
 | PERF-01 | `appointments`: OR entre roles impide índice para `ORDER BY … LIMIT`       | Hoy 10–17 ms con ~800 filas; decidir el rediseño solo si crece (o medir de nuevo y dejarlo)                   |
 | TRK-01(a) | La landing (GHL) no carga `embed/loader.js` ni el player                 | Pegar el loader en la landing; la parte de código del arreglo ya está hecha                                   |
-| W2-04   | `anon` conserva INSERT/UPDATE/DELETE en 114 tablas                         | En SQL Editor: `revoke insert, update, delete, truncate on all tables in schema public from anon;` + `alter default privileges`; repetir el advisor hasta 0 |
+| W2-04   | `anon` conserva INSERT/UPDATE/DELETE en 114 tablas                         | En SQL Editor **como `postgres`**: `revoke insert, update, delete, truncate on all tables in schema public from anon;` y, para las tablas futuras, `alter default privileges in schema public revoke insert, update, delete, truncate on tables from anon;`. Repetir el advisor hasta 0 (los defaults solo cubren objetos que cree el mismo rol que ejecuta el `alter`) |
 | W2-06   | Protección de contraseñas filtradas desactivada                            | Supabase → Authentication → Providers → activar «leaked password protection»                                  |

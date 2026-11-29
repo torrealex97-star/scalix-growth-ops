@@ -39,6 +39,17 @@ nada fuera de él importa (HEAD compila y la suite pasa sin ellos), más `verifi
 dos versiones renombradas (y conciliar el historial de `W2-01`), más `OPS-01`, `OBS-01`, `INT-01`,
 `REF-01`, `PERF-01`, `TRK-01(a)`, `W2-04` y `W2-06`.
 
+**Verificación final e independiente (29-nov, sobre `3e27065d`).** Gates re-medidos en esta pasada, no heredados:
+`npm run quality` **EXIT=0** (`prettier` limpio, `lint` 0/0, `tsc` 0, `npm test` **2959/2959**, `test:metrics`
+**789/789**) y `npm run audit:ui` **EXIT=0** (**4,7:1** en claro, **6,76:1** en oscuro, anillo de 4 px), con los modos
+de fallo también re-medidos: `--fracaso=token` → 1, `--fracaso=foco` → 1, `--fracaso=errat` → 2, normal → 0.
+Contrastado contra git: los tres hashes del bloque anterior existen y son ancestros de `HEAD`; `118`/`22`/`3` ficheros
+por commit; `149` ficheros y `149` versiones de migración; `15` tests + `7` stubs; **0** rutas seguradas modificadas;
+las **12** rutas sin seguimiento son exactamente las listadas arriba; **0** remotos y **0** PR. Tres imprecisiones
+corregidas en esta pasada, sin borrar histórico: el encabezado de `docs/PASOS_ALEX.md` decía «todo está en `main`»
+(la auditoría sigue sin fusionar), las cifras de drift iban sin fecha de medición, y la fila `W2-04` daba solo el
+`REVOKE` sin el `ALTER DEFAULT PRIVILEGES` ejecutable.
+
 Estado W0–W11 (27-nov, cierre): plan v2 publicado y las once olas barridas. **Gates completos,
 medidos de punta a punta**: `npm run quality` → **EXIT=0** (`tsc` 0 errores, `npm test`
 **2882/2882**, `format:check` 0, `lint` 0/0, `test:metrics` 789/789); `npm run build` **EXIT=0**;
