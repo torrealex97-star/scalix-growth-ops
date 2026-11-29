@@ -1,4 +1,4 @@
-// GENERADO — no editar a mano. Fuente: OpenAPI de PostgREST (2026-11-29T12:21:12.783Z).
+// GENERADO — no editar a mano. Fuente: OpenAPI de PostgREST (2026-11-29T12:52:17.259Z).
 // Regenerar con: npm run tipos:bd  (y commitear). El test tests/esquema-tenant-invariante.test.mjs
 // comprueba que este artefacto sigue fresco respecto al esquema vivo.
 // Espejo exacto del esquema public de Supabase; los tipos de APP siguen en lib/types/database.ts.
@@ -1370,6 +1370,129 @@ export type EsquemaPublico = {
         aspect_ratio: string | undefined
         slides: Json | undefined
         created_at: string | undefined
+      }
+    }
+    ColdCallingAssignments: {
+      Row: {
+        id: string
+        tenant_id: string
+        launch_id: string
+        contact_id: string
+        caller_id: string
+        status: string
+        quality: number | string | null
+        notes: string | null
+        recordatorio_at: string | null
+        intentos: number
+        assigned_at: string
+        first_called_at: string | null
+        confirmed_at: string | null
+        updated_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        launch_id: string
+        contact_id: string
+        caller_id: string
+        status: string | undefined
+        quality: number | string | null | undefined
+        notes: string | null | undefined
+        recordatorio_at: string | null | undefined
+        intentos: number | undefined
+        assigned_at: string | undefined
+        first_called_at: string | null | undefined
+        confirmed_at: string | null | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        launch_id: string | undefined
+        contact_id: string | undefined
+        caller_id: string | undefined
+        status: string | undefined
+        quality: number | string | undefined
+        notes: string | undefined
+        recordatorio_at: string | undefined
+        intentos: number | undefined
+        assigned_at: string | undefined
+        first_called_at: string | undefined
+        confirmed_at: string | undefined
+        updated_at: string | undefined
+      }
+    }
+    ColdCallingEvents: {
+      Row: {
+        id: string
+        tenant_id: string
+        assignment_id: string
+        launch_id: string
+        contact_id: string
+        caller_id: string
+        actor_id: string | null
+        tipo: string
+        status: string | null
+        nota: string | null
+        created_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        assignment_id: string
+        launch_id: string
+        contact_id: string
+        caller_id: string
+        actor_id: string | null | undefined
+        tipo: string
+        status: string | null | undefined
+        nota: string | null | undefined
+        created_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        assignment_id: string | undefined
+        launch_id: string | undefined
+        contact_id: string | undefined
+        caller_id: string | undefined
+        actor_id: string | undefined
+        tipo: string | undefined
+        status: string | undefined
+        nota: string | undefined
+        created_at: string | undefined
+      }
+    }
+    ColdCallingSettings: {
+      Row: {
+        tenant_id: string
+        tramos: Json
+        tanda: number
+        pedir_mas_si_quedan: number
+        objetivo_confirmados: number | null
+        updated_by: string | null
+        created_at: string
+        updated_at: string
+      }
+      Insert: {
+        tenant_id: string
+        tramos: Json
+        tanda: number | undefined
+        pedir_mas_si_quedan: number | undefined
+        objetivo_confirmados: number | null | undefined
+        updated_by: string | null | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        tenant_id: string | undefined
+        tramos: Json | undefined
+        tanda: number | undefined
+        pedir_mas_si_quedan: number | undefined
+        objetivo_confirmados: number | undefined
+        updated_by: string | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
       }
     }
     CollaboratorProfiles: {

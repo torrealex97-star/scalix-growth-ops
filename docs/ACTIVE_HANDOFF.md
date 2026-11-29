@@ -16,7 +16,11 @@ registrada **sin** re-ejecutar su cuerpo (el índice HNSW y la híbrida ya estab
 la variante de 5 argumentos, hoy envoltorio de la de 6 con `p_types` y gate de subcuenta). Dry-run previo
 `BEGIN … verify … ROLLBACK` en ambos casos. `npm run tipos:bd` regenerado y commiteado: `lib/types/database-generated.ts`
 (147 relaciones) ya incluye `contact_id`, así que el upsert de Fathom deja de fallar con 42703. **Sigue abierto de BD:**
-`W2-01` (**61 ficheros sin fila / 39 filas sin fichero**, remedido hoy), `W2-04` y `W2-06` (ver abajo).
+`W2-01` (**resuelto también el 29-nov**: 149/149 ficheros registrados y las 13 filas sin fichero
+clasificadas con evidencia en `docs/AUDITORIA_DRIFT_MIGRACIONES.md`; se aplicó además `20261110110000_cold_calling`,
+que estaba sin aplicar y dejaba sus 3 tablas inexistentes con 43 referencias en `lib/cold-calling/*`), `W2-04` y
+`W2-06` (ver abajo). **Decisión pendiente del dueño:** el data repair de `20261009200000` — 9 ventas posteriores
+cumplen su regla y enlazarlas mueve atribución de comisiones; no se ejecutó.
 
 # TABLERO — Reclamado: code review por secciones, olas W0–W11 (27-nov, Buffy)
 

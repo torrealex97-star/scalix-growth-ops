@@ -1,5 +1,5 @@
 {
-  "_nota": "Tablas con tenant_id REVISADAS: todas deben tener una política RESTRICTIVE por subcuenta (o acceso solo por servidor). Una tabla nueva con tenant_id debe añadirse aquí tras confirmarlo con scripts/qa/sonda-aislamiento-rls.sql. Revisado el 2026-11-18.",
+  "_nota": "Tablas con tenant_id REVISADAS: todas deben tener una política RESTRICTIVE por subcuenta (o acceso solo por servidor). Una tabla nueva con tenant_id debe añadirse aquí tras confirmarlo con scripts/qa/sonda-aislamiento-rls.sql. Revisado el 2026-11-18 y ampliado el 2026-11-29 con cold calling (3 tablas con `*_tenant_isolation` RESTRICTIVE y sonda de aislamiento sin filas ajenas).",
   "tablas": [
     "activities",
     "affiliate_campaign_members",
@@ -28,6 +28,9 @@
     "carrusel_brand",
     "carrusel_projects",
     "carrusel_templates",
+    "cold_calling_assignments",
+    "cold_calling_events",
+    "cold_calling_settings",
     "collaborator_profiles",
     "collections",
     "commission_invoices",

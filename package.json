@@ -27,7 +27,8 @@
     "test:rls:live": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/qa/rls-multitenant.mjs",
     "emails:build": "tsx scripts/build-emails.tsx",
     "emails:check": "tsx scripts/build-emails.tsx --check",
-    "audit:ui": "node scripts/verificar-ui-subcuentas.mjs"
+    "audit:ui": "node scripts/verificar-ui-subcuentas.mjs",
+    "auditar:drift": "node scripts/auditar-drift-migraciones.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.137.0",

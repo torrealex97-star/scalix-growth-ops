@@ -88,10 +88,14 @@ Los dos ficheros asumen `pgvector` instalado (el `GRANT` final usa el tipo `vect
 backfill no vincula nada: si ves ese error, no quedó nada aplicado —se investiga la normalización de correo, no se
 reintenta a ciegas—.
 
-1. **Pendiente (`W2-01`)**: conciliar a mano las **61** versiones de disco sin fila y las **39** filas sin fichero que
-   devuelve la medición del 29-nov (registrar las aplicadas de facto; nunca reaplicarlas; comprobar el efecto de cada una
-   antes de registrarla). El registro a ciegas sería peor que el hueco: una versión registrada que no se aplicó hace que
-   `db push` la salte para siempre.
+1. **✅ Hecho el 29-nov (W2-01).** Los 149 ficheros están registrados y el historial no tiene nada
+   aplicable pendiente: `npm run auditar:drift` clasifica cada fichero contra el catálogo real y
+   `scripts/reconciliar-drift-migraciones.mjs` renumeró 26 filas (mismo SQL que su fichero), registró 35
+   migraciones con efecto verificado y eliminó una fila duplicada. Las 13 filas sin fichero que quedan
+   están clasificadas con evidencia en `docs/AUDITORIA_DRIFT_MIGRACIONES.md` (11 efecto vivo, 2 del
+   esquema `career` creado y eliminado). Lo único que sigue siendo decisión tuya: el data repair de
+   `20261009200000` — **9 ventas** posteriores siguen cumpliendo la regla y enlazarlas mueve atribución
+   de comisiones; no se ejecutó.
 
 2. _(Referencia, ya ejecutado)_ SQL Editor → New query. Pega el contenido íntegro de
    `supabase/migrations/20260919231000_knowledge_embeddings.sql` dentro de:
