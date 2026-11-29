@@ -1,7 +1,10 @@
-# ⚠️ NO ESTÁ EN `main` TODAVÍA (se actualiza en cada sesión; Alex decide qué subir ya)
+# ✅ EN `main` desde el 29-nov (`6952fc9f`) — auditoría W0–W13 fusionada; debajo solo queda lo externo
 
 Regla: lo que esté listo y verde va a `main` sin preguntar. Aquí solo se listan cosas que **no** están en `main` o **no** están
 aplicadas en producción, con lo que hace falta para subirlas. Al fusionarse una, se borra su fila.
+
+**Estado (29-nov):** esta auditoría ya está en `main` — push directo `ab1ebae1..6952fc9f`, sin PR; Vercel construye
+desde ese commit. Lo que sigue abierto abajo es solo lo que necesita acceso de Alex (`PASOS_ALEX.md` §6).
 
 Todo lo que depende de Alex, paso a paso: **[PASOS_ALEX.md](PASOS_ALEX.md)**.
 
@@ -25,7 +28,7 @@ tramos, y **no queda ninguna ruta segurada modificada** (`git status --porcelain
 Gates medidos sobre ese árbol exacto: `npm run quality` **EXIT=0** (`format:check` 0, `lint` 0/0,
 `tsc` 0, `npm test` **2959/2959**, `test:metrics` **789/789**) y `npm run audit:ui` **EXIT=0**
 (4,70:1 en claro, 6,76:1 en oscuro, anillo de foco de 4 px en ambos temas, con los modos de fallo
-saliendo en 1/2 y no en verde). Sin push ni PR: la rama no tiene remoto. Los «sin commitear» de los
+saliendo en 1/2 y no en verde). Ya en `main`: push directo `ab1ebae1..6952fc9f` el 29-nov, sin PR. Los «sin commitear» de los
 cierres del 27–28-nov quedan superados por este bloque; lo que sigue abierto es lo externo, no código.
 
 **Sin seguimiento y FUERA del commit (no borrar: no es de esta auditoría).**
