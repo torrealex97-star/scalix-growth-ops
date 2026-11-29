@@ -1,4 +1,4 @@
-// GENERADO — no editar a mano. Fuente: OpenAPI de PostgREST (2026-11-02T15:30:00.000Z).
+// GENERADO — no editar a mano. Fuente: OpenAPI de PostgREST (2026-11-29T12:21:12.783Z).
 // Regenerar con: npm run tipos:bd  (y commitear). El test tests/esquema-tenant-invariante.test.mjs
 // comprueba que este artefacto sigue fresco respecto al esquema vivo.
 // Espejo exacto del esquema public de Supabase; los tipos de APP siguen en lib/types/database.ts.
@@ -3019,6 +3019,7 @@ export type EsquemaPublico = {
         resolved_at: string | null
         created_at: string
         updated_at: string
+        contact_id: string | null
       }
       Insert: {
         id: string | undefined
@@ -3036,6 +3037,7 @@ export type EsquemaPublico = {
         resolved_at: string | null | undefined
         created_at: string | undefined
         updated_at: string | undefined
+        contact_id: string | null | undefined
       }
       Update: {
         id: string | undefined
@@ -3053,6 +3055,7 @@ export type EsquemaPublico = {
         resolved_at: string | undefined
         created_at: string | undefined
         updated_at: string | undefined
+        contact_id: string | undefined
       }
     }
     FbMedia: {
@@ -4413,6 +4416,8 @@ export type EsquemaPublico = {
         movidos: number | null
         created_at: string
         guion_webinar: string | null
+        closed_at: string | null
+        closed_by: string | null
       }
       Insert: {
         id: string | undefined
@@ -4425,6 +4430,8 @@ export type EsquemaPublico = {
         movidos: number | null | undefined
         created_at: string | undefined
         guion_webinar: string | null | undefined
+        closed_at: string | null | undefined
+        closed_by: string | null | undefined
       }
       Update: {
         id: string | undefined
@@ -4437,6 +4444,8 @@ export type EsquemaPublico = {
         movidos: number | undefined
         created_at: string | undefined
         guion_webinar: string | undefined
+        closed_at: string | undefined
+        closed_by: string | undefined
       }
     }
     LinkTemplates: {
@@ -5115,7 +5124,7 @@ export type EsquemaPublico = {
         commissionable_refund_amount: number | string
         reason: string | null
         status: string
-        created_by: string
+        created_by: string | null
         notes: string | null
         created_at: string
         updated_at: string
@@ -5130,7 +5139,7 @@ export type EsquemaPublico = {
         commissionable_refund_amount: number | string
         reason: string | null | undefined
         status: string | undefined
-        created_by: string
+        created_by: string | null | undefined
         notes: string | null | undefined
         created_at: string | undefined
         updated_at: string | undefined
@@ -6524,6 +6533,7 @@ export type EsquemaPublico = {
         position: number
         created_at: string
         updated_at: string
+        panel_hrefs: string[] | null
       }
       Insert: {
         id: string | undefined
@@ -6538,6 +6548,7 @@ export type EsquemaPublico = {
         position: number | undefined
         created_at: string | undefined
         updated_at: string | undefined
+        panel_hrefs: string[] | null | undefined
       }
       Update: {
         id: string | undefined
@@ -6552,6 +6563,7 @@ export type EsquemaPublico = {
         position: number | undefined
         created_at: string | undefined
         updated_at: string | undefined
+        panel_hrefs: string[] | undefined
       }
     }
     TrainingProgress: {

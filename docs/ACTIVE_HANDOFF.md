@@ -8,6 +8,16 @@ desde ese commit. Lo que sigue abierto abajo es solo lo que necesita acceso de A
 
 Todo lo que depende de Alex, paso a paso: **[PASOS_ALEX.md](PASOS_ALEX.md)**.
 
+**Base de datos cerrada el 29-nov (medido contra el proyecto real vía MCP, no leído del repo).** Las dos versiones
+pendientes ya están en `supabase_migrations.schema_migrations` (**127 filas**): `20260921110000` aplicada de verdad
+—`fathom_match_review.contact_id` existe con `ON DELETE SET NULL`, índice parcial creado y **69 de 177** filas
+vinculadas; las 108 restantes son correos de personas sin ficha, así que quedan a NULL por diseño— y `20260919231000`
+registrada **sin** re-ejecutar su cuerpo (el índice HNSW y la híbrida ya estaban; su `CREATE OR REPLACE` habría revertido
+la variante de 5 argumentos, hoy envoltorio de la de 6 con `p_types` y gate de subcuenta). Dry-run previo
+`BEGIN … verify … ROLLBACK` en ambos casos. `npm run tipos:bd` regenerado y commiteado: `lib/types/database-generated.ts`
+(147 relaciones) ya incluye `contact_id`, así que el upsert de Fathom deja de fallar con 42703. **Sigue abierto de BD:**
+`W2-01` (**61 ficheros sin fila / 39 filas sin fichero**, remedido hoy), `W2-04` y `W2-06` (ver abajo).
+
 # TABLERO — Reclamado: code review por secciones, olas W0–W11 (27-nov, Buffy)
 
 | Agente | Qué                                                                                                                                                                                            | Rama                                                                                                               | Ficheros / tablas                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Fecha  |

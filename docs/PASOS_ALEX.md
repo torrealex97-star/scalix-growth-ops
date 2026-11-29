@@ -67,10 +67,20 @@ de Lanzamientos; y permite al MCP listar conversaciones (sin mensajes).
 
 ## 6. Migraciones renombradas y lo externo de la auditoría (29-nov)
 
+> **✅ Hecho el 29-nov por Buffy, contra la base real (MCP de Supabase), con dry-run `BEGIN … ROLLBACK` previo.**
+> `20260921110000` se aplicó y registró: `contact_id` creada (`ON DELETE SET NULL`), índice
+> `fathom_match_review_tenant_contact_idx` e **69 de 177** filas vinculadas (las 108 restantes son correos de gente sin
+> ficha: `contact_id` queda NULL por diseño). `20260919231000` se **registró sin re-ejecutar su cuerpo**: el índice HNSW
+> y la búsqueda híbrida ya estaban vivos, y su `CREATE OR REPLACE` habría sustituido la variante de 5 argumentos —hoy un
+> envoltorio que delega en la de 6, que es la que tiene `p_types` y el gate de subcuenta— por una versión anterior sin
+> ese filtro. `npm run tipos:bd` regenerado (147 relaciones, ya con `contact_id`). Total registrado: **127**. Lo que
+> **queda** de este apartado es solo el punto 1 (`W2-01`). Los pasos 2–4 se dejan escritos por si hay que reproducirlo en
+> otro proyecto.
+
 El repositorio ya está corregido: **149 ficheros con 149 versiones únicas** (`tests/migraciones-versiones-unicas.test.mjs`
-lo vigila). Falta lo que solo se puede hacer contra la base real. **No ejecutes `supabase db push` a secas**: el historial
-tenía **62 versiones de disco sin fila y 39 filas sin fichero** en la última medición (27-nov, `W2-01`; no se ha vuelto
-a medir desde aquí) y el CLI intentaría reaplicar migraciones viejas. Aplica SOLO los dos ficheros, cada uno en su
+lo vigila). **No ejecutes `supabase db push` a secas**: el historial tenía **62 versiones de disco sin fila y 39 filas sin
+fichero** en la medición del 27-nov (`W2-01`); remedido el 29-nov tras registrar las dos de arriba, sigue en **61 sin fila
+y 39 sin fichero**, y el CLI intentaría reaplicar migraciones viejas. Aplica SOLO ficheros sueltos, cada uno en su
 transacción y con su registro en `supabase_migrations.schema_migrations`.
 
 Los dos ficheros asumen `pgvector` instalado (el `GRANT` final usa el tipo `vector`; Supabase lo trae de serie: si
@@ -78,7 +88,12 @@ Los dos ficheros asumen `pgvector` instalado (el `GRANT` final usa el tipo `vect
 backfill no vincula nada: si ves ese error, no quedó nada aplicado —se investiga la normalización de correo, no se
 reintenta a ciegas—.
 
-1. SQL Editor → New query. Pega el contenido íntegro de
+1. **Pendiente (`W2-01`)**: conciliar a mano las **61** versiones de disco sin fila y las **39** filas sin fichero que
+   devuelve la medición del 29-nov (registrar las aplicadas de facto; nunca reaplicarlas; comprobar el efecto de cada una
+   antes de registrarla). El registro a ciegas sería peor que el hueco: una versión registrada que no se aplicó hace que
+   `db push` la salte para siempre.
+
+2. _(Referencia, ya ejecutado)_ SQL Editor → New query. Pega el contenido íntegro de
    `supabase/migrations/20260919231000_knowledge_embeddings.sql` dentro de:
 
    ```sql
@@ -89,17 +104,17 @@ reintenta a ciegas—.
    commit;
    ```
 
-2. Igual con `supabase/migrations/20260921110000_f6_fathom_match_review_contact_id.sql`, con
+3. _(Referencia, ya ejecutado)_ Igual con `supabase/migrations/20260921110000_f6_fathom_match_review_contact_id.sql`, con
    `('20260921110000', 'f6_fathom_match_review_contact_id')`. Sin esto, el upsert de revisión de Fathom sigue fallando con
    42703 y una reunión ambigua no se registra para revisión (`DB-02`). El `VERIFY` final lanza `RAISE EXCEPTION` si
    había filas casables y no vinculó ninguna: en ese caso el `rollback` deja la base como estaba.
 
-3. Refresca el esquema y el espejo de tipos: `notify pgrst, 'reload schema';`. Después, en el repo, `npm run tipos:bd`
+4. _(Referencia, ya ejecutado)_ Refresca el esquema y el espejo de tipos: `notify pgrst, 'reload schema';`. Después, en el repo, `npm run tipos:bd`
    (`scripts/generar-tipos-bd.mjs`: lee el OpenAPI de PostgREST con `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` de
    `.env.local`, nunca imprime la clave) y **commitea** `lib/types/database-generated.ts`. Sin ese paso el espejo se queda
    sin `contact_id`; `tests/esquema-tenant-invariante.test.mjs` vigila que no envejezca.
 
-4. Comprueba que quedó aplicado y registrado:
+5. _(Comprobación, ya pasada el 29-nov)_ Comprueba que quedó aplicado y registrado:
 
    ```sql
    select column_name from information_schema.columns
