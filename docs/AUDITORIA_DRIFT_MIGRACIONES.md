@@ -1,16 +1,16 @@
-# Auditoría de deriva: 149 ficheros vs `schema_migrations`
+# Auditoría de deriva: 150 ficheros vs `schema_migrations`
 
 Generado por `npm run auditar:drift` (`scripts/auditar-drift-migraciones.mjs`) contra el catálogo real.
 Cada veredicto se apoya en objetos con nombre propio (tablas, columnas, índices, políticas, funciones, enums):
 un fichero se da por aplicado solo si **todos** los objetos que crea existen y los que borra no.
 
-Ficheros: **149** · filas registradas: **162** · sin fila: **0** · filas sin fichero: **13**
+Ficheros: **150** · filas registradas: **163** · sin fila: **0** · filas sin fichero: **13**
 
 ## Recuento por veredicto
 
 | Veredicto     | Ficheros |
 | ------------- | -------: |
-| ✅ registrado |      149 |
+| ✅ registrado |      150 |
 
 ## Los 149 ficheros
 
@@ -165,6 +165,7 @@ Ficheros: **149** · filas registradas: **162** · sin fila: **0** · filas sin 
 | `20261118100000` | `20261118100000_aislamiento_tenant_cierre.sql`                                       | ✅ registrado |     9/9 | contiene SQL dinámico                                                                                                                          |
 | `20261119100000` | `20261119100000_google_oauth_tokens_solo_servidor.sql`                               | ✅ registrado |     0/0 | anon sin acceso y refresh_token no legible por authenticated                                                                                   |
 | `20261121100000` | `20261121100000_formacion_pantallas.sql`                                             | ✅ registrado |     1/1 | —                                                                                                                                              |
+| `20261129120000` | `20261129120000_cold_calling_indices_fk.sql`                                         | ✅ registrado |     6/6 | —                                                                                                                                              |
 
 ## Filas de `schema_migrations` sin fichero
 
@@ -186,4 +187,4 @@ Ficheros: **149** · filas registradas: **162** · sin fila: **0** · filas sin 
 
 Huérfanas renumerables (mismo SQL): **0** · efecto vivo: **11** · histórica eliminada: **2** · parcial: **0** · sin objetos: **0**
 
-_Medido: 2026-11-29T12:52:58.946Z · 421 tablas/vistas, 435 políticas, 324 funciones en el catálogo._
+_Medido: 2026-11-29T13:01:38.887Z · 421 tablas/vistas, 435 políticas, 324 funciones en el catálogo._

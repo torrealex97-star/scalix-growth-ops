@@ -214,7 +214,7 @@ los bloqueos con ID. No se aplicó ninguna migración ni se escribió en producc
   sin fila** y **39 filas sin fichero** (medición del 27-nov). **Colisión de versión** (`W2-03`):
   había `20260919230000` ×2 (`knowledge_embeddings`, `social_research`) y `20260921100000` ×2
   (`contacts_lifecycle`, `f6_fathom_match_review_contact_id`); **resuelta en el repositorio el
-  28-nov** renombrando a `20260919231000` y `20260921110000` (149/149 versiones únicas). La de Fathom
+  28-nov** renombrando a `20260919231000` y `20260921110000` (hoy 150/150 con `20261129120000`). La de Fathom
   nunca corrió (`DB-02`): sigue pendiente aplicarla y registrarla.
 - **Índices** (`W2-07`, sin hallazgo): 30 FKs de una columna sin índice, 0 multicomponente y 0
   duplicados; la mayor es `mcp_oauth_tokens` (236 filas) y el resto ≤40, así que no se crea DDL.

@@ -77,18 +77,18 @@ de Lanzamientos; y permite al MCP listar conversaciones (sin mensajes).
 > **queda** de este apartado es solo el punto 1 (`W2-01`). Los pasos 2–4 se dejan escritos por si hay que reproducirlo en
 > otro proyecto.
 
-El repositorio ya está corregido: **149 ficheros con 149 versiones únicas** (`tests/migraciones-versiones-unicas.test.mjs`
+El repositorio ya está corregido: **150 ficheros con 150 versiones únicas** (`tests/migraciones-versiones-unicas.test.mjs`
 lo vigila). **No ejecutes `supabase db push` a secas**: el historial tenía **62 versiones de disco sin fila y 39 filas sin
-fichero** en la medición del 27-nov (`W2-01`); remedido el 29-nov tras registrar las dos de arriba, sigue en **61 sin fila
-y 39 sin fichero**, y el CLI intentaría reaplicar migraciones viejas. Aplica SOLO ficheros sueltos, cada uno en su
-transacción y con su registro en `supabase_migrations.schema_migrations`.
+fichero** en la medición del 27-nov (`W2-01`); el 29-nov quedó cerrado en **0 ficheros sin fila y 13 filas sin fichero
+clasificadas** (`docs/AUDITORIA_DRIFT_MIGRACIONES.md`), pero el CLI sigue sin ser la herramienta para este historial.
+Aplica SOLO ficheros sueltos, cada uno en su transacción y con su registro en `supabase_migrations.schema_migrations`.
 
 Los dos ficheros asumen `pgvector` instalado (el `GRANT` final usa el tipo `vector`; Supabase lo trae de serie: si
 `Database → Extensions` no lo tiene, actívalo antes). Y el `VERIFY` del segundo aborta la transacción entera si el
 backfill no vincula nada: si ves ese error, no quedó nada aplicado —se investiga la normalización de correo, no se
 reintenta a ciegas—.
 
-1. **✅ Hecho el 29-nov (W2-01).** Los 149 ficheros están registrados y el historial no tiene nada
+1. **✅ Hecho el 29-nov (W2-01).** Los 150 ficheros están registrados y el historial no tiene nada
    aplicable pendiente: `npm run auditar:drift` clasifica cada fichero contra el catálogo real y
    `scripts/reconciliar-drift-migraciones.mjs` renumeró 26 filas (mismo SQL que su fichero), registró 35
    migraciones con efecto verificado y eliminó una fila duplicada. Las 13 filas sin fichero que quedan

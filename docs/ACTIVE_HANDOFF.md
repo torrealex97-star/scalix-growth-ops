@@ -16,9 +16,13 @@ registrada **sin** re-ejecutar su cuerpo (el índice HNSW y la híbrida ya estab
 la variante de 5 argumentos, hoy envoltorio de la de 6 con `p_types` y gate de subcuenta). Dry-run previo
 `BEGIN … verify … ROLLBACK` en ambos casos. `npm run tipos:bd` regenerado y commiteado: `lib/types/database-generated.ts`
 (147 relaciones) ya incluye `contact_id`, así que el upsert de Fathom deja de fallar con 42703. **Sigue abierto de BD:**
-`W2-01` (**resuelto también el 29-nov**: 149/149 ficheros registrados y las 13 filas sin fichero
-clasificadas con evidencia en `docs/AUDITORIA_DRIFT_MIGRACIONES.md`; se aplicó además `20261110110000_cold_calling`,
-que estaba sin aplicar y dejaba sus 3 tablas inexistentes con 43 referencias en `lib/cold-calling/*`), `W2-04` y
+`W2-01` (**resuelto también el 29-nov**: 150/150 ficheros registrados y las 13 filas sin fichero
+clasificadas con evidencia en `docs/AUDITORIA_DRIFT_MIGRACIONES.md`; se aplicaron `20261110110000_cold_calling`,
+que estaba sin aplicar y dejaba sus 3 tablas inexistentes con 43 referencias en `lib/cold-calling/*`, y
+`20261129120000_cold_calling_indices_fk.sql`, que cubre las 6 FKs que el advisor marcó y devuelve
+`unindexed_foreign_keys` a 31. Los dos hallazgos conocidos de advisors siguen presentes y documentados:
+`auth_leaked_password_protection` y `anon_security_definer_function_executable` en `public_tenant_branding`;
+comparación completa en `docs/AUDIT_LEDGER.md` §«Advisors, hallazgo por hallazgo»), `W2-04` y
 `W2-06` (ver abajo). **Decisión pendiente del dueño:** el data repair de `20261009200000` — 9 ventas posteriores
 cumplen su regla y enlazarlas mueve atribución de comisiones; no se ejecutó.
 
@@ -245,7 +249,7 @@ tablas de `public` sin RLS** y **0 grants `anon`/`authenticated` sobre tablas si
 sin hallazgo); 423 policies, 0 con `auth.uid()` sin initplan. **Drift** (`W2-01`): 149 ficheros
 (147 versiones) frente a **124 filas**, **62 versiones sin fila** y **39 filas sin fichero**; dos
 versiones duplicadas en disco (`W2-03`: `20260919230000` y `20260921100000`; **renombradas el
-28-nov** a `20260919231000` y `20260921110000`, hoy 149/149 únicas). **Grants** (`W2-04`):
+28-nov** a `20260919231000` y `20260921110000`, hoy 150/150 únicas con `20261129120000`). **Grants** (`W2-04`):
 `anon` con `INSERT/UPDATE/DELETE/TRUNCATE` en **114 tablas**, `authenticated` con `TRUNCATE` en
 **122**; sin exposición demostrada por RLS/PostgREST, pero privilegio excesivo (decisión 6).
 **RLS sin policies** en `platform_settings`/`pgss_*` es intencional (service role, `W2-05`).
@@ -5774,7 +5778,7 @@ credenciales de tenant en el entorno); se mide el marcado real con el CSS real.
 
 Gate final del árbol: `npm run quality` **EXIT=0** (`tsc` 0, `npm test` **2959/2959**, `test:metrics` 789/789, `format:check` limpio, `lint` 0/0), `npm run build` **EXIT=0** y `npm run audit:ui` **EXIT=0**. Sin commit, push, PR ni merge.
 
-**Migraciones consistentes.** `tests/migraciones-versiones-unicas.test.mjs` (4): 149 ficheros / 149
+**Migraciones consistentes.** `tests/migraciones-versiones-unicas.test.mjs` (4): 150 ficheros / 150
 versiones únicas, patrón de nombre, SQL de Fathom (`ADD COLUMN IF NOT EXISTS contact_id` + backfill) y de
 `knowledge_embeddings` intactos bajo el nombre nuevo, y cero referencias a los nombres viejos en código,
 tests, scripts y docs recorriendo **todo el árbol** (antes eran seis carpetas: una cita en `components/`

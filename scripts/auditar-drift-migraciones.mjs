@@ -463,7 +463,7 @@ const cuenta = {}
 for (const c of clasificados) cuenta[c.veredicto] = (cuenta[c.veredicto] || 0) + 1
 
 const lineas = []
-lineas.push('# Auditoría de deriva: 149 ficheros vs `schema_migrations`')
+lineas.push(`# Auditoría de deriva: ${ficheros.length} ficheros vs \`schema_migrations\``)
 lineas.push('')
 lineas.push('Generado por `npm run auditar:drift` (`scripts/auditar-drift-migraciones.mjs`) contra el catálogo real.')
 lineas.push(
