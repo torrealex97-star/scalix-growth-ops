@@ -208,13 +208,15 @@ function extractStoragePath(pathOrUrl: string): string | null {
 
 // De dónde viene un gasto, para que finanzas sepa si lo creó una persona o el sistema antes de pagarlo.
 function origenGasto(e: Expense, users: DbUser[]): string {
-  const quien = e.created_by ? users.find((u) => u.id === e.created_by)?.full_name : null
+  const nombre = (id: string | null) => (id ? users.find((u) => u.id === id)?.full_name : null) ?? null
+  const persona = nombre(e.person_id)
+  const quien = nombre(e.created_by)
   const src = e.auto_source ?? ''
-  if (src.startsWith('salary:')) return 'automático (cron mensual de sueldos)'
-  if (src.startsWith('recurring:')) return 'automático (copia mensual de un gasto recurrente)'
-  if (src.startsWith('campaign:')) return 'automático (sincronizado desde Meta / campañas)'
   if (src.startsWith('commission_invoice:'))
-    return `factura de comisiones subida por ${quien ?? 'el propio colaborador'} desde su panel`
+    return `factura mensual de ${persona ?? 'un colaborador'} (el gasto se crea al subir su factura)`
+  if (src.startsWith('salary:')) return 'sueldo generado por el sistema antes de recibir factura (método antiguo)'
+  if (src.startsWith('recurring:')) return 'copia mensual de un gasto recurrente'
+  if (src.startsWith('campaign:')) return 'sincronizado desde Meta / campañas'
   if (src) return `automático (${src.split(':')[0]})`
   if (e.ai_extracted) return `factura subida a mano${quien ? ` por ${quien}` : ''} y leída con IA`
   return `creado a mano${quien ? ` por ${quien}` : ''}`
