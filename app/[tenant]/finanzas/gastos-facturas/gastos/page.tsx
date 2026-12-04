@@ -214,7 +214,8 @@ function origenGasto(e: Expense, users: DbUser[]): string {
   const src = e.auto_source ?? ''
   if (src.startsWith('commission_invoice:'))
     return `factura mensual de ${persona ?? 'un colaborador'} (el gasto se crea al subir su factura)`
-  if (src.startsWith('salary:')) return 'sueldo generado por el sistema antes de recibir factura (método antiguo)'
+  if (src.startsWith('salary:'))
+    return `pago mensual de ${persona ?? 'un miembro'} (generado el día 1; se cierra al subir su factura de ese mes)`
   if (src.startsWith('recurring:')) return 'copia mensual de un gasto recurrente'
   if (src.startsWith('campaign:')) return 'sincronizado desde Meta / campañas'
   if (src) return `automático (${src.split(':')[0]})`
