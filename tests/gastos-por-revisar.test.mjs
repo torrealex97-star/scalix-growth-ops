@@ -42,10 +42,10 @@ test('solo entra lo pendiente de revisar que el periodo NO muestra ya', () => {
   assert.deepEqual(porRevisarFueraDelPeriodo(items, { from: null, to: null }), [], 'sin filtro ya se ve todo')
 })
 
-test('Gastos pinta esas filas marcadas y no las suma a los totales del periodo', () => {
+test('Gastos no mezcla en la tabla lo que queda fuera del periodo: solo lo avisa', () => {
   const p = leer('app/[tenant]/finanzas/gastos-facturas/gastos/page.tsx')
   assert.match(p, /porRevisarFueraDelPeriodo\(items, periodRange\)/)
-  assert.match(p, /filasTabla\.map\(/)
-  assert.match(p, /fuera del periodo/)
+  assert.doesNotMatch(p, /filasTabla|idsFuera/, 'las filas de fuera del periodo no se listan en la tabla')
+  assert.match(p, /No se listan aquí ni suman en los totales del periodo/)
   assert.match(p, /computeTotals\(monthItems\)/, 'los totales siguen siendo solo los del periodo')
 })
