@@ -148,3 +148,28 @@ línea de medición, con las mismas 151/164/0/13. Fijar la regla evita que un ag
 reformateando el informe o reescribiendo una cifra que era correcta.
 
 **Owner:** Buffy.
+
+---
+
+## 2026-12-05 — El despliegue automático depende de la Login Connection de GitHub
+
+**Decisión:** la integración GitHub→Vercel se diagnostica por el **commit** (¿hay status `Vercel`?), no por el panel, y
+**no se desconecta el proyecto para «reconectar» sin tener antes la Login Connection de GitHub**: sin ella el
+`connect` devuelve 400 y el proyecto queda sin vínculo, que es peor que no desplegar.
+
+**Por qué:** el merge `27fd4ac2` no desplegó sin dejar rastro — 0 deployments y 0 commit status para ese SHA, cuando
+todos los anteriores tenían el status `Vercel`. Se descartó el repo: `vercel.json` no tiene `github.enabled`,
+`git.deploymentEnabled` no incluye `main`, y un salto del `ignoreCommand` sí deja deployment `CANCELED` con status
+«Canceled by Ignored Build Step» (`3e894783`). Se descartó «es el merge»: un push nuevo a `test/visor-factura-gastos` y
+el PR #788 tampoco generaron nada, mientras un deployment del **mismo** SHA lanzado por API compiló y se promocionó.
+La causa medida es de cuenta: `vercel git connect` → `400 «You need to add a Login Connection to your GitHub account
+first»`. `vercel login --github` no es alternativa: está deprecado (CLI 68.6.0) y solo ejecuta el device flow de
+Vercel, que no crea esa conexión. Último deployment automático: `b038b5fd` (4-dic 17:55Z).
+
+**Alternativas consideradas:** reintentar `connect` o tocar `vercel.json` — no aplica, el 400 ocurre antes de cualquier
+filtro de build; desplegar por API en cada merge — descartada, crea la divergencia que `AGENTS.md` prohíbe; dejar el
+proyecto desconectado como estado estable — descartada: es un corte de servicio silencioso, solo se acepta mientras
+dure la reparación.
+
+**Owner:** Alex (conectar GitHub en Account Settings → Authentication y avisar); después, cualquier agente ejecuta
+`vercel git connect`, hace un push real y verifica `READY`/`PROMOTED` con el SHA de `main` antes de fusionar el PR #788.
