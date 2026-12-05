@@ -3,8 +3,9 @@
 // La pantalla de Gastos filtra por `expense_date`. La factura de un colaborador se fecha en su MES DE PAGO
 // (lo generado en un mes se paga el siguiente, ver lib/commissions/invoice-expense.ts), así que la factura
 // del mes en curso nace con fecha del mes que viene: llegaba a Gastos con «Revisar»… en un mes que nadie
-// estaba mirando. La bandeja de revisión no puede depender de la fecha contable: lo pendiente de revisar se
-// muestra SIEMPRE, marcado como fuera del periodo, sin sumarse a los totales del periodo.
+// estaba mirando. La bandeja de revisión no puede depender de la fecha contable: lo pendiente de revisar no
+// se lista dentro de la tabla del periodo (su fecha pertenece a otro rango), pero el aviso de la pantalla dice
+// cuántos quedan fuera para que no se pierdan, y nunca suman en los totales del periodo.
 
 import { inPeriod, type PeriodRange } from '@/lib/filters/period'
 

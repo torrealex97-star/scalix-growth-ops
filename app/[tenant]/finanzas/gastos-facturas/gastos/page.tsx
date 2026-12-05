@@ -404,10 +404,9 @@ export default function ExpensesPage() {
   }, [monthItems, q])
 
   // Pendientes de revisar con fecha FUERA del periodo (p. ej. la factura de un colaborador, que se fecha en su
-  // mes de pago): se listan igualmente, marcados, y NO entran en los totales del periodo.
+  // mes de pago): NO se listan en la tabla del periodo; el aviso de arriba dice cuántos son y cómo verlos, y
+  // nunca entran en los totales del periodo.
   const revisarFuera = useMemo(() => porRevisarFueraDelPeriodo(items, periodRange), [items, periodRange])
-  const idsFuera = useMemo(() => new Set(revisarFuera.map((e) => e.id)), [revisarFuera])
-  const filasTabla = useMemo(() => [...revisarFuera, ...visibleItems], [revisarFuera, visibleItems])
 
   const byCategory = useMemo(() => {
     const map = new Map<string, number>()
@@ -1024,14 +1023,14 @@ export default function ExpensesPage() {
                 {revisarFuera.length === 1
                   ? 'Hay 1 gasto por revisar con fecha fuera de este periodo'
                   : `Hay ${formatNumber(revisarFuera.length)} gastos por revisar con fecha fuera de este periodo`}
-                . Se muestran arriba de la tabla para que no se queden sin revisar; no suman en los totales del periodo.
-                La factura de un colaborador se fecha en su mes de pago (lo generado en un mes se paga el siguiente).
+                . No se listan aquí ni suman en los totales del periodo: cambia el rango de fechas para verlos. La
+                factura de un colaborador se fecha en su mes de pago (lo generado en un mes se paga el siguiente).
               </span>
             </p>
           )}
 
           <div className="bg-card/50 border border-border rounded-lg overflow-hidden">
-            {filasTabla.length === 0 ? (
+            {visibleItems.length === 0 ? (
               <div className="p-8 text-center text-muted-foreground text-sm">
                 {monthItems.length === 0
                   ? 'No hay gastos registrados para este mes'
@@ -1051,7 +1050,7 @@ export default function ExpensesPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filasTabla.map((e) => {
+                  {visibleItems.map((e) => {
                     const isExpanded = expandedInvoiceId === e.id
                     return (
                       <Fragment key={e.id}>
@@ -1074,14 +1073,6 @@ export default function ExpensesPage() {
                             {e.needs_review && (
                               <span className="ml-2 text-3xs px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
                                 Revisar
-                              </span>
-                            )}
-                            {idsFuera.has(e.id) && (
-                              <span
-                                title="Su fecha contable queda fuera del periodo que estás viendo: no suma en los totales de arriba."
-                                className="ml-2 text-3xs px-1.5 py-0.5 rounded bg-muted text-muted-foreground border border-border"
-                              >
-                                fuera del periodo
                               </span>
                             )}
                             {e.invoice_url && (
