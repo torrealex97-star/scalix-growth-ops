@@ -22,6 +22,7 @@ import { porRevisarFueraDelPeriodo } from '@/lib/finance/gastos-por-revisar'
 import { ShareDonut } from '@/components/os/ShareDonut'
 import { TrendChart } from '@/components/os/TrendChart'
 import { PeriodFilterBar } from '@/components/os/PeriodFilterBar'
+import { InvoicePreview } from '@/components/finance/InvoicePreview'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 
 function csvEscape(value: string): string {
@@ -113,6 +114,7 @@ type Expense = {
   person_id: string | null
   notes: string | null
   created_by: string | null
+  created_at?: string | null
   invoice_url: string | null
   needs_review: boolean
   ai_extracted: Record<string, unknown> | null
@@ -202,6 +204,23 @@ function extractStoragePath(pathOrUrl: string): string | null {
   const idx = pathOrUrl.indexOf(marker)
   if (idx === -1) return null
   return decodeURIComponent(pathOrUrl.slice(idx + marker.length))
+}
+
+// De dónde viene un gasto, para que finanzas sepa si lo creó una persona o el sistema antes de pagarlo.
+function origenGasto(e: Expense, users: DbUser[]): string {
+  const nombre = (id: string | null) => (id ? users.find((u) => u.id === id)?.full_name : null) ?? null
+  const persona = nombre(e.person_id)
+  const quien = nombre(e.created_by)
+  const src = e.auto_source ?? ''
+  if (src.startsWith('commission_invoice:'))
+    return `factura mensual de ${persona ?? 'un colaborador'} (el gasto se crea al subir su factura)`
+  if (src.startsWith('salary:'))
+    return `pago mensual de ${persona ?? 'un miembro'} (generado el día 1; se cierra al subir su factura de ese mes)`
+  if (src.startsWith('recurring:')) return 'copia mensual de un gasto recurrente'
+  if (src.startsWith('campaign:')) return 'sincronizado desde Meta / campañas'
+  if (src) return `automático (${src.split(':')[0]})`
+  if (e.ai_extracted) return `factura subida a mano${quien ? ` por ${quien}` : ''} y leída con IA`
+  return `creado a mano${quien ? ` por ${quien}` : ''}`
 }
 
 // Línea de variación vs el periodo anterior comparable. En gastos, subir es negativo (rojo)
@@ -1034,7 +1053,6 @@ export default function ExpensesPage() {
                 <tbody>
                   {filasTabla.map((e) => {
                     const isExpanded = expandedInvoiceId === e.id
-                    const isPdf = !!e.invoice_url && e.invoice_url.toLowerCase().split('?')[0].endsWith('.pdf')
                     return (
                       <Fragment key={e.id}>
                         <tr
@@ -1137,6 +1155,10 @@ export default function ExpensesPage() {
                                 <p className="font-medium text-foreground">
                                   Identidad del emisor y trazabilidad del pago
                                 </p>
+                                <p className="text-muted-foreground">
+                                  Origen: {origenGasto(e, users)}
+                                  {e.created_at ? ` · creado el ${formatDate(e.created_at)}` : ''}
+                                </p>
                                 {(e.invoice_number || e.invoice_due_date) && (
                                   <p className="text-muted-foreground">
                                     Factura: {e.invoice_number ?? '—'}
@@ -1167,20 +1189,10 @@ export default function ExpensesPage() {
                                 )}
                               </div>
                               {e.invoice_url ? (
-                                isPdf ? (
-                                  <iframe
-                                    src={e.invoice_url}
-                                    className="w-full h-[500px] rounded border border-border bg-white"
-                                    title={`Factura ${e.concept}`}
-                                  />
-                                ) : (
-                                  // eslint-disable-next-line @next/next/no-img-element
-                                  <img
-                                    src={e.invoice_url}
-                                    alt={`Factura ${e.concept}`}
-                                    className="max-h-[500px] rounded border border-border"
-                                  />
-                                )
+                                <InvoicePreview
+                                  path={extractStoragePath(e.invoice_url) ?? e.invoice_url}
+                                  title={`Factura ${e.concept}`}
+                                />
                               ) : (
                                 <div className="flex items-center gap-3" onClick={(ev) => ev.stopPropagation()}>
                                   <p className="text-xs text-muted-foreground">Sin factura adjunta</p>

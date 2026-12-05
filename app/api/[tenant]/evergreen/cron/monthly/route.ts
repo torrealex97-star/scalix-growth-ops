@@ -182,7 +182,9 @@ async function runForTenant(sb: SupabaseClient, tenantId: string, deadline: numb
 
   // Sincroniza los importes/conceptos de las filas ya existentes del periodo: si el sueldo base
   // o el importe de una plantilla cambió desde que se generó el gasto, aquí se pone al día.
-  // No se toca `status`, así que un gasto ya marcado como pagado conserva su estado.
+  // Solo filas SIN factura adjunta y NO pagadas: en cuanto la persona sube su factura (o finanzas paga) el importe
+  // queda congelado. Antes cada pasada del cron o del botón «generar» reescribía el importe de gastos ya facturados
+  // con la comisión que hubiera en ese momento: cambios pequeños y aleatorios sobre una cifra ya cerrada.
   let synced = 0
   for (const s of syncs) {
     const { data, error } = await sb
@@ -191,6 +193,8 @@ async function runForTenant(sb: SupabaseClient, tenantId: string, deadline: numb
       .eq('auto_source', s.auto_source)
       .eq('period', period)
       .eq('tenant_id', tenantId)
+      .is('invoice_url', null)
+      .neq('status', 'pagado')
       .select('id')
     if (error) throw errorDe(`No se pudo sincronizar el importe de ${s.auto_source}`, error)
     synced += data?.length ?? 0

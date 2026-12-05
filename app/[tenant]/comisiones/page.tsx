@@ -865,7 +865,13 @@ export default function CommissionsPage() {
           members={members}
           focusUserId={canApprove && filterMember !== 'all' ? filterMember : undefined}
           sugerencias={sugerenciasFactura}
-          libro={canApprove ? commissions : undefined}
+          libro={
+            canApprove
+              ? filterMember !== 'all'
+                ? commissions.filter((c) => c.user_id === filterMember)
+                : commissions
+              : undefined
+          }
         />
       )}
 
