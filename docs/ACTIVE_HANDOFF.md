@@ -6,6 +6,29 @@ aplicadas en producción, con lo que hace falta para subirlas. Al fusionarse una
 **Estado (29-nov):** esta auditoría ya está en `main` — push directo `ab1ebae1..6952fc9f`, sin PR; Vercel construye
 desde ese commit. Lo que sigue abierto abajo es solo lo que necesita acceso de Alex (`PASOS_ALEX.md` §6).
 
+**Estado (5-dic) — Vercel no despliega: falta la Login Connection de GitHub, y el proyecto está sin vínculo.** El merge
+#786 (`27fd4ac2`) no creó deployment: **0 deployments** para ese SHA y **0 commit status `Vercel`**, cuando todos los
+commits anteriores sí lo tenían. No es el repo: `vercel.json` no tiene `github.enabled`, `git.deploymentEnabled` no
+incluye `main`, y un salto del `ignoreCommand` **sí** deja deployment `CANCELED` + status «Canceled by Ignored Build
+Step» (así aparece `3e894783`). La causa es de cuenta: `vercel git connect` responde `400 — «You need to add a Login
+Connection to your GitHub account first»`. Confirmado por dos vías más: un push nuevo a `test/visor-factura-gastos` y
+el PR #788 tampoco generaron status ni preview, mientras un deployment del **mismo** SHA lanzado por API compiló y se
+promocionó sin problema. El último deployment automático es `b038b5fd` (4-dic 17:55Z); desde entonces, nada.
+
+**Riesgo abierto (leer antes de tocar Git en Vercel):** al diagnosticar se hizo `vercel git disconnect` y el `connect`
+posterior falló con ese 400, así que **el proyecto quedó sin vínculo (`linkedProjects: []`) y hoy ningún push despliega**.
+**No repetir el `disconnect`**: sin la Login Connection no hay forma de volver a enlazarlo. Falta exactamente esto:
+1. Alex conecta GitHub en `https://vercel.com/account/settings/authentication` (o reinstala la app en
+   `https://github.com/apps/vercel/installations/new` con acceso a `torrealex97-star/scalix-growth-ops`).
+2. Después, cualquier agente: `npx vercel git connect https://github.com/torrealex97-star/scalix-growth-ops --yes`.
+3. Prueba: push real → status `Vercel` en el commit + deployment `READY`/`PROMOTED` con el SHA de `main`.
+
+`vercel login --github` **no sirve**: está deprecado (CLI 68.6.0) y solo ejecuta el device flow de la cuenta de Vercel,
+que no crea la Login Connection. Mientras tanto producción sigue sirviendo `27fd4ac2` (`READY`/`PROMOTED`) y
+`app.scalixsystems.com` responde 200; si urge publicar, el deployment se puede lanzar por API como el 5-dic. El PR #788
+(prueba de regresión del visor de facturas, `tests/visor-factura-gastos.test.mjs`) está en verde y **sin fusionar a
+propósito**: su merge es la prueba de que el despliegue automático volvió.
+
 Todo lo que depende de Alex, paso a paso: **[PASOS_ALEX.md](PASOS_ALEX.md)**.
 
 **Aprendizajes del cierre de BD (29-nov):** las reglas para no repetir los errores de la
