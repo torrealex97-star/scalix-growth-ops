@@ -67,6 +67,25 @@ de Lanzamientos; y permite al MCP listar conversaciones (sin mensajes).
 
 ## 6. Migraciones renombradas y lo externo de la auditoría (29-nov)
 
+**Vercel no despliega desde el 4-dic (medido el 5-dic).** La cuenta de Vercel no tiene la **Login Connection** de
+GitHub: `vercel git connect` responde `400 — «You need to add a Login Connection to your GitHub account first»`. El
+proyecto está **desconectado** (se hizo `vercel git disconnect` al diagnosticar: **no repetirlo**), así que ningún push
+despliega, ni el preview del PR ni el merge a `main`. Lo que desbloquea todo, en orden:
+
+1. `https://vercel.com/account/settings/authentication` → **Connect GitHub** con `torrealex97-star` (autorizar la app
+de Vercel). Si ahí no aparece GitHub, instalar o actualizar su acceso al repo en
+`https://github.com/apps/vercel/installations/new` (repo `torrealex97-star/scalix-growth-ops`).
+2. Un solo comando (proyecto enlazado en `.vercel/project.json`, cuenta `torrealex97-5852`):
+
+   ```bash
+   npx -y vercel@latest git connect https://github.com/torrealex97-star/scalix-growth-ops.git \
+     --project growth-ops-app --scope app-b1af --yes
+   ```
+
+   Comprobado el 5-dic: sin la Login Connection devuelve ese 400 exacto; el `--github` de `vercel login` está
+deprecado (CLI 68.6.0) y solo hace el device flow de Vercel, que no crea esa conexión.
+3. Prueba: push real → status `Vercel` en el commit + deployment `READY`/`PROMOTED` con el SHA de `main`.
+
 > **✅ Hecho el 29-nov por Buffy, contra la base real (MCP de Supabase), con dry-run `BEGIN … ROLLBACK` previo.**
 > `20260921110000` se aplicó y registró: `contact_id` creada (`ON DELETE SET NULL`), índice
 > `fathom_match_review_tenant_contact_idx` e **69 de 177** filas vinculadas (las 108 restantes son correos de gente sin
