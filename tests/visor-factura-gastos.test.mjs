@@ -22,3 +22,9 @@ test('el visor firma la ruta con vida corta y pinta la URL firmada', () => {
   assert.match(visor, /<iframe src=\{state\.url\}/)
   assert.doesNotMatch(visor, /src=\{path\}/)
 })
+
+test('si la firma falla, el visor avisa en vez de dejar el hueco vacío', () => {
+  const visor = leer('components/finance/InvoicePreview.tsx')
+  assert.match(visor, /No se pudo abrir la factura/)
+  assert.match(visor, /Abrir en pestaña nueva/)
+})
