@@ -173,3 +173,26 @@ dure la reparación.
 
 **Owner:** Alex (conectar GitHub en Account Settings → Authentication y avisar); después, cualquier agente ejecuta
 `vercel git connect`, hace un push real y verifica `READY`/`PROMOTED` con el SHA de `main` antes de fusionar el PR #788.
+
+---
+
+## 2026-12-06 — El despliegue automático de Vercel queda restaurado, y medido
+
+**Decisión:** la entrada del 2026-12-05 se cierra **sin reescribirla** (este log es append-only). El despliegue
+automático ya funciona: la Login Connection estaba puesta —`vercel git connect` responde «already connected to your
+project»— y los deployments de `main` los crea la integración Git, sin lanzarlos por API. La comprobación que vale es
+un merge que toque código, no un push de prueba.
+
+**Evidencia (medida el 6-dic contra la API, no contra el panel):** el merge #793 (`f171b984`) generó solo
+`dpl_5rScsAV4eM6qwWoggGsRAp1nmBbC` (`source: git`, `ref: main`, `readyState: READY`, `readySubstate: PROMOTED`, alias
+`app.scalixsystems.com`). El merge docs-only #794 (`78eb456c`) generó `dpl_7ErLXmnXvJzUuHmpZy5RWyeUaGgp`, `CANCELED`
+a las **15:22:15Z** por «the Ignored Build Step command returned exit code 0», con `buildingAt: null` y el alias de
+producción sin moverse: el salto de un commit de docs es normal, no una avería. Ojo al leerlo: `vercel inspect` no
+expone el substate, así que `PROMOTED` solo se confirma por el v13 API.
+
+**Por qué se cierra así:** el diagnóstico del 5-dic se escribió como avería abierta cuando el vínculo ya se había
+restaurado, y su «prueba pendiente» (el PR #788) está fusionada desde entonces, así que no sirve como señal. La señal
+de avería queda redefinida y es otra: **0 deployments para el SHA de `main` y ningún status `Vercel` en el commit**;
+un `CANCELED` por Ignored Build Step no cuenta.
+
+**Owner:** Buffy (medición). Sin acción pendiente de Alex.
