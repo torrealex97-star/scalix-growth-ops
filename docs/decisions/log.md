@@ -186,9 +186,11 @@ un merge que toque código, no un push de prueba.
 **Evidencia (medida el 6-dic contra la API, no contra el panel):** el merge #793 (`f171b984`) generó solo
 `dpl_5rScsAV4eM6qwWoggGsRAp1nmBbC` (`source: git`, `ref: main`, `readyState: READY`, `readySubstate: PROMOTED`, alias
 `app.scalixsystems.com`). El merge docs-only #794 (`78eb456c`) generó `dpl_7ErLXmnXvJzUuHmpZy5RWyeUaGgp`, `CANCELED`
-a las **15:22:15Z** por «the Ignored Build Step command returned exit code 0», con `buildingAt: null` y el alias de
-producción sin moverse: el salto de un commit de docs es normal, no una avería. Ojo al leerlo: `vercel inspect` no
-expone el substate, así que `PROMOTED` solo se confirma por el v13 API.
+a las **15:22:15Z** por «the Ignored Build Step command returned exit code 0», con el alias de producción sin moverse:
+el salto de un commit de docs es normal, no una avería. El build **sí arranca** —la v13 da `buildingAt`
+`15:22:10.343Z`—: el `ignoreCommand` se evalúa dentro del build, tras clonar, y se cancela antes de instalar o
+construir (la v6 devuelve `buildingAt: null` y ese null no prueba que no haya empezado). Ojo al leerlo: `vercel inspect`
+no expone el substate, así que `PROMOTED` solo se confirma por el v13 API.
 
 **Por qué se cierra así:** el diagnóstico del 5-dic se escribió como avería abierta cuando el vínculo ya se había
 restaurado, y su «prueba pendiente» (el PR #788) está fusionada desde entonces, así que no sirve como señal. La señal

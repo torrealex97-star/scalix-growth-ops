@@ -22,8 +22,11 @@ desactiva las ramas `dependabot/**`, `docs/**`, `feat/**`, `fix/**` y `chore/**`
 genera preview), y el `ignoreCommand` salta los commits que solo tocan `docs/**`, `*.md`, `.agents/**` o
 `.claude/skills/**` dejando el deployment `CANCELED` con «Canceled by Ignored Build Step» — es un salto, no un
 fallo. **Medido con el propio PR #794** (merge `78eb456c`): se creó `dpl_7ErLXmnXvJzUuHmpZy5RWyeUaGgp` y quedó
-`CANCELED` a las **15:22:15Z**, 6 s después de crearse y con `buildingAt: null` (no gastó slot de build); el alias
-de producción no se movió y siguió en `dpl_5rScsAV4eM6qwWoggGsRAp1nmBbC`. **Regla: no repetir
+`CANCELED` a las **15:22:15Z**, 6 s después de crearse; el alias de producción no se movió y siguió en
+`dpl_5rScsAV4eM6qwWoggGsRAp1nmBbC`. El build **sí arranca**: la v13 da `buildingAt` `15:22:10.343Z`, porque el
+`ignoreCommand` se evalúa dentro del build, tras clonar, y ahí se cancela — sin llegar a instalar ni construir, que es
+lo que ahorra el trabajo. Ojo al medirlo: la v6 devuelve `buildingAt: null` para estos deployments y ese null **no**
+significa que el build no haya empezado. **Regla: no repetir
 `vercel git disconnect`**; sin la Login Connection el `connect` responde 400 y el
 proyecto se queda sin vínculo, que fue exactamente la avería del 5–6 dic. Un commit que solo toca docs, además, no
 demuestra que el despliegue funciona: la prueba tiene que tocar código.
