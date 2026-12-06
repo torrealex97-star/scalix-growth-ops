@@ -417,6 +417,9 @@ export default function ExpensesPage() {
     setPeriodPreset('custom')
     setCustomFrom(rangoRevision.from)
     setCustomTo(rangoRevision.to)
+    // Con una búsqueda activa las facturas estarían dentro del rango pero seguirían sin verse: el clic
+    // promete verlas, así que se limpia la búsqueda en vez de dejar una tabla que parece vacía.
+    setQ('')
   }
 
   const byCategory = useMemo(() => {
@@ -1027,7 +1030,7 @@ export default function ExpensesPage() {
             )}
           </div>
 
-          {revisarFuera.length > 0 && rangoRevision && (
+          {revisarFuera.length > 0 && (
             <div className="flex flex-wrap items-start gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
               <Info className="mt-0.5 w-3.5 h-3.5 shrink-0" />
               <span className="flex-1 min-w-0">
@@ -1035,13 +1038,18 @@ export default function ExpensesPage() {
                   ? 'Hay 1 gasto por revisar con fecha fuera de este periodo'
                   : `Hay ${formatNumber(revisarFuera.length)} gastos por revisar con fecha fuera de este periodo`}
                 . No se listan aquí ni suman en los totales del periodo:{' '}
-                <button
-                  type="button"
-                  onClick={verLosDeFuera}
-                  className="font-medium underline underline-offset-2 hover:text-amber-200"
-                >
-                  ver el periodo que los contiene
-                </button>
+                {/* Sin fechas legibles no hay rango que ofrecer; el recuento se queda igual, sin un botón inútil. */}
+                {rangoRevision ? (
+                  <button
+                    type="button"
+                    onClick={verLosDeFuera}
+                    className="font-medium underline underline-offset-2 hover:text-amber-200"
+                  >
+                    ver el periodo que los contiene
+                  </button>
+                ) : (
+                  'cambia el rango de fechas para verlos'
+                )}
                 . La factura de un colaborador se fecha en su mes de pago (lo generado en un mes se paga el siguiente).
               </span>
             </div>
