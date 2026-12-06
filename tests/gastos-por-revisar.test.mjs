@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { construirGastoFactura, periodoValido } from '../lib/commissions/invoice-expense.ts'
-import { porRevisarFueraDelPeriodo } from '../lib/finance/gastos-por-revisar.ts'
-import { getPeriodRange } from '../lib/filters/period.ts'
+import { porRevisarFueraDelPeriodo, rangoQueContiene } from '../lib/finance/gastos-por-revisar.ts'
+import { getPeriodRange, inPeriod } from '../lib/filters/period.ts'
 
 const leer = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
 
@@ -42,10 +42,41 @@ test('solo entra lo pendiente de revisar que el periodo NO muestra ya', () => {
   assert.deepEqual(porRevisarFueraDelPeriodo(items, { from: null, to: null }), [], 'sin filtro ya se ve todo')
 })
 
+test('el aviso ofrece el rango que contiene esas facturas, de extremo a extremo', () => {
+  const fuera = [
+    { id: 'futura', needs_review: true, expense_date: '2026-12-01' },
+    { id: 'antigua', needs_review: true, expense_date: '2026-09-15' },
+  ]
+  assert.deepEqual(rangoQueContiene(fuera), { from: '2026-09-15', to: '2026-12-01' })
+  assert.equal(rangoQueContiene([]), null, 'sin nada que contener no se pinta botón')
+  assert.deepEqual(
+    rangoQueContiene([{ expense_date: '2026-12-01T10:00:00Z' }]),
+    { from: '2026-12-01', to: '2026-12-01' },
+    'un timestamp se queda con su día, no se inventa un rango'
+  )
+  const r = rangoQueContiene(fuera)
+  const rango = getPeriodRange('custom', r.from, r.to)
+  assert.equal(
+    fuera.every((e) => inPeriod(e.expense_date, rango)),
+    true,
+    'el rango ofrecido tiene que tenerlas dentro para que el clic las muestre'
+  )
+})
+
 test('Gastos no mezcla en la tabla lo que queda fuera del periodo: solo lo avisa', () => {
   const p = leer('app/[tenant]/finanzas/gastos-facturas/gastos/page.tsx')
   assert.match(p, /porRevisarFueraDelPeriodo\(items, periodRange\)/)
   assert.doesNotMatch(p, /filasTabla|idsFuera/, 'las filas de fuera del periodo no se listan en la tabla')
   assert.match(p, /No se listan aquí ni suman en los totales del periodo/)
   assert.match(p, /computeTotals\(monthItems\)/, 'los totales siguen siendo solo los del periodo')
+})
+
+test('el aviso lleva el clic que aplica ese rango, sin listarlas por defecto', () => {
+  const p = leer('app/[tenant]/finanzas/gastos-facturas/gastos/page.tsx')
+  assert.match(p, /rangoQueContiene\(revisarFuera\)/, 'el rango sale de las facturas fuera, no de un preset')
+  assert.match(p, /setPeriodPreset\('custom'\)/)
+  assert.match(p, /setCustomFrom\(rangoRevision\.from\)/)
+  assert.match(p, /setCustomTo\(rangoRevision\.to\)/)
+  assert.match(p, /onClick=\{verLosDeFuera\}/, 'el aviso ofrece verlas en un clic')
+  assert.match(p, /visibleItems\.map/, 'la tabla sigue siendo la del periodo vigente')
 })

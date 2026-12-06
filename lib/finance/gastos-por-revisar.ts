@@ -15,3 +15,22 @@ type GastoRevisable = { needs_review?: boolean | null; expense_date: string }
 export function porRevisarFueraDelPeriodo<T extends GastoRevisable>(items: T[], rango: PeriodRange): T[] {
   return items.filter((e) => e.needs_review === true && !inPeriod(e.expense_date, rango))
 }
+
+export type RangoDias = { from: string; to: string }
+
+/**
+ * Rango de días (YYYY-MM-DD) que CONTIENE esas facturas, de la más antigua a la más reciente, para que el
+ * aviso pueda ofrecer «verlas» en un clic: es el extremo de sus propias fechas, no un rango inventado.
+ * Devuelve null si no hay nada que contener (sin fechas válidas no se pinta ningún botón).
+ */
+export function rangoQueContiene<T extends { expense_date?: string | null }>(items: T[]): RangoDias | null {
+  let from: string | null = null
+  let to: string | null = null
+  for (const item of items) {
+    const dia = String(item.expense_date ?? '').slice(0, 10)
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) continue
+    if (from === null || dia < from) from = dia
+    if (to === null || dia > to) to = dia
+  }
+  return from !== null && to !== null ? { from, to } : null
+}
