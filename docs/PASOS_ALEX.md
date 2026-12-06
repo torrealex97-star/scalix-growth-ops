@@ -67,24 +67,29 @@ de Lanzamientos; y permite al MCP listar conversaciones (sin mensajes).
 
 ## 6. Migraciones renombradas y lo externo de la auditoría (29-nov)
 
-**Vercel no despliega desde el 4-dic (medido el 5-dic).** La cuenta de Vercel no tiene la **Login Connection** de
-GitHub: `vercel git connect` responde `400 — «You need to add a Login Connection to your GitHub account first»`. El
-proyecto está **desconectado** (se hizo `vercel git disconnect` al diagnosticar: **no repetirlo**), así que ningún push
-despliega, ni el preview del PR ni el merge a `main`. Lo que desbloquea todo, en orden:
+**Resuelto el 6-dic: Vercel vuelve a desplegar en cada push a `main`.** La avería del 4-5 dic era de cuenta, no del
+repo: faltaba la **Login Connection** de GitHub y `vercel git connect` respondía `400 — «You need to add a Login
+Connection to your GitHub account first»`. Con GitHub conectado en `https://vercel.com/account/settings/authentication`
+el proyecto quedó enlazado a `torrealex97-star/scalix-growth-ops` y hoy `vercel git connect` responde **«already
+connected to your project»**: los deployments de `main` los crea la integración Git, sin lanzarlos por API.
 
-1. `https://vercel.com/account/settings/authentication` → **Connect GitHub** con `torrealex97-star` (autorizar la app
-de Vercel). Si ahí no aparece GitHub, instalar o actualizar su acceso al repo en
-`https://github.com/apps/vercel/installations/new` (repo `torrealex97-star/scalix-growth-ops`).
-2. Un solo comando (proyecto enlazado en `.vercel/project.json`, cuenta `torrealex97-5852`):
+Cómo comprobar que sigue vivo (cualquier merge a `main`):
 
-   ```bash
-   npx -y vercel@latest git connect https://github.com/torrealex97-star/scalix-growth-ops.git \
-     --project growth-ops-app --scope app-b1af --yes
-   ```
+```bash
+npx -y vercel@latest ls --scope app-b1af     # el deployment nuevo sale primero, Production
+npx -y vercel@latest inspect <su-url> --scope app-b1af   # status Ready y alias app.scalixsystems.com
+gh api repos/torrealex97-star/scalix-growth-ops/commits/$(git rev-parse origin/main)/status \
+  --jq '.state + " | " + ([.statuses[].context]|join(","))'   # success | Vercel
+```
 
-   Comprobado el 5-dic: sin la Login Connection devuelve ese 400 exacto; el `--github` de `vercel login` está
-deprecado (CLI 68.6.0) y solo hace el device flow de Vercel, que no crea esa conexión.
-3. Prueba: push real → status `Vercel` en el commit + deployment `READY`/`PROMOTED` con el SHA de `main`.
+Señales de que se ha vuelto a romper: CI en verde pero **0 deployments** para el SHA de `main` y **ningún status
+`Vercel`** en el commit (un deployment `CANCELED` por el Ignored Build Step es otra cosa y es normal en commits de solo
+docs).
+
+**No repetir `vercel git disconnect`.** Ese comando fue lo que dejó el proyecto sin vínculo el 5-dic y, sin la Login
+Connection, no hay forma de volver a enlazarlo (`git connect` devuelve el 400). Antes de desconectar, comprobar que la
+Login Connection está puesta. `tests/free-tier-guardrails.test.mjs` vigila que `main` no se desactive en `vercel.json`
+y que el `ignoreCommand` siga saltando solo docs.
 
 > **✅ Hecho el 29-nov por Buffy, contra la base real (MCP de Supabase), con dry-run `BEGIN … ROLLBACK` previo.**
 > `20260921110000` se aplicó y registró: `contact_id` creada (`ON DELETE SET NULL`), índice
