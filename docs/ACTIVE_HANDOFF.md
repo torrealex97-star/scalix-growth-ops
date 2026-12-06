@@ -21,7 +21,10 @@ https://github.com/torrealex97-star/scalix-growth-ops -p growth-ops-app --scope 
 desactiva las ramas `dependabot/**`, `docs/**`, `feat/**`, `fix/**` y `chore/**` (por eso una rama de cierre no
 genera preview), y el `ignoreCommand` salta los commits que solo tocan `docs/**`, `*.md`, `.agents/**` o
 `.claude/skills/**` dejando el deployment `CANCELED` con «Canceled by Ignored Build Step» — es un salto, no un
-fallo. **Regla: no repetir `vercel git disconnect`**; sin la Login Connection el `connect` responde 400 y el
+fallo. **Medido con el propio PR #794** (merge `78eb456c`): se creó `dpl_7ErLXmnXvJzUuHmpZy5RWyeUaGgp` y quedó
+`CANCELED` a las **15:22:15Z**, 6 s después de crearse y con `buildingAt: null` (no gastó slot de build); el alias
+de producción no se movió y siguió en `dpl_5rScsAV4eM6qwWoggGsRAp1nmBbC`. **Regla: no repetir
+`vercel git disconnect`**; sin la Login Connection el `connect` responde 400 y el
 proyecto se queda sin vínculo, que fue exactamente la avería del 5–6 dic. Un commit que solo toca docs, además, no
 demuestra que el despliegue funciona: la prueba tiene que tocar código.
 
