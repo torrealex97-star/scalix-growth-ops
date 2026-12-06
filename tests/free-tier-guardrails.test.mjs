@@ -22,6 +22,10 @@ test('las funciones respetan el presupuesto Free Tier y Vercel evita builds pres
   assert.equal(config.fluid, true)
   assert.equal(config.functions['app/api/**/*.ts'].maxDuration, 60)
   assert.equal(config.git.deploymentEnabled['dependabot/**'], false)
+  // Guardia de la avería del 5-6 dic: el proyecto quedó sin vínculo con GitHub y ningún push a `main`
+  // desplegó durante un día, con CI en verde y producción congelada. Un `main: false` aquí deja el
+  // mismo síntoma sin que nada avise, así que se fija que `main` siga desplegando.
+  assert.notEqual(config.git.deploymentEnabled.main, false)
   assert.match(config.ignoreCommand, /docs\/\*\*/)
 
   for (const path of walk('app/api').filter((path) => /route\.ts$/.test(path))) {
