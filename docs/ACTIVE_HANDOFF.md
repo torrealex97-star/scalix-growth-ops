@@ -40,14 +40,27 @@ demuestra que el despliegue funciona: la prueba tiene que tocar código.
 
 Todo lo que depende de Alex, paso a paso: **[PASOS_ALEX.md](PASOS_ALEX.md)**.
 
+**Journey del alumno (7-dic, Buffy) — rama `feat/journey-alumnos-pipeline`, PR pendiente; migración YA aplicada en
+producción.** La pantalla `/[tenant]/students` tiene ahora
+pipeline real: catálogo de pasos por subcuenta (`student_journey_steps`), paso actual por venta
+(`student_journey_progress`), vista de listado + kanban y filtros por journey, categoría y paso. Pasos sembrados en WDC
+(8, con «Formación Finalizada» como cierre). Aplicadas y registradas `20261207120000` y `20261207120100` (esta segunda
+devuelve `unindexed_foreign_keys` a 37, la cifra previa). INSPECTED: código y esquema vivo. TESTED: `npm run quality`
+(format/lint/tsc/3035 tests + 791 de métricas en verde), `npm run build`, dry-run `BEGIN…ROLLBACK` con sonda de
+comportamiento y `npm run auditar:drift` (153 ficheros registrados, 0 sin fila). VERIFIED: solo la API y el esquema por
+REST/Postgres (anon recibe 42501 en las tablas nuevas, 8 pasos en WDC, sembrado idempotente). **NO verificado en
+navegador**: el `next dev` local no arranca con el `.env.local` de esta máquina (`CONFIG_ENC_KEY debe tener al menos 32
+bytes UTF-8`), así que el kanban no se ha visto pintado ni se ha arrastrado una tarjeta a mano.
+
 **Aprendizajes del cierre de BD (29-nov):** las reglas para no repetir los errores de la
 reconciliación están en `AGENTS.md` §«Reglas de migraciones, advisors y deriva» (registrar solo con
 efecto verificado en catálogo, filas huérfanas clasificadas una a una, advisors contados por
 identificador, cifras de informes generadas, pooler local, limpieza de `.next`). Dos más del turno de
 cierre: **una fila registrada no prueba que el cuerpo corrió** (manda la sonda de efecto) y **un
 `REVOKE` se decide contando políticas y se verifica por capacidad**, y **el informe de `auditar:drift` se
-commitea crudo** (formatearlo hace que el siguiente run ensucie el árbol sin cambiar cifras). El porqué,
-en `docs/decisions/log.md` (tres entradas del 29-nov).
+commitea crudo** y el generador no lo reescribe si solo cambia la marca `_Medido:_`, así que correrlo
+dos veces deja el árbol limpio; y **las capturas de verificación visual van a `verificacion-visual-*/`
+(ignorado)**. El porqué, en `docs/decisions/log.md` (cuatro entradas del 29-nov).
 
 **Base de datos cerrada el 29-nov (medido contra el proyecto real vía MCP, no leído del repo).** Las dos versiones
 pendientes ya están en `supabase_migrations.schema_migrations` (**127 filas**): `20260921110000` aplicada de verdad
@@ -97,9 +110,12 @@ cierres del 27–28-nov quedan superados por este bloque; lo que sigue abierto e
 **Sin seguimiento y FUERA del commit (no borrar: no es de esta auditoría).**
 `components/carruseles/{SlideDemo,SlideMenu,SlideTexto}.tsx`,
 `hooks/{useSlideFondo,useSlideNavigation,useSlideTexto}.ts` y
-`lib/carruseles/{theme,validaciones,zonaSegura}.ts` forman un racimo del carril de carruseles que
-nada fuera de él importa (HEAD compila y la suite pasa sin ellos), más `verificacion-visual-778/*.png`
-(3 capturas). Su dueño decide si se integran con su PR o se borran.
+`lib/carruseles/{theme,validaciones,zonaSegura}.ts` son **9 fuentes reales** del carril de carruseles
+(fechadas 6-nov, ninguna importada fuera de ese racimo, nunca commiteadas): no son artefactos
+generados, así que no se borran ni se commitean a ciegas — **decisión del dueño** integrarlas con su PR
+o borrarlas. Las **3 capturas** `verificacion-visual-778/{azul-dashboard-oscuro,wdc-dashboard-oscuro,wdc-pagos-oscuro}.png`
+son artefactos locales de una verificación visual y desde el 29-nov caen en `verificacion-visual-*/`
+(`.gitignore`), así que ya no aparecen en `git status`.
 
 **Lo que solo puede hacer Alex** está paso a paso en `docs/PASOS_ALEX.md` §6: aplicar y registrar las
 dos versiones renombradas (y conciliar el historial de `W2-01`), más `OPS-01`, `OBS-01`, `INT-01`,
