@@ -253,3 +253,35 @@ RLS activa y 0 grants a anon/authenticated), y `20261207120100_student_journey_i
 `supabase_migrations.schema_migrations` tras verificar el efecto en catálogo (166 filas).
 
 **Owner:** Buffy.
+
+## 2026-12-07 — El catálogo de pasos del journey se edita desde la app, no desde la semilla
+
+**Contexto.** El catálogo de pasos nació sembrado desde `PASOS_SEMILLA` (`lib/students/journey.ts`). Eso servía para
+arrancar, pero dejaba el pipeline de cada subcuenta atado al código: Evergreen y WDC comparten la lista de WDC, y
+cambiar un paso exigía una migración o un `UPDATE` a mano.
+
+**Decisión.** El catálogo pasa a gestionarse desde la app, siempre sobre la tabla que ya existía: `POST` añade un paso al
+final, `PATCH` con `{ id, name }` lo renombra y `PATCH` con `{ journey, order }` reordena el journey
+(`app/api/[tenant]/evergreen/students/journey/steps/route.ts`). La pantalla Alumnos lo expone en un diálogo «Editar
+pasos» (`components/students/StudentsJourneyStepsDialog.tsx`) visible para admin/director/manager. La semilla se queda
+como **estado inicial** de una subcuenta sin pasos, no como definición del pipeline.
+
+**Por qué así.** (1) Renombrar cambia `name` y **no** recalcula `slug`: el slug es la clave de sembrado
+(`tenant_id, journey, slug`) y la identidad del paso, mientras que el progreso de cada alumn@ apunta al `id`; corregir
+una tilde no puede reescribir ni desconectar nada. (2) El orden viaja **completo** (`[ids]`) y se escribe en un único
+`UPSERT … ON CONFLICT (id)`: con «sube este uno» dos personas reordenando a la vez dejan el pipeline en un orden que
+nadie eligió, y con N `UPDATE` sueltos una caída a mitad deja el catálogo a medias. Las filas del upsert se construyen
+desde lo leído de la subcuenta, no desde el cuerpo de la petición, así que ningún `id` ajeno puede colarse en el
+conflicto. (3) Un orden que no coincide exactamente con los pasos del journey (falta uno, sobra uno, se repite) se
+rechaza entero en vez de aplicarse a medias. (4) Nombres repetidos dentro del journey se rechazan con 409: dos
+columnas con el mismo título son indistinguibles en el kanban. (5) Cada cambio deja traza en `audit_logs`
+(`student_journey_step_created`, `_renamed`, `_reordered`). Sin migración nueva: el esquema ya tenía `position`, el
+`slug` único y el `CHECK` de longitud.
+
+**Alternativas consideradas.** (a) Guardar el paso como texto en `sales`: se descartó al crear el modelo (renombrar
+reescribiría N ventas). (b) Un `DELETE` de pasos: fuera del alcance pedido y con una decisión abierta —la FK de
+`student_journey_progress` es `ON DELETE RESTRICT`, así que borrar un paso con alumn@s dentro tiene que reasignarlos
+antes, y eso es una acción de producto, no un efecto colateral del catálogo—. (c) `is_terminal` editable: los pasos
+nuevos nacen sin ser cierre y el cierre sigue decidiéndose en el modelo, no en la UI.
+
+**Owner:** Buffy.

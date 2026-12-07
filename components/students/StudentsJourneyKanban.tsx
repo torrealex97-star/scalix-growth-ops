@@ -2,7 +2,7 @@
 
 import { GripVertical } from 'lucide-react'
 import { formatCurrency, formatPercent } from '@/lib/utils'
-import type { PasoJourney } from '@/lib/students/journey'
+import { SIN_PASO, type PasoJourney } from '@/lib/students/journey'
 
 export type EstudianteKanban = {
   id: string
@@ -20,9 +20,6 @@ const ENGAGEMENT: Record<NonNullable<EstudianteKanban['engagement']>, string> = 
   medio: 'bg-amber-500/20 text-amber-400 border-amber-500/30',
   alto: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30',
 }
-
-/** Valor del `<select>` de la tarjeta para «sin paso». Vacío = no asignado, igual que en el resto de la app. */
-const SIN_PASO = ''
 
 /**
  * Kanban del journey del alumno: una columna por paso del pipeline y una tarjeta por alumn@ en el paso donde está.

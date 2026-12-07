@@ -11,6 +11,12 @@
 /** Nombre del journey que se siembra por defecto. El modelo admite varios; este es el primero. */
 export const JOURNEY_POR_DEFECTO = 'Formación'
 
+/**
+ * Clave de «sin paso»: las ventas que todavía no se han movido. No es un paso (ni el primero), así que nunca colisiona
+ * con un `step_id` real.
+ */
+export const SIN_PASO = 'sin_paso'
+
 export type PasoJourney = {
   id: string
   journey: string
@@ -76,6 +82,63 @@ export function pasosDeCategoria(pasos: readonly PasoJourney[], category: string
   return category === 'all' ? ordenarPasos(pasos) : ordenarPasos(pasos.filter((p) => p.category === category))
 }
 
+/** Alfabeto y tope de `student_journey_steps.slug` (CHECK de la migración): `^[a-z0-9_]{1,60}$`. */
+const SLUG_MAX = 60
+
+/**
+ * Slug estable a partir del nombre visible: se calcula al crear el paso y no se recalcula al renombrarlo, porque es la
+ * clave de sembrado (`tenant_id, journey, slug`) y corregir una tilde no debe cambiar la identidad del paso.
+ */
+export function slugDePaso(nombre: string): string {
+  const limpio = nombre
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, SLUG_MAX)
+    .replace(/_+$/, '')
+  // Un nombre sin ningún carácter ASCII dejaría la cadena vacía, que el CHECK de la base rechaza.
+  return limpio || 'paso'
+}
+
+/**
+ * Slug libre dentro del journey: el del nombre, o con sufijo `_2`, `_3`… si ya está ocupado. Devuelve `null` solo si se
+ * agotan los sufijos, para que la ruta responda 409 en vez de inventar una clave con el reloj o al azar.
+ */
+export function slugDePasoLibre(nombre: string, ocupados: readonly string[]): string | null {
+  const base = slugDePaso(nombre)
+  if (!ocupados.includes(base)) return base
+  for (let n = 2; n <= 99; n++) {
+    const sufijo = `_${n}`
+    const candidato = `${base.slice(0, SLUG_MAX - sufijo.length)}${sufijo}`
+    if (!ocupados.includes(candidato)) return candidato
+  }
+  return null
+}
+
+export type PosicionPaso = { id: string; position: number }
+
+/**
+ * Posiciones nuevas a partir del orden pedido. `null` si el orden no es EXACTAMENTE el de estos pasos (falta uno, sobra
+ * uno, se repite o es de otra subcuenta): aplicar la mitad dejaría el catálogo en un orden que nadie eligió.
+ */
+export function posicionesSegunOrden(
+  pasos: readonly { id: string }[],
+  orden: readonly string[]
+): PosicionPaso[] | null {
+  if (orden.length !== pasos.length) return null
+  const ids = new Set(pasos.map((p) => p.id))
+  const vistos = new Set<string>()
+  const filas: PosicionPaso[] = []
+  for (const [position, id] of orden.entries()) {
+    if (!ids.has(id) || vistos.has(id)) return null
+    vistos.add(id)
+    filas.push({ id, position })
+  }
+  return filas
+}
+
 /**
  * Índice `sale_id → step_id` del progreso guardado. Una fila con `step_id` vacío se ignora (un hueco no es un paso);
  * si llegaran dos filas para la misma venta gana la última, que es la que la base de datos permite (`PRIMARY KEY`
@@ -88,9 +151,4 @@ export function indexarProgreso(filas: readonly { sale_id: string; step_id: stri
     mapa[fila.sale_id] = fila.step_id
   }
   return mapa
-}
-
-/** Paso de una venta dentro del journey, o `null` si todavía no se ha movido (no es el primero: es «sin paso»). */
-export function pasoDeVenta(progreso: Record<string, string>, saleId: string): string | null {
-  return progreso[saleId] ?? null
 }

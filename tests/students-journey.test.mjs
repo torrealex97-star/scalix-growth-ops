@@ -6,8 +6,10 @@ import {
   agruparPasosPorCategoria,
   indexarProgreso,
   ordenarPasos,
-  pasoDeVenta,
   pasosDeCategoria,
+  posicionesSegunOrden,
+  slugDePaso,
+  slugDePasoLibre,
 } from '../lib/students/journey.ts'
 
 // ── JOURNEY DEL ALUMNO ───────────────────────────────────────────────────────────────────────
@@ -87,7 +89,37 @@ test('un progreso vacío es «sin paso», no el primer paso del journey', () => 
     { sale_id: 'venta-1', step_id: 'paso-b' },
     { sale_id: 'venta-2', step_id: null },
   ])
-  assert.equal(pasoDeVenta(progreso, 'venta-1'), 'paso-b')
-  assert.equal(pasoDeVenta(progreso, 'venta-2'), null, 'una fila sin paso no asigna el paso vacío')
-  assert.equal(pasoDeVenta(progreso, 'venta-3'), null)
+  assert.equal(progreso['venta-1'], 'paso-b')
+  assert.equal('venta-2' in progreso, false, 'una fila sin paso no asigna el paso vacío')
+  assert.equal('venta-3' in progreso, false, 'una venta sin fila no está en ningún paso')
+})
+
+// ── CATÁLOGO EDITABLE ─────────────────────────────────────────────────────────────────────────
+// Añadir pasos a mano no puede generar una clave que el CHECK de la base rechace ni pisar la de otro paso: el slug es
+// la clave de sembrado (tenant_id, journey, slug), y un choque se lleva por delante el alta entera.
+
+test('el slug de un paso nuevo respeta el alfabeto de la base y no pisa el de otro', () => {
+  assert.equal(slugDePaso('Caso de éxito grabado'), 'caso_de_exito_grabado')
+  assert.equal(slugDePaso('  Roleplay - Objeciones  '), 'roleplay_objeciones')
+  // Un nombre sin ningún carácter ASCII no puede dejar la clave vacía.
+  assert.equal(slugDePaso('¿?!!'), 'paso')
+  assert.match(slugDePaso('ñandú ' + 'x'.repeat(80)), /^[a-z0-9_]{1,60}$/)
+
+  assert.equal(slugDePasoLibre('Onboarding', []), 'onboarding')
+  assert.equal(slugDePasoLibre('Onboarding', ['onboarding']), 'onboarding_2')
+  assert.equal(slugDePasoLibre('Onboarding', ['onboarding', 'onboarding_2']), 'onboarding_3')
+  assert.equal(slugDePasoLibre('Onboarding', ['otro']), 'onboarding')
+})
+
+test('reordenar exige el orden completo: ni falta, ni sobra, ni se repite', () => {
+  const pasos = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
+  assert.deepEqual(posicionesSegunOrden(pasos, ['c', 'a', 'b']), [
+    { id: 'c', position: 0 },
+    { id: 'a', position: 1 },
+    { id: 'b', position: 2 },
+  ])
+  // Un orden parcial dejaría el pipeline en un estado que nadie eligió: se rechaza entero.
+  assert.equal(posicionesSegunOrden(pasos, ['a', 'b']), null)
+  assert.equal(posicionesSegunOrden(pasos, ['a', 'b', 'b']), null)
+  assert.equal(posicionesSegunOrden(pasos, ['a', 'b', 'z']), null)
 })

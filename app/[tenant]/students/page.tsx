@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { GraduationCap, ChevronDown, ChevronUp, LayoutGrid, Table2 } from 'lucide-react'
+import { GraduationCap, ChevronDown, ChevronUp, LayoutGrid, Settings2, Table2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { formatCurrency, formatDate, formatPercent } from '@/lib/utils'
 import { detalleMuestra, razon, type Razon } from '@/lib/metrics/razon'
@@ -10,11 +10,19 @@ import { addMonthsUTC, parseFechaDia } from '@/lib/sales/plan-cuotas'
 import { PeriodFilterBar } from '@/components/os/PeriodFilterBar'
 import { DEFAULT_PERIOD, getPeriodRange, inPeriod, type PeriodPreset } from '@/lib/filters/period'
 import { SearchBox, normalizeText } from '@/components/ui/search-box'
-import { useTenant, useTenantId } from '@/lib/tenant-context'
+import { useSesion, useTenant, useTenantId } from '@/lib/tenant-context'
 import { StripePendientesAviso } from '@/components/os/StripePendientesAviso'
 import { AttachSignedContractButton } from '@/components/contracts/AttachSignedContractButton'
 import { StudentsJourneyKanban, type EstudianteKanban } from '@/components/students/StudentsJourneyKanban'
-import { agruparPasosPorCategoria, pasosDeCategoria, type PasoJourney } from '@/lib/students/journey'
+import {
+  JOURNEY_POR_DEFECTO,
+  SIN_PASO,
+  agruparPasosPorCategoria,
+  indexarProgreso,
+  pasosDeCategoria,
+  type PasoJourney,
+} from '@/lib/students/journey'
+import { StudentsJourneyStepsDialog } from '@/components/students/StudentsJourneyStepsDialog'
 
 type EngagementScore = 'bajo' | 'medio' | 'alto'
 type PromiseFulfilled = 'si' | 'no' | 'en_proceso'
@@ -130,9 +138,6 @@ function computeProgress(row: StudentRow): ProgramProgress {
   return { startDate, currentMonth, totalMonths, endDate, renewalStatus, daysToEnd }
 }
 
-// Filtro del paso del journey. `sin_paso` no es un paso: son las ventas que todavía no se han movido.
-const SIN_PASO = 'sin_paso'
-
 type JourneyStage = 'graduado' | 'coaching' | 'onboarded' | 'agendado' | 'pendiente'
 
 const JOURNEY_META: Record<JourneyStage, { label: string; color: string }> = {
@@ -212,9 +217,38 @@ function subRazon(r: Razon, base: string): string {
   return r.valor === null ? `sin ${base}` : `${formatPercent(r.valor, 0)} de ${base} · ${detalleMuestra(r)}`
 }
 
+type PipelineJourney = { pasos: PasoJourney[]; progreso: Record<string, string> }
+
+/**
+ * Lee el pipeline (pasos de la subcuenta + paso de cada venta). Devuelve `null` si la fuente falla: la lista de alumnos
+ * sigue sirviendo, y la pantalla puede decir «fuente ilegible» en vez de pintar un kanban vacío como si nadie tuviera paso.
+ */
+async function cargarJourney(tenant: string): Promise<PipelineJourney | null> {
+  try {
+    const res = await fetch(`/api/${tenant}/evergreen/students/journey`)
+    if (!res.ok) return null
+    const body = (await res.json()) as {
+      steps?: PasoJourney[]
+      progress?: { sale_id: string; step_id: string | null }[]
+    }
+    return { pasos: body.steps ?? [], progreso: indexarProgreso(body.progress ?? []) }
+  } catch {
+    return null
+  }
+}
+
+/** Copia del progreso con la venta movida a otro paso (`stepId: null` la deja sin paso). */
+function conPaso(progreso: Record<string, string>, saleId: string, stepId: string | null): Record<string, string> {
+  const copia = { ...progreso }
+  if (stepId) copia[saleId] = stepId
+  else delete copia[saleId]
+  return copia
+}
+
 export default function StudentsPage() {
   const tenantId = useTenantId()
   const tenant = useTenant()
+  const sesion = useSesion()
   const [rows, setRows] = useState<StudentRow[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
@@ -236,6 +270,7 @@ export default function StudentsPage() {
   const [categoryFilter, setCategoryFilter] = useState<string>('all')
   const [stepFilter, setStepFilter] = useState<string>('all')
   const [savingStepId, setSavingStepId] = useState<string | null>(null)
+  const [stepsOpen, setStepsOpen] = useState(false)
 
   const range = useMemo(() => getPeriodRange(periodPreset, customFrom, customTo), [periodPreset, customFrom, customTo])
 
@@ -243,13 +278,8 @@ export default function StudentsPage() {
     let mounted = true
     async function load() {
       const supabase = createClient()
-      // El journey va en su propia lectura: si falla, la lista de alumnos sigue sirviendo y el pipeline lo dice
-      // («fuente ilegible») en vez de pintar un kanban vacío como si nadie tuviera paso.
-      const journeyPromise = fetch(`/api/${tenant}/evergreen/students/journey`)
-        .then(async (res) => ({ ok: res.ok, body: await res.json().catch(() => ({})) }))
-        .catch(() => ({ ok: false, body: {} as Record<string, unknown> }))
-      // Cargamos ventas y el tracking de contratos de alumno en paralelo.
-      const [salesRes, contractsRes, journeyRes] = await Promise.all([
+      // Ventas, tracking de contratos y pipeline del journey, en paralelo.
+      const [salesRes, contractsRes, journey] = await Promise.all([
         supabase
           .from('sales')
           .select(
@@ -264,18 +294,13 @@ export default function StudentsPage() {
           .eq('kind', 'venta')
           .neq('contract_party', 'tomador')
           .eq('is_reservation', false),
-        journeyPromise,
+        cargarJourney(tenant),
       ])
       if (!mounted) return
-      if (journeyRes.ok) {
-        const body = journeyRes.body as { steps?: PasoJourney[]; progress?: { sale_id: string; step_id: string }[] }
-        setPasos(body.steps ?? [])
-        const mapa: Record<string, string> = {}
-        for (const p of body.progress ?? []) if (p.sale_id && p.step_id) mapa[p.sale_id] = p.step_id
-        setProgreso(mapa)
-        setJourneyError(false)
-      } else {
-        setJourneyError(true)
+      setJourneyError(journey === null)
+      if (journey) {
+        setPasos(journey.pasos)
+        setProgreso(journey.progreso)
       }
       if (salesRes.error || contractsRes.error) {
         const err = salesRes.error ?? contractsRes.error
@@ -451,12 +476,7 @@ export default function StudentsPage() {
   const moveJourneyStep = async (saleId: string, stepId: string | null) => {
     const previo = progreso[saleId] ?? null
     setSavingStepId(saleId)
-    setProgreso((prev) => {
-      const copia = { ...prev }
-      if (stepId) copia[saleId] = stepId
-      else delete copia[saleId]
-      return copia
-    })
+    setProgreso((prev) => conPaso(prev, saleId, stepId))
     try {
       const res = await fetch(`/api/${tenant}/evergreen/students/journey`, {
         method: 'PATCH',
@@ -466,12 +486,7 @@ export default function StudentsPage() {
       const d = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(d?.error || 'No se pudo mover al alumno')
     } catch (err) {
-      setProgreso((prev) => {
-        const copia = { ...prev }
-        if (previo) copia[saleId] = previo
-        else delete copia[saleId]
-        return copia
-      })
+      setProgreso((prev) => conPaso(prev, saleId, previo))
       toast.error('No se pudo mover al alumno de paso', {
         description: err instanceof Error ? err.message : undefined,
       })
@@ -488,26 +503,39 @@ export default function StudentsPage() {
     () => (journeyFilter === 'all' ? pasos : pasos.filter((p) => p.journey === journeyFilter)),
     [pasos, journeyFilter]
   )
-  const categorias = useMemo(() => agruparPasosPorCategoria(pasosDelJourney).map((g) => g.category), [pasosDelJourney])
   const pasosVisibles = useMemo(
     () => pasosDeCategoria(pasosDelJourney, categoryFilter),
     [pasosDelJourney, categoryFilter]
   )
+  // Agrupados por categoría: así se pintan el filtro, el selector de la tabla y el de la tarjeta del kanban.
+  const gruposDelJourney = useMemo(() => agruparPasosPorCategoria(pasosDelJourney), [pasosDelJourney])
+  const gruposVisibles = useMemo(() => agruparPasosPorCategoria(pasosVisibles), [pasosVisibles])
+  const categorias = useMemo(() => gruposDelJourney.map((g) => g.category), [gruposDelJourney])
   const pasoPorId = useMemo(() => new Map(pasos.map((p) => [p.id, p])), [pasos])
+  // El catálogo se edita por journey: con el filtro en «todos» se edita el primero, el que la pantalla pinta sin filtro.
+  const journeyQueSeEdita = journeyFilter === 'all' ? (journeys[0] ?? JOURNEY_POR_DEFECTO) : journeyFilter
+  // Cambiar el catálogo afecta a toda la subcuenta: mismo techo de rol que la ruta que lo guarda.
+  const puedeEditarPasos = !!sesion?.isSuperAdmin || ['admin', 'director', 'manager'].includes(sesion?.rol ?? '')
+
+  // Filtro del pipeline en un solo sitio: qué pasos dejan pasar y si «sin paso» entra. `sin_paso` no es un paso, son
+  // las ventas que todavía no se han movido; con una jornada elegida siguen visibles (no son de otra jornada), pero con
+  // una categoría elegida no, porque esa categoría no las incluye. `null` = sin filtro de journey.
+  const filtroJourney = useMemo(() => {
+    if (stepFilter === SIN_PASO) return { ids: new Set<string>(), conSinPaso: true }
+    if (stepFilter !== 'all') return { ids: new Set([stepFilter]), conSinPaso: false }
+    if (categoryFilter === 'all' && journeyFilter === 'all') return null
+    return { ids: new Set(pasosVisibles.map((p) => p.id)), conSinPaso: categoryFilter === 'all' }
+  }, [stepFilter, categoryFilter, journeyFilter, pasosVisibles])
 
   const filtered = useMemo(() => {
     let base = filter === 'all' ? periodRows : periodRows.filter((r) => r.contacts?.engagement_score === filter)
     if (onbView !== 'all') base = base.filter((r) => matchesOnbView(r, onbView))
-    // Filtros del journey. `sin_paso` no es un paso: son las ventas que todavía no se han movido.
-    if (stepFilter !== 'all') {
-      base = base.filter((r) => (stepFilter === SIN_PASO ? !progreso[r.id] : progreso[r.id] === stepFilter))
-    } else if (categoryFilter !== 'all') {
-      const ids = new Set(pasosVisibles.map((p) => p.id))
-      base = base.filter((r) => !!progreso[r.id] && ids.has(progreso[r.id]))
-    } else if (journeyFilter !== 'all') {
-      // Con una jornada elegida, quien no tiene paso sigue visible: es «sin paso», no de otra jornada.
-      const ids = new Set(pasosDelJourney.map((p) => p.id))
-      base = base.filter((r) => !progreso[r.id] || ids.has(progreso[r.id]))
+    if (filtroJourney) {
+      const { ids, conSinPaso } = filtroJourney
+      base = base.filter((r) => {
+        const stepId = progreso[r.id]
+        return stepId ? ids.has(stepId) : conSinPaso
+      })
     }
     const nq = normalizeText(q.trim())
     if (!nq) return base
@@ -517,7 +545,7 @@ export default function StudentsPage() {
         normalizeText(r.contacts?.email || '').includes(nq) ||
         normalizeText(r.products?.name || '').includes(nq)
     )
-  }, [periodRows, filter, onbView, q, stepFilter, categoryFilter, pasosVisibles, progreso])
+  }, [periodRows, filter, onbView, q, filtroJourney, progreso])
 
   // Funnel de onboarding: accesos enviados → click en landing → agendado → onboarded.
   const funnel = useMemo(() => {
@@ -584,7 +612,7 @@ export default function StudentsPage() {
         programa: r.products?.name ?? null,
         importe: Number(r.gross_amount) || 0,
         stepId: progreso[r.id] ?? null,
-        engagement: (r.contacts?.engagement_score as EstudianteKanban['engagement']) ?? null,
+        engagement: r.contacts?.engagement_score ?? null,
       })),
     [filtered, progreso]
   )
@@ -808,7 +836,7 @@ export default function StudentsPage() {
             >
               <option value="all">Todos los pasos</option>
               <option value={SIN_PASO}>Sin paso ({sinPasoCount})</option>
-              {agruparPasosPorCategoria(pasosVisibles).map((grupo) => (
+              {gruposVisibles.map((grupo) => (
                 <optgroup key={grupo.category} label={grupo.category}>
                   {grupo.pasos.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -846,6 +874,17 @@ export default function StudentsPage() {
               </button>
             ))}
           </div>
+
+          {puedeEditarPasos && (
+            <button
+              type="button"
+              onClick={() => setStepsOpen(true)}
+              disabled={journeyError}
+              className="ml-auto inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 disabled:opacity-50"
+            >
+              <Settings2 className="h-3.5 w-3.5" /> Editar pasos
+            </button>
+          )}
         </div>
         {journeyError && (
           <p role="alert" className="mt-3 text-xs text-amber-400">
@@ -853,6 +892,15 @@ export default function StudentsPage() {
           </p>
         )}
       </div>
+
+      <StudentsJourneyStepsDialog
+        open={stepsOpen}
+        onOpenChange={setStepsOpen}
+        tenant={tenant}
+        journey={journeyQueSeEdita}
+        pasos={pasos}
+        onSaved={setPasos}
+      />
 
       {/* Filtros del funnel de onboarding */}
       <div className="flex flex-wrap gap-2">
@@ -944,8 +992,8 @@ export default function StudentsPage() {
                   const contact = r.contacts
                   const progress = progressById.get(r.id)
                   return (
-                    <>
-                      <tr key={r.id} className="border-b border-border/50 last:border-0 hover:bg-card/50">
+                    <Fragment key={r.id}>
+                      <tr className="border-b border-border/50 last:border-0 hover:bg-card/50">
                         <td className="p-3">
                           <div className="text-foreground">{contact?.full_name ?? '—'}</div>
                           {contact?.email && <div className="text-xs text-muted-foreground">{contact.email}</div>}
@@ -970,7 +1018,7 @@ export default function StudentsPage() {
                             <option value="" className="bg-card">
                               Sin paso
                             </option>
-                            {agruparPasosPorCategoria(pasosDelJourney).map((grupo) => (
+                            {gruposDelJourney.map((grupo) => (
                               <optgroup key={grupo.category} label={grupo.category}>
                                 {grupo.pasos.map((p) => (
                                   <option key={p.id} value={p.id} className="bg-card text-foreground">
@@ -1228,7 +1276,7 @@ export default function StudentsPage() {
                           </td>
                         </tr>
                       )}
-                    </>
+                    </Fragment>
                   )
                 })
               )}
