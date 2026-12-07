@@ -188,11 +188,13 @@ un merge que toque código, no un push de prueba.
 `app.scalixsystems.com`). El merge docs-only #794 (`78eb456c`) generó `dpl_7ErLXmnXvJzUuHmpZy5RWyeUaGgp`, `CANCELED`
 a las **15:22:15Z** por «the Ignored Build Step command returned exit code 0», con el alias de producción sin moverse:
 el salto de un commit de docs es normal, no una avería. El build **sí arranca** —la v13 da `buildingAt`
-`15:22:10.343Z`—: el `ignoreCommand` se evalúa dentro del build, tras clonar. Los build logs lo confirman en el #797
-(`dpl_8TdQrA7dCcQsxPRaqehFRrZsTkhW`, `vercel inspect --logs`): 10 líneas con arranque a las 16:44:16.515Z, clonado
-completado en 1,4 s, caché de build restaurada del deployment anterior, `ignoreCommand` a las 16:44:22.069Z y
-cancelación 43 ms después, y **ninguna** de instalación ni de compilación —lo que se ahorra es instalar y construir,
-no arrancar el build ni clonar (clonado y caché sí se pagan)—. La v6 devuelve `buildingAt: null` y ese null no prueba
+`15:22:10.343Z`—: el `ignoreCommand` se evalúa dentro del build, tras clonar. Los build logs lo confirman, con dos muestras
+(`vercel inspect --logs`): el #797 (`dpl_8TdQrA7dCcQsxPRaqehFRrZsTkhW`) da 10 líneas —arranque 16:44:16.515Z, clonado
+en 1,4 s, caché de build restaurada del deployment anterior, `ignoreCommand` a las 16:44:22.069Z y cancelación 43 ms
+después— y el #798 (merge `8d352388`, `dpl_7yDsw9nSeHY7Zh84fGhypYaYDs38`) las repite: clonado en 1,5 s, la misma
+caché y cancelación 135 ms después del `ignoreCommand`. En ninguno hay **ninguna** línea de instalación ni de
+compilación —lo que se ahorra es instalar y construir, no arrancar el build ni clonar (clonado y caché sí se pagan,
+~5,5 s)—. La v6 devuelve `buildingAt: null` y ese null no prueba
 que no haya empezado. Ojo al leerlo: `vercel inspect` no expone el substate, así que `PROMOTED` solo se confirma por el
 v13 API.
 
