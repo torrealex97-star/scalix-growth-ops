@@ -14,6 +14,7 @@
  *   canonical_events                                                        (SET NULL al borrar venta)
  *   collections, commissions, refunds, contracts, csm_events, drops          (RESTRICT: bloquean)
  *   campaign_ads                                                             (FK opcional, por si acaso)
+ *   student_journey_progress                                                 (CASCADE al borrar venta)
  *   sales.origin_sale_id, sales.converted_from_reservation_id                (autorreferencia)
  *
  * Módulo puro: recibe el cliente; el global-teardown lo llama con service-role y CI sin
@@ -34,6 +35,9 @@ export const ORDEN_BORRADO = [
   'drops',
   'campaign_ads',
   'canonical_events',
+  // Journey del alumno: una fila de progreso por venta (20261207120000). Va antes de `sales` para que
+  // el borrado no dependa solo del CASCADE y el recuento de la limpieza cuadre.
+  'student_journey_progress',
   'sales',
 ] as const
 

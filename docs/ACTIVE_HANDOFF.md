@@ -40,14 +40,40 @@ demuestra que el despliegue funciona: la prueba tiene que tocar código.
 
 Todo lo que depende de Alex, paso a paso: **[PASOS_ALEX.md](PASOS_ALEX.md)**.
 
+**Journey del alumno (7-dic, Buffy) — rama `feat/journey-alumnos-pipeline`, PR pendiente; migración YA aplicada en
+producción.** La pantalla `/[tenant]/students` tiene ahora
+pipeline real: catálogo de pasos por subcuenta (`student_journey_steps`), paso actual por venta
+(`student_journey_progress`), vista de listado + kanban y filtros por journey, categoría y paso. Pasos sembrados en WDC
+(8, con «Formación Finalizada» como cierre). Aplicadas y registradas `20261207120000` y `20261207120100` (esta segunda
+devuelve `unindexed_foreign_keys` a 37, la cifra previa). INSPECTED: código y esquema vivo. TESTED: `npm run quality`
+(format/lint/tsc/3035 tests + 791 de métricas en verde), `npm run build`, dry-run `BEGIN…ROLLBACK` con sonda de
+comportamiento y `npm run auditar:drift` (153 ficheros registrados, 0 sin fila). VERIFIED: solo la API y el esquema por
+REST/Postgres (anon recibe 42501 en las tablas nuevas, 8 pasos en WDC, sembrado idempotente). **NO verificado en
+navegador**: el `next dev` local no arranca con el `.env.local` de esta máquina (`CONFIG_ENC_KEY debe tener al menos 32
+bytes UTF-8`), así que el kanban no se ha visto pintado ni se ha arrastrado una tarjeta a mano.
+
+**Catálogo editable (7-dic, misma rama, sin migración nueva).** Los pasos ya no dependen de la semilla: `POST` añade uno
+(`app/api/[tenant]/evergreen/students/journey/steps/route.ts`), `PATCH` lo renombra o recibe el orden completo del
+journey (`{ journey, order }`, un solo `UPSERT` por `id`), y todo se maneja desde el diálogo «Editar pasos» de la
+franja de filtros (`components/students/StudentsJourneyStepsDialog.tsx`), visible para admin/director/manager. Renombrar
+no recalcula el `slug` y no mueve a nadie de paso; los nombres repetidos en un journey se rechazan con 409. La semilla
+queda como estado inicial de una subcuenta vacía. INSPECTED: esquema vivo de las dos tablas (`position`, `slug` único,
+`CHECK` de longitud; `updated_at` sin trigger, así que la ruta lo escribe). TESTED: `npm run quality`
+(`format:check` 0, `lint` 0/0, `tsc` 0, **3037/3037** tests y **791/791** de métricas) y `npm run build` con la ruta
+`students/journey/steps` en la tabla de rutas. **NO verificado en navegador**: el diálogo no se ha abierto y no se ha
+guardado un paso desde la UI —el `next dev` local sigue sin arrancar con el `.env.local` de esta máquina y no hay
+sesión de WDC—, así que el alta, el renombrado al salir del campo y el reordenar están probados solo por sus helpers y
+por el `build`, no contra la BD.
+
 **Aprendizajes del cierre de BD (29-nov):** las reglas para no repetir los errores de la
 reconciliación están en `AGENTS.md` §«Reglas de migraciones, advisors y deriva» (registrar solo con
 efecto verificado en catálogo, filas huérfanas clasificadas una a una, advisors contados por
 identificador, cifras de informes generadas, pooler local, limpieza de `.next`). Dos más del turno de
 cierre: **una fila registrada no prueba que el cuerpo corrió** (manda la sonda de efecto) y **un
 `REVOKE` se decide contando políticas y se verifica por capacidad**, y **el informe de `auditar:drift` se
-commitea crudo** (formatearlo hace que el siguiente run ensucie el árbol sin cambiar cifras). El porqué,
-en `docs/decisions/log.md` (tres entradas del 29-nov).
+commitea crudo** y el generador no lo reescribe si solo cambia la marca `_Medido:_`, así que correrlo
+dos veces deja el árbol limpio; y **las capturas de verificación visual van a `verificacion-visual-*/`
+(ignorado)**. El porqué, en `docs/decisions/log.md` (cuatro entradas del 29-nov).
 
 **Base de datos cerrada el 29-nov (medido contra el proyecto real vía MCP, no leído del repo).** Las dos versiones
 pendientes ya están en `supabase_migrations.schema_migrations` (**127 filas**): `20260921110000` aplicada de verdad
@@ -77,6 +103,7 @@ con `20261129134000_revoke_anon_write_grants.sql`:** `anon` se queda solo con `S
 | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
 | Buffy  | Code review por secciones según `docs/CODEREVIEW_PLAN.md` (v2): **W0/W1 cerradas; W2 auditada; W3, W4 y W5 implementadas; W6–W11 barridas** con los hallazgos corregidos y los bloqueos con ID | `feat/formacion-pantallas-por-miembro`; los 8 de Instagram van en `fix/instagram-presupuesto-2026-11` (`592423bf`) | `lib/{auth,instagram,meta,testimonios*,carruseles,commissions,tenants,e2e,conversaciones}`, `app/[tenant]/{login,layout,settings/subcuentas,crm,conversaciones,tasks,students}`, auth API (callback/recover/set-password), `app/api/[tenant]/evergreen/{collections,refunds,sales,appointments,tasks,students,contacts,cron,ai,organic,webhooks}/**`, `app/api/{vsl,security}/**`, `components/os/QualificationInsights.tsx`, `components/vsl/VslPlayer.tsx`, `lib/funnels/queries.ts`, `tests/{auth-lecturas-fallidas,vsl-contador-hueco,comisiones-reconciliacion-fallos,dinero-lecturas-fallidas,agenda-lecturas-fallidas,crm-w4-fail-closed,tenant-readiness-hueco,cron-presupuesto-global}.test.mjs`, docs | 27-nov |
 | Buffy  | Auditoría del lote del tercer barrido: distinción error/ausencia y matriz de reversión; W9-02, STD-02 y la parte de repositorio de DB-02/W2-03                                                 | `feat/formacion-pantallas-por-miembro`                                                                             | `tests/{fail-closed-distincion-w13,ui-contraste-subcuentas}.test.mjs`, `tests/fail-closed/*`, `lib/instagram/sync.ts`, `app/globals.css`, `app/[tenant]/settings/integraciones/page.tsx`, `supabase/migrations/20260921110000_f6_…sql`                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | 28-nov |
+| Buffy | Journey del alumno: catálogo de pasos **editable** por subcuenta (añadir, renombrar, reordenar) desde la pantalla Alumnos | `feat/journey-alumnos-pipeline` | `app/api/[tenant]/evergreen/students/journey/**`, `components/students/**`, `app/[tenant]/students/page.tsx`, `lib/students/journey.ts`, `tests/students-journey.test.mjs`; tablas `student_journey_steps` / `student_journey_progress` (sin DDL nuevo) | 7-dic |
 
 **Cierre con commits (29-nov, rama `feat/formacion-pantallas-por-miembro`).** Lo que los cierres de
 abajo describían como «en el árbol, sin commitear» ya está commiteado encima de `45d895e5`, en tres
@@ -97,9 +124,12 @@ cierres del 27–28-nov quedan superados por este bloque; lo que sigue abierto e
 **Sin seguimiento y FUERA del commit (no borrar: no es de esta auditoría).**
 `components/carruseles/{SlideDemo,SlideMenu,SlideTexto}.tsx`,
 `hooks/{useSlideFondo,useSlideNavigation,useSlideTexto}.ts` y
-`lib/carruseles/{theme,validaciones,zonaSegura}.ts` forman un racimo del carril de carruseles que
-nada fuera de él importa (HEAD compila y la suite pasa sin ellos), más `verificacion-visual-778/*.png`
-(3 capturas). Su dueño decide si se integran con su PR o se borran.
+`lib/carruseles/{theme,validaciones,zonaSegura}.ts` son **9 fuentes reales** del carril de carruseles
+(fechadas 6-nov, ninguna importada fuera de ese racimo, nunca commiteadas): no son artefactos
+generados, así que no se borran ni se commitean a ciegas — **decisión del dueño** integrarlas con su PR
+o borrarlas. Las **3 capturas** `verificacion-visual-778/{azul-dashboard-oscuro,wdc-dashboard-oscuro,wdc-pagos-oscuro}.png`
+son artefactos locales de una verificación visual y desde el 29-nov caen en `verificacion-visual-*/`
+(`.gitignore`), así que ya no aparecen en `git status`.
 
 **Lo que solo puede hacer Alex** está paso a paso en `docs/PASOS_ALEX.md` §6: aplicar y registrar las
 dos versiones renombradas (y conciliar el historial de `W2-01`), más `OPS-01`, `OBS-01`, `INT-01`,

@@ -1,4 +1,4 @@
-// GENERADO — no editar a mano. Fuente: OpenAPI de PostgREST (2026-11-29T12:52:17.259Z).
+// GENERADO — no editar a mano. Fuente: OpenAPI de PostgREST (2026-12-07T14:06:34.836Z).
 // Regenerar con: npm run tipos:bd  (y commitear). El test tests/esquema-tenant-invariante.test.mjs
 // comprueba que este artefacto sigue fresco respecto al esquema vivo.
 // Espejo exacto del esquema public de Supabase; los tipos de APP siguen en lib/types/database.ts.
@@ -6262,6 +6262,67 @@ export type EsquemaPublico = {
         payment_plan_id: string | undefined
         created_by: string | undefined
         created_at: string | undefined
+      }
+    }
+    StudentJourneyProgress: {
+      Row: {
+        tenant_id: string
+        sale_id: string
+        step_id: string
+        moved_by: string | null
+        moved_at: string
+      }
+      Insert: {
+        tenant_id: string
+        sale_id: string
+        step_id: string
+        moved_by: string | null | undefined
+        moved_at: string | undefined
+      }
+      Update: {
+        tenant_id: string | undefined
+        sale_id: string | undefined
+        step_id: string | undefined
+        moved_by: string | undefined
+        moved_at: string | undefined
+      }
+    }
+    StudentJourneySteps: {
+      Row: {
+        id: string
+        tenant_id: string
+        journey: string
+        category: string
+        slug: string
+        name: string
+        position: number
+        is_terminal: boolean
+        created_at: string
+        updated_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        journey: string
+        category: string
+        slug: string
+        name: string
+        position: number | undefined
+        is_terminal: boolean | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        journey: string | undefined
+        category: string | undefined
+        slug: string | undefined
+        name: string | undefined
+        position: number | undefined
+        is_terminal: boolean | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
       }
     }
     Suggestions: {

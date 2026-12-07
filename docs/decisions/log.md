@@ -151,6 +151,26 @@ reformateando el informe o reescribiendo una cifra que era correcta.
 
 ---
 
+## 2026-11-29 — Capturas de verificación visual ignoradas y auditor reproducible
+
+**Decisión:** (1) `verificacion-visual-*/` entra en `.gitignore`: son capturas locales de QA y pueden
+mostrar datos de subcuenta. (2) `scripts/auditar-drift-migraciones.mjs` deja de reescribir el informe
+cuando lo único que cambia es la línea `_Medido:_`.
+
+**Por qué:** el cierre dejaba 3 PNG sin trackear mezclados con 9 fuentes reales del carril de
+carruseles, así que `git status` no distinguía «artefacto mío» de «decisión pendiente de otro»; y cada
+`npm run auditar:drift` marcaba el informe como modificado por la hora aunque las cifras fueran
+idénticas. Con los dos cambios, dos ejecuciones seguidas dejan el árbol limpio y lo único sin trackear
+son las 9 fuentes, nombradas con su motivo en `docs/ACTIVE_HANDOFF.md`.
+
+**Alternativas consideradas:** borrar las capturas — descartada: son evidencia de otra sesión; commitearlas
+— descartada: pueden contener datos de subcuenta y el repo puede ser público; quitar la marca de tiempo
+del informe — descartada: la fecha de medición es información útil.
+
+**Owner:** Buffy (implementa), Alex (dueño de las 9 fuentes de carruseles).
+
+---
+
 ## 2026-12-05 — El despliegue automático depende de la Login Connection de GitHub
 
 **Decisión:** la integración GitHub→Vercel se diagnostica por el **commit** (¿hay status `Vercel`?), no por el panel, y
@@ -204,3 +224,64 @@ de avería queda redefinida y es otra: **0 deployments para el SHA de `main` y n
 un `CANCELED` por Ignored Build Step no cuenta.
 
 **Owner:** Buffy (medición). Sin acción pendiente de Alex.
+
+## 2026-12-07 — El journey del alumno vive en su propio par de tablas, no en `sales`
+
+**Contexto.** La pantalla Alumnos solo tenía cinco etapas derivadas de fechas (`graduado`, `coaching`, `onboarded`,
+`agendado`, `pendiente`) y ninguna forma de decir en qué paso real va cada alumn@ (roleplays, captación, caso de éxito
+grabado, formación finalizada). Se pedía un pipeline con vista de listado y kanban, filtrable por journey, categoría y paso.
+
+**Decisión.** Dos tablas nuevas: `student_journey_steps` (catálogo de pasos por subcuenta: journey, categoría, slug,
+nombre, orden, `is_terminal`) y `student_journey_progress` (una fila por venta: en qué paso está hoy, quién lo movió y
+cuándo). El catálogo se siembra la primera vez con `PASOS_SEMILLA` (`lib/students/journey.ts`) y el `slug` único por
+(tenant, journey) hace el sembrado idempotente. El histórico de movimientos no se duplica: va a `audit_logs`.
+
+**Por qué no una columna de texto en `sales`.** (1) Un nombre de paso repetido en N ventas se renombra N veces y el
+kanban depende de que esté escrito igual en todas. (2) `sales` solo tiene RLS de SELECT e INSERT, así que un cambio de
+paso obligaba a otra ruta de servicio; con tabla propia el progreso tiene su ruta (`students/journey`) y `sales` no se
+toca. (3) El modelo admite varios journeys por subcuenta sin migrar de nuevo.
+
+**Por qué «Formación Finalizada» aparece una sola vez.** La lista pedida la traía duplicada. Dos pasos con el mismo
+nombre son dos columnas indistinguibles en el kanban y el `slug` único lo impide; se sembró una vez, como cierre
+(`is_terminal`).
+
+**Cómo se aplicó.** `20261207120000_student_journey.sql` con dry-run `BEGIN … ROLLBACK` comprobando comportamiento
+(sembrado idempotente, una sola fila de progreso al mover dos veces, FK compuesta rechazando el paso de otra subcuenta,
+RLS activa y 0 grants a anon/authenticated), y `20261207120100_student_journey_indices_fk.sql` porque el recuento de
+`unindexed_foreign_keys` subió a 38 al marcar la FK nueva de `sale_id` (la PK es `(tenant_id, sale_id)` y no empieza por
+`sale_id`); con el índice vuelve a 37, que era la cifra de antes. Ambas registradas en
+`supabase_migrations.schema_migrations` tras verificar el efecto en catálogo (166 filas).
+
+**Owner:** Buffy.
+
+## 2026-12-07 — El catálogo de pasos del journey se edita desde la app, no desde la semilla
+
+**Contexto.** El catálogo de pasos nació sembrado desde `PASOS_SEMILLA` (`lib/students/journey.ts`). Eso servía para
+arrancar, pero dejaba el pipeline de cada subcuenta atado al código: Evergreen y WDC comparten la lista de WDC, y
+cambiar un paso exigía una migración o un `UPDATE` a mano.
+
+**Decisión.** El catálogo pasa a gestionarse desde la app, siempre sobre la tabla que ya existía: `POST` añade un paso al
+final, `PATCH` con `{ id, name }` lo renombra y `PATCH` con `{ journey, order }` reordena el journey
+(`app/api/[tenant]/evergreen/students/journey/steps/route.ts`). La pantalla Alumnos lo expone en un diálogo «Editar
+pasos» (`components/students/StudentsJourneyStepsDialog.tsx`) visible para admin/director/manager. La semilla se queda
+como **estado inicial** de una subcuenta sin pasos, no como definición del pipeline.
+
+**Por qué así.** (1) Renombrar cambia `name` y **no** recalcula `slug`: el slug es la clave de sembrado
+(`tenant_id, journey, slug`) y la identidad del paso, mientras que el progreso de cada alumn@ apunta al `id`; corregir
+una tilde no puede reescribir ni desconectar nada. (2) El orden viaja **completo** (`[ids]`) y se escribe en un único
+`UPSERT … ON CONFLICT (id)`: con «sube este uno» dos personas reordenando a la vez dejan el pipeline en un orden que
+nadie eligió, y con N `UPDATE` sueltos una caída a mitad deja el catálogo a medias. Las filas del upsert se construyen
+desde lo leído de la subcuenta, no desde el cuerpo de la petición, así que ningún `id` ajeno puede colarse en el
+conflicto. (3) Un orden que no coincide exactamente con los pasos del journey (falta uno, sobra uno, se repite) se
+rechaza entero en vez de aplicarse a medias. (4) Nombres repetidos dentro del journey se rechazan con 409: dos
+columnas con el mismo título son indistinguibles en el kanban. (5) Cada cambio deja traza en `audit_logs`
+(`student_journey_step_created`, `_renamed`, `_reordered`). Sin migración nueva: el esquema ya tenía `position`, el
+`slug` único y el `CHECK` de longitud.
+
+**Alternativas consideradas.** (a) Guardar el paso como texto en `sales`: se descartó al crear el modelo (renombrar
+reescribiría N ventas). (b) Un `DELETE` de pasos: fuera del alcance pedido y con una decisión abierta —la FK de
+`student_journey_progress` es `ON DELETE RESTRICT`, así que borrar un paso con alumn@s dentro tiene que reasignarlos
+antes, y eso es una acción de producto, no un efecto colateral del catálogo—. (c) `is_terminal` editable: los pasos
+nuevos nacen sin ser cierre y el cierre sigue decidiéndose en el modelo, no en la UI.
+
+**Owner:** Buffy.
