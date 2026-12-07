@@ -40,8 +40,8 @@ demuestra que el despliegue funciona: la prueba tiene que tocar código.
 
 Todo lo que depende de Alex, paso a paso: **[PASOS_ALEX.md](PASOS_ALEX.md)**.
 
-**Journey del alumno (7-dic, Buffy) — rama `feat/journey-alumnos-pipeline`, PR pendiente; migración YA aplicada en
-producción.** La pantalla `/[tenant]/students` tiene ahora
+**Journey del alumno (7-dic, Buffy) — EN `main` y desplegado (#800, merge `16e594da`); migraciones aplicadas y
+registradas en producción.** La pantalla `/[tenant]/students` tiene ahora
 pipeline real: catálogo de pasos por subcuenta (`student_journey_steps`), paso actual por venta
 (`student_journey_progress`), vista de listado + kanban y filtros por journey, categoría y paso. Pasos sembrados en WDC
 (8, con «Formación Finalizada» como cierre). Aplicadas y registradas `20261207120000` y `20261207120100` (esta segunda
@@ -62,8 +62,21 @@ queda como estado inicial de una subcuenta vacía. INSPECTED: esquema vivo de la
 (`format:check` 0, `lint` 0/0, `tsc` 0, **3037/3037** tests y **791/791** de métricas) y `npm run build` con la ruta
 `students/journey/steps` en la tabla de rutas. **NO verificado en navegador**: el diálogo no se ha abierto y no se ha
 guardado un paso desde la UI —el `next dev` local sigue sin arrancar con el `.env.local` de esta máquina y no hay
-sesión de WDC—, así que el alta, el renombrado al salir del campo y el reordenar están probados solo por sus helpers y
-por el `build`, no contra la BD.
+sesión de la subcuenta—, así que el alta, el renombrado al salir del campo y el reordenar están probados solo por sus
+helpers y por el `build`, no contra la BD.
+
+**Cierre del journey en `main` (7-dic).** PR [#800](https://github.com/torrealex97-star/scalix-growth-ops/pull/800)
+(`feat/journey-alumnos-pipeline`, commits `7cd7c6ad` + `5033c87a`) fusionado con merge commit `16e594da`; rama borrada
+en remoto y en local. CI del PR **entero en verde** (`Format · Lint · Typecheck · Dead code · Unit tests` 2m57s, `Build`
+3m56s, `Smoke E2E (Playwright)` 5m56s, `Release gate` y `Secretos (gitleaks)`); `Supabase Preview` en `skipping`.
+Deployment `dpl_HDdX3md7xjw7KdRXJbxMmeALV4YP`: `readyState: READY`, `readySubstate: PROMOTED`, `source: git`,
+`githubCommitSha` = `16e594da` (el HEAD de `main`), alias `app.scalixsystems.com` asignado y `aliasError` nulo. En
+producción: `/` responde **200**, `/api/<subcuenta>/evergreen/students/journey` y `…/journey/steps` responden **401** sin
+sesión (la ruta nueva existe; una inexistente daría 404) y `/<subcuenta>/students` responde **307** al login, como
+cualquier pantalla privada. Catálogo medido en la BD de producción: **8 pasos** en orden (posiciones 0–7, «Formación
+Finalizada» con `is_terminal`) y `student_journey_progress` con **0 filas** —nadie movido todavía—. **NO verificado en
+navegador**: sin sesión no se ha visto la pantalla pintada ni el diálogo «Editar pasos» en funcionamiento; lo verificado
+es el deployment, las rutas y los datos.
 
 **Aprendizajes del cierre de BD (29-nov):** las reglas para no repetir los errores de la
 reconciliación están en `AGENTS.md` §«Reglas de migraciones, advisors y deriva» (registrar solo con
@@ -103,8 +116,6 @@ con `20261129134000_revoke_anon_write_grants.sql`:** `anon` se queda solo con `S
 | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
 | Buffy  | Code review por secciones según `docs/CODEREVIEW_PLAN.md` (v2): **W0/W1 cerradas; W2 auditada; W3, W4 y W5 implementadas; W6–W11 barridas** con los hallazgos corregidos y los bloqueos con ID | `feat/formacion-pantallas-por-miembro`; los 8 de Instagram van en `fix/instagram-presupuesto-2026-11` (`592423bf`) | `lib/{auth,instagram,meta,testimonios*,carruseles,commissions,tenants,e2e,conversaciones}`, `app/[tenant]/{login,layout,settings/subcuentas,crm,conversaciones,tasks,students}`, auth API (callback/recover/set-password), `app/api/[tenant]/evergreen/{collections,refunds,sales,appointments,tasks,students,contacts,cron,ai,organic,webhooks}/**`, `app/api/{vsl,security}/**`, `components/os/QualificationInsights.tsx`, `components/vsl/VslPlayer.tsx`, `lib/funnels/queries.ts`, `tests/{auth-lecturas-fallidas,vsl-contador-hueco,comisiones-reconciliacion-fallos,dinero-lecturas-fallidas,agenda-lecturas-fallidas,crm-w4-fail-closed,tenant-readiness-hueco,cron-presupuesto-global}.test.mjs`, docs | 27-nov |
 | Buffy  | Auditoría del lote del tercer barrido: distinción error/ausencia y matriz de reversión; W9-02, STD-02 y la parte de repositorio de DB-02/W2-03                                                 | `feat/formacion-pantallas-por-miembro`                                                                             | `tests/{fail-closed-distincion-w13,ui-contraste-subcuentas}.test.mjs`, `tests/fail-closed/*`, `lib/instagram/sync.ts`, `app/globals.css`, `app/[tenant]/settings/integraciones/page.tsx`, `supabase/migrations/20260921110000_f6_…sql`                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | 28-nov |
-| Buffy | Journey del alumno: catálogo de pasos **editable** por subcuenta (añadir, renombrar, reordenar) desde la pantalla Alumnos | `feat/journey-alumnos-pipeline` | `app/api/[tenant]/evergreen/students/journey/**`, `components/students/**`, `app/[tenant]/students/page.tsx`, `lib/students/journey.ts`, `tests/students-journey.test.mjs`; tablas `student_journey_steps` / `student_journey_progress` (sin DDL nuevo) | 7-dic |
-
 **Cierre con commits (29-nov, rama `feat/formacion-pantallas-por-miembro`).** Lo que los cierres de
 abajo describían como «en el árbol, sin commitear» ya está commiteado encima de `45d895e5`, en tres
 tramos, y **no queda ninguna ruta segurada modificada** (`git status --porcelain -uno` vacío):
