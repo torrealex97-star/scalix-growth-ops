@@ -24,9 +24,14 @@ genera preview), y el `ignoreCommand` salta los commits que solo tocan `docs/**`
 fallo. **Medido con el propio PR #794** (merge `78eb456c`): se creó `dpl_7ErLXmnXvJzUuHmpZy5RWyeUaGgp` y quedó
 `CANCELED` a las **15:22:15Z**, 6 s después de crearse; el alias de producción no se movió y siguió en
 `dpl_5rScsAV4eM6qwWoggGsRAp1nmBbC`. El build **sí arranca**: la v13 da `buildingAt` `15:22:10.343Z`, porque el
-`ignoreCommand` se evalúa dentro del build, tras clonar, y ahí se cancela — sin llegar a instalar ni construir, que es
-lo que ahorra el trabajo. Ojo al medirlo: la v6 devuelve `buildingAt: null` para estos deployments y ese null **no**
-significa que el build no haya empezado. **Regla: no repetir
+`ignoreCommand` se evalúa dentro del build, tras clonar. **Los build logs del #797**
+(`dpl_8TdQrA7dCcQsxPRaqehFRrZsTkhW`, `vercel inspect --logs`) dan la secuencia entera en 10 líneas: arranque a las
+16:44:16.515Z, clonado completado en 1,4 s, restauración de la caché de build del deployment anterior, `ignoreCommand`
+a las 16:44:22.069Z y cancelación 43 ms después con «The deployment was canceled because the Ignored Build Step
+command returned exit code 0». En ese registro **no hay ningún paso de instalación ni de compilación**: lo que ahorra
+el salto es instalar y construir, no arrancar el build ni clonar —clonado y caché sí se pagan, ~5,6 s en ese
+deployment—. Ojo al medirlo: la v6 devuelve `buildingAt: null` para estos deployments y ese null **no** significa que
+el build no haya empezado. **Regla: no repetir
 `vercel git disconnect`**; sin la Login Connection el `connect` responde 400 y el
 proyecto se queda sin vínculo, que fue exactamente la avería del 5–6 dic. Un commit que solo toca docs, además, no
 demuestra que el despliegue funciona: la prueba tiene que tocar código.
