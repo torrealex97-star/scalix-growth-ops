@@ -161,6 +161,12 @@ datos: cuotas y cobros por los `sale_id` de sus ventas (ya era así), journey po
 La pestaña «Alumno» existe con solo tener una venta de alumna —antes exigía engagement/NPS/promesa puestos a mano, así
 que una recién comprada no la tenía— y deja fuera canceladas y reservas, igual que Alumnos.
 
+**Cierre de la ficha (8-dic).** PR [#810](https://github.com/torrealex97-star/scalix-growth-ops/pull/810) fusionado con
+merge `30e6ab53`; CI del PR en verde (`Format · Lint · Typecheck · Dead code · Unit tests` 3m37s, `Build` 2m50s, `Smoke
+E2E (Playwright)` 6m30s, `Release gate` y `Secretos`). Deployment `dpl_xoKCT5ufX9ssWvshr9RdbjaPMpJe`: `readyState:
+READY`, `readySubstate: PROMOTED`, sha `30e6ab53`, alias `app.scalixsystems.com`, `aliasError` nulo; en producción `/`
+**200** y `/<subcuenta>/students` **307**. Sin verificar visualmente la ficha: no hay sesión de la subcuenta aquí.
+
 **Cierre del journey en `main` (7-dic).** PR [#800](https://github.com/torrealex97-star/scalix-growth-ops/pull/800)
 (`feat/journey-alumnos-pipeline`, commits `7cd7c6ad` + `5033c87a`) fusionado con merge commit `16e594da`; rama borrada
 en remoto y en local. CI del PR **entero en verde** (`Format · Lint · Typecheck · Dead code · Unit tests` 2m57s, `Build`
