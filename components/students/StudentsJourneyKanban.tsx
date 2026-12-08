@@ -1,8 +1,10 @@
 'use client'
 
-import { GripVertical } from 'lucide-react'
+import Link from 'next/link'
+import { ExternalLink, GripVertical } from 'lucide-react'
 import { formatCurrency, formatPercent } from '@/lib/utils'
 import { SIN_PASO, type PasoJourney } from '@/lib/students/journey'
+import { useTenant } from '@/lib/tenant-context'
 
 export type EstudianteKanban = {
   id: string
@@ -13,6 +15,8 @@ export type EstudianteKanban = {
   /** Paso actual guardado. `null` = todavía sin paso (no es el primero del journey). */
   stepId: string | null
   engagement: 'bajo' | 'medio' | 'alto' | null
+  /** Contacto de la venta: sin él no hay ficha que abrir (la tarjeta se queda sin enlace, no apunta a otra persona). */
+  contactId: string | null
 }
 
 const ENGAGEMENT: Record<NonNullable<EstudianteKanban['engagement']>, string> = {
@@ -42,6 +46,7 @@ export function StudentsJourneyKanban({
   onMove: (saleId: string, stepId: string | null) => void
   savingId: string | null
 }) {
+  const tenant = useTenant()
   const porPaso = new Map<string, EstudianteKanban[]>()
   porPaso.set(SIN_PASO, [])
   for (const paso of pasos) porPaso.set(paso.id, [])
@@ -161,6 +166,16 @@ export function StudentsJourneyKanban({
                         </option>
                       ))}
                     </select>
+
+                    {est.contactId && (
+                      <Link
+                        href={`/${tenant}/crm/contactos/${est.contactId}?tab=alumno`}
+                        className="mt-1.5 inline-flex items-center gap-1 text-3xs text-brand-400 hover:text-brand-300 hover:underline"
+                      >
+                        <ExternalLink aria-hidden="true" className="h-3 w-3" />
+                        Abrir ficha
+                      </Link>
+                    )}
                   </article>
                 ))
               )}
