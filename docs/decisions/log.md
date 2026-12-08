@@ -339,3 +339,27 @@ no obligan a abrir la ficha. (b) Borrar los pasos al cerrar la incidencia: el hi
 recorrido; el progreso guarda dónde está hoy.
 
 **Owner:** Buffy.
+
+## 2026-12-08 — El impago se mueve solo, y solo con la cuota marcada en mora
+
+**Contexto.** Marcar una cuota en mora en Finanzas → Morosidad no cambiaba nada en el journey: había que acordarse de
+mover a la alumna a «Impagos» a mano, en otra pantalla.
+
+**Decisión.** Un trigger `AFTER INSERT OR UPDATE OF flagged_delinquent, status` en `sale_expected_installments`, con
+`WHEN (flagged_delinquent AND status = 'overdue')`, mueve la venta al paso `impagos` de su subcuenta (migración
+`20261208180000`). Excluye ventas canceladas y reservas; no reescribe si ya está en «Impagos»; `moved_by` NULL y una fila
+de `audit_logs` con `origen: 'cuota_en_mora'`. Incluye el relleno de las morosas que ya existían.
+
+**Por qué así.** El estado ya vive en la cuota, así que el disparador correcto es la cuota y no un cron que barra la
+tabla cada hora: cero latencia, cero ejecuciones de más y una sola definición de «en mora». Se exige el flag **y**
+`overdue` porque el cron de recordatorios marca `overdue` sin flag: una cuota vencida sin reclamar no es todavía una
+incidencia. El trigger no devuelve a nadie al cobrar: no se guarda el paso de origen y adivinar a dónde volver (¿al
+roleplay? ¿a formación finalizada?) sería inventarse el journey de cada persona; esa vuelta la decide el equipo, y queda
+a mano si algún día hace falta (bastaría registrar el paso previo en `audit_logs` al entrar).
+
+**Alternativas consideradas.** (a) Un cron de barrido: latencia y una copia más de la regla. (b) Mover desde la ruta
+`payments/mark`: solo cubre el camino manual y deja fuera cualquier otro escritor del flag. (c) Devolver al paso anterior
+al cobrar: necesita guardar el origen y decidir el destino cuando el origen ya no existe (paso borrado o journey
+reordenado).
+
+**Owner:** Buffy.

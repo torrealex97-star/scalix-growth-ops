@@ -137,6 +137,25 @@ test('el paso inicial automático es el primero de la semilla', async () => {
   assert.match(sql, /method = 'reserva'/)
 })
 
+test('el movimiento automático por impago usa un paso de Incidencias de la semilla', async () => {
+  const sql = await readFile(
+    new URL('../supabase/migrations/20261208180000_student_journey_impagos_automatico.sql', import.meta.url),
+    'utf8'
+  )
+  const declarado = sql.match(/p\.slug = '([a-z0-9_]+)'/)
+  assert.ok(declarado, 'el trigger de impagos tiene que declarar el slug del paso')
+  assert.ok(
+    PASOS_SEMILLA.some((p) => p.slug === declarado[1] && p.category === 'Incidencias'),
+    `«${declarado[1]}» tiene que ser un paso de Incidencias de la semilla`
+  )
+  // Solo cuotas vencidas Y marcadas en mora: vencida sin flag no mueve a nadie.
+  assert.match(sql, /flagged_delinquent/)
+  assert.match(sql, /NEW\.status = 'overdue'/)
+  // Ni reservas ni ventas canceladas entran al journey.
+  assert.match(sql, /'reserva'/)
+  assert.match(sql, /'cancelled'/)
+})
+
 test('reordenar exige el orden completo: ni falta, ni sobra, ni se repite', () => {
   const pasos = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
   assert.deepEqual(posicionesSegunOrden(pasos, ['c', 'a', 'b']), [
