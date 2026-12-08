@@ -76,6 +76,14 @@ pasos se calculan sin el propio filtro de paso, para que elegir uno no ponga a c
 `npm run quality` (3037/3037 + 791/791, `EXIT=0`) y `npm run build` (`EXIT=0`). **NO verificado en navegador**: sin
 sesión de la subcuenta no se ha visto el kanban pintado con las 50 tarjetas ni se ha arrastrado ninguna.
 
+**Cierre (8-dic).** PR [#802](https://github.com/torrealex97-star/scalix-growth-ops/pull/802)
+(`feat/journey-inicio-llamada`, commit `fd356379`) fusionado con merge `dfdc6165`; CI del PR entero en verde (`Format ·
+Lint · Typecheck · Dead code · Unit tests` 2m54s, `Build` 4m03s, `Smoke E2E (Playwright)` 6m20s, `Release gate` y
+`Secretos (gitleaks)`; `Supabase Preview` en `skipping`). Deployment `dpl_8BjnxrYGYXP6M2B83kFfWQNHEGvo`: `readyState:
+READY`, `readySubstate: PROMOTED`, `source: git`, `githubCommitSha` = `dfdc6165` (el HEAD de `main`), alias
+`app.scalixsystems.com` y `aliasError` nulo. En producción: `/` **200**, `/<subcuenta>/students` **307** al login y
+`/api/<subcuenta>/evergreen/students/journey` **401** sin sesión.
+
 **Cierre del journey en `main` (7-dic).** PR [#800](https://github.com/torrealex97-star/scalix-growth-ops/pull/800)
 (`feat/journey-alumnos-pipeline`, commits `7cd7c6ad` + `5033c87a`) fusionado con merge commit `16e594da`; rama borrada
 en remoto y en local. CI del PR **entero en verde** (`Format · Lint · Typecheck · Dead code · Unit tests` 2m57s, `Build`
