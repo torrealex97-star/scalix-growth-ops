@@ -132,6 +132,20 @@ en verde (`Format · Lint · Typecheck · Dead code · Unit tests` 2m50s, `Build
 PROMOTED`, sha `98e330c4`, alias `app.scalixsystems.com`, `aliasError` nulo. En producción: `/` **200** y
 `/<subcuenta>/students` **307** al login.
 
+**Impagos automáticos (8-dic, Buffy).** Quien tiene una cuota **vencida y marcada en mora** pasa solo a «Impagos» del
+journey: migración `20261208180000`, aplicada y registrada. El disparador es la propia cuota, no un cron: un trigger
+`AFTER INSERT OR UPDATE OF flagged_delinquent, status` en `sale_expected_installments` con `WHEN (flagged_delinquent AND
+status = 'overdue')`. Hoy el flag solo lo escribe **marcar la cuota como morosa desde Finanzas → Morosidad**
+(`PATCH /evergreen/payments/mark`, `action: 'delinquent'`); el cron de recordatorios pone `overdue` **sin** flag, así que
+una cuota solo vencida no mueve a nadie. Excluye ventas canceladas y reservas, no reescribe nada si ya está en «Impagos»
+y deja `audit_logs` con `origen: 'cuota_en_mora'` y `moved_by` NULL (así se distingue de un arrastre manual). Cobrar o
+desmarcar la cuota **no** devuelve a nadie al paso anterior: no se guarda el paso de origen y esa vuelta la decide el
+equipo. INSPECTED: trigger vivo (`tgenabled = 'O'`, `WHEN (new.flagged_delinquent AND new.status = 'overdue')`) y el
+relleno de morosas ya existentes sin cambios (48 filas de progreso antes y después; 1 en «Impagos»). TESTED: dry-run
+`BEGIN … ROLLBACK` —una alumna sacada de «Onboarding» y marcada en mora volvió a «Impagos» con 1 fila de auditoría, y
+una venta cancelada quedó con 0 filas— y `npm run quality` en verde. **NO verificado en navegador** ni marcando una
+cuota real desde Finanzas: no hay sesión de la subcuenta en esta máquina.
+
 **Cierre del journey en `main` (7-dic).** PR [#800](https://github.com/torrealex97-star/scalix-growth-ops/pull/800)
 (`feat/journey-alumnos-pipeline`, commits `7cd7c6ad` + `5033c87a`) fusionado con merge commit `16e594da`; rama borrada
 en remoto y en local. CI del PR **entero en verde** (`Format · Lint · Typecheck · Dead code · Unit tests` 2m57s, `Build`
