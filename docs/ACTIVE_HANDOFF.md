@@ -84,6 +84,24 @@ READY`, `readySubstate: PROMOTED`, `source: git`, `githubCommitSha` = `dfdc6165`
 `app.scalixsystems.com` y `aliasError` nulo. En producción: `/` **200**, `/<subcuenta>/students` **307** al login y
 `/api/<subcuenta>/evergreen/students/journey` **401** sin sesión.
 
+**Paso inicial automático para matrículas nuevas (8-dic, Buffy).** Una venta nueva ya no nace en «Sin paso»: el trigger
+`student_journey_paso_inicial` (`AFTER INSERT` en `public.sales` → `student_journey_asignar_paso_inicial()`, migración
+`20261208140000_student_journey_paso_inicial_trigger.sql`, aplicada y **registrada** el 8-dic) escribe la fila de
+`student_journey_progress` con el paso `roleplay_inicio_llamada` de la misma subcuenta. Se hizo en la base y no en el
+alta porque una venta nace por cuatro vías y **solo una pasa por código compartido**: el alta manual
+(`app/[tenant]/ventas/registro/nueva/page.tsx:790`, INSERT desde el navegador con RLS), la RPC
+`resolve_payment_inbox` (`app/api/[tenant]/evergreen/sales/payment-inbox/resolve/route.ts`), el backfill de Stripe
+(`app/api/[tenant]/evergreen/stripe-backfill/registrar/route.ts:250`) y el alta de la venta real de una reserva
+completada (fila nueva con `converted_from_reservation_id`, mismo formulario de alta). El trigger es `SECURITY DEFINER`
+porque el progreso solo es escribible por service-role (RLS RESTRICTIVE) y el alta manual entra con la sesión del
+usuario; excluye reservas (`payment_plans.method = 'reserva'`), no pisa filas existentes (`ON CONFLICT DO NOTHING`),
+`moved_by` queda NULL y **solo** actúa en INSERT: mover a alguien a «Sin paso» sigue siendo definitivo. INSPECTED: el
+trigger existe y está enabled en producción (`tgenabled = 'O'`, `AFTER INSERT`, función `prosecdef = true`) y las
+cuentas siguen en 57 ventas / 50 filas de progreso. TESTED: dry-run `BEGIN … ROLLBACK` con dos sondas clonadas —una
+venta nueva acabó en «Roleplay - Inicio de llamada» y una reserva con 0 filas de progreso, sin dejar rastro—, y prueba
+nueva en `tests/students-journey.test.mjs` que falla si el slug del trigger desaparece de `PASOS_SEMILLA`. **NO
+verificado en navegador**: dar de alta una venta real y ver la tarjeta en la columna requiere sesión de la subcuenta.
+
 **Cierre del journey en `main` (7-dic).** PR [#800](https://github.com/torrealex97-star/scalix-growth-ops/pull/800)
 (`feat/journey-alumnos-pipeline`, commits `7cd7c6ad` + `5033c87a`) fusionado con merge commit `16e594da`; rama borrada
 en remoto y en local. CI del PR **entero en verde** (`Format · Lint · Typecheck · Dead code · Unit tests` 2m57s, `Build`
