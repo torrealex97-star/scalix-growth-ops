@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 
 import {
@@ -109,6 +110,27 @@ test('el slug de un paso nuevo respeta el alfabeto de la base y no pisa el de ot
   assert.equal(slugDePasoLibre('Onboarding', ['onboarding']), 'onboarding_2')
   assert.equal(slugDePasoLibre('Onboarding', ['onboarding', 'onboarding_2']), 'onboarding_3')
   assert.equal(slugDePasoLibre('Onboarding', ['otro']), 'onboarding')
+})
+
+// ── PASO INICIAL AUTOMÁTICO ────────────────────────────────────────────────────────────────────
+// Una matrícula nueva entra sola en «Roleplay - Inicio de llamada» desde un trigger de `sales`. El trigger busca el paso
+// por slug, así que renombrar el slug de la semilla lo dejaría apuntando a nada sin que falle ninguna query: esta prueba
+// es la que lo caza.
+
+test('el paso inicial automático apunta a un slug que existe en la semilla', async () => {
+  const sql = await readFile(
+    new URL('../supabase/migrations/20261208140000_student_journey_paso_inicial_trigger.sql', import.meta.url),
+    'utf8'
+  )
+  const declarado = sql.match(/p\.slug = '([a-z0-9_]+)'/)
+  assert.ok(declarado, 'el trigger tiene que declarar el slug del paso inicial')
+  const slugs = PASOS_SEMILLA.map((p) => p.slug)
+  assert.ok(
+    slugs.includes(declarado[1]),
+    `el trigger asigna «${declarado[1]}», que ya no está en la semilla (${slugs.join(', ')})`
+  )
+  // Y no debe asignar reservas: no son alumnas hasta que se completa el pago.
+  assert.match(sql, /method = 'reserva'/)
 })
 
 test('reordenar exige el orden completo: ni falta, ni sobra, ni se repite', () => {

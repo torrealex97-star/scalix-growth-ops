@@ -285,3 +285,31 @@ antes, y eso es una acción de producto, no un efecto colateral del catálogo—
 nuevos nacen sin ser cierre y el cierre sigue decidiéndose en el modelo, no en la UI.
 
 **Owner:** Buffy.
+
+## 2026-12-08 — El paso inicial del journey lo asigna la base, no cada alta de venta
+
+**Contexto.** El backfill del 8-dic dejó a las alumnas existentes en «Roleplay - Inicio de llamada», pero una matrícula
+nueva nacía en «Sin paso» y había que moverla a mano. Una venta nace por cuatro vías y no todas pasan por código de
+aplicación: el alta manual (`app/[tenant]/ventas/registro/nueva/page.tsx`, INSERT desde el navegador con RLS
+`created_by = auth.uid()`), la RPC `resolve_payment_inbox` (pago conciliado), el backfill de Stripe
+(`/evergreen/stripe-backfill/registrar`) y el alta de la venta real de una reserva completada (fila nueva con
+`converted_from_reservation_id`, por el mismo formulario).
+
+**Decisión.** Un trigger `AFTER INSERT` en `public.sales` (`student_journey_paso_inicial` →
+`student_journey_asignar_paso_inicial()`, migración `20261208140000`) escribe la fila de `student_journey_progress` con el
+paso de slug `roleplay_inicio_llamada` de la misma subcuenta. `SECURITY DEFINER` porque el alta manual entra con la
+sesión del usuario y el progreso solo es escribible por service-role (RLS RESTRICTIVE). Excluye reservas
+(`payment_plans.method = 'reserva'`), no pisa filas existentes (`ON CONFLICT DO NOTHING`), deja `moved_by` NULL y solo
+actúa en INSERT: mover a alguien a «Sin paso» sigue siendo definitivo. Una prueba lee la migración y falla si el slug del
+trigger desaparece de `PASOS_SEMILLA`, que es la única forma de romperlo en silencio.
+
+**Por qué así.** Repetir la asignación en las cuatro altas era duplicar la regla en cuatro sitios que ya difieren en todo
+lo demás, y la quinta vía —la que aún no existe— se olvidaría. `sales` es el único sitio por el que pasan todas. Y el
+alta manual no puede escribir el progreso desde el navegador: la política es RESTRICTIVE y service-role no está ahí.
+
+**Alternativas consideradas.** (a) Una función de servidor que cada alta llame después de insertar: cubre tres de las
+cuatro vías y deja fuera la del navegador salvo que se añada una ruta de API solo para esto. (b) Asignar «al vuelo» en
+la lectura del journey (GET): haría imposible el estado «Sin paso» —la pantalla lo volvería a rellenar— y escribiría en
+un GET. (c) Un default de columna: el paso depende de la subcuenta, no de la fila.
+
+**Owner:** Buffy.
