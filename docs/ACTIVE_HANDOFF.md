@@ -102,6 +102,15 @@ venta nueva acabó en «Roleplay - Inicio de llamada» y una reserva con 0 filas
 nueva en `tests/students-journey.test.mjs` que falla si el slug del trigger desaparece de `PASOS_SEMILLA`. **NO
 verificado en navegador**: dar de alta una venta real y ver la tarjeta en la columna requiere sesión de la subcuenta.
 
+**Cierre del paso inicial automático (8-dic).** PR
+[#804](https://github.com/torrealex97-star/scalix-growth-ops/pull/804)
+(`feat/journey-paso-inicial-automatico`, commit `b234b78e`) fusionado con merge `0663fcb7`; CI del PR entero en verde
+(`Format · Lint · Typecheck · Dead code · Unit tests` 2m29s, `Build` 3m48s, `Smoke E2E (Playwright)` 6m18s, `Release
+gate` y `Secretos`). Deployment `dpl_7vXzcKeexzUxvMT96C4aLErx9Rny`: `readyState: READY`, `readySubstate: PROMOTED`,
+sha `0663fcb7`, alias `app.scalixsystems.com`, `aliasError` nulo. En producción: `/` **200** y `/<subcuenta>/students`
+**307** al login. `npm run quality` en verde durante el gate (**3038/3038** tests y **791/791** métricas; el 3038 sale de
+la prueba nueva del slug).
+
 **Cierre del journey en `main` (7-dic).** PR [#800](https://github.com/torrealex97-star/scalix-growth-ops/pull/800)
 (`feat/journey-alumnos-pipeline`, commits `7cd7c6ad` + `5033c87a`) fusionado con merge commit `16e594da`; rama borrada
 en remoto y en local. CI del PR **entero en verde** (`Format · Lint · Typecheck · Dead code · Unit tests` 2m57s, `Build`
