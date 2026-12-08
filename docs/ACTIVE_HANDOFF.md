@@ -111,6 +111,20 @@ sha `0663fcb7`, alias `app.scalixsystems.com`, `aliasError` nulo. En producción
 **307** al login. `npm run quality` en verde durante el gate (**3038/3038** tests y **791/791** métricas; el 3038 sale de
 la prueba nueva del slug).
 
+**Punto de partida en Onboarding, incidencias y ventas canceladas (8-dic, Buffy).** Tres cambios sobre el journey: (1)
+una matrícula nueva entra en **Onboarding**, no en el roleplay — migración `20261208160100`, aplicada y registrada; el
+trigger solo cambia el slug que asigna, no reasigna a nadie—; (2) categoría **Incidencias** con «Devoluciones» e
+«Impagos» al final del pipeline (`20261208160000`, aplicada y registrada: se insertan en el catálogo de toda subcuenta
+que YA tenía pasos, no solo en la semilla, porque la semilla únicamente siembra subcuentas vacías); y (3) la pantalla
+Alumnos **excluye las ventas canceladas** además de las reservas: una matrícula anulada no es un alumno y era el origen
+de las tarjetas repetidas — tres personas tenían una venta cancelada conviviendo con la buena, así que salían dos veces
+en el kanban—. Mismo criterio que Ventas → Pagos, que tampoco las cuenta. INSPECTED: catálogo vivo con **10 pasos** en
+orden 0–9 («Incidencias» 8 y 9, `is_terminal` sigue solo en «Formación Finalizada») y trigger con slug `onboarding`.
+TESTED: dry-run `BEGIN … ROLLBACK` (venta clonada → «Onboarding»; reserva clonada → 0 filas; catálogo con los dos pasos
+nuevos), `npm run quality` en verde (**3038/3038** y **791/791**) y `npm run build`. VERIFIED en la BD: la alumna con la
+cuota 1 vencida y marcada en mora quedó en «Impagos» con su fila en `audit_logs` (`moved_by` NULL: la movió el agente,
+no una persona). **NO verificado en navegador**: no hay sesión de la subcuenta en esta máquina.
+
 **Cierre del journey en `main` (7-dic).** PR [#800](https://github.com/torrealex97-star/scalix-growth-ops/pull/800)
 (`feat/journey-alumnos-pipeline`, commits `7cd7c6ad` + `5033c87a`) fusionado con merge commit `16e594da`; rama borrada
 en remoto y en local. CI del PR **entero en verde** (`Format · Lint · Typecheck · Dead code · Unit tests` 2m57s, `Build`

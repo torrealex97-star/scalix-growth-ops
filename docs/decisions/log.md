@@ -313,3 +313,29 @@ la lectura del journey (GET): haría imposible el estado «Sin paso» —la pant
 un GET. (c) Un default de columna: el paso depende de la subcuenta, no de la fila.
 
 **Owner:** Buffy.
+
+## 2026-12-08 — Incidencias fuera del camino feliz, y una venta cancelada no es un alumno
+
+**Contexto.** El kanban enseñaba dos tarjetas de la misma persona. No era un fallo de render: tres personas tenían **dos
+ventas de la misma compra**, una `cancelled` (a veces con el contrato firmado colgando) y otra `active` (con el cobro y
+la comisión). La pantalla solo excluía reservas, así que pintaba las dos. Además el journey no tenía dónde poner a quien
+deja de pagar o pide la devolución, y el paso inicial automático apuntaba al roleplay en vez de a la puerta de entrada.
+
+**Decisión.** (1) La pantalla Alumnos excluye `sales.status = 'cancelled'` además de las reservas: una matrícula anulada
+no es un alumno, y es el mismo criterio que Ventas → Pagos, que no cuenta ni la cancelada ni la reembolsada. (2) El
+catálogo gana la categoría **Incidencias** con «Devoluciones» e «Impagos» al final del pipeline (`is_terminal` sigue
+siendo solo de «Formación Finalizada»), en la semilla **y** en el catálogo de las subcuentas que ya tenían pasos: la
+semilla solo siembra subcuentas vacías, así que sin el `INSERT` por subcuenta la categoría no habría llegado a las que
+están en marcha. (3) El trigger de alta asigna **Onboarding**, el primer paso, en vez del roleplay.
+
+**Por qué así.** Borrar las ventas canceladas habría sido lo rápido y lo peor: una de ellas sostiene el contrato firmado
+y varias tienen histórico financiero colgando; esconderlas en la pantalla arregla el duplicado sin tocar dinero ni
+papeles. Deduplicar por contacto tampoco: quien compra dos programas distintos en fechas distintas es dos matrículas
+legítimas y una sola tarjeta escondería la segunda. Las incidencias van al final porque no son un avance del programa, y
+en categoría propia para poder filtrarlas solas.
+
+**Alternativas consideradas.** (a) Un paso único «Incidencia» con el motivo en notas: dos columnas se leen de un golpe y
+no obligan a abrir la ficha. (b) Borrar los pasos al cerrar la incidencia: el histórico de `audit_logs` ya cuenta el
+recorrido; el progreso guarda dónde está hoy.
+
+**Owner:** Buffy.

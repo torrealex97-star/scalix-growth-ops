@@ -327,10 +327,12 @@ export default function StudentsPage() {
         if (c.sale_id && !bySale.has(c.sale_id)) bySale.set(c.sale_id, c)
         if (c.contact_id && !byContact.has(c.contact_id)) byContact.set(c.contact_id, c)
       }
-      // Excluye las reservas (payment_plans.method === 'reserva'): no son alumnos todavía
+      // Excluye las reservas (payment_plans.method === 'reserva'): no son alumnos todavía. Y las ventas canceladas:
+      // una matrícula anulada no es un alumno y casi siempre es el alta duplicada de la misma compra (la cancelada
+      // convivía con la buena y la misma persona salía en dos tarjetas). Mismo criterio que Ventas → Pagos.
       const allRows = (salesRes.data as unknown as StudentRow[]) || []
       const merged = allRows
-        .filter((r) => r.payment_plans?.method !== 'reserva')
+        .filter((r) => r.payment_plans?.method !== 'reserva' && r.status !== 'cancelled')
         .map((r) => {
           const t = bySale.get(r.id) || (r.contacts?.id ? byContact.get(r.contacts.id) : undefined)
           return {

@@ -51,6 +51,10 @@ export const PASOS_SEMILLA: readonly PasoSemilla[] = [
   { slug: 'caso_exito_grabado', name: 'Caso de éxito grabado', category: 'Casos de éxito' },
   { slug: 'inactiva_roleplay', name: 'Inactiva - Roleplay', category: 'Roleplay' },
   { slug: 'formacion_finalizada', name: 'Formación Finalizada', category: 'Formación', isTerminal: true },
+  // Incidencias: estados fuera del camino feliz del programa. Van al final del pipeline a propósito —no son un avance—
+  // y se quedan en la categoría propia para poder filtrarlas solas.
+  { slug: 'devoluciones', name: 'Devoluciones', category: 'Incidencias' },
+  { slug: 'impagos', name: 'Impagos', category: 'Incidencias' },
 ]
 
 export type CategoriaConPasos = {

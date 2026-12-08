@@ -41,13 +41,20 @@ test('la semilla conserva los nombres del negocio, en orden y sin duplicados', (
       'Caso de éxito grabado',
       'Inactiva - Roleplay',
       'Formación Finalizada',
+      'Devoluciones',
+      'Impagos',
     ]
   )
   const slugs = PASOS_SEMILLA.map((p) => p.slug)
   assert.equal(new Set(slugs).size, slugs.length, 'un slug repetido no se puede sembrar dos veces')
-  // Un solo paso de cierre: el kanban marca el final, no lo esconde.
-  assert.equal(PASOS_SEMILLA.filter((p) => p.isTerminal).length, 1)
-  assert.equal(PASOS_SEMILLA[PASOS_SEMILLA.length - 1].isTerminal, true)
+  // Un solo paso de cierre: el kanban marca el final, no lo esconde. Las incidencias van detrás y NO son cierre.
+  const cierre = PASOS_SEMILLA.filter((p) => p.isTerminal)
+  assert.equal(cierre.length, 1)
+  assert.equal(cierre[0].slug, 'formacion_finalizada')
+  assert.deepEqual(
+    PASOS_SEMILLA.filter((p) => p.category === 'Incidencias').map((p) => p.name),
+    ['Devoluciones', 'Impagos']
+  )
 })
 
 test('agrupar por categoría respeta el orden del pipeline, no el alfabético', () => {
@@ -117,18 +124,15 @@ test('el slug de un paso nuevo respeta el alfabeto de la base y no pisa el de ot
 // por slug, así que renombrar el slug de la semilla lo dejaría apuntando a nada sin que falle ninguna query: esta prueba
 // es la que lo caza.
 
-test('el paso inicial automático apunta a un slug que existe en la semilla', async () => {
+test('el paso inicial automático es el primero de la semilla', async () => {
   const sql = await readFile(
-    new URL('../supabase/migrations/20261208140000_student_journey_paso_inicial_trigger.sql', import.meta.url),
+    new URL('../supabase/migrations/20261208160100_student_journey_paso_inicial_onboarding.sql', import.meta.url),
     'utf8'
   )
   const declarado = sql.match(/p\.slug = '([a-z0-9_]+)'/)
   assert.ok(declarado, 'el trigger tiene que declarar el slug del paso inicial')
-  const slugs = PASOS_SEMILLA.map((p) => p.slug)
-  assert.ok(
-    slugs.includes(declarado[1]),
-    `el trigger asigna «${declarado[1]}», que ya no está en la semilla (${slugs.join(', ')})`
-  )
+  // Una matrícula nueva cae en el primer paso del journey: si la semilla se reordena, esto lo caza.
+  assert.equal(declarado[1], PASOS_SEMILLA[0].slug)
   // Y no debe asignar reservas: no son alumnas hasta que se completa el pago.
   assert.match(sql, /method = 'reserva'/)
 })
