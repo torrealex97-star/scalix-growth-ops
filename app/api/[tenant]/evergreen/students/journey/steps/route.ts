@@ -160,7 +160,9 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ te
         return NextResponse.json({ error: `No se pudo leer el catálogo: ${actual.error}` }, { status: 500 })
       const delJourney = actual.steps.filter((p) => p.journey === journey)
       const filas = posicionesSegunOrden(delJourney, orden)
-      if (!filas) {
+      // Un journey sin pasos y una lista vacía «cuadran» para el helper; reordenar nada no es un cambio, y un UPSERT
+      // con cero filas no es una escritura: se responde 400 en vez de mandar una sentencia vacía a la base.
+      if (!filas || filas.length === 0) {
         return NextResponse.json({ error: 'El orden no coincide con los pasos de este journey' }, { status: 400 })
       }
 

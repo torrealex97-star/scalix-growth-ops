@@ -65,6 +65,17 @@ guardado un paso desde la UI —el `next dev` local sigue sin arrancar con el `.
 sesión de la subcuenta—, así que el alta, el renombrado al salir del campo y el reordenar están probados solo por sus
 helpers y por el `build`, no contra la BD.
 
+**Punto de partida en «Inicio de llamada» (8-dic, Buffy).** Las alumnas ya no arrancan en «Sin paso»: la migración
+`20261208120000_student_journey_inicio_llamada.sql` (aplicada y **registrada** el 8-dic) asigna a toda venta SIN progreso
+el paso `roleplay_inicio_llamada` de su propia subcuenta, excluyendo reservas (`payment_plans.method = 'reserva'`), que
+no son alumnas todavía. Es idempotente (`NOT EXISTS` + `ON CONFLICT DO NOTHING`), `moved_by` queda NULL porque no lo movió
+una persona, y una alumna ya movida no vuelve atrás. Medido en producción (WDC): **50 filas**, todas en «Roleplay -
+Inicio de llamada», 0 reservas tocadas. Además la pantalla Alumnos abre en **«Todo el periodo»** —heredaba el default
+global `month` y en diciembre el kanban salía a cero porque las ventas eran de abr–nov— y los contadores del selector de
+pasos se calculan sin el propio filtro de paso, para que elegir uno no ponga a cero las demás opciones. TESTED:
+`npm run quality` (3037/3037 + 791/791, `EXIT=0`) y `npm run build` (`EXIT=0`). **NO verificado en navegador**: sin
+sesión de la subcuenta no se ha visto el kanban pintado con las 50 tarjetas ni se ha arrastrado ninguna.
+
 **Cierre del journey en `main` (7-dic).** PR [#800](https://github.com/torrealex97-star/scalix-growth-ops/pull/800)
 (`feat/journey-alumnos-pipeline`, commits `7cd7c6ad` + `5033c87a`) fusionado con merge commit `16e594da`; rama borrada
 en remoto y en local. CI del PR **entero en verde** (`Format · Lint · Typecheck · Dead code · Unit tests` 2m57s, `Build`

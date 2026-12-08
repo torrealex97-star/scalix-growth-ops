@@ -8,7 +8,7 @@ import { formatCurrency, formatDate, formatPercent } from '@/lib/utils'
 import { detalleMuestra, razon, type Razon } from '@/lib/metrics/razon'
 import { addMonthsUTC, parseFechaDia } from '@/lib/sales/plan-cuotas'
 import { PeriodFilterBar } from '@/components/os/PeriodFilterBar'
-import { DEFAULT_PERIOD, getPeriodRange, inPeriod, type PeriodPreset } from '@/lib/filters/period'
+import { getPeriodRange, inPeriod, type PeriodPreset } from '@/lib/filters/period'
 import { SearchBox, normalizeText } from '@/components/ui/search-box'
 import { useSesion, useTenant, useTenantId } from '@/lib/tenant-context'
 import { StripePendientesAviso } from '@/components/os/StripePendientesAviso'
@@ -258,7 +258,9 @@ export default function StudentsPage() {
   const [onbView, setOnbView] = useState<OnbView>('all')
   const [q, setQ] = useState('')
   const [expanded, setExpanded] = useState<string | null>(null)
-  const [periodPreset, setPeriodPreset] = useState<PeriodPreset>(DEFAULT_PERIOD)
+  // El pipeline abre en «Todo el periodo» a propósito: el journey de un alumn@ no empieza el día 1 de cada mes, y con
+  // el default global ('month') una subcuenta cuyas ventas son de meses anteriores abría el kanban con todo a cero.
+  const [periodPreset, setPeriodPreset] = useState<PeriodPreset>('all')
   const [customFrom, setCustomFrom] = useState('')
   const [customTo, setCustomTo] = useState('')
   // Journey: pipeline de pasos (onboarding, roleplays, formación finalizada…) y en qué paso va cada venta.
@@ -527,16 +529,12 @@ export default function StudentsPage() {
     return { ids: new Set(pasosVisibles.map((p) => p.id)), conSinPaso: categoryFilter === 'all' }
   }, [stepFilter, categoryFilter, journeyFilter, pasosVisibles])
 
-  const filtered = useMemo(() => {
+  // Base de la pantalla: periodo, engagement, funnel de onboarding y búsqueda. Los contadores del selector de pasos se
+  // calculan aquí y NO sobre `filtered`: contados después de aplicar el propio filtro de paso, elegir uno pondría a cero
+  // todas las demás opciones del selector y dejaría de verse dónde hay gente.
+  const baseFiltrada = useMemo(() => {
     let base = filter === 'all' ? periodRows : periodRows.filter((r) => r.contacts?.engagement_score === filter)
     if (onbView !== 'all') base = base.filter((r) => matchesOnbView(r, onbView))
-    if (filtroJourney) {
-      const { ids, conSinPaso } = filtroJourney
-      base = base.filter((r) => {
-        const stepId = progreso[r.id]
-        return stepId ? ids.has(stepId) : conSinPaso
-      })
-    }
     const nq = normalizeText(q.trim())
     if (!nq) return base
     return base.filter(
@@ -545,7 +543,16 @@ export default function StudentsPage() {
         normalizeText(r.contacts?.email || '').includes(nq) ||
         normalizeText(r.products?.name || '').includes(nq)
     )
-  }, [periodRows, filter, onbView, q, filtroJourney, progreso])
+  }, [periodRows, filter, onbView, q])
+
+  const filtered = useMemo(() => {
+    if (!filtroJourney) return baseFiltrada
+    const { ids, conSinPaso } = filtroJourney
+    return baseFiltrada.filter((r) => {
+      const stepId = progreso[r.id]
+      return stepId ? ids.has(stepId) : conSinPaso
+    })
+  }, [baseFiltrada, filtroJourney, progreso])
 
   // Funnel de onboarding: accesos enviados → click en landing → agendado → onboarded.
   const funnel = useMemo(() => {
@@ -617,16 +624,16 @@ export default function StudentsPage() {
     [filtered, progreso]
   )
 
-  // El kanban cuenta los alumnos que caen en cada paso DESPUÉS de los filtros: un contador que no cuadra con lo que
-  // hay en la columna es peor que no ponerlo.
+  // Cuántos alumnos caen en cada paso con los filtros de la pantalla (periodo, engagement, funnel, búsqueda). Se cuenta
+  // sobre `baseFiltrada` para que el selector de pasos diga dónde hay gente aunque ya haya un paso elegido.
   const porPasoCount = useMemo(() => {
     const cuenta: Record<string, number> = { [SIN_PASO]: 0 }
-    for (const r of filtered) {
+    for (const r of baseFiltrada) {
       const clave = progreso[r.id] ?? SIN_PASO
       cuenta[clave] = (cuenta[clave] ?? 0) + 1
     }
     return cuenta
-  }, [filtered, progreso])
+  }, [baseFiltrada, progreso])
 
   const sinPasoCount = porPasoCount[SIN_PASO] ?? 0
 
