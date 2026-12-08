@@ -1,8 +1,9 @@
 'use client'
 
 import { Fragment, useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
-import { GraduationCap, ChevronDown, ChevronUp, LayoutGrid, Settings2, Table2 } from 'lucide-react'
+import { GraduationCap, ChevronDown, ChevronUp, ExternalLink, LayoutGrid, Settings2, Table2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { formatCurrency, formatDate, formatPercent } from '@/lib/utils'
 import { detalleMuestra, razon, type Razon } from '@/lib/metrics/razon'
@@ -622,6 +623,7 @@ export default function StudentsPage() {
         importe: Number(r.gross_amount) || 0,
         stepId: progreso[r.id] ?? null,
         engagement: r.contacts?.engagement_score ?? null,
+        contactId: r.contacts?.id ?? null,
       })),
     [filtered, progreso]
   )
@@ -1004,7 +1006,18 @@ export default function StudentsPage() {
                     <Fragment key={r.id}>
                       <tr className="border-b border-border/50 last:border-0 hover:bg-card/50">
                         <td className="p-3">
-                          <div className="text-foreground">{contact?.full_name ?? '—'}</div>
+                          {/* La ficha (pagos, feedback, contacto) es la del CONTACTO de esta venta: el nombre lleva
+                              directo a ella, abierta en la pestaña «Alumno». */}
+                          {contact?.id ? (
+                            <Link
+                              href={`/${tenant}/crm/contactos/${contact.id}?tab=alumno`}
+                              className="text-foreground hover:text-brand-300 hover:underline"
+                            >
+                              {contact.full_name}
+                            </Link>
+                          ) : (
+                            <div className="text-foreground">—</div>
+                          )}
                           {contact?.email && <div className="text-xs text-muted-foreground">{contact.email}</div>}
                         </td>
                         <td className="p-3 text-muted-foreground">{r.products?.name ?? '—'}</td>
@@ -1139,12 +1152,23 @@ export default function StudentsPage() {
                           </select>
                         </td>
                         <td className="p-3 text-right">
-                          <button
-                            onClick={() => setExpanded(isOpen ? null : r.id)}
-                            className="text-brand-400 hover:text-brand-300 inline-flex items-center gap-1 text-xs"
-                          >
-                            Detalle {isOpen ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-                          </button>
+                          <div className="flex items-center justify-end gap-3">
+                            {contact?.id && (
+                              <Link
+                                href={`/${tenant}/crm/contactos/${contact.id}?tab=alumno`}
+                                className="text-brand-400 hover:text-brand-300 inline-flex items-center gap-1 text-xs"
+                                title="Abrir su ficha: contacto, journey, pagos y feedback"
+                              >
+                                Ficha <ExternalLink className="w-3 h-3" />
+                              </Link>
+                            )}
+                            <button
+                              onClick={() => setExpanded(isOpen ? null : r.id)}
+                              className="text-brand-400 hover:text-brand-300 inline-flex items-center gap-1 text-xs"
+                            >
+                              Detalle {isOpen ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                            </button>
+                          </div>
                         </td>
                       </tr>
                       {isOpen && (

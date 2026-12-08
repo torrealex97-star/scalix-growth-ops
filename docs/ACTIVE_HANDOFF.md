@@ -151,6 +151,16 @@ merge `e3613678`; CI del PR entero en verde (`Format · Lint · Typecheck · Dea
 `Smoke E2E (Playwright)` 4m49s, `Release gate` y `Secretos`). Deployment `dpl_EgbNPzUSctXzTiyiDy8bBLcdmemn`:
 `readyState: READY`, `readySubstate: PROMOTED`, sha `e3613678`, alias `app.scalixsystems.com`, `aliasError` nulo.
 
+**Ficha de la alumna (8-dic, Buffy).** El journey y los impagos se ven desde la propia ficha: en Alumnos el nombre y el
+botón «Ficha» (tabla) y «Abrir ficha» (tarjeta del kanban) llevan a
+`/<subcuenta>/crm/contactos/<contactId>?tab=alumno`. La ficha abre en la pestaña pedida (`?tab=`, leída de la URL en el
+navegador para no exigir `Suspense`) y la pestaña «Alumno» es ahora el 360: contacto en la cabecera, engagement/NPS/
+promesa/TTFV, **journey** por venta (paso y fecha), **pagos** por venta (cobrado / por cobrar / impago, próxima cuota y
+cuotas marcadas en mora) y **feedback** (respuestas emparejadas con su contacto, las tres últimas). Todo va atado a sus
+datos: cuotas y cobros por los `sale_id` de sus ventas (ya era así), journey por `sale_id`, feedback por `contact_id`.
+La pestaña «Alumno» existe con solo tener una venta de alumna —antes exigía engagement/NPS/promesa puestos a mano, así
+que una recién comprada no la tenía— y deja fuera canceladas y reservas, igual que Alumnos.
+
 **Cierre del journey en `main` (7-dic).** PR [#800](https://github.com/torrealex97-star/scalix-growth-ops/pull/800)
 (`feat/journey-alumnos-pipeline`, commits `7cd7c6ad` + `5033c87a`) fusionado con merge commit `16e594da`; rama borrada
 en remoto y en local. CI del PR **entero en verde** (`Format · Lint · Typecheck · Dead code · Unit tests` 2m57s, `Build`

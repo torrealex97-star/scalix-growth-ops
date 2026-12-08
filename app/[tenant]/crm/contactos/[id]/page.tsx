@@ -53,7 +53,8 @@ import type {
   Commission,
   CustomFieldDef,
 } from '@/lib/types/database'
-import { planCuotasDeVenta } from '@/lib/sales/plan-cuotas'
+import { planCuotasDeVenta, type PlanCuotas } from '@/lib/sales/plan-cuotas'
+import type { PasoJourney } from '@/lib/students/journey'
 import type { Qualification, QualificationAnswer } from '@/lib/qualification'
 import { LEAD_STATUS_COLORS, LEAD_STATUS_LABELS } from '@/lib/lead-status'
 import { useSesion, useTenant, useTenantId } from '@/lib/tenant-context'
@@ -94,6 +95,10 @@ const APPOINTMENT_STATUS_LABELS: Record<string, string> = {
   cancelled_admin: 'Cancelada (admin)',
   cancelled_lead: 'Cancelada (lead)',
 }
+
+// Pestañas que un enlace puede pedir (`?tab=alumno` desde Alumnos). Cualquier otro valor se ignora en vez de dejar la
+// ficha en una pestaña que no existe.
+const PESTANAS = ['info', 'timeline', 'attribution', 'alumno', 'forms', 'notes', 'appointments', 'sales']
 
 const SALE_STATUS_COLORS: Record<string, string> = {
   // Verde = dinero cobrado, coherente con la categoría "Comprado" del calendario de citas.
@@ -208,6 +213,7 @@ export default function ContactDetailPage() {
   const [colaboradorDraft, setColaboradorDraft] = useState<string>('__none__')
   const [colaboradorReason, setColaboradorReason] = useState('')
   const [savingColaborador, setSavingColaborador] = useState(false)
+  const [tab, setTab] = useState('info')
 
   // Historial completo del contacto (petición 22-sep): creado, atribución, agendas, grabaciones,
   // transcripciones, ventas, pagos, impagos, CSM, feedback del formulario, notas y contratos —
@@ -400,6 +406,13 @@ export default function ContactDetailPage() {
     load()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, sesion])
+
+  // La pestaña puede venir en el enlace (?tab=alumno desde Alumnos). Se lee de la URL en el navegador en vez de con
+  // useSearchParams para no exigir un Suspense en una ruta dinámica.
+  useEffect(() => {
+    const pedida = new URLSearchParams(window.location.search).get('tab')
+    if (pedida && PESTANAS.includes(pedida)) setTab(pedida)
+  }, [])
 
   const handleUpdateContact = async (formData: ContactFormData) => {
     if (!contact) return
@@ -656,7 +669,16 @@ export default function ContactDetailPage() {
     )
   }
 
+  // Ventas que son de alumna: las canceladas y las reservas no lo son (mismo criterio que la pantalla Alumnos). Todo lo
+  // de la pestaña «Alumno» —journey, pagos— se acota a estas ventas, no a la subcuenta.
+  const ventasAlumno = ventasConPlan.filter((v) => v.status !== 'cancelled' && v.payment_plans?.method !== 'reserva')
+  const idsAlumno = new Set(ventasAlumno.map((v) => v.id))
+  const desgloseAlumno = desgloseVentas.filter((d) => idsAlumno.has(d.venta.id))
+
+  // Cualquier contacto con una venta de alumna tiene pestaña «Alumno»: antes solo aparecía si ya le habían puesto
+  // engagement/NPS/promesa a mano, así que una alumna recién comprada no tenía dónde ver su journey ni sus cuotas.
   const isAlumno =
+    ventasAlumno.length > 0 ||
     contact.engagement_score != null ||
     contact.nps != null ||
     contact.promise_fulfilled != null ||
@@ -741,7 +763,7 @@ export default function ContactDetailPage() {
 
       {/* Tabs — INFORMACIÓN PRIMERO (estilo top CRMs: HubSpot/Salesforce/Pipedrive abren la
           ficha en la vista 360º del contacto; el timeline queda como segundo tab, no al revés). */}
-      <Tabs defaultValue="info">
+      <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="bg-card border border-border">
           <TabsTrigger value="info">Información</TabsTrigger>
           <TabsTrigger value="timeline">Timeline</TabsTrigger>
@@ -1136,7 +1158,7 @@ export default function ContactDetailPage() {
 
         {/* Alumno */}
         {isAlumno && (
-          <TabsContent value="alumno" className="mt-4">
+          <TabsContent value="alumno" className="mt-4 space-y-4">
             <div className="dashboard-card p-6">
               <h3 className="text-sm font-medium text-muted-foreground mb-4 flex items-center gap-2">
                 <GraduationCap className="w-4 h-4" />
@@ -1177,6 +1199,11 @@ export default function ContactDetailPage() {
                 </div>
               </div>
             </div>
+
+            {/* Journey, pagos y feedback de ESTA alumna: cada bloque se pide por sus ventas o por su contacto. */}
+            <BloqueJourney tenant={tenant} ventas={ventasAlumno} />
+            <BloquePagos lineas={desgloseAlumno} onVerCuotas={() => setTab('sales')} />
+            <BloqueFeedback tenant={tenant} contactId={contact.id} onVerFormularios={() => setTab('forms')} />
           </TabsContent>
         )}
 
@@ -1572,6 +1599,227 @@ export default function ContactDetailPage() {
           </div>
         </TabsContent>
       </Tabs>
+    </div>
+  )
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Pestaña «Alumno»: journey, pagos y feedback de ESTA ficha. Cada bloque se pide por sus
+// ventas o por su contacto (nunca por la subcuenta suelta): lo que se pinta es suyo.
+// ─────────────────────────────────────────────────────────────────────────────
+
+type VentaAlumna = { id: string; sale_date: string; gross_amount: number }
+
+/** Paso del journey de cada venta de la alumna (misma ruta y misma semilla que la pantalla Alumnos). */
+function BloqueJourney({ tenant, ventas }: { tenant: string; ventas: VentaAlumna[] }) {
+  const [pasos, setPasos] = useState<Map<string, PasoJourney> | null>(null)
+  const [progreso, setProgreso] = useState<Map<string, { stepId: string; movedAt: string }> | null>(null)
+  const [error, setError] = useState(false)
+
+  useEffect(() => {
+    const ctl = new AbortController()
+    fetch(`/api/${tenant}/evergreen/students/journey`, { signal: ctl.signal })
+      .then(async (r) => {
+        if (!r.ok) throw new Error('No se pudo leer el journey')
+        return (await r.json()) as {
+          steps?: PasoJourney[]
+          progress?: { sale_id: string; step_id: string | null; moved_at: string }[]
+        }
+      })
+      .then((j) => {
+        setPasos(new Map((j.steps ?? []).map((p) => [p.id, p])))
+        setProgreso(
+          new Map(
+            (j.progress ?? [])
+              .filter((g): g is { sale_id: string; step_id: string; moved_at: string } => !!g.step_id)
+              .map((g) => [g.sale_id, { stepId: g.step_id, movedAt: g.moved_at }])
+          )
+        )
+      })
+      .catch((e: Error) => e.name !== 'AbortError' && setError(true))
+    return () => ctl.abort()
+  }, [tenant])
+
+  return (
+    <div className="dashboard-card p-6">
+      <h3 className="text-sm font-medium text-muted-foreground mb-1 flex items-center gap-2">
+        <ListTree className="w-4 h-4" /> Journey
+      </h3>
+      <p className="text-3xs text-muted-foreground mb-4">
+        Los pasos los mueve el equipo desde Alumnos. «Impagos» entra solo: cuando una cuota de su venta queda vencida y
+        marcada en mora en Finanzas → Morosidad.
+      </p>
+      {error ? (
+        <p className="text-sm text-muted-foreground">No se pudo leer el journey de esta alumna.</p>
+      ) : !pasos || !progreso ? (
+        <p className="text-sm text-muted-foreground">Cargando…</p>
+      ) : ventas.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Esta ficha no tiene ventas de alumna.</p>
+      ) : (
+        <ul className="space-y-2">
+          {ventas.map((v) => {
+            const g = progreso.get(v.id)
+            const paso = g ? pasos.get(g.stepId) : null
+            const enImpagos = paso?.slug === 'impagos'
+            return (
+              <li key={v.id} className="flex flex-wrap items-center gap-2 text-sm">
+                <span className="text-muted-foreground">
+                  Venta {formatDate(v.sale_date)} · {formatCurrency(v.gross_amount)}
+                </span>
+                {paso ? (
+                  <Badge
+                    className={`border text-xs ${
+                      enImpagos
+                        ? 'bg-red-500/20 text-red-400 border-red-500/30'
+                        : 'bg-muted text-foreground border-border'
+                    }`}
+                  >
+                    {paso.category} · {paso.name}
+                  </Badge>
+                ) : (
+                  <Badge className="border border-border text-xs text-muted-foreground">Sin paso</Badge>
+                )}
+                {g && <span className="text-3xs text-muted-foreground">desde {formatDate(g.movedAt)}</span>}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+/** Cobrado / por cobrar / impago de cada venta de la alumna, calculado con el mismo calendario que la ficha de venta. */
+function BloquePagos({
+  lineas,
+  onVerCuotas,
+}: {
+  lineas: { venta: VentaAlumna; plan: PlanCuotas }[]
+  onVerCuotas: () => void
+}) {
+  const morosas = lineas.reduce((n, { plan }) => n + plan.cuotas.filter((q) => q.morosa).length, 0)
+
+  return (
+    <div className="dashboard-card p-6">
+      <div className="flex items-start justify-between gap-3 flex-wrap mb-4">
+        <h3 className="text-sm font-medium text-muted-foreground flex items-center gap-2">
+          <CreditCard className="w-4 h-4" /> Pagos
+        </h3>
+        {lineas.length > 0 && (
+          <Button variant="outline" size="sm" onClick={onVerCuotas}>
+            Ver cuotas
+          </Button>
+        )}
+      </div>
+      {lineas.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Esta ficha no tiene ventas de alumna.</p>
+      ) : (
+        <div className="space-y-3">
+          {lineas.map(({ venta, plan }) => (
+            <div key={venta.id} className="rounded-lg border border-border p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm text-foreground">
+                  Venta {formatDate(venta.sale_date)} · {formatCurrency(venta.gross_amount)}
+                </p>
+                <p className="text-3xs text-muted-foreground">
+                  {plan.fuente === 'real' ? 'Calendario de cuotas' : 'Previsión según plan y cobros'}
+                </p>
+              </div>
+              <dl className="mt-2 grid grid-cols-1 sm:grid-cols-3 gap-2 text-sm">
+                <div>
+                  <dt className="text-3xs text-muted-foreground uppercase">Cobrado</dt>
+                  <dd className="text-emerald-400">{formatCurrency(plan.cobrado)}</dd>
+                </div>
+                <div>
+                  <dt className="text-3xs text-muted-foreground uppercase">Por cobrar</dt>
+                  <dd className="text-foreground">{formatCurrency(plan.porCobrar)}</dd>
+                  {plan.proximoVencimiento && (
+                    <p className="text-3xs text-muted-foreground">vence {formatDate(plan.proximoVencimiento)}</p>
+                  )}
+                </div>
+                <div>
+                  <dt className="text-3xs text-muted-foreground uppercase">Impago</dt>
+                  <dd className={plan.impagado > 0 ? 'text-red-400' : 'text-muted-foreground'}>
+                    {formatCurrency(plan.impagado)}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          ))}
+          {morosas > 0 && (
+            <p className="text-xs text-red-400">
+              {morosas === 1 ? '1 cuota marcada en mora' : `${morosas} cuotas marcadas en mora`}: con una cuota vencida
+              y en mora su journey pasa solo a «Impagos»; cobrarla no la devuelve automáticamente al paso anterior.
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Respuestas de feedback emparejadas con este contacto, en corto. El detalle está en la pestaña Formularios. */
+function BloqueFeedback({
+  tenant,
+  contactId,
+  onVerFormularios,
+}: {
+  tenant: string
+  contactId: string
+  onVerFormularios: () => void
+}) {
+  const [respuestas, setRespuestas] = useState<
+    { id: string; form: string; created_at: string; rating: number | null; nps: number | null }[] | null
+  >(null)
+  const [error, setError] = useState(false)
+
+  useEffect(() => {
+    const ctl = new AbortController()
+    fetch(`/api/${tenant}/evergreen/contacts/${contactId}/form-responses`, { signal: ctl.signal })
+      .then(async (r) => {
+        if (!r.ok) throw new Error('No se pudieron cargar las respuestas')
+        return (await r.json()) as {
+          responses?: { id: string; form: string; created_at: string; rating: number | null; nps: number | null }[]
+        }
+      })
+      .then((j) => setRespuestas(j.responses ?? []))
+      .catch((e: Error) => e.name !== 'AbortError' && setError(true))
+    return () => ctl.abort()
+  }, [tenant, contactId])
+
+  return (
+    <div className="dashboard-card p-6">
+      <div className="flex items-start justify-between gap-3 flex-wrap mb-4">
+        <h3 className="text-sm font-medium text-muted-foreground flex items-center gap-2">
+          <MessageSquare className="w-4 h-4" /> Feedback
+        </h3>
+        {respuestas && respuestas.length > 0 && (
+          <Button variant="outline" size="sm" onClick={onVerFormularios}>
+            Ver respuestas
+          </Button>
+        )}
+      </div>
+      {error ? (
+        <p className="text-sm text-muted-foreground">No se pudieron cargar las respuestas de esta alumna.</p>
+      ) : !respuestas ? (
+        <p className="text-sm text-muted-foreground">Cargando…</p>
+      ) : respuestas.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Todavía no ha contestado ningún formulario.</p>
+      ) : (
+        <div className="space-y-2">
+          <p className="text-xs text-muted-foreground">
+            {respuestas.length === 1 ? '1 respuesta' : `${respuestas.length} respuestas`} emparejadas con su ficha.
+          </p>
+          {respuestas.slice(0, 3).map((r) => (
+            <div key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+              <span className="text-foreground">{r.form}</span>
+              <span className="text-muted-foreground">{formatDateTime(r.created_at)}</span>
+              {r.rating !== null && <span className="tabular-nums">{r.rating}/5</span>}
+              {r.nps !== null && <span className="tabular-nums">NPS {r.nps}</span>}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
