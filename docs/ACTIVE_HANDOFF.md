@@ -146,6 +146,11 @@ relleno de morosas ya existentes sin cambios (48 filas de progreso antes y despu
 una venta cancelada quedó con 0 filas— y `npm run quality` en verde. **NO verificado en navegador** ni marcando una
 cuota real desde Finanzas: no hay sesión de la subcuenta en esta máquina.
 
+**Cierre de impagos (8-dic).** PR [#808](https://github.com/torrealex97-star/scalix-growth-ops/pull/808) fusionado con
+merge `e3613678`; CI del PR entero en verde (`Format · Lint · Typecheck · Dead code · Unit tests` 2m43s, `Build` 2m56s,
+`Smoke E2E (Playwright)` 4m49s, `Release gate` y `Secretos`). Deployment `dpl_EgbNPzUSctXzTiyiDy8bBLcdmemn`:
+`readyState: READY`, `readySubstate: PROMOTED`, sha `e3613678`, alias `app.scalixsystems.com`, `aliasError` nulo.
+
 **Cierre del journey en `main` (7-dic).** PR [#800](https://github.com/torrealex97-star/scalix-growth-ops/pull/800)
 (`feat/journey-alumnos-pipeline`, commits `7cd7c6ad` + `5033c87a`) fusionado con merge commit `16e594da`; rama borrada
 en remoto y en local. CI del PR **entero en verde** (`Format · Lint · Typecheck · Dead code · Unit tests` 2m57s, `Build`
