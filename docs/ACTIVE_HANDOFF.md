@@ -125,6 +125,13 @@ nuevos), `npm run quality` en verde (**3038/3038** y **791/791**) y `npm run bui
 cuota 1 vencida y marcada en mora quedó en «Impagos» con su fila en `audit_logs` (`moved_by` NULL: la movió el agente,
 no una persona). **NO verificado en navegador**: no hay sesión de la subcuenta en esta máquina.
 
+**Cierre de Onboarding/Incidencias (8-dic).** PR
+[#806](https://github.com/torrealex97-star/scalix-growth-ops/pull/806) fusionado con merge `98e330c4`; CI del PR entero
+en verde (`Format · Lint · Typecheck · Dead code · Unit tests` 2m50s, `Build` 3m11s, `Smoke E2E (Playwright)` 4m55s,
+`Release gate` y `Secretos`). Deployment `dpl_Dq3wtRfsQSkgffSeo9DE1g1sXTzw`: `readyState: READY`, `readySubstate:
+PROMOTED`, sha `98e330c4`, alias `app.scalixsystems.com`, `aliasError` nulo. En producción: `/` **200** y
+`/<subcuenta>/students` **307** al login.
+
 **Cierre del journey en `main` (7-dic).** PR [#800](https://github.com/torrealex97-star/scalix-growth-ops/pull/800)
 (`feat/journey-alumnos-pipeline`, commits `7cd7c6ad` + `5033c87a`) fusionado con merge commit `16e594da`; rama borrada
 en remoto y en local. CI del PR **entero en verde** (`Format · Lint · Typecheck · Dead code · Unit tests` 2m57s, `Build`
