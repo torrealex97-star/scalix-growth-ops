@@ -25,7 +25,13 @@ export interface VslPlayerVideo {
   config: VslConfig
 }
 
-const BEAT_MS = 3000
+// Latido periódico. 3 s → 15 s (9-dic): cada latido es una invocación pública de /api/vsl/track y
+// el CPU activo de Vercel Hobby (4 h/mes, por equipo) se agotó. Play/pause/seek/ended/unload se
+// envían al instante y los intervalos vistos se acumulan en cliente, así que no se pierde precisión
+// de heatmap; solo envejece hasta 15 s el contador «viendo ahora» (su ventana, en /api/vsl/live, es 45 s).
+const BEAT_MS = 15_000
+// Sondeo del contador «viendo ahora». 10 s → 30 s y en pausa mientras la pestaña está oculta.
+const LIVE_POLL_MS = 30_000
 
 function getAnonId(): string {
   try {
@@ -349,6 +355,7 @@ export function VslPlayer({
       if (preview) return // no contaminar "viendo ahora" real con la propia vista previa del admin
       let alive = true
       const pull = () => {
+        if (document.visibilityState === 'hidden') return // pestaña en segundo plano: no gastar invocaciones
         fetch(`/api/vsl/live/${video.slug}?tenant=${encodeURIComponent(video.tenant)}`)
           .then((r) => (r.ok ? r.json() : null))
           .then((d) => {
@@ -365,7 +372,7 @@ export function VslPlayer({
           .catch(() => {})
       }
       pull()
-      const id = setInterval(pull, 10_000)
+      const id = setInterval(pull, LIVE_POLL_MS)
       return () => {
         alive = false
         clearInterval(id)
