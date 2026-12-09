@@ -45,7 +45,11 @@ export function GlobalSearch({
   const tenantId = useTenantId()
   const router = useRouter()
   const role = user.roles.key as AppRole
-  const u = user as unknown as { dept_overrides?: string[] | null; page_overrides?: string[] | null }
+  const u = user as unknown as {
+    dept_overrides?: string[] | null
+    page_overrides?: string[] | null
+    also_csm?: boolean | null
+  }
 
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -57,8 +61,8 @@ export function GlobalSearch({
 
   // Pantallas permitidas para este usuario (mismo filtro que el menú lateral).
   const pages = useMemo<NavItem[]>(
-    () => visibleNavItems(makeNavFilter(role, u?.dept_overrides, u?.page_overrides, isSuperAdmin)),
-    [role, u?.dept_overrides, u?.page_overrides, isSuperAdmin]
+    () => visibleNavItems(makeNavFilter(role, u?.dept_overrides, u?.page_overrides, isSuperAdmin, !!u?.also_csm)),
+    [role, u?.dept_overrides, u?.page_overrides, isSuperAdmin, u?.also_csm]
   )
 
   // Atajo de teclado: Cmd+K / Ctrl+K en cualquier pantalla.

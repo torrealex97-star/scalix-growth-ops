@@ -1,13 +1,14 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireTenant } from '@/lib/auth/requireTenant'
+import { autorizaAlumnos } from '@/lib/auth/tambien-csm'
 import { JOURNEY_POR_DEFECTO, PASOS_SEMILLA, type PasoJourney } from '@/lib/students/journey'
 
 export const runtime = 'nodejs'
 
 // Quién ve y mueve el journey del alumno: el mismo público que la pantalla Alumnos (LEAD + csm) y el mismo que ya
-// edita fechas de matrícula en /sales/[id]. La comprobación de verdad está aquí, no en el cliente.
-const ALLOWED_ROLES = ['admin', 'director', 'manager', 'csm']
+// edita fechas de matrícula en /sales/[id]. La comprobación de verdad está aquí, no en el cliente. Además de esos roles
+// entra quien tiene la capacidad «también CSM» (`users.also_csm`, p. ej. un closer que hace el seguimiento).
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -62,7 +63,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ ten
     const { tenant } = await params
     const t = await requireTenant(tenant)
     if ('error' in t) return t.error
-    if (!ALLOWED_ROLES.includes(t.role || '')) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
+    if (!(await autorizaAlumnos(servicio(), t.role, t.userId)))
+      return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
     const sb = servicio()
     const [catalogo, progreso] = await Promise.all([
@@ -97,7 +99,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ te
     const { tenant } = await params
     const t = await requireTenant(tenant)
     if ('error' in t) return t.error
-    if (!ALLOWED_ROLES.includes(t.role || '')) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
+    if (!(await autorizaAlumnos(servicio(), t.role, t.userId)))
+      return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
     const body = (await req.json().catch(() => null)) as { saleId?: unknown; stepId?: unknown } | null
     const saleId = typeof body?.saleId === 'string' ? body.saleId : null

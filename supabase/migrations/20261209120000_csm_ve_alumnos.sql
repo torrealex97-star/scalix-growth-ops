@@ -1,4 +1,4 @@
--- Customer Success (rol `csm`) ve TODOS los alumnos de su subcuenta en la pantalla Alumnos.
+-- Customer Success (rol `csm` o capacidad `also_csm`) ve TODOS los alumnos de su subcuenta en la pantalla Alumnos.
 --
 -- Causa: Alumnos (`app/[tenant]/students/page.tsx`) lee `sales` y `contacts` con el cliente del navegador, es
 -- decir, con RLS. `sales_select_scope` solo deja ver a quien es admin/director, tiene `data_scope='team'` con rol
@@ -6,13 +6,21 @@
 -- salía vacía (o con solo las ventas en las que figurase como closer). Las APIs de seguimiento (`/students/journey`,
 -- `/students/course-access`, `/sales/[id]`) ya admitían a `csm`; solo faltaba la lectura.
 --
--- Alcance acotado a propósito: solo lectura, solo `sales` y `contacts` (con venta), solo rol `csm`. No toca
+-- Alcance acotado a propósito: solo lectura, solo `sales` y `contacts` (con venta), solo rol `csm` o `also_csm`. No toca
 -- cobros, comisiones, gastos ni atribución (reglas de dinero de docs/MONEY.md). El aislamiento entre subcuentas
 -- sigue siendo el de las políticas RESTRICTIVE `*_tenant_isolation`, que se aplican además de estas.
 -- Helper con InitPlan (`(select ...)`) según docs/FREE_TIER_OPERATIONS.md.
 --
+-- ORDEN DE DESPLIEGUE: aplicar ESTA migración ANTES de desplegar el código que lee/escribe `users.also_csm`
+-- (Ajustes → Usuarios, rutas de alumnos). Las lecturas fallan cerradas (sin capacidad) si la columna falta.
+--
 -- NO APLICAR EN PRODUCCIÓN SIN CONFIRMACIÓN. Antes: dry-run (BEGIN … ROLLBACK) con un csm real, comprobar que
 -- un closer y un afiliado de control siguen sin ganar filas, y correr get_advisors.
+
+-- «También CSM»: quien conserva su rol funcional (p. ej. closer) y además hace el seguimiento de alumnos. El rol es
+-- único por persona, así que va en una columna aparte. La escribe solo quien administra al usuario (política
+-- `users_update_tenant` → `auth_can_manage_user`), no la propia persona.
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS also_csm boolean NOT NULL DEFAULT false;
 
 CREATE OR REPLACE FUNCTION public.is_student_staff()
 RETURNS boolean
@@ -26,7 +34,7 @@ AS $$
     FROM public.users u
     JOIN public.roles r ON r.id = u.role_id
     WHERE u.id = auth.uid()
-      AND r.key = 'csm'
+      AND (r.key = 'csm' OR u.also_csm)
   );
 $$;
 

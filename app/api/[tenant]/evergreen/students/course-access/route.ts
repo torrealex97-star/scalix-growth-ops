@@ -2,11 +2,10 @@ import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 import { fireCourseAccessWebhook, onboardingWebhookConfigured } from '@/lib/ghl'
 import { requireTenant } from '@/lib/auth/requireTenant'
+import { autorizaAlumnos } from '@/lib/auth/tambien-csm'
 import { getTenantConfigWithFallback } from '@/lib/config'
 
 export const runtime = 'nodejs'
-
-const ALLOWED_ROLES = ['admin', 'director', 'manager', 'csm']
 
 // Concede/revoca el acceso al curso desde la plataforma (los cursos viven en GHL). Dispara el
 // webhook saliente que ya usa el onboarding (misma automatización, evento distinto) para que GHL
@@ -28,7 +27,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     })
 
     const role = t.role || ''
-    if (!t.isSuperAdmin && !ALLOWED_ROLES.includes(role))
+    if (!t.isSuperAdmin && !(await autorizaAlumnos(sb, role, t.userId)))
       return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
     const { data: sale, error: saleErr } = await sb

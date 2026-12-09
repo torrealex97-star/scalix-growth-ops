@@ -216,7 +216,28 @@ export const PREFIJOS_UNIVERSALES: readonly string[] = ['/formacion']
 
 const PERSONAL_HOME_ROLES: ReadonlySet<AppRole> = new Set<AppRole>(['setter', 'closer', 'affiliate'])
 
+/**
+ * «También CSM»: una persona con rol funcional de ventas (p. ej. closer) que además hace el seguimiento de alumnos.
+ * El rol funcional es único por persona, así que esto va aparte (`users.also_csm`, solo lo cambia un admin). Suma
+ * las pantallas de Customer Success a las que ya tiene; no quita ninguna.
+ */
 export function allowedPrefixesFor(
+  role: AppRole,
+  deptOverrides?: string[] | null,
+  pageOverrides?: string[] | null,
+  tambienCsm = false
+): string[] | undefined {
+  const base = prefijosBase(role, deptOverrides, pageOverrides)
+  if (!tambienCsm || !base || base.length === 0) return base
+  return Array.from(new Set([...base, ...normalizeAllowedPrefixes(ROLE_ALLOWED_PREFIXES.csm ?? [])]))
+}
+
+/** ¿Puede ver y mover el seguimiento de alumnos? Rol de gestión o capacidad «también CSM». */
+export const ROLES_GESTION_ALUMNOS: readonly string[] = ['admin', 'director', 'manager', 'csm']
+export const puedeGestionarAlumnos = (role: string | null | undefined, tambienCsm = false) =>
+  tambienCsm || ROLES_GESTION_ALUMNOS.includes(role ?? '')
+
+function prefijosBase(
   role: AppRole,
   deptOverrides?: string[] | null,
   pageOverrides?: string[] | null

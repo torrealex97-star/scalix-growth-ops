@@ -1,10 +1,9 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireTenant } from '@/lib/auth/requireTenant'
+import { autorizaAlumnos } from '@/lib/auth/tambien-csm'
 
 export const runtime = 'nodejs'
-
-const ALLOWED_ROLES = ['admin', 'director', 'manager', 'csm']
 
 // Actualización parcial ligera de campos NO monetarios de una venta (fechas de onboarding/
 // coaching/graduación desde Alumnos, estado desde Devoluciones). La tabla `sales` en RLS solo
@@ -25,7 +24,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ te
       auth: { autoRefreshToken: false, persistSession: false },
     })
     const role = t.role || ''
-    if (!ALLOWED_ROLES.includes(role)) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
+    if (!(await autorizaAlumnos(sb, role, t.userId)))
+      return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
     const EDITABLE_FIELDS = ['onboarding_date', 'first_coaching_date', 'graduation_date', 'status'] as const
     const patch: Record<string, unknown> = {}

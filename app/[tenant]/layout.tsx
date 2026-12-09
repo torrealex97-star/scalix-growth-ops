@@ -297,8 +297,8 @@ export default function TenantLayout({ children }: { children: React.ReactNode }
       router.replace(`/${tenant}/dashboard`)
       return
     }
-    const u = user as { dept_overrides?: string[] | null; page_overrides?: string[] | null }
-    const zones = allowedPrefixesFor(role, u?.dept_overrides, u?.page_overrides)
+    const u = user as { dept_overrides?: string[] | null; page_overrides?: string[] | null; also_csm?: boolean | null }
+    const zones = allowedPrefixesFor(role, u?.dept_overrides, u?.page_overrides, !!u?.also_csm)
     if (zones && zones.length > 0 && !isAllowedLocation(zones, relLocation)) {
       router.replace(`/${tenant}${zones[0]}`)
     }

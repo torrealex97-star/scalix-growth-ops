@@ -44,7 +44,7 @@ export async function requirePantalla(tenantSlug: string, ruta: string): Promise
 
   const { data, error } = await servicio()
     .from('users')
-    .select('dept_overrides, page_overrides')
+    .select('dept_overrides, page_overrides, also_csm')
     .eq('id', sesion.userId)
     .maybeSingle()
   // Si los overrides no se pueden leer NO se cae al rol por defecto: sin ellos el acceso sería más
@@ -54,12 +54,17 @@ export async function requirePantalla(tenantSlug: string, ruta: string): Promise
       error: NextResponse.json({ error: 'No se pudo comprobar tu acceso a esta pantalla' }, { status: 500 }),
     }
   }
-  const overrides = (data ?? {}) as { dept_overrides?: string[] | null; page_overrides?: string[] | null }
+  const overrides = (data ?? {}) as {
+    dept_overrides?: string[] | null
+    page_overrides?: string[] | null
+    also_csm?: boolean | null
+  }
 
   const zonas = allowedPrefixesFor(
     (sesion.role ?? 'setter') as AppRole,
     overrides.dept_overrides,
-    overrides.page_overrides
+    overrides.page_overrides,
+    !!overrides.also_csm
   )
   // `undefined` o vacío = sin restricción (liderazgo). Es la convención de `allowedPrefixesFor`.
   if (!zonas || zonas.length === 0) return sesion
