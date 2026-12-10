@@ -56,9 +56,8 @@ test('el webhook rellena justo después de resolver el contacto, solo si el payl
   const hasta = route.indexOf('let colaboradorId')
   assert.ok(desde >= 0 && hasta > desde, 'el relleno vive entre el contacto y la atribución')
   const tramo = route.slice(desde, hasta)
-  assert.match(tramo, /if \(!hasUtm\) \{/)
-  assert.match(tramo, /leerUtmContacto\(sb, tenantId, contact\.id\)/)
-  assert.match(tramo, /utmDeReservaConContacto\(utm, origen\.utm\)/)
+  assert.match(tramo, /hasUtm \? null : await leerUtmContacto\(sb, tenantId, contact\.id\)/)
+  assert.match(tramo, /utmDeReservaConContacto\(utm, origenContacto\.utm\)/)
 })
 
 test('la sync por pull hereda el origen con caché por contacto y solo con payload sin UTMs', () => {
