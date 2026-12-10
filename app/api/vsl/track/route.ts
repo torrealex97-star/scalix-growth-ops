@@ -6,8 +6,9 @@ import { sanitizeWatchIntervals, secondsFromIntervals, MAX_VIDEO_SECONDS } from 
 
 export const dynamic = 'force-dynamic'
 
-// Rate limit por proceso (el mismo del pixel): un latido sano va cada ~3s, 20/min por IP
-// cubre de sobra a varios viewers detrás de la misma IP (oficina/CGNAT).
+// Rate limit por proceso (el mismo del pixel): un latido sano va cada ~15s (antes 3 s; ver
+// `BEAT_MS` en components/vsl/VslPlayer.tsx), así que 120/min por IP cubre de sobra a varios
+// viewers detrás de la misma IP (oficina/CGNAT) con margen para ráfagas de play/seek.
 const limiter = new MinuteRateLimiter()
 
 const EVENT_TYPES: Record<string, string> = {
@@ -26,7 +27,7 @@ const EVENT_TYPES: Record<string, string> = {
   error: 'video_error',
 }
 
-// Latido de tracking. El player manda, cada ~3s, los segundos NUEVOS vistos desde el último latido,
+// Latido de tracking. El player manda, cada ~15s, los segundos NUEVOS vistos desde el último latido,
 // la posición actual, la duración y el evento. Fusionamos watched_seconds de forma única en DB
 // para obtener un heatmap real (detecta rebobinados y saltos).
 export async function POST(req: Request) {
