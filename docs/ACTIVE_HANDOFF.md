@@ -269,11 +269,15 @@ de Meta se agrupaban como «typeform»; ahora manda `utm_source` y el origen de 
 alias, así que todo el tráfico pagado quedaba fuera de «Solo tráfico pago»; ahora el ID numérico
 (12+ dígitos) cuenta como pago. Además la tabla «Actividad por fuente/anuncio», sus KPIs y la
 cobertura de Atribución **nunca se llenaban**: `setFunnelInputs` no se llamaba con los datos ya
-cargados, y las columnas first/last se mapeaban desde el toque vigente. **Pendiente:** (a) los
-**21** contactos con código de colaboradora sin `collaborator_id` siguen así — repararlos es el
-backfill existente `attribute_ghl_contacts_for_collaborator(tenant, perfil, 'NU8BPREX')`, que toca
-dinero retroactivo y espera decisión del dueño; (b) sin sesión de la subcuenta, la pantalla no se ha
-visto pintada.
+cargados, y las columnas first/last se mapeaban desde el toque vigente.
+**Histórico reparado (10-dic, autorizado por el dueño):** se ejecutó el backfill existente
+`attribute_ghl_contacts_for_collaborator` para WDC (perfil Noelia Zazo, código `NU8BPREX`) y
+atribuyó **18** contactos, cada uno con su fila en `audit_logs` (`via=ghl_backfill_trigger`). Quedan
+**14** sin atribuir **a propósito**: **10** con `collaborator_attribution_blocked` (un admin lo
+bloqueó y el trigger lo respeta), **3** cuya única cita está `cancelled` (regla «solo agendaron») y
+**1** con fecha real anterior al corte del 1-ago-2026. Las comisiones de ventas anteriores **no** se
+recalculan solas: eso es un reconcilado de dinero aparte. **Pendiente:** sin sesión de la subcuenta,
+la pantalla no se ha visto pintada.
 
 **Cierre con commits (29-nov, rama `feat/formacion-pantallas-por-miembro`).** Lo que los cierres de
 abajo describían como «en el árbol, sin commitear» ya está commiteado encima de `45d895e5`, en tres
