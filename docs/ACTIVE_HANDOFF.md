@@ -300,6 +300,12 @@ escribe (`api`, `import`, `webhook`, `formularios`…). `Referral`, `Organic Sea
 `Direct traffic` y `meta_ads` NO se descartan: son tráfico real; se traducen en `etiquetaDeCanal`
 (`Directo`, `Referido`, `Búsqueda orgánica`, `Social`, `Meta Ads`) para que sumen en una sola barra.
 
+Repaso posterior (#820): la forma del ID de Meta vive solo en `esIdMetaEnFuente` (la usaban
+`lib/ads/funnel.ts` y `lib/appointments/lead-origin.ts` con su propia copia de la regex), la etiqueta
+del hueco es `SIN_ATRIBUCION` exportada por `lib/analytics.ts` (antes el page repetía el literal), y las
+agendas del embudo se mapean al contacto canónico como ya hacían ventas y toques — sin eso, la cita
+fusionada caía en «Directo / Sin atribuir».
+
 **Cierre con commits (29-nov, rama `feat/formacion-pantallas-por-miembro`).** Lo que los cierres de
 abajo describían como «en el árbol, sin commitear» ya está commiteado encima de `45d895e5`, en tres
 tramos, y **no queda ninguna ruta segurada modificada** (`git status --porcelain -uno` vacío):

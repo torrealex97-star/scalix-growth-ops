@@ -2,6 +2,7 @@
 // Todas las métricas derivadas (CPM, CPC, CTR, %Carga, CPL, %Registro,
 // %Conversión VSL, %Show Up, %Cierre, CPA) se calculan aquí, no en la BBDD.
 import type { Campaign } from '@/lib/types/database'
+import { esIdMetaEnFuente } from '@/lib/contacts/canal-alias'
 
 // Exportadas para que lib/funnels/ use EXACTAMENTE la misma semántica y no aparezca una segunda
 // definición de "qué pasa cuando el denominador es 0". Devolver null (y pintar "—") es deliberado:
@@ -208,13 +209,12 @@ const PAID_UTM_SOURCES = new Set([
 // Meta entrega el ID de campaña como utm_source cuando el enlace usa `{{campaign.id}}` (los enlaces de
 // esta cuenta lo hacen: utm_source=120252786405750750&utm_medium=paid). Sin reconocerlo, TODO el tráfico
 // pagado de la cuenta se quedaba fuera de «Solo tráfico pago» y de las agendas del funnel diario.
-const ID_NUMERICO_META = /^\d{12,}$/
-
+// La forma del ID vive en un solo sitio (`esIdMetaEnFuente`), compartida con canal-alias.
 export function isPaidSource(...values: Array<string | null | undefined>): boolean {
   return values.some((v) => {
     if (v == null) return false
     const fuente = String(v).trim()
-    return ID_NUMERICO_META.test(fuente) || PAID_UTM_SOURCES.has(fuente.toLowerCase())
+    return esIdMetaEnFuente(fuente) || PAID_UTM_SOURCES.has(fuente.toLowerCase())
   })
 }
 

@@ -144,6 +144,13 @@ test('la pantalla de Atribución alimenta el embudo con los datos que ya carga',
     /const \[contactIds, attributions, sales, appointments\] = funnelInputs/,
     'las filas del embudo deben salir de esas entradas, no de una constante'
   )
+  // Las agendas también van al contacto canónico: si no, la cita de una persona fusionada cae en
+  // «Directo / Sin atribuir» aunque su ficha sí tenga canal.
+  assert.match(
+    p,
+    /contact_id: aliases\.get\(a\.contact_id\) \?\? a\.contact_id/,
+    'las agendas del embudo no se aliasan'
+  )
 })
 
 // Y este otro falla si las barras vuelven a pintar el origen de REGISTRO (typeform, calendly, ghl…)
