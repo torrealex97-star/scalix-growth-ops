@@ -279,8 +279,11 @@ recalculan solas: eso es un reconciliado de dinero aparte. Deployment del merge:
 `dpl_AF8rnNyPt9roDE84aYguv1yDCvr2` (`READY`, target `production`, alias `app.scalixsystems.com`);
 `/` **200** y `/<subcuenta>/marketing/adquisicion/atribucion` **307** al login (la ruta existe).
 CI del PR entero en verde (`Format · Lint · Typecheck · Dead code · Unit tests` 2m51s, `Build` 3m32s,
-`Smoke E2E (Playwright)` 6m16s, `Release gate` y `Secretos`). **Pendiente:** sin sesión de la
-subcuenta, la pantalla no se ha visto pintada.
+`Smoke E2E (Playwright)` 6m16s, `Release gate` y `Secretos`). Regresión en **#818** (`328479d0`),
+sobre la propia pantalla: falla si `setFunnelInputs` deja de recibir los datos o si las barras vuelven
+a pintar el origen de registro en vez del canal; control negativo medido (con cada caso roto a mano,
+`pass 5 / fail 1`; restaurado, `6/6`). **Pendiente:** sin sesión de la subcuenta, la pantalla no se ha
+visto pintada.
 
 **Cierre con commits (29-nov, rama `feat/formacion-pantallas-por-miembro`).** Lo que los cierres de
 abajo describían como «en el árbol, sin commitear» ya está commiteado encima de `45d895e5`, en tres
