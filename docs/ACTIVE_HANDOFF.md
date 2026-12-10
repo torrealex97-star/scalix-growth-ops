@@ -10,8 +10,7 @@ desde ese commit. Lo que sigue abierto abajo es solo lo que necesita acceso de A
 `connect` respondió «already connected to your project» y no hubo que reconectar nada. Prueba con un merge real, el
 #793 (`f171b984`): la integración Git creó sola el deployment `dpl_5rScsAV4eM6qwWoggGsRAp1nmBbC` (`source: git`,
 `ref: main`, `githubCommitSha` = `f171b984`), con `readyState: READY`, `readySubstate: PROMOTED`, target `production`
-y alias `app.scalixsystems.com`; el commit lleva status `Vercel` success y `https://app.scalixsystems.com/` respondió
-200. Con eso queda cerrado el diagnóstico del 5-dic (0 deployments y 0 status para el merge #786): era la cuenta, no
+y alias `app.scalixsystems.com`; el commit lleva status `Vercel` success y `https://app.scalixsystems.com/` respondió 200. Con eso queda cerrado el diagnóstico del 5-dic (0 deployments y 0 status para el merge #786): era la cuenta, no
 el repo. El PR #788 ya está fusionado y **no** era la prueba — la prueba es el deployment del propio merge.
 
 **Cómo se comprueba (y qué parece avería y no lo es).** `npx -y vercel@latest git connect
@@ -251,39 +250,55 @@ con `20261129134000_revoke_anon_write_grants.sql`:** `anon` se queda solo con `S
 
 # TABLERO — Reclamado: code review por secciones, olas W0–W11 (27-nov, Buffy)
 
-| Agente | Qué                                                                                                                                                                                            | Rama                                                                                                               | Ficheros / tablas                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Fecha  |
-| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| Buffy  | Code review por secciones según `docs/CODEREVIEW_PLAN.md` (v2): **W0/W1 cerradas; W2 auditada; W3, W4 y W5 implementadas; W6–W11 barridas** con los hallazgos corregidos y los bloqueos con ID | `feat/formacion-pantallas-por-miembro`; los 8 de Instagram van en `fix/instagram-presupuesto-2026-11` (`592423bf`) | `lib/{auth,instagram,meta,testimonios*,carruseles,commissions,tenants,e2e,conversaciones}`, `app/[tenant]/{login,layout,settings/subcuentas,crm,conversaciones,tasks,students}`, auth API (callback/recover/set-password), `app/api/[tenant]/evergreen/{collections,refunds,sales,appointments,tasks,students,contacts,cron,ai,organic,webhooks}/**`, `app/api/{vsl,security}/**`, `components/os/QualificationInsights.tsx`, `components/vsl/VslPlayer.tsx`, `lib/funnels/queries.ts`, `tests/{auth-lecturas-fallidas,vsl-contador-hueco,comisiones-reconciliacion-fallos,dinero-lecturas-fallidas,agenda-lecturas-fallidas,crm-w4-fail-closed,tenant-readiness-hueco,cron-presupuesto-global}.test.mjs`, docs | 27-nov |
-| Buffy  | Auditoría del lote del tercer barrido: distinción error/ausencia y matriz de reversión; W9-02, STD-02 y la parte de repositorio de DB-02/W2-03                                                 | `feat/formacion-pantallas-por-miembro`                                                                             | `tests/{fail-closed-distincion-w13,ui-contraste-subcuentas}.test.mjs`, `tests/fail-closed/*`, `lib/instagram/sync.ts`, `app/globals.css`, `app/[tenant]/settings/integraciones/page.tsx`, `supabase/migrations/20260921110000_f6_…sql`                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | 28-nov |
-**Atribución: colaboradora y ads (10-dic, Buffy) — EN `main` (#817, merge `b541ff82`) y desplegado.** Tres causas raíz medidas
-sobre producción (WDC): (1) los enlaces de colaboradora llevan `?utm_content=CODIGO&ref=CODIGO`, pero
-solo se resolvía `ref`; al perderse por el formulario, **16 de 18** toques con código de noviembre (y
-**5 de 5** de diciembre) quedaban con `collaborator_id` NULL aunque la mitad tenía cita viva, así que
-las pantallas los etiquetaban por su canal (tiktok/IG + medio orgánico = «Orgánico»); ahora
-`ref-signal` lee el código de `utm_content` (forma de código, no un nombre de anuncio) y el webhook de
-Calendly lo resuelve también desde el toque, con el cutoff de agosto y sin atribuir cancelaciones.
-(2) `source` es el origen de REGISTRO (typeform/calendly/ghl_import) y mandaba como canal: los leads
-de Meta se agrupaban como «typeform»; ahora manda `utm_source` y el origen de registro se descarta.
-(3) el `utm_source` de Meta es el ID de campaña (`120252786405750750`) y `isPaidSource` solo entendía
-alias, así que todo el tráfico pagado quedaba fuera de «Solo tráfico pago»; ahora el ID numérico
-(12+ dígitos) cuenta como pago. Además la tabla «Actividad por fuente/anuncio», sus KPIs y la
-cobertura de Atribución **nunca se llenaban**: `setFunnelInputs` no se llamaba con los datos ya
-cargados, y las columnas first/last se mapeaban desde el toque vigente.
-**Histórico reparado (10-dic, autorizado por el dueño):** se ejecutó el backfill existente
-`attribute_ghl_contacts_for_collaborator` para WDC (perfil Noelia Zazo, código `NU8BPREX`) y
-atribuyó **18** contactos, cada uno con su fila en `audit_logs` (`via=ghl_backfill_trigger`). Quedan
-**14** sin atribuir **a propósito**: **10** con `collaborator_attribution_blocked` (un admin lo
-bloqueó y el trigger lo respeta), **3** cuya única cita está `cancelled` (regla «solo agendaron») y
-**1** con fecha real anterior al corte del 1-ago-2026. Las comisiones de ventas anteriores **no** se
-recalculan solas: eso es un reconciliado de dinero aparte. Deployment del merge:
-`dpl_AF8rnNyPt9roDE84aYguv1yDCvr2` (`READY`, target `production`, alias `app.scalixsystems.com`);
-`/` **200** y `/<subcuenta>/marketing/adquisicion/atribucion` **307** al login (la ruta existe).
-CI del PR entero en verde (`Format · Lint · Typecheck · Dead code · Unit tests` 2m51s, `Build` 3m32s,
-`Smoke E2E (Playwright)` 6m16s, `Release gate` y `Secretos`). Regresión en **#818** (`328479d0`),
-sobre la propia pantalla: falla si `setFunnelInputs` deja de recibir los datos o si las barras vuelven
-a pintar el origen de registro en vez del canal; control negativo medido (con cada caso roto a mano,
-`pass 5 / fail 1`; restaurado, `6/6`). **Pendiente:** sin sesión de la subcuenta, la pantalla no se ha
-visto pintada.
+| Agente                                                                                                                         | Qué                                                                                                                                                                                            | Rama                                                                                                               | Ficheros / tablas                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Fecha  |
+| ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Buffy                                                                                                                          | Code review por secciones según `docs/CODEREVIEW_PLAN.md` (v2): **W0/W1 cerradas; W2 auditada; W3, W4 y W5 implementadas; W6–W11 barridas** con los hallazgos corregidos y los bloqueos con ID | `feat/formacion-pantallas-por-miembro`; los 8 de Instagram van en `fix/instagram-presupuesto-2026-11` (`592423bf`) | `lib/{auth,instagram,meta,testimonios*,carruseles,commissions,tenants,e2e,conversaciones}`, `app/[tenant]/{login,layout,settings/subcuentas,crm,conversaciones,tasks,students}`, auth API (callback/recover/set-password), `app/api/[tenant]/evergreen/{collections,refunds,sales,appointments,tasks,students,contacts,cron,ai,organic,webhooks}/**`, `app/api/{vsl,security}/**`, `components/os/QualificationInsights.tsx`, `components/vsl/VslPlayer.tsx`, `lib/funnels/queries.ts`, `tests/{auth-lecturas-fallidas,vsl-contador-hueco,comisiones-reconciliacion-fallos,dinero-lecturas-fallidas,agenda-lecturas-fallidas,crm-w4-fail-closed,tenant-readiness-hueco,cron-presupuesto-global}.test.mjs`, docs | 27-nov |
+| Buffy                                                                                                                          | Auditoría del lote del tercer barrido: distinción error/ausencia y matriz de reversión; W9-02, STD-02 y la parte de repositorio de DB-02/W2-03                                                 | `feat/formacion-pantallas-por-miembro`                                                                             | `tests/{fail-closed-distincion-w13,ui-contraste-subcuentas}.test.mjs`, `tests/fail-closed/*`, `lib/instagram/sync.ts`, `app/globals.css`, `app/[tenant]/settings/integraciones/page.tsx`, `supabase/migrations/20260921110000_f6_…sql`                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | 28-nov |
+| **Atribución: colaboradora y ads (10-dic, Buffy) — EN `main` (#817, merge `b541ff82`) y desplegado.** Tres causas raíz medidas |
+| sobre producción (WDC): (1) los enlaces de colaboradora llevan `?utm_content=CODIGO&ref=CODIGO`, pero                          |
+| solo se resolvía `ref`; al perderse por el formulario, **16 de 18** toques con código de noviembre (y                          |
+| **5 de 5** de diciembre) quedaban con `collaborator_id` NULL aunque la mitad tenía cita viva, así que                          |
+| las pantallas los etiquetaban por su canal (tiktok/IG + medio orgánico = «Orgánico»); ahora                                    |
+| `ref-signal` lee el código de `utm_content` (forma de código, no un nombre de anuncio) y el webhook de                         |
+| Calendly lo resuelve también desde el toque, con el cutoff de agosto y sin atribuir cancelaciones.                             |
+| (2) `source` es el origen de REGISTRO (typeform/calendly/ghl_import) y mandaba como canal: los leads                           |
+| de Meta se agrupaban como «typeform»; ahora manda `utm_source` y el origen de registro se descarta.                            |
+| (3) el `utm_source` de Meta es el ID de campaña (`120252786405750750`) y `isPaidSource` solo entendía                          |
+| alias, así que todo el tráfico pagado quedaba fuera de «Solo tráfico pago»; ahora el ID numérico                               |
+| (12+ dígitos) cuenta como pago. Además la tabla «Actividad por fuente/anuncio», sus KPIs y la                                  |
+| cobertura de Atribución **nunca se llenaban**: `setFunnelInputs` no se llamaba con los datos ya                                |
+| cargados, y las columnas first/last se mapeaban desde el toque vigente.                                                        |
+| **Histórico reparado (10-dic, autorizado por el dueño):** se ejecutó el backfill existente                                     |
+| `attribute_ghl_contacts_for_collaborator` para WDC (perfil Noelia Zazo, código `NU8BPREX`) y                                   |
+| atribuyó **18** contactos, cada uno con su fila en `audit_logs` (`via=ghl_backfill_trigger`). Quedan                           |
+| **14** sin atribuir **a propósito**: **10** con `collaborator_attribution_blocked` (un admin lo                                |
+| bloqueó y el trigger lo respeta), **3** cuya única cita está `cancelled` (regla «solo agendaron») y                            |
+| **1** con fecha real anterior al corte del 1-ago-2026. Las comisiones de ventas anteriores **no** se                           |
+| recalculan solas: eso es un reconciliado de dinero aparte. Deployment del merge:                                               |
+| `dpl_AF8rnNyPt9roDE84aYguv1yDCvr2` (`READY`, target `production`, alias `app.scalixsystems.com`);                              |
+| `/` **200** y `/<subcuenta>/marketing/adquisicion/atribucion` **307** al login (la ruta existe).                               |
+| CI del PR entero en verde (`Format · Lint · Typecheck · Dead code · Unit tests` 2m51s, `Build` 3m32s,                          |
+| `Smoke E2E (Playwright)` 6m16s, `Release gate` y `Secretos`). Regresión en **#818** (`328479d0`),                              |
+| sobre la propia pantalla: falla si `setFunnelInputs` deja de recibir los datos o si las barras vuelven                         |
+| a pintar el origen de registro en vez del canal; control negativo medido (con cada caso roto a mano,                           |
+| `pass 5 / fail 1`; restaurado, `6/6`). **Pendiente:** sin sesión de la subcuenta, la pantalla no se ha                         |
+| visto pintada.                                                                                                                 |
+
+### Orígenes de registro: lista medida en producción (10-dic, Buffy)
+
+Medición sobre `contact_attributions` primarias de WDC (481 filas). `source` más frecuentes:
+`ghl_import` 129 · `typeform` 115 · ID de campaña de Meta `120252786405750750` 51 · `ghl` 50 ·
+`direct` 32 · `Direct traffic` 26 · `tiktok` 26 · `Referral` 10 · `IG` 8 · `instagram` 7 ·
+`linktr.ee` 6 · `test` 4 · `admin_override` 3 · `chatgpt.com` 3 · `Social media` 3 · `Tk` 3 ·
+`CRM UI` 2 · `google` 1 · `Organic Search` 1 · `meta_ads` 1 · host del formulario LeadConnector 1.
+`utm_source` con más filas: nulo 209 · ID de Meta 120 · `direct` 42 · `Tk` 29 · `tiktok` 26 · `IG` 24.
+
+Decisión (`lib/contacts/canal-alias.ts`): la lista de orígenes de registro queda SOLO con valores
+medidos o escritos por el código — `ghl`, `ghl_import`, `typeform`, `calendly`, `manual`,
+`admin_override`, `CRM UI`, `test` y el host del formulario. Se retiraron los inventados que nadie
+escribe (`api`, `import`, `webhook`, `formularios`…). `Referral`, `Organic Search`, `Social media`,
+`Direct traffic` y `meta_ads` NO se descartan: son tráfico real; se traducen en `etiquetaDeCanal`
+(`Directo`, `Referido`, `Búsqueda orgánica`, `Social`, `Meta Ads`) para que sumen en una sola barra.
 
 **Cierre con commits (29-nov, rama `feat/formacion-pantallas-por-miembro`).** Lo que los cierres de
 abajo describían como «en el árbol, sin commitear» ya está commiteado encima de `45d895e5`, en tres
