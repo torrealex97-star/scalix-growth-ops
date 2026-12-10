@@ -118,6 +118,7 @@ export default function UsersPage() {
   // El motor y la proyección futura consultan este flag: sin filas en el ledger, la persona
   // desaparece de TODAS las métricas de comisiones a la vez.
   const [editPaysCommissions, setEditPaysCommissions] = useState(true)
+  const [editAlsoCsm, setEditAlsoCsm] = useState(false)
 
   const fetchData = useCallback(async () => {
     const supabase = createClient()
@@ -179,6 +180,7 @@ export default function UsersPage() {
     setEditMemberStatus(user.member_status ?? 'activo')
     setEditPaysCommissions((user as { pays_commissions?: boolean | null }).pays_commissions !== false)
     setEditAffiliateCode(user.affiliate_code ?? '')
+    setEditAlsoCsm(!!(user as { also_csm?: boolean | null }).also_csm)
     setEditPaysCommissions((user as { pays_commissions?: boolean }).pays_commissions ?? true)
     // Muestra las páginas permitidas: usa page_overrides si existe; si no, expande dept_overrides
     // (para que un usuario antiguo restringido por departamento se vea ya marcado por página).
@@ -450,6 +452,8 @@ export default function UsersPage() {
         assigned_channel: editAssignedChannel || null,
         member_status: editMemberStatus,
         pays_commissions: editPaysCommissions,
+        // Solo si cambia: así guardar a cualquier otra persona no depende de que la columna exista ya.
+        ...(editAlsoCsm !== !!(editingUser as { also_csm?: boolean | null }).also_csm ? { also_csm: editAlsoCsm } : {}),
         affiliate_code: editAffiliateCode || null,
         dept_overrides: null,
         page_overrides: editPageOverrides.length > 0 ? editPageOverrides : null,
@@ -1033,6 +1037,22 @@ export default function UsersPage() {
                 className="bg-muted border-border"
                 placeholder="10.00"
               />
+            </div>
+            <div className="space-y-2">
+              <Label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={editAlsoCsm}
+                  onChange={(e) => setEditAlsoCsm(e.target.checked)}
+                  className="h-4 w-4 accent-sky-600"
+                />
+                También Customer Success (seguimiento de alumnos)
+              </Label>
+              <p className="text-xs text-muted-foreground">
+                Para quien mantiene su rol (p. ej. closer) y además hace el seguimiento de alumnos: ve TODOS los alumnos
+                de la subcuenta en Alumnos y puede mover su journey y sus fechas. No pierde ninguna pantalla que ya
+                tenga.
+              </p>
             </div>
             <div className="space-y-2">
               <Label className="flex items-center gap-2">
