@@ -7,6 +7,7 @@ import {
   funnelBySource,
   funnelMultiToque,
   leadDate,
+  SIN_ATRIBUCION,
   type ModeloAtribucion,
   type ModeloMultiToque,
 } from '@/lib/analytics'
@@ -93,8 +94,6 @@ type LeadQualityRow = {
 type BarItem = { label: string; count: number }
 
 const NO_UTM = 'Directo/Sin UTM'
-// Etiqueta que la RPC attribution_funnel_for_tenant usa para leads sin fuente ni UTM.
-const DIRECTO_RPC = 'Directo / Sin atribuir'
 
 /**
  * Canal del toque para las barras de esta pantalla.
@@ -313,7 +312,9 @@ export default function AttributionPage() {
         status: a.status,
         setter_id: a.setter_id,
         closer_id: a.closer_id,
-        contact_id: a.contact_id,
+        // Mismo alias que ventas y toques: la cita de una persona fusionada se cuenta con el canal
+        // de su ficha canónica, no en «Directo / Sin atribuir».
+        contact_id: aliases.get(a.contact_id) ?? a.contact_id,
       })) as Parameters<typeof funnelBySource>[3]
       const periodSales = (salesRes.rows ?? [])
         .map((v) => ({ ...v, payment_plan_method: metodoDePlan(v) }))
@@ -339,7 +340,7 @@ export default function AttributionPage() {
         last_utm_content: a.last_utm_content ?? a.utm_content,
         last_touch_at: a.last_touch_at,
       }))
-      const periodSalesRows = (periodSales.length ? periodSales : []).map((a) => ({
+      const periodSalesRows = periodSales.map((a) => ({
         contact_id: aliases.get(a.contact_id ?? '') ?? a.contact_id,
         id: a.id,
         status: a.status,
@@ -623,7 +624,7 @@ export default function AttributionPage() {
   // sobre los mismos totales de la RPC por fuente (coherente con las barras de arriba).
   const coverage = useMemo(() => {
     const pctOrNull = (attributed: number, total: number) => (total > 0 ? (attributed / total) * 100 : null)
-    const directo = rows.find((r) => r.source === DIRECTO_RPC)
+    const directo = rows.find((r) => r.source === SIN_ATRIBUCION)
     const attributedLeads = totals.leads - (directo?.leads ?? 0)
     const attributedSales = totals.sales - (directo?.sales ?? 0)
     return {
