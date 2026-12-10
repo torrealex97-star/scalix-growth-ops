@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { extraerCodigoRef } from '../lib/collaborators/ref-signal.ts'
 import { isPaidSource } from '../lib/ads/funnel.ts'
@@ -55,4 +56,46 @@ test('un origen de registro no es un canal: manda el toque, y la colaboradora ma
   assert.equal(get('Directo / Sin atribuir')?.leads, 1, 'una importación sin toque no es un canal')
   assert.equal(get('Colaboradora: Noelia')?.leads, 1, 'la colaboradora manda sobre el canal crudo')
   assert.equal(get('typeform'), undefined, '«typeform» es origen de registro, no un canal')
+})
+
+// ── Regresión de la PANTALLA ─────────────────────────────────────────────────────────────────────────
+// La pantalla calculaba todas las entradas del embudo y no las guardaba: `setFunnelInputs` solo se
+// llamaba con `null` en la rama de error, así que la tabla «Actividad por fuente / anuncio», sus KPIs
+// y la cobertura de atribución salían vacíos o a cero aunque los datos estuvieran cargados. Este test
+// falla si la pantalla vuelve a quedarse sin alimentar el embudo.
+const PAGINA = 'app/[tenant]/marketing/adquisicion/atribucion/page.tsx'
+const pagina = () => readFileSync(PAGINA, 'utf8')
+
+test('la pantalla de Atribución alimenta el embudo con los datos que ya carga', () => {
+  const p = pagina()
+  assert.match(
+    p,
+    /setFunnelInputs\(\[leadIds, contactAttributionsRes, periodSalesRows, apptList\]\)/,
+    'falta la llamada que guarda las entradas del embudo (leads, atribuciones, ventas y agendas)'
+  )
+  assert.match(
+    p,
+    /const \[contactIds, attributions, sales, appointments\] = funnelInputs/,
+    'las filas del embudo deben salir de esas entradas, no de una constante'
+  )
+})
+
+// Y este otro falla si las barras vuelven a pintar el origen de REGISTRO (typeform, calendly, ghl…)
+// en vez del canal del toque, que es lo que enmascaraba las UTMs de Meta y de las colaboradoras.
+test('las barras de Atribución usan el canal del toque y no el origen de registro', () => {
+  const p = pagina()
+  assert.doesNotMatch(
+    p,
+    /r\.source \|\| r\.first_utm_source/,
+    'la fuente vuelve a salir del origen de registro en vez del canal'
+  )
+  assert.doesNotMatch(
+    p,
+    /a\.source \|\| a\.utm_source/,
+    'las agendas y su filtro vuelven a salir del origen de registro en vez del canal'
+  )
+  assert.match(p, /canalDe\(\{ source: r\.source, utm_source: r\.first_utm_source \}\)/)
+  assert.ok((p.match(/canalDe\(a\)/g) ?? []).length >= 3, 'el canal debe usarse en el filtro y en sus dos barras')
+  assert.match(p, /esOrigenDeRegistro\(fuente\)/, 'el descarte del origen de registro vive en un solo sitio')
+  assert.match(p, /import \{ esOrigenDeRegistro, etiquetaDeCanal \} from '@\/lib\/contacts\/canal-alias'/)
 })
