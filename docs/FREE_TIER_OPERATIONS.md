@@ -86,6 +86,7 @@ Fuentes: [plan Hobby](https://vercel.com/docs/plans/hobby) y
 | `POSTGRES_URL` documentada para Supavisor transaction pooler | Evita agotar conexiones directas desde serverless                                  |
 | Presupuesto global de 48 s en el cron Calendly/GHL           | Impide que cada tenant reinicie 20+18 s y exceda la Function de 60 s               |
 | Player VSL: latido 3→15 s, sondeo «viendo ahora» 10→30 s (9-dic) | Cada espectador pasa de ~26 a ~6 invocaciones/min; el contador `live` además se cachea 20 s en CDN |
+| `NODE_OPTIONS=--max-old-space-size=4096` en Production (10-dic, en Vercel, no en el repo) | Sin el tope, `next build` moría por OOM del contenedor de Hobby (`BUILD_UTILS_SPAWN_SIGKILL`) y producción se quedaba congelada en el build anterior |
 
 `ignoreCommand` no evita que una creación de deployment cuente en todos los casos: un build
 cancelado puede seguir contando. Por eso Dependabot se bloquea además en `git.deploymentEnabled`.

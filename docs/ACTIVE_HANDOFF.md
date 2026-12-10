@@ -58,6 +58,23 @@ subcuenta). Nota de infraestructura: el preview de la rama `claude/**` murió po
 `feat/**` y `fix/**`: esos previews gastaban el único slot de build y no llegaban a `READY`. El gate de un PR sigue
 siendo el job `Build` de GitHub.
 
+**VSL: menos invocaciones por espectador (10-dic, Buffy) — EN `main` (#815, merge `7881172a`), desplegado.** Latido del
+player 3 s → 15 s, sondeo de «viendo ahora» 10 s → 30 s y en pausa con la pestaña oculta, ventana del contador 15 s →
+45 s y caché de CDN en el contador público (el 503 sigue en `no-store`). Cada espectador pasa de ~26 a ~6
+invocaciones/minuto. **Medido en producción**: `curl -I` a `/api/vsl/live/<slug>?tenant=<subcuenta>` da
+`x-vercel-cache: MISS` y luego **`HIT`**, así que el `dynamic = 'force-dynamic'` no impide la caché compartida;
+`cache-control: public` (Vercel reescribe el `s-maxage` en su propia ventana). Deployment del merge
+`dpl_GfSeNfrXfmaS2c4wT16iUnfxKVu4` (`READY` + `PROMOTED`, alias `app.scalixsystems.com`, `/` 200).
+
+**Build de Vercel: tope de memoria para que producción despliegue (10-dic, Buffy) — configuración FUERA del repo.**
+El 10-dic tres builds seguidos murieron por `BUILD_UTILS_SPAWN_SIGKILL` (OOM del contenedor de Hobby), incluido el del
+merge `28262044`, y producción se quedó en `0da5abab`. Se añadió la variable de entorno **`NODE_OPTIONS` =
+`--max-old-space-size=4096` solo en Production** (Vercel → Settings → Environment Variables; el CLI la guarda como
+`Secret`). Con ella el mismo commit construyó `READY` + `PROMOTED` en ~4 min. No está en `vercel.json` porque Vercel no
+lee entorno de build desde ahí: si se borra la variable, el OOM vuelve. Diagnóstico útil: los builds que morían tardaban
+7–14 min en «Creating an optimized production build» (el que funciona, 2–4 min) y el reporte decía «At least one Out of
+Memory event was detected».
+
 Todo lo que depende de Alex, paso a paso: **[PASOS_ALEX.md](PASOS_ALEX.md)**.
 
 **Journey del alumno (7-dic, Buffy) — EN `main` y desplegado (#800, merge `16e594da`); migraciones aplicadas y
