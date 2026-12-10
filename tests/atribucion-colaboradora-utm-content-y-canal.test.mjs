@@ -124,6 +124,20 @@ test('en el embudo, un alta desde el CRM o una prueba no son canal y la búsqued
   assert.equal(get('test'), undefined)
 })
 
+// El filtro de «calidad de contactos» leía `contact_attributions.source` crudo: ofrecía «typeform»,
+// «ghl_import» y «calendly» como si fueran canales. Ahora usa `canalDe`, la misma regla que las barras.
+test('el filtro de calidad de contactos usa el canal y no el origen de registro', () => {
+  const p = pagina()
+  assert.match(
+    p,
+    /contact_attributions\(source, utm_source, is_primary\)/,
+    'falta leer utm_source: sin él no hay canal'
+  )
+  assert.match(p, /canal: primary \? canalDe\(primary\) \|\| NO_UTM : NO_UTM/, 'el canal debe salir de canalDe')
+  assert.match(p, /qualRows\.map\(\(r\) => r\.canal\)/, 'las opciones del filtro deben ser canales')
+  assert.doesNotMatch(p, /r\.source \|\| NO_UTM/, 'nada de origen de registro crudo en el filtro ni en la tabla')
+})
+
 // ── Regresión de la PANTALLA ─────────────────────────────────────────────────────────────────────────
 // La pantalla calculaba todas las entradas del embudo y no las guardaba: `setFunnelInputs` solo se
 // llamaba con `null` en la rama de error, así que la tabla «Actividad por fuente / anuncio», sus KPIs
