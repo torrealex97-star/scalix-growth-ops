@@ -14,7 +14,8 @@
       "docs/**": false,
       "feat/**": false,
       "fix/**": false,
-      "chore/**": false
+      "chore/**": false,
+      "claude/**": false
     }
   },
   "ignoreCommand": "BASE=${VERCEL_GIT_PREVIOUS_SHA:-HEAD^}; if git diff --quiet $BASE HEAD -- . ':!docs/**' ':!*.md' ':!.agents/**' ':!.claude/skills/**'; then exit 0; else exit 1; fi",

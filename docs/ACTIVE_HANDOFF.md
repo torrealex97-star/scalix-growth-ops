@@ -54,8 +54,9 @@ perdía la rama `cold_caller_id` de las citas —quien se había ganado el conta
 restaurada y cubierta por `tests/csm-ve-alumnos.test.mjs`. Deployment del merge: `dpl_7BqgQ5mcdpmgkpqe34aWeRYcrnsb`
 (`READY` + `PROMOTED`, alias `app.scalixsystems.com`, `/` 200). **NO verificado en navegador** (sin sesión de la
 subcuenta). Nota de infraestructura: el preview de la rama `claude/**` murió por OOM del contenedor de build de Hobby
-(`BUILD_UTILS_SPAWN_SIGKILL`), no por el código; `claude/**` no está en `git.deploymentEnabled` y debería estarlo, como
-`feat/**` y `fix/**`.
+(`BUILD_UTILS_SPAWN_SIGKILL`), no por el código. Por eso `claude/**` pasa a `git.deploymentEnabled: false`, como
+`feat/**` y `fix/**`: esos previews gastaban el único slot de build y no llegaban a `READY`. El gate de un PR sigue
+siendo el job `Build` de GitHub.
 
 Todo lo que depende de Alex, paso a paso: **[PASOS_ALEX.md](PASOS_ALEX.md)**.
 
