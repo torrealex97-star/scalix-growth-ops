@@ -17,6 +17,20 @@ const ALIAS: Record<string, string> = {
   youtube: 'youtube',
 }
 
+// Etiquetas de los valores EN INGLÉS que quedan en `source`/`utm_source` (GHL los escribe así cuando
+// no sabe más: «Direct traffic», «Referral», «Organic Search», «Social media»). NO son origen de
+// registro —son tráfico real— pero pintados en crudo parecen canales distintos de «direct» o de
+// «meta_ads». Se traducen para que una sola barra sume el mismo canal; no se inventa equivalencia
+// entre canales distintos. Solo aparecen valores medidos en producción.
+const ETIQUETAS: Record<string, string> = {
+  direct: 'Directo',
+  'direct traffic': 'Directo',
+  referral: 'Referido',
+  'organic search': 'Búsqueda orgánica',
+  'social media': 'Social',
+  meta_ads: 'Meta Ads',
+}
+
 /** Canal canónico si el valor es un alias conocido; en otro caso, el valor original sin tocar. */
 export function normalizarCanal<T extends string | null | undefined>(valor: T): T | string {
   if (typeof valor !== 'string') return valor
@@ -30,22 +44,24 @@ export function normalizarCanal<T extends string | null | undefined>(valor: T): 
 // GHL…). Eso no dice nada de cómo llegó la persona: mientras se pintaba como fuente, todo lead de Meta
 // salía como «typeform» y todo lead de una colaboradora como «tiktok». Estas etiquetas se descartan al
 // elegir canal y se usa el toque (utm_source), que es la evidencia de adquisición.
+//
+// La lista está medida en producción (10-dic-2026, subcuenta Women Digital Closer): no lleva valores
+// que nadie escribe ni que existan en la tabla. Conteo sobre `contact_attributions` primarias:
+//   ghl 50 · ghl_import 129 · typeform 115 · calendly (webhook y reserva) · manual (alta en la app)
+//   admin_override 3 (reasignación desde el CRM) · CRM UI 2 · test 4 · host del formulario LeadConnector 1
+// Los valores de tráfico real medidos (direct 32, «Direct traffic» 26, Referral 10, Organic Search 1,
+// Social media 3, meta_ads 1) NO entran aquí: son adquisición, solo se traducen en `etiquetaDeCanal`.
 const ORIGENES_DE_REGISTRO = new Set([
   'ghl',
   'ghl_import',
   'typeform',
   'calendly',
-  'crm',
+  'manual',
+  'admin_override',
   'crm_ui',
   'crm ui',
-  'forms',
-  'formularios',
-  'manual',
-  'alta manual',
-  'webhook',
-  'import',
-  'importacion',
-  'api',
+  'test',
+  'leadgen-vibe-ai-builder.leadconnectorhq.com',
 ])
 
 /** ¿Este valor es un origen de registro (quién creó la fila) y no un canal de adquisición? */
@@ -63,12 +79,14 @@ export function esIdMetaEnFuente(valor: string | null | undefined): boolean {
 }
 
 /**
- * Etiqueta de canal para las tablas por fuente: unifica alias («IG» → «instagram») y traduce el ID
- * numérico de campaña de Meta a «Meta Ads». Cadena vacía si no hay valor.
+ * Etiqueta de canal para las tablas por fuente: unifica alias («IG» → «instagram»), traduce el ID
+ * numérico de campaña de Meta a «Meta Ads» y los valores en inglés de GHL a su nombre legible
+ * («Organic Search» → «Búsqueda orgánica»). Cadena vacía si no hay valor.
  */
 export function etiquetaDeCanal(valor: string | null | undefined): string {
   const limpio = (valor ?? '').trim()
   if (!limpio) return ''
   if (ID_NUMERICO_META.test(limpio)) return 'Meta Ads'
-  return normalizarCanal(limpio) as string
+  const canal = normalizarCanal(limpio) as string
+  return ETIQUETAS[canal.trim().toLowerCase()] ?? canal
 }

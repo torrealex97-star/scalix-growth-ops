@@ -4,6 +4,7 @@ import test from 'node:test'
 import { extraerCodigoRef } from '../lib/collaborators/ref-signal.ts'
 import { isPaidSource } from '../lib/ads/funnel.ts'
 import { funnelBySource } from '../lib/analytics.ts'
+import { esOrigenDeRegistro, etiquetaDeCanal } from '../lib/contacts/canal-alias.ts'
 
 // Los enlaces de colaboradora se escriben `?utm_content=CODIGO&ref=CODIGO`
 // (lib/tracking/enlaces.ts). El `ref` se pierde al pasar por el formulario y la reserva solo trae
@@ -56,6 +57,71 @@ test('un origen de registro no es un canal: manda el toque, y la colaboradora ma
   assert.equal(get('Directo / Sin atribuir')?.leads, 1, 'una importación sin toque no es un canal')
   assert.equal(get('Colaboradora: Noelia')?.leads, 1, 'la colaboradora manda sobre el canal crudo')
   assert.equal(get('typeform'), undefined, '«typeform» es origen de registro, no un canal')
+})
+
+// Lista medida el 10-dic-2026 sobre `contact_attributions` primarias de Women Digital Closer. Son
+// valores de CREACIÓN de la fila (alta, importación, formulario, prueba): si vuelven a contar como
+// canal, los leads salen como «CRM UI», «admin_override» o «test» en las barras de Atribución.
+test('los orígenes de registro medidos en producción no cuentan como canal', () => {
+  const registro = [
+    'ghl',
+    'ghl_import',
+    'typeform',
+    'calendly',
+    'manual',
+    'admin_override',
+    'CRM UI',
+    'crm_ui',
+    'test',
+    'leadgen-vibe-ai-builder.leadconnectorhq.com',
+  ]
+  for (const v of registro) assert.equal(esOrigenDeRegistro(v), true, `«${v}» es origen de registro`)
+
+  // Los que sí son tráfico real, medido en la misma tabla, siguen siendo canal.
+  const trafico = [
+    'direct',
+    'Direct traffic',
+    'Referral',
+    'Organic Search',
+    'Social media',
+    'meta_ads',
+    'tiktok',
+    'linktr.ee',
+  ]
+  for (const v of trafico) assert.equal(esOrigenDeRegistro(v), false, `«${v}» es tráfico, no origen de registro`)
+  assert.equal(esOrigenDeRegistro('120252786405750750'), false, 'el ID de campaña de Meta es tráfico de pago')
+})
+
+// Los valores que GHL deja en inglés («Direct traffic», «Organic Search», «Referral», «Social media»)
+// son tráfico real: se traducen para que sumen en una sola barra, no se descartan.
+test('los valores en inglés medidos se pintan en español y en una sola barra', () => {
+  assert.equal(etiquetaDeCanal('direct'), 'Directo')
+  assert.equal(etiquetaDeCanal('Direct traffic'), 'Directo')
+  assert.equal(etiquetaDeCanal('Referral'), 'Referido')
+  assert.equal(etiquetaDeCanal('Organic Search'), 'Búsqueda orgánica')
+  assert.equal(etiquetaDeCanal('Social media'), 'Social')
+  assert.equal(etiquetaDeCanal('meta_ads'), 'Meta Ads')
+  assert.equal(etiquetaDeCanal('IG'), 'instagram')
+  assert.equal(etiquetaDeCanal(null), '')
+})
+
+test('en el embudo, un alta desde el CRM o una prueba no son canal y la búsqueda orgánica sí', () => {
+  const filas = funnelBySource(
+    ['crm', 'prueba', 'organico'],
+    [
+      { contact_id: 'crm', source: 'CRM UI', utm_source: null, is_primary: true },
+      { contact_id: 'prueba', source: 'test', utm_source: null, is_primary: true },
+      { contact_id: 'organico', source: 'Organic Search', utm_source: null, is_primary: true },
+    ],
+    [],
+    [],
+    'primer'
+  )
+  const get = (s) => filas.find((r) => r.source === s)
+  assert.equal(get('Directo / Sin atribuir')?.leads, 2, 'CRM UI y test no son canales: quedan en el hueco declarado')
+  assert.equal(get('Búsqueda orgánica')?.leads, 1, 'la búsqueda orgánica es canal real')
+  assert.equal(get('CRM UI'), undefined)
+  assert.equal(get('test'), undefined)
 })
 
 // ── Regresión de la PANTALLA ─────────────────────────────────────────────────────────────────────────
