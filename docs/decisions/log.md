@@ -363,3 +363,23 @@ al cobrar: necesita guardar el origen y decidir el destino cuando el origen ya n
 reordenado).
 
 **Owner:** Buffy.
+
+---
+
+## 2026-12-10 — La segunda responsabilidad va en una capacidad por persona, no en un segundo rol
+
+**Decisión:** quien tiene un rol funcional de ventas (p. ej. `closer`) y además hace el seguimiento de alumnos conserva
+su rol y recibe una capacidad explícita, `users.also_csm` (Ajustes → Usuarios). Esa capacidad suma las pantallas de
+alumnos —menú, búsqueda, guard de pantalla y las rutas de seguimiento— y, en la base, una rama de lectura en
+`sales_select_scope` y `contacts_select_scope` a través del helper `is_student_staff()`. No crea un segundo rol.
+
+**Por qué:** `users.role_id` es único por identidad y el modelo entero (permisos, RLS, comisiones, atribución) razona
+con un solo rol. Un segundo rol obliga a decidir cuál manda en cada comprobación, y la que se olvide abre o cierra de
+más. Una capacidad booleana que solo amplía no puede escalar nada por sí sola: la escritura sigue en las políticas que
+ya existían y la capacidad la cambia únicamente quien administra al usuario.
+
+**Alternativas consideradas:** (a) cambiar el rol a `csm` — pierde las pantallas de ventas y sus métricas; (b) tabla de
+roles múltiples — rehacer cada comprobación de rol del repo y las políticas RLS; (c) `page_overrides` a mano — funciona
+para el menú, pero no da lectura en `sales`: la pantalla seguiría vacía.
+
+**Owner:** Buffy.
