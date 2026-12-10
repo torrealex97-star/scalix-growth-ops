@@ -84,8 +84,8 @@ type AppointmentRow = {
 type LeadQualityRow = {
   contact_id: string
   contact_name: string
-  source: string | null
-  campaign: string | null
+  /** Canal del toque («instagram», «Meta Ads»…). Nunca el origen de registro: «typeform» no es un canal. */
+  canal: string
   updated_at: string | null
   answers: Record<string, string>
   respuestas: QualificationAnswer[]
@@ -443,7 +443,7 @@ export default function AttributionPage() {
         supabase
           .from('contacts')
           .select(
-            'id, full_name, created_at, first_seen_at, qualification, qualification_updated_at, contact_attributions(source, utm_campaign, is_primary)'
+            'id, full_name, created_at, first_seen_at, qualification, qualification_updated_at, contact_attributions(source, utm_source, is_primary)'
           )
           .eq('tenant_id', tenantId)
           .not('qualification', 'is', null)
@@ -470,15 +470,15 @@ export default function AttributionPage() {
             const attrs = Array.isArray(r.contact_attributions) ? r.contact_attributions : []
             const primary =
               attrs.find(
-                (a: { source: string | null; utm_campaign: string | null; is_primary: boolean }) => a.is_primary
+                (a: { source: string | null; utm_source: string | null; is_primary: boolean }) => a.is_primary
               ) ||
               attrs[0] ||
               null
             return {
               contact_id: r.id,
               contact_name: r.full_name || '—',
-              source: primary?.source || null,
-              campaign: primary?.utm_campaign || null,
+              // Misma regla que las barras: manda el toque; el origen de registro no es canal.
+              canal: primary ? canalDe(primary) || NO_UTM : NO_UTM,
               updated_at: r.qualification_updated_at,
               answers,
               respuestas: Array.isArray(q.respuestas) ? q.respuestas : [],
@@ -493,11 +493,11 @@ export default function AttributionPage() {
     }
   }, [tenantId, range])
 
-  const qualSources = useMemo(() => Array.from(new Set(qualRows.map((r) => r.source || NO_UTM))).sort(), [qualRows])
+  const qualSources = useMemo(() => Array.from(new Set(qualRows.map((r) => r.canal))).sort(), [qualRows])
   const filteredQual = useMemo(
     () =>
       qualRows.filter((r) => {
-        if (qualSource !== 'all' && (r.source || NO_UTM) !== qualSource) return false
+        if (qualSource !== 'all' && r.canal !== qualSource) return false
         if (qualSearch.trim()) {
           const s = normalizeText(qualSearch.trim())
           const hay = normalizeText(r.contact_name + ' ' + r.respuestas.map((x) => x.a).join(' '))
@@ -1040,7 +1040,7 @@ export default function AttributionPage() {
                         {r.contact_name}
                       </a>
                     </td>
-                    <td className="py-2.5 pr-3 text-muted-foreground">{r.source || '—'}</td>
+                    <td className="py-2.5 pr-3 text-muted-foreground">{r.canal}</td>
                     {QUALIFICATION_KEYS.map((k) => (
                       <td key={k} className="py-2.5 pr-3 text-foreground max-w-[220px]" title={r.answers[k] || ''}>
                         <span className="line-clamp-2">{r.answers[k] || '—'}</span>

@@ -6059,3 +6059,7 @@ versiones únicas, patrón de nombre, SQL de Fathom (`ADD COLUMN IF NOT EXISTS c
 tests, scripts y docs recorriendo **todo el árbol** (antes eran seis carpetas: una cita en `components/`
 o en un `.md` de la raíz se escapaba). Renombrada también la migración de `knowledge_embeddings` que compartía la versión 23:00 → `20260919231000`
 (DDL idempotente) para eliminar la última colisión. Aplicar y registrar sigue siendo de Alex.
+
+El filtro de «calidad de contactos» de la misma pantalla también usa `canalDe` (#821): leía `source`
+crudo y ofrecía «typeform», «ghl_import» y «calendly» como canales. Ahora la fila trae el canal del
+toque y la columna Fuente y las opciones del filtro muestran ese canal.
