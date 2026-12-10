@@ -30,6 +30,7 @@ import { KPICard } from '@/components/os/DashboardKPICard'
 import { PeriodFilterBar } from '@/components/os/PeriodFilterBar'
 import { DEFAULT_PERIOD, getPeriodRange, inPeriod, type PeriodPreset } from '@/lib/filters/period'
 import { isPaidSource } from '@/lib/ads/funnel'
+import { esOrigenDeRegistro, etiquetaDeCanal } from '@/lib/contacts/canal-alias'
 import { AttributionCoverage } from '@/components/os/AttributionCoverage'
 import { UtmBuilder } from '@/components/os/UtmBuilder'
 import { QUALIFICATION_KEYS, labelFor, type QualificationAnswer } from '@/lib/qualification'
@@ -94,6 +95,22 @@ type BarItem = { label: string; count: number }
 const NO_UTM = 'Directo/Sin UTM'
 // Etiqueta que la RPC attribution_funnel_for_tenant usa para leads sin fuente ni UTM.
 const DIRECTO_RPC = 'Directo / Sin atribuir'
+
+/**
+ * Canal del toque para las barras de esta pantalla.
+ *
+ * `source` es el origen de REGISTRO (calendly, ghl, typeform) y no un canal: mientras mandaba, todas
+ * las agendas salían como «calendly» y todos los leads de Meta como «typeform», con sus UTMs
+ * ignoradas. Manda el toque (`utm_source`), el alias se unifica («IG» → «instagram») y el ID
+ * numérico de campaña de Meta se pinta como «Meta Ads». Sin toque ni canal: vacío (la barra pone
+ * «Directo/Sin UTM», un hueco declarado).
+ */
+const canalDe = (o: { source: string | null; utm_source: string | null }) => {
+  const fuente = (o.source ?? '').trim()
+  const toque = (o.utm_source ?? '').trim()
+  const canal = fuente && !esOrigenDeRegistro(fuente) ? fuente : toque && !esOrigenDeRegistro(toque) ? toque : ''
+  return etiquetaDeCanal(canal)
+}
 
 function buildBars(map: Map<string, number>, limit = 10): { bars: BarItem[]; total: number } {
   const total = Array.from(map.values()).reduce((a, b) => a + b, 0)
@@ -259,7 +276,7 @@ export default function AttributionPage() {
           supabase
             .from('contact_attributions')
             .select(
-              'contact_id,source,utm_source,utm_campaign,utm_content,is_primary,collaborator_id,first_utm_source,first_utm_campaign,last_utm_source,last_utm_campaign,first_touch_at,last_touch_at,contacts(full_name,phone)',
+              'contact_id,source,utm_source,utm_campaign,utm_content,is_primary,collaborator_id,first_utm_source,first_utm_campaign,first_utm_content,last_utm_source,last_utm_campaign,last_utm_content,first_touch_at,last_touch_at,contacts(full_name,phone)',
               { count: 'exact' }
             )
             .eq('tenant_id', tenantId)
@@ -302,27 +319,26 @@ export default function AttributionPage() {
         .map((v) => ({ ...v, payment_plan_method: metodoDePlan(v) }))
         .filter((v) => inPeriod(v.sale_date, range))
       const contactAttributionsRes = (touchRes.rows ?? []).map((a) => ({
-        contact_id: a.contact_id,
+        // Alias de contacto fusionado: la venta y la cita ya se mapean así; sin esto el lead de una
+        // persona fusionada no encontraba su toque y caía en «Directo / Sin atribuir».
+        contact_id: aliases.get(a.contact_id) ?? a.contact_id,
         source: a.source,
         utm_source: a.utm_source,
         utm_campaign: a.utm_campaign,
         utm_content: a.utm_content,
         is_primary: a.is_primary,
         collaborator_id: a.collaborator_id,
-        first_utm_source: a.utm_source,
-        first_utm_campaign: a.utm_campaign,
+        // First/last son columnas PROPIAS: mapearlas desde `utm_source`/`utm_campaign` (el toque
+        // vigente) hacía que el modelo de último toque y la tabla first-vs-last pintaran lo mismo.
+        first_utm_source: a.first_utm_source ?? a.utm_source,
+        first_utm_campaign: a.first_utm_campaign ?? a.utm_campaign,
+        first_utm_content: a.first_utm_content ?? a.utm_content,
         first_touch_at: a.first_touch_at,
-        last_utm_source: a.utm_source,
-        last_utm_campaign: a.utm_campaign,
-        last_utm_content: a.utm_content,
+        last_utm_source: a.last_utm_source ?? a.utm_source,
+        last_utm_campaign: a.last_utm_campaign ?? a.utm_campaign,
+        last_utm_content: a.last_utm_content ?? a.utm_content,
         last_touch_at: a.last_touch_at,
       }))
-      const touchMap = new Map(
-        (touchRes.rows ?? [])
-          .filter((a) => leadIds.includes(aliases.get(a.contact_id) ?? a.contact_id))
-          .map((a) => [a.contact_id, a])
-      )
-      const touchList = Array.from(touchMap.values())
       const periodSalesRows = (periodSales.length ? periodSales : []).map((a) => ({
         contact_id: aliases.get(a.contact_id ?? '') ?? a.contact_id,
         id: a.id,
@@ -336,6 +352,10 @@ export default function AttributionPage() {
       }))
 
       setColabNombres(new Map((colabRes.rows ?? []).map((p) => [p.id, p.name])))
+      // ESTAS CUATRO ENTRADAS SON EL EMBUDO. Se calculaban y no se guardaban: `funnelInputs` seguía
+      // en null, así que la tabla «Actividad por fuente / anuncio», sus KPIs y la cobertura de
+      // atribución salían siempre vacíos (o a cero) aunque los datos estuvieran cargados.
+      setFunnelInputs([leadIds, contactAttributionsRes, periodSalesRows, apptList])
       setLoading(false)
       setTouchRows(
         (touchRes.rows || [])
@@ -345,10 +365,10 @@ export default function AttributionPage() {
             contact_name: (r.contacts?.[0]?.full_name as string) || '—',
             phone: (r.contacts?.[0]?.phone as string | null) || null,
             source: r.source,
-            first_utm_source: r.utm_source,
-            first_utm_campaign: r.utm_campaign,
-            last_utm_source: r.utm_source,
-            last_utm_campaign: r.utm_campaign,
+            first_utm_source: r.first_utm_source ?? r.utm_source,
+            first_utm_campaign: r.first_utm_campaign ?? r.utm_campaign,
+            last_utm_source: r.last_utm_source ?? r.utm_source,
+            last_utm_campaign: r.last_utm_campaign ?? r.utm_campaign,
             first_touch_at: r.first_touch_at,
             last_touch_at: r.last_touch_at,
           }))
@@ -524,7 +544,7 @@ export default function AttributionPage() {
   const { bars: sourceBars, total: sourceTotal } = useMemo(() => {
     const counts = new Map<string, number>()
     for (const r of touchRows) {
-      const key = (r.source || r.first_utm_source || '').trim() || NO_UTM
+      const key = canalDe({ source: r.source, utm_source: r.first_utm_source }) || NO_UTM
       counts.set(key, (counts.get(key) || 0) + 1)
     }
     return buildBars(counts, 10)
@@ -546,7 +566,7 @@ export default function AttributionPage() {
   const sourceOptions = useMemo(() => {
     const set = new Set<string>()
     for (const a of apptRows) {
-      const s = (a.source || a.utm_source || '').trim()
+      const s = canalDe(a)
       if (s) set.add(s)
     }
     return Array.from(set).sort((x, y) => x.localeCompare(y))
@@ -559,15 +579,14 @@ export default function AttributionPage() {
       if (camp && !normalizeText(String(a.utm_campaign ?? '')).includes(camp)) return false
       if (sourceFilter === 'all') return true
       if (sourceFilter === '__paid__') return isPaidSource(a.utm_source, a.source)
-      const s = (a.source || a.utm_source || '').trim()
-      return s === sourceFilter
+      return canalDe(a) === sourceFilter
     })
   }, [apptRows, campaignFilter, sourceFilter])
 
   const { bars: apptSourceBars, total: apptSourceTotal } = useMemo(() => {
     const counts = new Map<string, number>()
     for (const a of filteredAppts) {
-      const key = (a.source || a.utm_source || '').trim() || NO_UTM
+      const key = canalDe(a) || NO_UTM
       counts.set(key, (counts.get(key) || 0) + 1)
     }
     return buildBars(counts, 10)

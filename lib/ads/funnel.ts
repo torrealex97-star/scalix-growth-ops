@@ -205,8 +205,17 @@ const PAID_UTM_SOURCES = new Set([
   'messenger',
 ])
 
+// Meta entrega el ID de campaña como utm_source cuando el enlace usa `{{campaign.id}}` (los enlaces de
+// esta cuenta lo hacen: utm_source=120252786405750750&utm_medium=paid). Sin reconocerlo, TODO el tráfico
+// pagado de la cuenta se quedaba fuera de «Solo tráfico pago» y de las agendas del funnel diario.
+const ID_NUMERICO_META = /^\d{12,}$/
+
 export function isPaidSource(...values: Array<string | null | undefined>): boolean {
-  return values.some((v) => v != null && PAID_UTM_SOURCES.has(String(v).trim().toLowerCase()))
+  return values.some((v) => {
+    if (v == null) return false
+    const fuente = String(v).trim()
+    return ID_NUMERICO_META.test(fuente) || PAID_UTM_SOURCES.has(fuente.toLowerCase())
+  })
 }
 
 // Etiqueta de origen para agrupar ventas/agendas por canal (mismo criterio que la columna

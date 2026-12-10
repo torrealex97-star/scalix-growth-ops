@@ -1,7 +1,7 @@
 // Agregaciones puras para el centro de mando (dashboard, ranking, atribución, objetivos).
 // Sin I/O: reciben filas crudas de Supabase y devuelven datos listos para pintar.
 
-import { normalizarCanal } from '@/lib/contacts/canal-alias'
+import { esOrigenDeRegistro, etiquetaDeCanal } from '@/lib/contacts/canal-alias'
 import { isAttended, isCancelled, isNoShow } from '@/lib/appointments/status'
 import { esReservaAbierta } from '@/lib/metrics/agregados'
 import { inPeriod, type PeriodRange } from '@/lib/filters/period'
@@ -120,11 +120,21 @@ export const ymOf = (d: string | null | undefined) => (d ? String(d).slice(0, 7)
 const dayOf = (d: string | null | undefined) => (d ? String(d).slice(0, 10) : '') // 'YYYY-MM-DD'
 
 const SOURCE_FALLBACK = 'Directo / Sin atribuir'
-const labelSource = (a?: { source: string | null; utm_source: string | null }) =>
-  normalizarCanal(
-    [a?.source, a?.utm_source].find((value) => value && !['ghl', 'ghl_import'].includes(value.trim().toLowerCase())) ||
-      SOURCE_FALLBACK
-  ) as string
+/**
+ * Canal del toque para las tablas por fuente.
+ *
+ * `source` describe quién CREÓ la fila (typeform, calendly, la importación de GHL) y no cómo llegó la
+ * persona: mientras mandaba, un lead de Meta salía como «typeform» y uno de una colaboradora como
+ * «tiktok». Si el valor es de registro se usa el toque (`utm_source`); si tampoco hay toque, el lead
+ * queda «Directo / Sin atribuir» (un hueco no es un cero). El ID numérico de campaña de Meta se pinta
+ * como «Meta Ads»: es tráfico de pago, no un canal con nombre legible.
+ */
+const labelSource = (a?: { source: string | null; utm_source: string | null }) => {
+  const fuente = (a?.source ?? '').trim()
+  const toque = (a?.utm_source ?? '').trim()
+  const canal = fuente && !esOrigenDeRegistro(fuente) ? fuente : toque && !esOrigenDeRegistro(toque) ? toque : ''
+  return (canal ? etiquetaDeCanal(canal) : '') || SOURCE_FALLBACK
+}
 
 /**
  * Etiqueta de la fuente que pintan las métricas (Actividad por fuente, embudo por fuente).
