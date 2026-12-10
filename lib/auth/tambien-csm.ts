@@ -1,7 +1,7 @@
 // «TAMBIÉN CSM»: capacidad por persona (`users.also_csm`, la cambia un admin en Ajustes → Usuarios).
 //
-// El rol funcional es único (`users.role_id`): Daniele-tipo —closer que además hace el seguimiento de alumnos—
-// no cabe en uno solo. Esto suma las rutas de Customer Success a su rol sin quitarle las de ventas.
+// El rol funcional es único (`users.role_id`): un closer que además hace el seguimiento de alumnos no cabe en
+// uno solo. Esto suma las rutas de Customer Success a su rol sin quitarle las de ventas.
 //
 // SE LEE APARTE, NO EN `requireTenant`. `requireTenant` corre en las ~158 rutas API y falla con 500 si su lectura
 // de `users` falla; pedir ahí una columna nueva tumbaría TODA la API si el código llega antes que la migración.

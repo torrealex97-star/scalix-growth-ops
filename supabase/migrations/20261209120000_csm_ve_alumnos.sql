@@ -6,6 +6,10 @@
 -- salía vacía (o con solo las ventas en las que figurase como closer). Las APIs de seguimiento (`/students/journey`,
 -- `/students/course-access`, `/sales/[id]`) ya admitían a `csm`; solo faltaba la lectura.
 --
+-- El USING de estas dos políticas SUSTITUYE la expresión entera: se copia de la definición VIVA en producción
+-- (`pg_policies`) con TODAS sus ramas, incluida `cold_caller_id` en las citas, y solo se le añade la de
+-- `is_student_staff()`. Compara `pg_policies.qual` antes de aplicar; si una rama se pierde, se pierde acceso.
+--
 -- Alcance acotado a propósito: solo lectura, solo `sales` y `contacts` (con venta), solo rol `csm` o `also_csm`. No toca
 -- cobros, comisiones, gastos ni atribución (reglas de dinero de docs/MONEY.md). El aislamiento entre subcuentas
 -- sigue siendo el de las políticas RESTRICTIVE `*_tenant_isolation`, que se aplican además de estas.
@@ -42,7 +46,14 @@ REVOKE ALL ON FUNCTION public.is_student_staff() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.is_student_staff() TO authenticated;
 
 ALTER POLICY sales_select_scope ON public.sales
-  USING (is_admin_or_director() OR is_team_scope_allowed() OR (select is_student_staff()) OR (setter_id = auth.uid()) OR (closer_id = auth.uid()) OR is_my_collaborator_sale(id));
+  USING (
+    is_admin_or_director()
+    OR is_team_scope_allowed()
+    OR (select is_student_staff())
+    OR (setter_id = (select auth.uid()))
+    OR (closer_id = (select auth.uid()))
+    OR is_my_collaborator_sale(id)
+  );
 
 ALTER POLICY contacts_select_scope ON public.contacts
   USING (
@@ -56,6 +67,6 @@ ALTER POLICY contacts_select_scope ON public.contacts
       (select is_student_staff())
       AND EXISTS (SELECT 1 FROM sales s WHERE s.contact_id = contacts.id)
     )
-    OR (EXISTS ( SELECT 1 FROM appointments a WHERE (a.contact_id = contacts.id) AND ((a.setter_id = auth.uid()) OR (a.closer_id = auth.uid())))) OR (EXISTS ( SELECT 1 FROM sales s WHERE (s.contact_id = contacts.id) AND ((s.setter_id = auth.uid()) OR (s.closer_id = auth.uid()))))
+    OR (EXISTS ( SELECT 1 FROM appointments a WHERE (a.contact_id = contacts.id) AND ((a.setter_id = (select auth.uid())) OR (a.closer_id = (select auth.uid())) OR (a.cold_caller_id = (select auth.uid()))))) OR (EXISTS ( SELECT 1 FROM sales s WHERE (s.contact_id = contacts.id) AND ((s.setter_id = (select auth.uid())) OR (s.closer_id = (select auth.uid())))))
     OR is_my_collaborator_row(id)
   );

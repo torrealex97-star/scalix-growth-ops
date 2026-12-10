@@ -29,6 +29,9 @@ test('la migración deja leer alumnos a csm O a quien tiene also_csm, sin abrirl
     'is_team_scheduling_scope_allowed()',
     'is_my_collaborator_sale(id)',
     'is_my_collaborator_row(id)',
+    // Esta rama existe en la política viva: un ALTER POLICY copia la expresión entera y perderla quitaría
+    // acceso a quien se lo dio a sí misma una cita (cold caller). Regresión real detectada en revisión.
+    'a.cold_caller_id',
   ])
     assert.ok(m.includes(rama), `falta ${rama}`)
   assert.match(m, /GRANT EXECUTE ON FUNCTION public\.is_student_staff\(\) TO authenticated/)
