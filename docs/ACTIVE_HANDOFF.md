@@ -38,6 +38,25 @@ haya empezado. **Regla: no repetir
 proyecto se queda sin vínculo, que fue exactamente la avería del 5–6 dic. Un commit que solo toca docs, además, no
 demuestra que el despliegue funciona: la prueba tiene que tocar código.
 
+**«También CSM» para quien vende y además hace seguimiento (10-dic, Buffy) — EN `main` (#812, merge `0da5abab`),
+migración aplicada y registrada, y desplegado en producción.** El rol funcional es único (`users.role_id`), así que una
+persona con rol de ventas que además lleva alumnos no cabía en el modelo: la pantalla Alumnos le salía vacía porque
+`sales_select_scope` no la incluía. Ahora hay una capacidad por persona, `users.also_csm` (se marca en Ajustes →
+Usuarios, «También Customer Success»): suma las pantallas de alumnos a su rol sin quitarle las de ventas —menú, Cmd+K,
+el guard de pantalla (`requirePantalla`) y las tres rutas de seguimiento (`/students/journey`, `/students/course-access`,
+`/sales/[id]`)—. La lectura la da la migración `20261209120000_csm_ve_alumnos.sql`: helper `is_student_staff()`
+(SECURITY DEFINER, `(select …)` para InitPlan) y su rama en `sales_select_scope` y `contacts_select_scope` (solo
+contactos con venta; el aislamiento entre subcuentas sigue en las políticas RESTRICTIVE). **Medido en producción** con
+`BEGIN … ROLLBACK` y `set local role authenticated`: la closer de la subcuenta pasa de **2 ventas / 766 contactos** a
+**57 / 771** (las mismas 57 que ve un admin); un afiliado de control sigue en **0 / 0** y el admin no cambia.
+**Corregido en la revisión:** la rama reescribía la expresión entera de `contacts_select_scope` con una copia vieja y
+perdía la rama `cold_caller_id` de las citas —quien se había ganado el contacto con una cita dejaba de verlo—;
+restaurada y cubierta por `tests/csm-ve-alumnos.test.mjs`. Deployment del merge: `dpl_7BqgQ5mcdpmgkpqe34aWeRYcrnsb`
+(`READY` + `PROMOTED`, alias `app.scalixsystems.com`, `/` 200). **NO verificado en navegador** (sin sesión de la
+subcuenta). Nota de infraestructura: el preview de la rama `claude/**` murió por OOM del contenedor de build de Hobby
+(`BUILD_UTILS_SPAWN_SIGKILL`), no por el código; `claude/**` no está en `git.deploymentEnabled` y debería estarlo, como
+`feat/**` y `fix/**`.
+
 Todo lo que depende de Alex, paso a paso: **[PASOS_ALEX.md](PASOS_ALEX.md)**.
 
 **Journey del alumno (7-dic, Buffy) — EN `main` y desplegado (#800, merge `16e594da`); migraciones aplicadas y
