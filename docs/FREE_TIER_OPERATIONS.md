@@ -89,6 +89,7 @@ Fuentes: [plan Hobby](https://vercel.com/docs/plans/hobby) y
 | **`pg_cron` residual de `cron/meta` desprogramado (11-dic)** | Llamaba cada 30 min y duplicaba el cron diario de Vercel: **2.160 pasadas en 45 días (48/día), 7.698 s de función**. Medido en `integration_sync_runs`; el trabajo ya no existe en `cron.job`. Además se retiró la ruta `admin/setup-instagram-cron`, que creaba otro `pg_cron` cada 6 h (con el secreto interpolado en SQL) y habría vuelto a encender el gasto invisible |
 | **Player VSL: latido 15→30 s y «viendo ahora» 30→60 s (11-dic)** | −50 % de invocaciones por espectador; la ventana de `watching` sube de 45 a 90 s para cubrir tres latidos y la caché de CDN pasa a 30 s |
 | **Sondeo de Investigación de Instagram 5→20 s (11-dic)** | −75 % de llamadas en esa pantalla (de 12 a 3 por minuto por pestaña) |
+| **`loader.js` y `tracker.js` con `s-maxage` (11-dic)** | Sin `s-maxage` Vercel no los cacheaba: cada visita a una landing o a un embed ejecutaba una Function. Ahora 5 min en CDN con refresco en segundo plano |
 | `NODE_OPTIONS=--max-old-space-size=4096` en Production (10-dic, en Vercel, no en el repo) | Sin el tope, `next build` moría por OOM del contenedor de Hobby (`BUILD_UTILS_SPAWN_SIGKILL`) y producción se quedaba congelada en el build anterior |
 
 `ignoreCommand` no evita que una creación de deployment cuente en todos los casos: un build

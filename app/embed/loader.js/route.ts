@@ -177,7 +177,10 @@ export async function GET() {
   return new Response(js, {
     headers: {
       'Content-Type': 'application/javascript; charset=utf-8',
-      'Cache-Control': 'public, max-age=60',
+      // El script es idéntico para todos los embeds (solo depende de la URL del sitio, que es de
+      // build). Sin `s-maxage` Vercel no lo cachea en el edge y cada visita a una landing gastaba
+      // una Function. 5 min en CDN + refresco en segundo plano; un cambio llega igual de rápido.
+      'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=3600',
     },
   })
 }
