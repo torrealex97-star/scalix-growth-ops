@@ -430,3 +430,34 @@ export const PERMISSIONS = {
   canViewSettings: (role: AppRole) => role === 'admin',
   canExportData: (role: AppRole) => ['admin', 'director'].includes(role),
 }
+
+/**
+ * Páginas del catálogo que un rol ve POR DEFECTO, sin overrides. Es la preselección que el admin ve al
+ * abrir a una persona en Configuración › Usuarios: lo que su posición le da, ya marcado.
+ *
+ * Roles de liderazgo (admin/director/manager) no tienen lista propia en `ROLE_ALLOWED_PREFIXES`:
+ * `allowedPrefixesFor` devuelve `undefined` = sin restricción, y aquí eso significa todas las páginas.
+ */
+export function paginasPorDefectoDeRol(role: string | null | undefined): string[] {
+  if (!role) return []
+  const zonas = allowedPrefixesFor(role as AppRole, null, null)
+  if (!zonas || zonas.length === 0) return NAV_PAGES.map((p) => p.href)
+  return NAV_PAGES.filter((p) => zonas.some((z) => p.href === z || p.href.startsWith(z) || z.startsWith(p.href))).map(
+    (p) => p.href
+  )
+}
+
+/**
+ * Selección del admin → valor que se guarda en `users.page_overrides`.
+ *
+ * Si la lista es la misma que la de su rol (o está vacía), se guarda `null`: la persona sigue heredando
+ * el rol y recoge sus cambios futuros. Solo se guarda una lista EXPLÍCITA cuando el admin añade o quita
+ * algo, que es justo lo que pidió: el rol preselecciona, el admin ajusta.
+ */
+export function overrideDesdeSeleccion(role: string | null | undefined, seleccion: readonly string[]): string[] | null {
+  const limpio = Array.from(new Set(seleccion.map((h) => h.trim()).filter(Boolean)))
+  if (limpio.length === 0) return null
+  const porDefecto = paginasPorDefectoDeRol(role)
+  const mismaLista = limpio.length === porDefecto.length && limpio.every((h) => porDefecto.includes(h))
+  return mismaLista ? null : limpio
+}
