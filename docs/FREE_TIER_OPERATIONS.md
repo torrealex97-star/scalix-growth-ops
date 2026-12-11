@@ -85,11 +85,11 @@ Fuentes: [plan Hobby](https://vercel.com/docs/plans/hobby) y
 | Preview de solo documentación omite el build                 | Ahorra CPU de build; producción nunca se omite                                     |
 | `POSTGRES_URL` documentada para Supavisor transaction pooler | Evita agotar conexiones directas desde serverless                                  |
 | Presupuesto global de 48 s en el cron Calendly/GHL           | Impide que cada tenant reinicie 20+18 s y exceda la Function de 60 s               |
-| Player VSL: latido 3→15 s, sondeo «viendo ahora» 10→30 s (9-dic) | Cada espectador pasa de ~26 a ~6 invocaciones/min; el contador `live` además se cachea 20 s en CDN |
+| **Player VSL: latido 3→15→30 s y «viendo ahora» 10→30→60 s (9 y 11-dic)** | Cada espectador pasa de ~26 a ~3 invocaciones por minuto; el contador `live` se cachea 30 s en CDN |
 | **`pg_cron` residual de `cron/meta` desprogramado (11-dic)** | Llamaba cada 30 min y duplicaba el cron diario de Vercel: **2.160 pasadas en 45 días (48/día), 7.698 s de función**. Medido en `integration_sync_runs`; el trabajo ya no existe en `cron.job`. Además se retiró la ruta `admin/setup-instagram-cron`, que creaba otro `pg_cron` cada 6 h (con el secreto interpolado en SQL) y habría vuelto a encender el gasto invisible |
-| **Player VSL: latido 15→30 s y «viendo ahora» 30→60 s (11-dic)** | −50 % de invocaciones por espectador; la ventana de `watching` sube de 45 a 90 s para cubrir tres latidos y la caché de CDN pasa a 30 s |
 | **Sondeo de Investigación de Instagram 5→20 s (11-dic)** | −75 % de llamadas en esa pantalla (de 12 a 3 por minuto por pestaña) |
 | **`loader.js` y `tracker.js` con `s-maxage` (11-dic)** | Sin `s-maxage` Vercel no los cacheaba: cada visita a una landing o a un embed ejecutaba una Function. Ahora 5 min en CDN con refresco en segundo plano |
+| **Watchdog de producción en GitHub Actions (11-dic)** | Un GET a `/` cada 15 min (~2.900/mes: 0,3 % del millón de invocaciones de Hobby), 3 intentos antes de avisar. No consume CPU de Fluid y sigue vivo con Vercel bloqueado |
 | `NODE_OPTIONS=--max-old-space-size=4096` en Production (10-dic, en Vercel, no en el repo) | Sin el tope, `next build` moría por OOM del contenedor de Hobby (`BUILD_UTILS_SPAWN_SIGKILL`) y producción se quedaba congelada en el build anterior |
 
 `ignoreCommand` no evita que una creación de deployment cuente en todos los casos: un build
@@ -164,6 +164,9 @@ Medido con la API (`GET /v2/teams/<teamId>`):
 - **Aplicado el 11-dic:** el `pg_cron` 1 (cada 30 min) quedó desprogramado —`cron.job` tiene **0**
   trabajos y su última pasada fue la de las 10:00Z—, y bajaron el latido y el sondeo del VSL y el
   sondeo de Instagram (ver tabla de arriba). Queda vigente el cron diario de Vercel para Meta.
+- Un **watchdog en GitHub Actions** (`scripts/watchdog-produccion.mjs`,
+  `.github/workflows/watchdog-produccion.yml`) sondea `/` cada 15 min y abre un issue cuando no
+  recibe 200. Solo empieza a correr cuando la rama llega a `main`; no gasta CPU de Fluid.
 - Al volver, entrar al panel y **reanudar cada proyecto** si Vercel no lo hizo solo; comprobar
   `readyState: READY` + `readySubstate: PROMOTED` y `/` 200 antes de dar producción por viva.
 

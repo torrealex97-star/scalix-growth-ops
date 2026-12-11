@@ -17,9 +17,14 @@ llamaba a `cron/meta` cada 30 min y duplicaba el cron diario; medía **2.160 pas
 (48/día) y 7.698 s de función**. Verificado: `cron.job` queda con **0** trabajos y la última pasada
 es la de las 10:00Z. El token que llevaba ese cron hay que **rotarlo** (vivía en el comando del
 job). (2) **VSL**: latido 15→30 s, «viendo ahora» 30→60 s, ventana del contador 45→90 s y caché CDN
-20→30 s. (3) **Investigación de Instagram**: sondeo 5→20 s. TESTED: 100/100 tests de VSL, `eslint` y
+20→30 s. (3) **Investigación de Instagram**: sondeo 5→20 s. (4) **`loader.js` y `tracker.js`**: caché
+de CDN de 5 min con `s-maxage` (sin él, cada visita ejecutaba una Function). Tests de VSL, `eslint` y
 `tsc --noEmit` en verde. **NO desplegado** (equipo bloqueado): el cambio llega a producción al
 mergear la rama `fix/vercel-hobby-limpieza-crons`.
+
+**Vigilante nuevo.** `.github/workflows/watchdog-produccion.yml` sondea `/` cada 15 min desde GitHub
+Actions (no Vercel Cron, para no gastar la CPU que falta) y abre/cierra un issue según responda 200.
+Corre en `main`; hasta el merge, no hay aviso automático de caída.
 
 Regla: lo que esté listo y verde va a `main` sin preguntar. Aquí solo se listan cosas que **no** están en `main` o **no** están
 aplicadas en producción, con lo que hace falta para subirlas. Al fusionarse una, se borra su fila.
