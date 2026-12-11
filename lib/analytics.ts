@@ -1,7 +1,7 @@
 // Agregaciones puras para el centro de mando (dashboard, ranking, atribución, objetivos).
 // Sin I/O: reciben filas crudas de Supabase y devuelven datos listos para pintar.
 
-import { esOrigenDeRegistro, etiquetaDeCanal } from '@/lib/contacts/canal-alias'
+import { esOrigenDeRegistro, etiquetaDeCanal, SIN_CANAL } from '@/lib/contacts/canal-alias'
 import { isAttended, isCancelled, isNoShow } from '@/lib/appointments/status'
 import { esReservaAbierta } from '@/lib/metrics/agregados'
 import { inPeriod, type PeriodRange } from '@/lib/filters/period'
@@ -119,22 +119,20 @@ export const num = (x: number | string | null | undefined) => Number(x ?? 0)
 export const ymOf = (d: string | null | undefined) => (d ? String(d).slice(0, 7) : '') // 'YYYY-MM'
 const dayOf = (d: string | null | undefined) => (d ? String(d).slice(0, 10) : '') // 'YYYY-MM-DD'
 
-/** Etiqueta del hueco: lead sin canal conocido. Única en el repo — la pantalla de Atribución la importa. */
-export const SIN_ATRIBUCION = 'Directo / Sin atribuir'
 /**
  * Canal del toque para las tablas por fuente.
  *
  * `source` describe quién CREÓ la fila (typeform, calendly, la importación de GHL) y no cómo llegó la
  * persona: mientras mandaba, un lead de Meta salía como «typeform» y uno de una colaboradora como
  * «tiktok». Si el valor es de registro se usa el toque (`utm_source`); si tampoco hay toque, el lead
- * queda «Directo / Sin atribuir» (un hueco no es un cero). El ID numérico de campaña de Meta se pinta
+ * queda en el hueco `SIN_CANAL` (un hueco no es un cero). El ID numérico de campaña de Meta se pinta
  * como «Meta Ads»: es tráfico de pago, no un canal con nombre legible.
  */
 const labelSource = (a?: { source: string | null; utm_source: string | null }) => {
   const fuente = (a?.source ?? '').trim()
   const toque = (a?.utm_source ?? '').trim()
   const canal = fuente && !esOrigenDeRegistro(fuente) ? fuente : toque && !esOrigenDeRegistro(toque) ? toque : ''
-  return (canal ? etiquetaDeCanal(canal) : '') || SIN_ATRIBUCION
+  return (canal ? etiquetaDeCanal(canal) : '') || SIN_CANAL
 }
 
 /**
@@ -362,10 +360,10 @@ export function attributionBySource(
   const ensure = (src: string) =>
     bySource.get(src) ?? bySource.set(src, { source: src, leads: 0, sales: 0, gross: 0, convRate: 0 }).get(src)!
 
-  for (const cid of contactIds) ensure(contactSource.get(cid) || SIN_ATRIBUCION).leads += 1
+  for (const cid of contactIds) ensure(contactSource.get(cid) || SIN_CANAL).leads += 1
   for (const s of sales) {
     if (!cuentaComoVenta(s) || !s.contact_id) continue
-    const src = contactSource.get(s.contact_id) || SIN_ATRIBUCION
+    const src = contactSource.get(s.contact_id) || SIN_CANAL
     const row = ensure(src)
     row.sales += 1
     row.gross += num(s.gross_amount)
@@ -465,9 +463,9 @@ export function funnelBySource(
     // Mismo filtro que el primer toque: un «ghl» como último toque describe el sistema, no el canal.
     const ultimo =
       modelo === 'ultimo' ? labelSource({ source: null, utm_source: (a.last_utm_source ?? '').trim() || null }) : null
-    contactSource.set(a.contact_id, ultimo && ultimo !== SIN_ATRIBUCION ? ultimo : etiquetaDeFuente(a, opts))
+    contactSource.set(a.contact_id, ultimo && ultimo !== SIN_CANAL ? ultimo : etiquetaDeFuente(a, opts))
   }
-  const srcOf = (cid?: string | null) => (cid && contactSource.get(cid)) || SIN_ATRIBUCION
+  const srcOf = (cid?: string | null) => (cid && contactSource.get(cid)) || SIN_CANAL
 
   const map = new Map<string, FunnelRow>()
   const ensure = (s: string) =>
@@ -649,10 +647,10 @@ export function funnelMultiToque(
 
   const repartoDe = (contactId: string) => {
     const a = porContacto.get(contactId)
-    if (!a) return [{ source: SIN_ATRIBUCION, peso: 1 }]
+    if (!a) return [{ source: SIN_CANAL, peso: 1 }]
     const fuentePrimero = labelSource({ source: a.source, utm_source: a.utm_source })
     const fuenteUltimo = labelSource({ source: null, utm_source: a.last_utm_source ?? null })
-    if (fuenteUltimo === SIN_ATRIBUCION || fuenteUltimo === fuentePrimero) return [{ source: fuentePrimero, peso: 1 }]
+    if (fuenteUltimo === SIN_CANAL || fuenteUltimo === fuentePrimero) return [{ source: fuentePrimero, peso: 1 }]
     const pesos = pesosDelReparto(modelo, a.first_touch_at, a.last_touch_at)
     return [
       { source: fuentePrimero, peso: pesos.primero },

@@ -134,7 +134,11 @@ workflows `cron-*.yml` quedan **solo para disparo manual** (`workflow_dispatch`,
 - Las sincronizaciones que necesiten frecuencia subdiaria deben ser manuales o migrarse a
   `pg_cron`/`pg_net` después de medir, sin añadir un cron horario en Vercel Hobby.
 
-## Producción bloqueada por CPU de Fluid (11-dic-2026)
+## Bloqueo por CPU de Fluid (10–11 dic 2026)
+
+**Resuelto el 11-dic-2026**: Alex pasó el equipo a **Pro**; `softBlock` vuelve a `null`, el plan es
+`pro` y `/` responde 200 a las 11:15Z. Lo de abajo queda como historia del incidente y como regla de
+presupuesto.
 
 El **10-dic-2026 a las 22:25:35Z** Vercel bloqueó el equipo `app-b1af` (Hobby) y desde entonces **todas**
 las rutas de `app.scalixsystems.com` responden `402 Payment required` con

@@ -2,7 +2,7 @@
 // Todas las métricas derivadas (CPM, CPC, CTR, %Carga, CPL, %Registro,
 // %Conversión VSL, %Show Up, %Cierre, CPA) se calculan aquí, no en la BBDD.
 import type { Campaign } from '@/lib/types/database'
-import { esIdMetaEnFuente } from '@/lib/contacts/canal-alias'
+import { esIdMetaEnFuente, SIN_CANAL } from '@/lib/contacts/canal-alias'
 
 // Exportadas para que lib/funnels/ use EXACTAMENTE la misma semántica y no aparezca una segunda
 // definición de "qué pasa cuando el denominador es 0". Devolver null (y pintar "—") es deliberado:
@@ -226,5 +226,5 @@ export function originLabel(utmSource: string | null | undefined, utmTerm: strin
   const isIA = ['instagram-setting', 'facebook-setting'].includes(src) && (utmTerm || '').toUpperCase().includes('IA')
   if (isIA) return src === 'instagram-setting' ? 'IA Setting (Instagram)' : 'IA Setting (Facebook)'
   if (isPaidSource(src)) return 'Meta Ads (pago)'
-  return src || 'Directo/Sin UTM'
+  return src || SIN_CANAL
 }

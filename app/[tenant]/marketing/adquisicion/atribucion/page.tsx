@@ -7,7 +7,6 @@ import {
   funnelBySource,
   funnelMultiToque,
   leadDate,
-  SIN_ATRIBUCION,
   type ModeloAtribucion,
   type ModeloMultiToque,
 } from '@/lib/analytics'
@@ -31,7 +30,7 @@ import { KPICard } from '@/components/os/DashboardKPICard'
 import { PeriodFilterBar } from '@/components/os/PeriodFilterBar'
 import { DEFAULT_PERIOD, getPeriodRange, inPeriod, type PeriodPreset } from '@/lib/filters/period'
 import { isPaidSource } from '@/lib/ads/funnel'
-import { esOrigenDeRegistro, etiquetaDeCanal } from '@/lib/contacts/canal-alias'
+import { esOrigenDeRegistro, etiquetaDeCanal, SIN_CANAL } from '@/lib/contacts/canal-alias'
 import { AttributionCoverage } from '@/components/os/AttributionCoverage'
 import { UtmBuilder } from '@/components/os/UtmBuilder'
 import { QUALIFICATION_KEYS, labelFor, type QualificationAnswer } from '@/lib/qualification'
@@ -69,6 +68,9 @@ type UtmTouchRow = {
   first_utm_campaign: string | null
   last_utm_source: string | null
   last_utm_campaign: string | null
+  /** Canal de cada toque (`canalDe`); vacío imposible: el hueco se pinta con `SIN_CANAL`. */
+  first_canal: string
+  last_canal: string
   first_touch_at: string | null
   last_touch_at: string | null
 }
@@ -93,16 +95,14 @@ type LeadQualityRow = {
 
 type BarItem = { label: string; count: number }
 
-const NO_UTM = 'Directo/Sin UTM'
-
 /**
  * Canal del toque para las barras de esta pantalla.
  *
  * `source` es el origen de REGISTRO (calendly, ghl, typeform) y no un canal: mientras mandaba, todas
  * las agendas salían como «calendly» y todos los leads de Meta como «typeform», con sus UTMs
  * ignoradas. Manda el toque (`utm_source`), el alias se unifica («IG» → «instagram») y el ID
- * numérico de campaña de Meta se pinta como «Meta Ads». Sin toque ni canal: vacío (la barra pone
- * «Directo/Sin UTM», un hueco declarado).
+ * numérico de campaña de Meta se pinta como «Meta Ads». Sin toque ni canal: vacío, y quien pinta
+ * pone `SIN_CANAL` (un hueco declarado, un solo texto en toda la pantalla).
  */
 const canalDe = (o: { source: string | null; utm_source: string | null }) => {
   const fuente = (o.source ?? '').trim()
@@ -313,7 +313,7 @@ export default function AttributionPage() {
         setter_id: a.setter_id,
         closer_id: a.closer_id,
         // Mismo alias que ventas y toques: la cita de una persona fusionada se cuenta con el canal
-        // de su ficha canónica, no en «Directo / Sin atribuir».
+        // de su ficha canónica, no en el hueco «sin canal» (SIN_CANAL).
         contact_id: aliases.get(a.contact_id) ?? a.contact_id,
       })) as Parameters<typeof funnelBySource>[3]
       const periodSales = (salesRes.rows ?? [])
@@ -321,7 +321,7 @@ export default function AttributionPage() {
         .filter((v) => inPeriod(v.sale_date, range))
       const contactAttributionsRes = (touchRes.rows ?? []).map((a) => ({
         // Alias de contacto fusionado: la venta y la cita ya se mapean así; sin esto el lead de una
-        // persona fusionada no encontraba su toque y caía en «Directo / Sin atribuir».
+        // persona fusionada no encontraba su toque y caía en el hueco «sin canal» (SIN_CANAL).
         contact_id: aliases.get(a.contact_id) ?? a.contact_id,
         source: a.source,
         utm_source: a.utm_source,
@@ -370,6 +370,9 @@ export default function AttributionPage() {
             first_utm_campaign: r.first_utm_campaign ?? r.utm_campaign,
             last_utm_source: r.last_utm_source ?? r.utm_source,
             last_utm_campaign: r.last_utm_campaign ?? r.utm_campaign,
+            // Misma regla que las barras: la columna pinta el CANAL, no el origen de registro ni el utm crudo.
+            first_canal: canalDe({ source: r.source, utm_source: r.first_utm_source ?? r.utm_source }) || SIN_CANAL,
+            last_canal: canalDe({ source: r.source, utm_source: r.last_utm_source ?? r.utm_source }) || SIN_CANAL,
             first_touch_at: r.first_touch_at,
             last_touch_at: r.last_touch_at,
           }))
@@ -477,8 +480,9 @@ export default function AttributionPage() {
             return {
               contact_id: r.id,
               contact_name: r.full_name || '—',
-              // Misma regla que las barras: manda el toque; el origen de registro no es canal.
-              canal: primary ? canalDe(primary) || NO_UTM : NO_UTM,
+              // Misma regla que las barras: manda el toque; el origen de registro («typeform»,
+              // «ghl_import») nunca es canal.
+              canal: primary ? canalDe(primary) || SIN_CANAL : SIN_CANAL,
               updated_at: r.qualification_updated_at,
               answers,
               respuestas: Array.isArray(q.respuestas) ? q.respuestas : [],
@@ -545,7 +549,7 @@ export default function AttributionPage() {
   const { bars: sourceBars, total: sourceTotal } = useMemo(() => {
     const counts = new Map<string, number>()
     for (const r of touchRows) {
-      const key = canalDe({ source: r.source, utm_source: r.first_utm_source }) || NO_UTM
+      const key = canalDe({ source: r.source, utm_source: r.first_utm_source }) || SIN_CANAL
       counts.set(key, (counts.get(key) || 0) + 1)
     }
     return buildBars(counts, 10)
@@ -587,7 +591,7 @@ export default function AttributionPage() {
   const { bars: apptSourceBars, total: apptSourceTotal } = useMemo(() => {
     const counts = new Map<string, number>()
     for (const a of filteredAppts) {
-      const key = canalDe(a) || NO_UTM
+      const key = canalDe(a) || SIN_CANAL
       counts.set(key, (counts.get(key) || 0) + 1)
     }
     return buildBars(counts, 10)
@@ -596,7 +600,7 @@ export default function AttributionPage() {
   const { bars: apptCampaignBars, total: apptCampaignTotal } = useMemo(() => {
     const counts = new Map<string, number>()
     for (const a of filteredAppts) {
-      const key = (a.utm_campaign || '').trim() || NO_UTM
+      const key = (a.utm_campaign || '').trim() || SIN_CANAL
       counts.set(key, (counts.get(key) || 0) + 1)
     }
     return buildBars(counts, 10)
@@ -624,7 +628,7 @@ export default function AttributionPage() {
   // sobre los mismos totales de la RPC por fuente (coherente con las barras de arriba).
   const coverage = useMemo(() => {
     const pctOrNull = (attributed: number, total: number) => (total > 0 ? (attributed / total) * 100 : null)
-    const directo = rows.find((r) => r.source === SIN_ATRIBUCION)
+    const directo = rows.find((r) => r.source === SIN_CANAL)
     const attributedLeads = totals.leads - (directo?.leads ?? 0)
     const attributedSales = totals.sales - (directo?.sales ?? 0)
     return {
@@ -883,7 +887,7 @@ export default function AttributionPage() {
             onChange={(e) => setSourceFilter(e.target.value)}
             className="text-sm rounded-lg border border-border bg-muted px-3 py-2 text-foreground focus:outline-none focus:border-brand-500 h-9"
           >
-            <option value="all">Todas las fuentes</option>
+            <option value="all">Todos los canales</option>
             <option value="__paid__">Solo tráfico pago (Meta)</option>
             {sourceOptions.map((s) => (
               <option key={s} value={s}>
@@ -952,10 +956,10 @@ export default function AttributionPage() {
               <thead className="sticky top-0 bg-card">
                 <tr className="text-2xs uppercase tracking-wider text-muted-foreground border-b border-border">
                   <th className="text-left font-medium py-2">Contacto</th>
-                  <th className="text-left font-medium py-2">First Source</th>
-                  <th className="text-left font-medium py-2">First Campaign</th>
-                  <th className="text-left font-medium py-2">Last Source</th>
-                  <th className="text-left font-medium py-2">Last Campaign</th>
+                  <th className="text-left font-medium py-2">Canal (primer toque)</th>
+                  <th className="text-left font-medium py-2">Campaña (primer toque)</th>
+                  <th className="text-left font-medium py-2">Canal (último toque)</th>
+                  <th className="text-left font-medium py-2">Campaña (último toque)</th>
                   <th className="text-left font-medium py-2">Primer contacto</th>
                   <th className="text-left font-medium py-2">Último</th>
                 </tr>
@@ -964,9 +968,9 @@ export default function AttributionPage() {
                 {touchRows.map((r) => (
                   <tr key={r.contact_id} className="border-b border-border/50 last:border-0">
                     <td className="py-2.5 text-foreground max-w-[180px] truncate">{r.contact_name}</td>
-                    <td className="py-2.5 text-foreground">{r.first_utm_source || '—'}</td>
+                    <td className="py-2.5 text-foreground">{r.first_canal}</td>
                     <td className="py-2.5 text-foreground max-w-[160px] truncate">{r.first_utm_campaign || '—'}</td>
-                    <td className="py-2.5 text-foreground">{r.last_utm_source || '—'}</td>
+                    <td className="py-2.5 text-foreground">{r.last_canal}</td>
                     <td className="py-2.5 text-foreground max-w-[160px] truncate">{r.last_utm_campaign || '—'}</td>
                     <td className="py-2.5 text-muted-foreground">{formatDate(r.first_touch_at)}</td>
                     <td className="py-2.5 text-muted-foreground">{formatDate(r.last_touch_at)}</td>
@@ -995,7 +999,7 @@ export default function AttributionPage() {
             onChange={(e) => setQualSource(e.target.value)}
             className="bg-muted border border-border rounded-lg px-3 py-1.5 text-sm text-foreground focus:outline-none focus:border-brand-500"
           >
-            <option value="all">Todas las fuentes</option>
+            <option value="all">Todos los canales</option>
             {qualSources.map((s) => (
               <option key={s} value={s}>
                 {s}
@@ -1020,7 +1024,7 @@ export default function AttributionPage() {
               <thead className="sticky top-0 bg-card z-10">
                 <tr className="text-2xs uppercase tracking-wider text-muted-foreground border-b border-border">
                   <th className="text-left font-medium py-2 pr-3">Contacto</th>
-                  <th className="text-left font-medium py-2 pr-3">Fuente</th>
+                  <th className="text-left font-medium py-2 pr-3">Canal</th>
                   {QUALIFICATION_KEYS.map((k) => (
                     <th key={k} className="text-left font-medium py-2 pr-3 whitespace-nowrap">
                       {labelFor(k)}

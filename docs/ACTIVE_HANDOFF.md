@@ -1,16 +1,10 @@
 # ✅ EN `main` desde el 29-nov (`6952fc9f`) — auditoría W0–W13 fusionada; debajo solo queda lo externo
 
-**🔴 PRODUCCIÓN CAÍDA (11-dic, Buffy) — Vercel bloqueó la cuenta, no el código.** Desde el **10-dic a las
-22:25:35Z** todas las rutas de `app.scalixsystems.com` dan **402 `DEPLOYMENT_DISABLED`**
-(`x-vercel-error`). El deployment de `main` (`dpl_DAQkU3TaKheX2azAXgd317ubfMJk`, commit `150f3066`) está
-`READY` + `PROMOTED`: lo que falla es el equipo. Medido con `GET /v2/teams/team_YvXzqjlmm01xRxbzURQncfOk`:
-`softBlock.reason = FAIR_USE_LIMITS_EXCEEDED`, `blockedDueToOverageType = fluidCpuDuration`,
-`unpauseAt = 2027-01-09T22:25:35Z` (30 días). **Solo Alex puede desbloquearlo**: pasar el equipo a Pro
-($20/mes) o esperar al 9-ene; Hobby prohíbe el uso comercial y esta app cobra, así que esperar no evita
-que vuelva. Detalle y guardarraíles en `docs/FREE_TIER_OPERATIONS.md` §«Producción bloqueada por CPU».
-Limpieza hecha en el repo: se borraron los 9 crons con fecha `H 28 11 *` (ya vencidos) de `vercel.json`.
-**No se pusheó**: un build mientras el equipo está bloqueado gasta CPU para un deployment que sirve 402.
-Al levantarse el bloqueo: mergear esa limpieza, comprobar `READY` + `PROMOTED` con alias y `/` 200.
+**✅ PRODUCCIÓN RECUPERADA (11-dic 11:15Z, Buffy).** El 10-dic a las 22:25:35Z Vercel bloqueó el equipo
+por CPU de Fluid (`FAIR_USE_LIMITS_EXCEEDED`, `blockedDueToOverageType: fluidCpuDuration`) y todas las
+rutas dieron `402 DEPLOYMENT_DISABLED` durante ~13 h. El deployment de `main` siempre estuvo `READY` +
+`PROMOTED`: fallaba la cuenta, no el código. Alex pasó el equipo a **Pro**: `softBlock` es `null`, el
+plan es `pro` y `/` responde 200. Detalle del incidente en `docs/FREE_TIER_OPERATIONS.md`.
 
 **Recortes de CPU aplicados (11-dic, Buffy).** (1) **`pg_cron` 1 desprogramado** en producción:
 llamaba a `cron/meta` cada 30 min y duplicaba el cron diario; medía **2.160 pasadas en 45 días
@@ -19,12 +13,11 @@ es la de las 10:00Z. El token que llevaba ese cron hay que **rotarlo** (vivía e
 job). (2) **VSL**: latido 15→30 s, «viendo ahora» 30→60 s, ventana del contador 45→90 s y caché CDN
 20→30 s. (3) **Investigación de Instagram**: sondeo 5→20 s. (4) **`loader.js` y `tracker.js`**: caché
 de CDN de 5 min con `s-maxage` (sin él, cada visita ejecutaba una Function). Tests de VSL, `eslint` y
-`tsc --noEmit` en verde. **NO desplegado** (equipo bloqueado): el cambio llega a producción al
-mergear la rama `fix/vercel-hobby-limpieza-crons`.
+`tsc --noEmit` en verde. Va en el PR #826; los recortes entran en producción con ese deployment.
 
 **Vigilante nuevo.** `.github/workflows/watchdog-produccion.yml` sondea `/` cada 15 min desde GitHub
 Actions (no Vercel Cron, para no gastar la CPU que falta) y abre/cierra un issue según responda 200.
-Corre en `main`; hasta el merge, no hay aviso automático de caída.
+Ya está en `main`; no consume minutos de Vercel.
 
 Regla: lo que esté listo y verde va a `main` sin preguntar. Aquí solo se listan cosas que **no** están en `main` o **no** están
 aplicadas en producción, con lo que hace falta para subirlas. Al fusionarse una, se borra su fila.
@@ -6089,3 +6082,15 @@ o en un `.md` de la raíz se escapaba). Renombrada también la migración de `kn
 El filtro de «calidad de contactos» de la misma pantalla también usa `canalDe` (#821): leía `source`
 crudo y ofrecía «typeform», «ghl_import» y «calendly» como canales. Ahora la fila trae el canal del
 toque y la columna Fuente y las opciones del filtro muestran ese canal.
+
+La tabla first-vs-last por contacto pinta el canal de cada toque con `canalDe` (#823), no
+`first_utm_source`/`last_utm_source` en crudo, y el hueco usa el mismo texto que las barras. La tabla de
+calidad y los dos selectores dicen «canal» y no «fuente». `npm run typecheck` en el checkout compartido
+falla por `app/[tenant]/students/page.tsx` (trabajo de otra hebra, sin commitear): el typecheck de esta
+rama en un worktree limpio sale en 0.
+
+El hueco «sin canal» de la pantalla de Atribución tiene ya una sola etiqueta: `SIN_CANAL` en
+`lib/contacts/canal-alias.ts` («Directo/Sin UTM»). La usan las barras, las dos tablas, la cobertura y el
+embudo (`lib/analytics.ts`, `lib/ads/funnel.ts`, `AttributionCoverage`, `contact-timeline`). Antes
+convivían «Directo/Sin UTM» y «Directo / Sin atribuir». Test de regresión en
+`tests/atribucion-colaboradora-utm-content-y-canal.test.mjs`: falla si vuelve un segundo nombre.
