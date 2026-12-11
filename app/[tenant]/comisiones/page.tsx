@@ -816,7 +816,7 @@ export default function CommissionsPage() {
           )}
 
           <div className="space-y-1.5">
-            <Label className="text-xs text-muted-foreground">Tipo / afiliado</Label>
+            <Label className="text-xs text-muted-foreground">Tipo / colaboradora</Label>
             <Select value={filterType} onValueChange={setFilterType}>
               <SelectTrigger className="bg-muted border-border h-9">
                 <SelectValue />

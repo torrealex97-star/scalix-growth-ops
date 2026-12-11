@@ -86,8 +86,8 @@ const CHANNEL_LABELS: Record<string, string> = {
   referido: 'Referidos',
   referral: 'Referidos',
   email: 'Email Marketing',
-  afiliados: 'Colaboradores',
-  affiliate: 'Colaboradores',
+  afiliados: 'Colaboradoras',
+  affiliate: 'Colaboradoras',
   otro: 'Otro',
   other: 'Otro',
 }
@@ -979,7 +979,7 @@ export default function UnitEconomicsPage() {
                 description="Cobros confirmados del periodo, sin duplicados y descontando devoluciones"
               />
               <KPICard
-                title="Ventas nuevas"
+                title="Cierres"
                 value={formatNumber(funnelOperativo.cierres)}
                 loading={loading}
                 description="Sin reservas abiertas"
@@ -1129,7 +1129,7 @@ export default function UnitEconomicsPage() {
                 loading={loading}
                 description="Inversión / agendas del ámbito seleccionado."
               />
-              <KPICard title="Ventas nuevas" value={formatNumber(actividad.cierres)} loading={loading} />
+              <KPICard title="Cierres" value={formatNumber(actividad.cierres)} loading={loading} />
               <KPICard
                 title="Coste por venta"
                 value={actividad.cierres ? formatCurrency(totals.totalAdspend / actividad.cierres) : '—'}
@@ -1340,7 +1340,7 @@ export default function UnitEconomicsPage() {
                               <th className="py-2 pr-4">CPL</th>
                               <th className="py-2 pr-4">Clientes</th>
                               <th className="py-2 pr-4">CAC</th>
-                              <th className="py-2 pr-4">Revenue</th>
+                              <th className="py-2 pr-4">Facturación</th>
                               <th className="py-2 pr-4">ROAS</th>
                             </tr>
                           </thead>
@@ -1402,16 +1402,16 @@ export default function UnitEconomicsPage() {
                 description="Cancelaciones / total de agendas."
               />
               <KPICard
-                title="No shows"
+                title="No se presentaron"
                 value={`${formatNumber(actividad.noShows)} · ${porcentajeAgenda(actividad.noShows)}`}
                 loading={loading}
-                description="No shows registrados / total de agendas. Una cita sin resultado no cuenta como no show."
+                description="No se presentaron / total de agendas. Una agenda sin resultado no cuenta como inasistencia."
               />
               <KPICard
                 title="Asistencias"
                 value={`${formatNumber(actividad.asistencias)} · ${porcentajeAgenda(actividad.asistencias)}`}
                 loading={loading}
-                description="Asistencias confirmadas / total de agendas. Citas pendientes permanecen en el denominador; no es el Show Rate sobre citas resueltas."
+                description="Asistencias confirmadas / total de agendas. Las agendas pendientes permanecen en el denominador; no es la tasa de asistencia sobre agendas resueltas."
               />
             </div>
             <AppointmentStatusStrip loading={loading} rows={appointmentStates} />

@@ -53,8 +53,8 @@ function channelLabel(source: string | null | undefined): string {
     whatsapp: 'WhatsApp',
     organic: 'Orgánico',
     referral: 'Referido',
-    afiliado: 'Colaborador',
-    affiliate: 'Colaborador',
+    afiliado: 'Colaboradora',
+    affiliate: 'Colaboradora',
   }
   return map[s] ?? source!.trim()
 }

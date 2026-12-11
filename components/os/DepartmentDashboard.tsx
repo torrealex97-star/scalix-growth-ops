@@ -104,7 +104,7 @@ export function MetricExplorer({
           <Skeleton className="h-full rounded-xl bg-muted motion-safe:animate-pulse" />
         ) : !hasData ? (
           <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-            Sin registros para esta métrica en el periodo.
+            Sin datos para esta métrica en el periodo.
           </div>
         ) : (
           <ResponsiveContainer width="100%" height="100%">

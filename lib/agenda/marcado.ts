@@ -24,7 +24,7 @@ export const RESULTADO_LABELS: Record<Resultado, string> = {
   seguimiento: 'Seguimiento',
   no_interesado: 'No interesado',
   no_cualificado: 'No cualificado',
-  no_show: 'No-show',
+  no_show: 'No se presentó',
   otro: 'Otro',
 }
 
@@ -73,7 +73,7 @@ export function construirParche(m: Marcado): ResultadoMarcado {
   let asistio = m.asistio
   if (m.resultado === 'no_show') {
     if (asistio === true) {
-      return { error: 'No se puede marcar "No-show" y a la vez que sí asistió.' }
+      return { error: 'No se puede marcar «No se presentó» y a la vez que sí asistió.' }
     }
     asistio = false
   }

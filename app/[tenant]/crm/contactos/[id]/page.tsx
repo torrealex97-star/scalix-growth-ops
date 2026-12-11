@@ -1043,7 +1043,7 @@ export default function ContactDetailPage() {
             return (
               <div className="dashboard-card p-6 mb-4">
                 <div className="flex items-center justify-between mb-2">
-                  <h3 className="text-sm font-medium text-muted-foreground">Colaborador (afiliado)</h3>
+                  <h3 className="text-sm font-medium text-muted-foreground">Colaboradora</h3>
                   {puedeGestionarAtribucion && !editingColaborador && (
                     <Button
                       variant="outline"
@@ -1285,7 +1285,7 @@ export default function ContactDetailPage() {
                               </Badge>
                               {isNoShow(appt.rescheduled_from_status) && (
                                 <Badge className="border text-xs bg-red-500/10 text-red-400 border-red-500/30">
-                                  Reagenda / No show
+                                  Reagendar / No se presentó
                                 </Badge>
                               )}
                               {appt.rescheduled_from_status === 'show' && (

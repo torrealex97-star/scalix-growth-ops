@@ -81,7 +81,7 @@ test('Marketing contiene el hub de métricas, Instagram, Contenido, Colaboradore
   assert.match(marketingSection, /label: 'Campañas',\n\s+href: '\/marketing\/adquisicion\/campanas'/)
   assert.match(marketingSection, /label: 'Instagram'/)
   assert.match(marketingSection, /label: 'Contenido'/)
-  assert.match(marketingSection, /label: 'Colaboradores'/)
+  assert.match(marketingSection, /label: 'Colaboradoras'/)
   assert.match(marketingSection, /label: 'Conversaciones'/)
   assert.doesNotMatch(marketingSection, /label: 'Setting AI'/)
   assert.doesNotMatch(marketingSection, /label: 'Data Health'/)

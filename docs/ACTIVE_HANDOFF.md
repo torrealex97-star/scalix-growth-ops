@@ -6096,3 +6096,9 @@ El hueco «sin canal» de la pantalla de Atribución tiene ya una sola etiqueta:
 embudo (`lib/analytics.ts`, `lib/ads/funnel.ts`, `AttributionCoverage`, `contact-timeline`). Antes
 convivían «Directo/Sin UTM» y «Directo / Sin atribuir». Test de regresión en
 `tests/atribucion-colaboradora-utm-content-y-canal.test.mjs`: falla si vuelve un segundo nombre.
+
+Vocabulario unificado en pantalla (una etiqueta por concepto): importe vendido = «Facturación»;
+cita = «Agenda»; inasistencia = «No se presentó»; asistencia = «Asistencias»; paso del embudo =
+«Cierres»; rol = «Colaboradora»; cobros = «Cobros» (el menú decía «Pagos»); estado vacío = «Sin
+datos». Rutas, columnas y roles de base de datos NO se renombran. Regresión:
+`tests/vocabulario-unico.test.mjs`.

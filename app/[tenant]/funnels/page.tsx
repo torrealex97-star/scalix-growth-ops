@@ -304,7 +304,7 @@ export default function FunnelsPage() {
               <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
                 {[
                   ['Con agenda', data.cohorte.conAgenda],
-                  ['Con llamada celebrada', data.cohorte.conAsistencia],
+                  ['Con asistencia', data.cohorte.conAsistencia],
                   ['Con venta', data.cohorte.conVenta],
                   ['Sin atribuir (sin campaña)', data.cohorte.sinAtribuir],
                 ].map(([etiqueta, n]) => (
@@ -331,7 +331,7 @@ export default function FunnelsPage() {
                   <dl className="mt-2 grid grid-cols-3 gap-3">
                     {[
                       ['Con agenda', data.cohorte.ads.conAgenda],
-                      ['Con llamada celebrada', data.cohorte.ads.conAsistencia],
+                      ['Con asistencia', data.cohorte.ads.conAsistencia],
                       ['Con venta', data.cohorte.ads.conVenta],
                     ].map(([etiqueta, n]) => (
                       <div key={etiqueta as string}>
