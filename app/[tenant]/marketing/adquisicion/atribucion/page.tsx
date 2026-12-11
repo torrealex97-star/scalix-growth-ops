@@ -69,6 +69,9 @@ type UtmTouchRow = {
   first_utm_campaign: string | null
   last_utm_source: string | null
   last_utm_campaign: string | null
+  /** Canal de cada toque (`canalDe`); vacío imposible: el hueco se pinta con `NO_UTM`. */
+  first_canal: string
+  last_canal: string
   first_touch_at: string | null
   last_touch_at: string | null
 }
@@ -370,6 +373,9 @@ export default function AttributionPage() {
             first_utm_campaign: r.first_utm_campaign ?? r.utm_campaign,
             last_utm_source: r.last_utm_source ?? r.utm_source,
             last_utm_campaign: r.last_utm_campaign ?? r.utm_campaign,
+            // Misma regla que las barras: la columna pinta el CANAL, no el origen de registro ni el utm crudo.
+            first_canal: canalDe({ source: r.source, utm_source: r.first_utm_source ?? r.utm_source }) || NO_UTM,
+            last_canal: canalDe({ source: r.source, utm_source: r.last_utm_source ?? r.utm_source }) || NO_UTM,
             first_touch_at: r.first_touch_at,
             last_touch_at: r.last_touch_at,
           }))
@@ -477,7 +483,8 @@ export default function AttributionPage() {
             return {
               contact_id: r.id,
               contact_name: r.full_name || '—',
-              // Misma regla que las barras: manda el toque; el origen de registro no es canal.
+              // Misma regla que las barras: manda el toque; el origen de registro («typeform»,
+              // «ghl_import») nunca es canal.
               canal: primary ? canalDe(primary) || NO_UTM : NO_UTM,
               updated_at: r.qualification_updated_at,
               answers,
@@ -883,7 +890,7 @@ export default function AttributionPage() {
             onChange={(e) => setSourceFilter(e.target.value)}
             className="text-sm rounded-lg border border-border bg-muted px-3 py-2 text-foreground focus:outline-none focus:border-brand-500 h-9"
           >
-            <option value="all">Todas las fuentes</option>
+            <option value="all">Todos los canales</option>
             <option value="__paid__">Solo tráfico pago (Meta)</option>
             {sourceOptions.map((s) => (
               <option key={s} value={s}>
@@ -952,10 +959,10 @@ export default function AttributionPage() {
               <thead className="sticky top-0 bg-card">
                 <tr className="text-2xs uppercase tracking-wider text-muted-foreground border-b border-border">
                   <th className="text-left font-medium py-2">Contacto</th>
-                  <th className="text-left font-medium py-2">First Source</th>
-                  <th className="text-left font-medium py-2">First Campaign</th>
-                  <th className="text-left font-medium py-2">Last Source</th>
-                  <th className="text-left font-medium py-2">Last Campaign</th>
+                  <th className="text-left font-medium py-2">Canal (primer toque)</th>
+                  <th className="text-left font-medium py-2">Campaña (primer toque)</th>
+                  <th className="text-left font-medium py-2">Canal (último toque)</th>
+                  <th className="text-left font-medium py-2">Campaña (último toque)</th>
                   <th className="text-left font-medium py-2">Primer contacto</th>
                   <th className="text-left font-medium py-2">Último</th>
                 </tr>
@@ -964,9 +971,9 @@ export default function AttributionPage() {
                 {touchRows.map((r) => (
                   <tr key={r.contact_id} className="border-b border-border/50 last:border-0">
                     <td className="py-2.5 text-foreground max-w-[180px] truncate">{r.contact_name}</td>
-                    <td className="py-2.5 text-foreground">{r.first_utm_source || '—'}</td>
+                    <td className="py-2.5 text-foreground">{r.first_canal}</td>
                     <td className="py-2.5 text-foreground max-w-[160px] truncate">{r.first_utm_campaign || '—'}</td>
-                    <td className="py-2.5 text-foreground">{r.last_utm_source || '—'}</td>
+                    <td className="py-2.5 text-foreground">{r.last_canal}</td>
                     <td className="py-2.5 text-foreground max-w-[160px] truncate">{r.last_utm_campaign || '—'}</td>
                     <td className="py-2.5 text-muted-foreground">{formatDate(r.first_touch_at)}</td>
                     <td className="py-2.5 text-muted-foreground">{formatDate(r.last_touch_at)}</td>
@@ -995,7 +1002,7 @@ export default function AttributionPage() {
             onChange={(e) => setQualSource(e.target.value)}
             className="bg-muted border border-border rounded-lg px-3 py-1.5 text-sm text-foreground focus:outline-none focus:border-brand-500"
           >
-            <option value="all">Todas las fuentes</option>
+            <option value="all">Todos los canales</option>
             {qualSources.map((s) => (
               <option key={s} value={s}>
                 {s}
@@ -1020,7 +1027,7 @@ export default function AttributionPage() {
               <thead className="sticky top-0 bg-card z-10">
                 <tr className="text-2xs uppercase tracking-wider text-muted-foreground border-b border-border">
                   <th className="text-left font-medium py-2 pr-3">Contacto</th>
-                  <th className="text-left font-medium py-2 pr-3">Fuente</th>
+                  <th className="text-left font-medium py-2 pr-3">Canal</th>
                   {QUALIFICATION_KEYS.map((k) => (
                     <th key={k} className="text-left font-medium py-2 pr-3 whitespace-nowrap">
                       {labelFor(k)}

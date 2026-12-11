@@ -6084,3 +6084,9 @@ o en un `.md` de la raíz se escapaba). Renombrada también la migración de `kn
 El filtro de «calidad de contactos» de la misma pantalla también usa `canalDe` (#821): leía `source`
 crudo y ofrecía «typeform», «ghl_import» y «calendly» como canales. Ahora la fila trae el canal del
 toque y la columna Fuente y las opciones del filtro muestran ese canal.
+
+La tabla first-vs-last por contacto pinta el canal de cada toque con `canalDe` (#823), no
+`first_utm_source`/`last_utm_source` en crudo, y el hueco usa el mismo texto que las barras. La tabla de
+calidad y los dos selectores dicen «canal» y no «fuente». `npm run typecheck` en el checkout compartido
+falla por `app/[tenant]/students/page.tsx` (trabajo de otra hebra, sin commitear): el typecheck de esta
+rama en un worktree limpio sale en 0.
