@@ -24,6 +24,8 @@ import {
   type PasoJourney,
 } from '@/lib/students/journey'
 import { StudentsJourneyStepsDialog } from '@/components/students/StudentsJourneyStepsDialog'
+import { ROLES_ELEVADOS } from '@/lib/auth/rol-efectivo'
+import type { AppRole } from '@/lib/auth/permissions'
 
 type EngagementScore = 'bajo' | 'medio' | 'alto'
 type PromiseFulfilled = 'si' | 'no' | 'en_proceso'
@@ -55,7 +57,8 @@ type StudentContact = {
 type StudentRow = {
   id: string
   sale_date: string
-  gross_amount: number
+  /** Lo que se cobró por la matrícula. Solo se pide a la base para admin/dirección; el resto no lo recibe. */
+  gross_amount?: number
   onboarding_date: string | null
   onboarding_scheduled_at: string | null
   onboarding_session_at: string | null
@@ -250,6 +253,12 @@ export default function StudentsPage() {
   const tenantId = useTenantId()
   const tenant = useTenant()
   const sesion = useSesion()
+  // El importe de la matrícula es dinero: solo lo ve quien administra la subcuenta (admin y dirección).
+  // Quien trabaja el pipeline de alumnos (account manager / CSM, manager) no lo necesita, así que la
+  // columna ni siquiera se pide a la base: no viaja al navegador. Se declara antes del primer
+  // `useEffect` porque decide las columnas de esa consulta.
+  const verImportes = !!sesion?.isSuperAdmin || ROLES_ELEVADOS.includes(sesion?.rol as AppRole)
+  const columnasTabla = verImportes ? 13 : 12
   const [rows, setRows] = useState<StudentRow[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
@@ -281,15 +290,15 @@ export default function StudentsPage() {
     let mounted = true
     async function load() {
       const supabase = createClient()
+      // Columnas de la venta que se piden. `gross_amount` solo entra si esta persona puede ver dinero:
+      // así el importe no llega al navegador de un account manager. Va como `'*'` porque el parser de
+      // tipos de Supabase explota (TS2590) con una lista de columnas armada en runtime; la fila real
+      // se tipa a mano con `StudentRow`.
+      const columnasVenta =
+        `id, sale_date, ${verImportes ? 'gross_amount, ' : ''}onboarding_date, onboarding_scheduled_at, onboarding_session_at, first_coaching_date, graduation_date, status, course_access_granted_at, course_access_revoked_at, contacts(id, full_name, email, engagement_score, ttfv_date, nps, promise_fulfilled), products(name, duration_months), payment_plans(method, name)` as '*'
       // Ventas, tracking de contratos y pipeline del journey, en paralelo.
       const [salesRes, contractsRes, journey] = await Promise.all([
-        supabase
-          .from('sales')
-          .select(
-            'id, sale_date, gross_amount, onboarding_date, onboarding_scheduled_at, onboarding_session_at, first_coaching_date, graduation_date, status, course_access_granted_at, course_access_revoked_at, contacts(id, full_name, email, engagement_score, ttfv_date, nps, promise_fulfilled), products(name, duration_months), payment_plans(method, name)'
-          )
-          .eq('tenant_id', tenantId)
-          .order('sale_date', { ascending: false }),
+        supabase.from('sales').select(columnasVenta).eq('tenant_id', tenantId).order('sale_date', { ascending: false }),
         supabase
           .from('contracts')
           .select('id, sale_id, contact_id, accesos_enviados_at, accesos_abiertos_at, signed_at, signed_pdf_url')
@@ -352,8 +361,9 @@ export default function StudentsPage() {
     return () => {
       mounted = false
     }
-    // Idem: espera al tenantId del contexto antes de la primera lectura.
-  }, [tenantId, tenant, reloadKey])
+    // Idem: espera al tenantId del contexto antes de la primera lectura. `verImportes` va en las
+    // dependencias porque decide las columnas que se piden: al cambiar, se recarga la lista.
+  }, [tenantId, tenant, reloadKey, verImportes])
 
   const updateContact = async (
     contactId: string,
@@ -620,12 +630,12 @@ export default function StudentsPage() {
         nombre: r.contacts?.full_name || 'Sin nombre',
         email: r.contacts?.email ?? null,
         programa: r.products?.name ?? null,
-        importe: Number(r.gross_amount) || 0,
+        importe: verImportes ? Number(r.gross_amount) || 0 : null,
         stepId: progreso[r.id] ?? null,
         engagement: r.contacts?.engagement_score ?? null,
         contactId: r.contacts?.id ?? null,
       })),
-    [filtered, progreso]
+    [filtered, progreso, verImportes]
   )
 
   // Cuántos alumnos caen en cada paso con los filtros de la pantalla (periodo, engagement, funnel, búsqueda). Se cuenta
@@ -967,7 +977,7 @@ export default function StudentsPage() {
               <tr className="text-2xs uppercase tracking-wider text-muted-foreground border-b border-border">
                 <th className="text-left font-medium p-3">Alumno</th>
                 <th className="text-left font-medium p-3">Programa</th>
-                <th className="text-right font-medium p-3">Importe</th>
+                {verImportes && <th className="text-right font-medium p-3">Importe</th>}
                 <th className="text-left font-medium p-3">Journey</th>
                 <th className="text-left font-medium p-3">Paso del journey</th>
                 <th className="text-left font-medium p-3">Onboarding</th>
@@ -983,13 +993,13 @@ export default function StudentsPage() {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={13} className="p-8 text-center text-muted-foreground">
+                  <td colSpan={columnasTabla} className="p-8 text-center text-muted-foreground">
                     Cargando…
                   </td>
                 </tr>
               ) : filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={13} className="p-8 text-center text-muted-foreground">
+                  <td colSpan={columnasTabla} className="p-8 text-center text-muted-foreground">
                     Sin alumnos.
                     {/* Una alumna aparece cuando tiene una venta registrada: si hay clientes de Stripe
                       sincronizados, el vacío se explica y se enlaza a donde se resuelve. */}
@@ -1021,7 +1031,11 @@ export default function StudentsPage() {
                           {contact?.email && <div className="text-xs text-muted-foreground">{contact.email}</div>}
                         </td>
                         <td className="p-3 text-muted-foreground">{r.products?.name ?? '—'}</td>
-                        <td className="p-3 text-right text-foreground">{formatCurrency(r.gross_amount)}</td>
+                        {verImportes && (
+                          <td className="p-3 text-right text-foreground">
+                            {formatCurrency(Number(r.gross_amount) || 0)}
+                          </td>
+                        )}
                         <td className="p-3">
                           <span
                             className={`inline-block text-xs px-2 py-1 rounded-md border ${JOURNEY_META[stage].color}`}
@@ -1173,7 +1187,7 @@ export default function StudentsPage() {
                       </tr>
                       {isOpen && (
                         <tr className="bg-card/30 border-b border-border/50">
-                          <td colSpan={13} className="p-4">
+                          <td colSpan={columnasTabla} className="p-4">
                             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                               <div>
                                 <label className="text-xs text-muted-foreground block mb-1">Onboarding</label>
