@@ -14,7 +14,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { UserPlus, Edit2, Loader2, Users, KeyRound, Copy, Wallet, RefreshCw, Trash2, Eye } from 'lucide-react'
 import { toast } from 'sonner'
-import { ROLE_LABELS, ROLE_COLORS, NAV_PAGES, type AppRole } from '@/lib/auth/permissions'
+import {
+  ROLE_LABELS,
+  ROLE_COLORS,
+  NAV_PAGES,
+  paginasPorDefectoDeRol,
+  overrideDesdeSeleccion,
+  type AppRole,
+} from '@/lib/auth/permissions'
 import { PageAccessSelector } from '@/components/settings/PageAccessSelector'
 import type { User, Role, ContractTemplate, CommissionRule } from '@/lib/types/database'
 import { formatCurrency } from '@/lib/utils'
@@ -182,19 +189,30 @@ export default function UsersPage() {
     setEditAffiliateCode(user.affiliate_code ?? '')
     setEditAlsoCsm(!!(user as { also_csm?: boolean | null }).also_csm)
     setEditPaysCommissions((user as { pays_commissions?: boolean }).pays_commissions ?? true)
-    // Muestra las páginas permitidas: usa page_overrides si existe; si no, expande dept_overrides
-    // (para que un usuario antiguo restringido por departamento se vea ya marcado por página).
+    // Páginas permitidas, YA MARCADAS: `page_overrides` si existe; si no, `dept_overrides` expandido;
+    // y si no hay nada configurado, lo que su ROL ve por defecto. Antes salía vacío y el admin tenía
+    // que adivinar su posición.
     const pageOv = (user as { page_overrides?: string[] | null }).page_overrides
     const deptOv = (user.dept_overrides as string[] | null) ?? []
+    const rolGuardado = (roles.find((r) => r.id === user.role_id)?.key ?? null) as AppRole | null
     setEditPageOverrides(
       pageOv && pageOv.length
         ? pageOv
         : deptOv.length
           ? NAV_PAGES.filter((p) => deptOv.includes(p.dept)).map((p) => p.href)
-          : []
+          : paginasPorDefectoDeRol(rolGuardado)
     )
     setEditTrackingCode(user.tracking_code ?? '')
     setEditDialog(true)
+  }
+
+  // Cambiar el rol cambia lo que la persona ve: la preselección arranca del rol NUEVO y el admin
+  // añade o quita desde ahí. Sin esto, un admin que cambia setter→closer se queda con las páginas
+  // del setter y guarda una lista que ya no corresponde a ninguna posición.
+  const handleEditRoleChange = (roleId: string) => {
+    setEditRole(roleId)
+    const key = (roles.find((r) => r.id === roleId)?.key ?? null) as AppRole | null
+    setEditPageOverrides(paginasPorDefectoDeRol(key))
   }
 
   // Regenera de golpe el código de tracking de TODO el equipo, sustituyéndolo por uno privado/opaco.
@@ -271,6 +289,13 @@ export default function UsersPage() {
     setContractTitle('')
   }
 
+  // Mismo criterio al invitar: el rol elige la preselección; el admin ajusta después.
+  const handleInviteRoleChange = (roleId: string) => {
+    setInviteRole(roleId)
+    const key = (roles.find((r) => r.id === roleId)?.key ?? null) as AppRole | null
+    setInvitePageOverrides(paginasPorDefectoDeRol(key))
+  }
+
   const handleInvite = async () => {
     if (!inviteEmail || !inviteRole) {
       toast.error('Completa el email y el rol')
@@ -289,7 +314,11 @@ export default function UsersPage() {
         personalEmail: invitePersonalEmail.trim() || null,
         roleId: inviteRole,
         fullName: inviteFullName,
-        pageOverrides: invitePageOverrides,
+        pageOverrides:
+          overrideDesdeSeleccion(
+            (roles.find((r) => r.id === inviteRole)?.key ?? null) as AppRole | null,
+            invitePageOverrides
+          ) ?? [],
         defaultCommissionPercent: inviteCommissionPercent.trim() || null,
       }),
     })
@@ -456,7 +485,8 @@ export default function UsersPage() {
         ...(editAlsoCsm !== !!(editingUser as { also_csm?: boolean | null }).also_csm ? { also_csm: editAlsoCsm } : {}),
         affiliate_code: editAffiliateCode || null,
         dept_overrides: null,
-        page_overrides: editPageOverrides.length > 0 ? editPageOverrides : null,
+        // Igual que su rol = null: hereda y sigue los cambios del rol. Distinta = lista explícita.
+        page_overrides: overrideDesdeSeleccion(newRoleKey ?? null, editPageOverrides),
         tracking_code: trackingCode,
       })
       .eq('id', editingUser.id)
@@ -771,7 +801,7 @@ export default function UsersPage() {
             </div>
             <div className="space-y-2">
               <Label>Rol *</Label>
-              <Select value={inviteRole} onValueChange={setInviteRole}>
+              <Select value={inviteRole} onValueChange={handleInviteRoleChange}>
                 <SelectTrigger className="bg-muted border-border">
                   <SelectValue placeholder="Seleccionar rol..." />
                 </SelectTrigger>
@@ -812,10 +842,10 @@ export default function UsersPage() {
             )}
 
             <div className="space-y-2">
-              <Label>Páginas que puede ver (vacío = según su rol)</Label>
+              <Label>Páginas que puede ver</Label>
               <PageAccessSelector value={invitePageOverrides} onChange={setInvitePageOverrides} />
               <p className="text-xs text-muted-foreground">
-                Activa/desactiva cada página una a una. Editable después en el usuario.
+                Ya está marcado lo que ve su rol. Añade o quita páginas; si lo dejas igual, seguirá los cambios del rol.
               </p>
             </div>
 
@@ -1003,7 +1033,7 @@ export default function UsersPage() {
             </div>
             <div className="space-y-2">
               <Label>Rol</Label>
-              <Select value={editRole} onValueChange={setEditRole}>
+              <Select value={editRole} onValueChange={handleEditRoleChange}>
                 <SelectTrigger className="bg-muted border-border">
                   <SelectValue />
                 </SelectTrigger>
@@ -1217,8 +1247,11 @@ export default function UsersPage() {
               </p>
             </div>
             <div className="space-y-2">
-              <Label>Páginas que puede ver (vacío = según su rol)</Label>
+              <Label>Páginas que puede ver</Label>
               <PageAccessSelector value={editPageOverrides} onChange={setEditPageOverrides} />
+              <p className="text-xs text-muted-foreground">
+                Marcado = lo que ve su rol. Añade o quita páginas; si lo dejas igual, seguirá los cambios del rol.
+              </p>
             </div>
             <div className="space-y-2">
               <Label>Estado</Label>

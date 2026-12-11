@@ -6100,3 +6100,9 @@ cita = «Agenda»; inasistencia = «No se presentó»; asistencia = «Asistencia
 «Cierres»; rol = «Colaboradora»; cobros = «Cobros» (el menú decía «Pagos»); estado vacío = «Sin
 datos». Rutas, columnas y roles de base de datos NO se renombran. Regresión:
 `tests/vocabulario-unico.test.mjs`.
+
+Configuración › Usuarios preselecciona las páginas del ROL al abrir a una persona o al invitar
+(`paginasPorDefectoDeRol`); cambiar el rol recalcula la lista. Al guardar se compara con el rol y se
+guarda `page_overrides = null` si coincide (`overrideDesdeSeleccion`), así la persona sigue heredando
+los cambios del rol; solo se guarda lista explícita con el añadido o quitado del admin. Regresión:
+`tests/pantallas-por-rol.test.mjs`.
