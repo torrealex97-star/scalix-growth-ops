@@ -4,7 +4,7 @@ import { sql } from '@/lib/vsl/db'
 export const dynamic = 'force-dynamic'
 
 // Contador REAL de prueba social para un VSL:
-//   - watching: sesiones con un latido en los últimos ~45s (viendo ahora mismo; el player late cada 15s)
+//   - watching: sesiones con un latido en los últimos ~90s (viendo ahora mismo; el player late cada 30s)
 //   - watched : sesiones que han reproducido de verdad (max_position > 0)
 // Pública (la llama el reproductor embebido). Ver PUBLIC_PATHS /api/vsl en middleware.
 // Aislamiento de subcuenta (code review 26-oct): el slug de video NO es único global, solo
@@ -33,7 +33,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ slug: st
       tenantQuery === null
         ? await sql`
             SELECT
-              count(*) FILTER (WHERE s.last_beat_at > now() - interval '45 seconds')::int AS watching,
+              count(*) FILTER (WHERE s.last_beat_at > now() - interval '90 seconds')::int AS watching,
               count(*) FILTER (WHERE s.max_position > 0)::int                              AS watched
             FROM vsl_sessions s
             JOIN vsl_videos v ON v.id = s.video_id
@@ -41,7 +41,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ slug: st
           `
         : await sql`
             SELECT
-              count(*) FILTER (WHERE s.last_beat_at > now() - interval '45 seconds')::int AS watching,
+              count(*) FILTER (WHERE s.last_beat_at > now() - interval '90 seconds')::int AS watching,
               count(*) FILTER (WHERE s.max_position > 0)::int                              AS watched
             FROM vsl_sessions s
             JOIN vsl_videos v ON v.id = s.video_id
@@ -51,12 +51,12 @@ export async function GET(req: Request, { params }: { params: Promise<{ slug: st
           `
 
     // Caché de CDN compartida (9-dic, CPU activa Hobby): el contador es público y idéntico para todos
-    // los espectadores del mismo (tenant, slug), así que N viewers sondeando cada 30s comparten UNA
-    // invocación por ventana de 20s. La URL lleva ?tenant=, que forma parte de la clave de caché.
+    // los espectadores del mismo (tenant, slug), así que N viewers sondeando cada 60s comparten UNA
+    // invocación por ventana de 30s. La URL lleva ?tenant=, que forma parte de la clave de caché.
     // Solo se cachea el éxito: el 503 sigue en no-store para no fijar un hueco como si fuera un dato.
     return NextResponse.json(
       { watching: Number(row?.watching) || 0, watched: Number(row?.watched) || 0 },
-      { headers: { 'Cache-Control': 'public, s-maxage=20, stale-while-revalidate=40' } }
+      { headers: { 'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=60' } }
     )
   } catch (e) {
     console.error('[vsl/live]', e)
