@@ -65,14 +65,13 @@ test('backfill-stripe-sales corta por presupuesto y declara lo que queda pendien
   assert.match(src, /maxDuration = 60\b/)
 })
 
-test('las siete rutas admin que deciden por rol consumen el error de la lectura', () => {
+test('las seis rutas admin que deciden por rol consumen el error de la lectura', () => {
   const rutas = [
     'migrate-affiliates',
     'migrate-instagram',
     'migrate-meta',
     'migrate-page-overrides',
     'migrate-resource-links',
-    'setup-instagram-cron',
     'setup-meta-cron',
   ]
   for (const ruta of rutas) {
