@@ -41,6 +41,87 @@ en el gestor de contraseñas: sin ella la copia no se puede abrir.
 Restaurar: descargar el artifact, `gpg --decrypt backup.dump.gpg > backup.dump` y
 `pg_restore --no-owner -d <proyecto-nuevo> backup.dump` (nunca contra producción). No cubre Storage (15 MB).
 
+## Poner los secretos y dar el backup por bueno (paso a paso)
+
+Estado al 10-dic-2026: los dos secretos no existen en el repo (`gh secret list` no los lista) y los runs del
+workflow mueren en 5–7 s, en el primer paso («Comprobar secretos»). No hay ninguna copia guardada todavía.
+
+### 1. Sacar `BACKUP_DATABASE_URL` (10 min)
+
+1. Panel de Supabase → proyecto `growth-ops-app` → botón **Connect** (arriba) → pestaña **Session pooler**.
+2. Copia la URI. Debe llevar **puerto 5432** y usuario `postgres.<ref-del-proyecto>`. Sustituye `[YOUR-PASSWORD]`
+   por la contraseña de la base (Settings → Database; si no la tienes, resetéala ahí). Si la contraseña lleva
+   caracteres como `@ : / ?`, codifícalos (`%40`, `%3A`, …) o el `pg_dump` fallará al conectar.
+3. **No uses el Transaction pooler (puerto 6543).** `pg_dump` necesita una sesión de Postgres que dure toda la
+   pasada; en 6543 la conexión cambia de backend y el volcado falla o se corta a medias sin decir por qué.
+   La conexión directa (`db.<ref>.supabase.co:5432`) también sirve, pero solo si la red tiene IPv6.
+
+### 2. Crear `BACKUP_PASSPHRASE` (2 min)
+
+1. Genera una frase aleatoria larga: `openssl rand -base64 32`.
+2. Guárdala en el gestor de contraseñas **antes** de seguir. Sin ella, la copia cifrada no se puede abrir:
+   no hay recuperación.
+3. No la pegues en un chat, ni en un commit, ni en un issue.
+
+### 3. Dónde se ponen (2 min)
+
+GitHub → repo `torrealex97-star/scalix-growth-ops` → **Settings** → **Secrets and variables** → **Actions** →
+**New repository secret**. Dos veces, con estos nombres exactos (el workflow los lee así y falla si falta uno):
+
+| Nombre                 | Valor                                                          |
+| ---------------------- | -------------------------------------------------------------- |
+| `BACKUP_DATABASE_URL`  | la URI del paso 1                                              |
+| `BACKUP_PASSPHRASE`    | la frase del paso 2                                            |
+
+Por consola, con el mismo resultado (mejor sin `--body`: teclea el valor en el prompt, no queda en el historial):
+
+```bash
+gh secret set BACKUP_DATABASE_URL
+gh secret set BACKUP_PASSPHRASE
+```
+
+Tienen que ser **secretos de repositorio**, no de un Environment: el workflow no declara `environment:` y un
+secreto de Environment no le llega.
+
+### 4. Lanzarlo a mano una vez (5 min)
+
+Actions → **backup: nocturno** → **Run workflow** (rama `main`), o:
+
+```bash
+gh workflow run backup-nocturno.yml
+gh run list --workflow backup-nocturno.yml --limit 1
+```
+
+Un run bueno tarda **minutos** (instala el cliente PostgreSQL 17 y vuelca 212 MB); hoy falla en 5–7 s.
+
+### 5. Cuándo darlo por bueno (checklist)
+
+1. Run en `success`, y el paso «Volcar y cifrar» no lanza `Volcado sospechosamente pequeño`.
+2. En el log de ese paso, la línea `Tablas con datos en el volcado: N` con **N ≥ 20** (el workflow corta por
+   debajo). Referencia al 10-dic: `public` tiene 152 tablas y `auth` 27, así que lo esperable es ~170. Un 20–30
+   significa que el volcado salió a medias.
+3. Artifact `backup-<run_id>` en la página del run, con **un** fichero `*.dump.gpg` y retención de 30 días.
+4. **Prueba de descifrado** (es lo único que demuestra que la frase es la buena):
+
+   ```bash
+   gh run download <run_id> -n backup-<run_id>
+   gpg --output backup.dump --decrypt backup-<fecha>.dump.gpg   # pide la frase
+   pg_restore --list backup.dump | grep -c 'TABLE DATA'          # ~170
+   rm backup.dump                                                # tiene datos reales: bórralo
+   ```
+
+5. El run **programado** de la noche siguiente (03:30 UTC) también en verde: prueba la ruta del cron, no solo el
+   botón. Ojo: GitHub retrasa los runs programados — los de diciembre empezaron entre las 12:24 y las 17:11 UTC,
+   así que una hora de arranque tardía es normal, un `failure` no.
+6. Restore real en un proyecto aislado, una vez: ver «Restore drill» más abajo. Mientras no se haga, el backup
+   está probado como fichero, no como restauración.
+
+### 6. Lo que esta copia no cubre
+
+- **Storage** (15 MB en 5 objetos): el volcado es solo de la base (`public` y `auth`).
+- **PITR**: no está contratado; el RPO real es de 24 h como mucho, no de minutos.
+- Si algún día se rota la frase, las copias viejas se quedan con la anterior: guarda las dos en el gestor.
+
 ## Qué backups existen hoy
 
 Gestionados por Supabase a nivel de plataforma (no hay ningún script propio en este repo, y no debería haberlo —
