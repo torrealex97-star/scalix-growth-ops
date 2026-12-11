@@ -1,5 +1,17 @@
 # ✅ EN `main` desde el 29-nov (`6952fc9f`) — auditoría W0–W13 fusionada; debajo solo queda lo externo
 
+**🔴 PRODUCCIÓN CAÍDA (11-dic, Buffy) — Vercel bloqueó la cuenta, no el código.** Desde el **10-dic a las
+22:25:35Z** todas las rutas de `app.scalixsystems.com` dan **402 `DEPLOYMENT_DISABLED`**
+(`x-vercel-error`). El deployment de `main` (`dpl_DAQkU3TaKheX2azAXgd317ubfMJk`, commit `150f3066`) está
+`READY` + `PROMOTED`: lo que falla es el equipo. Medido con `GET /v2/teams/team_YvXzqjlmm01xRxbzURQncfOk`:
+`softBlock.reason = FAIR_USE_LIMITS_EXCEEDED`, `blockedDueToOverageType = fluidCpuDuration`,
+`unpauseAt = 2027-01-09T22:25:35Z` (30 días). **Solo Alex puede desbloquearlo**: pasar el equipo a Pro
+($20/mes) o esperar al 9-ene; Hobby prohíbe el uso comercial y esta app cobra, así que esperar no evita
+que vuelva. Detalle y guardarraíles en `docs/FREE_TIER_OPERATIONS.md` §«Producción bloqueada por CPU».
+Limpieza hecha en el repo: se borraron los 9 crons con fecha `H 28 11 *` (ya vencidos) de `vercel.json`.
+**No se pusheó**: un build mientras el equipo está bloqueado gasta CPU para un deployment que sirve 402.
+Al levantarse el bloqueo: mergear esa limpieza, comprobar `READY` + `PROMOTED` con alias y `/` 200.
+
 Regla: lo que esté listo y verde va a `main` sin preguntar. Aquí solo se listan cosas que **no** están en `main` o **no** están
 aplicadas en producción, con lo que hace falta para subirlas. Al fusionarse una, se borra su fila.
 

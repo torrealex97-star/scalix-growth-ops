@@ -11,7 +11,8 @@ export type EstudianteKanban = {
   nombre: string
   email: string | null
   programa: string | null
-  importe: number
+  /** Importe de la matrícula. `null` = la persona que mira no puede ver dinero (ni se le ha pedido). */
+  importe: number | null
   /** Paso actual guardado. `null` = todavía sin paso (no es el primero del journey). */
   stepId: string | null
   engagement: 'bajo' | 'medio' | 'alto' | null
@@ -141,7 +142,9 @@ export function StudentsJourneyKanban({
                           {est.programa}
                         </span>
                       )}
-                      <span className="text-3xs text-foreground">{formatCurrency(est.importe)}</span>
+                      {est.importe !== null && (
+                        <span className="text-3xs text-foreground">{formatCurrency(est.importe)}</span>
+                      )}
                       {est.engagement && (
                         <span
                           className={`rounded border px-1.5 py-0.5 text-3xs ${ENGAGEMENT[est.engagement]}`}

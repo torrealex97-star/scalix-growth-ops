@@ -125,10 +125,40 @@ workflows `cron-*.yml` quedan **solo para disparo manual** (`workflow_dispatch`,
 - `fathom-closers` corre **dos veces al día con dos entradas** en `vercel.json` (cada una diaria, que es
   lo que Hobby permite). Antes iba cada 30 min por GitHub; dos al día bastan. Es idempotente.
 - El **backup nocturno** sigue en GitHub Actions: necesita `pg_dump`, que no corre en una Function.
-- `vercel.json` lleva además entradas `H 28 11 *` (solo se cumplen el 28-nov): la recuperación del
-  corte de GitHub. Se pueden borrar a partir del 29-nov.
+- Las entradas `H 28 11 *` (recuperación del corte de GitHub, solo se cumplían el 28-nov) se borraron
+  el **11-dic-2026**: ya habían pasado y su siguiente disparo era el 28-nov-2027.
 - Las sincronizaciones que necesiten frecuencia subdiaria deben ser manuales o migrarse a
   `pg_cron`/`pg_net` después de medir, sin añadir un cron horario en Vercel Hobby.
+
+## Producción bloqueada por CPU de Fluid (11-dic-2026)
+
+El **10-dic-2026 a las 22:25:35Z** Vercel bloqueó el equipo `app-b1af` (Hobby) y desde entonces **todas**
+las rutas de `app.scalixsystems.com` responden `402 Payment required` con
+`x-vercel-error: DEPLOYMENT_DISABLED`. No es un fallo del código ni del despliegue: el último deployment
+de `main` (`dpl_DAQkU3TaKheX2azAXgd317ubfMJk`, commit `150f3066`) está `READY` y `PROMOTED`.
+
+Medido con la API (`GET /v2/teams/<teamId>`):
+
+```json
+{
+  "reason": "FAIR_USE_LIMITS_EXCEEDED",
+  "blockedDueToOverageType": "fluidCpuDuration",
+  "blockedAt": 1796941535429,
+  "unpauseAt": 1799533535429
+}
+```
+
+- El límite superado es la **CPU activa de Fluid: 4 h/mes**. El bloqueo se levanta solo el
+  **9-ene-2027 a las 22:25Z** (30 días), o antes si el equipo pasa a **Pro**.
+- Revisar el consumo en <https://vercel.com/dashboard/usage>; la v2 de usage no expone la cifra por
+  `type` sin `from`/`to`, así que la lectura buena es el panel.
+- **Hobby es solo para uso no comercial** y esta app cobra a terceros: aunque se espere el mes, el
+  bloqueo por fair use volverá. La decisión de coste es del propietario: Pro ($20/mes) o mover el
+  hosting.
+- Mientras esté bloqueado, **no pushear a `main`**: cada push crea un build que consume CPU para un
+  deployment que igualmente sirve 402.
+- Al volver, entrar al panel y **reanudar cada proyecto** si Vercel no lo hizo solo; comprobar
+  `readyState: READY` + `readySubstate: PROMOTED` y `/` 200 antes de dar producción por viva.
 
 ## Supabase: decisiones de arquitectura
 
