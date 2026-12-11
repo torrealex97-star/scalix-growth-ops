@@ -123,6 +123,7 @@ test('una métrica medida sin objetivo no se declara sin medir', () => {
 })
 
 import { funnelBySource } from '../../lib/analytics.ts'
+import { SIN_CANAL } from '../../lib/contacts/canal-alias.ts'
 test('un origen de importación no cuenta como canal, pero conserva una UTM conocida', () => {
   const rows = funnelBySource(
     ['a', 'b'],
@@ -133,6 +134,6 @@ test('un origen de importación no cuenta como canal, pero conserva una UTM cono
     [],
     []
   )
-  assert.equal(rows.find((r) => r.source === 'Directo / Sin atribuir').leads, 1)
+  assert.equal(rows.find((r) => r.source === SIN_CANAL).leads, 1)
   assert.equal(rows.find((r) => r.source === 'meta').leads, 1)
 })

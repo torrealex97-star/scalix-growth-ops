@@ -6090,3 +6090,9 @@ La tabla first-vs-last por contacto pinta el canal de cada toque con `canalDe` (
 calidad y los dos selectores dicen «canal» y no «fuente». `npm run typecheck` en el checkout compartido
 falla por `app/[tenant]/students/page.tsx` (trabajo de otra hebra, sin commitear): el typecheck de esta
 rama en un worktree limpio sale en 0.
+
+El hueco «sin canal» de la pantalla de Atribución tiene ya una sola etiqueta: `SIN_CANAL` en
+`lib/contacts/canal-alias.ts` («Directo/Sin UTM»). La usan las barras, las dos tablas, la cobertura y el
+embudo (`lib/analytics.ts`, `lib/ads/funnel.ts`, `AttributionCoverage`, `contact-timeline`). Antes
+convivían «Directo/Sin UTM» y «Directo / Sin atribuir». Test de regresión en
+`tests/atribucion-colaboradora-utm-content-y-canal.test.mjs`: falla si vuelve un segundo nombre.

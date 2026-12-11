@@ -4,6 +4,14 @@
 // Solo se unifican alias INEQUÍVOCOS de redes sociales. Cualquier otro valor (campañas, dominios, «linktr.ee»,
 // «meta_ads») se deja tal cual: no se inventa equivalencia entre cosas que pueden no serlo.
 
+/**
+ * Texto ÚNICO del hueco «no hay canal» en la pantalla de Atribución: barras, tablas, cobertura y el
+ * embudo por fuente lo leen de aquí. Antes convivían «Directo/Sin UTM» y «Directo / Sin atribuir»
+ * para lo mismo, y el lector tenía que adivinar si eran dos cosas distintas. No se traduce ni se
+ * normaliza: es el nombre declarado del hueco, no un canal.
+ */
+export const SIN_CANAL = 'Directo/Sin UTM'
+
 const ALIAS: Record<string, string> = {
   ig: 'instagram',
   insta: 'instagram',
