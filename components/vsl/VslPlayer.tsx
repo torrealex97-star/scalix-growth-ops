@@ -25,13 +25,14 @@ export interface VslPlayerVideo {
   config: VslConfig
 }
 
-// Latido periódico. 3 s → 15 s (9-dic): cada latido es una invocación pública de /api/vsl/track y
-// el CPU activo de Vercel Hobby (4 h/mes, por equipo) se agotó. Play/pause/seek/ended/unload se
-// envían al instante y los intervalos vistos se acumulan en cliente, así que no se pierde precisión
-// de heatmap; solo envejece hasta 15 s el contador «viendo ahora» (su ventana, en /api/vsl/live, es 45 s).
-const BEAT_MS = 15_000
-// Sondeo del contador «viendo ahora». 10 s → 30 s y en pausa mientras la pestaña está oculta.
-const LIVE_POLL_MS = 30_000
+// Latido periódico. 3 s → 15 s (9-dic) → 30 s (11-dic): cada latido es una invocación pública de
+// /api/vsl/track y el CPU activo de Vercel Hobby (4 h/mes, por equipo) se agotó. Play/pause/seek/
+// ended/unload se envían al instante y los intervalos vistos se acumulan en cliente, así que no se
+// pierde precisión de heatmap; solo envejece hasta 30 s el contador «viendo ahora» (su ventana, en
+// /api/vsl/live, es 90 s para cubrir tres latidos).
+const BEAT_MS = 30_000
+// Sondeo del contador «viendo ahora». 10 s → 30 s → 60 s y en pausa mientras la pestaña está oculta.
+const LIVE_POLL_MS = 60_000
 
 function getAnonId(): string {
   try {

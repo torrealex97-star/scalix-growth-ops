@@ -138,6 +138,37 @@ test('el filtro de calidad de contactos usa el canal y no el origen de registro'
   assert.doesNotMatch(p, /r\.source \|\| NO_UTM/, 'nada de origen de registro crudo en el filtro ni en la tabla')
 })
 
+// La tabla first-vs-last por contacto pintaba `first_utm_source`/`last_utm_source` en crudo: «IG»,
+// «120252786405750750» y vacíos con «—», mientras las barras ya hablaban de canales. Estas columnas
+// usan `canalDe`, igual que las barras y el filtro de calidad, y el hueco se pinta con `NO_UTM`.
+test('la tabla first-vs-last por contacto pinta el canal de cada toque y no el utm crudo', () => {
+  const p = pagina()
+  assert.match(
+    p,
+    /first_canal: canalDe\(\{ source: r\.source, utm_source: r\.first_utm_source \?\? r\.utm_source \}\) \|\| NO_UTM/,
+    'la columna del primer toque debe salir de canalDe'
+  )
+  assert.match(
+    p,
+    /last_canal: canalDe\(\{ source: r\.source, utm_source: r\.last_utm_source \?\? r\.utm_source \}\) \|\| NO_UTM/,
+    'la columna del último toque debe salir de canalDe'
+  )
+  assert.match(p, /\{r\.first_canal\}/, 'la celda del primer toque no pinta el canal')
+  assert.match(p, /\{r\.last_canal\}/, 'la celda del último toque no pinta el canal')
+  assert.doesNotMatch(p, /\{r\.first_utm_source \|\| '—'\}/, 'vuelve el utm crudo en la columna del primer toque')
+  assert.doesNotMatch(p, /\{r\.last_utm_source \|\| '—'\}/, 'vuelve el utm crudo en la columna del último toque')
+})
+
+// Dos nombres para lo mismo confunden: la tabla y los selectores decían «Fuente» cuando ya pintaban
+// canales. Un solo nombre en toda la pantalla.
+test('la pantalla llama «canal» a lo que pinta como canal, también en los selectores', () => {
+  const p = pagina()
+  assert.doesNotMatch(p, /<option value="all">Todas las fuentes<\/option>/, 'el selector sigue diciendo «fuentes»')
+  assert.match(p, /<option value="all">Todos los canales<\/option>/)
+  assert.doesNotMatch(p, />Fuente<\/th>/, 'la tabla de calidad sigue titulando la columna «Fuente»')
+  assert.match(p, />Canal<\/th>/)
+})
+
 // ── Regresión de la PANTALLA ─────────────────────────────────────────────────────────────────────────
 // La pantalla calculaba todas las entradas del embudo y no las guardaba: `setFunnelInputs` solo se
 // llamaba con `null` en la rama de error, así que la tabla «Actividad por fuente / anuncio», sus KPIs

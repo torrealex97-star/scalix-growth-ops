@@ -1,5 +1,5 @@
 // Presupuesto de CPU activa de Vercel Hobby (4 h/mes por equipo): el reproductor VSL es público y
-// cada espectador multiplica invocaciones. Estos topes impiden volver a latidos de 3 s / sondeos de 10 s.
+// cada espectador multiplica invocaciones. Estos topes impiden volver a latidos de 3/15 s y a sondeos de 10/30 s.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -13,12 +13,12 @@ const constante = (src, nombre) => {
   return Number(m[1].replaceAll('_', ''))
 }
 
-test('el latido periódico del player no baja de 15 s', () => {
-  assert.ok(constante(player, 'BEAT_MS') >= 15_000)
+test('el latido periódico del player no baja de 30 s', () => {
+  assert.ok(constante(player, 'BEAT_MS') >= 30_000)
 })
 
-test('el sondeo de «viendo ahora» no baja de 30 s y se pausa con la pestaña oculta', () => {
-  assert.ok(constante(player, 'LIVE_POLL_MS') >= 30_000)
+test('el sondeo de «viendo ahora» no baja de 60 s y se pausa con la pestaña oculta', () => {
+  assert.ok(constante(player, 'LIVE_POLL_MS') >= 60_000)
   assert.match(player, /setInterval\(pull, LIVE_POLL_MS\)/)
   assert.match(player, /visibilityState === 'hidden'\) return/)
 })
