@@ -12,6 +12,15 @@ Limpieza hecha en el repo: se borraron los 9 crons con fecha `H 28 11 *` (ya ven
 **No se pusheó**: un build mientras el equipo está bloqueado gasta CPU para un deployment que sirve 402.
 Al levantarse el bloqueo: mergear esa limpieza, comprobar `READY` + `PROMOTED` con alias y `/` 200.
 
+**Recortes de CPU aplicados (11-dic, Buffy).** (1) **`pg_cron` 1 desprogramado** en producción:
+llamaba a `cron/meta` cada 30 min y duplicaba el cron diario; medía **2.160 pasadas en 45 días
+(48/día) y 7.698 s de función**. Verificado: `cron.job` queda con **0** trabajos y la última pasada
+es la de las 10:00Z. El token que llevaba ese cron hay que **rotarlo** (vivía en el comando del
+job). (2) **VSL**: latido 15→30 s, «viendo ahora» 30→60 s, ventana del contador 45→90 s y caché CDN
+20→30 s. (3) **Investigación de Instagram**: sondeo 5→20 s. TESTED: 100/100 tests de VSL, `eslint` y
+`tsc --noEmit` en verde. **NO desplegado** (equipo bloqueado): el cambio llega a producción al
+mergear la rama `fix/vercel-hobby-limpieza-crons`.
+
 Regla: lo que esté listo y verde va a `main` sin preguntar. Aquí solo se listan cosas que **no** están en `main` o **no** están
 aplicadas en producción, con lo que hace falta para subirlas. Al fusionarse una, se borra su fila.
 
