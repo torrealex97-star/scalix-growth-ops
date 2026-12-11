@@ -204,7 +204,7 @@ export const NAV_SECTIONS: NavSection[] = [
             roles: [...LEAD, 'setter', 'closer', 'affiliate'],
           },
           {
-            label: 'Pagos',
+            label: 'Cobros',
             href: '/ventas/pagos',
             icon: Wallet,
             roles: [...LEAD, 'setter', 'closer', 'cobros', 'affiliate'],
@@ -408,13 +408,13 @@ export const NAV_SECTIONS: NavSection[] = [
         ],
       },
       {
-        label: 'Colaboradores',
+        label: 'Colaboradoras',
         href: '/marketing/afiliados/afiliados',
         icon: TrendingUp,
         roles: [...LEAD, 'affiliate'],
         children: [
           {
-            label: 'Colaboradores',
+            label: 'Colaboradoras',
             href: '/marketing/afiliados/afiliados',
             icon: TrendingUp,
             roles: [...LEAD, 'affiliate'],

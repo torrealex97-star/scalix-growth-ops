@@ -182,7 +182,7 @@ export default function AuditPage() {
       ) : filtered.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-20 text-center">
           <Shield className="w-12 h-12 text-muted-foreground mb-4" />
-          <h3 className="text-lg font-medium text-foreground mb-2">Sin registros</h3>
+          <h3 className="text-lg font-medium text-foreground mb-2">Sin datos</h3>
           <p className="text-muted-foreground text-sm">No hay entradas de auditoria que coincidan con los filtros</p>
         </div>
       ) : (

@@ -145,9 +145,7 @@ export function CommissionControlCenter({
         </div>
 
         {team.length === 0 ? (
-          <p className="px-6 py-10 text-center text-sm text-muted-foreground">
-            No hay datos para los filtros elegidos.
-          </p>
+          <p className="px-6 py-10 text-center text-sm text-muted-foreground">Sin datos para los filtros elegidos.</p>
         ) : (
           <div className="divide-y divide-border">
             {team.map((person, index) => (

@@ -105,7 +105,7 @@ export function AgendasMetricsView({
                 <TableHead className="text-muted-foreground">Setter</TableHead>
                 <TableHead className="text-muted-foreground">Agendas</TableHead>
                 <TableHead className="text-muted-foreground">Agendadas</TableHead>
-                <TableHead className="text-muted-foreground">Llamadas atendidas</TableHead>
+                <TableHead className="text-muted-foreground">Asistencias</TableHead>
                 <TableHead className="text-muted-foreground">No asistieron</TableHead>
                 <TableHead className="text-muted-foreground">Seguimiento</TableHead>
                 <TableHead className="text-muted-foreground">Tasa de asistencia</TableHead>
@@ -153,11 +153,11 @@ export function AgendasMetricsView({
                 <TableHead className="text-muted-foreground">Closer</TableHead>
                 <TableHead className="text-muted-foreground">Asignadas</TableHead>
                 <TableHead className="text-muted-foreground">Agendadas</TableHead>
-                <TableHead className="text-muted-foreground">Llamadas atendidas</TableHead>
+                <TableHead className="text-muted-foreground">Asistencias</TableHead>
                 <TableHead className="text-muted-foreground">Seguimiento</TableHead>
                 <TableHead className="text-muted-foreground">Cierres</TableHead>
                 <TableHead className="text-muted-foreground">Tasa de cierre</TableHead>
-                <TableHead className="text-muted-foreground">Ingresos</TableHead>
+                <TableHead className="text-muted-foreground">Facturación</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>

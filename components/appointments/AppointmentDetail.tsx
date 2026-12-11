@@ -63,7 +63,7 @@ const ACTIVITY_RESULT_OPTIONS: { value: string; label: string }[] = [
   { value: 'no_contesta', label: 'No contesta' },
   { value: 'buzon', label: 'Buzón de voz' },
   { value: 'conversacion', label: 'Conversación' },
-  { value: 'cita_agendada', label: 'Cita agendada' },
+  { value: 'cita_agendada', label: 'Agenda agendada' },
 ]
 const ACTIVITY_RESULT_LABELS: Record<string, string> = Object.fromEntries(
   ACTIVITY_RESULT_OPTIONS.map((o) => [o.value, o.label])
@@ -748,7 +748,7 @@ export function AppointmentDetail({
         </Badge>
         {isNoShow(appointment.rescheduled_from_status) && (
           <Badge className="border text-sm px-3 py-1 bg-red-500/10 text-red-400 border-red-500/30">
-            Reagenda / No show
+            Reagendar / No se presentó
           </Badge>
         )}
         {appointment.rescheduled_from_status === 'show' && (

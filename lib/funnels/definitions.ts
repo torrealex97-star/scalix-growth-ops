@@ -36,7 +36,7 @@ const AGENDA: StageDef = {
 }
 const SHOW: StageDef = {
   id: 'llamadas',
-  label: 'Llamadas atendidas',
+  label: 'Asistencias',
   source: 'crm',
   counts: 'personas',
   drilldown: 'appointments',

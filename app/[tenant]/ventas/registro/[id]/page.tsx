@@ -780,12 +780,12 @@ export default function SaleDetailPage() {
                 { label: 'Importe bruto', value: formatCurrency(sale.gross_amount) },
                 { label: 'Comisionable', value: formatCurrency(sale.expected_commissionable_amount) },
                 { label: 'Total cobrado', value: formatCurrency(totalCollected) },
-                { label: 'Plazo devolucion', value: formatDate(sale.refund_deadline_at) },
+                { label: 'Plazo de devolución', value: formatDate(sale.refund_deadline_at) },
                 { label: 'Setter', value: sale.setter?.full_name ?? '—' },
                 { label: 'Closer', value: sale.closer?.full_name ?? '—' },
-                { label: 'Colaborador', value: sale.affiliate?.full_name ?? '—' },
+                { label: 'Colaboradora', value: sale.affiliate?.full_name ?? '—' },
                 {
-                  label: 'Comision afiliado',
+                  label: 'Comisión colaboradora',
                   value: sale.affiliate_commission_percent ? formatPercent(sale.affiliate_commission_percent) : '—',
                 },
               ].map(({ label, value }) => (
@@ -1499,7 +1499,7 @@ export default function SaleDetailPage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent className="bg-card border-border">
-                    <SelectItem value="none">Sin afiliado</SelectItem>
+                    <SelectItem value="none">Sin colaboradora</SelectItem>
                     {teamUsers
                       .filter((u) => isAffiliateRoleKey(u.role))
                       .map((u) => (
@@ -1512,7 +1512,7 @@ export default function SaleDetailPage() {
               </div>
               {editForm.affiliate_id !== 'none' && (
                 <div className="space-y-1.5">
-                  <Label className="text-xs text-muted-foreground">Comisión afiliado (%)</Label>
+                  <Label className="text-xs text-muted-foreground">Comisión colaboradora (%)</Label>
                   <Input
                     type="number"
                     min="0"

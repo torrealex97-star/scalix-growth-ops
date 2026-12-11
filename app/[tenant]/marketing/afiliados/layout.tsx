@@ -11,7 +11,7 @@ export default function AfiliadosLayout({ children }: { children: React.ReactNod
 
   const TABS: RouteTab[] = [
     {
-      label: 'Colaboradores',
+      label: 'Colaboradoras',
       href: `/${tenant}/marketing/afiliados/afiliados`,
       match: '/marketing/afiliados/afiliados',
     },

@@ -7,15 +7,15 @@ import { formatCurrency } from '@/lib/utils'
 import { SIN_CANAL } from '@/lib/contacts/canal-alias'
 
 const APPOINTMENT_STATUS_LABELS: Record<string, string> = {
-  scheduled: 'Cita agendada',
-  confirmed: 'Cita confirmada',
-  show: 'Asistió a la reunión',
+  scheduled: 'Agenda agendada',
+  confirmed: 'Agenda confirmada',
+  show: 'Asistió',
   no_show: 'No se presentó',
-  cancelled: 'Cita cancelada',
-  rescheduled: 'Cita reagendada',
-  completed: 'Reunión completada',
-  cancelled_admin: 'Cita cancelada (equipo)',
-  cancelled_lead: 'Cita cancelada (lead)',
+  cancelled: 'Agenda cancelada',
+  rescheduled: 'Agenda reagendada',
+  completed: 'Agenda completada',
+  cancelled_admin: 'Agenda cancelada (equipo)',
+  cancelled_lead: 'Agenda cancelada (lead)',
 }
 
 const SALE_STATUS_LABELS: Record<string, string> = {
