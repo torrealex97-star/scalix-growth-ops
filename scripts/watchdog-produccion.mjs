@@ -84,8 +84,6 @@ async function main() {
     options: {
       url: { type: 'string', default: URL_POR_DEFECTO },
       salida: { type: 'string' },
-      intentos: { type: 'string', default: String(INTENTOS) },
-      'espera-ms': { type: 'string', default: String(ESPERA_MS) },
     },
   })
 
@@ -93,11 +91,7 @@ async function main() {
   const url = new URL(values.url)
   url.searchParams.set('watchdog', Date.now().toString(36))
 
-  const resultado = await comprobar({
-    url: url.toString(),
-    intentos: Math.max(1, Number(values.intentos) || INTENTOS),
-    esperaMs: Math.max(0, Number(values['espera-ms']) || 0),
-  })
+  const resultado = await comprobar({ url: url.toString() })
 
   const json = JSON.stringify(resultado, null, 2)
   console.log(json)

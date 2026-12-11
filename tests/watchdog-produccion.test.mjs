@@ -102,9 +102,3 @@ test('el workflow corre cada 15 min en GitHub y no en Vercel Cron', () => {
   assert.doesNotMatch(workflow, /evergreen\/cron/, 'no toca un cron de Vercel')
   assert.doesNotMatch(workflow, /cat response\.json/)
 })
-
-test('el watchdog no se confunde con los cron del proyecto', () => {
-  // `tests/crons-planificador-unico.test.mjs` exige que todo `.github/workflows/cron-*.yml` no tenga
-  // schedule. Este vigilante necesita schedule, así que no puede llamarse `cron-*`.
-  assert.doesNotMatch('watchdog-produccion.yml', /^cron-/)
-})

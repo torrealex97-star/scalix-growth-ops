@@ -6,6 +6,8 @@ import { readFileSync } from 'node:fs'
 
 const player = readFileSync('components/vsl/VslPlayer.tsx', 'utf8')
 const live = readFileSync('app/api/vsl/live/[slug]/route.ts', 'utf8')
+const loader = readFileSync('app/embed/loader.js/route.ts', 'utf8')
+const tracker = readFileSync('app/tracker.js/route.ts', 'utf8')
 
 const constante = (src, nombre) => {
   const m = src.match(new RegExp(`const ${nombre} = ([\\d_]+)`))
@@ -33,4 +35,17 @@ test('la ventana «viendo ahora» del servidor cubre al menos 2 latidos del play
 test('el contador público se cachea en CDN solo en éxito; el error sigue en no-store', () => {
   assert.match(live, /s-maxage=\d+/)
   assert.match(live, /status: 503, headers: \{ 'Cache-Control': 'no-store' \}/)
+})
+
+test('los scripts públicos se cachean en el edge: una Function por visita es CPU tirada', () => {
+  // Sin `s-maxage` Vercel no cachea la respuesta y cada carga de una landing/embed ejecuta una
+  // Function. Los dos scripts son idénticos para todos: no dependen de la petición ni de la sesión.
+  for (const [nombre, src] of [
+    ['embed/loader.js', loader],
+    ['tracker.js', tracker],
+  ]) {
+    assert.match(src, /s-maxage=\d+/, `${nombre}: sin s-maxage el CDN no lo cachea`)
+    assert.match(src, /stale-while-revalidate=\d+/, `${nombre}: sin revalidación en segundo plano`)
+    assert.match(src, /export async function GET\((\)|_req: NextRequest\))/, `${nombre}: el GET no usa la petición`)
+  }
 })

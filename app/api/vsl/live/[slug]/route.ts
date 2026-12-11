@@ -29,26 +29,20 @@ export async function GET(req: Request, { params }: { params: Promise<{ slug: st
       }
     }
 
-    const [row] =
-      tenantQuery === null
-        ? await sql`
-            SELECT
-              count(*) FILTER (WHERE s.last_beat_at > now() - interval '90 seconds')::int AS watching,
-              count(*) FILTER (WHERE s.max_position > 0)::int                              AS watched
-            FROM vsl_sessions s
-            JOIN vsl_videos v ON v.id = s.video_id
-            WHERE v.slug = ${slug}
-          `
-        : await sql`
-            SELECT
-              count(*) FILTER (WHERE s.last_beat_at > now() - interval '90 seconds')::int AS watching,
-              count(*) FILTER (WHERE s.max_position > 0)::int                              AS watched
-            FROM vsl_sessions s
-            JOIN vsl_videos v ON v.id = s.video_id
-            JOIN tenants t ON t.id = v.tenant_id
-            WHERE v.slug = ${slug}
-              AND t.slug = ${tenantQuery}
-          `
+    // Una sola consulta para los dos casos: sin `?tenant=` el predicado es cierto y cuenta todas las
+    // sesiones del slug (el chequeo de dueño único de arriba ya garantiza que no se mezclan cuentas);
+    // con tenant, filtra. Antes eran dos SELECT idénticos y la ventana de 90 s estaba duplicada: un
+    // cambio en una copia y no en la otra es justo el fallo que este repo evita.
+    const [row] = await sql`
+      SELECT
+        count(*) FILTER (WHERE s.last_beat_at > now() - interval '90 seconds')::int AS watching,
+        count(*) FILTER (WHERE s.max_position > 0)::int                              AS watched
+      FROM vsl_sessions s
+      JOIN vsl_videos v ON v.id = s.video_id
+      JOIN tenants t ON t.id = v.tenant_id
+      WHERE v.slug = ${slug}
+        AND (${tenantQuery}::text IS NULL OR t.slug = ${tenantQuery})
+    `
 
     // Caché de CDN compartida (9-dic, CPU activa Hobby): el contador es público y idéntico para todos
     // los espectadores del mismo (tenant, slug), así que N viewers sondeando cada 60s comparten UNA
