@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import crypto from 'crypto'
 import { firstMemberOf, resolveUserIdByTrackingCode } from '@/lib/tracking'
 import { sql } from '@/lib/vsl/db'
-import { mapKey, slugify } from '@/lib/qualification'
+import { mapKey, slugify, telefonoDeRespuestas } from '@/lib/qualification'
 import { notifyCreatuagente, toZonedISO, addMinutesISO } from '@/lib/creatuagente'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { getOrCreateContact } from '@/lib/contacts/resolve'
@@ -136,7 +136,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     const now = new Date().toISOString()
 
     const email = (p.email as string | null)?.toLowerCase?.().trim() || null
-    let phone = digits(p.text_reminder_number)
+    // El número puede venir como recordatorio de texto o como respuesta del formulario. Las dos
+    // vías usan el mismo helper que el pull (lib/qualification): una sola lectura del teléfono.
+    let phone = digits(p.text_reminder_number) || telefonoDeRespuestas(p.questions_and_answers)
     const fullName = (p.name as string | null)?.trim() || `${p.first_name || ''} ${p.last_name || ''}`.trim() || null
     const sched = p.scheduled_event || {}
     const externalId = (sched.uri as string | null) || (p.uri as string | null) || null
@@ -177,7 +179,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       respuestas.push({ q, a })
       const key = mapKey(q)
       qualification[key || slugify(q)] = a
-      if (key === 'telefono' && !phone) phone = digits(a)
       if (key === 'instagram') instagramFromForm = String(a).replace(/^@/, '').trim() || null
       if (key === 'edad') {
         const m = String(a).match(/\d{1,3}/)

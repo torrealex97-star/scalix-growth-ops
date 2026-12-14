@@ -30,6 +30,31 @@ export function mapKey(q: string): string | null {
   return null
 }
 
+/**
+ * EL TELÉFONO DE LAS RESPUESTAS DEL FORMULARIO.
+ *
+ * Calendly puede pedir el número como pregunta del formulario y no rellenar
+ * `text_reminder_number`. En producción (WDC, 90 días) 428 citas traían la respuesta del
+ * teléfono y el contacto se quedaba sin número. Fuente única para el webhook y para el pull.
+ *
+ * Devuelve el primer número contestado, normalizado a dígitos con un '+' inicial opcional, o
+ * null si el formulario no preguntó el teléfono o nadie lo contestó.
+ */
+export function telefonoDeRespuestas(qa: unknown): string | null {
+  if (!Array.isArray(qa)) return null
+  for (const item of qa) {
+    if (!item || typeof item !== 'object') continue
+    const { question, answer } = item as { question?: unknown; answer?: unknown }
+    if (typeof question !== 'string' || typeof answer !== 'string') continue
+    if (mapKey(question) !== 'telefono') continue
+    // Mismo criterio que el webhook: letras y separadores fuera; el '+' inicial se conserva
+    // porque distingue un número internacional. Una respuesta sin dígitos no es un teléfono.
+    const numero = answer.replace(/[^\d+]/g, '')
+    if (/\d{5,}/.test(numero)) return numero
+  }
+  return null
+}
+
 export type QualificationAnswer = { q: string; a: string }
 export type Qualification = {
   respuestas?: QualificationAnswer[]
