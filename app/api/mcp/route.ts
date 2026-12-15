@@ -13,16 +13,23 @@
  */
 import { NextRequest, NextResponse } from 'next/server'
 import { validarAccessToken } from '@/lib/mcp/oauth'
-import { leerCanal, leerFiltros, sqlAgendas, sqlConversaciones, sqlVentas } from '@/lib/mcp/consultas'
+import {
+  leerCanal,
+  leerFiltros,
+  sqlAgendas,
+  sqlConversaciones,
+  sqlMensajesDeContacto,
+  sqlVentas,
+} from '@/lib/mcp/consultas'
 import { documentoDeContacto, resultadosDeBusqueda, sqlBuscar, sqlFetch } from '@/lib/mcp/busqueda'
-import { ejecutarSqlMcp } from '@/lib/mcp/sql-executor'
+import { ejecutarEscrituraMcp, ejecutarSqlMcp } from '@/lib/mcp/sql-executor'
 
 const PROTOCOL_VERSION = '2025-06-18'
 // Versiones que sabemos servir. Se responde con la que pide el cliente si la soporta (la especificación manda
 // negociar): ChatGPT y otros clientes piden la 2025-03-26 o la 2024-11-05 y rechazan una respuesta distinta.
 const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05']
 const INSTRUCCIONES =
-  'Datos de GrowthOps en SOLO LECTURA. Cada usuario ve únicamente su subcuenta y lo que su rol permite; solo el super administrador ve todas. Usa search/fetch para contactos, y list_tenants, describe_table y query_db (SQL SELECT) para el resto.'
+  'Datos de GrowthOps. Lectura para todos; escritura (write_db) solo para el super administrador con el permiso write y confirm=true. Cada usuario ve únicamente su subcuenta y lo que su rol permite; solo el super administrador ve todas. Usa search/fetch para contactos, y list_tenants, describe_table y query_db (SQL SELECT) para el resto.'
 const SOLO_LECTURA = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
 const MCP_JWT_SECRET = () => process.env.MCP_JWT_SECRET
 const JSON_RPC_HEADERS = {
@@ -59,7 +66,7 @@ function desafioBearer(request: { url: string }, error?: 'invalid_token'): strin
 
 async function autenticar(
   request: NextRequest
-): Promise<{ userId: string; email: string; clientId: string } | NextResponse> {
+): Promise<{ userId: string; email: string; clientId: string; scope: string } | NextResponse> {
   const secret = MCP_JWT_SECRET()
   if (!secret || secret.length < 32) {
     return NextResponse.json(
@@ -188,6 +195,22 @@ async function handleToolsList(id: unknown) {
           annotations: { title: 'Listar conversaciones', ...SOLO_LECTURA },
         },
         {
+          name: 'read_contact_conversations',
+          title: 'Leer conversaciones de un contacto',
+          description:
+            'Devuelve los mensajes (más recientes primero) de todas las conversaciones de un contacto: canal, autor (lead/humano/ia/sistema), dirección y texto. Usa el uuid del contacto (id de search sin "contact:"). Solo lo que el usuario ya ve en la app.',
+          inputSchema: {
+            type: 'object',
+            properties: {
+              contact_id: { type: 'string', description: 'UUID del contacto.' },
+              limite: { type: 'number', description: 'Máximo de mensajes, 1-500 (por defecto 200).' },
+            },
+            required: ['contact_id'],
+            additionalProperties: false,
+          },
+          annotations: { title: 'Leer conversaciones de un contacto', ...SOLO_LECTURA },
+        },
+        {
           name: 'list_tenants',
           title: 'Listar subcuentas',
           description:
@@ -199,7 +222,7 @@ async function handleToolsList(id: unknown) {
           name: 'query_db',
           title: 'Consulta SQL de solo lectura',
           description:
-            'Ejecuta una consulta SQL de SOLO LECTURA (SELECT o WITH) sobre la base de datos de la app, con el aislamiento por subcuenta del usuario. Máximo 500 filas y 8 segundos por consulta. Las tablas principales: tenants, users, contacts, appointments, sales, collections, payment_plans, refunds, commissions, campaigns, contact_attributions, canonical_events, funnels, contracts, integration_sync_runs, stripe_payments.',
+            'Ejecuta una consulta SQL de SOLO LECTURA (SELECT o WITH) sobre la base de datos de la app, con el aislamiento por subcuenta del usuario. Máximo 500 filas y 8 segundos por consulta. Las tablas principales: tenants, users, contacts, appointments, sales, collections, payment_plans, refunds, commissions, campaigns, contact_attributions, canonical_events, funnels (si existe), contracts, conversations, conversation_messages, integration_sync_runs, stripe_payments.',
           inputSchema: {
             type: 'object',
             properties: {
@@ -209,6 +232,28 @@ async function handleToolsList(id: unknown) {
             additionalProperties: false,
           },
           annotations: { title: 'Consulta SQL de solo lectura', ...SOLO_LECTURA },
+        },
+        {
+          name: 'write_db',
+          title: 'Escribir en la base de datos (super administrador)',
+          description:
+            'Ejecuta UNA sentencia INSERT, UPDATE o DELETE (UPDATE/DELETE con WHERE; máximo 100 filas, si no se revierte). Solo el super administrador y solo con el permiso write. Exige confirm=true tras enseñar al usuario la sentencia. Dinero: ver docs/MONEY.md (reserva sin completar no es venta; pays_commissions=false es un veto). Todo queda auditado.',
+          inputSchema: {
+            type: 'object',
+            properties: {
+              sql: { type: 'string', description: 'Una sentencia INSERT, UPDATE o DELETE. Puede llevar RETURNING.' },
+              confirm: { type: 'boolean', description: 'true solo si el usuario ha aprobado esta sentencia concreta.' },
+            },
+            required: ['sql', 'confirm'],
+            additionalProperties: false,
+          },
+          annotations: {
+            title: 'Escribir en la base de datos',
+            readOnlyHint: false,
+            destructiveHint: true,
+            idempotentHint: false,
+            openWorldHint: false,
+          },
         },
         {
           name: 'describe_table',
@@ -234,7 +279,8 @@ async function handleToolCall(
   args: Record<string, unknown>,
   userId: string,
   email: string,
-  origen: string
+  origen: string,
+  scope: string
 ) {
   if (name === 'list_conversations') {
     const f = leerFiltros(args)
@@ -252,6 +298,22 @@ async function handleToolCall(
         content: [
           { type: 'text', text: r.rows.length ? JSON.stringify(r.rows, null, 2) : 'Sin filas.' },
           { type: 'text', text: `— ${r.rowCount} filas en ${r.durationMs} ms` },
+        ],
+      }),
+      { headers: JSON_RPC_HEADERS }
+    )
+  }
+
+  if (name === 'read_contact_conversations') {
+    const q = sqlMensajesDeContacto(args)
+    if (!q.ok) return errorDeHerramienta(id, q.error)
+    const r = await ejecutarSqlMcp(q.sql, { userId, email, clientId: 'read_contact_conversations' })
+    if (!r.ok) return errorDeHerramienta(id, r.error)
+    return NextResponse.json(
+      jsonRpc(id, {
+        content: [
+          { type: 'text', text: r.rows.length ? JSON.stringify(r.rows, null, 2) : 'Sin mensajes.' },
+          { type: 'text', text: `— ${r.rowCount} mensajes en ${r.durationMs} ms` },
         ],
       }),
       { headers: JSON_RPC_HEADERS }
@@ -312,6 +374,30 @@ async function handleToolCall(
     })
   }
 
+  if (name === 'write_db') {
+    if (!scope.split(/\s+/).includes('write'))
+      return errorDeHerramienta(
+        id,
+        'Esta conexión solo tiene permiso de lectura. Reconecta el cliente autorizando el permiso write.'
+      )
+    if (args.confirm !== true)
+      return errorDeHerramienta(
+        id,
+        'Falta confirm=true: enseña la sentencia al usuario y pide su aprobación antes de ejecutarla.'
+      )
+    const r = await ejecutarEscrituraMcp(String(args.sql ?? ''), { userId, email, clientId: 'write_db' })
+    if (!r.ok) return errorDeHerramienta(id, r.error)
+    return NextResponse.json(
+      jsonRpc(id, {
+        content: [
+          { type: 'text', text: r.rows.length ? JSON.stringify(r.rows, null, 2) : 'Sin filas devueltas.' },
+          { type: 'text', text: `— ${r.affected} filas afectadas en ${r.durationMs} ms` },
+        ],
+      }),
+      { headers: JSON_RPC_HEADERS }
+    )
+  }
+
   if (name === 'describe_table') {
     const table = String(args.table ?? '')
     if (!/^[a-z_][a-z0-9_]*$/i.test(table)) {
@@ -369,7 +455,7 @@ export async function POST(request: NextRequest) {
 
   const auth = await autenticar(request)
   if (auth instanceof NextResponse) return auth
-  const { userId, email } = auth
+  const { userId, email, scope } = auth
 
   switch (body.method) {
     case 'initialize':
@@ -385,7 +471,8 @@ export async function POST(request: NextRequest) {
         (body.params?.arguments as Record<string, unknown>) ?? {},
         userId,
         email,
-        new URL(request.url).origin
+        new URL(request.url).origin,
+        scope
       )
     case 'ping':
       return NextResponse.json(jsonRpc(id, {}), { headers: JSON_RPC_HEADERS })

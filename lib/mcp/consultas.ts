@@ -113,3 +113,23 @@ export function leerCanal(
     return { ok: false, error: 'canal solo admite minúsculas, números y guion bajo' }
   return { ok: true, canal: args.canal }
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** Mensajes de TODAS las conversaciones de un contacto (cronológico). El RLS del usuario decide qué filas ve. */
+export function sqlMensajesDeContacto(
+  args: Record<string, unknown>
+): { ok: true; sql: string } | { ok: false; error: string } {
+  const contacto = args.contact_id
+  if (typeof contacto !== 'string' || !UUID.test(contacto))
+    return { ok: false, error: 'contact_id debe ser un UUID (el id de search sin el prefijo contact:)' }
+  const n = args.limite === undefined ? 200 : Number(args.limite)
+  if (!Number.isInteger(n) || n < 1 || n > 500) return { ok: false, error: 'limite debe ser un entero entre 1 y 500' }
+  return {
+    ok: true,
+    sql:
+      `select cv.id as conversation_id, cv.channel, cv.status, m.direction, m.author, m.sent_at, m.body ` +
+      `from conversation_messages m join conversations cv on cv.id = m.conversation_id ` +
+      `where cv.contact_id = '${contacto.toLowerCase()}'::uuid order by m.sent_at desc limit ${n}`,
+  }
+}

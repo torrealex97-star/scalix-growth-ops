@@ -3,7 +3,7 @@
 Servidor MCP (Model Context Protocol) integrado en la propia aplicación Next.js para conectar
 **ChatGPT** y **Claude** a los datos de la app. El modelo responde cualquier pregunta sobre los
 datos con SQL de **solo lectura**, bajo el **mismo aislamiento por subcuenta (RLS)** que tu sesión
-web. No existe ninguna vía de escritura.
+web. La escritura (`write_db`) existe solo para el **super administrador** con el permiso `write` (ver «Escritura»).
 
 ## Arquitectura
 
@@ -126,3 +126,12 @@ usuario `member` (1 subcuenta, 1 contacto, 0 ventas) frente al super admin (4 su
 - `list_conversations`: solo la ficha (canal, estado, modo de IA, etiquetas, contacto, responsable), nunca mensajes ni
   eventos. Requiere aplicar `20261027100000_mcp_reader_conversaciones.sql` (GRANT SELECT sobre `conversations`); hasta
   entonces la herramienta devuelve «permission denied» como error legible.
+
+## Escritura (super administrador) — 15-dic-2026
+
+- **Quién**: solo el super administrador (`is_super_admin()` se comprueba en BD dentro de la transacción). El resto de usuarios ve únicamente lo que sus permisos (RLS) les dan.
+- **Permiso**: scope OAuth `write` (opt-in; las conexiones existentes siguen en `read`: hay que reconectar el cliente autorizando `write`).
+- **Herramienta** `write_db`: una sentencia `INSERT`/`UPDATE`/`DELETE`; `UPDATE`/`DELETE` exigen `WHERE`; máx. 100 filas (si no, rollback); sin DDL ni tablas `mcp_oauth_*`/`auth.*`; exige `confirm=true` tras enseñar la sentencia al usuario.
+- **Rol** `mcp_writer` (NOLOGIN, sin BYPASSRLS) + auditoría en `mcp_audit_log` (ok y fallos). Migración `20261215110000_mcp_writer_y_auditoria.sql`.
+- **Dinero**: el modelo debe respetar `docs/MONEY.md` (D8-D10) al escribir en ventas, cobros, comisiones o gasto.
+- **Lectura**: `20261215100000_mcp_reader_membresia_y_conversaciones.sql` arregla `permission denied to set role "mcp_reader"` (faltaba la membresía del rol de conexión) y concede `conversation_messages`; nueva herramienta `read_contact_conversations`.

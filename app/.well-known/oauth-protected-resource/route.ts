@@ -9,7 +9,7 @@ export async function GET(request: Request) {
   return NextResponse.json({
     resource: `${origin}/api/mcp`,
     authorization_servers: [origin],
-    scopes_supported: ['read'],
+    scopes_supported: ['read', 'write'],
     bearer_methods_supported: ['header'],
     resource_documentation: `${origin}/api/mcp`,
   })

@@ -15,7 +15,7 @@ import { consumeCode, findAccessToken, getClient, insertCode, insertToken, revok
 const CODE_TTL_S = 60
 const ACCESS_TTL_S = 15 * 60
 const REFRESH_TTL_S = 30 * 24 * 60 * 60
-const ALLOWED_SCOPES = new Set(['read', 'offline_access'])
+const ALLOWED_SCOPES = new Set(['read', 'write', 'offline_access'])
 
 export const MCP_JWT_SECRET_ENV = 'MCP_JWT_SECRET'
 
@@ -215,7 +215,7 @@ async function emitirTokens(input: { clientId: string; userId: string; scope: st
 export async function validarAccessToken(
   token: string,
   buscar: typeof findAccessToken = findAccessToken
-): Promise<{ userId: string; email: string; clientId: string } | null> {
+): Promise<{ userId: string; email: string; clientId: string; scope: string } | null> {
   const secret = jwtSecret()
   if (!secret) return null
   const claims = verifyJwt(token, secret)
@@ -224,5 +224,10 @@ export async function validarAccessToken(
   if (!row) return null
   // El usuario del JWT y el de la fila deben ser el mismo: un token firmado no puede apuntar a otra sesión.
   if (typeof claims.sub === 'string' && claims.sub !== row.user_id) return null
-  return { userId: row.user_id, email: String(claims.email ?? ''), clientId: row.client_id ?? '' }
+  return {
+    userId: row.user_id,
+    email: String(claims.email ?? ''),
+    clientId: row.client_id ?? '',
+    scope: row.scope ?? 'read',
+  }
 }
