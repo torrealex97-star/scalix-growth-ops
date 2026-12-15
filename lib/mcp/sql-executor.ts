@@ -222,7 +222,7 @@ export async function ejecutarSqlMcp(
 // ---------------------------------------------------------------------------------------------------------------
 export const MAX_WRITE_ROWS = 100
 const PROHIBIDAS_ESCRITURA =
-  /\b(create|alter|drop|truncate|grant|revoke|copy|vacuum|analyze|call|do|reset|role|session|authorization|listen|notify|lock|reindex|cluster|comment|set_config|pg_sleep|dblink|lo_import|lo_export|pg_read_file|pg_read_binary_file|pg_ls_dir|mcp_oauth_\w+|auth\.\w+)\b/i
+  /\b(create|alter|drop|truncate|grant|revoke|copy|vacuum|analyze|call|do|reset|role|session|authorization|listen|notify|lock|reindex|cluster|comment|set_config|pg_sleep|dblink|lo_import|lo_export|pg_read_file|pg_read_binary_file|pg_ls_dir|mcp_oauth_\w+|auth\.\w+|sales|sales_tramos\w*|collections|payment_plans|payment_follow_ups|refunds|reservation_refund_requests|commissions|commission_invoices|commission_rules|expenses|stripe_\w+|sale_expected_installments|email_invoices|sequra_delinquent_customers)\b/i
 
 /** Texto sin lo que va entre paréntesis: un WHERE dentro de una subconsulta no cuenta como WHERE de la sentencia. */
 function sinParentesis(t: string): string {
@@ -250,7 +250,8 @@ export function esEscrituraPermitida(
   if (PROHIBIDAS_ESCRITURA.test(t))
     return {
       ok: false,
-      error: 'La sentencia contiene una palabra no permitida (DDL, cambio de rol o tablas OAuth/auth)',
+      error:
+        'La sentencia contiene una palabra no permitida (DDL, cambio de rol, tablas OAuth/auth o tablas de dinero: docs/MONEY.md)',
     }
   const tipo = m[1].toLowerCase() as 'insert' | 'update' | 'delete'
   if (tipo !== 'insert' && !/\bwhere\b/i.test(sinParentesis(t)))
