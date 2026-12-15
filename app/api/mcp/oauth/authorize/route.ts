@@ -33,10 +33,11 @@ async function sesionActual(): Promise<{ userId: string; superAdmin: boolean } |
   return { userId: user.id, superAdmin: sa === true }
 }
 
-/** `write` solo se concede si el super administrador marcó la casilla; en otro caso se quita del alcance pedido. */
+/** `write` solo se concede si el super administrador marcó la casilla (aunque el cliente no lo pidiera); si no, se quita. */
 function alcanceConcedido(pedido: string | null, permitirEscritura: boolean): string {
   const scopes = (pedido || 'read').split(/\s+/).filter(Boolean)
-  return scopes.filter((s) => s !== 'write' || permitirEscritura).join(' ')
+  const sinWrite = scopes.filter((s) => s !== 'write')
+  return (permitirEscritura ? [...sinWrite, 'write'] : sinWrite).join(' ')
 }
 
 function paginaConsentimiento(opts: Parameters<typeof htmlConsentimiento>[0]) {
