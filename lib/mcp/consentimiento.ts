@@ -48,6 +48,7 @@ export function htmlConsentimiento(opts: {
   const nombre = escaparHtml(clientName)
   const idCorto = escaparHtml(clientId.slice(0, 24))
   const mensajeError = error ? escaparHtml(error) : ''
+  const pideWrite = (params.get('scope') ?? '').split(/\s+/).includes('write')
   const destino = escaparHtml(hostDeRedirect(params.get('redirect_uri')))
   const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Autorizar acceso MCP</title><style>${PAGE_STYLES}</style></head><body><div class="card">
@@ -55,13 +56,18 @@ export function htmlConsentimiento(opts: {
 ${
   error
     ? `<p>${mensajeError}</p>`
-    : `<p><strong>${nombre}</strong> (<code>${idCorto}…</code>) pide acceso de <strong>solo lectura</strong> ${
+    : `<p><strong>${nombre}</strong> (<code>${idCorto}…</code>) pide acceso de <strong>${pideWrite ? 'lectura y ESCRITURA' : 'solo lectura'}</strong> ${
         superAdmin
           ? 'a los datos de TODAS las subcuentas (eres super administrador): contactos, ventas, cobros, citas, campañas y métricas.'
           : 'únicamente a los datos de TU subcuenta y solo los que tu rol puede ver en la app (contactos, ventas, cobros, citas, campañas y métricas). Nunca verá otras subcuentas.'
       }</p>
 <p>Tras autorizar volverás a <code>${destino}</code>. Si no reconoces ese dominio, pulsa Denegar.</p>
-<p>No podrá modificar, borrar ni exportar nada que tu sesión no alcance. Puedes revocar el acceso en cualquier momento desde Configuración.</p>`
+${
+  pideWrite
+    ? `<p><strong>Atención:</strong> este cliente también pide poder MODIFICAR y BORRAR datos (solo si eres super administrador; dinero excluido). Sin marcar la casilla, solo recibirá lectura.</p><label style="font-size:14px;display:block;margin-top:8px"><input type="checkbox" name="allow_write" value="1"> Permitir escritura (super administrador)</label>`
+    : '<p>No podrá modificar, borrar ni exportar nada que tu sesión no alcance.</p>'
+}
+<p>Puedes revocar el acceso en cualquier momento desde Configuración.</p>`
 }
 <form method="POST" action="/api/mcp/oauth/authorize">
 ${[...params.entries()]

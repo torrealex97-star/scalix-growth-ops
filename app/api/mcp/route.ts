@@ -222,7 +222,7 @@ async function handleToolsList(id: unknown) {
           name: 'query_db',
           title: 'Consulta SQL de solo lectura',
           description:
-            'Ejecuta una consulta SQL de SOLO LECTURA (SELECT o WITH) sobre la base de datos de la app, con el aislamiento por subcuenta del usuario. Máximo 500 filas y 8 segundos por consulta. Las tablas principales: tenants, users, contacts, appointments, sales, collections, payment_plans, refunds, commissions, campaigns, contact_attributions, canonical_events, funnels (si existe), contracts, conversations, conversation_messages, integration_sync_runs, stripe_payments.',
+            'Ejecuta una consulta SQL de SOLO LECTURA (SELECT o WITH) sobre la base de datos de la app, con el aislamiento por subcuenta del usuario. Máximo 500 filas y 8 segundos por consulta. Las tablas principales: tenants, users, contacts, appointments, sales, collections, payment_plans, refunds, commissions, campaigns, contact_attributions, canonical_events, meta_custom_funnels, campaign_funnel_assignments, contracts, conversations, conversation_messages, integration_sync_runs, stripe_payments.',
           inputSchema: {
             type: 'object',
             properties: {
@@ -237,7 +237,7 @@ async function handleToolsList(id: unknown) {
           name: 'write_db',
           title: 'Escribir en la base de datos (super administrador)',
           description:
-            'Ejecuta UNA sentencia INSERT, UPDATE o DELETE (UPDATE/DELETE con WHERE; máximo 100 filas, si no se revierte). Solo el super administrador y solo con el permiso write. Exige confirm=true tras enseñar al usuario la sentencia. Dinero: ver docs/MONEY.md (reserva sin completar no es venta; pays_commissions=false es un veto). Todo queda auditado.',
+            'Ejecuta UNA sentencia INSERT, UPDATE o DELETE (UPDATE/DELETE con WHERE; máximo 100 filas, si no se revierte). Solo el super administrador y solo con el permiso write. Exige confirm=true tras enseñar al usuario la sentencia. Las tablas de dinero (ventas, cobros, comisiones, reembolsos, gastos, Stripe) NO son escribibles aquí (docs/MONEY.md). Todo queda auditado.',
           inputSchema: {
             type: 'object',
             properties: {

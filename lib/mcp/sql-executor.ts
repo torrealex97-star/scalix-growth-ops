@@ -224,6 +224,18 @@ export const MAX_WRITE_ROWS = 100
 const PROHIBIDAS_ESCRITURA =
   /\b(create|alter|drop|truncate|grant|revoke|copy|vacuum|analyze|call|do|reset|role|session|authorization|listen|notify|lock|reindex|cluster|comment|set_config|pg_sleep|dblink|lo_import|lo_export|pg_read_file|pg_read_binary_file|pg_ls_dir|mcp_oauth_\w+|auth\.\w+)\b/i
 
+/** Texto sin lo que va entre paréntesis: un WHERE dentro de una subconsulta no cuenta como WHERE de la sentencia. */
+function sinParentesis(t: string): string {
+  let d = 0
+  let out = ''
+  for (const c of t) {
+    if (c === '(') d++
+    else if (c === ')') d = Math.max(0, d - 1)
+    else out += d === 0 ? c : ' '
+  }
+  return out
+}
+
 /** Una sola sentencia INSERT/UPDATE/DELETE; UPDATE y DELETE exigen WHERE (nada de tocar la tabla entera por descuido). */
 export function esEscrituraPermitida(
   sqlText: string
@@ -234,13 +246,14 @@ export function esEscrituraPermitida(
   const m = /^(insert|update|delete)\b/i.exec(t)
   if (!m) return { ok: false, error: 'Solo se admite una sentencia INSERT, UPDATE o DELETE' }
   if (/;/.test(t)) return { ok: false, error: 'Solo una sentencia por llamada' }
+  if (/"x"/.test(t)) return { ok: false, error: 'No se admiten identificadores entre comillas dobles en escritura' }
   if (PROHIBIDAS_ESCRITURA.test(t))
     return {
       ok: false,
       error: 'La sentencia contiene una palabra no permitida (DDL, cambio de rol o tablas OAuth/auth)',
     }
   const tipo = m[1].toLowerCase() as 'insert' | 'update' | 'delete'
-  if (tipo !== 'insert' && !/\bwhere\b/i.test(t))
+  if (tipo !== 'insert' && !/\bwhere\b/i.test(sinParentesis(t)))
     return { ok: false, error: `${tipo.toUpperCase()} sin WHERE: añade una condición` }
   return { ok: true, tipo }
 }

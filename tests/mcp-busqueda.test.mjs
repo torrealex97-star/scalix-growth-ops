@@ -102,6 +102,8 @@ test('write_db: solo INSERT/UPDATE/DELETE de una sentencia; UPDATE/DELETE exigen
     'delete from contacts',
     'drop table contacts',
     'select 1',
+    'delete from contacts returning (select 1 where true)',
+    'update "mcp_oauth_tokens" set revoked_at = null where true',
     'update contacts set a=1 where true; delete from sales where true',
     'update mcp_oauth_tokens set revoked_at = null where true',
     'update contacts set a = 1 where id in (select id from auth.users)',

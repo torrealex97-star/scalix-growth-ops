@@ -133,5 +133,7 @@ usuario `member` (1 subcuenta, 1 contacto, 0 ventas) frente al super admin (4 su
 - **Permiso**: scope OAuth `write` (opt-in; las conexiones existentes siguen en `read`: hay que reconectar el cliente autorizando `write`).
 - **Herramienta** `write_db`: una sentencia `INSERT`/`UPDATE`/`DELETE`; `UPDATE`/`DELETE` exigen `WHERE`; máx. 100 filas (si no, rollback); sin DDL ni tablas `mcp_oauth_*`/`auth.*`; exige `confirm=true` tras enseñar la sentencia al usuario.
 - **Rol** `mcp_writer` (NOLOGIN, sin BYPASSRLS) + auditoría en `mcp_audit_log` (ok y fallos). Migración `20261215110000_mcp_writer_y_auditoria.sql`.
-- **Dinero**: el modelo debe respetar `docs/MONEY.md` (D8-D10) al escribir en ventas, cobros, comisiones o gasto.
+- **Dinero**: las tablas de dinero (ventas, cobros, planes de pago, reembolsos, comisiones, gastos, Stripe, facturas) NO están en el GRANT de `mcp_writer` (`docs/MONEY.md` D8-D10): se escriben con los servicios canónicos.
+- **Consentimiento**: `write` solo se concede si el super administrador marca la casilla en la pantalla de autorización.
+- **Embudos**: tablas `meta_custom_funnels` y `campaign_funnel_assignments` (no existe `funnels`).
 - **Lectura**: `20261215100000_mcp_reader_membresia_y_conversaciones.sql` arregla `permission denied to set role "mcp_reader"` (faltaba la membresía del rol de conexión) y concede `conversation_messages`; nueva herramienta `read_contact_conversations`.

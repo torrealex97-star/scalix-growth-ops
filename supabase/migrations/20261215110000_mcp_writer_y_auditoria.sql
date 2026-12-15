@@ -7,28 +7,48 @@ DO $$
 DECLARE
   yo text := current_user;
   t text;
+  -- Todo el catálogo de negocio salvo: DINERO (docs/MONEY.md D8-D10: ventas, cobros, planes de pago, reembolsos,
+  -- comisiones, gastos, Stripe, facturas — se escriben con los servicios canónicos, no con SQL), credenciales OAuth,
+  -- auditoría y métricas internas de Postgres.
   tablas text[] := ARRAY[
-    'tenants','users','contacts','appointments','sales','collections','payment_plans','refunds','commissions',
-    'affiliate_campaigns','contract_templates','contracts','campaigns','campaign_targets','contact_attributions',
-    'canonical_events','raw_events','event_types','integration_sync_runs','stripe_payments','integration_settings',
-    'conversations','conversation_messages','conversation_events'
+    'activities','affiliate_campaign_members','affiliate_campaigns','affiliate_profiles','affiliate_program_settings',
+    'ai_business_facts','annotations','app_settings','appointments','call_recordings','campaign_ads',
+    'campaign_funnel_assignments','campaign_targets','campaigns','canonical_events','carrusel_brand','carrusel_projects',
+    'carrusel_templates','cold_calling_assignments','cold_calling_events','cold_calling_settings','collaborator_profiles',
+    'company_profile','contact_attributions','contact_launches','contact_notes','contacts','content_items',
+    'contract_templates','contracts','conversation_events','conversation_messages','conversation_notes','conversations',
+    'csm_events','custom_field_defs','email_templates','event_types','form_versions','forms','growth_context',
+    'integration_settings','integration_sync_runs','knowledge_chunks','launch_checklist','launch_content','launch_reports',
+    'launches','link_templates','manual_platform_records','meta_custom_funnels','partners','positive_notes',
+    'product_extras','products','qualification_questions','raw_events','reel_drafts','resource_link_divisions',
+    'resource_links','roleplays','roles','saved_dashboard_views','social_posts','social_profiles','student_journey_progress',
+    'student_journey_steps','suggestions','targets','tasks','tenant_email_settings','tenant_members','tenants',
+    'testimonios','tracking_sites','training_courses','training_lessons','training_progress','training_resources',
+    'users','youtube_uploads'
   ];
+  faltantes text := '';
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'mcp_writer') THEN
     CREATE ROLE mcp_writer NOLOGIN NOBYPASSRLS;
   END IF;
   REVOKE ALL ON SCHEMA public FROM mcp_writer;
   GRANT USAGE ON SCHEMA public TO mcp_writer;
-  IF NOT pg_has_role(yo, 'mcp_writer', 'MEMBER') THEN EXECUTE format('GRANT mcp_writer TO %I', yo); END IF;
-  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'postgres') AND NOT pg_has_role('postgres', 'mcp_writer', 'MEMBER') THEN
-    GRANT mcp_writer TO postgres;
+  -- WITH SET TRUE: el creador del rol solo recibe admin_option; sin SET no se puede hacer SET ROLE. Sin guard MEMBER.
+  EXECUTE format('GRANT mcp_writer TO %I WITH SET TRUE', yo);
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'postgres') THEN
+    GRANT mcp_writer TO postgres WITH SET TRUE;
   END IF;
 
   FOREACH t IN ARRAY tablas LOOP
     IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name=t) THEN
       EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.%I TO mcp_writer', t);
+    ELSE
+      faltantes := faltantes || t || ' ';
     END IF;
   END LOOP;
+  IF faltantes <> '' THEN
+    RAISE EXCEPTION 'whitelist de escritura con tablas ausentes: %', faltantes;
+  END IF;
 
   GRANT EXECUTE ON FUNCTION public.auth_tenant_ids(), public.is_super_admin(), public.is_admin_or_director(),
     public.auth_can_manage_user(uuid), public.auth_can_view_user(uuid), public.get_my_role(),

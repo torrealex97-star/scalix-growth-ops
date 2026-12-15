@@ -116,7 +116,7 @@ export function leerCanal(
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-/** Mensajes de TODAS las conversaciones de un contacto (cronológico). El RLS del usuario decide qué filas ve. */
+/** Mensajes de TODAS las conversaciones de un contacto (los más recientes primero, con límite). El RLS del usuario decide qué filas ve. */
 export function sqlMensajesDeContacto(
   args: Record<string, unknown>
 ): { ok: true; sql: string } | { ok: false; error: string } {

@@ -8,7 +8,7 @@
 -- 2) Lectura de los mensajes de conversaciones (por contacto). El RLS del usuario sigue mandando:
 --    `conversation_messages_select_roles` + la restrictiva de tenant. Decisión de producto de 15-dic-2026
 --    (antes se excluían por llevar texto personal de leads; ahora se piden expresamente y solo los ve quien ya los ve en la app).
--- 3) funnels / funnel_steps: se conceden SI existen (la whitelist original las retiró porque no existían).
+-- 3) Embudos: `meta_custom_funnels` y `campaign_funnel_assignments` (la tabla `funnels` no existe en producción).
 -- Idempotente. No aplicar en producción sin confirmación (dry-run + advisors después).
 DO $$
 DECLARE
@@ -19,11 +19,11 @@ BEGIN
     RAISE EXCEPTION 'mcp_reader no existe: aplica antes 20261009160000_mcp_server_oauth_and_reader.sql';
   END IF;
 
-  IF NOT pg_has_role(yo, 'mcp_reader', 'MEMBER') THEN
-    EXECUTE format('GRANT mcp_reader TO %I', yo);
-  END IF;
-  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'postgres') AND NOT pg_has_role('postgres', 'mcp_reader', 'MEMBER') THEN
-    GRANT mcp_reader TO postgres;
+  -- WITH SET TRUE es lo que permite SET ROLE. El creador del rol ya es miembro con set_option=false (solo admin), así
+  -- que NO se puede condicionar a pg_has_role(..., 'MEMBER'): daría true y se saltaría el GRANT. Idempotente.
+  EXECUTE format('GRANT mcp_reader TO %I WITH SET TRUE', yo);
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'postgres') THEN
+    GRANT mcp_reader TO postgres WITH SET TRUE;
   END IF;
 
   IF NOT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'conversation_messages') THEN
@@ -31,9 +31,11 @@ BEGIN
   END IF;
   GRANT SELECT ON TABLE public.conversations, public.conversation_messages TO mcp_reader;
 
-  FOREACH t IN ARRAY ARRAY['funnels', 'funnel_steps'] LOOP
-    IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = t) THEN
-      EXECUTE format('GRANT SELECT ON TABLE public.%I TO mcp_reader', t);
+  -- Embudos: no existe `funnels`; las tablas reales son estas dos. Si desaparece alguna, se aborta (deriva del catálogo).
+  FOREACH t IN ARRAY ARRAY['meta_custom_funnels', 'campaign_funnel_assignments'] LOOP
+    IF NOT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = t) THEN
+      RAISE EXCEPTION 'public.% no existe: la whitelist de embudos del MCP derivó', t;
     END IF;
+    EXECUTE format('GRANT SELECT ON TABLE public.%I TO mcp_reader', t);
   END LOOP;
 END $$;
