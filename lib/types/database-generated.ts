@@ -4644,6 +4644,44 @@ export type EsquemaPublico = {
         created_at: string | undefined
       }
     }
+    McpAuditLog: {
+      Row: {
+        id: number
+        created_at: string
+        user_id: string
+        email: string
+        client_id: string | null
+        tool: string
+        statement: string
+        affected_rows: number
+        ok: boolean
+        error: string | null
+      }
+      Insert: {
+        id: number | undefined
+        created_at: string | undefined
+        user_id: string
+        email: string | undefined
+        client_id: string | null | undefined
+        tool: string
+        statement: string
+        affected_rows: number | undefined
+        ok: boolean
+        error: string | null | undefined
+      }
+      Update: {
+        id: number | undefined
+        created_at: string | undefined
+        user_id: string | undefined
+        email: string | undefined
+        client_id: string | undefined
+        tool: string | undefined
+        statement: string | undefined
+        affected_rows: number | undefined
+        ok: boolean | undefined
+        error: string | undefined
+      }
+    }
     McpOauthClients: {
       Row: {
         id: string

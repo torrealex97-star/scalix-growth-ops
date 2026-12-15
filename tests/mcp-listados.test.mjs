@@ -42,10 +42,10 @@ test('el listado de ventas expone el estado de la reserva para respetar D8 (sin 
   assert.match(ruta, /una reserva sin completar \(reservation_completed_at nulo\) no cuenta como venta/)
 })
 
-test('las herramientas nuevas están registradas como solo lectura', () => {
+test('las herramientas nuevas están registradas con anotaciones', () => {
   const ruta = readFileSync('app/api/mcp/route.ts', 'utf8')
   for (const t of ['list_appointments', 'list_sales']) assert.match(ruta, new RegExp(`name: '${t}'`))
-  assert.equal((ruta.match(/annotations: \{/g) ?? []).length, 8)
+  assert.equal((ruta.match(/annotations: \{/g) ?? []).length, 10)
 })
 
 test('el límite también se acepta como texto numérico («10»), pero no como basura', () => {
@@ -75,8 +75,9 @@ test('la migración da a mcp_reader SELECT solo sobre conversations (no mensajes
   assert.doesNotMatch(m, /GRANT (INSERT|UPDATE|DELETE|ALL)/i)
 })
 
-test('hay 8 herramientas MCP, todas anotadas como solo lectura', () => {
+test('hay 10 herramientas MCP, todas anotadas (write_db es la única no solo lectura)', () => {
   const ruta = readFileSync('app/api/mcp/route.ts', 'utf8')
   assert.match(ruta, /name: 'list_conversations'/)
-  assert.equal((ruta.match(/annotations: \{/g) ?? []).length, 8)
+  assert.equal((ruta.match(/annotations: \{/g) ?? []).length, 10)
+  assert.equal((ruta.match(/readOnlyHint: false/g) ?? []).length, 1)
 })
