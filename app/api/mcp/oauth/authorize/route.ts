@@ -33,6 +33,12 @@ async function sesionActual(): Promise<{ userId: string; superAdmin: boolean } |
   return { userId: user.id, superAdmin: sa === true }
 }
 
+/** `write` solo se concede si el super administrador marcó la casilla; en otro caso se quita del alcance pedido. */
+function alcanceConcedido(pedido: string | null, permitirEscritura: boolean): string {
+  const scopes = (pedido || 'read').split(/\s+/).filter(Boolean)
+  return scopes.filter((s) => s !== 'write' || permitirEscritura).join(' ')
+}
+
 function paginaConsentimiento(opts: Parameters<typeof htmlConsentimiento>[0]) {
   return new NextResponse(htmlConsentimiento(opts), {
     headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
@@ -145,7 +151,7 @@ export async function POST(request: NextRequest) {
     clientId: p.get('client_id')!,
     userId: sesion.userId,
     redirectUri: validacion.redirectUri,
-    scope: p.get('scope') || 'read',
+    scope: alcanceConcedido(p.get('scope'), form.get('allow_write') === '1' && sesion.superAdmin),
     codeChallenge: p.get('code_challenge')!,
   })
   // La propiedad del cliente se fija en el primer consentimiento: de aquí en adelante solo
