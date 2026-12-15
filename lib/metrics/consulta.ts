@@ -126,7 +126,7 @@ export async function consultarMetricas(
           // `raw_payload` es donde están las respuestas del formulario (473 de 559 citas en producción);
           // `qualification` está a 0 y se pide igual por si algún día se rellena.
           .select(
-            'id, contact_id, appointment_datetime, status, result, offered, needs_followup, qualification, raw_payload'
+            'id, contact_id, appointment_datetime, status, result, offered, needs_followup, external_source, qualification, raw_payload'
           )
           .eq('tenant_id', tenantId)
           .gte('appointment_datetime', `${periodo.desde}T00:00:00Z`)
