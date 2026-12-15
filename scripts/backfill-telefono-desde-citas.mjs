@@ -33,16 +33,22 @@ const escribir = argumentos.includes('--escribir')
 const limiteArg = argumentos.find((a) => a.startsWith('--limite='))
 const limite = limiteArg ? Number(limiteArg.split('=')[1]) : Infinity
 const desdeArg = argumentos.find((a) => a.startsWith('--desde='))?.split('=')[1] ?? null
-const desde = desdeArg ? new Date(`${desdeArg}T00:00:00Z`).toISOString() : null
 const slugFiltro = argumentos.filter((a) => !a.startsWith('--'))[0] ?? null
 
 if (limiteArg && (!Number.isSafeInteger(limite) || limite <= 0)) {
   console.error('--limite debe ser un entero mayor que 0')
   process.exit(1)
 }
-if (desdeArg && Number.isNaN(Date.parse(desde))) {
-  console.error('--desde debe ser una fecha AAAA-MM-DD')
-  process.exit(1)
+
+// Se valida ANTES de convertir: `new Date(valor).toISOString()` lanza RangeError si la fecha no vale.
+let desde = null
+if (desdeArg) {
+  const fecha = new Date(`${desdeArg}T00:00:00Z`)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(desdeArg) || Number.isNaN(fecha.getTime())) {
+    console.error('--desde debe ser una fecha AAAA-MM-DD')
+    process.exit(1)
+  }
+  desde = fecha.toISOString()
 }
 
 const env = leerEnvLocal()
