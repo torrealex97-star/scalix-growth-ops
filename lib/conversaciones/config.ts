@@ -11,7 +11,10 @@ import {
   MAX_EJEMPLOS_POR_FASE,
   MAX_INFO_EMPRESA,
   MAX_INSTRUCCIONES_CANAL,
-  motivoEjemploInvalido,
+  motivoEjemploEnGuion,
+  ORIGENES_GUION,
+  type AjusteOrigen,
+  type OrigenGuion,
   type AjusteCanal,
   type CanalGuion,
   type EjemploFase,
@@ -40,6 +43,7 @@ export const GUION_POR_DEFECTO: GuionAgente = {
   temasProhibidos: [],
   ejemplos: [],
   canales: {},
+  origenes: {},
 }
 
 type Json = Record<string, unknown>
@@ -120,17 +124,39 @@ function leerTemasProhibidos(v: unknown): string[] {
   return salida
 }
 
-/** Ajustes por canal: solo canales conocidos, textos recortados y sin entradas vacías. */
+/** Ajustes por canal: solo canales conocidos, textos recortados, enlace https y sin entradas vacías. */
 function leerCanales(v: unknown): Partial<Record<CanalGuion, AjusteCanal>> {
   if (!esObjeto(v)) return {}
   const salida: Partial<Record<CanalGuion, AjusteCanal>> = {}
   for (const canal of CANALES_GUION) {
     const x = v[canal]
     if (!esObjeto(x)) continue
+    const negocio = cadena(x.negocio, 120)
+    const enlaceAgenda = enlaceSeguro(x.enlaceAgenda)
+    const tono = cadena(x.tono, 200)
+    const instrucciones = cadena(x.instrucciones, MAX_INSTRUCCIONES_CANAL)
+    if (negocio || enlaceAgenda || tono || instrucciones)
+      salida[canal] = {
+        ...(negocio ? { negocio } : {}),
+        ...(enlaceAgenda ? { enlaceAgenda } : {}),
+        ...(tono ? { tono } : {}),
+        ...(instrucciones ? { instrucciones } : {}),
+      }
+  }
+  return salida
+}
+
+/** Ajustes por origen (comentario / seguidor / privado): solo orígenes conocidos y sin entradas vacías. */
+function leerOrigenes(v: unknown): Partial<Record<OrigenGuion, AjusteOrigen>> {
+  if (!esObjeto(v)) return {}
+  const salida: Partial<Record<OrigenGuion, AjusteOrigen>> = {}
+  for (const origen of ORIGENES_GUION) {
+    const x = v[origen]
+    if (!esObjeto(x)) continue
     const tono = cadena(x.tono, 200)
     const instrucciones = cadena(x.instrucciones, MAX_INSTRUCCIONES_CANAL)
     if (tono || instrucciones)
-      salida[canal] = { ...(tono ? { tono } : {}), ...(instrucciones ? { instrucciones } : {}) }
+      salida[origen] = { ...(tono ? { tono } : {}), ...(instrucciones ? { instrucciones } : {}) }
   }
   return salida
 }
@@ -139,7 +165,7 @@ function leerCanales(v: unknown): Partial<Record<CanalGuion, AjusteCanal>> {
  * Ejemplos por fase: fase conocida, textos recortados, hasta 3 por fase y SOLO los que no rompen una regla dura (un
  * ejemplo con precio o con un enlace ajeno enseñaría al modelo justo lo prohibido).
  */
-function leerEjemplos(v: unknown, enlace: string | null, temas: readonly string[]): EjemploFase[] {
+function leerEjemplos(v: unknown, guion: GuionAgente): EjemploFase[] {
   if (!Array.isArray(v)) return []
   const porFase = new Map<FaseEjemplo, number>()
   const salida: EjemploFase[] = []
@@ -150,7 +176,7 @@ function leerEjemplos(v: unknown, enlace: string | null, temas: readonly string[
     const agente = cadena(x.agente, MAX_EJEMPLO_AGENTE)
     if (!fase || !lead || !agente) continue
     if ((porFase.get(fase) ?? 0) >= MAX_EJEMPLOS_POR_FASE) continue
-    if (motivoEjemploInvalido({ agente }, enlace, temas)) continue
+    if (motivoEjemploEnGuion({ agente }, guion)) continue
     porFase.set(fase, (porFase.get(fase) ?? 0) + 1)
     salida.push({ fase, lead, agente })
   }
@@ -197,9 +223,10 @@ export function leerConfigAgente(guardado: unknown): ConfigCompleta {
     temasProhibidos: leerTemasProhibidos(j.temasProhibidos),
     ejemplos: [],
     canales: leerCanales(j.canales),
+    origenes: leerOrigenes(j.origenes),
   }
   // Los ejemplos se leen al final: se validan contra el enlace y los temas prohibidos de ESTA misma configuración.
-  guion.ejemplos = leerEjemplos(j.ejemplos, guion.enlaceAgenda, guion.temasProhibidos ?? [])
+  guion.ejemplos = leerEjemplos(j.ejemplos, guion)
   return { config, guion }
 }
 

@@ -5,7 +5,7 @@ import { CLAVE_CONFIG_AGENTE, leerConfigAgente } from './config'
 import { esEstado } from './estados'
 import { memoriaParaPrompt } from './memoria-bd'
 import { registrarMensaje } from './persistir'
-import { construirPrompt, guionParaCanal, validarBorrador } from './redactor'
+import { construirPrompt, guionParaConversacion, ORIGENES_GUION, validarBorrador } from './redactor'
 import { evaluarTraspaso, exigeNoContactar, type MotivoTraspaso } from './traspaso'
 
 // ORQUESTADOR DEL AGENTE DE SETTING: lo que ocurre DESPUÉS de guardar un mensaje entrante.
@@ -132,6 +132,26 @@ async function sigueVigente(
   if (ultimo.author === 'humano') return 'humano_atiende'
   if (ultimo.external_id !== mensajeEntranteId) return 'mensaje_nuevo'
   return true
+}
+
+/** Origen declarado al crear la conversación (evento `origen`). Un fallo de lectura no es grave: se usa el guion general. */
+async function origenDeConversacion(
+  sb: SupabaseClient,
+  tenantId: string,
+  conversationId: string
+): Promise<string | null> {
+  const { data, error } = await sb
+    .from('conversation_events')
+    .select('data')
+    .eq('tenant_id', tenantId)
+    .eq('conversation_id', conversationId)
+    .eq('kind', 'origen')
+    .order('created_at', { ascending: true })
+    .limit(1)
+    .maybeSingle()
+  if (error) return null
+  const tipo = (data as { data?: { tipo?: unknown } } | null)?.data?.tipo
+  return typeof tipo === 'string' ? tipo : null
 }
 
 export async function procesarMensajeEntrante(
@@ -263,16 +283,21 @@ export async function procesarMensajeEntrante(
   // Memoria: lo hablado fuera de la ventana del prompt y lo de otras conversaciones de la misma persona.
   const memoria = await memoriaParaPrompt(sb, tenantId, c, deps.ia)
 
+  // Guion de ESTA conversación: su canal y, si hay ajustes por origen, cómo llegó la persona (el workflow de GHL lo
+  // declara con el campo `origen`). El origen solo se consulta si hay algo que elegir con él.
+  const origen = ORIGENES_GUION.some((o) => guion.origenes?.[o]) ? await origenDeConversacion(sb, tenantId, c.id) : null
+  const guionConv = guionParaConversacion(guion, c.channel, origen)
+
   let texto: string
   try {
     const prompt = construirPrompt(
-      guionParaCanal(guion, c.channel),
+      guionConv,
       conocidos,
       historial.map((m) => ({ autor: m.autor === 'sistema' ? 'humano' : m.autor, texto: m.texto })),
       memoria
     )
     const r = await deps.ia({ system: prompt.system, messages: prompt.messages, maxTokens: 300, temperature: 0.4 })
-    const v = validarBorrador(r.text, guion.enlaceAgenda, guion.temasProhibidos)
+    const v = validarBorrador(r.text, guionConv.enlaceAgenda, guionConv.temasProhibidos)
     if (!v.ok) {
       await traspasar(sb, tenantId, c, `validacion: ${v.motivo}`, mensajeEntranteId, false, repartir)
       return { accion: 'traspaso', motivo: `validacion: ${v.motivo}` }

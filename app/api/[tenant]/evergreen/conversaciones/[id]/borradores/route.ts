@@ -4,7 +4,7 @@ import { requireTenant } from '@/lib/auth/requireTenant'
 import { ROLES_GESTION } from '@/lib/conversaciones/acciones'
 import { depsReales } from '@/lib/conversaciones/deps-reales'
 import { descartarBorrador, enviarComoPersona } from '@/lib/conversaciones/envio'
-import { validarBorrador } from '@/lib/conversaciones/redactor'
+import { guionParaCanal, validarBorrador } from '@/lib/conversaciones/redactor'
 import { CLAVE_CONFIG_AGENTE, leerConfigAgente } from '@/lib/conversaciones/config'
 
 export const runtime = 'nodejs'
@@ -46,7 +46,20 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       { status: 500 }
     )
   const { guion } = leerConfigAgente((ajuste as { value?: string } | null)?.value ?? null)
-  const v = validarBorrador(typeof c.texto === 'string' ? c.texto : '', guion.enlaceAgenda, guion.temasProhibidos)
+  // El borrador se redactó con el guion del CANAL de esta conversación (su enlace de agenda puede ser propio).
+  const { data: conv, error: convErr } = await sb
+    .from('conversations')
+    .select('channel')
+    .eq('tenant_id', sesion.tenantId)
+    .eq('id', id)
+    .maybeSingle()
+  if (convErr) return NextResponse.json({ error: 'No se pudo leer la conversación' }, { status: 500 })
+  const guionCanal = guionParaCanal(guion, (conv as { channel?: string } | null)?.channel ?? '')
+  const v = validarBorrador(
+    typeof c.texto === 'string' ? c.texto : '',
+    guionCanal.enlaceAgenda,
+    guionCanal.temasProhibidos
+  )
   if (!v.ok)
     return NextResponse.json({ error: `El texto no cumple las reglas del agente (${v.motivo})` }, { status: 400 })
 

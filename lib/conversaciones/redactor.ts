@@ -4,6 +4,8 @@
 // borrador: si incumple una regla dura, se descarta y la conversación se traspasa a una persona. Es la segunda
 // barrera (la primera es `decidirAgente`/`evaluarTraspaso`, que corren antes de llamar al modelo).
 
+import type { Origen } from './origen'
+
 export type PasoGuion = {
   /** Clave del dato que se quiere averiguar (se guarda en la cualificación del contacto: ingresos, situacion…). */
   clave: string
@@ -34,8 +36,28 @@ export type CanalGuion = (typeof CANALES_GUION)[number]
 export const ETIQUETA_CANAL: Record<CanalGuion, string> = { instagram: 'Instagram', facebook: 'Facebook' }
 export const MAX_INSTRUCCIONES_CANAL = 2000
 
-/** Lo que cambia de un canal a otro: el tono y unas instrucciones propias. Lo demás (datos, reglas) es común. */
-export type AjusteCanal = { tono?: string; instrucciones?: string }
+/**
+ * Lo que cambia de un canal a otro: nombre del negocio, enlace de agenda, tono e instrucciones propias. Lo demás (datos,
+ * ejemplos, temas prohibidos y reglas duras) es común: un canal nunca relaja una regla.
+ */
+export type AjusteCanal = { negocio?: string; enlaceAgenda?: string; tono?: string; instrucciones?: string }
+
+/** Cómo llegó la persona, en el guion: respondió a un comentario, es un seguidor al que se abrió, o escribió por privado. */
+export const ORIGENES_GUION = ['comentario', 'seguidor', 'privado'] as const
+export type OrigenGuion = (typeof ORIGENES_GUION)[number]
+export const ETIQUETA_ORIGEN_GUION: Record<OrigenGuion, string> = {
+  comentario: 'Respondió a un comentario',
+  seguidor: 'Seguidor al que se abrió',
+  privado: 'Escribió por privado',
+}
+/** Frase que encabeza las instrucciones de ese origen dentro del prompt. */
+const FRASE_ORIGEN: Record<OrigenGuion, string> = {
+  comentario: 'Cuando la persona llegó respondiendo a un comentario',
+  seguidor: 'Cuando la persona es un seguidor al que abrimos la conversación',
+  privado: 'Cuando la persona escribió por privado por iniciativa propia',
+}
+/** Lo que cambia según cómo llegó la persona: tono e instrucciones. Datos, enlace y reglas siguen siendo comunes. */
+export type AjusteOrigen = { tono?: string; instrucciones?: string }
 
 /** Un ejemplo de buena respuesta: lo que dice el lead y cómo contestaría el agente en esa fase. */
 export type EjemploFase = { fase: FaseEjemplo; lead: string; agente: string }
@@ -65,6 +87,8 @@ export type GuionAgente = {
   ejemplos?: readonly EjemploFase[]
   /** Ajustes propios de cada canal (tono e instrucciones). Un canal sin ajuste usa el guion general. */
   canales?: Partial<Record<CanalGuion, AjusteCanal>>
+  /** Ajustes según cómo llegó la persona (necesita el campo `origen` del workflow de GHL). */
+  origenes?: Partial<Record<OrigenGuion, AjusteOrigen>>
 }
 
 export const MAX_INSTRUCCIONES = 4000
@@ -208,6 +232,21 @@ export function validarBorrador(
 }
 
 /**
+ * Como `motivoEjemploInvalido`, pero contra TODOS los enlaces del guion (general y de cada canal): un ejemplo vale si
+ * respeta las reglas con alguno de ellos. Sin enlaces configurados, cualquier enlace en el ejemplo es ajeno.
+ */
+export function motivoEjemploEnGuion(e: Pick<EjemploFase, 'agente'>, guion: GuionAgente): string | null {
+  const enlaces = enlacesDelGuion(guion)
+  const temas = guion.temasProhibidos ?? []
+  let ultimo: string | null = null
+  for (const enlace of enlaces.length ? enlaces : [null]) {
+    ultimo = motivoEjemploInvalido(e, enlace, temas)
+    if (!ultimo) return null
+  }
+  return ultimo
+}
+
+/**
  * ¿Rompería este ejemplo alguna regla dura (precio, datos de pago, enlace ajeno, tema prohibido…)? Devuelve el motivo o
  * `null`. Un ejemplo así enseñaría al modelo justo lo que está prohibido, así que no se guarda ni se usa.
  */
@@ -223,18 +262,38 @@ export function motivoEjemploInvalido(
 }
 
 /**
- * El guion tal y como lo ve UN canal: su tono sustituye al general (si lo hay) y sus instrucciones se AÑADEN a las
- * generales, detrás. Un canal desconocido o sin ajustes devuelve el guion general. No toca datos ni reglas: eso es común.
+ * El guion tal y como lo ve UNA conversación, según su canal y, si se sabe, cómo llegó la persona:
+ *  · nombre del negocio y enlace de agenda: los del canal si los tiene, si no los generales;
+ *  · tono: el del origen, si no el del canal, si no el general (sustituye);
+ *  · instrucciones: las generales + las del canal + las del origen (se AÑADEN, en ese orden).
+ * Sin ajustes aplicables devuelve el guion general. No toca datos, ejemplos, temas ni reglas: eso es común.
  */
-export function guionParaCanal(guion: GuionAgente, canal: string): GuionAgente {
+export function guionParaConversacion(guion: GuionAgente, canal: string, origen?: string | null): GuionAgente {
   const c = (CANALES_GUION as readonly string[]).includes(canal) ? guion.canales?.[canal as CanalGuion] : undefined
-  if (!c || (!c.tono?.trim() && !c.instrucciones?.trim())) return guion
-  const etiqueta = ETIQUETA_CANAL[canal as CanalGuion]
-  const general = guion.instrucciones?.trim() ?? ''
-  const propias = c.instrucciones?.trim()
+  const o = (ORIGENES_GUION as readonly string[]).includes(origen ?? '')
+    ? guion.origenes?.[origen as OrigenGuion]
+    : undefined
+  const hayCanal = !!c && !!(c.negocio?.trim() || c.enlaceAgenda?.trim() || c.tono?.trim() || c.instrucciones?.trim())
+  const hayOrigen = !!o && !!(o.tono?.trim() || o.instrucciones?.trim())
+  if (!hayCanal && !hayOrigen) return guion
+  const partes = [guion.instrucciones?.trim() ?? '']
+  if (c?.instrucciones?.trim())
+    partes.push(`Solo en ${ETIQUETA_CANAL[canal as CanalGuion]}:\n${c.instrucciones.trim()}`)
+  if (o?.instrucciones?.trim()) partes.push(`${FRASE_ORIGEN[origen as OrigenGuion]}:\n${o.instrucciones.trim()}`)
   return {
     ...guion,
-    tono: c.tono?.trim() || guion.tono,
-    instrucciones: propias ? `${general ? `${general}\n\n` : ''}Solo en ${etiqueta}:\n${propias}` : general,
+    negocio: c?.negocio?.trim() || guion.negocio,
+    enlaceAgenda: c?.enlaceAgenda?.trim() || guion.enlaceAgenda,
+    tono: o?.tono?.trim() || c?.tono?.trim() || guion.tono,
+    instrucciones: partes.filter(Boolean).join('\n\n'),
   }
+}
+
+/** El guion de un canal, sin tener en cuenta cómo llegó la persona. */
+export const guionParaCanal = (guion: GuionAgente, canal: string): GuionAgente => guionParaConversacion(guion, canal)
+
+/** Todos los enlaces de agenda que el agente puede enviar: el general y los de cada canal (sin repetidos). */
+export function enlacesDelGuion(guion: GuionAgente): string[] {
+  const todos = [guion.enlaceAgenda, ...CANALES_GUION.map((c) => guion.canales?.[c]?.enlaceAgenda)]
+  return [...new Set(todos.filter((e): e is string => !!e))]
 }

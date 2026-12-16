@@ -63,12 +63,26 @@ Todo se hace desde **Conversaciones › Agente de IA** (solo admin/director); la
 
 ## Ajustes por canal
 
-Cada canal donde actúa la IA (Instagram y Facebook, los de `CANALES_IA`) puede tener su propio **tono** e **instrucciones**
-(`guion.canales`). El tono del canal SUSTITUYE al general; sus instrucciones se AÑADEN a las generales (`Solo en
-Instagram: …`). Vacío = usa lo general. Datos de la empresa, preguntas, objeciones, ejemplos, temas prohibidos y reglas duras
-son comunes: un canal nunca relaja una regla. El orquestador aplica `guionParaCanal(guion, canal de la conversación)` al
-construir el prompt; el editor enseña el prompt final por canal. Pendiente: enlace de agenda o negocio distintos por canal, y
-distinguir «responde a un comentario» de «escribe por privado» (necesita el campo `origen`, ver KPIs).
+Cada canal donde actúa la IA (Instagram y Facebook, los de `CANALES_IA`) puede tener su propio **nombre del negocio**,
+**enlace de agenda**, **tono** e **instrucciones** (`guion.canales`). Nombre, enlace y tono del canal SUSTITUYEN a los
+generales; las instrucciones se AÑADEN a las generales (`Solo en Instagram: …`). Vacío = usa lo general. El enlace de canal
+solo se acepta si es `https://` sin credenciales. Datos de la empresa, preguntas, objeciones, ejemplos, temas prohibidos y
+reglas duras son comunes: un canal nunca relaja una regla.
+
+El orquestador resuelve el guion con `guionParaConversacion(guion, canal, origen)`, y valida el borrador del modelo (y el
+editado por una persona al aprobar) con el enlace de ESE canal: el enlace general en una conversación cuyo canal tiene otro
+se traspasa a una persona por «enlace no autorizado». Un ejemplo es válido si respeta las reglas con alguno de los enlaces
+del guion (`motivoEjemploEnGuion`). El KPI «enlace enviado» cuenta cualquiera de los enlaces (`enlacesDelGuion`).
+
+## Ajustes por origen
+
+Según cómo llegó la persona (`comentario`, `seguidor` o `privado`) se pueden fijar **tono** e **instrucciones**
+(`guion.origenes`). Solo eso: datos, enlace y reglas duras no cambian. Precedencia del tono: origen > canal > general; las
+instrucciones se acumulan (generales, canal, origen).
+
+El origen lo declara el workflow de GHL con el campo opcional `origen` del webhook `ghl-mensajes`; se guarda al crear la
+conversación como evento `origen`. **Sin origen declarado se usa el guion general: nunca se adivina.** Solo se consulta el
+origen si hay ajustes por origen configurados (una lectura menos por respuesta en el resto de casos).
 
 ## Fases y ejemplos
 

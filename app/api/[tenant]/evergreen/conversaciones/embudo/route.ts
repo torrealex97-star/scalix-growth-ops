@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { ROLES_GESTION } from '@/lib/conversaciones/acciones'
 import { CLAVE_CONFIG_AGENTE, leerConfigAgente } from '@/lib/conversaciones/config'
+import { enlacesDelGuion } from '@/lib/conversaciones/redactor'
 import {
   calcularEmbudo,
   type FilaCitaE,
@@ -48,10 +49,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     .eq('key', CLAVE_CONFIG_AGENTE)
     .maybeSingle()
   if (errCfg) return NextResponse.json({ error: 'No se pudo leer la configuración' }, { status: 500 })
-  const enlaceAgenda = leerConfigAgente((cfg as { value?: string } | null)?.value ?? null).guion.enlaceAgenda
-
+  // El enlace de agenda puede ser propio por canal: «enlace enviado» cuenta CUALQUIERA de los enlaces del guion.
+  const listaEnlaces = enlacesDelGuion(leerConfigAgente((cfg as { value?: string } | null)?.value ?? null).guion)
   // Los comodines del enlace (_ y %) se buscan como texto literal.
-  const patronEnlace = enlaceAgenda ? `%${escaparLike(enlaceAgenda)}%` : ''
+  const patronesEnlace = listaEnlaces.map((e) => `%${escaparLike(e)}%`)
 
   const { data: convs, error } = await sb
     .from('conversations')
@@ -65,10 +66,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
 
   const mensajes: FilaMensajeE[] = []
   const origenes: FilaOrigenE[] = []
-  let enlaces: FilaEnlaceE[] | null = enlaceAgenda ? [] : null
+  let enlaces: FilaEnlaceE[] | null = patronesEnlace.length > 0 ? [] : null
   for (let i = 0; i < conversaciones.length && mensajes.length < TOPE_FILAS; i += LOTE) {
     const ids = conversaciones.slice(i, i + LOTE).map((c) => c.id)
-    const [m, o, l] = await Promise.all([
+    const [m, o, ...ls] = await Promise.all([
       sb
         .from('conversation_messages')
         .select('conversation_id,direction,author,sent_at')
@@ -84,29 +85,31 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
         .in('conversation_id', ids)
         .eq('kind', 'origen')
         .limit(1000),
-      // Solo los SALIENTES que contienen el enlace, sin traer cuerpos: el filtro vive en la base de datos.
-      enlaceAgenda
-        ? sb
-            .from('conversation_messages')
-            .select('conversation_id,sent_at')
-            .eq('tenant_id', tenantId)
-            .in('conversation_id', ids)
-            .eq('direction', 'saliente')
-            .gte('sent_at', desde)
-            .ilike('body', patronEnlace)
-            .limit(2000)
-        : Promise.resolve({ data: null, error: null }),
+      // Solo los SALIENTES que contienen algún enlace, sin traer cuerpos: el filtro vive en la base de datos
+      // (una consulta por enlace distinto; suelen ser 1-3).
+      ...patronesEnlace.map((patron) =>
+        sb
+          .from('conversation_messages')
+          .select('conversation_id,sent_at')
+          .eq('tenant_id', tenantId)
+          .in('conversation_id', ids)
+          .eq('direction', 'saliente')
+          .gte('sent_at', desde)
+          .ilike('body', patron)
+          .limit(2000)
+      ),
     ])
     if (m.error || o.error) return NextResponse.json({ error: 'No se pudieron leer los mensajes' }, { status: 500 })
     mensajes.push(...((m.data ?? []) as FilaMensajeE[]))
     for (const ev of (o.data ?? []) as { conversation_id: string; data: { tipo?: unknown } | null }[])
       origenes.push({ conversation_id: ev.conversation_id, tipo: ev.data?.tipo })
-    if (enlaceAgenda) {
-      // Si la consulta del enlace falla, esa columna queda «sin datos» (no se enseña 0).
+    for (const l of ls) {
+      // Si la consulta de algún enlace falla, esa columna queda «sin datos» (no se enseña 0).
       if (l.error) enlaces = null
       else if (enlaces) enlaces.push(...((l.data ?? []) as FilaEnlaceE[]))
+      if ((l.data?.length ?? 0) >= 2000) parcial = true
     }
-    if ((m.data?.length ?? 0) >= 5000 || (o.data?.length ?? 0) >= 1000 || (l.data?.length ?? 0) >= 2000) parcial = true
+    if ((m.data?.length ?? 0) >= 5000 || (o.data?.length ?? 0) >= 1000) parcial = true
   }
   if (mensajes.length >= TOPE_FILAS) parcial = true
 
@@ -150,7 +153,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
   return NextResponse.json({
     periodoDias: dias,
     parcial,
-    sinEnlaceAgenda: !enlaceAgenda,
+    sinEnlaceAgenda: patronesEnlace.length === 0,
     ...calcularEmbudo({ conversaciones, mensajes, enlaces, origenes, citas, ventas, dias, ahora }),
   })
 }

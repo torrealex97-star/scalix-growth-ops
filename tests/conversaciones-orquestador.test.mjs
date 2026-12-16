@@ -379,3 +379,78 @@ test('el prompt que recibe la IA lleva el tono y las instrucciones del canal de 
   assert.match(sistema, /Tono: cercano/)
   assert.ok(!sistema.includes('Solo en Instagram'))
 })
+
+test('con enlace propio por canal: el prompt lleva ese enlace y un borrador con el enlace general se traspasa', async () => {
+  const cfg = {
+    ...CFG,
+    canales: { instagram: { negocio: 'Marca IG', enlaceAgenda: 'https://cal.example.test/ig' } },
+  }
+  const e = escenario({ cfg })
+  let sistema = ''
+  e.llamadas.respuesta = 'Agenda aquí: https://cal.example.test/ig'
+  e.deps.ia = async (req) => {
+    sistema = req.system
+    return { text: e.llamadas.respuesta }
+  }
+  assert.equal((await correr(e)).accion, 'enviado')
+  assert.match(sistema, /Marca IG/)
+  assert.match(sistema, /https:\/\/cal\.example\.test\/ig/)
+  // El enlace GENERAL no vale en una conversación de Instagram cuyo canal tiene otro.
+  const g = escenario({ cfg })
+  g.llamadas.respuesta = 'Agenda aquí: https://cal.example.test/llamada'
+  const r = await correr(g)
+  assert.notEqual(r.accion, 'enviado')
+  assert.equal(g.llamadas.enviar.length, 0)
+})
+
+test('el prompt lleva las instrucciones del origen declarado, y sin ajustes por origen ni se consulta el origen', async () => {
+  const cfg = {
+    ...CFG,
+    origenes: { comentario: { tono: 'cálido', instrucciones: 'Menciona que viste su comentario.' } },
+  }
+  const origen = {
+    id: 'E0',
+    tenant_id: 'T',
+    conversation_id: 'C1',
+    kind: 'origen',
+    data: { tipo: 'comentario', fuente: 'campo' },
+  }
+  const e = escenario({ cfg })
+  e.db.conversation_events.push(origen)
+  let sistema = ''
+  e.deps.ia = async (req) => {
+    sistema = req.system
+    return { text: '¿Y cuánto estás generando ahora mismo?' }
+  }
+  assert.equal((await correr(e)).accion, 'enviado')
+  assert.match(sistema, /Tono: cálido/)
+  assert.match(sistema, /Menciona que viste su comentario\./)
+  // Sin origen declarado: guion general, sin instrucciones de origen.
+  const s = escenario({ cfg })
+  s.deps.ia = async (req) => {
+    sistema = req.system
+    return { text: '¿Y cuánto estás generando ahora mismo?' }
+  }
+  await correr(s)
+  assert.ok(!sistema.includes('Menciona que viste su comentario.'))
+  // Sin ajustes por origen configurados, el origen ni se lee (ahorra una consulta por respuesta).
+  const n = escenario()
+  n.db.conversation_events.push(origen)
+  let leyoOrigen = false
+  const espiar = (q) =>
+    new Proxy(q, {
+      get(t, k) {
+        const v = t[k]
+        if (typeof v !== 'function') return v
+        return (...args) => {
+          if (k === 'eq' && args[0] === 'kind' && args[1] === 'origen') leyoOrigen = true
+          const r = v.apply(t, args)
+          return r && typeof r === 'object' ? espiar(r) : r
+        }
+      },
+    })
+  const from = n.sb.from.bind(n.sb)
+  n.sb.from = (t) => espiar(from(t))
+  await correr(n)
+  assert.equal(leyoOrigen, false)
+})

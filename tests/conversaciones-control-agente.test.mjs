@@ -13,12 +13,16 @@ import {
 import {
   CANALES_GUION,
   construirPrompt,
+  enlacesDelGuion,
   guionParaCanal,
+  guionParaConversacion,
   MAX_INFO_EMPRESA,
   MAX_INSTRUCCIONES,
   MAX_TEMAS_PROHIBIDOS,
   mencionaTema,
+  motivoEjemploEnGuion,
   motivoEjemploInvalido,
+  ORIGENES_GUION,
   validarBorrador,
 } from '../lib/conversaciones/redactor.ts'
 import {
@@ -428,4 +432,100 @@ test('guionParaCanal: el tono del canal sustituye, sus instrucciones se añaden 
       .instrucciones,
     /^Solo en Facebook:\nSé formal\.$/
   )
+})
+
+test('canales: negocio y enlace propios por canal; el enlace solo vale si es https sin credenciales', () => {
+  const r = (canales) => leerConfigAgente(aGuardable({ canales })).guion.canales
+  assert.deepEqual(r({ instagram: { negocio: ' Marca IG ', enlaceAgenda: 'https://cal.example.test/ig' } }), {
+    instagram: { negocio: 'Marca IG', enlaceAgenda: 'https://cal.example.test/ig' },
+  })
+  // http, credenciales o basura: el enlace del canal se descarta (y el canal se queda sin él).
+  assert.deepEqual(r({ facebook: { enlaceAgenda: 'http://cal.example.test/x' } }), {})
+  assert.deepEqual(r({ facebook: { enlaceAgenda: 'https://user:pw@cal.example.test/x', tono: 'formal' } }), {
+    facebook: { tono: 'formal' },
+  })
+  assert.equal(r({ facebook: { negocio: 'n'.repeat(500) } }).facebook.negocio.length, 120)
+})
+
+test('origenes: solo los tres orígenes conocidos, solo tono e instrucciones, sin entradas vacías', () => {
+  const r = (origenes) => leerConfigAgente(aGuardable({ origenes })).guion.origenes
+  assert.deepEqual(r(undefined), {})
+  assert.deepEqual(r('x'), {})
+  assert.deepEqual(
+    r({
+      comentario: {
+        tono: ' cálido ',
+        instrucciones: 'Menciona su comentario.',
+        enlaceAgenda: 'https://otro.example.test',
+      },
+      desconocido: { tono: 'x' },
+      privado: {},
+    }),
+    { comentario: { tono: 'cálido', instrucciones: 'Menciona su comentario.' } }
+  )
+  assert.equal(r({ seguidor: { instrucciones: 'y'.repeat(5000) } }).seguidor.instrucciones.length, 2000)
+  assert.deepEqual([...ORIGENES_GUION], ['comentario', 'seguidor', 'privado'])
+})
+
+test('guionParaConversacion: negocio y enlace del canal sustituyen; tono origen > canal > general; instrucciones se acumulan', () => {
+  const base = {
+    ...GUION_POR_DEFECTO,
+    negocio: 'Marca General',
+    enlaceAgenda: 'https://cal.example.test/general',
+    tono: 'cercano',
+    instrucciones: 'Tutea.',
+    canales: {
+      instagram: {
+        negocio: 'Marca IG',
+        enlaceAgenda: 'https://cal.example.test/ig',
+        tono: 'informal',
+        instrucciones: 'Corto.',
+      },
+    },
+    origenes: {
+      comentario: { tono: 'cálido', instrucciones: 'Menciona su comentario.' },
+      privado: { instrucciones: 'Ve al grano.' },
+    },
+  }
+  const c = guionParaConversacion(base, 'instagram', 'comentario')
+  assert.equal(c.negocio, 'Marca IG')
+  assert.equal(c.enlaceAgenda, 'https://cal.example.test/ig')
+  assert.equal(c.tono, 'cálido')
+  assert.match(c.instrucciones, /^Tutea\.\n\nSolo en Instagram:\nCorto\.\n\n.+:\nMenciona su comentario\.$/)
+  // Origen sin tono propio: manda el del canal. Origen sin ajustes: solo canal.
+  assert.equal(guionParaConversacion(base, 'instagram', 'privado').tono, 'informal')
+  assert.equal(
+    guionParaConversacion(base, 'instagram', 'seguidor').instrucciones,
+    'Tutea.\n\nSolo en Instagram:\nCorto.'
+  )
+  // Facebook sin ajustes de canal: datos generales, pero el origen sí aplica.
+  const f = guionParaConversacion(base, 'facebook', 'comentario')
+  assert.equal(f.negocio, 'Marca General')
+  assert.equal(f.enlaceAgenda, 'https://cal.example.test/general')
+  assert.equal(f.tono, 'cálido')
+  // Sin origen, origen desconocido o canal desconocido: nada de origen (nunca se adivina).
+  assert.equal(guionParaConversacion(base, 'facebook', null), base)
+  assert.equal(guionParaConversacion(base, 'facebook', 'inventado'), base)
+  assert.equal(guionParaConversacion(base, 'facebook', undefined), base)
+  // guionParaCanal sigue siendo «solo canal».
+  assert.equal(guionParaCanal(base, 'instagram').tono, 'informal')
+  // Las reglas duras no se mueven con el origen.
+  assert.deepEqual(c.temasProhibidos, base.temasProhibidos)
+  assert.equal(c.infoEmpresa, base.infoEmpresa)
+})
+
+test('enlacesDelGuion y ejemplos: valen todos los enlaces del guion, sin repetidos', () => {
+  const base = {
+    ...GUION_POR_DEFECTO,
+    enlaceAgenda: 'https://cal.example.test/general',
+    canales: {
+      instagram: { enlaceAgenda: 'https://cal.example.test/ig' },
+      facebook: { enlaceAgenda: 'https://cal.example.test/general' },
+    },
+  }
+  assert.deepEqual(enlacesDelGuion(base), ['https://cal.example.test/general', 'https://cal.example.test/ig'])
+  assert.deepEqual(enlacesDelGuion({ ...GUION_POR_DEFECTO }), [])
+  // Un ejemplo con el enlace de Instagram vale aunque el general sea otro; uno con un enlace ajeno no.
+  assert.equal(motivoEjemploEnGuion({ agente: 'Reserva aquí: https://cal.example.test/ig' }, base), null)
+  assert.match(motivoEjemploEnGuion({ agente: 'Reserva aquí: https://otro.example.test/x' }, base), /enlace/)
 })

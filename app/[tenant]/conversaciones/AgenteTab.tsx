@@ -6,6 +6,7 @@ import { ShieldAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { enlaceSeguro } from '@/lib/conversaciones/config'
+import { CANALES_GUION, ETIQUETA_CANAL } from '@/lib/conversaciones/redactor'
 import { calcularPreparacion, type BorradoresResumen } from '@/lib/conversaciones/preparacion'
 import AjustesAgente from '@/components/conversaciones/agente/AjustesAgente'
 import AsistenteConexion from '@/components/conversaciones/agente/AsistenteConexion'
@@ -75,6 +76,14 @@ export default function AgenteTab() {
     const enlace = edicion?.guion.enlaceAgenda?.trim()
     if (enlace && !enlaceSeguro(enlace)) {
       toast.error('El enlace de agenda tiene que empezar por https://')
+      return
+    }
+    const malCanal = CANALES_GUION.find((c) => {
+      const e = edicion?.guion.canales?.[c]?.enlaceAgenda?.trim()
+      return !!e && !enlaceSeguro(e)
+    })
+    if (malCanal) {
+      toast.error(`El enlace de agenda de ${ETIQUETA_CANAL[malCanal]} tiene que empezar por https://`)
       return
     }
     const malos = edicion ? ejemplosInvalidos(edicion.guion) : 0

@@ -11,7 +11,9 @@ import {
   construirPrompt,
   ETIQUETA_CANAL,
   ETIQUETA_FASE,
-  guionParaCanal,
+  guionParaConversacion,
+  ETIQUETA_ORIGEN_GUION,
+  ORIGENES_GUION,
   FASES_EJEMPLO,
   MAX_EJEMPLO_AGENTE,
   MAX_EJEMPLO_LEAD,
@@ -21,12 +23,14 @@ import {
   MAX_INSTRUCCIONES_CANAL,
   MAX_TEMA_PROHIBIDO,
   MAX_TEMAS_PROHIBIDOS,
-  motivoEjemploInvalido,
+  motivoEjemploEnGuion,
   type AjusteCanal,
+  type AjusteOrigen,
   type CanalGuion,
   type EjemploFase,
   type FaseEjemplo,
   type GuionAgente,
+  type OrigenGuion,
   type PasoGuion,
 } from '@/lib/conversaciones/redactor'
 import { formatNumber } from '@/lib/utils'
@@ -63,6 +67,7 @@ function claveUnica(base: string, usadas: readonly string[]): string {
 export default function EditorPrompt({ agente }: { agente: EstadoAgente }) {
   const { edicion, historial, setGuion, tenant } = agente
   const [canalVista, setCanalVista] = useState<'general' | CanalGuion>('general')
+  const [origenVista, setOrigenVista] = useState<'ninguno' | OrigenGuion>('ninguno')
   if (!edicion) return null
   const guion = edicion.guion
   const cambiar = (parche: Partial<GuionAgente>) => setGuion({ ...guion, ...parche })
@@ -253,6 +258,7 @@ export default function EditorPrompt({ agente }: { agente: EstadoAgente }) {
       </Lista>
 
       <AjustesPorCanal guion={guion} onCambiar={(canales) => cambiar({ canales })} />
+      <AjustesPorOrigen guion={guion} onCambiar={(origenes) => cambiar({ origenes })} />
 
       <EjemplosPorFase guion={guion} onCambiar={(ejemplos) => cambiar({ ejemplos })} />
 
@@ -340,10 +346,33 @@ export default function EditorPrompt({ agente }: { agente: EstadoAgente }) {
               ))}
             </select>
           </label>
+          <label className="flex items-center gap-2 text-xs text-muted-foreground">
+            Origen
+            <select
+              className="rounded-md border border-border bg-muted p-1 text-xs text-foreground"
+              value={origenVista}
+              onChange={(e) => setOrigenVista(e.target.value as 'ninguno' | OrigenGuion)}
+            >
+              <option value="ninguno">Sin origen declarado</option>
+              {ORIGENES_GUION.map((o) => (
+                <option key={o} value={o}>
+                  {ETIQUETA_ORIGEN_GUION[o]}
+                </option>
+              ))}
+            </select>
+          </label>
           <pre className="max-h-96 overflow-auto whitespace-pre-wrap text-xs text-muted-foreground">
             {
-              construirPrompt(canalVista === 'general' ? guion : guionParaCanal(guion, canalVista), new Set(), [], null)
-                .system
+              construirPrompt(
+                guionParaConversacion(
+                  guion,
+                  canalVista === 'general' ? '' : canalVista,
+                  origenVista === 'ninguno' ? null : origenVista
+                ),
+                new Set(),
+                [],
+                null
+              ).system
             }
           </pre>
         </div>
@@ -507,8 +536,7 @@ const AYUDA_FASE: Record<FaseEjemplo, string> = {
 
 /** Mensajes de ejemplo del agente que romperían una regla dura: la pantalla los marca y no deja guardar. */
 export function ejemplosInvalidos(guion: GuionAgente): number {
-  return (guion.ejemplos ?? []).filter((e) => motivoEjemploInvalido(e, guion.enlaceAgenda, guion.temasProhibidos ?? []))
-    .length
+  return (guion.ejemplos ?? []).filter((e) => motivoEjemploEnGuion(e, guion)).length
 }
 
 /**
@@ -517,7 +545,6 @@ export function ejemplosInvalidos(guion: GuionAgente): number {
  */
 function EjemplosPorFase({ guion, onCambiar }: { guion: GuionAgente; onCambiar: (e: EjemploFase[]) => void }) {
   const ejemplos = [...(guion.ejemplos ?? [])]
-  const temas = guion.temasProhibidos ?? []
   const cambiarUno = (i: number, p: Partial<EjemploFase>) =>
     onCambiar(ejemplos.map((e, j) => (i === j ? { ...e, ...p } : e)))
 
@@ -540,7 +567,7 @@ function EjemplosPorFase({ guion, onCambiar }: { guion: GuionAgente; onCambiar: 
               <p className="text-xs text-muted-foreground">{AYUDA_FASE[fase]}</p>
             </div>
             {delaFase.map(({ e, i }) => {
-              const motivo = motivoEjemploInvalido(e, guion.enlaceAgenda, temas)
+              const motivo = motivoEjemploEnGuion(e, guion)
               return (
                 <Fila
                   key={i}
@@ -590,8 +617,9 @@ function EjemplosPorFase({ guion, onCambiar }: { guion: GuionAgente; onCambiar: 
 }
 
 /**
- * Lo que cambia de un canal a otro: el tono y unas instrucciones propias (los datos y las reglas son comunes). El tono
- * del canal SUSTITUYE al general; sus instrucciones se AÑADEN a las generales. Vacío = usa lo general.
+ * Lo que cambia de un canal a otro: el nombre del negocio y el enlace de agenda (si ese canal usa otros), el tono y unas
+ * instrucciones propias (los datos y las reglas son comunes). El tono del canal SUSTITUYE al general; sus instrucciones
+ * se AÑADEN a las generales. Vacío = usa lo general.
  */
 function AjustesPorCanal({
   guion,
@@ -609,17 +637,42 @@ function AjustesPorCanal({
       <div>
         <h3 className="text-sm font-medium text-foreground">Ajustes por canal</h3>
         <p className="text-xs text-muted-foreground">
-          Cada canal se habla distinto. El tono del canal sustituye al general y sus instrucciones se añaden a las
-          generales; si lo dejas vacío, usa lo general. Los datos, las preguntas y las reglas son los mismos.
+          Cada canal se habla distinto y puede tener su propia marca y agenda. El nombre, el enlace y el tono del canal
+          sustituyen a los generales; sus instrucciones se añaden a las generales. Si lo dejas vacío, usa lo general.
+          Los datos, las preguntas y las reglas son los mismos.
         </p>
       </div>
       <div className="grid gap-3 md:grid-cols-2">
         {CANALES_GUION.map((canal) => {
           const a = canales[canal] ?? {}
           const instr = a.instrucciones ?? ''
+          const enlaceCanal = a.enlaceAgenda ?? ''
+          const enlaceCanalMal = enlaceCanal.trim() !== '' && !enlaceSeguro(enlaceCanal)
           return (
             <div key={canal} className="space-y-2 rounded-lg border border-border p-3">
               <h4 className="text-sm font-medium text-foreground">{ETIQUETA_CANAL[canal]}</h4>
+              <label className="block space-y-1 text-xs text-muted-foreground">
+                Nombre del negocio (vacío = «{guion.negocio || 'sin nombre'}»)
+                <input
+                  className={campo}
+                  maxLength={120}
+                  value={a.negocio ?? ''}
+                  onChange={(e) => poner(canal, { negocio: e.target.value })}
+                />
+              </label>
+              <label className="block space-y-1 text-xs text-muted-foreground">
+                Enlace de agenda (vacío = el general)
+                <input
+                  className={campo}
+                  type="url"
+                  inputMode="url"
+                  placeholder={guion.enlaceAgenda ?? 'https://…'}
+                  aria-invalid={enlaceCanalMal}
+                  value={enlaceCanal}
+                  onChange={(e) => poner(canal, { enlaceAgenda: e.target.value === '' ? undefined : e.target.value })}
+                />
+                {enlaceCanalMal && <span className="text-destructive">Tiene que empezar por https://</span>}
+              </label>
               <label className="block space-y-1 text-xs text-muted-foreground">
                 Tono (vacío = «{guion.tono}»)
                 <input
@@ -637,6 +690,78 @@ function AjustesPorCanal({
                   value={instr}
                   onChange={(e) => poner(canal, { instrucciones: e.target.value })}
                   placeholder="Ej.: mensajes aún más cortos y cercanos, sin enlaces hasta que lo pida"
+                />
+              </label>
+              <p className="text-right text-xs tabular-nums text-muted-foreground">
+                {formatNumber(instr.length)} / {formatNumber(MAX_INSTRUCCIONES_CANAL)}
+              </p>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+const AYUDA_ORIGEN: Record<OrigenGuion, string> = {
+  comentario: 'Alguien comentó una publicación y le abriste conversación: ya te conoce de un contenido concreto.',
+  seguidor: 'Un seguidor al que escribiste tú primero: no te esperaba, así que el primer mensaje manda.',
+  privado: 'Escribió él por iniciativa propia: ya tiene interés, no hace falta calentar.',
+}
+
+/**
+ * Lo que cambia según CÓMO llegó la persona (comentario, seguidor o privado): solo tono e instrucciones. Los datos, el
+ * enlace de agenda y las reglas siguen siendo comunes. Hace falta que el workflow de GHL mande el campo `origen`; sin
+ * origen declarado el agente usa el guion general (nunca lo adivina).
+ */
+function AjustesPorOrigen({
+  guion,
+  onCambiar,
+}: {
+  guion: GuionAgente
+  onCambiar: (o: Partial<Record<OrigenGuion, AjusteOrigen>>) => void
+}) {
+  const origenes = guion.origenes ?? {}
+  const poner = (origen: OrigenGuion, p: Partial<AjusteOrigen>) =>
+    onCambiar({ ...origenes, [origen]: { ...origenes[origen], ...p } })
+
+  return (
+    <div className="space-y-3">
+      <div>
+        <h3 className="text-sm font-medium text-foreground">Ajustes por origen</h3>
+        <p className="text-xs text-muted-foreground">
+          No se habla igual a quien responde a un comentario que a quien escribe por privado. Estos ajustes solo cambian
+          el tono y las instrucciones; los datos, el enlace y las reglas no. Requieren que el workflow de GHL envíe el
+          campo <code>origen</code> (comentario, seguidor o privado); si no lo envía, se usa el guion general.
+        </p>
+      </div>
+      <div className="grid gap-3 md:grid-cols-3">
+        {ORIGENES_GUION.map((origen) => {
+          const a = origenes[origen] ?? {}
+          const instr = a.instrucciones ?? ''
+          return (
+            <div key={origen} className="space-y-2 rounded-lg border border-border p-3">
+              <div>
+                <h4 className="text-sm font-medium text-foreground">{ETIQUETA_ORIGEN_GUION[origen]}</h4>
+                <p className="text-xs text-muted-foreground">{AYUDA_ORIGEN[origen]}</p>
+              </div>
+              <label className="block space-y-1 text-xs text-muted-foreground">
+                Tono (vacío = el del canal o el general)
+                <input
+                  className={campo}
+                  maxLength={200}
+                  value={a.tono ?? ''}
+                  onChange={(e) => poner(origen, { tono: e.target.value })}
+                />
+              </label>
+              <label className="block space-y-1 text-xs text-muted-foreground">
+                Instrucciones para este origen
+                <Textarea
+                  rows={4}
+                  maxLength={MAX_INSTRUCCIONES_CANAL}
+                  value={instr}
+                  onChange={(e) => poner(origen, { instrucciones: e.target.value })}
+                  placeholder="Ej.: menciona que viste su comentario y pregúntale qué le llamó la atención"
                 />
               </label>
               <p className="text-right text-xs tabular-nums text-muted-foreground">

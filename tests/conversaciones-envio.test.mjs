@@ -207,8 +207,10 @@ test('las rutas exigen rol de gestión; solo admin/director tocan la configuraci
   assert.match(resp, /limitar\(`conv:resp:\$\{sesion\.userId\}`/)
   assert.match(
     borr,
-    /validarBorrador\(\s*typeof c\.texto === 'string' \? c\.texto : '',\s*guion\.enlaceAgenda,\s*guion\.temasProhibidos\s*\)/
+    /validarBorrador\(\s*typeof c\.texto === 'string' \? c\.texto : '',\s*guionCanal\.enlaceAgenda,\s*guionCanal\.temasProhibidos\s*\)/
   )
+  // El enlace y el negocio pueden ser propios por canal: se valida con el guion del canal de la conversación.
+  assert.match(borr, /guionParaCanal\(guion, /)
   assert.match(ag, /ROLES_IA as readonly string\[\]/)
   // Todo lo que se guarda (PUT y PATCH) pasa por la lectura segura y deja auditoría.
   assert.match(ag, /aGuardable\(entrada\)/)
