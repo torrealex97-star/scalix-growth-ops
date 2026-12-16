@@ -61,6 +61,14 @@ Todo se hace desde **Conversaciones › Agente de IA** (solo admin/director); la
      (10 aprobados, ≤30 % descartados) son de TRABAJO y no bloquean.
 4. Empezar siempre en **Borrador**, aprobar a mano y pasar a autónomo cuando los borradores sean buenos.
 
+## Fases y ejemplos
+
+Ejemplos de buenas respuestas por fase (apertura, cualificación, objeción, propuesta de llamada; hasta 3 por fase,
+`guion.ejemplos`): lo que dice el lead y cómo contestaría el agente. Entran al prompt como estilo, longitud y estructura —
+NO como datos— y antes de las reglas duras. Un ejemplo que rompa una regla dura (`validarBorrador`: precio, datos de pago,
+enlace ajeno, tema prohibido…) no se guarda: la pantalla lo marca y bloquea el guardado, y `leerConfigAgente` lo descarta
+igualmente. Pendiente: alimentarlos con borradores ya aprobados.
+
 ## Tiempos de respuesta
 
 Sección «Tiempos de respuesta» del Agente de IA (`retardoMinSeg` / `retardoMaxSeg` en la configuración + `horario`):

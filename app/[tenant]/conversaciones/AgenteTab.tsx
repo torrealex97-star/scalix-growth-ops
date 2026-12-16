@@ -10,7 +10,7 @@ import { calcularPreparacion, type BorradoresResumen } from '@/lib/conversacione
 import AjustesAgente from '@/components/conversaciones/agente/AjustesAgente'
 import AsistenteConexion from '@/components/conversaciones/agente/AsistenteConexion'
 import ControlAgente from '@/components/conversaciones/agente/ControlAgente'
-import EditorPrompt from '@/components/conversaciones/agente/EditorPrompt'
+import EditorPrompt, { ejemplosInvalidos } from '@/components/conversaciones/agente/EditorPrompt'
 import TiemposRespuesta from '@/components/conversaciones/agente/TiemposRespuesta'
 import KpisAgente from '@/components/conversaciones/agente/KpisAgente'
 import { useAgente } from '@/components/conversaciones/agente/useAgente'
@@ -75,6 +75,13 @@ export default function AgenteTab() {
     const enlace = edicion?.guion.enlaceAgenda?.trim()
     if (enlace && !enlaceSeguro(enlace)) {
       toast.error('El enlace de agenda tiene que empezar por https://')
+      return
+    }
+    const malos = edicion ? ejemplosInvalidos(edicion.guion) : 0
+    if (malos > 0) {
+      toast.error(
+        `${malos === 1 ? 'Un ejemplo rompe' : `${malos} ejemplos rompen`} una regla dura: corrígelo en «Fases y ejemplos»`
+      )
       return
     }
     await agente.guardar()

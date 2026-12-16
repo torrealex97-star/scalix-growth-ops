@@ -4,7 +4,14 @@
 
 import { CONFIG_POR_DEFECTO, MAX_RETARDO_SEG, type ConfigAgente, type ModoIA } from './agente'
 import {
+  FASES_EJEMPLO,
+  MAX_EJEMPLO_AGENTE,
+  MAX_EJEMPLO_LEAD,
+  MAX_EJEMPLOS_POR_FASE,
   MAX_INFO_EMPRESA,
+  motivoEjemploInvalido,
+  type EjemploFase,
+  type FaseEjemplo,
   MAX_INSTRUCCIONES,
   MAX_TEMA_PROHIBIDO,
   MAX_TEMAS_PROHIBIDOS,
@@ -27,6 +34,7 @@ export const GUION_POR_DEFECTO: GuionAgente = {
   instrucciones: '',
   infoEmpresa: '',
   temasProhibidos: [],
+  ejemplos: [],
 }
 
 type Json = Record<string, unknown>
@@ -107,6 +115,29 @@ function leerTemasProhibidos(v: unknown): string[] {
   return salida
 }
 
+/**
+ * Ejemplos por fase: fase conocida, textos recortados, hasta 3 por fase y SOLO los que no rompen una regla dura (un
+ * ejemplo con precio o con un enlace ajeno enseñaría al modelo justo lo prohibido).
+ */
+function leerEjemplos(v: unknown, enlace: string | null, temas: readonly string[]): EjemploFase[] {
+  if (!Array.isArray(v)) return []
+  const porFase = new Map<FaseEjemplo, number>()
+  const salida: EjemploFase[] = []
+  for (const x of v) {
+    if (!esObjeto(x)) continue
+    const fase = FASES_EJEMPLO.find((f) => f === x.fase)
+    const lead = cadena(x.lead, MAX_EJEMPLO_LEAD)
+    const agente = cadena(x.agente, MAX_EJEMPLO_AGENTE)
+    if (!fase || !lead || !agente) continue
+    if ((porFase.get(fase) ?? 0) >= MAX_EJEMPLOS_POR_FASE) continue
+    if (motivoEjemploInvalido({ agente }, enlace, temas)) continue
+    porFase.set(fase, (porFase.get(fase) ?? 0) + 1)
+    salida.push({ fase, lead, agente })
+  }
+  // Orden estable por fase (el del embudo), para que el prompt y la pantalla coincidan.
+  return salida.sort((a, b) => FASES_EJEMPLO.indexOf(a.fase) - FASES_EJEMPLO.indexOf(b.fase))
+}
+
 export function leerConfigAgente(guardado: unknown): ConfigCompleta {
   let j: unknown = guardado
   if (typeof guardado === 'string') {
@@ -144,7 +175,10 @@ export function leerConfigAgente(guardado: unknown): ConfigCompleta {
     instrucciones: cadena(j.instrucciones, MAX_INSTRUCCIONES) ?? '',
     infoEmpresa: cadena(j.infoEmpresa, MAX_INFO_EMPRESA) ?? '',
     temasProhibidos: leerTemasProhibidos(j.temasProhibidos),
+    ejemplos: [],
   }
+  // Los ejemplos se leen al final: se validan contra el enlace y los temas prohibidos de ESTA misma configuración.
+  guion.ejemplos = leerEjemplos(j.ejemplos, guion.enlaceAgenda, guion.temasProhibidos ?? [])
   return { config, guion }
 }
 

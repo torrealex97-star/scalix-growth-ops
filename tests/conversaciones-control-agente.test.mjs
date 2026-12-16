@@ -15,6 +15,7 @@ import {
   MAX_INSTRUCCIONES,
   MAX_TEMAS_PROHIBIDOS,
   mencionaTema,
+  motivoEjemploInvalido,
   validarBorrador,
 } from '../lib/conversaciones/redactor.ts'
 import {
@@ -326,4 +327,61 @@ test('esperaAntesDeEnviar: descuenta lo que tardó la IA y nunca pasa del presup
   // Con la IA en 45 s, aunque el objetivo fuera mayor solo caben 5 s.
   assert.equal(esperaAntesDeEnviar({ retardoMinSeg: 40, retardoMaxSeg: 40 }, 45_000), 0)
   assert.equal(esperaAntesDeEnviar({ retardoMinSeg: 40, retardoMaxSeg: 40 }, 10_000), 30_000)
+})
+
+const ej = (extra = {}) => ({
+  fase: 'cualificacion',
+  lead: 'Tengo una agencia pequeña',
+  agente: 'Genial. ¿Cuántos clientes gestionas ahora mismo?',
+  ...extra,
+})
+
+test('ejemplos por fase: se guardan ordenados por fase, con tope por fase y textos recortados', () => {
+  const entrada = [
+    ej({ fase: 'propuesta_llamada', agente: 'Si te encaja, lo vemos en una llamada corta.' }),
+    ej({ fase: 'apertura', lead: 'Hola', agente: '¡Hola! ¿Qué te llamó la atención?' }),
+    ej(),
+    ej(),
+    ej(),
+    ej(),
+  ]
+  const { ejemplos } = leerConfigAgente(aGuardable({ ejemplos: entrada })).guion
+  assert.deepEqual(
+    ejemplos.map((e) => e.fase),
+    ['apertura', 'cualificacion', 'cualificacion', 'cualificacion', 'propuesta_llamada']
+  )
+  const largo = leerConfigAgente(aGuardable({ ejemplos: [ej({ lead: 'x'.repeat(999) })] })).guion.ejemplos[0]
+  assert.equal(largo.lead.length, 300)
+})
+
+test('ejemplos por fase: lo incompleto, de fase desconocida o con formato raro se descarta', () => {
+  const r = (ejemplos) => leerConfigAgente(aGuardable({ ejemplos })).guion.ejemplos
+  assert.deepEqual(r(undefined), [])
+  assert.deepEqual(r('nada'), [])
+  assert.deepEqual(r([null, 5, ej({ fase: 'cierre' }), ej({ lead: '' }), ej({ agente: '  ' })]), [])
+})
+
+test('ejemplos por fase: uno que rompa una regla dura NO se guarda (precio, enlace ajeno, tema prohibido)', () => {
+  const cfg = { enlaceAgenda: 'https://cal.example.test/llamada', temasProhibidos: ['competencia'] }
+  const r = (agente) => leerConfigAgente(aGuardable({ ...cfg, ejemplos: [ej({ agente })] })).guion.ejemplos.length
+  assert.equal(r('Cuesta 997 euros, ¿te lo cuento?'), 0)
+  assert.equal(r('Reserva aquí https://otra.example.test/x'), 0)
+  assert.equal(r('Somos mejores que la competencia'), 0)
+  assert.equal(r('Reserva aquí https://cal.example.test/llamada'), 1)
+  assert.equal(r('¿Cuántos clientes gestionas ahora mismo?'), 1)
+})
+
+test('ejemplos por fase: entran al prompt como estilo (no datos) antes de las reglas duras, y solo si hay', () => {
+  const { guion } = leerConfigAgente(aGuardable({ ejemplos: [ej()] }))
+  const p = construirPrompt(guion, new Set(), [], null).system
+  assert.match(p, /EJEMPLOS DE CÓMO RESPONDER \(solo para imitar el estilo[^)]*NO son datos/)
+  assert.match(p, /\[Cualificación\]\nLead: Tengo una agencia pequeña\nTú: Genial/)
+  assert.ok(p.indexOf('EJEMPLOS DE CÓMO RESPONDER') < p.indexOf('REGLAS DURAS (si no puedes'))
+  assert.ok(!construirPrompt(GUION_POR_DEFECTO, new Set(), [], null).system.includes('EJEMPLOS DE CÓMO RESPONDER'))
+})
+
+test('motivoEjemploInvalido: un ejemplo vacío no es un error y uno válido tampoco', () => {
+  assert.equal(motivoEjemploInvalido({ agente: '' }, null), null)
+  assert.equal(motivoEjemploInvalido({ agente: '¿Qué tal?' }, null), null)
+  assert.match(motivoEjemploInvalido({ agente: 'Solo 50€ al mes' }, null), /precio/)
 })

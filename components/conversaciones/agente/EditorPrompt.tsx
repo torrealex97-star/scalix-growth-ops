@@ -8,10 +8,18 @@ import { Textarea } from '@/components/ui/textarea'
 import { enlaceSeguro } from '@/lib/conversaciones/config'
 import {
   construirPrompt,
+  ETIQUETA_FASE,
+  FASES_EJEMPLO,
+  MAX_EJEMPLO_AGENTE,
+  MAX_EJEMPLO_LEAD,
+  MAX_EJEMPLOS_POR_FASE,
   MAX_INFO_EMPRESA,
   MAX_INSTRUCCIONES,
   MAX_TEMA_PROHIBIDO,
   MAX_TEMAS_PROHIBIDOS,
+  motivoEjemploInvalido,
+  type EjemploFase,
+  type FaseEjemplo,
   type GuionAgente,
   type PasoGuion,
 } from '@/lib/conversaciones/redactor'
@@ -237,6 +245,8 @@ export default function EditorPrompt({ agente }: { agente: EstadoAgente }) {
         ))}
       </Lista>
 
+      <EjemplosPorFase guion={guion} onCambiar={(ejemplos) => cambiar({ ejemplos })} />
+
       <Lista
         titulo="Objeciones frecuentes"
         ayuda="Si el lead pone algo parecido al disparador, responde con esa idea (nunca con precios ni promesas)."
@@ -455,6 +465,97 @@ function TemasProhibidos({ temas, onCambiar }: { temas: readonly string[]; onCam
           Añadir
         </Button>
       </div>
+    </div>
+  )
+}
+
+const AYUDA_FASE: Record<FaseEjemplo, string> = {
+  apertura: 'El primer mensaje: cómo saluda y engancha.',
+  cualificacion: 'Cómo pregunta para entender su situación, una cosa cada vez.',
+  objecion: 'Cómo responde cuando el lead duda o pone una pega.',
+  propuesta_llamada: 'Cómo propone la llamada y envía el enlace de agenda.',
+}
+
+/** Mensajes de ejemplo del agente que romperían una regla dura: la pantalla los marca y no deja guardar. */
+export function ejemplosInvalidos(guion: GuionAgente): number {
+  return (guion.ejemplos ?? []).filter((e) => motivoEjemploInvalido(e, guion.enlaceAgenda, guion.temasProhibidos ?? []))
+    .length
+}
+
+/**
+ * Ejemplos de buenas respuestas por fase. A un modelo le enseña más un ejemplo que una instrucción. Enseñan estilo y
+ * estructura (no datos), y un ejemplo que rompa una regla dura (precio, enlace ajeno, tema prohibido…) no se guarda.
+ */
+function EjemplosPorFase({ guion, onCambiar }: { guion: GuionAgente; onCambiar: (e: EjemploFase[]) => void }) {
+  const ejemplos = [...(guion.ejemplos ?? [])]
+  const temas = guion.temasProhibidos ?? []
+  const cambiarUno = (i: number, p: Partial<EjemploFase>) =>
+    onCambiar(ejemplos.map((e, j) => (i === j ? { ...e, ...p } : e)))
+
+  return (
+    <div className="space-y-3">
+      <div>
+        <h3 className="text-sm font-medium text-foreground">Fases y ejemplos</h3>
+        <p className="text-xs text-muted-foreground">
+          Escribe cómo contestaría tu mejor setter en cada fase. El agente imita el estilo, la longitud y la estructura;
+          no copia cifras. Hasta {MAX_EJEMPLOS_POR_FASE} por fase. Un ejemplo que rompa una regla (precio, datos de
+          pago, un enlace que no sea el de agenda, un tema prohibido) no se puede guardar.
+        </p>
+      </div>
+      {FASES_EJEMPLO.map((fase) => {
+        const delaFase = ejemplos.map((e, i) => ({ e, i })).filter((x) => x.e.fase === fase)
+        return (
+          <div key={fase} className="space-y-2 rounded-lg border border-border p-3">
+            <div>
+              <h4 className="text-sm font-medium text-foreground">{ETIQUETA_FASE[fase]}</h4>
+              <p className="text-xs text-muted-foreground">{AYUDA_FASE[fase]}</p>
+            </div>
+            {delaFase.map(({ e, i }) => {
+              const motivo = motivoEjemploInvalido(e, guion.enlaceAgenda, temas)
+              return (
+                <Fila
+                  key={i}
+                  onQuitar={() => onCambiar(ejemplos.filter((_, j) => j !== i))}
+                  etiqueta={`ejemplo de ${ETIQUETA_FASE[fase]}`}
+                >
+                  <input
+                    className={campo}
+                    maxLength={MAX_EJEMPLO_LEAD}
+                    aria-label="Lo que dice el lead"
+                    placeholder="El lead dice… (ej.: me interesa pero no sé si es para mí)"
+                    value={e.lead}
+                    onChange={(ev) => cambiarUno(i, { lead: ev.target.value })}
+                  />
+                  <Textarea
+                    rows={2}
+                    maxLength={MAX_EJEMPLO_AGENTE}
+                    aria-label="Cómo responde el agente"
+                    aria-invalid={!!motivo}
+                    placeholder="El agente responde… (1–3 frases, una sola pregunta)"
+                    value={e.agente}
+                    onChange={(ev) => cambiarUno(i, { agente: ev.target.value })}
+                  />
+                  {motivo && (
+                    <p role="alert" className="text-xs text-destructive">
+                      Este ejemplo rompería una regla ({motivo}): corrígelo o no se guardará.
+                    </p>
+                  )}
+                </Fila>
+              )
+            })}
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={delaFase.length >= MAX_EJEMPLOS_POR_FASE}
+              onClick={() => onCambiar([...ejemplos, { fase, lead: '', agente: '' }])}
+            >
+              <Plus className="mr-1 h-3.5 w-3.5" aria-hidden />
+              Añadir ejemplo
+            </Button>
+          </div>
+        )
+      })}
     </div>
   )
 }
