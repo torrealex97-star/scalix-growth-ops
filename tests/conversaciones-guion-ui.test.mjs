@@ -51,3 +51,10 @@ test('GuionEditor no importa nada de servidor (no se cuela la BD en el bundle de
   assert.match(editor, /^'use client'/)
   assert.doesNotMatch(editor, /from '@supabase\/supabase-js'|guion-bd|requireTenant|SUPABASE_SERVICE_ROLE_KEY/)
 })
+
+test('GuionEditor: tras guardar no aborta su propia señal (si no, `ocupado` queda activo para siempre)', () => {
+  assert.doesNotMatch(editor, /cargar\(nuevaSenal\(\)\)\s*\n?\s*\} catch/)
+  const enviar = editor.slice(editor.indexOf('async function enviar'), editor.indexOf('function restaurar'))
+  assert.doesNotMatch(enviar, /nuevaSenal\(\)\)/, 'la recarga posterior no debe llamar a nuevaSenal() dentro de enviar')
+  assert.match(enviar, /setOcupado\(false\)/)
+})

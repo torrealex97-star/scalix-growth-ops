@@ -573,7 +573,9 @@ export default function EntrenamientoTab() {
         </button>
         <button
           onClick={() => void aplicarAlAgente()}
-          disabled={aplicando || !basePrompt.trim() || basePrompt === guionServidor}
+          disabled={
+            aplicando || !basePrompt.trim() || basePrompt === guionServidor || basePrompt === DEFAULT_BASE_PROMPT
+          }
           title={
             basePrompt === guionServidor ? 'El agente ya usa este guion' : 'Guarda este prompt como guion del agente'
           }

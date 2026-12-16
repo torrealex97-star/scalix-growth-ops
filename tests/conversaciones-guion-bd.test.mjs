@@ -108,3 +108,14 @@ test('guardarGuion: un error del RPC o una respuesta no numérica dan ok:false',
   const raro = { rpc: async () => ({ data: 'no-es-numero', error: null }) }
   assert.equal((await guardarGuion(raro, T1, null, 'x')).ok, false)
 })
+
+test('si la tabla aún no existe (migración sin aplicar) no hay guion propio: no se rompe el agente', async () => {
+  for (const code of ['42P01', 'PGRST205']) {
+    const q = {}
+    for (const m of ['select', 'eq', 'order', 'limit', 'maybeSingle']) q[m] = () => q
+    q.then = (res) => Promise.resolve({ data: null, error: { code, message: 'no existe' } }).then(res)
+    const sb = { from: () => q }
+    assert.deepEqual(await leerGuionActivo(sb, T1), { ok: true, texto: null })
+    assert.deepEqual(await listarVersionesGuion(sb, T1), { ok: true, activa: null, versiones: [] })
+  }
+})

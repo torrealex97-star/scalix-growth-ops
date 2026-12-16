@@ -7,6 +7,10 @@ import { MAX_VERSIONES_GUION } from './guion'
 
 const TABLA = 'conversaciones_guion_versiones'
 
+// Migración aún sin aplicar: la tabla no existe (Postgres 42P01 / PostgREST PGRST205). Es «sin guion propio», no un
+// fallo: así desplegar el código antes que el SQL no deja al agente sin responder.
+const tablaAusente = (e: { code?: string } | null) => e?.code === '42P01' || e?.code === 'PGRST205'
+
 export type VersionGuion = { version: number; creadoEn: string; autorId: string | null; activa: boolean }
 
 type FilaActiva = { version: number; texto: string }
@@ -23,6 +27,7 @@ export async function leerGuionActivo(sb: SupabaseClient, tenantId: string): Pro
     .eq('activa', true)
     .limit(1)
     .maybeSingle()
+  if (tablaAusente(error)) return { ok: true, texto: null }
   if (error) return { ok: false, error: 'no se pudo leer el guion del agente' }
   return { ok: true, texto: (data as { texto: string } | null)?.texto ?? null }
 }
@@ -40,6 +45,7 @@ export async function listarVersionesGuion(sb: SupabaseClient, tenantId: string)
     .eq('activa', true)
     .limit(1)
     .maybeSingle()
+  if (tablaAusente(errActiva)) return { ok: true, activa: null, versiones: [] }
   if (errActiva) return { ok: false, error: 'no se pudo leer el guion del agente' }
   const { data, error } = await sb
     .from(TABLA)

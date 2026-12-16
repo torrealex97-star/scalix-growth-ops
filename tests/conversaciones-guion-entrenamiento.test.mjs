@@ -42,3 +42,9 @@ test('localStorage ya no es la fuente del prompt base: solo se importa tras conf
   // La escritura local ya no guarda `basePrompt` como dato vivo.
   assert.doesNotMatch(tab, /JSON\.stringify\(\{[^}]*\bbasePrompt\b[^}]*\}\)\s*\n?\s*\)\s*\n?\s*\} catch/)
 })
+
+test('«Aplicar al agente» no se puede pulsar con la semilla de ejemplo sin editar', () => {
+  const i = tab.indexOf('aplicarAlAgente()}')
+  assert.notEqual(i, -1)
+  assert.match(tab.slice(i, i + 400), /basePrompt === DEFAULT_BASE_PROMPT/)
+})

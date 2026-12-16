@@ -94,7 +94,9 @@ export default function GuionEditor({ tenant, guion }: { tenant: string; guion: 
       if (signal.aborted) return
       if (!res.ok) throw new Error(body.error ?? 'No se pudo guardar el guion')
       toast.success(`${ok} (versión ${formatNumber(body.version)})`)
-      await cargar(nuevaSenal())
+      // Recarga con un controlador propio: abortar el de esta petición dejaría `ocupado` activo para siempre.
+      ctl.current = new AbortController()
+      await cargar(ctl.current.signal)
     } catch (e) {
       if (!signal.aborted) toast.error(e instanceof Error ? e.message : 'No se pudo guardar el guion')
     } finally {
