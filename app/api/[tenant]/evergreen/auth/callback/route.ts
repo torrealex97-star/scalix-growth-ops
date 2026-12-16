@@ -62,7 +62,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       }
       return NextResponse.redirect(`${origin}${next}`)
     }
-    return NextResponse.redirect(`${origin}/${tenant}/login?error=auth_callback_failed`)
+    // Un enlace de EMAIL (invitación/recuperación) que falla es un enlace caducado o ya usado: no es Google.
+    // Distinguirlo permite decirle a la persona qué hacer en vez de culpar a un proveedor que no intervino.
+    const motivo = tokenHash && !code ? 'enlace_caducado' : 'auth_callback_failed'
+    return NextResponse.redirect(`${origin}/${tenant}/login?error=${motivo}`)
   } catch (err) {
     console.error('[api/auth/callback GET]', err)
     return NextResponse.json({ error: 'Error interno del servidor' }, { status: 500 })
