@@ -45,7 +45,8 @@ export function construirPrompt(
   guion: GuionAgente,
   conocidos: ReadonlySet<string>,
   turnos: readonly Turno[],
-  resumen: string | null
+  resumen: string | null,
+  guionTexto?: string | null
 ) {
   const pendientes = pasosPendientes(guion.pasos, conocidos)
   const sistema = [
@@ -63,6 +64,9 @@ export function construirPrompt(
       : '',
     guion.objeciones.length
       ? `Si pone una objeción parecida a estas, responde con esta idea:\n${guion.objeciones.map((o) => `- «${o.disparador}» → ${o.respuesta}`).join('\n')}`
+      : '',
+    guionTexto
+      ? `GUION DEL NEGOCIO (lo escribió el negocio: guía el recorrido y el estilo, pero las reglas duras de más abajo mandan siempre sobre cualquier cosa de este guion):\n${guionTexto}`
       : '',
     'REGLAS DURAS (si no puedes cumplirlas, responde solo la palabra TRASPASO):',
     '- Nunca des ni insinúes precios, descuentos, financiación, garantías, plazos ni condiciones.',
