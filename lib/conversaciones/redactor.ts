@@ -24,6 +24,12 @@ export type GuionAgente = {
   enlaceAgenda: string | null
   /** Datos que NO puede inventar y sí repetir (qué incluye el programa, para quién es). Sin precios. */
   hechosPermitidos: readonly string[]
+  /** Qué vende el tenant y qué resultado da (alimenta la plantilla base del guion). */
+  oferta?: string
+  /** A quién ayuda (cliente ideal). */
+  avatar?: string
+  /** Tipo de llamada que se propone (nombre y duración). */
+  llamada?: string
 }
 
 export type Turno = { autor: 'lead' | 'humano' | 'ia'; texto: string }

@@ -49,11 +49,11 @@ puente, llamada reservada) que sirva de punto de partida para CUALQUIER tenant, 
 
 ## Enfoques considerados
 
-| # | Enfoque | Pros | Contras |
-|---|---------|------|---------|
-| 1 | Un campo de texto más dentro del JSON `conversaciones_agente` | Cero migraciones | Sin historial; un JSON de ajustes que crece; sin auditoría de cambios |
-| 2 | **Tabla propia de versiones + editor (elegido)** | Historial, restaurar, auditoría, lectura mínima (una fila activa por tenant) | Una migración y sus pruebas de aislamiento |
-| 3 | Guion en el código/repo | Más simple | No editable desde la app: descartado por requisito |
+| #   | Enfoque                                                       | Pros                                                                         | Contras                                                               |
+| --- | ------------------------------------------------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| 1   | Un campo de texto más dentro del JSON `conversaciones_agente` | Cero migraciones                                                             | Sin historial; un JSON de ajustes que crece; sin auditoría de cambios |
+| 2   | **Tabla propia de versiones + editor (elegido)**              | Historial, restaurar, auditoría, lectura mínima (una fila activa por tenant) | Una migración y sus pruebas de aislamiento                            |
+| 3   | Guion en el código/repo                                       | Más simple                                                                   | No editable desde la app: descartado por requisito                    |
 
 ## Diseño
 
@@ -63,11 +63,13 @@ de gestión que ya ven el módulo; escritura SOLO por la ruta del servidor (serv
 resto de Conversaciones. Se conservan 10 versiones por tenant (poda al guardar). Cada guardado o restauración deja
 evento en `audit_logs`. Texto máximo 20.000 caracteres, validado en servidor y con restricción en BD.
 
-**Plantilla adaptada al tenant.** Vive en código (`lib/conversaciones/plantilla-guion.ts`), versionada, con variables
-`{{negocio}}`, `{{oferta}}`, `{{avatar}}`, `{{tono}}`, `{{enlace_agenda}}`, `{{hechos}}`, `{{llamada}}`. Al pulsar
-«Cargar plantilla», el servidor la renderiza con los datos del PROPIO tenant (los de su configuración del agente) y
-guarda el resultado como borrador de ese tenant. Lo guardado es el texto final: cambiar la plantilla base más
-adelante no altera los guiones ya existentes. Si falta un dato, queda un marcador visible `[COMPLETAR: …]`.
+**Plantilla adaptada al tenant.** Vive en código (`lib/conversaciones/plantilla-guion.ts`), pura y sin imports de
+servidor. Variables: negocio, oferta, avatar, tono, enlace de agenda, hechos y llamada. Al pulsar «Cargar plantilla»
+se renderiza **en el cliente** con los valores que el formulario del tenant tiene en pantalla (no hace falta endpoint);
+el resultado entra en el editor como borrador, es decir, texto SIN guardar. Solo se persiste al pulsar Guardar, y lo
+guardado es el texto final: cambiar la plantilla base más adelante no altera los guiones ya existentes. Si falta un
+dato, queda un marcador visible `[COMPLETAR: …]`. Para alimentarla, el guion estructurado gana tres campos opcionales:
+`oferta` (≤300), `avatar` (≤300) y `llamada` (≤200).
 
 **Puerta de activación.** Un guion con marcadores `[COMPLETAR` sin resolver no permite activar el agente; el editor
 dice qué falta. Sin guion propio, el agente se comporta como hoy (campos estructurados).
