@@ -61,6 +61,15 @@ Todo se hace desde **Conversaciones › Agente de IA** (solo admin/director); la
      (10 aprobados, ≤30 % descartados) son de TRABAJO y no bloquean.
 4. Empezar siempre en **Borrador**, aprobar a mano y pasar a autónomo cuando los borradores sean buenos.
 
+## Ajustes por canal
+
+Cada canal donde actúa la IA (Instagram y Facebook, los de `CANALES_IA`) puede tener su propio **tono** e **instrucciones**
+(`guion.canales`). El tono del canal SUSTITUYE al general; sus instrucciones se AÑADEN a las generales (`Solo en
+Instagram: …`). Vacío = usa lo general. Datos de la empresa, preguntas, objeciones, ejemplos, temas prohibidos y reglas duras
+son comunes: un canal nunca relaja una regla. El orquestador aplica `guionParaCanal(guion, canal de la conversación)` al
+construir el prompt; el editor enseña el prompt final por canal. Pendiente: enlace de agenda o negocio distintos por canal, y
+distinguir «responde a un comentario» de «escribe por privado» (necesita el campo `origen`, ver KPIs).
+
 ## Fases y ejemplos
 
 Ejemplos de buenas respuestas por fase (apertura, cualificación, objeción, propuesta de llamada; hasta 3 por fase,

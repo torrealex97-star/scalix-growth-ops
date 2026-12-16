@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { CONFIG_POR_DEFECTO, esperaAntesDeEnviar } from '../lib/conversaciones/agente.ts'
+import { CANALES_IA } from '../lib/conversaciones/ventana.ts'
 import {
   aGuardable,
   configConModo,
@@ -10,7 +11,9 @@ import {
   modoParaNuevas,
 } from '../lib/conversaciones/config.ts'
 import {
+  CANALES_GUION,
   construirPrompt,
+  guionParaCanal,
   MAX_INFO_EMPRESA,
   MAX_INSTRUCCIONES,
   MAX_TEMAS_PROHIBIDOS,
@@ -384,4 +387,45 @@ test('motivoEjemploInvalido: un ejemplo vacío no es un error y uno válido tamp
   assert.equal(motivoEjemploInvalido({ agente: '' }, null), null)
   assert.equal(motivoEjemploInvalido({ agente: '¿Qué tal?' }, null), null)
   assert.match(motivoEjemploInvalido({ agente: 'Solo 50€ al mes' }, null), /precio/)
+})
+
+test('canales: solo canales conocidos, textos recortados y sin entradas vacías', () => {
+  const r = (canales) => leerConfigAgente(aGuardable({ canales })).guion.canales
+  assert.deepEqual(r(undefined), {})
+  assert.deepEqual(r('x'), {})
+  assert.deepEqual(r({ tiktok: { tono: 'x' }, instagram: { tono: ' cercano ' }, facebook: {} }), {
+    instagram: { tono: 'cercano' },
+  })
+  assert.equal(r({ facebook: { instrucciones: 'y'.repeat(5000) } }).facebook.instrucciones.length, 2000)
+})
+
+test('canales: los canales del guion son exactamente los canales donde actúa la IA', () => {
+  assert.deepEqual([...CANALES_GUION].sort(), [...CANALES_IA].sort())
+})
+
+test('guionParaCanal: el tono del canal sustituye, sus instrucciones se añaden y lo demás no cambia', () => {
+  const base = {
+    ...GUION_POR_DEFECTO,
+    tono: 'cercano y directo',
+    instrucciones: 'Tutea.',
+    canales: { instagram: { tono: 'muy informal', instrucciones: 'Mensajes de una frase.' } },
+  }
+  const ig = guionParaCanal(base, 'instagram')
+  assert.equal(ig.tono, 'muy informal')
+  assert.match(ig.instrucciones, /^Tutea\.\n\nSolo en Instagram:\nMensajes de una frase\.$/)
+  assert.equal(ig.negocio, base.negocio)
+  // Facebook sin ajustes, un canal desconocido o ninguno: el guion general tal cual.
+  assert.equal(guionParaCanal(base, 'facebook'), base)
+  assert.equal(guionParaCanal(base, 'tiktok'), base)
+  assert.equal(guionParaCanal({ ...base, canales: undefined }, 'instagram').tono, 'cercano y directo')
+  // Solo tono: las instrucciones generales no cambian.
+  const soloTono = guionParaCanal({ ...base, canales: { facebook: { tono: 'formal' } } }, 'facebook')
+  assert.equal(soloTono.tono, 'formal')
+  assert.equal(soloTono.instrucciones, 'Tutea.')
+  // Instrucciones de canal sin generales: sin saltos de línea de más.
+  assert.match(
+    guionParaCanal({ ...base, instrucciones: '', canales: { facebook: { instrucciones: 'Sé formal.' } } }, 'facebook')
+      .instrucciones,
+    /^Solo en Facebook:\nSé formal\.$/
+  )
 })

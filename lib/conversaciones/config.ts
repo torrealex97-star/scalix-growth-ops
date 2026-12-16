@@ -5,11 +5,15 @@
 import { CONFIG_POR_DEFECTO, MAX_RETARDO_SEG, type ConfigAgente, type ModoIA } from './agente'
 import {
   FASES_EJEMPLO,
+  CANALES_GUION,
   MAX_EJEMPLO_AGENTE,
   MAX_EJEMPLO_LEAD,
   MAX_EJEMPLOS_POR_FASE,
   MAX_INFO_EMPRESA,
+  MAX_INSTRUCCIONES_CANAL,
   motivoEjemploInvalido,
+  type AjusteCanal,
+  type CanalGuion,
   type EjemploFase,
   type FaseEjemplo,
   MAX_INSTRUCCIONES,
@@ -35,6 +39,7 @@ export const GUION_POR_DEFECTO: GuionAgente = {
   infoEmpresa: '',
   temasProhibidos: [],
   ejemplos: [],
+  canales: {},
 }
 
 type Json = Record<string, unknown>
@@ -115,6 +120,21 @@ function leerTemasProhibidos(v: unknown): string[] {
   return salida
 }
 
+/** Ajustes por canal: solo canales conocidos, textos recortados y sin entradas vacías. */
+function leerCanales(v: unknown): Partial<Record<CanalGuion, AjusteCanal>> {
+  if (!esObjeto(v)) return {}
+  const salida: Partial<Record<CanalGuion, AjusteCanal>> = {}
+  for (const canal of CANALES_GUION) {
+    const x = v[canal]
+    if (!esObjeto(x)) continue
+    const tono = cadena(x.tono, 200)
+    const instrucciones = cadena(x.instrucciones, MAX_INSTRUCCIONES_CANAL)
+    if (tono || instrucciones)
+      salida[canal] = { ...(tono ? { tono } : {}), ...(instrucciones ? { instrucciones } : {}) }
+  }
+  return salida
+}
+
 /**
  * Ejemplos por fase: fase conocida, textos recortados, hasta 3 por fase y SOLO los que no rompen una regla dura (un
  * ejemplo con precio o con un enlace ajeno enseñaría al modelo justo lo prohibido).
@@ -176,6 +196,7 @@ export function leerConfigAgente(guardado: unknown): ConfigCompleta {
     infoEmpresa: cadena(j.infoEmpresa, MAX_INFO_EMPRESA) ?? '',
     temasProhibidos: leerTemasProhibidos(j.temasProhibidos),
     ejemplos: [],
+    canales: leerCanales(j.canales),
   }
   // Los ejemplos se leen al final: se validan contra el enlace y los temas prohibidos de ESTA misma configuración.
   guion.ejemplos = leerEjemplos(j.ejemplos, guion.enlaceAgenda, guion.temasProhibidos ?? [])

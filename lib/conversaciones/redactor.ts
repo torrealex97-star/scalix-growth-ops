@@ -28,6 +28,15 @@ export const MAX_EJEMPLOS_POR_FASE = 3
 export const MAX_EJEMPLO_LEAD = 300
 export const MAX_EJEMPLO_AGENTE = 400
 
+/** Canales donde el agente habla (los mismos que `CANALES_IA`; un test lo comprueba). */
+export const CANALES_GUION = ['instagram', 'facebook'] as const
+export type CanalGuion = (typeof CANALES_GUION)[number]
+export const ETIQUETA_CANAL: Record<CanalGuion, string> = { instagram: 'Instagram', facebook: 'Facebook' }
+export const MAX_INSTRUCCIONES_CANAL = 2000
+
+/** Lo que cambia de un canal a otro: el tono y unas instrucciones propias. Lo demás (datos, reglas) es común. */
+export type AjusteCanal = { tono?: string; instrucciones?: string }
+
 /** Un ejemplo de buena respuesta: lo que dice el lead y cómo contestaría el agente en esa fase. */
 export type EjemploFase = { fase: FaseEjemplo; lead: string; agente: string }
 
@@ -54,6 +63,8 @@ export type GuionAgente = {
   temasProhibidos?: readonly string[]
   /** Ejemplos de buenas respuestas por fase. Enseñan estilo y estructura; nunca amplían las reglas duras. */
   ejemplos?: readonly EjemploFase[]
+  /** Ajustes propios de cada canal (tono e instrucciones). Un canal sin ajuste usa el guion general. */
+  canales?: Partial<Record<CanalGuion, AjusteCanal>>
 }
 
 export const MAX_INSTRUCCIONES = 4000
@@ -209,4 +220,21 @@ export function motivoEjemploInvalido(
   if (!e.agente.trim()) return null
   const v = validarBorrador(e.agente, enlaceAgenda, temasProhibidos)
   return v.ok ? null : v.motivo
+}
+
+/**
+ * El guion tal y como lo ve UN canal: su tono sustituye al general (si lo hay) y sus instrucciones se AÑADEN a las
+ * generales, detrás. Un canal desconocido o sin ajustes devuelve el guion general. No toca datos ni reglas: eso es común.
+ */
+export function guionParaCanal(guion: GuionAgente, canal: string): GuionAgente {
+  const c = (CANALES_GUION as readonly string[]).includes(canal) ? guion.canales?.[canal as CanalGuion] : undefined
+  if (!c || (!c.tono?.trim() && !c.instrucciones?.trim())) return guion
+  const etiqueta = ETIQUETA_CANAL[canal as CanalGuion]
+  const general = guion.instrucciones?.trim() ?? ''
+  const propias = c.instrucciones?.trim()
+  return {
+    ...guion,
+    tono: c.tono?.trim() || guion.tono,
+    instrucciones: propias ? `${general ? `${general}\n\n` : ''}Solo en ${etiqueta}:\n${propias}` : general,
+  }
 }

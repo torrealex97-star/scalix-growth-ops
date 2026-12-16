@@ -5,7 +5,7 @@ import { CLAVE_CONFIG_AGENTE, leerConfigAgente } from './config'
 import { esEstado } from './estados'
 import { memoriaParaPrompt } from './memoria-bd'
 import { registrarMensaje } from './persistir'
-import { construirPrompt, validarBorrador } from './redactor'
+import { construirPrompt, guionParaCanal, validarBorrador } from './redactor'
 import { evaluarTraspaso, exigeNoContactar, type MotivoTraspaso } from './traspaso'
 
 // ORQUESTADOR DEL AGENTE DE SETTING: lo que ocurre DESPUÉS de guardar un mensaje entrante.
@@ -266,7 +266,7 @@ export async function procesarMensajeEntrante(
   let texto: string
   try {
     const prompt = construirPrompt(
-      guion,
+      guionParaCanal(guion, c.channel),
       conocidos,
       historial.map((m) => ({ autor: m.autor === 'sistema' ? 'humano' : m.autor, texto: m.texto })),
       memoria

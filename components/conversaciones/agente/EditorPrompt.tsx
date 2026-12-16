@@ -7,17 +7,23 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { enlaceSeguro } from '@/lib/conversaciones/config'
 import {
+  CANALES_GUION,
   construirPrompt,
+  ETIQUETA_CANAL,
   ETIQUETA_FASE,
+  guionParaCanal,
   FASES_EJEMPLO,
   MAX_EJEMPLO_AGENTE,
   MAX_EJEMPLO_LEAD,
   MAX_EJEMPLOS_POR_FASE,
   MAX_INFO_EMPRESA,
   MAX_INSTRUCCIONES,
+  MAX_INSTRUCCIONES_CANAL,
   MAX_TEMA_PROHIBIDO,
   MAX_TEMAS_PROHIBIDOS,
   motivoEjemploInvalido,
+  type AjusteCanal,
+  type CanalGuion,
   type EjemploFase,
   type FaseEjemplo,
   type GuionAgente,
@@ -56,6 +62,7 @@ function claveUnica(base: string, usadas: readonly string[]): string {
  */
 export default function EditorPrompt({ agente }: { agente: EstadoAgente }) {
   const { edicion, historial, setGuion, tenant } = agente
+  const [canalVista, setCanalVista] = useState<'general' | CanalGuion>('general')
   if (!edicion) return null
   const guion = edicion.guion
   const cambiar = (parche: Partial<GuionAgente>) => setGuion({ ...guion, ...parche })
@@ -245,6 +252,8 @@ export default function EditorPrompt({ agente }: { agente: EstadoAgente }) {
         ))}
       </Lista>
 
+      <AjustesPorCanal guion={guion} onCambiar={(canales) => cambiar({ canales })} />
+
       <EjemplosPorFase guion={guion} onCambiar={(ejemplos) => cambiar({ ejemplos })} />
 
       <Lista
@@ -315,9 +324,29 @@ export default function EditorPrompt({ agente }: { agente: EstadoAgente }) {
         <summary className="cursor-pointer px-3 py-2 text-sm font-medium text-foreground">
           Ver el prompt final que recibe el modelo
         </summary>
-        <pre className="max-h-96 overflow-auto whitespace-pre-wrap px-3 pb-3 text-xs text-muted-foreground">
-          {construirPrompt(guion, new Set(), [], null).system}
-        </pre>
+        <div className="space-y-2 px-3 pb-3">
+          <label className="flex items-center gap-2 text-xs text-muted-foreground">
+            Canal
+            <select
+              className="rounded-md border border-border bg-muted p-1 text-xs text-foreground"
+              value={canalVista}
+              onChange={(e) => setCanalVista(e.target.value as 'general' | CanalGuion)}
+            >
+              <option value="general">General (sin ajustes de canal)</option>
+              {CANALES_GUION.map((c) => (
+                <option key={c} value={c}>
+                  {ETIQUETA_CANAL[c]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <pre className="max-h-96 overflow-auto whitespace-pre-wrap text-xs text-muted-foreground">
+            {
+              construirPrompt(canalVista === 'general' ? guion : guionParaCanal(guion, canalVista), new Set(), [], null)
+                .system
+            }
+          </pre>
+        </div>
       </details>
 
       <details className="rounded-lg border border-border">
@@ -556,6 +585,67 @@ function EjemplosPorFase({ guion, onCambiar }: { guion: GuionAgente; onCambiar: 
           </div>
         )
       })}
+    </div>
+  )
+}
+
+/**
+ * Lo que cambia de un canal a otro: el tono y unas instrucciones propias (los datos y las reglas son comunes). El tono
+ * del canal SUSTITUYE al general; sus instrucciones se AÑADEN a las generales. Vacío = usa lo general.
+ */
+function AjustesPorCanal({
+  guion,
+  onCambiar,
+}: {
+  guion: GuionAgente
+  onCambiar: (c: Partial<Record<CanalGuion, AjusteCanal>>) => void
+}) {
+  const canales = guion.canales ?? {}
+  const poner = (canal: CanalGuion, p: Partial<AjusteCanal>) =>
+    onCambiar({ ...canales, [canal]: { ...canales[canal], ...p } })
+
+  return (
+    <div className="space-y-3">
+      <div>
+        <h3 className="text-sm font-medium text-foreground">Ajustes por canal</h3>
+        <p className="text-xs text-muted-foreground">
+          Cada canal se habla distinto. El tono del canal sustituye al general y sus instrucciones se añaden a las
+          generales; si lo dejas vacío, usa lo general. Los datos, las preguntas y las reglas son los mismos.
+        </p>
+      </div>
+      <div className="grid gap-3 md:grid-cols-2">
+        {CANALES_GUION.map((canal) => {
+          const a = canales[canal] ?? {}
+          const instr = a.instrucciones ?? ''
+          return (
+            <div key={canal} className="space-y-2 rounded-lg border border-border p-3">
+              <h4 className="text-sm font-medium text-foreground">{ETIQUETA_CANAL[canal]}</h4>
+              <label className="block space-y-1 text-xs text-muted-foreground">
+                Tono (vacío = «{guion.tono}»)
+                <input
+                  className={campo}
+                  maxLength={200}
+                  value={a.tono ?? ''}
+                  onChange={(e) => poner(canal, { tono: e.target.value })}
+                />
+              </label>
+              <label className="block space-y-1 text-xs text-muted-foreground">
+                Instrucciones solo para {ETIQUETA_CANAL[canal]}
+                <Textarea
+                  rows={4}
+                  maxLength={MAX_INSTRUCCIONES_CANAL}
+                  value={instr}
+                  onChange={(e) => poner(canal, { instrucciones: e.target.value })}
+                  placeholder="Ej.: mensajes aún más cortos y cercanos, sin enlaces hasta que lo pida"
+                />
+              </label>
+              <p className="text-right text-xs tabular-nums text-muted-foreground">
+                {formatNumber(instr.length)} / {formatNumber(MAX_INSTRUCCIONES_CANAL)}
+              </p>
+            </div>
+          )
+        })}
+      </div>
     </div>
   )
 }

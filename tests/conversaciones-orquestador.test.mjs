@@ -353,3 +353,29 @@ test('en borrador no hay retardo: lo aprueba una persona', async () => {
   assert.equal((await correr(e)).accion, 'borrador')
   assert.deepEqual(esperas, [])
 })
+
+test('el prompt que recibe la IA lleva el tono y las instrucciones del canal de la conversación', async () => {
+  const cfg = {
+    ...CFG,
+    tono: 'cercano',
+    canales: { instagram: { tono: 'muy informal', instrucciones: 'Mensajes de una frase.' } },
+  }
+  const e = escenario({ cfg })
+  let sistema = ''
+  e.deps.ia = async (req) => {
+    sistema = req.system
+    return { text: '¿Y cuánto estás generando ahora mismo?' }
+  }
+  assert.equal((await correr(e)).accion, 'enviado')
+  assert.match(sistema, /Tono: muy informal/)
+  assert.match(sistema, /Solo en Instagram:\nMensajes de una frase\./)
+  // La misma configuración en una conversación de Facebook (sin ajustes propios) usa el tono general.
+  const f = escenario({ cfg, extra: { channel: 'facebook' } })
+  f.deps.ia = async (req) => {
+    sistema = req.system
+    return { text: '¿Y cuánto estás generando ahora mismo?' }
+  }
+  await correr(f)
+  assert.match(sistema, /Tono: cercano/)
+  assert.ok(!sistema.includes('Solo en Instagram'))
+})
