@@ -104,6 +104,16 @@ const host = (u: string) => {
 const MAX_CARACTERES = 900
 
 /**
+ * ¿Qué de lo que el validador bloquea aparece en un texto? Mismos patrones que `validarBorrador` (sin tildes), para que
+ * el editor del guion avise de lo que el agente no podrá enviar sin duplicar las expresiones regulares.
+ */
+export function detectarBloqueos(texto: string): { precio: boolean; enlace: boolean; pago: boolean } {
+  const plano = sinTildes(texto ?? '')
+  const enlace = (texto.match(ENLACE) ?? []).length > 0 || (texto.replace(ENLACE, ' ').match(DOMINIO) ?? []).length > 0
+  return { precio: PRECIO.test(plano), enlace, pago: PAGO.test(plano) }
+}
+
+/**
  * Valida el texto del modelo. Rechaza (→ traspaso): vacío, `TRASPASO`, demasiado largo, precios o condiciones,
  * datos de pago, afirmar ser persona, y CUALQUIER enlace distinto del de agenda configurado.
  */
