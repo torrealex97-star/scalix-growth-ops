@@ -31,11 +31,37 @@ No se ha copiado código; las carpetas `enterprise/` de Chatwoot (SLA, capacity,
 - Fallo de IA, validación o envío → pasa a una persona y se anota; nunca se reintenta a ciegas.
 - El eco que GHL devuelve de un envío de la IA se guarda como mensaje de la IA (no como respuesta humana).
 
+## Guion editable por subcuenta
+
+Cada subcuenta escribe o pega su guion de setting en **Agente de IA › Guion del agente** (texto completo, hasta 20.000
+caracteres). Lo lee el agente real: se inserta en el prompt **antes** de las reglas duras, que no son editables y
+mandan siempre; `validarBorrador` no cambia, así que un guion que ordene dar precios o enlaces ajenos no consigue que se
+envíen. Sin guion propio el agente usa los campos estructurados de arriba, como antes.
+
+- **Plantilla base**: «Cargar plantilla» genera el texto en el navegador con los datos de esa misma subcuenta
+  (negocio, oferta, cliente ideal, tono, enlace de agenda, hechos y llamada). No contiene datos de ningún negocio: lo que
+  falta queda como `[COMPLETAR: …]`. Es un recorrido en 6 etapas (apertura, valor con curiosidad, permiso, tres
+  preguntas de cualificación, puente, llamada reservada) con una pregunta por mensaje.
+- **Puerta de activación**: con marcadores `[COMPLETAR: …]` sin resolver no se puede activar el agente (la ruta responde
+  409 con la lista) y, si ya estaba activo, calla (`guion_incompleto`) en vez de hablar con un guion a medias.
+- **Versiones**: se conservan las 10 últimas por subcuenta, una activa; guardar numera de forma atómica en BD y
+  «Restaurar» crea una versión nueva con el texto antiguo (no reescribe el historial). Cada guardado deja un evento en
+  `audit_logs` (`conversaciones_guion`).
+- **Avisos al editar** (no bloquean): enlaces (solo se puede enviar el de agenda), precios o condiciones (el agente no
+  los da y traspasa) y claves o contraseñas pegadas (el texto llega al modelo).
+- **Entrenamiento** usa el mismo guion: el prompt base inicial es el guion activo de la subcuenta y «Aplicar al agente»
+  lo guarda como versión nueva. Lo que antes vivía solo en `localStorage` se ofrece una vez para importarlo, con
+  confirmación. La semilla de ejemplo ya no ordena ocultar que es una IA: si preguntan si es una persona o un bot, ni se
+  afirma ni se niega y pasa a una persona.
+- Permisos: leer y escribir el guion es solo de `admin` y `director`; la lectura por RLS abarca a los roles de gestión.
+  Si falla la LECTURA del guion en el orquestador, no se responde a ciegas (`error`).
+
 ## Activarlo (paso a paso)
 
 1. Conectar el webhook de mensajes en GHL (Integraciones › GoHighLevel › «Eventos en tiempo real» trae la guía).
-2. Conversaciones › Configurar el agente (solo admin/director): guion, enlace de agenda https, topes y horario. Dejar
-   «Permitir autónomo» apagado al principio.
+2. Conversaciones › Agente de IA (solo admin/director): campos del guion, enlace de agenda https, topes y horario, y el
+   texto completo del guion (cargar la plantilla y completar los `[COMPLETAR: …]`). Dejar «Permitir autónomo» apagado
+   al principio.
 3. Activar el agente y poner UNA conversación de prueba en «Borrador»; comprobar los borradores y aprobarlos a mano.
 4. Cuando los borradores sean buenos, permitir autónomo y poner conversaciones concretas en «Autónomo».
 
@@ -45,6 +71,10 @@ No se ha copiado código; las carpetas `enterprise/` de Chatwoot (SLA, capacity,
 - Que el workflow de GHL envíe el cuerpo con `conversationId, messageId, contactId, direction, messageType, body, dateAdded`.
 - Si GHL permite/rechaza enviar por «IG» fuera de las 24 h (hoy la app impone 24 h para todos).
 - Que el eco saliente de GHL trae el mismo texto que se envió (así se reconoce).
+- La migración `20261216100000_conversaciones_guion_versiones.sql` (versiones del guion) NO está aplicada en
+  producción: hace falta dry-run, test de aislamiento entre dos subcuentas y `get_advisors` antes de confirmarla.
+- El editor del guion y la pestaña de Entrenamiento no se han probado en un navegador con sesión real (solo código
+  fuente, tipos y lint).
 
 ## Datos personales
 
