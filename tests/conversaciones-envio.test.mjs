@@ -207,7 +207,10 @@ test('las rutas exigen rol de gestión; solo admin/director tocan la configuraci
   assert.match(resp, /limitar\(`conv:resp:\$\{sesion\.userId\}`/)
   assert.match(borr, /validarBorrador\(typeof c\.texto === 'string' \? c\.texto : '', guion\.enlaceAgenda\)/)
   assert.match(ag, /ROLES_IA as readonly string\[\]/)
-  assert.match(ag, /aGuardable\(cuerpo\)/)
+  // Todo lo que se guarda (PUT y PATCH) pasa por la lectura segura y deja auditoría.
+  assert.match(ag, /aGuardable\(entrada\)/)
+  assert.match(ag, /export async function PATCH/)
+  assert.equal((ag.match(/permitido\(/g) ?? []).length >= 3, true, 'GET, PUT y PATCH exigen rol de administración')
   assert.match(ag, /from\('audit_logs'\)\.insert/)
 })
 
@@ -220,6 +223,10 @@ test('la pantalla ofrece responder, aprobar y descartar borradores, y la configu
   const shell = readFileSync('app/[tenant]/conversaciones/page.tsx', 'utf8')
   assert.match(shell, /t !== 'agente' \|\| puedeIA/)
   const a = readFileSync('app/[tenant]/conversaciones/AgenteTab.tsx', 'utf8')
-  assert.match(a, /Agente activo en esta subcuenta \(apagado = no hace nada\)/)
-  assert.match(a, /Permitir modo autónomo/)
+  // El encendido vive en un selector de tres modos y el autónomo pide confirmación explícita.
+  assert.match(a, /ControlAgente/)
+  const c = readFileSync('components/conversaciones/agente/ControlAgente.tsx', 'utf8')
+  assert.match(c, /Apagado/)
+  assert.match(c, /Autónomo/)
+  assert.match(c, /AlertDialog/)
 })

@@ -173,7 +173,7 @@ test('la ruta del webhook exige el secreto, responde igual a subcuenta inexisten
   assert.match(r, /isValidWebhookSecret\(req\.headers\.get\('x-ghl-secret'\), esperado\)/)
   assert.match(r, /if \(!tenantRow\) return NextResponse\.json\(\{ error: 'Unauthorized' \}, \{ status: 401 \}\)/)
   assert.match(r, /normalizarMensajeGhl\(payload\)/)
-  assert.match(r, /registrarMensaje\(sb, tenantRow\.id as string, mensaje\)/)
+  assert.match(r, /registrarMensaje\(sb, tenantRow\.id as string, mensaje, \{/)
 })
 
 test('los tipos generados incluyen las tablas de conversaciones', () => {
@@ -239,4 +239,80 @@ test('reintento de GHL tras fallar la actualización de la conversación: el efe
   const r2 = await registrar(clienteMem(db), 'T', msg)
   assert.equal(r2.nuevo, false)
   assert.equal(db.conversations[0].unread_count, 1)
+})
+
+test('registrarMensaje: una conversación nueva nace con el modo de las nuevas y «pendiente» si la IA está encendida', async () => {
+  const db = {}
+  const r = await registrarMensaje(cliente(db), 'T', msg(), { modoNuevas: async () => 'borrador' })
+  assert.equal(r.ok, true)
+  assert.equal(db.conversations[0].ai_mode, 'borrador')
+  assert.equal(db.conversations[0].status, 'pendiente')
+})
+
+test('registrarMensaje: sin modo, o si leerlo falla, la conversación nace con la IA APAGADA y abierta', async () => {
+  const sin = {}
+  await registrarMensaje(cliente(sin), 'T', msg())
+  assert.equal(sin.conversations[0].ai_mode, 'off')
+  assert.equal(sin.conversations[0].status, 'abierta')
+  const roto = {}
+  await registrarMensaje(cliente(roto), 'T', msg(), {
+    modoNuevas: async () => {
+      throw new Error('BD caída')
+    },
+  })
+  assert.equal(roto.conversations[0].ai_mode, 'off')
+  const raro = {}
+  await registrarMensaje(cliente(raro), 'T', msg(), { modoNuevas: async () => 'loquesea' })
+  assert.equal(raro.conversations[0].ai_mode, 'off')
+})
+
+test('registrarMensaje: el modo de las nuevas solo se consulta al CREAR una conversación', async () => {
+  const db = {}
+  let consultas = 0
+  const opciones = {
+    modoNuevas: async () => {
+      consultas++
+      return 'borrador'
+    },
+  }
+  await registrarMensaje(cliente(db), 'T', msg(), opciones)
+  await registrarMensaje(cliente(db), 'T', msg({ messageId: 'm2' }), opciones)
+  assert.equal(consultas, 1)
+})
+
+test('el campo `origen` del workflow se normaliza y lo desconocido no se inventa', () => {
+  assert.equal(msg({ origen: 'comentario' }).origen, 'comentario')
+  assert.equal(msg({ origen: 'Seguidor' }).origen, 'seguidor')
+  assert.equal(msg({ origen: 'dm' }).origen, 'privado')
+  assert.equal(msg({ origen: 'marciano' }).origen, null)
+  assert.equal(msg().origen, null)
+})
+
+test('registrarMensaje: el origen declarado se guarda UNA vez, al nacer la conversación', async () => {
+  const db = {}
+  await registrarMensaje(cliente(db), 'T', msg({ origen: 'comentario' }))
+  await registrarMensaje(cliente(db), 'T', msg({ messageId: 'm2', origen: 'privado' }))
+  const eventos = (db.conversation_events ?? []).filter((e) => e.kind === 'origen')
+  assert.equal(eventos.length, 1)
+  assert.deepEqual(eventos[0].data, { tipo: 'comentario', fuente: 'campo' })
+})
+
+test('registrarMensaje: sin origen declarado no se escribe ningún evento de origen', async () => {
+  const db = {}
+  await registrarMensaje(cliente(db), 'T', msg())
+  assert.equal((db.conversation_events ?? []).filter((e) => e.kind === 'origen').length, 0)
+})
+
+test('la ruta del embudo exige rol de gestión, filtra por subcuenta, acota y declara cuando es parcial', () => {
+  const r = readFileSync('app/api/[tenant]/evergreen/conversaciones/embudo/route.ts', 'utf8')
+  assert.match(r, /ROLES_GESTION as readonly string\[\]\)\.includes\(rol\)/)
+  assert.match(r, /TOPE_CONVERSACIONES/)
+  assert.match(r, /parcial/)
+  // Todas las lecturas filtran por la subcuenta de la sesión, nunca por un id recibido.
+  const lecturas = r.match(/\.from\('/g)?.length ?? 0
+  const filtros = r.match(/\.eq\('tenant_id', (sesion\.tenantId|tenantId)\)/g)?.length ?? 0
+  assert.ok(lecturas > 0 && filtros >= lecturas, `${filtros} filtros por tenant para ${lecturas} lecturas`)
+  // El enlace de agenda se busca en BD (sin traer cuerpos) y los comodines del LIKE se escapan con el helper común.
+  assert.match(r, /\.ilike\('body', patronEnlace\)/)
+  assert.match(r, /escaparLike\(enlaceAgenda\)/)
 })

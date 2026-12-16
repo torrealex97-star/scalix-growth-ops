@@ -2,8 +2,8 @@
 // (clave `conversaciones_agente`, sin secretos) y se LEE siempre a través de `leerConfigAgente`, que nunca
 // confía en lo guardado: un campo roto cae al valor seguro (apagado, sin enlace, topes bajos).
 
-import { CONFIG_POR_DEFECTO, type ConfigAgente } from './agente'
-import type { GuionAgente, Objecion, PasoGuion } from './redactor'
+import { CONFIG_POR_DEFECTO, type ConfigAgente, type ModoIA } from './agente'
+import { MAX_INSTRUCCIONES, type GuionAgente, type Objecion, type PasoGuion } from './redactor'
 
 export const CLAVE_CONFIG_AGENTE = 'conversaciones_agente'
 
@@ -16,6 +16,7 @@ export const GUION_POR_DEFECTO: GuionAgente = {
   objeciones: [],
   enlaceAgenda: null,
   hechosPermitidos: [],
+  instrucciones: '',
 }
 
 type Json = Record<string, unknown>
@@ -92,6 +93,8 @@ export function leerConfigAgente(guardado: unknown): ConfigCompleta {
     maxEnviosDia: entero(j.maxEnviosDia, 1, 2000, CONFIG_POR_DEFECTO.maxEnviosDia),
     horario: leerHorario(j.horario),
     repartoAutomatico: j.repartoAutomatico === true,
+    // Solo un valor conocido; cualquier otra cosa cae a `off` (nunca se enciende la IA por un dato roto).
+    modoNuevas: j.modoNuevas === 'borrador' || j.modoNuevas === 'autonomo' ? j.modoNuevas : 'off',
   }
   const guion: GuionAgente = {
     negocio: cadena(j.negocio, 120) ?? GUION_POR_DEFECTO.negocio,
@@ -105,6 +108,7 @@ export function leerConfigAgente(guardado: unknown): ConfigCompleta {
           .filter((h): h is string => !!h)
           .slice(0, 20)
       : [],
+    instrucciones: cadena(j.instrucciones, MAX_INSTRUCCIONES) ?? '',
   }
   return { config, guion }
 }
@@ -113,4 +117,32 @@ export function leerConfigAgente(guardado: unknown): ConfigCompleta {
 export function aGuardable(entrada: unknown): string {
   const { config, guion } = leerConfigAgente(entrada)
   return JSON.stringify({ ...config, ...guion })
+}
+
+// ─── Los 3 modos que ve la persona ───────────────────────────────────────────────────────────────────────────────
+// Detrás hay tres interruptores (activo, permitirAutonomo, modoNuevas); la pantalla enseña UN selector con tres
+// posiciones. Estas funciones son el único puente entre ambos: así ninguna combinación rara se puede guardar.
+
+export type ModoAgente = ModoIA
+
+/**
+ * Modo que representa la configuración guardada. Lo que decide si la IA puede hablar sola es `permitirAutonomo`
+ * (aunque `modoNuevas` sea otro, hay conversaciones ya puestas en autónomo): la pantalla nunca debe enseñar
+ * «borrador» mientras la IA puede enviar sola, así que manda el permiso.
+ */
+export function modoDeConfig(c: ConfigAgente): ModoAgente {
+  if (!c.activo) return 'off'
+  return c.permitirAutonomo ? 'autonomo' : 'borrador'
+}
+
+/** Aplica un modo a la configuración sin tocar topes, horario ni reparto. */
+export function configConModo(c: ConfigAgente, modo: ModoAgente): ConfigAgente {
+  if (modo === 'off') return { ...c, activo: false, permitirAutonomo: false, modoNuevas: 'off' }
+  if (modo === 'borrador') return { ...c, activo: true, permitirAutonomo: false, modoNuevas: 'borrador' }
+  return { ...c, activo: true, permitirAutonomo: true, modoNuevas: 'autonomo' }
+}
+
+/** Modo con el que debe nacer una conversación nueva: solo cuenta si el agente está encendido. */
+export function modoParaNuevas(c: ConfigAgente): ModoAgente {
+  return c.activo ? c.modoNuevas : 'off'
 }

@@ -108,7 +108,9 @@ test('la ruta de métricas exige rol de gestión, acota la lectura y declara cua
   assert.match(r, /parcial/)
   assert.match(r, /\.eq\('tenant_id', sesion\.tenantId\)/)
   const p = readFileSync('app/[tenant]/conversaciones/MetricasTab.tsx', 'utf8')
-  assert.match(p, /Sin datos/)
+  // «Sin datos» vive en el formato compartido (Métricas y KPIs del agente): un hueco nunca se enseña como 0.
+  assert.match(p, /formato-metricas/)
+  assert.match(readFileSync('lib/conversaciones/formato-metricas.ts', 'utf8'), /Sin datos/)
 })
 
 test('la pantalla de Conversaciones ofrece la pestaña de métricas y la ruta antigua redirige', () => {

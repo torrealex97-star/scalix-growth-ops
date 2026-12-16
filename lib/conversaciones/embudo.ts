@@ -1,0 +1,300 @@
+// EMBUDO DE SETTING (puro): del primer contacto a la agenda y la venta, día a día y por origen.
+//
+// Responde a «¿cuánta gente entra por mensajes directos, de dónde viene, cuántos siguen la conversación, a cuántos
+// se les manda el enlace de agenda, cuántos agendan y cuántos compran?». No toca dinero: las ventas se cuentan con
+// los MISMOS predicados canónicos que `calcularAgregados` (estado que cuenta y reserva abierta fuera, MONEY.md D8) y
+// solo se cuentan, no se suman (los importes viven en Finanzas). Un hueco no es un cero: sin enlace de agenda
+// configurado, «enlace enviado» es `null`, no 0.
+//
+// Dos vistas del mismo dato:
+//   · SERIE DIARIA  → actividad por el día en que ocurrió (hora de Madrid).
+//   · EMBUDO        → cohorte: las personas cuya conversación EMPEZÓ en el periodo y hasta dónde han llegado hoy.
+// La unidad de la cohorte es la PERSONA (`contact_id`, o la propia conversación si no hay contacto vinculado): una
+// persona con dos conversaciones no cuenta dos veces.
+
+import { isCancelled, isRescheduled } from '@/lib/appointments/status'
+import { esReservaAbierta, VENTAS_QUE_CUENTAN } from '@/lib/metrics/agregados'
+import { normalizarOrigen, ORIGENES, type Origen } from './origen'
+
+export const ZONA_EMBUDO = 'Europe/Madrid'
+
+export { ETIQUETA_ORIGEN, normalizarOrigen, ORIGENES, type Origen } from './origen'
+
+export type FilaConversacionE = { id: string; contact_id: string | null; created_at: string }
+export type FilaMensajeE = { conversation_id: string; direction: string; author: string; sent_at: string }
+/** Mensaje SALIENTE que contiene el enlace de agenda (lo filtra la consulta; aquí solo se cuenta). */
+export type FilaEnlaceE = { conversation_id: string; sent_at: string }
+export type FilaOrigenE = { conversation_id: string; tipo: unknown }
+export type FilaCitaE = { contact_id: string | null; created_at: string; status: string | null }
+export type FilaVentaE = {
+  contact_id: string | null
+  sale_date: string | null
+  status: string | null
+  reservation_completed_at?: string | null
+  payment_plan_method?: string | null
+}
+
+export type EntradaEmbudo = {
+  conversaciones: readonly FilaConversacionE[]
+  mensajes: readonly FilaMensajeE[]
+  /** `null` = no hay enlace de agenda configurado: no se puede medir. */
+  enlaces: readonly FilaEnlaceE[] | null
+  origenes: readonly FilaOrigenE[]
+  /** `null` = no se pudo leer: «sin datos», nunca 0. */
+  citas: readonly FilaCitaE[] | null
+  ventas: readonly FilaVentaE[] | null
+  /** Periodo en días, contando hasta `ahora`. */
+  dias: number
+  ahora: Date
+}
+
+export type DiaEmbudo = {
+  fecha: string
+  iniciadas: number
+  porOrigen: Record<Origen, number>
+  /** Mensajes que escribieron los leads ese día. */
+  mensajesLead: number
+  /** Respuestas (IA y equipo) a mensajes de un lead; NO incluye aperturas nuestras. */
+  respondidosIA: number
+  respondidosEquipo: number
+  /** Conversaciones distintas a las que se les mandó el enlace de agenda por PRIMERA vez ese día. `null` sin enlace. */
+  enlaces: number | null
+  /** Personas cuya primera cita (no cancelada) se creó ese día, después de su primer mensaje. `null` sin dato. */
+  agendados: number | null
+  /** Personas con su primera venta que cuenta ese día, después de su primer mensaje. `null` sin dato. */
+  ventas: number | null
+}
+
+export type PasosEmbudo = {
+  /** Personas cuya primera conversación empezó en el periodo. */
+  iniciadas: number
+  /** El lead escribió al menos un mensaje (en las aperturas nuestras: contestó). */
+  leadEscribio: number
+  /** Nosotros respondimos tras un mensaje suyo. */
+  atendidas: number
+  /** El lead escribió 2 o más mensajes: la conversación continúa. */
+  continuaron: number
+  conEnlace: number | null
+  agendadas: number | null
+  ventas: number | null
+}
+
+export type FilaOrigenEmbudo = { origen: Origen } & PasosEmbudo
+
+export type ResultadoEmbudo = {
+  dias: DiaEmbudo[]
+  embudo: PasosEmbudo
+  porOrigen: FilaOrigenEmbudo[]
+}
+
+// ─── Utilidades ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+const formato = new Intl.DateTimeFormat('en-CA', {
+  timeZone: ZONA_EMBUDO,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+})
+
+/** Día natural (AAAA-MM-DD) en hora de Madrid. `null` si la fecha no es válida. */
+export function diaMadrid(iso: string | Date): string | null {
+  const t = iso instanceof Date ? iso.getTime() : Date.parse(iso)
+  return Number.isFinite(t) ? formato.format(new Date(t)) : null
+}
+
+const origenVacio = (): Record<Origen, number> => ({ privado: 0, comentario: 0, seguidor: 0, apertura: 0 })
+
+function pasosVacios(conEnlace: boolean, conCitas: boolean, conVentas: boolean): PasosEmbudo {
+  return {
+    iniciadas: 0,
+    leadEscribio: 0,
+    atendidas: 0,
+    continuaron: 0,
+    conEnlace: conEnlace ? 0 : null,
+    agendadas: conCitas ? 0 : null,
+    ventas: conVentas ? 0 : null,
+  }
+}
+
+const esRespuesta = (m: FilaMensajeE) => m.direction === 'saliente' && (m.author === 'ia' || m.author === 'humano')
+
+// ─── Cálculo ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+export function calcularEmbudo(e: EntradaEmbudo): ResultadoEmbudo {
+  const conEnlace = e.enlaces !== null
+  const conCitas = e.citas !== null
+  const conVentas = e.ventas !== null
+
+  // Días del periodo (relleno con ceros: un día sin actividad es 0 real, no un hueco).
+  const dias = new Map<string, DiaEmbudo>()
+  for (let i = e.dias - 1; i >= 0; i--) {
+    const f = diaMadrid(new Date(e.ahora.getTime() - i * 86_400_000))
+    if (f && !dias.has(f))
+      dias.set(f, {
+        fecha: f,
+        iniciadas: 0,
+        porOrigen: origenVacio(),
+        mensajesLead: 0,
+        respondidosIA: 0,
+        respondidosEquipo: 0,
+        enlaces: conEnlace ? 0 : null,
+        agendados: conCitas ? 0 : null,
+        ventas: conVentas ? 0 : null,
+      })
+  }
+  const primerDia = [...dias.keys()][0]
+
+  const porConv = new Map<string, FilaMensajeE[]>()
+  for (const m of e.mensajes) {
+    const l = porConv.get(m.conversation_id)
+    if (l) l.push(m)
+    else porConv.set(m.conversation_id, [m])
+  }
+  for (const l of porConv.values()) l.sort((a, b) => a.sent_at.localeCompare(b.sent_at))
+  const origenDeclarado = new Map<string, Origen>()
+  for (const o of e.origenes) {
+    const n = normalizarOrigen(o.tipo)
+    if (n && !origenDeclarado.has(o.conversation_id)) origenDeclarado.set(o.conversation_id, n)
+  }
+  const enlacesPorConv = new Map<string, string>() // conversación → primer envío del enlace
+  for (const x of e.enlaces ?? []) {
+    const previo = enlacesPorConv.get(x.conversation_id)
+    if (!previo || x.sent_at < previo) enlacesPorConv.set(x.conversation_id, x.sent_at)
+  }
+
+  // ── Serie diaria: actividad por el día en que ocurrió ──
+  for (const m of e.mensajes) {
+    const f = diaMadrid(m.sent_at)
+    const d = f ? dias.get(f) : undefined
+    if (!d) continue
+    if (m.direction === 'entrante') d.mensajesLead++
+  }
+  for (const [, ms] of porConv) {
+    let hayEntrante = false
+    for (const m of ms) {
+      if (m.direction === 'entrante') hayEntrante = true
+      else if (hayEntrante && esRespuesta(m)) {
+        const f = diaMadrid(m.sent_at)
+        const d = f ? dias.get(f) : undefined
+        if (d) m.author === 'ia' ? d.respondidosIA++ : d.respondidosEquipo++
+      }
+    }
+  }
+  if (conEnlace) {
+    for (const t of enlacesPorConv.values()) {
+      const f = diaMadrid(t)
+      const d = f ? dias.get(f) : undefined
+      if (d && d.enlaces !== null) d.enlaces++
+    }
+  }
+
+  // ── Personas y cohorte ──
+  type Persona = {
+    clave: string
+    contacto: string | null
+    inicio: string // primer mensaje de cualquiera de sus conversaciones
+    conversaciones: string[]
+    origen: Origen
+  }
+  const personas = new Map<string, Persona>()
+  for (const c of e.conversaciones) {
+    const ms = porConv.get(c.id) ?? []
+    const primero = ms[0]
+    const inicio = primero?.sent_at ?? c.created_at
+    const diaInicio = diaMadrid(inicio)
+    // Solo cuentan como «iniciadas» las nacidas en el periodo; las demás solo aportan actividad a la serie diaria.
+    if (!diaInicio || !primerDia || diaInicio < primerDia) continue
+    const origen: Origen = origenDeclarado.get(c.id) ?? (primero?.direction === 'saliente' ? 'apertura' : 'privado')
+    const clave = c.contact_id ?? `conv:${c.id}`
+    const previa = personas.get(clave)
+    if (!previa) personas.set(clave, { clave, contacto: c.contact_id, inicio, conversaciones: [c.id], origen })
+    else {
+      previa.conversaciones.push(c.id)
+      if (inicio < previa.inicio) {
+        previa.inicio = inicio
+        previa.origen = origen
+      }
+    }
+  }
+
+  // Serie: iniciadas por día y origen (una por persona, el día de su primer mensaje).
+  for (const p of personas.values()) {
+    const f = diaMadrid(p.inicio)
+    const d = f ? dias.get(f) : undefined
+    if (d) {
+      d.iniciadas++
+      d.porOrigen[p.origen]++
+    }
+  }
+
+  // Primera cita y primera venta de cada contacto, DESPUÉS del primer mensaje de la persona.
+  const primeraCita = new Map<string, string>()
+  const primeraVenta = new Map<string, string>()
+  const inicioDeContacto = new Map<string, string>()
+  for (const p of personas.values()) if (p.contacto) inicioDeContacto.set(p.contacto, p.inicio)
+  for (const c of e.citas ?? []) {
+    const ini = c.contact_id ? inicioDeContacto.get(c.contact_id) : undefined
+    if (!ini || !c.contact_id || isCancelled(c.status) || isRescheduled(c.status) || c.created_at < ini) continue
+    const previa = primeraCita.get(c.contact_id)
+    if (!previa || c.created_at < previa) primeraCita.set(c.contact_id, c.created_at)
+  }
+  for (const v of e.ventas ?? []) {
+    const ini = v.contact_id ? inicioDeContacto.get(v.contact_id) : undefined
+    if (!ini || !v.contact_id || !v.sale_date) continue
+    // Mismo criterio que las métricas canónicas: estado que cuenta y reserva sin completar fuera (MONEY.md D8).
+    if (!VENTAS_QUE_CUENTAN.has(v.status ?? '') || esReservaAbierta(v)) continue
+    if (v.sale_date.slice(0, 10) < ini.slice(0, 10)) continue
+    const previa = primeraVenta.get(v.contact_id)
+    if (!previa || v.sale_date < previa) primeraVenta.set(v.contact_id, v.sale_date)
+  }
+  const sumar = (mapa: Map<string, string>, campo: 'agendados' | 'ventas') => {
+    for (const t of mapa.values()) {
+      const f = diaMadrid(t)
+      const d = f ? dias.get(f) : undefined
+      if (d && d[campo] !== null) d[campo] = (d[campo] as number) + 1
+    }
+  }
+  if (conCitas) sumar(primeraCita, 'agendados')
+  if (conVentas) sumar(primeraVenta, 'ventas')
+
+  // ── Embudo por origen y total ──
+  const filas = new Map<Origen, PasosEmbudo>(ORIGENES.map((o) => [o, pasosVacios(conEnlace, conCitas, conVentas)]))
+  for (const p of personas.values()) {
+    const ms = p.conversaciones
+      .flatMap((id) => porConv.get(id) ?? [])
+      .sort((a, b) => a.sent_at.localeCompare(b.sent_at))
+    const entrantes = ms.filter((m) => m.direction === 'entrante')
+    const primerEntrante = entrantes[0]
+    const atendida = !!primerEntrante && ms.some((m) => esRespuesta(m) && m.sent_at >= primerEntrante.sent_at)
+    const f = filas.get(p.origen)!
+    f.iniciadas++
+    if (entrantes.length >= 1) f.leadEscribio++
+    if (atendida) f.atendidas++
+    if (entrantes.length >= 2) f.continuaron++
+    if (f.conEnlace !== null && p.conversaciones.some((id) => enlacesPorConv.has(id))) f.conEnlace++
+    if (f.agendadas !== null && p.contacto && primeraCita.has(p.contacto)) f.agendadas++
+    if (f.ventas !== null && p.contacto && primeraVenta.has(p.contacto)) f.ventas++
+  }
+  const total = pasosVacios(conEnlace, conCitas, conVentas)
+  for (const f of filas.values()) {
+    total.iniciadas += f.iniciadas
+    total.leadEscribio += f.leadEscribio
+    total.atendidas += f.atendidas
+    total.continuaron += f.continuaron
+    if (total.conEnlace !== null && f.conEnlace !== null) total.conEnlace += f.conEnlace
+    if (total.agendadas !== null && f.agendadas !== null) total.agendadas += f.agendadas
+    if (total.ventas !== null && f.ventas !== null) total.ventas += f.ventas
+  }
+
+  return {
+    dias: [...dias.values()],
+    embudo: total,
+    porOrigen: ORIGENES.map((origen) => ({ origen, ...(filas.get(origen) as PasosEmbudo) })),
+  }
+}
+
+/** % de `parte` sobre `base`; `null` si la base es 0 o falta (un hueco no es un 0 %). */
+export function proporcion(parte: number | null, base: number | null): number | null {
+  if (parte === null || base === null || base <= 0) return null
+  return (parte / base) * 100
+}

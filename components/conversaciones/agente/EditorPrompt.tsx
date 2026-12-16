@@ -1,0 +1,348 @@
+'use client'
+
+import Link from 'next/link'
+import { Plus, Trash2, FlaskConical } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Textarea } from '@/components/ui/textarea'
+import { enlaceSeguro } from '@/lib/conversaciones/config'
+import { construirPrompt, MAX_INSTRUCCIONES, type GuionAgente, type PasoGuion } from '@/lib/conversaciones/redactor'
+import { formatNumber } from '@/lib/utils'
+import type { EstadoAgente } from './useAgente'
+
+const campo = 'w-full rounded-lg border border-border bg-muted p-2 text-sm text-foreground'
+const MAX_PASOS = 12
+const MAX_OBJECIONES = 20
+const MAX_HECHOS = 20
+
+/** «Ingresos mensuales» → `ingresos_mensuales`: la clave que se guarda en la cualificación del contacto. */
+function aClave(texto: string): string {
+  return texto
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 40)
+}
+
+function claveUnica(base: string, usadas: readonly string[]): string {
+  const b = base || 'dato'
+  if (!usadas.includes(b)) return b
+  let n = 2
+  while (usadas.includes(`${b.slice(0, 36)}_${n}`)) n++
+  return `${b.slice(0, 36)}_${n}`
+}
+
+/**
+ * Prompt y guion del agente. La IA solo REDACTA: las reglas duras (nada de precios, datos inventados, datos de pago
+ * ni hacerse pasar por una persona) mandan sobre cualquier instrucción de aquí y no se pueden editar.
+ */
+export default function EditorPrompt({ agente }: { agente: EstadoAgente }) {
+  const { edicion, historial, setGuion, tenant } = agente
+  if (!edicion) return null
+  const guion = edicion.guion
+  const cambiar = (parche: Partial<GuionAgente>) => setGuion({ ...guion, ...parche })
+  const instrucciones = guion.instrucciones ?? ''
+  const enlace = guion.enlaceAgenda ?? ''
+  const enlaceMal = enlace.trim() !== '' && !enlaceSeguro(enlace)
+
+  const pasos = [...guion.pasos]
+  const setPaso = (i: number, p: PasoGuion) => cambiar({ pasos: pasos.map((x, j) => (i === j ? p : x)) })
+
+  return (
+    <section aria-labelledby="prompt-agente" className="dashboard-card space-y-5 p-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h2 id="prompt-agente" className="text-base font-semibold text-foreground">
+            Prompt y guion
+          </h2>
+          <p className="text-xs text-muted-foreground">
+            Lo que dices aquí es lo que sigue el agente. Las reglas duras (sin precios, sin inventar, sin datos de pago,
+            sin hacerse pasar por una persona) mandan siempre.
+          </p>
+        </div>
+        <Link
+          href={`/${tenant}/conversaciones?tab=entrenamiento`}
+          className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted/40"
+        >
+          <FlaskConical className="h-3.5 w-3.5" aria-hidden />
+          Probar en el simulador
+        </Link>
+      </div>
+
+      <div className="space-y-1">
+        <label htmlFor="instrucciones" className="text-sm font-medium text-foreground">
+          Instrucciones para el agente
+        </label>
+        <Textarea
+          id="instrucciones"
+          rows={7}
+          maxLength={MAX_INSTRUCCIONES}
+          value={instrucciones}
+          onChange={(e) => cambiar({ instrucciones: e.target.value })}
+          placeholder="Cómo quieres que hable y qué priorizar. Ej.: tutea, no uses emojis, si dice que no tiene tiempo ofrécele una llamada de 15 minutos…"
+        />
+        <p className="text-right text-xs text-muted-foreground">
+          {formatNumber(instrucciones.length)} / {formatNumber(MAX_INSTRUCCIONES)}
+        </p>
+      </div>
+
+      <div className="grid gap-3 md:grid-cols-2">
+        <label className="space-y-1 text-xs text-muted-foreground">
+          Nombre del negocio
+          <input
+            className={campo}
+            maxLength={120}
+            value={guion.negocio}
+            onChange={(e) => cambiar({ negocio: e.target.value })}
+          />
+        </label>
+        <label className="space-y-1 text-xs text-muted-foreground">
+          Tono
+          <input
+            className={campo}
+            maxLength={200}
+            value={guion.tono}
+            onChange={(e) => cambiar({ tono: e.target.value })}
+          />
+        </label>
+        <label className="space-y-1 text-xs text-muted-foreground md:col-span-2">
+          Enlace de agenda (https)
+          <input
+            className={campo}
+            inputMode="url"
+            placeholder="https://…"
+            value={enlace}
+            aria-invalid={enlaceMal}
+            onChange={(e) => cambiar({ enlaceAgenda: e.target.value === '' ? null : e.target.value })}
+          />
+          {enlaceMal ? (
+            <span role="alert" className="text-destructive">
+              Tiene que empezar por https:// y ser una dirección válida; si no, no se guardará.
+            </span>
+          ) : (
+            <span>
+              Es lo único que el agente puede enviar como enlace. También sirve para medir «enlace enviado» en los KPIs.
+            </span>
+          )}
+        </label>
+      </div>
+
+      <Lista
+        titulo="Qué quiere averiguar (en orden)"
+        ayuda="Una cosa por fila. El agente pregunta solo UNA cada vez y se salta lo que el lead ya contó."
+        vacio="Aún no hay preguntas."
+        max={MAX_PASOS}
+        onAnadir={() =>
+          cambiar({
+            pasos: [
+              ...pasos,
+              {
+                clave: claveUnica(
+                  'dato',
+                  pasos.map((p) => p.clave)
+                ),
+                objetivo: '',
+              },
+            ],
+          })
+        }
+      >
+        {pasos.map((p, i) => (
+          <Fila
+            key={i}
+            onQuitar={() => cambiar({ pasos: pasos.filter((_, j) => j !== i) })}
+            etiqueta={`pregunta ${i + 1}`}
+          >
+            <input
+              className={campo}
+              maxLength={200}
+              placeholder="Qué quieres saber (ej.: cuánto factura al mes)"
+              value={p.objetivo}
+              onChange={(e) => {
+                const objetivo = e.target.value
+                // La clave sigue al texto mientras no la hayas tocado a mano; así nadie tiene que inventarla.
+                const sigue = p.clave === aClave(p.objetivo) || /^dato(_\d+)?$/.test(p.clave)
+                setPaso(i, {
+                  ...p,
+                  objetivo,
+                  clave: sigue
+                    ? claveUnica(
+                        aClave(objetivo),
+                        pasos.filter((_, j) => j !== i).map((x) => x.clave)
+                      )
+                    : p.clave,
+                })
+              }}
+            />
+            <input
+              className={campo}
+              maxLength={300}
+              placeholder="Cómo preguntarlo (opcional)"
+              value={p.pregunta ?? ''}
+              onChange={(e) =>
+                setPaso(i, {
+                  clave: p.clave,
+                  objetivo: p.objetivo,
+                  ...(e.target.value ? { pregunta: e.target.value } : {}),
+                })
+              }
+            />
+            <p className="text-xs text-muted-foreground">
+              Se guarda como <code className="rounded bg-muted px-1">{p.clave}</code>
+            </p>
+          </Fila>
+        ))}
+      </Lista>
+
+      <Lista
+        titulo="Objeciones frecuentes"
+        ayuda="Si el lead pone algo parecido al disparador, responde con esa idea (nunca con precios ni promesas)."
+        vacio="Aún no hay objeciones."
+        max={MAX_OBJECIONES}
+        onAnadir={() => cambiar({ objeciones: [...guion.objeciones, { disparador: '', respuesta: '' }] })}
+      >
+        {guion.objeciones.map((o, i) => (
+          <Fila
+            key={i}
+            onQuitar={() => cambiar({ objeciones: guion.objeciones.filter((_, j) => j !== i) })}
+            etiqueta={`objeción ${i + 1}`}
+          >
+            <input
+              className={campo}
+              maxLength={120}
+              placeholder="Cuando diga… (ej.: no tengo tiempo)"
+              value={o.disparador}
+              onChange={(e) =>
+                cambiar({
+                  objeciones: guion.objeciones.map((x, j) => (j === i ? { ...x, disparador: e.target.value } : x)),
+                })
+              }
+            />
+            <input
+              className={campo}
+              maxLength={400}
+              placeholder="Responde con esta idea…"
+              value={o.respuesta}
+              onChange={(e) =>
+                cambiar({
+                  objeciones: guion.objeciones.map((x, j) => (j === i ? { ...x, respuesta: e.target.value } : x)),
+                })
+              }
+            />
+          </Fila>
+        ))}
+      </Lista>
+
+      <Lista
+        titulo="Hechos que puede repetir"
+        ayuda="Datos ciertos y sin precios (qué incluye, para quién es). Lo que no esté aquí, no lo afirma."
+        vacio="Aún no hay hechos."
+        max={MAX_HECHOS}
+        onAnadir={() => cambiar({ hechosPermitidos: [...guion.hechosPermitidos, ''] })}
+      >
+        {guion.hechosPermitidos.map((h, i) => (
+          <Fila
+            key={i}
+            onQuitar={() => cambiar({ hechosPermitidos: guion.hechosPermitidos.filter((_, j) => j !== i) })}
+            etiqueta={`hecho ${i + 1}`}
+          >
+            <input
+              className={campo}
+              maxLength={240}
+              value={h}
+              onChange={(e) =>
+                cambiar({ hechosPermitidos: guion.hechosPermitidos.map((x, j) => (j === i ? e.target.value : x)) })
+              }
+            />
+          </Fila>
+        ))}
+      </Lista>
+
+      <details className="rounded-lg border border-border">
+        <summary className="cursor-pointer px-3 py-2 text-sm font-medium text-foreground">
+          Ver el prompt final que recibe el modelo
+        </summary>
+        <pre className="max-h-96 overflow-auto whitespace-pre-wrap px-3 pb-3 text-xs text-muted-foreground">
+          {construirPrompt(guion, new Set(), [], null).system}
+        </pre>
+      </details>
+
+      <details className="rounded-lg border border-border">
+        <summary className="cursor-pointer px-3 py-2 text-sm font-medium text-foreground">
+          Versiones anteriores de las instrucciones ({historial.length})
+        </summary>
+        <div className="space-y-2 px-3 pb-3">
+          {historial.length === 0 && (
+            <p className="text-xs text-muted-foreground">Todavía no hay versiones guardadas.</p>
+          )}
+          {historial.map((v) => (
+            <div key={v.fecha} className="rounded-md border border-border/60 p-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs text-muted-foreground">{new Date(v.fecha).toLocaleString('es-ES')}</span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => cambiar({ instrucciones: v.instrucciones })}
+                >
+                  Restaurar
+                </Button>
+              </div>
+              <p className="mt-1 line-clamp-3 whitespace-pre-wrap text-xs text-foreground">
+                {v.instrucciones || '(vacío)'}
+              </p>
+            </div>
+          ))}
+          <p className="text-xs text-muted-foreground">
+            Restaurar solo carga el texto en el editor: no se guarda hasta que pulses Guardar.
+          </p>
+        </div>
+      </details>
+    </section>
+  )
+}
+
+function Lista({
+  titulo,
+  ayuda,
+  vacio,
+  max,
+  onAnadir,
+  children,
+}: {
+  titulo: string
+  ayuda: string
+  vacio: string
+  max: number
+  onAnadir: () => void
+  children: React.ReactNode[]
+}) {
+  const n = children.length
+  return (
+    <div className="space-y-2">
+      <div>
+        <h3 className="text-sm font-medium text-foreground">{titulo}</h3>
+        <p className="text-xs text-muted-foreground">{ayuda}</p>
+      </div>
+      {n === 0 && <p className="text-xs text-muted-foreground">{vacio}</p>}
+      <div className="space-y-2">{children}</div>
+      <Button type="button" size="sm" variant="outline" disabled={n >= max} onClick={onAnadir}>
+        <Plus className="mr-1 h-3.5 w-3.5" aria-hidden />
+        Añadir
+      </Button>
+    </div>
+  )
+}
+
+function Fila({ children, onQuitar, etiqueta }: { children: React.ReactNode; onQuitar: () => void; etiqueta: string }) {
+  return (
+    <div className="flex items-start gap-2 rounded-lg border border-border bg-card p-2">
+      <div className="min-w-0 flex-1 space-y-1.5">{children}</div>
+      <Button type="button" size="icon" variant="ghost" onClick={onQuitar}>
+        <Trash2 className="h-4 w-4" aria-hidden />
+        <span className="sr-only">Quitar {etiqueta}</span>
+      </Button>
+    </div>
+  )
+}

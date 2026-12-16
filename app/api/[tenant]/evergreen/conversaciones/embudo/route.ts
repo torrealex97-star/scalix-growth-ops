@@ -1,0 +1,156 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { createClient } from '@supabase/supabase-js'
+import { requireTenant } from '@/lib/auth/requireTenant'
+import { ROLES_GESTION } from '@/lib/conversaciones/acciones'
+import { CLAVE_CONFIG_AGENTE, leerConfigAgente } from '@/lib/conversaciones/config'
+import {
+  calcularEmbudo,
+  type FilaCitaE,
+  type FilaConversacionE,
+  type FilaEnlaceE,
+  type FilaMensajeE,
+  type FilaOrigenE,
+  type FilaVentaE,
+} from '@/lib/conversaciones/embudo'
+import { metodoDePlan } from '@/lib/metrics/agregados'
+import { escaparLike } from '@/lib/search/like'
+
+export const runtime = 'nodejs'
+export const maxDuration = 30
+
+const TOPE_CONVERSACIONES = 1000
+const LOTE = 100
+const TOPE_FILAS = 20_000
+const TOPE_CONTACTOS = 400
+
+// Embudo de setting del periodo: conversaciones iniciadas → respondidas → enlace de agenda → agendadas → ventas, día a
+// día y por origen. Acotado (conversaciones, filas, contactos) por el egress del plan gratuito: si se toca un tope se
+// dice (`parcial`); si una fuente no se pudo leer, esa columna llega `null` («sin datos»), nunca 0.
+export async function GET(req: NextRequest, { params }: { params: Promise<{ tenant: string }> }) {
+  const { tenant } = await params
+  const sesion = await requireTenant(tenant)
+  if ('error' in sesion) return sesion.error
+  const rol = sesion.isSuperAdmin ? 'admin' : (sesion.role ?? '')
+  if (!(ROLES_GESTION as readonly string[]).includes(rol))
+    return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
+
+  const dias = Math.min(Math.max(Number(req.nextUrl.searchParams.get('dias')) || 7, 1), 90)
+  const ahora = new Date()
+  const desde = new Date(ahora.getTime() - dias * 86_400_000).toISOString()
+  const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
+  const tenantId = sesion.tenantId
+
+  // El enlace de agenda sale de la configuración guardada; sin él no se puede medir «enlace enviado».
+  const { data: cfg, error: errCfg } = await sb
+    .from('integration_settings')
+    .select('value')
+    .eq('tenant_id', tenantId)
+    .eq('key', CLAVE_CONFIG_AGENTE)
+    .maybeSingle()
+  if (errCfg) return NextResponse.json({ error: 'No se pudo leer la configuración' }, { status: 500 })
+  const enlaceAgenda = leerConfigAgente((cfg as { value?: string } | null)?.value ?? null).guion.enlaceAgenda
+
+  // Los comodines del enlace (_ y %) se buscan como texto literal.
+  const patronEnlace = enlaceAgenda ? `%${escaparLike(enlaceAgenda)}%` : ''
+
+  const { data: convs, error } = await sb
+    .from('conversations')
+    .select('id,contact_id,created_at')
+    .eq('tenant_id', tenantId)
+    .gte('last_message_at', desde)
+    .limit(TOPE_CONVERSACIONES)
+  if (error) return NextResponse.json({ error: 'No se pudieron leer las conversaciones' }, { status: 500 })
+  const conversaciones = (convs ?? []) as FilaConversacionE[]
+  let parcial = conversaciones.length >= TOPE_CONVERSACIONES
+
+  const mensajes: FilaMensajeE[] = []
+  const origenes: FilaOrigenE[] = []
+  let enlaces: FilaEnlaceE[] | null = enlaceAgenda ? [] : null
+  for (let i = 0; i < conversaciones.length && mensajes.length < TOPE_FILAS; i += LOTE) {
+    const ids = conversaciones.slice(i, i + LOTE).map((c) => c.id)
+    const [m, o, l] = await Promise.all([
+      sb
+        .from('conversation_messages')
+        .select('conversation_id,direction,author,sent_at')
+        .eq('tenant_id', tenantId)
+        .in('conversation_id', ids)
+        .gte('sent_at', desde)
+        .order('sent_at')
+        .limit(5000),
+      sb
+        .from('conversation_events')
+        .select('conversation_id,data')
+        .eq('tenant_id', tenantId)
+        .in('conversation_id', ids)
+        .eq('kind', 'origen')
+        .limit(1000),
+      // Solo los SALIENTES que contienen el enlace, sin traer cuerpos: el filtro vive en la base de datos.
+      enlaceAgenda
+        ? sb
+            .from('conversation_messages')
+            .select('conversation_id,sent_at')
+            .eq('tenant_id', tenantId)
+            .in('conversation_id', ids)
+            .eq('direction', 'saliente')
+            .gte('sent_at', desde)
+            .ilike('body', patronEnlace)
+            .limit(2000)
+        : Promise.resolve({ data: null, error: null }),
+    ])
+    if (m.error || o.error) return NextResponse.json({ error: 'No se pudieron leer los mensajes' }, { status: 500 })
+    mensajes.push(...((m.data ?? []) as FilaMensajeE[]))
+    for (const ev of (o.data ?? []) as { conversation_id: string; data: { tipo?: unknown } | null }[])
+      origenes.push({ conversation_id: ev.conversation_id, tipo: ev.data?.tipo })
+    if (enlaceAgenda) {
+      // Si la consulta del enlace falla, esa columna queda «sin datos» (no se enseña 0).
+      if (l.error) enlaces = null
+      else if (enlaces) enlaces.push(...((l.data ?? []) as FilaEnlaceE[]))
+    }
+    if ((m.data?.length ?? 0) >= 5000 || (o.data?.length ?? 0) >= 1000 || (l.data?.length ?? 0) >= 2000) parcial = true
+  }
+  if (mensajes.length >= TOPE_FILAS) parcial = true
+
+  // Citas y ventas de los contactos vinculados; si una consulta falla, esa columna queda «sin datos».
+  const contactos = [...new Set(conversaciones.map((c) => c.contact_id).filter((x): x is string => !!x))]
+  if (contactos.length > TOPE_CONTACTOS) parcial = true
+  const ids = contactos.slice(0, TOPE_CONTACTOS)
+  let citas: FilaCitaE[] | null = []
+  let ventas: FilaVentaE[] | null = []
+  if (ids.length > 0) {
+    const [c, v] = await Promise.all([
+      sb
+        .from('appointments')
+        .select('contact_id,created_at,status')
+        .eq('tenant_id', tenantId)
+        .in('contact_id', ids)
+        .gte('created_at', desde)
+        .limit(5000),
+      sb
+        .from('sales')
+        .select('contact_id,sale_date,status,reservation_completed_at,payment_plans(method)')
+        .eq('tenant_id', tenantId)
+        .in('contact_id', ids)
+        .gte('sale_date', desde.slice(0, 10))
+        .limit(5000),
+    ])
+    citas = c.error ? null : ((c.data ?? []) as FilaCitaE[])
+    ventas = v.error
+      ? null
+      : (
+          (v.data ?? []) as {
+            contact_id: string | null
+            sale_date: string | null
+            status: string | null
+            reservation_completed_at: string | null
+          }[]
+        ).map((s) => ({ ...s, payment_plan_method: metodoDePlan(s as { payment_plans?: unknown }) }))
+    if ((c.data?.length ?? 0) >= 5000 || (v.data?.length ?? 0) >= 5000) parcial = true
+  }
+
+  return NextResponse.json({
+    periodoDias: dias,
+    parcial,
+    sinEnlaceAgenda: !enlaceAgenda,
+    ...calcularEmbudo({ conversaciones, mensajes, enlaces, origenes, citas, ventas, dias, ahora }),
+  })
+}

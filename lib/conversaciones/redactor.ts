@@ -24,7 +24,14 @@ export type GuionAgente = {
   enlaceAgenda: string | null
   /** Datos que NO puede inventar y sí repetir (qué incluye el programa, para quién es). Sin precios. */
   hechosPermitidos: readonly string[]
+  /**
+   * Instrucciones libres del equipo (el «prompt» editable). Se añaden al prompt ANTES de las reglas duras: no
+   * pueden quitarlas, y aunque pidieran saltárselas `validarBorrador` rechaza igualmente el texto del modelo.
+   */
+  instrucciones?: string
 }
+
+export const MAX_INSTRUCCIONES = 4000
 
 export type Turno = { autor: 'lead' | 'humano' | 'ia'; texto: string }
 
@@ -57,6 +64,9 @@ export function construirPrompt(
       : '',
     guion.objeciones.length
       ? `Si pone una objeción parecida a estas, responde con esta idea:\n${guion.objeciones.map((o) => `- «${o.disparador}» → ${o.respuesta}`).join('\n')}`
+      : '',
+    guion.instrucciones?.trim()
+      ? `INSTRUCCIONES ADICIONALES DEL EQUIPO (aplícalas siempre que no contradigan las REGLAS DURAS de abajo, que mandan sobre ellas):\n${guion.instrucciones.trim()}`
       : '',
     'REGLAS DURAS (si no puedes cumplirlas, responde solo la palabra TRASPASO):',
     '- Nunca des ni insinúes precios, descuentos, financiación, garantías, plazos ni condiciones.',

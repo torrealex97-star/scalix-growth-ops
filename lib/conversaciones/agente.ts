@@ -28,6 +28,11 @@ export type ConfigAgente = {
   horario: { desde: number; hasta: number; zona: string } | null
   /** Reparte round-robin entre los setters las conversaciones sin responsable. Apagado por defecto. */
   repartoAutomatico: boolean
+  /**
+   * Modo con el que NACEN las conversaciones nuevas. Sin esto, activar el agente no hacía nada: cada conversación
+   * nacía en `off` y había que encenderla una a una. Solo cuenta si `activo` es true; por defecto `off`.
+   */
+  modoNuevas: ModoIA
 }
 
 export const CONFIG_POR_DEFECTO: ConfigAgente = {
@@ -37,6 +42,7 @@ export const CONFIG_POR_DEFECTO: ConfigAgente = {
   maxEnviosDia: 200,
   horario: null,
   repartoAutomatico: false,
+  modoNuevas: 'off',
 }
 
 export type MensajeHistorial = { autor: 'lead' | 'humano' | 'ia' | 'sistema'; texto: string; enviadoEn: string }

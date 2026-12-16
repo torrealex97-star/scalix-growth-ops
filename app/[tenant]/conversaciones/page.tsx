@@ -8,13 +8,14 @@ import { ROLES_IA } from '@/lib/conversaciones/acciones'
 import BandejaTab from './BandejaTab'
 import PlataformasTab from './PlataformasTab'
 import AgenteTab from './AgenteTab'
+import PildoraAgente from '@/components/conversaciones/agente/PildoraAgente'
 import EntrenamientoTab from './EntrenamientoTab'
 import MetricasTab from './MetricasTab'
 
 // UNA SOLA PANTALLA para todo lo de conversaciones (antes repartido entre /conversaciones y /setting-ai):
 //   · Bandeja       → conversaciones guardadas (webhook de GHL) con estados, asignación y borradores de la IA.
 //   · Plataformas   → lectura en directo de Instagram / GHL / Facebook / TikTok, con análisis de cada hilo.
-//   · Agente de IA  → guion, topes, horario y reparto (solo administración).
+//   · Agente de IA  → encender/apagar, conexión con GHL, prompt, KPIs diarios y ajustes (solo administración).
 //   · Entrenamiento → simulador, crítico y mejora del prompt del setter de IA.
 //   · Métricas      → cómo se atienden los mensajes (equipo vs IA).
 // La pestaña vive en la URL (?tab=): se puede compartir el enlace y las rutas antiguas redirigen aquí.
@@ -44,12 +45,15 @@ export default function ConversacionesPage() {
 
   return (
     <div className="space-y-4 p-4 lg:p-6">
-      <div>
-        <h1 className="text-xl font-semibold text-foreground">Conversaciones</h1>
-        <p className="text-sm text-muted-foreground">
-          Los mensajes de tus leads en todas las plataformas, el agente de IA de setting y su entrenamiento, en un solo
-          sitio.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold text-foreground">Conversaciones</h1>
+          <p className="text-sm text-muted-foreground">
+            Los mensajes de tus leads en todas las plataformas, el agente de IA de setting y su entrenamiento, en un
+            solo sitio.
+          </p>
+        </div>
+        {puedeIA && <PildoraAgente irAlAgente={() => setTab('agente')} />}
       </div>
       <div
         className="flex flex-wrap gap-1.5"
