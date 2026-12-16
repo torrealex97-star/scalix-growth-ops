@@ -33,7 +33,18 @@ export type ConfigAgente = {
    * nacía en `off` y había que encenderla una a una. Solo cuenta si `activo` es true; por defecto `off`.
    */
   modoNuevas: ModoIA
+  /**
+   * Retardo «humano» antes de enviar, en segundos (solo modo autónomo; en borrador aprueba una persona). Se elige al azar
+   * entre mínimo y máximo. 0/0 = inmediato. Tope `MAX_RETARDO_SEG`: la respuesta corre en segundo plano con un límite de
+   * 60 s de plataforma, y esperas de minutos necesitarían un planificador.
+   */
+  retardoMinSeg: number
+  retardoMaxSeg: number
 }
+
+export const MAX_RETARDO_SEG = 40
+/** Presupuesto total (recepción del mensaje + IA + espera) que se deja bajo el límite de 60 s de la plataforma. */
+export const PRESUPUESTO_RESPUESTA_MS = 50_000
 
 export const CONFIG_POR_DEFECTO: ConfigAgente = {
   activo: false,
@@ -43,6 +54,8 @@ export const CONFIG_POR_DEFECTO: ConfigAgente = {
   horario: null,
   repartoAutomatico: false,
   modoNuevas: 'off',
+  retardoMinSeg: 0,
+  retardoMaxSeg: 0,
 }
 
 export type MensajeHistorial = { autor: 'lead' | 'humano' | 'ia' | 'sistema'; texto: string; enviadoEn: string }
@@ -150,4 +163,23 @@ export function decidirAgente(cfg: ConfigAgente, ctx: ContextoConversacion, ahor
     modo,
     detalle: modo === 'autonomo' ? 'Responde la IA dentro de la ventana.' : 'La IA propone un borrador para aprobar.',
   }
+}
+
+/**
+ * Cuánto esperar antes de enviar, en ms. Se descuenta lo que ya tardó la IA (`transcurridoMs`): el retardo se cuenta
+ * desde que llegó el mensaje del lead, no desde que el modelo terminó. Nunca supera el presupuesto de la plataforma.
+ * `aleatorio` (0..1) se inyecta para poder probarlo.
+ */
+export function esperaAntesDeEnviar(
+  cfg: Pick<ConfigAgente, 'retardoMinSeg' | 'retardoMaxSeg'>,
+  transcurridoMs: number,
+  aleatorio: () => number = Math.random
+): number {
+  const min = Math.max(0, cfg.retardoMinSeg)
+  const max = Math.max(min, cfg.retardoMaxSeg)
+  if (max === 0) return 0
+  const objetivoMs = (min + aleatorio() * (max - min)) * 1000
+  const hastaObjetivo = objetivoMs - Math.max(0, transcurridoMs)
+  const hastaPresupuesto = PRESUPUESTO_RESPUESTA_MS - Math.max(0, transcurridoMs)
+  return Math.max(0, Math.round(Math.min(hastaObjetivo, hastaPresupuesto)))
 }

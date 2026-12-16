@@ -271,3 +271,85 @@ test('si no se puede guardar el marcador de idempotencia, el agente NO contesta 
   assert.equal(e.llamadas.ia, 0, 'no llega a llamar a la IA')
   assert.equal(e.llamadas.enviar.length, 0, 'ni a enviar')
 })
+
+// ── Tiempos de respuesta: retardo humano antes de enviar ─────────────────────────────────────────────────────────
+
+test('sin retardo configurado no se espera nada (comportamiento de siempre)', async () => {
+  const e = escenario()
+  const esperas = []
+  e.deps.esperar = async (ms) => esperas.push(ms)
+  assert.equal((await correr(e)).accion, 'enviado')
+  assert.deepEqual(esperas, [])
+})
+
+test('con retardo: espera dentro del rango y envía si todo sigue igual', async () => {
+  const e = escenario({ cfg: { ...CFG, retardoMinSeg: 10, retardoMaxSeg: 20 } })
+  const esperas = []
+  e.deps.esperar = async (ms) => esperas.push(ms)
+  e.deps.aleatorio = () => 0.5
+  assert.equal((await correr(e)).accion, 'enviado')
+  assert.equal(esperas.length, 1)
+  // 15 s de objetivo menos lo que tardó la IA (aquí, nada apreciable).
+  assert.ok(esperas[0] > 14_000 && esperas[0] <= 15_000, `esperó ${esperas[0]} ms`)
+  assert.equal(e.llamadas.enviar.length, 1)
+})
+
+test('con retardo: si una persona contesta durante la espera, la IA NO envía y lo deja anotado', async () => {
+  const e = escenario({ cfg: { ...CFG, retardoMinSeg: 5, retardoMaxSeg: 5 } })
+  e.deps.esperar = async () => {
+    e.db.conversation_messages.push({
+      id: 'M2',
+      tenant_id: 'T',
+      conversation_id: 'C1',
+      external_id: 'h1',
+      direction: 'saliente',
+      author: 'humano',
+      body: 'Hola, soy Marta, te cuento',
+      sent_at: new Date(AHORA.getTime() + 1000).toISOString(),
+    })
+  }
+  const r = await correr(e)
+  assert.deepEqual(r, { accion: 'silencio', motivo: 'humano_atiende' })
+  assert.equal(e.llamadas.enviar.length, 0)
+  assert.equal(e.db.conversation_events.find((x) => x.kind === 'ia_descartada').data.motivo, 'humano_atiende')
+})
+
+test('con retardo: si el lead escribe otro mensaje durante la espera, no se envía (contestará el mensaje nuevo)', async () => {
+  const e = escenario({ cfg: { ...CFG, retardoMinSeg: 5, retardoMaxSeg: 5 } })
+  e.deps.esperar = async () => {
+    e.db.conversation_messages.push({
+      id: 'M2',
+      tenant_id: 'T',
+      conversation_id: 'C1',
+      external_id: 'm2',
+      direction: 'entrante',
+      author: 'lead',
+      body: 'Y otra cosa…',
+      sent_at: new Date(AHORA.getTime() + 1000).toISOString(),
+    })
+  }
+  assert.deepEqual(await correr(e), { accion: 'silencio', motivo: 'mensaje_nuevo' })
+  assert.equal(e.llamadas.enviar.length, 0)
+})
+
+test('con retardo: si se apaga el agente o la conversación durante la espera, no se envía', async () => {
+  const apagado = escenario({ cfg: { ...CFG, retardoMinSeg: 5, retardoMaxSeg: 5 } })
+  apagado.deps.esperar = async () => {
+    apagado.db.integration_settings[0].value = JSON.stringify({ ...CFG, activo: false })
+  }
+  assert.deepEqual(await correr(apagado), { accion: 'silencio', motivo: 'agente_apagado' })
+  const off = escenario({ cfg: { ...CFG, retardoMinSeg: 5, retardoMaxSeg: 5 } })
+  off.deps.esperar = async () => {
+    off.db.conversations[0].ai_mode = 'off'
+  }
+  assert.deepEqual(await correr(off), { accion: 'silencio', motivo: 'agente_apagado' })
+  assert.equal(apagado.llamadas.enviar.length + off.llamadas.enviar.length, 0)
+})
+
+test('en borrador no hay retardo: lo aprueba una persona', async () => {
+  const e = escenario({ modo: 'borrador', cfg: { ...CFG, retardoMinSeg: 10, retardoMaxSeg: 20 } })
+  const esperas = []
+  e.deps.esperar = async (ms) => esperas.push(ms)
+  assert.equal((await correr(e)).accion, 'borrador')
+  assert.deepEqual(esperas, [])
+})

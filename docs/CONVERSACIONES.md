@@ -61,6 +61,19 @@ Todo se hace desde **Conversaciones › Agente de IA** (solo admin/director); la
      (10 aprobados, ≤30 % descartados) son de TRABAJO y no bloquean.
 4. Empezar siempre en **Borrador**, aprobar a mano y pasar a autónomo cuando los borradores sean buenos.
 
+## Tiempos de respuesta
+
+Sección «Tiempos de respuesta» del Agente de IA (`retardoMinSeg` / `retardoMaxSeg` en la configuración + `horario`):
+
+- **Retardo humano**: solo en modo Autónomo (en Borrador aprueba una persona). Se elige al azar entre mínimo y máximo (0–40 s;
+  0/0 = inmediato, que es el comportamiento de antes). Se cuenta desde que llega el mensaje del lead: lo que tarda la IA se
+  descuenta (`esperaAntesDeEnviar`), y nunca se supera un presupuesto de 50 s porque la respuesta corre en `after()` con
+  `maxDuration` de 60 s. Esperas de minutos necesitarían un planificador (Vercel Queues/Schedules): no está hecho.
+- **Re-comprobación tras esperar** (`sigueVigente`): si una persona contestó, llegó otro mensaje del lead (contestará el
+  nuevo, con todo el contexto), se apagó el agente o la conversación, o no se puede comprobar, NO se envía. Se anota como
+  evento `ia_descartada` con el motivo y la respuesta devuelve `silencio`.
+- **Horario**: fuera de horario el agente no responde y no lo hace más tarde por su cuenta; el mensaje queda en la bandeja.
+
 ## KPIs del agente, día a día
 
 `GET …/conversaciones/embudo?dias=7|30|90` (rol de gestión) → `lib/conversaciones/embudo.ts` (puro, probado). Día natural en

@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { asignarRoundRobin } from './asignar'
-import { decidirAgente, type MensajeHistorial } from './agente'
+import { decidirAgente, esperaAntesDeEnviar, type MensajeHistorial } from './agente'
 import { CLAVE_CONFIG_AGENTE, leerConfigAgente } from './config'
 import { esEstado } from './estados'
 import { memoriaParaPrompt } from './memoria-bd'
@@ -30,6 +30,10 @@ export type DepsOrquestador = {
     texto: string
   }) => Promise<{ messageId: string | null }>
   ahora?: () => Date
+  /** Pausa (retardo humano antes de enviar). Se inyecta para probar sin esperar de verdad. */
+  esperar?: (ms: number) => Promise<void>
+  /** Número en [0,1) para elegir el retardo dentro de su rango. */
+  aleatorio?: () => number
 }
 
 export type ResultadoOrquestador =
@@ -91,6 +95,45 @@ async function traspasar(
   if (repartir && !c.assignee_id) await asignarRoundRobin(sb, tenantId, c.id)
 }
 
+/**
+ * Tras esperar: ¿sigue teniendo sentido enviar? `true` o el motivo de no hacerlo. Ante cualquier duda (no se puede
+ * leer, el último mensaje ya no es el que se contesta, una persona intervino, el agente se apagó) NO se envía: una
+ * respuesta tarde es un mal menor; una respuesta cruzada con una persona o con un mensaje nuevo, no.
+ */
+async function sigueVigente(
+  sb: SupabaseClient,
+  tenantId: string,
+  conversationId: string,
+  mensajeEntranteId: string
+): Promise<true | 'humano_atiende' | 'mensaje_nuevo' | 'agente_apagado' | 'no_comprobable'> {
+  const [conv, ult, ajuste] = await Promise.all([
+    sb.from('conversations').select('ai_mode').eq('tenant_id', tenantId).eq('id', conversationId).maybeSingle(),
+    sb
+      .from('conversation_messages')
+      .select('external_id,author')
+      .eq('tenant_id', tenantId)
+      .eq('conversation_id', conversationId)
+      .order('sent_at', { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    sb
+      .from('integration_settings')
+      .select('value')
+      .eq('tenant_id', tenantId)
+      .eq('key', CLAVE_CONFIG_AGENTE)
+      .maybeSingle(),
+  ])
+  if (conv.error || ult.error || ajuste.error) return 'no_comprobable'
+  const modo = (conv.data as { ai_mode?: string } | null)?.ai_mode
+  const cfg = leerConfigAgente((ajuste.data as { value?: string } | null)?.value ?? null).config
+  if (!cfg.activo || !cfg.permitirAutonomo || modo !== 'autonomo') return 'agente_apagado'
+  const ultimo = ult.data as { external_id: string; author: string } | null
+  if (!ultimo) return 'no_comprobable'
+  if (ultimo.author === 'humano') return 'humano_atiende'
+  if (ultimo.external_id !== mensajeEntranteId) return 'mensaje_nuevo'
+  return true
+}
+
 export async function procesarMensajeEntrante(
   sb: SupabaseClient,
   tenantId: string,
@@ -99,6 +142,7 @@ export async function procesarMensajeEntrante(
   deps: DepsOrquestador
 ): Promise<ResultadoOrquestador> {
   const ahora = deps.ahora?.() ?? new Date()
+  const t0 = Date.now()
 
   const { data: fila, error } = await sb
     .from('conversations')
@@ -250,6 +294,18 @@ export async function procesarMensajeEntrante(
   if (!c.contact_external_id) {
     await traspasar(sb, tenantId, c, 'sin_contacto_ghl', mensajeEntranteId, false, repartir)
     return { accion: 'traspaso', motivo: 'sin_contacto_ghl' }
+  }
+
+  // Retardo «humano»: la espera cuenta desde que llegó el mensaje (se descuenta lo que tardó la IA). Mientras se espera
+  // el mundo puede cambiar: si una persona contesta, llega otro mensaje del lead o se apaga el agente, NO se envía.
+  const espera = esperaAntesDeEnviar(config, Date.now() - t0, deps.aleatorio)
+  if (espera > 0) {
+    await (deps.esperar ?? ((ms) => new Promise<void>((r) => setTimeout(r, ms))))(espera)
+    const vigente = await sigueVigente(sb, tenantId, c.id, mensajeEntranteId)
+    if (vigente !== true) {
+      await evento(sb, tenantId, c.id, 'ia_descartada', { mensaje_id: mensajeEntranteId, motivo: vigente })
+      return { accion: 'silencio', motivo: vigente }
+    }
   }
   try {
     // Se anota ANTES de enviar: el eco que devuelve GHL se reconoce por este texto (lib/conversaciones/eco.ts).

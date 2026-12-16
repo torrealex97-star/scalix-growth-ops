@@ -11,6 +11,7 @@ import AjustesAgente from '@/components/conversaciones/agente/AjustesAgente'
 import AsistenteConexion from '@/components/conversaciones/agente/AsistenteConexion'
 import ControlAgente from '@/components/conversaciones/agente/ControlAgente'
 import EditorPrompt from '@/components/conversaciones/agente/EditorPrompt'
+import TiemposRespuesta from '@/components/conversaciones/agente/TiemposRespuesta'
 import KpisAgente from '@/components/conversaciones/agente/KpisAgente'
 import { useAgente } from '@/components/conversaciones/agente/useAgente'
 import { useConexionAgente } from '@/components/conversaciones/agente/useConexionAgente'
@@ -102,6 +103,7 @@ export default function AgenteTab() {
           {conexionUI}
         </>
       )}
+      <TiemposRespuesta agente={agente} />
       <AjustesAgente agente={agente} />
 
       {sucio && (

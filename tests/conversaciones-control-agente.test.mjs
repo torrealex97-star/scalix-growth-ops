@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { CONFIG_POR_DEFECTO } from '../lib/conversaciones/agente.ts'
+import { CONFIG_POR_DEFECTO, esperaAntesDeEnviar } from '../lib/conversaciones/agente.ts'
 import {
   aGuardable,
   configConModo,
@@ -277,4 +277,53 @@ test('temas prohibidos: validarBorrador descarta el texto del modelo que los nom
   assert.equal(validarBorrador('¿Qué tal vas con tu agencia?', null, ['competencia']).ok, true)
   // Sin temas, el comportamiento de antes no cambia.
   assert.equal(validarBorrador('Somos mejores que la competencia', null).ok, true)
+})
+
+test('retardo: se lee entero, dentro del tope, y el máximo nunca queda bajo el mínimo', () => {
+  const r = (c) => leerConfigAgente(aGuardable(c)).config
+  assert.deepEqual([r({}).retardoMinSeg, r({}).retardoMaxSeg], [0, 0])
+  assert.deepEqual(
+    [
+      r({ retardoMinSeg: 10, retardoMaxSeg: 30 }).retardoMinSeg,
+      r({ retardoMinSeg: 10, retardoMaxSeg: 30 }).retardoMaxSeg,
+    ],
+    [10, 30]
+  )
+  const raro = r({ retardoMinSeg: 20, retardoMaxSeg: 5 })
+  assert.deepEqual([raro.retardoMinSeg, raro.retardoMaxSeg], [20, 20])
+  const enorme = r({ retardoMinSeg: 999, retardoMaxSeg: 9999 })
+  assert.deepEqual([enorme.retardoMinSeg, enorme.retardoMaxSeg], [0, 0])
+  assert.deepEqual(
+    [
+      r({ retardoMinSeg: 'a', retardoMaxSeg: 2.5 }).retardoMinSeg,
+      r({ retardoMinSeg: 'a', retardoMaxSeg: 2.5 }).retardoMaxSeg,
+    ],
+    [0, 0]
+  )
+})
+
+test('esperaAntesDeEnviar: descuenta lo que tardó la IA y nunca pasa del presupuesto de la plataforma', () => {
+  const cfg = { retardoMinSeg: 10, retardoMaxSeg: 30 }
+  assert.equal(esperaAntesDeEnviar({ retardoMinSeg: 0, retardoMaxSeg: 0 }, 0), 0)
+  assert.equal(
+    esperaAntesDeEnviar(cfg, 0, () => 0),
+    10_000
+  )
+  assert.equal(
+    esperaAntesDeEnviar(cfg, 0, () => 0.5),
+    20_000
+  )
+  // La IA ya tardó 12 s: de un objetivo de 20 s quedan 8.
+  assert.equal(
+    esperaAntesDeEnviar(cfg, 12_000, () => 0.5),
+    8_000
+  )
+  // Si ya pasó el objetivo, no se espera.
+  assert.equal(
+    esperaAntesDeEnviar(cfg, 25_000, () => 0),
+    0
+  )
+  // Con la IA en 45 s, aunque el objetivo fuera mayor solo caben 5 s.
+  assert.equal(esperaAntesDeEnviar({ retardoMinSeg: 40, retardoMaxSeg: 40 }, 45_000), 0)
+  assert.equal(esperaAntesDeEnviar({ retardoMinSeg: 40, retardoMaxSeg: 40 }, 10_000), 30_000)
 })

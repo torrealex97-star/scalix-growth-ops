@@ -2,7 +2,7 @@
 // (clave `conversaciones_agente`, sin secretos) y se LEE siempre a través de `leerConfigAgente`, que nunca
 // confía en lo guardado: un campo roto cae al valor seguro (apagado, sin enlace, topes bajos).
 
-import { CONFIG_POR_DEFECTO, type ConfigAgente, type ModoIA } from './agente'
+import { CONFIG_POR_DEFECTO, MAX_RETARDO_SEG, type ConfigAgente, type ModoIA } from './agente'
 import {
   MAX_INFO_EMPRESA,
   MAX_INSTRUCCIONES,
@@ -46,6 +46,13 @@ export function enlaceSeguro(v: unknown): string | null {
   } catch {
     return null
   }
+}
+
+/** Retardo en segundos, entero y dentro del tope; el máximo nunca queda por debajo del mínimo. */
+function leerRetardo(min: unknown, max: unknown): { retardoMinSeg: number; retardoMaxSeg: number } {
+  const retardoMinSeg = entero(min, 0, MAX_RETARDO_SEG, 0)
+  const retardoMaxSeg = Math.max(retardoMinSeg, entero(max, 0, MAX_RETARDO_SEG, 0))
+  return { retardoMinSeg, retardoMaxSeg }
 }
 
 function leerHorario(v: unknown): ConfigAgente['horario'] {
@@ -119,6 +126,7 @@ export function leerConfigAgente(guardado: unknown): ConfigCompleta {
     horario: leerHorario(j.horario),
     repartoAutomatico: j.repartoAutomatico === true,
     // Solo un valor conocido; cualquier otra cosa cae a `off` (nunca se enciende la IA por un dato roto).
+    ...leerRetardo(j.retardoMinSeg, j.retardoMaxSeg),
     modoNuevas: j.modoNuevas === 'borrador' || j.modoNuevas === 'autonomo' ? j.modoNuevas : 'off',
   }
   const guion: GuionAgente = {

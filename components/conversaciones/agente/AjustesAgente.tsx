@@ -4,9 +4,8 @@ import type { ConfigAgente } from '@/lib/conversaciones/agente'
 import type { EstadoAgente } from './useAgente'
 
 const campo = 'w-full rounded-lg border border-border bg-muted p-2 text-sm text-foreground'
-const HORARIO_POR_DEFECTO = { desde: 9, hasta: 21, zona: 'Europe/Madrid' }
 
-/** Topes, horario y reparto. Está plegado: la mayoría de equipos no necesita tocarlo. */
+/** Topes y reparto (el horario vive en «Tiempos de respuesta»). Está plegado: la mayoría de equipos no necesita tocarlo. */
 export default function AjustesAgente({ agente }: { agente: EstadoAgente }) {
   const { edicion, setConfig } = agente
   if (!edicion) return null
@@ -45,46 +44,6 @@ export default function AjustesAgente({ agente }: { agente: EstadoAgente }) {
           />
           <span>Tope de mensajes que la IA puede enviar sola en un día.</span>
         </label>
-
-        <div className="space-y-2 md:col-span-2">
-          <label className="flex items-center gap-2 text-sm text-foreground">
-            <input
-              type="checkbox"
-              checked={!!c.horario}
-              onChange={(e) => cambiar({ horario: e.target.checked ? (c.horario ?? HORARIO_POR_DEFECTO) : null })}
-            />
-            Limitar a un horario de atención (hora de Madrid)
-          </label>
-          {c.horario && (
-            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-              Desde
-              <input
-                type="number"
-                min={0}
-                max={24}
-                className={`${campo} w-20`}
-                value={c.horario.desde}
-                onChange={(e) =>
-                  c.horario &&
-                  cambiar({ horario: { ...c.horario, desde: num(e.target.value, 0, 24, c.horario.desde) } })
-                }
-              />
-              hasta
-              <input
-                type="number"
-                min={0}
-                max={24}
-                className={`${campo} w-20`}
-                value={c.horario.hasta}
-                onChange={(e) =>
-                  c.horario &&
-                  cambiar({ horario: { ...c.horario, hasta: num(e.target.value, 0, 24, c.horario.hasta) } })
-                }
-              />
-              h. Fuera de horario no responde sola.
-            </div>
-          )}
-        </div>
 
         <label className="flex items-start gap-2 text-sm text-foreground md:col-span-2">
           <input
