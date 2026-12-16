@@ -41,8 +41,13 @@ Todo se hace desde **Conversaciones › Agente de IA** (solo admin/director); la
    (nunca devuelve secretos) y, mientras se espera el primer mensaje, la pantalla lo consulta cada 5 s durante 5 min.
    Si GHL llama con el cuerpo incompleto, se guarda UN diagnóstico con los NOMBRES de los campos que faltan (nunca sus
    valores) y se enseña en el paso 4 (`conversaciones_ghl_diagnostico` en `integration_settings`).
-2. **Prompt y guion**: instrucciones libres (≤4000 caracteres), preguntas, objeciones, hechos, tono, negocio y enlace de
-   agenda https. Se guarda con historial de versiones de las instrucciones (en `audit_logs`, entidad
+2. **Prompt y guion**: instrucciones libres (≤4000 caracteres), **información de la empresa** (≤6000; son DATOS que el agente
+   consulta, separados del comportamiento; sin precios, y como viaja en cada conversación cuanto más larga más caro sale
+   cada mensaje), **temas prohibidos** (≤20, ≤80 caracteres cada uno), preguntas, objeciones, hechos, tono, negocio y enlace
+   de agenda https. Los temas prohibidos van al prompt Y `validarBorrador` los comprueba en el texto del modelo (sin
+   mayúsculas ni tildes, desde el inicio de palabra: «precio» atrapa «precios» pero no «aprecio»): si aparece uno, la
+   respuesta se descarta y la conversación pasa a una persona. La auditoría guarda de la información de la empresa solo el
+   tamaño. Se guarda con historial de versiones de las instrucciones (en `audit_logs`, entidad
    `conversaciones_agente`, últimas 10 distintas). Las **reglas duras mandan siempre**: las instrucciones se insertan antes
    de ellas y, aunque pidieran saltárselas, `validarBorrador` rechaza el texto del modelo.
 3. **Encender** con el selector de tres modos (Apagado / Borrador / Autónomo; `PATCH …/conversaciones/agente {modo}`):

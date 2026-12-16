@@ -46,7 +46,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       { status: 500 }
     )
   const { guion } = leerConfigAgente((ajuste as { value?: string } | null)?.value ?? null)
-  const v = validarBorrador(typeof c.texto === 'string' ? c.texto : '', guion.enlaceAgenda)
+  const v = validarBorrador(typeof c.texto === 'string' ? c.texto : '', guion.enlaceAgenda, guion.temasProhibidos)
   if (!v.ok)
     return NextResponse.json({ error: `El texto no cumple las reglas del agente (${v.motivo})` }, { status: 400 })
 

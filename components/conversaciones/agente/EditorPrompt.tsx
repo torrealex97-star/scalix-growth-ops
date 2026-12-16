@@ -1,11 +1,20 @@
 'use client'
 
 import Link from 'next/link'
-import { Plus, Trash2, FlaskConical } from 'lucide-react'
+import { useState } from 'react'
+import { Plus, Trash2, FlaskConical, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { enlaceSeguro } from '@/lib/conversaciones/config'
-import { construirPrompt, MAX_INSTRUCCIONES, type GuionAgente, type PasoGuion } from '@/lib/conversaciones/redactor'
+import {
+  construirPrompt,
+  MAX_INFO_EMPRESA,
+  MAX_INSTRUCCIONES,
+  MAX_TEMA_PROHIBIDO,
+  MAX_TEMAS_PROHIBIDOS,
+  type GuionAgente,
+  type PasoGuion,
+} from '@/lib/conversaciones/redactor'
 import { formatNumber } from '@/lib/utils'
 import type { EstadoAgente } from './useAgente'
 
@@ -43,6 +52,8 @@ export default function EditorPrompt({ agente }: { agente: EstadoAgente }) {
   const guion = edicion.guion
   const cambiar = (parche: Partial<GuionAgente>) => setGuion({ ...guion, ...parche })
   const instrucciones = guion.instrucciones ?? ''
+  const infoEmpresa = guion.infoEmpresa ?? ''
+  const temas = guion.temasProhibidos ?? []
   const enlace = guion.enlaceAgenda ?? ''
   const enlaceMal = enlace.trim() !== '' && !enlaceSeguro(enlace)
 
@@ -86,6 +97,37 @@ export default function EditorPrompt({ agente }: { agente: EstadoAgente }) {
           {formatNumber(instrucciones.length)} / {formatNumber(MAX_INSTRUCCIONES)}
         </p>
       </div>
+
+      <div className="space-y-1">
+        <label htmlFor="info-empresa" className="text-sm font-medium text-foreground">
+          Información de la empresa
+        </label>
+        <p className="text-xs text-muted-foreground">
+          Los DATOS de tu negocio: qué incluye el programa, para quién es, horarios, políticas. Es lo que el agente
+          consulta para responder; no es cómo se comporta (eso va en las instrucciones). Aquí{' '}
+          <strong>no pongas precios</strong>: el agente no los da nunca y, si salen, descarta la respuesta y te pasa la
+          conversación.
+        </p>
+        <Textarea
+          id="info-empresa"
+          rows={8}
+          maxLength={MAX_INFO_EMPRESA}
+          value={infoEmpresa}
+          onChange={(e) => cambiar({ infoEmpresa: e.target.value })}
+          placeholder="Ej.: Programa de 8 semanas con 2 llamadas en directo a la semana. Para dueños de agencias con equipo. Soporte por WhatsApp de lunes a viernes…"
+        />
+        <p className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
+          <span>
+            Este texto viaja en cada conversación: cuanto más largo, más caro sale cada mensaje. Escribe lo que el
+            agente necesita para responder, no el dossier de la empresa.
+          </span>
+          <span className="tabular-nums">
+            {formatNumber(infoEmpresa.length)} / {formatNumber(MAX_INFO_EMPRESA)}
+          </span>
+        </p>
+      </div>
+
+      <TemasProhibidos temas={temas} onCambiar={(t) => cambiar({ temasProhibidos: t })} />
 
       <div className="grid gap-3 md:grid-cols-2">
         <label className="space-y-1 text-xs text-muted-foreground">
@@ -343,6 +385,76 @@ function Fila({ children, onQuitar, etiqueta }: { children: React.ReactNode; onQ
         <Trash2 className="h-4 w-4" aria-hidden />
         <span className="sr-only">Quitar {etiqueta}</span>
       </Button>
+    </div>
+  )
+}
+
+/**
+ * Palabras o temas que el agente no debe mencionar. Van al prompt Y se comprueban en el texto que genera el modelo: si
+ * aparece alguno, la respuesta se descarta y la conversación pasa a una persona. Se buscan sin importar mayúsculas ni
+ * tildes y desde el inicio de palabra («precio» también atrapa «precios»).
+ */
+function TemasProhibidos({ temas, onCambiar }: { temas: readonly string[]; onCambiar: (t: string[]) => void }) {
+  const [nuevo, setNuevo] = useState('')
+  const lleno = temas.length >= MAX_TEMAS_PROHIBIDOS
+
+  function anadir() {
+    const t = nuevo.trim().slice(0, MAX_TEMA_PROHIBIDO)
+    if (!t || lleno || temas.some((x) => x.toLowerCase() === t.toLowerCase())) return setNuevo('')
+    onCambiar([...temas, t])
+    setNuevo('')
+  }
+
+  return (
+    <div className="space-y-2">
+      <div>
+        <h3 className="text-sm font-medium text-foreground">Temas prohibidos</h3>
+        <p className="text-xs text-muted-foreground">
+          Palabras o temas que el agente no debe mencionar (ej.: competencia, política, garantía de resultados). Si el
+          modelo los nombra, la respuesta no sale y te pasa la conversación. Los precios, los datos de pago y hacerse
+          pasar por una persona ya están prohibidos siempre.
+        </p>
+      </div>
+      {temas.length > 0 && (
+        <ul className="flex flex-wrap gap-1.5">
+          {temas.map((t) => (
+            <li
+              key={t}
+              className="flex items-center gap-1 rounded-full border border-border bg-card py-0.5 pl-2.5 pr-1 text-xs"
+            >
+              {t}
+              <button
+                type="button"
+                onClick={() => onCambiar(temas.filter((x) => x !== t))}
+                className="rounded-full p-0.5 hover:bg-muted"
+              >
+                <X className="h-3 w-3" aria-hidden />
+                <span className="sr-only">Quitar {t}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="flex gap-2">
+        <input
+          className={campo}
+          maxLength={MAX_TEMA_PROHIBIDO}
+          value={nuevo}
+          disabled={lleno}
+          aria-label="Nuevo tema prohibido"
+          placeholder={lleno ? `Máximo ${MAX_TEMAS_PROHIBIDOS} temas` : 'Escribe un tema y pulsa Intro'}
+          onChange={(e) => setNuevo(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              anadir()
+            }
+          }}
+        />
+        <Button type="button" size="sm" variant="outline" disabled={lleno || !nuevo.trim()} onClick={anadir}>
+          Añadir
+        </Button>
+      </div>
     </div>
   )
 }

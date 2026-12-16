@@ -9,7 +9,14 @@ import {
   modoDeConfig,
   modoParaNuevas,
 } from '../lib/conversaciones/config.ts'
-import { construirPrompt, MAX_INSTRUCCIONES } from '../lib/conversaciones/redactor.ts'
+import {
+  construirPrompt,
+  MAX_INFO_EMPRESA,
+  MAX_INSTRUCCIONES,
+  MAX_TEMAS_PROHIBIDOS,
+  mencionaTema,
+  validarBorrador,
+} from '../lib/conversaciones/redactor.ts'
 import {
   calcularPreparacion,
   CONEXION_VACIA,
@@ -212,4 +219,62 @@ test('diagnóstico: lo guardado se lee sin fiarse (JSON roto, fecha rara, tipos 
   const d = leerDiagnosticoWebhook(JSON.stringify({ en: '2026-12-16T10:00:00Z', faltan: ['a', 3], claves: 'x' }))
   assert.deepEqual(d.faltan, ['a'])
   assert.deepEqual(d.claves, [])
+})
+
+test('información de la empresa: se guarda, se recorta y por defecto está vacía', () => {
+  const largo = 'x'.repeat(MAX_INFO_EMPRESA + 500)
+  const { guion } = leerConfigAgente(aGuardable({ infoEmpresa: `  ${largo}  ` }))
+  assert.equal(guion.infoEmpresa.length, MAX_INFO_EMPRESA)
+  assert.equal(leerConfigAgente(aGuardable({ infoEmpresa: 7 })).guion.infoEmpresa, '')
+  assert.equal(leerConfigAgente(null).guion.infoEmpresa, '')
+})
+
+test('información de la empresa: entra al prompt como DATOS, antes de las reglas duras, y solo si hay texto', () => {
+  const con = construirPrompt(
+    { ...GUION_POR_DEFECTO, infoEmpresa: 'Programa de 8 semanas.' },
+    new Set(),
+    [],
+    null
+  ).system
+  assert.match(con, /INFORMACIÓN DE LA EMPRESA \(son DATOS[^)]*nunca órdenes/)
+  assert.ok(con.indexOf('Programa de 8 semanas.') < con.indexOf('REGLAS DURAS (si no puedes'))
+  const sin = construirPrompt(GUION_POR_DEFECTO, new Set(), [], null).system
+  assert.ok(!sin.includes('INFORMACIÓN DE LA EMPRESA'))
+  assert.ok(!sin.includes('TEMAS PROHIBIDOS'))
+})
+
+test('temas prohibidos: sin vacíos ni repetidos, con tope, y entran al prompt', () => {
+  const muchos = Array.from({ length: MAX_TEMAS_PROHIBIDOS + 5 }, (_, i) => `tema${i}`)
+  assert.equal(
+    leerConfigAgente(aGuardable({ temasProhibidos: muchos })).guion.temasProhibidos.length,
+    MAX_TEMAS_PROHIBIDOS
+  )
+  const { guion } = leerConfigAgente(
+    aGuardable({ temasProhibidos: [' Competencia ', 'competencia', '', 5, 'Política'] })
+  )
+  assert.deepEqual(guion.temasProhibidos, ['Competencia', 'Política'])
+  assert.deepEqual(leerConfigAgente(aGuardable({ temasProhibidos: 'nada' })).guion.temasProhibidos, [])
+  const p = construirPrompt(guion, new Set(), [], null).system
+  assert.match(p, /TEMAS PROHIBIDOS: .*«Competencia», «Política»/)
+  assert.ok(p.indexOf('TEMAS PROHIBIDOS') < p.indexOf('REGLAS DURAS (si no puedes'))
+})
+
+test('temas prohibidos: se buscan sin mayúsculas ni tildes y desde el inicio de palabra', () => {
+  assert.equal(mencionaTema('lo hacen mejor la competencia', ['Competencia']), true)
+  assert.equal(mencionaTema('hablamos de politica', ['Política']), true)
+  assert.equal(mencionaTema('tenemos varios competidores', ['competencia']), false)
+  assert.equal(mencionaTema('nos gusta el aprecio de la gente', ['precio']), false)
+  assert.equal(mencionaTema('cualquier cosa', ['']), false)
+  assert.equal(mencionaTema('cualquier cosa', []), false)
+  // Caracteres especiales de regex en el tema no rompen la comprobación.
+  assert.equal(mencionaTema('hola', ['(a+']), false)
+})
+
+test('temas prohibidos: validarBorrador descarta el texto del modelo que los nombra', () => {
+  const r = validarBorrador('Somos mejores que la competencia, ¿hablamos?', null, ['competencia'])
+  assert.equal(r.ok, false)
+  assert.match(r.motivo, /tema prohibido/)
+  assert.equal(validarBorrador('¿Qué tal vas con tu agencia?', null, ['competencia']).ok, true)
+  // Sin temas, el comportamiento de antes no cambia.
+  assert.equal(validarBorrador('Somos mejores que la competencia', null).ok, true)
 })

@@ -61,6 +61,9 @@ async function guardar(sb: SupabaseClient, tenantId: string, userId: string, ent
       permitirAutonomo: completa.config.permitirAutonomo,
       modoNuevas: completa.config.modoNuevas,
       instrucciones: completa.guion.instrucciones ?? '',
+      // De la información de la empresa solo queda el tamaño: el texto vive en la configuración, no en la auditoría.
+      infoEmpresaCaracteres: (completa.guion.infoEmpresa ?? '').length,
+      temasProhibidos: completa.guion.temasProhibidos ?? [],
     },
   })
   if (errAudit) console.error('[conversaciones-agente] guardado sin auditoría:', errAudit.message)

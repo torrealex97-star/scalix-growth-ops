@@ -205,7 +205,10 @@ test('las rutas exigen rol de gestión; solo admin/director tocan la configuraci
   const ag = readFileSync('app/api/[tenant]/evergreen/conversaciones/agente/route.ts', 'utf8')
   for (const r of [resp, borr]) assert.match(r, /ROLES_GESTION as readonly string\[\]\)\.includes\(rol\)/)
   assert.match(resp, /limitar\(`conv:resp:\$\{sesion\.userId\}`/)
-  assert.match(borr, /validarBorrador\(typeof c\.texto === 'string' \? c\.texto : '', guion\.enlaceAgenda\)/)
+  assert.match(
+    borr,
+    /validarBorrador\(\s*typeof c\.texto === 'string' \? c\.texto : '',\s*guion\.enlaceAgenda,\s*guion\.temasProhibidos\s*\)/
+  )
   assert.match(ag, /ROLES_IA as readonly string\[\]/)
   // Todo lo que se guarda (PUT y PATCH) pasa por la lectura segura y deja auditoría.
   assert.match(ag, /aGuardable\(entrada\)/)

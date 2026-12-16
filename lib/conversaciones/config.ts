@@ -3,7 +3,15 @@
 // confía en lo guardado: un campo roto cae al valor seguro (apagado, sin enlace, topes bajos).
 
 import { CONFIG_POR_DEFECTO, type ConfigAgente, type ModoIA } from './agente'
-import { MAX_INSTRUCCIONES, type GuionAgente, type Objecion, type PasoGuion } from './redactor'
+import {
+  MAX_INFO_EMPRESA,
+  MAX_INSTRUCCIONES,
+  MAX_TEMA_PROHIBIDO,
+  MAX_TEMAS_PROHIBIDOS,
+  type GuionAgente,
+  type Objecion,
+  type PasoGuion,
+} from './redactor'
 
 export const CLAVE_CONFIG_AGENTE = 'conversaciones_agente'
 
@@ -17,6 +25,8 @@ export const GUION_POR_DEFECTO: GuionAgente = {
   enlaceAgenda: null,
   hechosPermitidos: [],
   instrucciones: '',
+  infoEmpresa: '',
+  temasProhibidos: [],
 }
 
 type Json = Record<string, unknown>
@@ -75,6 +85,21 @@ function leerObjeciones(v: unknown): Objecion[] {
     .filter((o): o is Objecion => o !== null)
 }
 
+/** Temas prohibidos: recortados, sin vacíos ni repetidos (sin importar mayúsculas), con tope de cantidad y de largo. */
+function leerTemasProhibidos(v: unknown): string[] {
+  if (!Array.isArray(v)) return []
+  const vistos = new Set<string>()
+  const salida: string[] = []
+  for (const x of v) {
+    const t = cadena(x, MAX_TEMA_PROHIBIDO)
+    if (!t || vistos.has(t.toLowerCase())) continue
+    vistos.add(t.toLowerCase())
+    salida.push(t)
+    if (salida.length >= MAX_TEMAS_PROHIBIDOS) break
+  }
+  return salida
+}
+
 export function leerConfigAgente(guardado: unknown): ConfigCompleta {
   let j: unknown = guardado
   if (typeof guardado === 'string') {
@@ -109,6 +134,8 @@ export function leerConfigAgente(guardado: unknown): ConfigCompleta {
           .slice(0, 20)
       : [],
     instrucciones: cadena(j.instrucciones, MAX_INSTRUCCIONES) ?? '',
+    infoEmpresa: cadena(j.infoEmpresa, MAX_INFO_EMPRESA) ?? '',
+    temasProhibidos: leerTemasProhibidos(j.temasProhibidos),
   }
   return { config, guion }
 }

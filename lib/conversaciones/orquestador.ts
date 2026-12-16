@@ -228,7 +228,7 @@ export async function procesarMensajeEntrante(
       memoria
     )
     const r = await deps.ia({ system: prompt.system, messages: prompt.messages, maxTokens: 300, temperature: 0.4 })
-    const v = validarBorrador(r.text, guion.enlaceAgenda)
+    const v = validarBorrador(r.text, guion.enlaceAgenda, guion.temasProhibidos)
     if (!v.ok) {
       await traspasar(sb, tenantId, c, `validacion: ${v.motivo}`, mensajeEntranteId, false, repartir)
       return { accion: 'traspaso', motivo: `validacion: ${v.motivo}` }
