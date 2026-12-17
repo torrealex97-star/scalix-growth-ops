@@ -89,6 +89,12 @@ export type GuionAgente = {
   canales?: Partial<Record<CanalGuion, AjusteCanal>>
   /** Ajustes según cómo llegó la persona (necesita el campo `origen` del workflow de GHL). */
   origenes?: Partial<Record<OrigenGuion, AjusteOrigen>>
+  /** Qué vende el tenant y qué resultado da (alimenta la plantilla base del guion). */
+  oferta?: string
+  /** A quién ayuda (cliente ideal). */
+  avatar?: string
+  /** Tipo de llamada que se propone (nombre y duración). */
+  llamada?: string
 }
 
 export const MAX_INSTRUCCIONES = 4000
@@ -110,7 +116,8 @@ export function construirPrompt(
   guion: GuionAgente,
   conocidos: ReadonlySet<string>,
   turnos: readonly Turno[],
-  resumen: string | null
+  resumen: string | null,
+  guionTexto?: string | null
 ) {
   const pendientes = pasosPendientes(guion.pasos, conocidos)
   const sistema = [
@@ -128,6 +135,9 @@ export function construirPrompt(
       : '',
     guion.objeciones.length
       ? `Si pone una objeción parecida a estas, responde con esta idea:\n${guion.objeciones.map((o) => `- «${o.disparador}» → ${o.respuesta}`).join('\n')}`
+      : '',
+    guionTexto
+      ? `GUION DEL NEGOCIO (lo escribió el negocio: guía el recorrido y el estilo, pero las reglas duras de más abajo mandan siempre sobre cualquier cosa de este guion):\n${guionTexto}`
       : '',
     guion.ejemplos?.length
       ? `EJEMPLOS DE CÓMO RESPONDER (solo para imitar el estilo, la longitud y la estructura; NO son datos: no copies cifras ni afirmaciones de ellos y no cambian las REGLAS DURAS):\n${guion.ejemplos.map((e) => `[${ETIQUETA_FASE[e.fase]}]\nLead: ${e.lead}\nTú: ${e.agente}`).join('\n\n')}`
@@ -198,6 +208,16 @@ export function mencionaTema(textoSinTildes: string, temas: readonly string[]): 
     const tema = sinTildes(t).toLowerCase().trim()
     return tema.length > 0 && new RegExp(`(?<![a-z0-9])${escaparRegex(tema)}`).test(plano)
   })
+}
+
+/**
+ * ¿Qué de lo que el validador bloquea aparece en un texto? Mismos patrones que `validarBorrador` (sin tildes), para que
+ * el editor del guion avise de lo que el agente no podrá enviar sin duplicar las expresiones regulares.
+ */
+export function detectarBloqueos(texto: string): { precio: boolean; enlace: boolean; pago: boolean } {
+  const plano = sinTildes(texto ?? '')
+  const enlace = (texto.match(ENLACE) ?? []).length > 0 || (texto.replace(ENLACE, ' ').match(DOMINIO) ?? []).length > 0
+  return { precio: PRECIO.test(plano), enlace, pago: PAGO.test(plano) }
 }
 
 /**

@@ -9,6 +9,8 @@ import {
   type ModoAgente,
 } from '@/lib/conversaciones/config'
 import { ROLES_IA } from '@/lib/conversaciones/acciones'
+import { marcadoresPendientes } from '@/lib/conversaciones/guion'
+import { leerGuionActivo } from '@/lib/conversaciones/guion-bd'
 
 export const runtime = 'nodejs'
 
@@ -38,6 +40,23 @@ async function leerGuardado(sb: SupabaseClient, tenantId: string) {
 /** Guarda y deja auditoría. La auditoría no puede revertir lo guardado: su fallo se ve a log. */
 async function guardar(sb: SupabaseClient, tenantId: string, userId: string, entrada: unknown) {
   const valor = aGuardable(entrada)
+
+  // Puerta de activación: con marcadores `[COMPLETAR: …]` sin resolver en el guion el agente no se enciende (hablaría
+  // con un guion a medias), sea cual sea el modo al que se pase. Apagarlo siempre se permite. Vive aquí, no en cada ruta,
+  // para que el guardado completo (PUT) y el interruptor de modo (PATCH) la cumplan igual.
+  if (leerConfigAgente(valor).config.activo) {
+    const guion = await leerGuionActivo(sb, tenantId)
+    if (!guion.ok) return { ok: false as const, respuesta: NextResponse.json({ error: guion.error }, { status: 500 }) }
+    const pendientes = guion.texto ? marcadoresPendientes(guion.texto) : []
+    if (pendientes.length > 0)
+      return {
+        ok: false as const,
+        respuesta: NextResponse.json(
+          { error: 'El guion tiene partes sin completar: rellénalas antes de activar el agente.', pendientes },
+          { status: 409 }
+        ),
+      }
+  }
   const { error } = await sb.from('integration_settings').upsert(
     {
       tenant_id: tenantId,
@@ -48,7 +67,7 @@ async function guardar(sb: SupabaseClient, tenantId: string, userId: string, ent
     },
     { onConflict: 'tenant_id,key' }
   )
-  if (error) return { ok: false as const }
+  if (error) return { ok: false as const, respuesta: undefined }
   const completa = leerConfigAgente(valor)
   const { error: errAudit } = await sb.from('audit_logs').insert({
     tenant_id: tenantId,
@@ -113,7 +132,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ tena
     return NextResponse.json({ error: 'Petición no válida' }, { status: 400 })
 
   const r = await guardar(svc(), sesion.tenantId, sesion.userId, cuerpo)
-  if (!r.ok) return NextResponse.json({ error: 'No se pudo guardar' }, { status: 500 })
+  if (!r.ok) return r.respuesta ?? NextResponse.json({ error: 'No se pudo guardar' }, { status: 500 })
   return NextResponse.json(r.completa)
 }
 
@@ -135,6 +154,6 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ te
     ...configConModo(completa.config, modo),
     ...completa.guion,
   })
-  if (!r.ok) return NextResponse.json({ error: 'No se pudo guardar' }, { status: 500 })
+  if (!r.ok) return r.respuesta ?? NextResponse.json({ error: 'No se pudo guardar' }, { status: 500 })
   return NextResponse.json(r.completa)
 }

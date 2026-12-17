@@ -17,6 +17,12 @@ export const EVENTO_MODO_AGENTE = 'agente-modo-cambiado'
  * Estado ÚNICO del agente en pantalla: lo guardado en el servidor (`guardado`), lo que se está editando (`edicion`)
  * y las acciones. El cambio de modo va por PATCH (solo el modo) para no guardar a medias lo que se esté editando.
  */
+/** Mensaje de un error del servidor; si la puerta de activación devuelve marcadores `[COMPLETAR: …]`, los enumera. */
+function mensajeError(body: { error?: string; pendientes?: unknown }, porDefecto: string): string {
+  const faltan = Array.isArray(body.pendientes) ? body.pendientes.filter((p): p is string => typeof p === 'string') : []
+  return `${body.error ?? porDefecto}${faltan.length ? ` Faltan: ${faltan.join(' · ')}.` : ''}`
+}
+
 export function useAgente() {
   const tenant = useTenant()
   const base = `/api/${tenant}/evergreen/conversaciones/agente`
@@ -67,7 +73,7 @@ export function useAgente() {
         body: JSON.stringify({ ...edicion.config, ...edicion.guion }),
       })
       const body = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(body.error ?? 'No se pudo guardar')
+      if (!res.ok) throw new Error(mensajeError(body, 'No se pudo guardar'))
       setGuardado({ config: body.config, guion: body.guion })
       setEdicion({ config: body.config, guion: body.guion })
       await cargar() // refresca el historial de versiones
@@ -90,7 +96,7 @@ export function useAgente() {
         body: JSON.stringify({ modo }),
       })
       const body = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(body.error ?? 'No se pudo cambiar el modo')
+      if (!res.ok) throw new Error(mensajeError(body, 'No se pudo cambiar el modo'))
       const nueva: ConfigAgente = body.config
       // Lo guardado pasa a ser lo que devolvió el servidor; en lo que se está editando solo se toca lo del modo.
       setGuardado((g) => (g ? { ...g, config: nueva } : g))

@@ -31,6 +31,31 @@ No se ha copiado código; las carpetas `enterprise/` de Chatwoot (SLA, capacity,
 - Fallo de IA, validación o envío → pasa a una persona y se anota; nunca se reintenta a ciegas.
 - El eco que GHL devuelve de un envío de la IA se guarda como mensaje de la IA (no como respuesta humana).
 
+## Guion editable por subcuenta
+
+Cada subcuenta escribe o pega su guion de setting en **Agente de IA › Guion del agente** (texto completo, hasta 20.000
+caracteres). Lo lee el agente real: se inserta en el prompt **antes** de las reglas duras, que no son editables y
+mandan siempre; `validarBorrador` no cambia, así que un guion que ordene dar precios o enlaces ajenos no consigue que se
+envíen. Sin guion propio el agente usa los campos estructurados de arriba, como antes.
+
+- **Plantilla base**: «Cargar plantilla» genera el texto en el navegador con los datos de esa misma subcuenta
+  (negocio, oferta, cliente ideal, tono, enlace de agenda, hechos y llamada). No contiene datos de ningún negocio: lo que
+  falta queda como `[COMPLETAR: …]`. Es un recorrido en 6 etapas (apertura, valor con curiosidad, permiso, tres
+  preguntas de cualificación, puente, llamada reservada) con una pregunta por mensaje.
+- **Puerta de activación**: con marcadores `[COMPLETAR: …]` sin resolver no se puede activar el agente (la ruta responde
+  409 con la lista) y, si ya estaba activo, calla (`guion_incompleto`) en vez de hablar con un guion a medias.
+- **Versiones**: se conservan las 10 últimas por subcuenta, una activa; guardar numera de forma atómica en BD y
+  «Restaurar» crea una versión nueva con el texto antiguo (no reescribe el historial). Cada guardado deja un evento en
+  `audit_logs` (`conversaciones_guion`).
+- **Avisos al editar** (no bloquean): enlaces (solo se puede enviar el de agenda), precios o condiciones (el agente no
+  los da y traspasa) y claves o contraseñas pegadas (el texto llega al modelo).
+- **Entrenamiento** usa el mismo guion: el prompt base inicial es el guion activo de la subcuenta y «Aplicar al agente»
+  lo guarda como versión nueva. Lo que antes vivía solo en `localStorage` se ofrece una vez para importarlo, con
+  confirmación. La semilla de ejemplo ya no ordena ocultar que es una IA: si preguntan si es una persona o un bot, ni se
+  afirma ni se niega y pasa a una persona.
+- Permisos: leer y escribir el guion es solo de `admin` y `director`; la lectura por RLS abarca a los roles de gestión.
+  Si falla la LECTURA del guion en el orquestador, no se responde a ciegas (`error`).
+
 ## Activarlo (paso a paso)
 
 Todo se hace desde **Conversaciones › Agente de IA** (solo admin/director); la pantalla dice qué paso toca:
@@ -146,6 +171,13 @@ hora de Madrid. La unidad es la **persona** (`contact_id`, o la conversación si
   frente al periodo anterior; el rendimiento por publicación (qué contenido genera conversaciones) necesita el id de la
   publicación en el payload comentario→DM y queda para una fase siguiente.
 
+**Guion de texto (versionado).** Además de las instrucciones, el negocio puede escribir el guion completo como texto: se
+carga la plantilla base (se rellena con «Datos para la plantilla del guion»: qué vendes, a quién y qué llamada propones) y
+se completan los `[COMPLETAR: …]`. Entra al prompt ANTES de las secciones de instrucciones, datos, temas prohibidos y
+ejemplos, y las reglas duras mandan siempre sobre todo ello. **Puerta de activación:** mientras el guion tenga
+`[COMPLETAR: …]` sin resolver no se puede pasar a Borrador ni a Autónomo (el servidor responde 409 y la pantalla enumera
+lo que falta); apagar siempre se permite.
+
 ## Pendiente de verificar con una cuenta real (no se pudo desde el desarrollo)
 
 - Escopes del token de GHL: hace falta lectura de conversaciones y mensajes además de `conversations/message.write`.
@@ -153,6 +185,11 @@ hora de Madrid. La unidad es la **persona** (`contact_id`, o la conversación si
 - Que el token de GHL tenga ESCRITURA de mensajes: «Comprobar permisos» solo verifica lectura.
 - Si GHL permite/rechaza enviar por «IG» fuera de las 24 h (hoy la app impone 24 h para todos).
 - Que el eco saliente de GHL trae el mismo texto que se envió (así se reconoce).
+- La migración `20261216100000_conversaciones_guion_versiones.sql` está aplicada en producción desde el 2026-12-17
+  (dry-run con rollback, aislamiento sin membresía = 0 filas, advisors sin avisos nuevos). El aviso INFO de FK sin índice
+  en `autor_user_id` es esperado: la tabla tiene como máximo 10 filas por subcuenta.
+- El editor del guion y la pestaña de Entrenamiento no se han probado en un navegador con sesión real (solo código
+  fuente, tipos y lint).
 
 ## Datos personales
 

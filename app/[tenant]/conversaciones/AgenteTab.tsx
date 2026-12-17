@@ -18,6 +18,10 @@ import { useAgente } from '@/components/conversaciones/agente/useAgente'
 import { useConexionAgente } from '@/components/conversaciones/agente/useConexionAgente'
 import { useMetricasAgente } from '@/components/conversaciones/agente/useMetricasAgente'
 
+import { useTenant } from '@/lib/tenant-context'
+import GuionEditor from './GuionEditor'
+import DatosPlantilla from '@/components/conversaciones/agente/DatosPlantilla'
+
 const ANCLAS_CONEXION = ['credenciales', 'permisos', 'secreto', 'webhook']
 
 /**
@@ -25,6 +29,7 @@ const ANCLAS_CONEXION = ['credenciales', 'permisos', 'secreto', 'webhook']
  * dice y ver sus KPIs. Orden: si falta algo por conectar o escribir, lo pendiente va ANTES de las cifras.
  */
 export default function AgenteTab() {
+  const tenant = useTenant()
   const agente = useAgente()
   const { guardado, edicion, sucio } = agente
 
@@ -119,6 +124,8 @@ export default function AgenteTab() {
           {conexionUI}
         </>
       )}
+      <DatosPlantilla agente={agente} />
+      <GuionEditor tenant={tenant} guion={edicion.guion} />
       <TiemposRespuesta agente={agente} />
       <AjustesAgente agente={agente} />
 

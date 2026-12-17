@@ -3,6 +3,8 @@ import { asignarRoundRobin } from './asignar'
 import { decidirAgente, esperaAntesDeEnviar, type MensajeHistorial } from './agente'
 import { CLAVE_CONFIG_AGENTE, leerConfigAgente } from './config'
 import { esEstado } from './estados'
+import { marcadoresPendientes } from './guion'
+import { leerGuionActivo } from './guion-bd'
 import { memoriaParaPrompt } from './memoria-bd'
 import { registrarMensaje } from './persistir'
 import { construirPrompt, guionParaConversacion, ORIGENES_GUION, validarBorrador } from './redactor'
@@ -232,6 +234,14 @@ export async function procesarMensajeEntrante(
   )
   if (!decision.actua) return { accion: 'silencio', motivo: decision.motivo }
 
+  // Guion propio del tenant (solo para los mensajes que llegarían al modelo). Sin poder leerlo no se responde a ciegas;
+  // con marcadores `[COMPLETAR: …]` sin resolver el agente calla: el guion está a medias.
+  const guionActivo = await leerGuionActivo(sb, tenantId)
+  if (!guionActivo.ok) return { accion: 'error', error: guionActivo.error }
+  const guionTexto = guionActivo.texto
+  if (guionTexto && marcadoresPendientes(guionTexto).length > 0)
+    return { accion: 'silencio', motivo: 'guion_incompleto' }
+
   // Idempotencia: un mensaje se procesa UNA vez (el webhook se reintenta y la sincronización lo repite).
   const { data: previo, error: previoErr } = await sb
     .from('conversation_events')
@@ -294,7 +304,8 @@ export async function procesarMensajeEntrante(
       guionConv,
       conocidos,
       historial.map((m) => ({ autor: m.autor === 'sistema' ? 'humano' : m.autor, texto: m.texto })),
-      memoria
+      memoria,
+      guionTexto
     )
     const r = await deps.ia({ system: prompt.system, messages: prompt.messages, maxTokens: 300, temperature: 0.4 })
     const v = validarBorrador(r.text, guionConv.enlaceAgenda, guionConv.temasProhibidos)
