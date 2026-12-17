@@ -39,7 +39,10 @@ async function autorizar(req: NextRequest, tenant: string) {
     data: { user },
   } = await authed.auth.getUser()
   if (!user) return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
-  const { data: row } = await authed.from('users').select('roles(key)').eq('id', user.id).single()
+  const { data: row, error: rolError } = await authed.from('users').select('roles(key)').eq('id', user.id).single()
+  if (rolError) {
+    return NextResponse.json({ error: `No se pudo comprobar el rol: ${rolError.message}` }, { status: 500 })
+  }
   const role = (row?.roles as { key?: string } | null)?.key
   if (!t.isSuperAdmin && role !== 'admin' && role !== 'director') {
     return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
@@ -51,7 +54,7 @@ export async function POST() {
   return NextResponse.json(
     {
       error:
-        'La programación de 30 min se retiró: Meta se sincroniza por GitHub Actions (diario 03:00 UTC). Usa DELETE para retirar un job residual.',
+        'La programación de 30 min se retiró: Meta se sincroniza a diario con Vercel Cron (04:00 UTC). Usa DELETE para retirar un job residual.',
     },
     { status: 405 }
   )

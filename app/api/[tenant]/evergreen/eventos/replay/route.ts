@@ -34,7 +34,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
   let tenantId: string | null = null
 
   if (viaCron) {
-    const { data } = await sb.from('tenants').select('id').eq('slug', tenant).eq('status', 'active').maybeSingle()
+    const { data, error: tenantErr } = await sb
+      .from('tenants')
+      .select('id')
+      .eq('slug', tenant)
+      .eq('status', 'active')
+      .maybeSingle()
+    // Un fallo de lectura no es «subcuenta no encontrada»: el cron reintenta en vez de descartar.
+    if (tenantErr) {
+      console.error('[eventos/replay] no se pudo leer la subcuenta:', tenantErr.message)
+      return NextResponse.json({ error: 'No se pudo comprobar la subcuenta' }, { status: 500 })
+    }
     tenantId = data?.id ?? null
     if (!tenantId) return NextResponse.json({ error: 'Subcuenta no encontrada' }, { status: 404 })
   } else {

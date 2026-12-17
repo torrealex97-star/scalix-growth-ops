@@ -99,26 +99,26 @@ test('una sync delegada con la última corrida fallida se pinta sync_fallido, no
   assert.match(r.detail, /falló/)
 })
 
-test('el workflow delegado existe, apunta a la ruta real y usa el secret', () => {
+test('Vercel lo ejecuta los lunes y el workflow queda solo como disparo manual', () => {
+  const vercel = JSON.parse(read('vercel.json'))
+  const semanal = vercel.crons.filter((c) => c.path === '/api/_/evergreen/cron/sequra-morosos')
+  assert.equal(semanal.length, 1)
+  assert.match(semanal[0].schedule, /^\d+ \d+ \* \* 1$/, 'semanal (lunes)')
   const yml = read(WORKFLOW)
   assert.match(yml, /name: ['"]cron: sequra-morosos['"]/)
-  assert.match(yml, /- cron: '\d+ \d+ \* \* 1'/, 'schedule semanal (lunes)')
+  assert.doesNotMatch(yml, /^\s+schedule:/m, 'con schedule activo correría dos veces')
   assert.match(yml, /workflow_dispatch:/)
   assert.match(yml, /\/api\/_\/evergreen\/cron\/sequra-morosos/, 'la URL debe ser la ruta global del cron')
   assert.match(yml, /secrets\.CRON_SECRET/)
 })
 
-test('SYNC_DEFS declara la sync con su planificador real (GitHub Actions)', () => {
+test('SYNC_DEFS declara la sync con su planificador real (Vercel) y su ruta está en vercel.json', () => {
   const m = read('lib/ops/sync-health.ts')
-  const bloque = m.slice(m.indexOf("id: 'sequra-morosos'"))
+  const bloque = m.slice(m.indexOf("id: 'sequra-morosos'"), m.indexOf("id: 'sequra-morosos'") + 600)
   assert.match(bloque, /route: 'cron\/sequra-morosos'/, 'sin ruta declarada sería huérfana')
   assert.match(bloque, /table: 'sequra_delinquent_customers'/)
-  assert.match(bloque, /manualReason:/, 'manual-por-delegación también se justifica')
-  assert.match(bloque, /cron-sequra-morosos\.yml/, 'el motivo cita el workflow real')
-  assert.doesNotMatch(bloque, /scheduler: 'vercel'/, 'si se declara vercel, el panel diría "sin planificador"')
-  // Dejarla `vercel` con la ruta fuera de vercel.json pinta un rojo falso: solo meta-ads y
-  // reminders viven ahí; el resto lo ejecuta GitHub Actions.
+  assert.match(bloque, /scheduler: 'vercel'/)
+  // Declararla `vercel` sin estar en vercel.json pintaría «sin planificador»: las dos cosas van juntas.
   const vercel = JSON.parse(read('vercel.json'))
-  const paths = (vercel.crons ?? []).map((c) => c.path)
-  assert.ok(!paths.some((p) => p.includes('sequra-morosos')), 'sequra no está en vercel.json')
+  assert.ok(vercel.crons.some((c) => c.path === '/api/_/evergreen/cron/sequra-morosos'))
 })

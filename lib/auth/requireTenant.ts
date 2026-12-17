@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server'
 import { CABECERA_REQUEST_ID, CABECERA_RUTA } from '@/lib/observability/peticion'
 import { tagRequestScope } from '@/lib/observability/sentry'
 import { leerRolMembresia, resolverRol } from './rol-efectivo'
+import { evaluarLecturaAcceso, MENSAJE_FALLO_DE_LECTURA } from './lectura-acceso'
 import type { AppRole } from './permissions'
 
 /**
@@ -56,30 +57,51 @@ export async function requireTenant(tenantSlug: string): Promise<
 
   // Las tres lecturas son independientes entre sí: en paralelo se paga UN viaje a la BD en vez de tres
   // seguidos (esto corre en cada una de las ~158 rutas API).
-  const [{ data: tenant }, { data: isSuperAdminData }, { data: callerRow }] = await Promise.all([
+  const [
+    { data: tenantRow, error: tenantError },
+    { data: isSuperAdminData, error: superAdminError },
+    { data: callerRow, error: callerError },
+  ] = await Promise.all([
     authed.from('tenants').select('id, status').eq('slug', tenantSlug).maybeSingle(),
     authed.rpc('is_super_admin'),
-    authed.from('users').select('roles(key)').eq('id', user.id).single(),
+    authed.from('users').select('roles(key)').eq('id', user.id).maybeSingle(),
   ])
-  if (!tenant || tenant.status !== 'active') {
+  // Un fallo de lectura no es «esta subcuenta no existe»: se distingue con 500 en vez de mentir con 404.
+  const lecturaTenant = evaluarLecturaAcceso(
+    { data: tenantRow, error: tenantError },
+    { status: 404, mensaje: 'Subcuenta no encontrada' }
+  )
+  if (!lecturaTenant.ok) {
+    return { error: NextResponse.json({ error: lecturaTenant.mensaje }, { status: lecturaTenant.status }) }
+  }
+  // `is_super_admin` y el rol son parte de la autorización: si no se pudieron leer, no se decide a ciegas.
+  if (superAdminError || callerError) {
+    return { error: NextResponse.json({ error: MENSAJE_FALLO_DE_LECTURA }, { status: 500 }) }
+  }
+  if (lecturaTenant.data.status !== 'active') {
     return { error: NextResponse.json({ error: 'Subcuenta no encontrada' }, { status: 404 }) }
   }
+  const tenant = lecturaTenant.data
   const isSuperAdmin = !!isSuperAdminData
 
   // El rol de tenencia EN ESTA SUBCUENTA se lee aquí, junto con la membresía: es lo que pone el techo
   // al rol funcional (que es global y por tanto el mismo en todas las subcuentas).
   let rolMembresia: ReturnType<typeof leerRolMembresia> = null
   if (!isSuperAdmin) {
-    const { data: membership } = await authed
+    const { data: membership, error: membershipError } = await authed
       .from('tenant_members')
       .select('id, role')
       .eq('tenant_id', tenant.id)
       .eq('user_id', user.id)
       .maybeSingle()
-    if (!membership) {
-      return { error: NextResponse.json({ error: 'No tienes acceso a esta subcuenta' }, { status: 403 }) }
+    const lecturaMembresia = evaluarLecturaAcceso(
+      { data: membership, error: membershipError },
+      { status: 403, mensaje: 'No tienes acceso a esta subcuenta' }
+    )
+    if (!lecturaMembresia.ok) {
+      return { error: NextResponse.json({ error: lecturaMembresia.mensaje }, { status: lecturaMembresia.status }) }
     }
-    rolMembresia = leerRolMembresia((membership as { role?: unknown }).role)
+    rolMembresia = leerRolMembresia((lecturaMembresia.data as { role?: unknown }).role)
   }
 
   // Resuelto aquí una sola vez para que las ~40 rutas que necesitan el rol del caller

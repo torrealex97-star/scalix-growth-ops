@@ -13,7 +13,10 @@ function serviceClient() {
 }
 
 async function getRole(sb: ReturnType<typeof serviceClient>, userId: string) {
-  const { data } = await sb.from('users').select('id, roles(key)').eq('id', userId).single()
+  const { data, error } = await sb.from('users').select('id, roles(key)').eq('id', userId).single()
+  // Sin rol fiable no se decide el alcance: un fallo se leía como «no es admin» y enseñaba solo
+  // las sugerencias propias como si fuera la vista completa.
+  if (error) throw new Error(`No se pudo comprobar el rol: ${error.message}`)
   return (data?.roles as { key?: string } | null)?.key ?? null
 }
 

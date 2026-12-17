@@ -68,12 +68,19 @@ export async function procesarEntradaCompra(opciones: {
   const { tenant } = await params
 
   const sb = servicio()
-  const { data: tenantRow } = await sb
+  const { data: tenantRow, error: tenantErr } = await sb
     .from('tenants')
     .select('id, status')
     .eq('slug', tenant)
     .eq('status', 'active')
     .single()
+
+  // Un fallo de BD NO es «la subcuenta no existe»: si respondiera 401, el proveedor daría la
+  // entrega por rechazada y no la reintentaría — la compra se perdería. 500 para que reintente.
+  if (tenantErr) {
+    console.error(`[${fuente}-webhook] no se pudo comprobar la subcuenta:`, tenantErr.message)
+    return NextResponse.json({ error: 'No se pudo comprobar la subcuenta' }, { status: 500 })
+  }
 
   // Subcuenta inexistente y firma inválida responden IGUAL (401 'Firma inválida', sin pistas): si
   // no, el endpoint sirve para averiguar qué subcuentas existen. Es el criterio de Calendly; el

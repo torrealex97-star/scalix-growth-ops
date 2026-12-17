@@ -220,12 +220,18 @@ export async function erasePerson(
 
   // Los correos se leen ANTES de anonimizar: después ya no existirían, y `fathom_match_review` los
   // necesita para alcanzar las filas que nunca tuvieron contacto asociado.
-  const { data: contacto } = await sb
+  const { data: contacto, error: contactoErr } = await sb
     .from('contacts')
     .select('email, email_normalized, ghl_contact_id')
     .eq('tenant_id', tenantId)
     .eq('id', contactId)
     .maybeSingle()
+  // Un fallo de lectura NO es «esta persona no tiene correo»: sin los correos, las filas que solo
+  // se alcanzan por email (`fathom_match_review`) no se borrarían y el informe diría «completo»
+  // dejando PII viva. Se aborta: mejor un borrado que falla y se repite que uno que miente.
+  if (contactoErr) {
+    throw new Error('No se pudo leer el contacto: sin sus correos el borrado quedaría incompleto')
+  }
   const correos = [...new Set([contacto?.email, contacto?.email_normalized].filter(Boolean) as string[])]
 
   const ghlId = (contacto as { ghl_contact_id?: string | null } | null)?.ghl_contact_id ?? null

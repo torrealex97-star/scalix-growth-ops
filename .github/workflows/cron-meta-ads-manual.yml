@@ -1,5 +1,5 @@
 # Disparo MANUAL del cron de ANUNCIOS de Meta. Sin schedule: Vercel Cron ya lo lanza a diario
-# (02:00 UTC, ver vercel.json — Hobby solo admite 2 crons). Este workflow existe para re-lanzar
+# (02:00 UTC, ver vercel.json). Este workflow existe para re-lanzar
 # la sync de anuncios a demanda (p. ej. tras corregir el cliente de Meta) con el mismo
 # mecanismo y la misma autenticación (Bearer CRON_SECRET) que el resto de crons.
 name: 'cron: meta-ads (manual)'

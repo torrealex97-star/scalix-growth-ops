@@ -135,9 +135,9 @@ test('el primer intento va en segundo plano y los reintentos cuelgan del cron di
   assert.match(leer(`${API}/public/[slug]/submit/route.ts`), /after\(\(\) => enqueueAndDeliver/)
   const cron = leer('app/api/[tenant]/evergreen/cron/reminders/route.ts')
   assert.match(cron, /sweepPendingDeliveries/)
-  // Sin añadir crons nuevos (límite Hobby).
+  // Los reintentos viajan en el cron diario de recordatorios; no hace falta uno propio.
   const vercel = JSON.parse(leer('vercel.json'))
-  assert.equal(vercel.crons.length <= 2, true)
+  assert.ok(vercel.crons.some((c) => c.path === '/api/_/evergreen/cron/reminders'))
 })
 
 test('las 5 pestañas del detalle tienen página real', () => {

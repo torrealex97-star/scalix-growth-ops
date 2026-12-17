@@ -60,27 +60,36 @@ export async function crearContratoEquipo(input: ContratoEquipoInput): Promise<C
   try {
     // `users` no tiene tenant_id: el miembro debe pertenecer a esta subcuenta
     // (mismo guard que la ruta manual) para no generar contratos cruzados.
-    const { data: membership } = await sb
+    const { data: membership, error: membershipErr } = await sb
       .from('tenant_members')
       .select('id')
       .eq('tenant_id', tenantId)
       .eq('user_id', userId)
       .maybeSingle()
+    if (membershipErr)
+      return {
+        ok: false,
+        estado: 'error',
+        emailed: false,
+        error: `No se pudo comprobar el miembro: ${membershipErr.message}`,
+      }
     if (!membership) return { ok: false, estado: 'error', emailed: false, error: 'Miembro no encontrado' }
 
-    const { data: member } = await sb
+    const { data: member, error: memberErr } = await sb
       .from('users')
       .select(
         'id, full_name, email, personal_email, phone, dni, address, start_date, base_salary, default_affiliate_commission_percent'
       )
       .eq('id', userId)
       .maybeSingle()
+    if (memberErr)
+      return { ok: false, estado: 'error', emailed: false, error: `No se pudo leer el miembro: ${memberErr.message}` }
     if (!member) return { ok: false, estado: 'error', emailed: false, error: 'Miembro no encontrado' }
 
     // Dedup (solo en la cadena de alta; la ruta manual FUERZA): el último
     // contrato de equipo del usuario en esta subcuenta manda.
     if (!input.force) {
-      const { data: previo } = await sb
+      const { data: previo, error: previoErr } = await sb
         .from('contracts')
         .select('id, status, signing_token')
         .eq('kind', 'equipo')
@@ -89,6 +98,14 @@ export async function crearContratoEquipo(input: ContratoEquipoInput): Promise<C
         .order('created_at', { ascending: false })
         .limit(1)
         .maybeSingle()
+      // Si no se puede comprobar el contrato previo, no se crea otro (duplicaría el firmable).
+      if (previoErr)
+        return {
+          ok: false,
+          estado: 'error',
+          emailed: false,
+          error: `No se pudo comprobar el contrato previo: ${previoErr.message}`,
+        }
       if (previo?.status === 'firmado') {
         return {
           ok: true,
@@ -141,24 +158,38 @@ export async function crearContratoEquipo(input: ContratoEquipoInput): Promise<C
     // (si no hay específica, cualquier activa de equipo de la subcuenta).
     let templateId = input.templateId ?? null
     if (!templateId) {
-      const { data: plantillas } = await sb
+      const { data: plantillas, error: plantillasErr } = await sb
         .from('contract_templates')
         .select('id, role_key')
         .eq('tenant_id', tenantId)
         .eq('kind', 'equipo')
         .eq('is_active', true)
+      if (plantillasErr)
+        return {
+          ok: false,
+          estado: 'error',
+          emailed: false,
+          error: `No se pudieron leer las plantillas de equipo: ${plantillasErr.message}`,
+        }
       const pool = (plantillas ?? []) as { id: string; role_key: string | null }[]
       const roleDeseado = input.roleKey ?? 'affiliate'
       templateId = pool.find((p) => p.role_key === roleDeseado)?.id ?? pool[0]?.id ?? null
     }
     let templateBody = ''
     if (templateId) {
-      const { data: tpl } = await sb
+      const { data: tpl, error: tplErr } = await sb
         .from('contract_templates')
         .select('body')
         .eq('id', templateId)
         .eq('tenant_id', tenantId)
         .maybeSingle()
+      if (tplErr)
+        return {
+          ok: false,
+          estado: 'error',
+          emailed: false,
+          error: `No se pudo leer la plantilla del contrato: ${tplErr.message}`,
+        }
       templateBody = tpl?.body ?? ''
     }
 
@@ -169,7 +200,15 @@ export async function crearContratoEquipo(input: ContratoEquipoInput): Promise<C
     } else {
       // Acotado a ESTA subcuenta: `sb` es service-role y se salta RLS, así que sin el filtro las
       // condiciones del contrato se calculaban con las reglas de comisión de TODAS las subcuentas.
-      const { data: rules } = await sb.from('commission_rules').select('*').eq('tenant_id', tenantId)
+      const { data: rules, error: rulesErr } = await sb.from('commission_rules').select('*').eq('tenant_id', tenantId)
+      // Sin las reglas no se inventan condiciones por defecto: el contrato saldría con un % falso.
+      if (rulesErr)
+        return {
+          ok: false,
+          estado: 'error',
+          emailed: false,
+          error: `No se pudieron leer las reglas de comisión: ${rulesErr.message}`,
+        }
       terms = buildDefaultTerms(
         {
           id: member.id,

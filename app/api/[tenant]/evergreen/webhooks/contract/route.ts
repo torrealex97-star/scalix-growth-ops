@@ -18,12 +18,18 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     // inexistente y secreto incorrecto responden IGUAL (401) para no permitir enumerar slugs con
     // la diferencia 401/404.
     const { tenant } = await params
-    const { data: tenantRow } = await sb
+    const { data: tenantRow, error: tenantErr } = await sb
       .from('tenants')
       .select('id, status')
       .eq('slug', tenant)
       .eq('status', 'active')
       .single()
+    // Un fallo de lectura NO es «secreto incorrecto»: con 401 la herramienta de firma no reintenta
+    // y el contrato firmado se queda sin marcar. 500 para que vuelva a entregarlo.
+    if (tenantErr) {
+      console.error('[contract] no se pudo comprobar la subcuenta:', tenantErr.message)
+      return NextResponse.json({ error: 'No se pudo comprobar la subcuenta' }, { status: 500 })
+    }
     if (!tenantRow) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const cfg = await getTenantConfigWithFallback(tenantRow.id, true)
     // Fail-closed: si el secret no está configurado o no coincide, rechazamos.
@@ -52,18 +58,21 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     const tenantId = tenantRow.id
 
     // Resolver el contrato objetivo (siempre dentro de esta subcuenta)
+    // Cada resolución consume su error: un fallo de lectura leído como «no hay contrato» dejaba el
+    // evento sin aplicar y respondía como si el contrato no existiera.
     let targetId: string | null = contractId
     if (targetId) {
-      const { data } = await sb
+      const { data, error } = await sb
         .from('contracts')
         .select('id')
         .eq('id', targetId)
         .eq('tenant_id', tenantId)
         .maybeSingle()
+      if (error) throw new Error(`No se pudo leer el contrato: ${error.message}`)
       targetId = data?.id ?? null
     }
     if (!targetId && saleId) {
-      const { data } = await sb
+      const { data, error } = await sb
         .from('contracts')
         .select('id')
         .eq('sale_id', saleId)
@@ -71,17 +80,19 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
         .order('created_at', { ascending: false })
         .limit(1)
         .maybeSingle()
+      if (error) throw new Error(`No se pudo leer el contrato de la venta: ${error.message}`)
       targetId = data?.id ?? null
     }
     if (!targetId && email) {
-      const { data: contact } = await sb
+      const { data: contact, error: contactErr } = await sb
         .from('contacts')
         .select('id')
         .eq('email', email)
         .eq('tenant_id', tenantId)
         .maybeSingle()
+      if (contactErr) throw new Error(`No se pudo leer el contacto: ${contactErr.message}`)
       if (contact) {
-        const { data } = await sb
+        const { data, error } = await sb
           .from('contracts')
           .select('id')
           .eq('contact_id', contact.id)
@@ -90,6 +101,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
           .order('created_at', { ascending: false })
           .limit(1)
           .maybeSingle()
+        if (error) throw new Error(`No se pudo leer el contrato del contacto: ${error.message}`)
         targetId = data?.id ?? null
       }
     }

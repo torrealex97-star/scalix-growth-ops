@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import crypto from 'crypto'
 import { firstMemberOf, resolveUserIdByTrackingCode } from '@/lib/tracking'
 import { sql } from '@/lib/vsl/db'
-import { mapKey, slugify } from '@/lib/qualification'
+import { mapKey, slugify, telefonoDeRespuestas } from '@/lib/qualification'
 import { notifyCreatuagente, toZonedISO, addMinutesISO } from '@/lib/creatuagente'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { getOrCreateContact } from '@/lib/contacts/resolve'
@@ -17,6 +17,7 @@ import {
   utmDeReservaConContacto,
 } from '@/lib/contacts/atribucion'
 import { resolverColaboradorPorCodigo } from '@/lib/collaborators/scope'
+import { attributionDateBeforeCutoff } from '@/lib/collaborators/ref-signal'
 
 export const runtime = 'nodejs'
 
@@ -99,12 +100,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     // GHL (#127). La variable de entorno se conserva como respaldo para quien no la haya guardado.
     const { tenant } = await params
     const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
-    const { data: tenantRow } = await sb
+    const { data: tenantRow, error: tenantErr } = await sb
       .from('tenants')
       .select('id, status')
       .eq('slug', tenant)
       .eq('status', 'active')
       .single()
+    // Un fallo de lectura NO es «firma inválida»: con 401 Calendly no reintenta y la cita se pierde.
+    if (tenantErr) {
+      console.error('[calendly] no se pudo comprobar la subcuenta:', tenantErr.message)
+      return NextResponse.json({ error: 'No se pudo comprobar la subcuenta' }, { status: 500 })
+    }
     // Subcuenta inexistente y firma inválida responden IGUAL: si no, este endpoint sirve para
     // averiguar qué subcuentas existen.
     if (!tenantRow) return NextResponse.json({ error: 'Firma inválida' }, { status: 401 })
@@ -130,7 +136,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     const now = new Date().toISOString()
 
     const email = (p.email as string | null)?.toLowerCase?.().trim() || null
-    let phone = digits(p.text_reminder_number)
+    // El número puede venir como recordatorio de texto o como respuesta del formulario. Las dos
+    // vías usan el mismo helper que el pull (lib/qualification): una sola lectura del teléfono.
+    let phone = digits(p.text_reminder_number) || telefonoDeRespuestas(p.questions_and_answers)
     const fullName = (p.name as string | null)?.trim() || `${p.first_name || ''} ${p.last_name || ''}`.trim() || null
     const sched = p.scheduled_event || {}
     const externalId = (sched.uri as string | null) || (p.uri as string | null) || null
@@ -171,7 +179,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       respuestas.push({ q, a })
       const key = mapKey(q)
       qualification[key || slugify(q)] = a
-      if (key === 'telefono' && !phone) phone = digits(a)
       if (key === 'instagram') instagramFromForm = String(a).replace(/^@/, '').trim() || null
       if (key === 'edad') {
         const m = String(a).match(/\d{1,3}/)
@@ -227,13 +234,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     // lectura falla, se sigue con lo que trajo el payload — un hueco no es un cero y este
     // relleno no es parte del contrato de datos (la atribución del toque se registra más abajo
     // como siempre).
-    if (!hasUtm) {
-      const origen = await leerUtmContacto(sb, tenantId, contact.id)
-      if (origen.ok && origen.utm) {
-        const relleno = utmDeReservaConContacto(utm, origen.utm)
+    const origenContacto = hasUtm ? null : await leerUtmContacto(sb, tenantId, contact.id)
+    if (origenContacto) {
+      if (origenContacto.ok && origenContacto.utm) {
+        const relleno = utmDeReservaConContacto(utm, origenContacto.utm)
         for (const [clave, valor] of Object.entries(relleno)) utm[clave] = valor
-      } else if (!origen.ok) {
-        console.warn('[calendly] no se pudo leer la atribución del contacto para rellenar los UTMs:', origen.error)
+      } else if (!origenContacto.ok) {
+        console.warn(
+          '[calendly] no se pudo leer la atribución del contacto para rellenar los UTMs:',
+          origenContacto.error
+        )
       }
     }
 
@@ -255,12 +265,46 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
           : typeof refCruda?.colaborador === 'string'
             ? refCruda.colaborador
             : null
-    if (refValor) {
-      try {
-        const perfil = await resolverColaboradorPorCodigo(sb, tenantId, refValor)
-        colaboradorId = perfil?.id ?? null
-      } catch (e) {
-        console.warn('[colaborador] no se pudo resolver el ref:', e instanceof Error ? e.message : e)
+    // EL CÓDIGO TAMBIÉN VIAJA EN utm_content, y muchas veces es LO ÚNICO que llega:
+    // `enlaceDeColaborador` escribe `?utm_content=CODIGO&ref=CODIGO`, pero el `ref` se pierde al pasar
+    // por el formulario y la reserva solo trae el código en el toque — el de la reserva o, cuando el
+    // enlace de booking no repite las UTMs, el que ya quedó guardado en el contacto. Sin esto, los
+    // leads de las colaboradoras quedaban con `collaborator_id` NULL y las pantallas los pintaban por
+    // su canal crudo («tiktok», «Orgánico») en vez de por su colaboradora.
+    // El código se resuelve server-side al UUID del perfil (el código nunca es identidad) y una
+    // cancelación no atribuye: la regla es «solo agendaron».
+    if (event !== 'invitee.canceled') {
+      const delToque =
+        (typeof utm.utm_content === 'string' && utm.utm_content.trim()) ||
+        (origenContacto?.ok ? origenContacto.utm?.utm_content : null) ||
+        null
+      const codigo = (refValor || delToque || '').trim()
+      if (codigo) {
+        try {
+          const perfil = await resolverColaboradorPorCodigo(sb, tenantId, codigo)
+          if (perfil && !resolved.created) {
+            // CUTOFF de agosto 2026: un contacto anterior no se atribuye a colaboradores, venga el
+            // código por donde venga. Duda (fecha ilegible) = no se atribuye: fail-closed para dinero,
+            // igual que el webhook de GHL.
+            const { data: fechas, error: fechasErr } = await sb
+              .from('contacts')
+              .select('first_seen_at, created_at')
+              .eq('id', contact.id)
+              .eq('tenant_id', tenantId)
+              .maybeSingle()
+            if (fechasErr) {
+              console.warn('[colaborador] no se pudo leer la fecha del contacto; no se atribuye:', fechasErr.message)
+            } else if (attributionDateBeforeCutoff(fechas ?? {})) {
+              console.info('[colaborador] contacto anterior al cutoff 2026-08-01: no se atribuye a colaboradores')
+            } else {
+              colaboradorId = perfil.id
+            }
+          } else {
+            colaboradorId = perfil?.id ?? null
+          }
+        } catch (e) {
+          console.warn('[colaborador] no se pudo resolver el código de la reserva:', e instanceof Error ? e.message : e)
+        }
       }
     }
     try {
@@ -400,11 +444,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     // El dueño del calendario en Calendly puede tener un email distinto al de login en la app
     // (ej: cuenta de trabajo vs gmail personal) → se busca también por calendly_email.
     if (ownerEmail) {
-      const { data } = await sb
+      const { data, error: ownerErr } = await sb
         .from('users')
         .select('id')
         .or(`email.eq.${ownerEmail},calendly_email.eq.${ownerEmail}`)
         .limit(20)
+      // Sin esta lectura no se sabe quién cerró: la cita quedaría sin closer y su comisión a nadie.
+      if (ownerErr) throw new Error(`No se pudo leer el closer del calendario: ${ownerErr.message}`)
       // `users` es GLOBAL (la pertenencia vive en tenant_members): sin acotar a la subcuenta, el
       // closer de otra podía quedarse la agenda — y con ella su comisión. Y `.maybeSingle()` devolvía
       // null en silencio si dos usuarios de subcuentas distintas compartían el email de Calendly.
@@ -448,12 +494,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       setter_id?: string | null
     } | null = null
     if (externalId) {
-      const { data } = await sb
+      const { data, error: apptErr } = await sb
         .from('appointments')
         .select('id, status, qualification, closer_id, setter_id')
         .eq('external_id', externalId)
         .eq('tenant_id', tenantId)
         .maybeSingle()
+      // Un fallo leído como «no existe» crea una agenda DUPLICADA para el mismo evento.
+      if (apptErr) throw new Error(`No se pudo comprobar la cita: ${apptErr.message}`)
       appt = data
     }
 
@@ -467,12 +515,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     if (!appt && typeof p.old_invitee === 'string' && p.old_invitee) {
       const oldEventUri = p.old_invitee.split('/invitees/')[0] || null
       if (oldEventUri && oldEventUri !== externalId) {
-        const { data } = await sb
+        const { data, error: oldErr } = await sb
           .from('appointments')
           .select('id, status, qualification, closer_id, setter_id')
           .eq('external_id', oldEventUri)
           .eq('tenant_id', tenantId)
           .maybeSingle()
+        if (oldErr) throw new Error(`No se pudo comprobar la cita anterior: ${oldErr.message}`)
         if (data) {
           appt = data
           migratedReschedule = true

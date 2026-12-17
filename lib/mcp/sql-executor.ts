@@ -213,3 +213,119 @@ export async function ejecutarSqlMcp(
     return { ok: false, error: message.slice(0, 500) }
   }
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// ESCRITURA (solo super administrador + scope `write` + confirmación explícita).
+// Capas: rol `mcp_writer` (sin login ni BYPASSRLS; DML solo en tablas de negocio, nunca OAuth/auth), RLS con las claims
+// del usuario, `is_super_admin()` comprobado en BD dentro de la transacción, una sentencia, UPDATE/DELETE con WHERE,
+// tope de filas (rollback si se supera) y auditoría en `mcp_audit_log` tanto si sale bien como si no.
+// ---------------------------------------------------------------------------------------------------------------
+export const MAX_WRITE_ROWS = 100
+const PROHIBIDAS_ESCRITURA =
+  /\b(create|alter|drop|truncate|grant|revoke|copy|vacuum|analyze|call|do|reset|role|session|authorization|listen|notify|lock|reindex|cluster|comment|set_config|pg_sleep|dblink|lo_import|lo_export|pg_read_file|pg_read_binary_file|pg_ls_dir|mcp_oauth_\w+|auth\.\w+|sales|sales_tramos\w*|collections|payment_plans|payment_follow_ups|refunds|reservation_refund_requests|commissions|commission_invoices|commission_rules|expenses|stripe_\w+|sale_expected_installments|email_invoices|sequra_delinquent_customers)\b/i
+
+/** Texto sin lo que va entre paréntesis: un WHERE dentro de una subconsulta no cuenta como WHERE de la sentencia. */
+function sinParentesis(t: string): string {
+  let d = 0
+  let out = ''
+  for (const c of t) {
+    if (c === '(') d++
+    else if (c === ')') d = Math.max(0, d - 1)
+    else out += d === 0 ? c : ' '
+  }
+  return out
+}
+
+/** Una sola sentencia INSERT/UPDATE/DELETE; UPDATE y DELETE exigen WHERE (nada de tocar la tabla entera por descuido). */
+export function esEscrituraPermitida(
+  sqlText: string
+): { ok: true; tipo: 'insert' | 'update' | 'delete' } | { ok: false; error: string } {
+  const limpio = sinLiteralesNiComentarios(sqlText)
+  if (limpio === null) return { ok: false, error: 'SQL con comentario, cadena o identificador sin cerrar' }
+  const t = limpio.replace(/\s+/g, ' ').trim().replace(/;$/, '')
+  const m = /^(insert|update|delete)\b/i.exec(t)
+  if (!m) return { ok: false, error: 'Solo se admite una sentencia INSERT, UPDATE o DELETE' }
+  if (/;/.test(t)) return { ok: false, error: 'Solo una sentencia por llamada' }
+  if (/"x"/.test(t)) return { ok: false, error: 'No se admiten identificadores entre comillas dobles en escritura' }
+  if (PROHIBIDAS_ESCRITURA.test(t))
+    return {
+      ok: false,
+      error:
+        'La sentencia contiene una palabra no permitida (DDL, cambio de rol, tablas OAuth/auth o tablas de dinero: docs/MONEY.md)',
+    }
+  const tipo = m[1].toLowerCase() as 'insert' | 'update' | 'delete'
+  if (tipo !== 'insert' && !/\bwhere\b/i.test(sinParentesis(t)))
+    return { ok: false, error: `${tipo.toUpperCase()} sin WHERE: añade una condición` }
+  return { ok: true, tipo }
+}
+
+export type EscrituraResult =
+  { ok: true; rows: Record<string, unknown>[]; affected: number; durationMs: number } | { ok: false; error: string }
+
+class EscrituraRechazada extends Error {}
+
+export async function ejecutarEscrituraMcp(
+  sqlText: string,
+  opts: { userId: string; email: string; clientId: string }
+): Promise<EscrituraResult> {
+  const consulta = sqlText.trim()
+  if (!consulta) return { ok: false, error: 'Sentencia vacía' }
+  if (consulta.length > MAX_QUERY_LENGTH)
+    return { ok: false, error: `Sentencia demasiado larga (máximo ${MAX_QUERY_LENGTH} caracteres)` }
+  const v = esEscrituraPermitida(consulta)
+  if (!v.ok) return { ok: false, error: v.error }
+
+  const started = Date.now()
+  const sql = getClient()
+  let resultado: EscrituraResult
+  try {
+    const claims = JSON.stringify({ sub: opts.userId, email: opts.email, role: 'authenticated' })
+    type Tx = postgres.TransactionSql<FilaMcp>
+    const res = (await sql.begin(async (tx: Tx) => {
+      await tx.unsafe(`select set_config('request.jwt.claims', $1, true)`, [claims])
+      await tx.unsafe(`set local statement_timeout = ${STATEMENT_TIMEOUT_MS}`)
+      await tx.unsafe(`set local role mcp_writer`)
+      const admin = (await tx.unsafe(`select public.is_super_admin() as ok`, [], {
+        simple: false,
+      } as never)) as unknown as FilaMcp[]
+      if (admin[0]?.ok !== true) throw new EscrituraRechazada('Solo el super administrador puede escribir con el MCP')
+      const r = (await tx.unsafe(consulta, [], { simple: false } as unknown as {
+        prepare: boolean
+      })) as unknown as FilaMcp[] & { count?: number }
+      const afectadas = typeof r.count === 'number' ? r.count : r.length
+      if (afectadas > MAX_WRITE_ROWS)
+        throw new EscrituraRechazada(
+          `Afectaría a ${afectadas} filas (máximo ${MAX_WRITE_ROWS}): afina el WHERE. No se ha cambiado nada.`
+        )
+      return { rows: Array.from(r), afectadas }
+    })) as unknown as { rows: FilaMcp[]; afectadas: number }
+    resultado = {
+      ok: true,
+      rows: res.rows.slice(0, MAX_ROWS),
+      affected: res.afectadas,
+      durationMs: Date.now() - started,
+    }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err)
+    resultado = { ok: false, error: message.slice(0, 500) }
+  }
+  // Auditoría fuera de la transacción de escritura: queda constancia aunque se haya revertido.
+  try {
+    await sql.unsafe(
+      `insert into public.mcp_audit_log (user_id, email, client_id, tool, statement, affected_rows, ok, error) values ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [
+        opts.userId,
+        opts.email,
+        opts.clientId,
+        'write_db',
+        consulta.slice(0, 4000),
+        resultado.ok ? resultado.affected : 0,
+        resultado.ok,
+        resultado.ok ? null : resultado.error,
+      ] as never
+    )
+  } catch {
+    /* la auditoría nunca debe tumbar la respuesta; el fallo queda en los logs de Postgres */
+  }
+  return resultado
+}

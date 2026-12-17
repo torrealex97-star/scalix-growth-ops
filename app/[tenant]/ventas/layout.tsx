@@ -6,7 +6,7 @@ import { RouteTabs, type RouteTab } from '@/components/os/RouteTabs'
 
 const TABS: RouteTab[] = [
   { label: 'Registro', href: '/ventas/registro', match: '/ventas/registro' },
-  { label: 'Pagos', href: '/ventas/pagos', match: '/ventas/pagos' },
+  { label: 'Cobros', href: '/ventas/pagos', match: '/ventas/pagos' },
   { label: 'Reservas', href: '/ventas/reservas', match: '/ventas/reservas' },
 ]
 

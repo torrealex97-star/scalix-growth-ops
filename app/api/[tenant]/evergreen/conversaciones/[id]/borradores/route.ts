@@ -33,12 +33,18 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     return r.ok ? NextResponse.json({ ok: true }) : NextResponse.json({ error: r.error }, { status: r.status })
   }
 
-  const { data: ajuste } = await sb
+  const { data: ajuste, error: ajusteErr } = await sb
     .from('integration_settings')
     .select('value')
     .eq('tenant_id', sesion.tenantId)
     .eq('key', CLAVE_CONFIG_AGENTE)
     .maybeSingle()
+  // Sin la configuración real no se valida con el enlace de agenda correcto: no se aprueba a ciegas.
+  if (ajusteErr)
+    return NextResponse.json(
+      { error: `No se pudo leer la configuración del agente: ${ajusteErr.message}` },
+      { status: 500 }
+    )
   const { guion } = leerConfigAgente((ajuste as { value?: string } | null)?.value ?? null)
   const v = validarBorrador(typeof c.texto === 'string' ? c.texto : '', guion.enlaceAgenda)
   if (!v.ok)

@@ -1468,10 +1468,10 @@ export default function NewSalePage() {
                 }}
               >
                 <SelectTrigger className={`bg-muted border-border ${lockAffiliate ? 'opacity-90' : ''}`}>
-                  <SelectValue placeholder="Seleccionar afiliado..." />
+                  <SelectValue placeholder="Seleccionar colaboradora..." />
                 </SelectTrigger>
                 <SelectContent className="bg-card border-border">
-                  <SelectItem value="none">Sin afiliado</SelectItem>
+                  <SelectItem value="none">Sin colaboradora</SelectItem>
                   {affiliates.map((u) => (
                     <SelectItem key={u.id} value={u.id}>
                       {u.full_name}
@@ -1488,7 +1488,7 @@ export default function NewSalePage() {
 
             {affiliateId && (
               <div className="space-y-2">
-                <Label>Comision del afiliado (%)</Label>
+                <Label>Comisión de la colaboradora (%)</Label>
                 <Input
                   type="number"
                   min="0"

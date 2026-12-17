@@ -4,6 +4,7 @@ import { requireTenant } from '@/lib/auth/requireTenant'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { detectAnomalies } from '@/lib/ai/insights/detectors'
 import { formatCurrency } from '@/lib/utils'
+import { crearPresupuestoCron, cuotaAgotada } from '@/lib/perf/presupuesto-cron'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -69,8 +70,21 @@ export async function GET(req: NextRequest) {
   const { data: tenants, error } = await sb.from('tenants').select('id, slug').eq('status', 'active')
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
-  const perTenant: Record<string, TenantResult | { error: string }> = {}
+  const perTenant: Record<string, TenantResult | { error: string } | { omitida: true; motivo: string }> = {}
+  // Presupuesto global del run (ver lib/perf/presupuesto-cron): los detectores leen varias tablas
+  // por subcuenta y el bucle no tenía techo propio.
+  const presupuesto = crearPresupuestoCron(45_000, Date.now(), (tenants || []).length)
+  let indice = -1
   for (const t of tenants || []) {
+    indice++
+    const cuota = presupuesto.cuotas[indice]
+    if (!cuota || cuotaAgotada(cuota.deadlineMs, Date.now())) {
+      perTenant[t.slug] = {
+        omitida: true,
+        motivo: 'Presupuesto global del cron agotado: la siguiente pasada continúa',
+      }
+      continue
+    }
     try {
       perTenant[t.slug] = await detectForTenant(sb, t.id)
     } catch (e) {

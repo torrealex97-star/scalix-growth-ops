@@ -4,17 +4,18 @@
 // sale_expected_installments, csm_events) — sin escribir a canonical_events ni tocar el pipeline
 // de ingesta. Es una vista de lectura, no una nueva fuente de verdad.
 import { formatCurrency } from '@/lib/utils'
+import { SIN_CANAL } from '@/lib/contacts/canal-alias'
 
 const APPOINTMENT_STATUS_LABELS: Record<string, string> = {
-  scheduled: 'Cita agendada',
-  confirmed: 'Cita confirmada',
-  show: 'Asistió a la reunión',
+  scheduled: 'Agenda agendada',
+  confirmed: 'Agenda confirmada',
+  show: 'Asistió',
   no_show: 'No se presentó',
-  cancelled: 'Cita cancelada',
-  rescheduled: 'Cita reagendada',
-  completed: 'Reunión completada',
-  cancelled_admin: 'Cita cancelada (equipo)',
-  cancelled_lead: 'Cita cancelada (lead)',
+  cancelled: 'Agenda cancelada',
+  rescheduled: 'Agenda reagendada',
+  completed: 'Agenda completada',
+  cancelled_admin: 'Agenda cancelada (equipo)',
+  cancelled_lead: 'Agenda cancelada (lead)',
 }
 
 const SALE_STATUS_LABELS: Record<string, string> = {
@@ -167,7 +168,7 @@ export function buildContactTimeline(
   for (const a of attributions) {
     const occurredAt = a.first_touch_at || a.created_at
     if (!occurredAt) continue
-    const label = a.source || a.utm_source || 'Directo/Sin UTM'
+    const label = a.source || a.utm_source || SIN_CANAL
     events.push({
       id: `attribution_${a.id}`,
       occurredAt,

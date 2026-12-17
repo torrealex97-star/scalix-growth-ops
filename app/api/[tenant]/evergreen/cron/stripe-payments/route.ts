@@ -4,21 +4,21 @@ import { syncStripePayments } from '@/lib/finance/stripePaymentsSync'
 import { syncReservationRefunds } from '@/lib/finance/reservationRefundSync'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { recordSyncRun, SyncBusyError } from '@/lib/integrations/sync-runs'
+import { crearPresupuestoCron, cuotaAgotada } from '@/lib/perf/presupuesto-cron'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
 
 // CRON del espejo de pagos de Stripe (fuente primaria de Cash Collected). Mismo patrón que
 // stripe-customers: GET global protegido por CRON_SECRET que recorre TODAS las subcuentas activas,
-// porque el planificador (GitHub Actions, igual que los otros 7 crons delegados) pega a una URL
+// porque el planificador (Vercel Cron) pega a una URL
 // estática y la autorización por Bearer es la que evita que cualquiera dispare la ingesta.
 //
 // Por qué existe: la primera carga del espejo (backfill histórico) y el refresco diario de
 // `refunded_amount`/`status` no pueden depender de que alguien pulse el botón de Integraciones.
 // El webhook cubre el tiempo real de los pagos NUEVOS; este cron es el pull que completa el
-// histórico y repara lo que el push pudo perder. Sigue SIN estar en vercel.json (plan Hobby:
-// ya hay 2 crons y un tercero desplazaria Meta o recordatorios) — se ejecuta desde
-// .github/workflows/cron-stripe-payments.yml, como el resto de crons delegados.
+// histórico y repara lo que el push pudo perder. Lo dispara Vercel Cron a diario (vercel.json); el
+// workflow .github/workflows/cron-stripe-payments.yml queda solo para lanzarlo a mano.
 export async function GET(req: NextRequest) {
   const auth = req.headers.get('authorization')
   if (!process.env.CRON_SECRET || auth !== `Bearer ${process.env.CRON_SECRET}`) {
@@ -32,7 +32,21 @@ export async function GET(req: NextRequest) {
     if (tenantsErr) throw new Error(tenantsErr.message)
 
     const porSubcuenta: Record<string, unknown> = {}
+    // El deadline por subcuenta (30 s) no acota el run: con dos subcuentas la suma teórica ya son
+    // 60 s exactos y Vercel mata la función sin respuesta. El reparto canónico deja 45 s de trabajo
+    // global; la subcuenta que no cabe se declara omitida y la pasada siguiente continúa.
+    const presupuesto = crearPresupuestoCron(45_000, Date.now(), (tenants || []).length)
+    let indice = -1
     for (const tn of tenants || []) {
+      indice++
+      const cuota = presupuesto.cuotas[indice]
+      if (!cuota || cuotaAgotada(cuota.deadlineMs, Date.now())) {
+        porSubcuenta[tn.slug] = {
+          omitida: true,
+          motivo: 'Presupuesto global del cron agotado: la siguiente pasada continúa (upsert idempotente)',
+        }
+        continue
+      }
       // Config EXPLÍCITA por subcuenta: la clave de Stripe de una no puede acabar sincronizando la
       // cuenta de otra (mismo invariant que stripe-customers).
       const cfg = await getTenantConfigWithFallback(tn.id, true)
@@ -58,7 +72,7 @@ export async function GET(req: NextRequest) {
           // que cabe, `truncated` lo declara y la siguiente ejecución continúa (upsert idempotente).
           () =>
             syncStripePayments(sb, tn.id, cfg.STRIPE_SECRET_KEY!, cfg.STRIPE_ACCOUNT_ID, {
-              deadline: Date.now() + 30_000,
+              deadline: Math.min(Date.now() + 30_000, cuota.deadlineMs),
             }),
           (r) => ({
             rowsWritten: r.written,

@@ -32,12 +32,14 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     .neq('status', 'archived')
     .limit(100)
   if (q.data.form) fq = fq.eq('id', q.data.form)
-  const { data: forms } = await fq
+  const { data: forms, error: formsErr } = await fq
+  // Un fallo de lectura no es "no hay formularios de alumnos".
+  if (formsErr) return NextResponse.json({ error: 'No se pudo cargar el feedback' }, { status: 500 })
   if (!forms?.length) return NextResponse.json({ forms: [], summary: computeFeedback([]), days: q.data.days })
 
   const formIds = forms.map((f) => f.id)
   const versionIds = forms.map((f) => f.published_version_id).filter(Boolean) as string[]
-  const [{ data: rows, error }, { data: versions }] = await Promise.all([
+  const [{ data: rows, error }, { data: versions, error: versionsErr }] = await Promise.all([
     sb
       .from('form_responses')
       .select('form_id, rating, nps, teacher, module, class_name, created_at, contact_id, answers')
@@ -49,7 +51,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
       .limit(MAX_ROWS),
     sb.from('form_versions').select('form_id, config').eq('tenant_id', auth.tenantId).in('id', versionIds),
   ])
-  if (error) return NextResponse.json({ error: 'No se pudo cargar el feedback' }, { status: 500 })
+  if (error || versionsErr) return NextResponse.json({ error: 'No se pudo cargar el feedback' }, { status: 500 })
 
   // Comentario libre = la respuesta de la primera pregunta de texto largo de cada formulario.
   const commentKey = new Map<string, string>()

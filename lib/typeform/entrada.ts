@@ -46,12 +46,18 @@ export async function procesarEntradaTypeform(opciones: {
   const { tenant } = await params
 
   const sb = opciones.pruebas?.cliente ?? servicio()
-  const { data: tenantRow } = await sb
+  const { data: tenantRow, error: tenantErr } = await sb
     .from('tenants')
     .select('id, status')
     .eq('slug', tenant)
     .eq('status', 'active')
     .single()
+  // Un fallo de BD NO es «la subcuenta no existe»: 401 aquí haría que Typeform no reintentara y la
+  // respuesta se perdiera. 500 para que reintente.
+  if (tenantErr) {
+    console.error('[typeform-webhook] no se pudo comprobar la subcuenta:', tenantErr.message)
+    return Response.json({ error: 'No se pudo comprobar la subcuenta' }, { status: 500 })
+  }
   // Subcuenta inexistente y firma inválida responden IGUAL: si no, el endpoint sirve para averiguar
   // qué subcuentas existen.
   if (!tenantRow) return Response.json({ error: 'Firma inválida' }, { status: 401 })

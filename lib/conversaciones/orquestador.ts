@@ -3,6 +3,8 @@ import { asignarRoundRobin } from './asignar'
 import { decidirAgente, type MensajeHistorial } from './agente'
 import { CLAVE_CONFIG_AGENTE, leerConfigAgente } from './config'
 import { esEstado } from './estados'
+import { marcadoresPendientes } from './guion'
+import { leerGuionActivo } from './guion-bd'
 import { memoriaParaPrompt } from './memoria-bd'
 import { registrarMensaje } from './persistir'
 import { construirPrompt, validarBorrador } from './redactor'
@@ -109,12 +111,14 @@ export async function procesarMensajeEntrante(
   if (error || !fila) return { accion: 'error', error: 'conversación no encontrada' }
   const c = fila as FilaConv
 
-  const { data: ajuste } = await sb
+  const { data: ajuste, error: ajusteErr } = await sb
     .from('integration_settings')
     .select('value')
     .eq('tenant_id', tenantId)
     .eq('key', CLAVE_CONFIG_AGENTE)
     .maybeSingle()
+  // Sin la configuración real no se sabe si el agente puede hablar: no se responde por defecto.
+  if (ajusteErr) return { accion: 'error', error: 'no se pudo leer la configuración del agente' }
   const { config, guion } = leerConfigAgente((ajuste as { value?: string } | null)?.value ?? null)
   const repartir = config.repartoAutomatico
 
@@ -126,13 +130,15 @@ export async function procesarMensajeEntrante(
   }
   if (!config.activo) return { accion: 'silencio', motivo: 'agente_apagado' }
 
-  const { data: filasMsg } = await sb
+  const { data: filasMsg, error: filasMsgErr } = await sb
     .from('conversation_messages')
     .select('external_id,author,body,sent_at')
     .eq('tenant_id', tenantId)
     .eq('conversation_id', c.id)
     .order('sent_at', { ascending: false })
     .limit(30)
+  // Sin historial la IA respondería a ciegas (o repetiría lo ya contestado).
+  if (filasMsgErr) return { accion: 'error', error: 'no se pudo leer el historial de la conversación' }
   const mensajes = (
     (filasMsg ?? []) as { external_id: string; author: MensajeHistorial['autor']; body: string; sent_at: string }[]
   ).reverse()
@@ -141,12 +147,14 @@ export async function procesarMensajeEntrante(
   const inicioDia = new Date(Date.UTC(ahora.getUTCFullYear(), ahora.getUTCMonth(), ahora.getUTCDate())).toISOString()
   // Tope diario de INTERACCIONES del agente (cada mensaje procesado que llega a la IA, sea borrador o envío): contar
   // solo `ia_envio` dejaba sin tope el modo borrador, donde cada DM de un lead provocaba una llamada al modelo.
-  const { count: enviosHoy } = await sb
+  const { count: enviosHoy, error: enviosErr } = await sb
     .from('conversation_events')
     .select('id', { count: 'exact', head: true })
     .eq('tenant_id', tenantId)
     .eq('kind', 'agente')
     .gte('created_at', inicioDia)
+  // Un count ilegible no es 0: sin tope diario no se llama al modelo.
+  if (enviosErr) return { accion: 'error', error: 'no se pudo comprobar el tope diario del agente' }
 
   const decision = decidirAgente(
     config,
@@ -162,8 +170,16 @@ export async function procesarMensajeEntrante(
   )
   if (!decision.actua) return { accion: 'silencio', motivo: decision.motivo }
 
+  // Guion propio del tenant (solo para los mensajes que llegarían al modelo). Sin poder leerlo no se responde a ciegas;
+  // con marcadores `[COMPLETAR: …]` sin resolver el agente calla: el guion está a medias.
+  const guionActivo = await leerGuionActivo(sb, tenantId)
+  if (!guionActivo.ok) return { accion: 'error', error: guionActivo.error }
+  const guionTexto = guionActivo.texto
+  if (guionTexto && marcadoresPendientes(guionTexto).length > 0)
+    return { accion: 'silencio', motivo: 'guion_incompleto' }
+
   // Idempotencia: un mensaje se procesa UNA vez (el webhook se reintenta y la sincronización lo repite).
-  const { data: previo } = await sb
+  const { data: previo, error: previoErr } = await sb
     .from('conversation_events')
     .select('id')
     .eq('tenant_id', tenantId)
@@ -172,6 +188,8 @@ export async function procesarMensajeEntrante(
     .eq('data->>mensaje_id', mensajeEntranteId)
     .limit(1)
     .maybeSingle()
+  // Sin poder comprobar si ya se procesó, un reintento del webhook podría contestar dos veces.
+  if (previoErr) return { accion: 'error', error: 'no se pudo comprobar la idempotencia del agente' }
   if (previo) return { accion: 'ya_procesado' }
   // El marcador `agente` ES la idempotencia: si no se guarda, un reintento del webhook volvería a procesar el mensaje y
   // podría contestar dos veces. Por eso este evento, a diferencia de los de bitácora, no se da por perdido: se corta.
@@ -196,12 +214,14 @@ export async function procesarMensajeEntrante(
   // Datos que ya se conocen del lead: no se vuelven a preguntar.
   const conocidos = new Set<string>()
   if (c.contact_id) {
-    const { data: contacto } = await sb
+    const { data: contacto, error: contactoErr } = await sb
       .from('contacts')
       .select('qualification')
       .eq('tenant_id', tenantId)
       .eq('id', c.contact_id)
       .maybeSingle()
+    // Sin la cualificación se volverían a preguntar datos que el lead ya dio.
+    if (contactoErr) return { accion: 'error', error: 'no se pudo leer la cualificación del contacto' }
     const q = (contacto as { qualification?: Record<string, unknown> } | null)?.qualification
     for (const [k, v] of Object.entries(q ?? {})) if (k !== 'respuestas' && v !== null && v !== '') conocidos.add(k)
   }
@@ -215,7 +235,8 @@ export async function procesarMensajeEntrante(
       guion,
       conocidos,
       historial.map((m) => ({ autor: m.autor === 'sistema' ? 'humano' : m.autor, texto: m.texto })),
-      memoria
+      memoria,
+      guionTexto
     )
     const r = await deps.ia({ system: prompt.system, messages: prompt.messages, maxTokens: 300, temperature: 0.4 })
     const v = validarBorrador(r.text, guion.enlaceAgenda)

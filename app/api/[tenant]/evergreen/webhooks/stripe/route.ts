@@ -37,7 +37,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
   const crudo = await req.text()
 
   const sb = servicio()
-  const { data: tenantRow } = await sb.from('tenants').select('id, status').eq('slug', tenantSlug).maybeSingle()
+  const { data: tenantRow, error: tenantErr } = await sb
+    .from('tenants')
+    .select('id, status')
+    .eq('slug', tenantSlug)
+    .maybeSingle()
+  // Un fallo de BD NO es «subcuenta no encontrada»: ese 404 no lo reintenta Stripe y el cobro se
+  // perdería. 500 para que reintente la entrega.
+  if (tenantErr) {
+    console.error('[stripe-webhook] no se pudo comprobar la subcuenta:', tenantErr.message)
+    return NextResponse.json({ error: 'No se pudo comprobar la subcuenta' }, { status: 500 })
+  }
   if (!tenantRow || tenantRow.status !== 'active') {
     return NextResponse.json({ error: 'Subcuenta no encontrada' }, { status: 404 })
   }

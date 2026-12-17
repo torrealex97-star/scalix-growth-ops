@@ -32,12 +32,18 @@ test('el PATCH llama a syncInstallmentStatus tras actualizar el cobro, no solo e
   const idxDeleteFn = src.indexOf('export async function DELETE')
   const bloquePatch = src.slice(idxPatchFn, idxDeleteFn)
   const bloqueDelete = src.slice(idxDeleteFn)
-  assert.ok(bloquePatch.includes('syncInstallmentStatus(sb, coll.expected_installment_id)'), 'falta en PATCH')
-  assert.ok(bloqueDelete.includes('syncInstallmentStatus(sb, coll.expected_installment_id)'), 'sigue en DELETE')
+  assert.ok(
+    bloquePatch.includes('syncInstallmentStatus(sb, t.tenantId, coll.expected_installment_id)'),
+    'falta en PATCH'
+  )
+  assert.ok(
+    bloqueDelete.includes('syncInstallmentStatus(sb, t.tenantId, coll.expected_installment_id)'),
+    'sigue en DELETE'
+  )
 })
 
 test('la sincronización va DESPUÉS de escribir el nuevo status del cobro (reversed/disputed incluidos)', () => {
   const idxUpdate = src.indexOf(".from('collections').update(update)")
-  const idxSync = src.indexOf('await syncInstallmentStatus(sb, coll.expected_installment_id)')
+  const idxSync = src.indexOf('await syncInstallmentStatus(sb, t.tenantId, coll.expected_installment_id)')
   assert.ok(idxUpdate > -1 && idxSync > -1 && idxUpdate < idxSync)
 })

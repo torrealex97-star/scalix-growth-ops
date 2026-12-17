@@ -265,7 +265,10 @@ function toSummary(row: RunRow): SyncRunSummary {
   }
 }
 
-/** Última ejecución de cada job de una subcuenta. `{}` si la tabla todavía no existe. */
+/**
+ * Última ejecución de cada job de una subcuenta. `{}` solo si la tabla todavía no existe; cualquier
+ * otro fallo lanza para que el panel no pinte «nunca ejecutada» cuando en realidad no pudo leer.
+ */
 export async function lastRunsByJob(
   sb: SupabaseClient,
   tenantId: string
@@ -279,7 +282,13 @@ export async function lastRunsByJob(
     .eq('tenant_id', tenantId)
     .order('started_at', { ascending: false })
     .limit(300)
-  if (error || !data) return {}
+  if (error) {
+    const code = (error as { code?: string }).code
+    const tablaAusente = code === '42P01' || /no existe|does not exist|relation .* does not exist/i.test(error.message)
+    if (tablaAusente) return {}
+    throw new Error(`No se pudo leer el historial de sincronizaciones: ${error.message}`)
+  }
+  if (!data) return {}
   const out: Record<string, SyncRunSummary | null> = {}
   for (const row of data as RunRow[]) {
     if (!out[row.job]) out[row.job] = toSummary(row)

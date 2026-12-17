@@ -26,12 +26,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     // de la plataforma (de otra subcuenta) con solo conocer su userId. Verificamos que el
     // objetivo sea miembro de esta subcuenta (o que el que llama sea super_admin).
     if (!t.isSuperAdmin) {
-      const { data: targetMembership } = await admin
+      const { data: targetMembership, error: membershipErr } = await admin
         .from('tenant_members')
         .select('id')
         .eq('tenant_id', t.tenantId)
         .eq('user_id', userId)
         .maybeSingle()
+      // Un fallo de lectura no es «no pertenece a esta subcuenta»: 500 para que se reintente, en vez de
+      // decirle al admin que el usuario es de otra subcuenta cuando lo que falló fue la consulta.
+      if (membershipErr) {
+        return NextResponse.json({ error: 'No se pudo comprobar el acceso del usuario' }, { status: 500 })
+      }
       if (!targetMembership) {
         return NextResponse.json({ error: 'El usuario no pertenece a esta subcuenta' }, { status: 403 })
       }

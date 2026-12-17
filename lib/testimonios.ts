@@ -15,21 +15,31 @@ function svc() {
   })
 }
 
-function rowTo(r: any): Testimonio {
+function textoDe(v: unknown): string {
+  return typeof v === 'string' ? v : ''
+}
+
+function textoOpcional(v: unknown): string | null {
+  return typeof v === 'string' && v ? v : null
+}
+
+// La fila llega de un cliente Supabase sin genérico (deuda documentada): se declara como objeto de
+// claves desconocidas y cada campo se convierte, en vez de propagar `any` por todo el módulo.
+function rowTo(r: Record<string, unknown>): Testimonio {
   return {
-    id: r.id,
-    slug: r.slug,
-    name: r.name,
+    id: textoDe(r.id),
+    slug: textoDe(r.slug),
+    name: textoDe(r.name),
     kind: (r.kind === 'cliente' ? 'cliente' : 'alumno') as TestimonioKind,
-    avatar: r.avatar ?? null,
-    sector: r.sector ?? null,
-    photoUrl: r.photo_url ?? null,
-    youtubeUrl: r.youtube_url ?? null,
-    hook: r.hook ?? null,
-    puntoA: r.punto_a ?? null,
-    puntoB: r.punto_b ?? null,
-    vehiculo: r.vehiculo ?? null,
-    cifra: r.cifra ?? null,
+    avatar: textoOpcional(r.avatar),
+    sector: textoOpcional(r.sector),
+    photoUrl: textoOpcional(r.photo_url),
+    youtubeUrl: textoOpcional(r.youtube_url),
+    hook: textoOpcional(r.hook),
+    puntoA: textoOpcional(r.punto_a),
+    puntoB: textoOpcional(r.punto_b),
+    vehiculo: textoOpcional(r.vehiculo),
+    cifra: textoOpcional(r.cifra),
     hasRevenue: r.has_revenue !== false,
     consent: !!r.consent,
     sortOrder: typeof r.sort_order === 'number' ? r.sort_order : 100,
@@ -69,7 +79,9 @@ async function uniqueSlug(name: string, tenantId: string): Promise<string> {
       .replace(/^-|-$/g, '')
       .slice(0, 40) || 'testimonio'
   const sb = svc()
-  const { data } = await sb.from('testimonios').select('slug').eq('tenant_id', tenantId).like('slug', `${base}%`)
+  const { data, error } = await sb.from('testimonios').select('slug').eq('tenant_id', tenantId).like('slug', `${base}%`)
+  // Sin los slugs ocupados no se puede garantizar unicidad al crear.
+  if (error) throw new Error(error.message)
   const taken = new Set((data ?? []).map((r: { slug: string }) => r.slug))
   if (!taken.has(base)) return base
   for (let i = 2; i < 100; i++) if (!taken.has(`${base}-${i}`)) return `${base}-${i}`
@@ -83,13 +95,15 @@ export async function createTestimonio(
   const sb = svc()
   const slug = await uniqueSlug(input.name, tenantId)
   // Los nuevos se colocan al final de la lista.
-  const { data: last } = await sb
+  const { data: last, error: lastErr } = await sb
     .from('testimonios')
     .select('sort_order')
     .eq('tenant_id', tenantId)
     .order('sort_order', { ascending: false })
     .limit(1)
     .maybeSingle()
+  // Un fallo de lectura no autoriza a reiniciar el orden en 110.
+  if (lastErr) throw new Error(lastErr.message)
   const sortOrder = ((last?.sort_order as number | undefined) ?? 100) + 10
 
   const { data, error } = await sb

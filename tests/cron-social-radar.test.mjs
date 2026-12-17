@@ -60,15 +60,18 @@ test('el cron exige CRON_SECRET, lee el opt-in local y limita el gasto global', 
   assert.doesNotMatch(route, /process\.env\.APIFY_RADAR_AUTO_ENABLED/)
 })
 
-test('el workflow diario está delegado, no duplica un cron Vercel y puede reintentarse a mano', () => {
+test('Vercel lo ejecuta a diario, sin duplicarlo en GitHub, y se puede reintentar a mano', () => {
+  const vercel = JSON.parse(read('vercel.json'))
+  const diarios = (vercel.crons || []).filter(
+    (c) => c.path === '/api/_/evergreen/cron/social-radar' && / \* \* \*$/.test(c.schedule)
+  )
+  assert.equal(diarios.length, 1)
   const workflow = read('.github/workflows/cron-social-radar.yml')
   assert.match(workflow, /name: 'cron: social-radar'/)
-  assert.match(workflow, /- cron: '50 3 \* \* \*'/)
+  assert.doesNotMatch(workflow, /^\s+schedule:/m, 'con schedule activo correría dos veces al día')
   assert.match(workflow, /workflow_dispatch:/)
   assert.match(workflow, /\/api\/_\/evergreen\/cron\/social-radar/)
   assert.match(workflow, /secrets\.CRON_SECRET/)
-  const vercel = JSON.parse(read('vercel.json'))
-  assert.ok(!(vercel.crons || []).some((cron) => cron.path.includes('social-radar')))
 })
 
 test('catálogo, salud y UI explican coste, activación y frescura sin convertir huecos en cero', () => {
@@ -81,7 +84,10 @@ test('catálogo, salud y UI explican coste, activación y frescura sin convertir
   assert.match(catalog, /Desactivado por defecto/)
   assert.match(catalog, /consumirá créditos/)
   assert.match(health, /id: 'social-radar'/)
-  assert.match(health, /cron-social-radar\.yml/)
+  assert.match(
+    health.slice(health.indexOf("id: 'social-radar'"), health.indexOf("id: 'social-radar'") + 300),
+    /scheduler: 'vercel'/
+  )
   assert.match(groups, /apify: \['social-radar'\]/)
   assert.match(radarApi, /latestObservedAt/)
   assert.match(radarPage, /Radar automático desactivado/)

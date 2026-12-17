@@ -23,12 +23,14 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ ten
   const g = await guard(tenant, id)
   if ('error' in g) return g.error
   const { auth, sb } = g
-  const { data: hooks } = await sb
+  const { data: hooks, error: hooksErr } = await sb
     .from('form_webhooks')
     .select('id, url, active, created_at')
     .eq('tenant_id', auth.tenantId)
     .eq('form_id', id)
     .order('created_at')
+  if (hooksErr) return NextResponse.json({ error: 'No se pudieron cargar los webhooks' }, { status: 500 })
+  let countsErr = false
   const out = await Promise.all(
     (hooks ?? []).map(async (h) => {
       const count = (status: string) =>
@@ -51,6 +53,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ ten
           .limit(1)
           .maybeSingle(),
       ])
+      if (ok.error || pending.error || failed.error || last.error) countsErr = true
       return {
         ...h,
         delivered: ok.count ?? 0,
@@ -60,6 +63,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ ten
       }
     })
   )
+  if (countsErr) return NextResponse.json({ error: 'No se pudieron contar las entregas' }, { status: 500 })
   return NextResponse.json({ webhooks: out })
 }
 
@@ -73,11 +77,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
   const b = post.safeParse(await req.json().catch(() => null))
   if (!b.success || !isSafeWebhookUrl(b.data.url))
     return NextResponse.json({ error: 'La URL debe ser https y pública' }, { status: 400 })
-  const { count } = await sb
+  const { count, error: countErr } = await sb
     .from('form_webhooks')
     .select('id', { count: 'exact', head: true })
     .eq('tenant_id', auth.tenantId)
     .eq('form_id', id)
+  // Sin el recuento no se puede garantizar el máximo: no se salta el límite.
+  if (countErr) return NextResponse.json({ error: 'No se pudo comprobar el límite de webhooks' }, { status: 500 })
   if ((count ?? 0) >= 5) return NextResponse.json({ error: 'Máximo 5 webhooks por formulario' }, { status: 400 })
   const secret = newWebhookSecret()
   const { data, error } = await sb

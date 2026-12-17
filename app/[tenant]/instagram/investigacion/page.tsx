@@ -17,9 +17,16 @@ import { useTenant } from '@/lib/tenant-context'
 import { formatNumber } from '@/lib/utils'
 import { SOURCE_LABEL } from '@/lib/social/types'
 import { ExternalThumbnail } from '@/components/social/ExternalThumbnail'
+import { ReelAnalysisView, type AnalisisReelUI } from '@/components/social/ReelAnalysisView'
 
 type Job = { id: string; status: string; created_at: string }
-type Analysis = { hook: string; estructura: string; tema: string; por_que_funciona: string; tags: string[] }
+type Analysis = AnalisisReelUI & {
+  hook: string
+  estructura: string
+  tema: string
+  por_que_funciona: string
+  tags: string[]
+}
 type Post = {
   id: string
   caption: string | null
@@ -36,6 +43,11 @@ type Post = {
 }
 const compact = (value: number | null) =>
   value == null ? 'No disponible' : formatNumber(value, { notation: 'compact', maximumFractionDigits: 1 })
+
+// Sondeo del estado de los trabajos. 5 s → 20 s (11-dic): la pantalla abierta gastaba 12 llamadas
+// por minuto mientras hubiera un trabajo pendiente, y el CPU de Vercel Hobby (4 h/mes) ya se agotó.
+// Un análisis tarda minutos, así que 20 s cambia poco para el usuario y quita el 75 % de las llamadas.
+const SONDEO_MS = 20_000
 
 export default function AnalyzeReelPage() {
   const tenant = useTenant()
@@ -59,7 +71,7 @@ export default function AnalyzeReelPage() {
   const active = jobs.some((job) => ['pending', 'processing'].includes(job.status))
   useEffect(() => {
     if (!active) return
-    const timer = window.setInterval(() => void load(), 5000)
+    const timer = window.setInterval(() => void load(), SONDEO_MS)
     return () => window.clearInterval(timer)
   }, [active, load])
 
@@ -225,6 +237,12 @@ export default function AnalyzeReelPage() {
                     </span>
                   ))}
                 </div>
+                <ReelAnalysisView
+                  tenant={tenant}
+                  analysis={latest.analysis_json}
+                  fuente={`Investigación · ${latest.post_url || latest.id}`}
+                  soloPiezas
+                />
               </div>
             ) : (
               <div className="dashboard-card flex flex-col items-start gap-4 p-6">

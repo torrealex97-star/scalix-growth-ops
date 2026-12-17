@@ -145,7 +145,13 @@ export async function listarContenido(
 }
 
 async function lanzamientoDeLaSubcuenta(sb: SupabaseClient, tenantId: string, launchId: string) {
-  const { data } = await sb.from('launches').select('id').eq('tenant_id', tenantId).eq('id', launchId).maybeSingle()
+  const { data, error } = await sb
+    .from('launches')
+    .select('id')
+    .eq('tenant_id', tenantId)
+    .eq('id', launchId)
+    .maybeSingle()
+  if (error) throw new Error(`No se pudo comprobar el lanzamiento: ${error.message}`)
   if (!data) throw new Error('Lanzamiento no encontrado')
 }
 

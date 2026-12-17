@@ -53,7 +53,10 @@ export async function runInstagramSync(
   let mediaCortada = 0
   // Tiempos por paso en el log: el 14-oct la pasada llegó a los 60 s de la función y moría sin dejar
   // rastro de QUÉ paso se llevaba el tiempo. Cada paso deja su duración acumulada.
-  const marca = (paso: string) => console.log(`[instagram] ${paso} +${Math.round((Date.now() - inicio) / 100) / 10}s`)
+  // Formato estructurado `evt:` como el resto de telemetría del repo (STD-02(a)): el log de la
+  // pasada se puede filtrar y agregar sin parsear texto libre.
+  const marca = (paso: string) =>
+    console.log(JSON.stringify({ evt: 'instagram.sync.step', paso, elapsedMs: Date.now() - inicio }))
   // Los pasos opcionales (Facebook, DMs, espejo a YouTube) solo arrancan si queda margen: es mejor
   // devolver lo esencial a tiempo que perderlo todo por un 504.
   const hayMargen = () => Date.now() - inicio < (opts?.margenOpcionalesMs ?? 42_000)

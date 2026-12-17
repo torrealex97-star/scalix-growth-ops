@@ -42,12 +42,51 @@ function extensionFor(mime: string): string {
   return 'mp3'
 }
 
+type TranscribeOpts = { filename?: string; language?: string; timeoutMs?: number }
+
 export async function transcribeAudio(
   buf: Buffer,
   mime: string,
   apiKey: string | undefined,
-  opts: { filename?: string; language?: string; timeoutMs?: number } = {}
+  opts: TranscribeOpts = {}
 ): Promise<string> {
+  return (await whisper(buf, mime, apiKey, opts, false)).text || ''
+}
+
+export type TranscripcionDetallada = {
+  text: string
+  /** Duración del audio en segundos según Whisper (0 si no la devolvió). */
+  duration: number
+  /** Palabras crudas de verbose_json ({word,start,end}); se limpian con limpiarPalabras(). */
+  words: unknown[]
+}
+
+/**
+ * Transcripción con TIMESTAMPS POR PALABRA (verbose_json + timestamp_granularities). Es lo que
+ * permite MEDIR el hook (qué se dice en 0-3 s, cuándo entra la voz), el ritmo de habla y si los
+ * cortes caen sobre palabras, en vez de pedírselo a la IA. Mismo coste en Groq que la plana.
+ */
+export async function transcribeAudioDetallado(
+  buf: Buffer,
+  mime: string,
+  apiKey: string | undefined,
+  opts: TranscribeOpts = {}
+): Promise<TranscripcionDetallada> {
+  const data = await whisper(buf, mime, apiKey, opts, true)
+  return {
+    text: data.text || '',
+    duration: Number.isFinite(Number(data.duration)) ? Number(data.duration) : 0,
+    words: Array.isArray(data.words) ? data.words : [],
+  }
+}
+
+async function whisper(
+  buf: Buffer,
+  mime: string,
+  apiKey: string | undefined,
+  opts: TranscribeOpts,
+  detallado: boolean
+): Promise<{ text?: string; duration?: number; words?: unknown[] }> {
   const key = apiKey?.trim()
   if (!key) throw new Error('Falta la API Key de Groq en Configuración › Integraciones')
   if (buf.byteLength > GROQ_LIMIT_BYTES) {
@@ -58,7 +97,8 @@ export async function transcribeAudio(
   form.append('file', new Blob([new Uint8Array(buf)], { type: mime || 'video/mp4' }), `${base}.${extensionFor(mime)}`)
   form.append('model', WHISPER_MODEL)
   form.append('language', opts.language || 'es')
-  form.append('response_format', 'json')
+  form.append('response_format', detallado ? 'verbose_json' : 'json')
+  if (detallado) form.append('timestamp_granularities[]', 'word')
   // Timeout generoso (transcribir tarda) pero acotado: sin él, un Groq colgado se come la ventana
   // entera de la función y no se genera nada.
   const res = await fetch(TRANSCRIBE_ENDPOINT, {
@@ -68,8 +108,7 @@ export async function transcribeAudio(
     signal: AbortSignal.timeout(opts.timeoutMs ?? 45_000),
   })
   if (!res.ok) throw new Error(`Groq error ${res.status}: ${(await res.text()).slice(0, 300)}`)
-  const data = (await res.json()) as { text?: string }
-  return data.text || ''
+  return (await res.json()) as { text?: string; duration?: number; words?: unknown[] }
 }
 
 // ── Chat (texto y visión) ────────────────────────────────────────────────────

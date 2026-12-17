@@ -1,9 +1,576 @@
-# ⚠️ NO ESTÁ EN `main` TODAVÍA (se actualiza en cada sesión; Alex decide qué subir ya)
+# ✅ EN `main` desde el 29-nov (`6952fc9f`) — auditoría W0–W13 fusionada; debajo solo queda lo externo
+
+**✅ PRODUCCIÓN RECUPERADA (11-dic 11:15Z, Buffy).** El 10-dic a las 22:25:35Z Vercel bloqueó el equipo
+por CPU de Fluid (`FAIR_USE_LIMITS_EXCEEDED`, `blockedDueToOverageType: fluidCpuDuration`) y todas las
+rutas dieron `402 DEPLOYMENT_DISABLED` durante ~13 h. El deployment de `main` siempre estuvo `READY` +
+`PROMOTED`: fallaba la cuenta, no el código. Alex pasó el equipo a **Pro**: `softBlock` es `null`, el
+plan es `pro` y `/` responde 200. Detalle del incidente en `docs/FREE_TIER_OPERATIONS.md`.
+
+**Recortes de CPU aplicados (11-dic, Buffy).** (1) **`pg_cron` 1 desprogramado** en producción:
+llamaba a `cron/meta` cada 30 min y duplicaba el cron diario; medía **2.160 pasadas en 45 días
+(48/día) y 7.698 s de función**. Verificado: `cron.job` queda con **0** trabajos y la última pasada
+es la de las 10:00Z. El token que llevaba ese cron hay que **rotarlo** (vivía en el comando del
+job). (2) **VSL**: latido 15→30 s, «viendo ahora» 30→60 s, ventana del contador 45→90 s y caché CDN
+20→30 s. (3) **Investigación de Instagram**: sondeo 5→20 s. (4) **`loader.js` y `tracker.js`**: caché
+de CDN de 5 min con `s-maxage` (sin él, cada visita ejecutaba una Function). Tests de VSL, `eslint` y
+`tsc --noEmit` en verde. Va en el PR #826; los recortes entran en producción con ese deployment.
+
+**Vigilante nuevo.** `.github/workflows/watchdog-produccion.yml` sondea `/` cada 15 min desde GitHub
+Actions (no Vercel Cron, para no gastar la CPU que falta) y abre/cierra un issue según responda 200.
+Ya está en `main`; no consume minutos de Vercel.
 
 Regla: lo que esté listo y verde va a `main` sin preguntar. Aquí solo se listan cosas que **no** están en `main` o **no** están
 aplicadas en producción, con lo que hace falta para subirlas. Al fusionarse una, se borra su fila.
 
+**Estado (29-nov):** esta auditoría ya está en `main` — push directo `ab1ebae1..6952fc9f`, sin PR; Vercel construye
+desde ese commit. Lo que sigue abierto abajo es solo lo que necesita acceso de Alex (`PASOS_ALEX.md` §6).
+
+**Estado (6-dic) — Vercel vuelve a desplegar en cada push a `main`.** La Login Connection ya estaba puesta: el
+`connect` respondió «already connected to your project» y no hubo que reconectar nada. Prueba con un merge real, el
+#793 (`f171b984`): la integración Git creó sola el deployment `dpl_5rScsAV4eM6qwWoggGsRAp1nmBbC` (`source: git`,
+`ref: main`, `githubCommitSha` = `f171b984`), con `readyState: READY`, `readySubstate: PROMOTED`, target `production`
+y alias `app.scalixsystems.com`; el commit lleva status `Vercel` success y `https://app.scalixsystems.com/` respondió 200. Con eso queda cerrado el diagnóstico del 5-dic (0 deployments y 0 status para el merge #786): era la cuenta, no
+el repo. El PR #788 ya está fusionado y **no** era la prueba — la prueba es el deployment del propio merge.
+
+**Cómo se comprueba (y qué parece avería y no lo es).** `npx -y vercel@latest git connect
+https://github.com/torrealex97-star/scalix-growth-ops -p growth-ops-app --scope app-b1af --yes` debe responder
+«already connected»; el deployment automático se lee del v13 API (`readyState` + `readySubstate`), porque
+`vercel inspect` no expone el substate. Dos cosas siguen apareciendo «apagadas» por diseño: `git.deploymentEnabled`
+desactiva las ramas `dependabot/**`, `docs/**`, `feat/**`, `fix/**` y `chore/**` (por eso una rama de cierre no
+genera preview), y el `ignoreCommand` salta los commits que solo tocan `docs/**`, `*.md`, `.agents/**` o
+`.claude/skills/**` dejando el deployment `CANCELED` con «Canceled by Ignored Build Step» — es un salto, no un
+fallo. **Medido con el propio PR #794** (merge `78eb456c`): se creó `dpl_7ErLXmnXvJzUuHmpZy5RWyeUaGgp` y quedó
+`CANCELED` a las **15:22:15Z**, 6 s después de crearse; el alias de producción no se movió y siguió en
+`dpl_5rScsAV4eM6qwWoggGsRAp1nmBbC`. El build **sí arranca**: la v13 da `buildingAt` `15:22:10.343Z`, porque el
+`ignoreCommand` se evalúa dentro del build, tras clonar. **Los build logs** (`vercel inspect --logs`) dan la secuencia
+completa, con dos muestras. El #797 (`dpl_8TdQrA7dCcQsxPRaqehFRrZsTkhW`) son 10 líneas: arranque a las 16:44:16.515Z,
+clonado completado en 1,4 s, restauración de la caché de build del deployment anterior, `ignoreCommand` a las
+16:44:22.069Z y cancelación 43 ms después con «The deployment was canceled because the Ignored Build Step command
+returned exit code 0». El #798 (merge `8d352388`, `dpl_7yDsw9nSeHY7Zh84fGhypYaYDs38`) la repite: arranque 09:47:12.285Z,
+clonado en 1,5 s, la misma caché de build (`5rScsAV4eM6qwWoggGsRAp1nmBbC`) y cancelación 135 ms después del
+`ignoreCommand`. En ninguno de los dos registros hay un solo paso de instalación ni de compilación: lo que ahorra el
+salto es instalar y construir, no arrancar el build ni clonar —clonado y caché sí se pagan, ~5,5 s por deployment—.
+Ojo al medirlo: la v6 devuelve `buildingAt: null` para estos deployments y ese null **no** significa que el build no
+haya empezado. **Regla: no repetir
+`vercel git disconnect`**; sin la Login Connection el `connect` responde 400 y el
+proyecto se queda sin vínculo, que fue exactamente la avería del 5–6 dic. Un commit que solo toca docs, además, no
+demuestra que el despliegue funciona: la prueba tiene que tocar código.
+
+**«También CSM» para quien vende y además hace seguimiento (10-dic, Buffy) — EN `main` (#812, merge `0da5abab`),
+migración aplicada y registrada, y desplegado en producción.** El rol funcional es único (`users.role_id`), así que una
+persona con rol de ventas que además lleva alumnos no cabía en el modelo: la pantalla Alumnos le salía vacía porque
+`sales_select_scope` no la incluía. Ahora hay una capacidad por persona, `users.also_csm` (se marca en Ajustes →
+Usuarios, «También Customer Success»): suma las pantallas de alumnos a su rol sin quitarle las de ventas —menú, Cmd+K,
+el guard de pantalla (`requirePantalla`) y las tres rutas de seguimiento (`/students/journey`, `/students/course-access`,
+`/sales/[id]`)—. La lectura la da la migración `20261209120000_csm_ve_alumnos.sql`: helper `is_student_staff()`
+(SECURITY DEFINER, `(select …)` para InitPlan) y su rama en `sales_select_scope` y `contacts_select_scope` (solo
+contactos con venta; el aislamiento entre subcuentas sigue en las políticas RESTRICTIVE). **Medido en producción** con
+`BEGIN … ROLLBACK` y `set local role authenticated`: la closer de la subcuenta pasa de **2 ventas / 766 contactos** a
+**57 / 771** (las mismas 57 que ve un admin); un afiliado de control sigue en **0 / 0** y el admin no cambia.
+**Corregido en la revisión:** la rama reescribía la expresión entera de `contacts_select_scope` con una copia vieja y
+perdía la rama `cold_caller_id` de las citas —quien se había ganado el contacto con una cita dejaba de verlo—;
+restaurada y cubierta por `tests/csm-ve-alumnos.test.mjs`. Deployment del merge: `dpl_7BqgQ5mcdpmgkpqe34aWeRYcrnsb`
+(`READY` + `PROMOTED`, alias `app.scalixsystems.com`, `/` 200). **NO verificado en navegador** (sin sesión de la
+subcuenta). Nota de infraestructura: el preview de la rama `claude/**` murió por OOM del contenedor de build de Hobby
+(`BUILD_UTILS_SPAWN_SIGKILL`), no por el código. Por eso `claude/**` pasa a `git.deploymentEnabled: false`, como
+`feat/**` y `fix/**`: esos previews gastaban el único slot de build y no llegaban a `READY`. El gate de un PR sigue
+siendo el job `Build` de GitHub.
+
+**VSL: menos invocaciones por espectador (10-dic, Buffy) — EN `main` (#815, merge `7881172a`), desplegado.** Latido del
+player 3 s → 15 s, sondeo de «viendo ahora» 10 s → 30 s y en pausa con la pestaña oculta, ventana del contador 15 s →
+45 s y caché de CDN en el contador público (el 503 sigue en `no-store`). Cada espectador pasa de ~26 a ~6
+invocaciones/minuto. **Medido en producción**: `curl -I` a `/api/vsl/live/<slug>?tenant=<subcuenta>` da
+`x-vercel-cache: MISS` y luego **`HIT`**, así que el `dynamic = 'force-dynamic'` no impide la caché compartida;
+`cache-control: public` (Vercel reescribe el `s-maxage` en su propia ventana). Deployment del merge
+`dpl_GfSeNfrXfmaS2c4wT16iUnfxKVu4` (`READY` + `PROMOTED`, alias `app.scalixsystems.com`, `/` 200).
+
+**Build de Vercel: tope de memoria para que producción despliegue (10-dic, Buffy) — configuración FUERA del repo.**
+El 10-dic tres builds seguidos murieron por `BUILD_UTILS_SPAWN_SIGKILL` (OOM del contenedor de Hobby), incluido el del
+merge `28262044`, y producción se quedó en `0da5abab`. Se añadió la variable de entorno **`NODE_OPTIONS` =
+`--max-old-space-size=4096` solo en Production** (Vercel → Settings → Environment Variables; el CLI la guarda como
+`Secret`). Con ella el mismo commit construyó `READY` + `PROMOTED` en ~4 min. No está en `vercel.json` porque Vercel no
+lee entorno de build desde ahí: si se borra la variable, el OOM vuelve. Diagnóstico útil: los builds que morían tardaban
+7–14 min en «Creating an optimized production build» (el que funciona, 2–4 min) y el reporte decía «At least one Out of
+Memory event was detected».
+
 Todo lo que depende de Alex, paso a paso: **[PASOS_ALEX.md](PASOS_ALEX.md)**.
+
+**Journey del alumno (7-dic, Buffy) — EN `main` y desplegado (#800, merge `16e594da`); migraciones aplicadas y
+registradas en producción.** La pantalla `/[tenant]/students` tiene ahora
+pipeline real: catálogo de pasos por subcuenta (`student_journey_steps`), paso actual por venta
+(`student_journey_progress`), vista de listado + kanban y filtros por journey, categoría y paso. Pasos sembrados en WDC
+(8, con «Formación Finalizada» como cierre). Aplicadas y registradas `20261207120000` y `20261207120100` (esta segunda
+devuelve `unindexed_foreign_keys` a 37, la cifra previa). INSPECTED: código y esquema vivo. TESTED: `npm run quality`
+(format/lint/tsc/3035 tests + 791 de métricas en verde), `npm run build`, dry-run `BEGIN…ROLLBACK` con sonda de
+comportamiento y `npm run auditar:drift` (153 ficheros registrados, 0 sin fila). VERIFIED: solo la API y el esquema por
+REST/Postgres (anon recibe 42501 en las tablas nuevas, 8 pasos en WDC, sembrado idempotente). **NO verificado en
+navegador**: el `next dev` local no arranca con el `.env.local` de esta máquina (`CONFIG_ENC_KEY debe tener al menos 32
+bytes UTF-8`), así que el kanban no se ha visto pintado ni se ha arrastrado una tarjeta a mano.
+
+**Catálogo editable (7-dic, misma rama, sin migración nueva).** Los pasos ya no dependen de la semilla: `POST` añade uno
+(`app/api/[tenant]/evergreen/students/journey/steps/route.ts`), `PATCH` lo renombra o recibe el orden completo del
+journey (`{ journey, order }`, un solo `UPSERT` por `id`), y todo se maneja desde el diálogo «Editar pasos» de la
+franja de filtros (`components/students/StudentsJourneyStepsDialog.tsx`), visible para admin/director/manager. Renombrar
+no recalcula el `slug` y no mueve a nadie de paso; los nombres repetidos en un journey se rechazan con 409. La semilla
+queda como estado inicial de una subcuenta vacía. INSPECTED: esquema vivo de las dos tablas (`position`, `slug` único,
+`CHECK` de longitud; `updated_at` sin trigger, así que la ruta lo escribe). TESTED: `npm run quality`
+(`format:check` 0, `lint` 0/0, `tsc` 0, **3037/3037** tests y **791/791** de métricas) y `npm run build` con la ruta
+`students/journey/steps` en la tabla de rutas. **NO verificado en navegador**: el diálogo no se ha abierto y no se ha
+guardado un paso desde la UI —el `next dev` local sigue sin arrancar con el `.env.local` de esta máquina y no hay
+sesión de la subcuenta—, así que el alta, el renombrado al salir del campo y el reordenar están probados solo por sus
+helpers y por el `build`, no contra la BD.
+
+**Punto de partida en «Inicio de llamada» (8-dic, Buffy).** Las alumnas ya no arrancan en «Sin paso»: la migración
+`20261208120000_student_journey_inicio_llamada.sql` (aplicada y **registrada** el 8-dic) asigna a toda venta SIN progreso
+el paso `roleplay_inicio_llamada` de su propia subcuenta, excluyendo reservas (`payment_plans.method = 'reserva'`), que
+no son alumnas todavía. Es idempotente (`NOT EXISTS` + `ON CONFLICT DO NOTHING`), `moved_by` queda NULL porque no lo movió
+una persona, y una alumna ya movida no vuelve atrás. Medido en producción (WDC): **50 filas**, todas en «Roleplay -
+Inicio de llamada», 0 reservas tocadas. Además la pantalla Alumnos abre en **«Todo el periodo»** —heredaba el default
+global `month` y en diciembre el kanban salía a cero porque las ventas eran de abr–nov— y los contadores del selector de
+pasos se calculan sin el propio filtro de paso, para que elegir uno no ponga a cero las demás opciones. TESTED:
+`npm run quality` (3037/3037 + 791/791, `EXIT=0`) y `npm run build` (`EXIT=0`). **NO verificado en navegador**: sin
+sesión de la subcuenta no se ha visto el kanban pintado con las 50 tarjetas ni se ha arrastrado ninguna.
+
+**Cierre (8-dic).** PR [#802](https://github.com/torrealex97-star/scalix-growth-ops/pull/802)
+(`feat/journey-inicio-llamada`, commit `fd356379`) fusionado con merge `dfdc6165`; CI del PR entero en verde (`Format ·
+Lint · Typecheck · Dead code · Unit tests` 2m54s, `Build` 4m03s, `Smoke E2E (Playwright)` 6m20s, `Release gate` y
+`Secretos (gitleaks)`; `Supabase Preview` en `skipping`). Deployment `dpl_8BjnxrYGYXP6M2B83kFfWQNHEGvo`: `readyState:
+READY`, `readySubstate: PROMOTED`, `source: git`, `githubCommitSha` = `dfdc6165` (el HEAD de `main`), alias
+`app.scalixsystems.com` y `aliasError` nulo. En producción: `/` **200**, `/<subcuenta>/students` **307** al login y
+`/api/<subcuenta>/evergreen/students/journey` **401** sin sesión.
+
+**Paso inicial automático para matrículas nuevas (8-dic, Buffy).** Una venta nueva ya no nace en «Sin paso»: el trigger
+`student_journey_paso_inicial` (`AFTER INSERT` en `public.sales` → `student_journey_asignar_paso_inicial()`, migración
+`20261208140000_student_journey_paso_inicial_trigger.sql`, aplicada y **registrada** el 8-dic) escribe la fila de
+`student_journey_progress` con el paso `roleplay_inicio_llamada` de la misma subcuenta. Se hizo en la base y no en el
+alta porque una venta nace por cuatro vías y **solo una pasa por código compartido**: el alta manual
+(`app/[tenant]/ventas/registro/nueva/page.tsx:790`, INSERT desde el navegador con RLS), la RPC
+`resolve_payment_inbox` (`app/api/[tenant]/evergreen/sales/payment-inbox/resolve/route.ts`), el backfill de Stripe
+(`app/api/[tenant]/evergreen/stripe-backfill/registrar/route.ts:250`) y el alta de la venta real de una reserva
+completada (fila nueva con `converted_from_reservation_id`, mismo formulario de alta). El trigger es `SECURITY DEFINER`
+porque el progreso solo es escribible por service-role (RLS RESTRICTIVE) y el alta manual entra con la sesión del
+usuario; excluye reservas (`payment_plans.method = 'reserva'`), no pisa filas existentes (`ON CONFLICT DO NOTHING`),
+`moved_by` queda NULL y **solo** actúa en INSERT: mover a alguien a «Sin paso» sigue siendo definitivo. INSPECTED: el
+trigger existe y está enabled en producción (`tgenabled = 'O'`, `AFTER INSERT`, función `prosecdef = true`) y las
+cuentas siguen en 57 ventas / 50 filas de progreso. TESTED: dry-run `BEGIN … ROLLBACK` con dos sondas clonadas —una
+venta nueva acabó en «Roleplay - Inicio de llamada» y una reserva con 0 filas de progreso, sin dejar rastro—, y prueba
+nueva en `tests/students-journey.test.mjs` que falla si el slug del trigger desaparece de `PASOS_SEMILLA`. **NO
+verificado en navegador**: dar de alta una venta real y ver la tarjeta en la columna requiere sesión de la subcuenta.
+
+**Cierre del paso inicial automático (8-dic).** PR
+[#804](https://github.com/torrealex97-star/scalix-growth-ops/pull/804)
+(`feat/journey-paso-inicial-automatico`, commit `b234b78e`) fusionado con merge `0663fcb7`; CI del PR entero en verde
+(`Format · Lint · Typecheck · Dead code · Unit tests` 2m29s, `Build` 3m48s, `Smoke E2E (Playwright)` 6m18s, `Release
+gate` y `Secretos`). Deployment `dpl_7vXzcKeexzUxvMT96C4aLErx9Rny`: `readyState: READY`, `readySubstate: PROMOTED`,
+sha `0663fcb7`, alias `app.scalixsystems.com`, `aliasError` nulo. En producción: `/` **200** y `/<subcuenta>/students`
+**307** al login. `npm run quality` en verde durante el gate (**3038/3038** tests y **791/791** métricas; el 3038 sale de
+la prueba nueva del slug).
+
+**Punto de partida en Onboarding, incidencias y ventas canceladas (8-dic, Buffy).** Tres cambios sobre el journey: (1)
+una matrícula nueva entra en **Onboarding**, no en el roleplay — migración `20261208160100`, aplicada y registrada; el
+trigger solo cambia el slug que asigna, no reasigna a nadie—; (2) categoría **Incidencias** con «Devoluciones» e
+«Impagos» al final del pipeline (`20261208160000`, aplicada y registrada: se insertan en el catálogo de toda subcuenta
+que YA tenía pasos, no solo en la semilla, porque la semilla únicamente siembra subcuentas vacías); y (3) la pantalla
+Alumnos **excluye las ventas canceladas** además de las reservas: una matrícula anulada no es un alumno y era el origen
+de las tarjetas repetidas — tres personas tenían una venta cancelada conviviendo con la buena, así que salían dos veces
+en el kanban—. Mismo criterio que Ventas → Pagos, que tampoco las cuenta. INSPECTED: catálogo vivo con **10 pasos** en
+orden 0–9 («Incidencias» 8 y 9, `is_terminal` sigue solo en «Formación Finalizada») y trigger con slug `onboarding`.
+TESTED: dry-run `BEGIN … ROLLBACK` (venta clonada → «Onboarding»; reserva clonada → 0 filas; catálogo con los dos pasos
+nuevos), `npm run quality` en verde (**3038/3038** y **791/791**) y `npm run build`. VERIFIED en la BD: la alumna con la
+cuota 1 vencida y marcada en mora quedó en «Impagos» con su fila en `audit_logs` (`moved_by` NULL: la movió el agente,
+no una persona). **NO verificado en navegador**: no hay sesión de la subcuenta en esta máquina.
+
+**Cierre de Onboarding/Incidencias (8-dic).** PR
+[#806](https://github.com/torrealex97-star/scalix-growth-ops/pull/806) fusionado con merge `98e330c4`; CI del PR entero
+en verde (`Format · Lint · Typecheck · Dead code · Unit tests` 2m50s, `Build` 3m11s, `Smoke E2E (Playwright)` 4m55s,
+`Release gate` y `Secretos`). Deployment `dpl_Dq3wtRfsQSkgffSeo9DE1g1sXTzw`: `readyState: READY`, `readySubstate:
+PROMOTED`, sha `98e330c4`, alias `app.scalixsystems.com`, `aliasError` nulo. En producción: `/` **200** y
+`/<subcuenta>/students` **307** al login.
+
+**Impagos automáticos (8-dic, Buffy).** Quien tiene una cuota **vencida y marcada en mora** pasa solo a «Impagos» del
+journey: migración `20261208180000`, aplicada y registrada. El disparador es la propia cuota, no un cron: un trigger
+`AFTER INSERT OR UPDATE OF flagged_delinquent, status` en `sale_expected_installments` con `WHEN (flagged_delinquent AND
+status = 'overdue')`. Hoy el flag solo lo escribe **marcar la cuota como morosa desde Finanzas → Morosidad**
+(`PATCH /evergreen/payments/mark`, `action: 'delinquent'`); el cron de recordatorios pone `overdue` **sin** flag, así que
+una cuota solo vencida no mueve a nadie. Excluye ventas canceladas y reservas, no reescribe nada si ya está en «Impagos»
+y deja `audit_logs` con `origen: 'cuota_en_mora'` y `moved_by` NULL (así se distingue de un arrastre manual). Cobrar o
+desmarcar la cuota **no** devuelve a nadie al paso anterior: no se guarda el paso de origen y esa vuelta la decide el
+equipo. INSPECTED: trigger vivo (`tgenabled = 'O'`, `WHEN (new.flagged_delinquent AND new.status = 'overdue')`) y el
+relleno de morosas ya existentes sin cambios (48 filas de progreso antes y después; 1 en «Impagos»). TESTED: dry-run
+`BEGIN … ROLLBACK` —una alumna sacada de «Onboarding» y marcada en mora volvió a «Impagos» con 1 fila de auditoría, y
+una venta cancelada quedó con 0 filas— y `npm run quality` en verde. **NO verificado en navegador** ni marcando una
+cuota real desde Finanzas: no hay sesión de la subcuenta en esta máquina.
+
+**Cierre de impagos (8-dic).** PR [#808](https://github.com/torrealex97-star/scalix-growth-ops/pull/808) fusionado con
+merge `e3613678`; CI del PR entero en verde (`Format · Lint · Typecheck · Dead code · Unit tests` 2m43s, `Build` 2m56s,
+`Smoke E2E (Playwright)` 4m49s, `Release gate` y `Secretos`). Deployment `dpl_EgbNPzUSctXzTiyiDy8bBLcdmemn`:
+`readyState: READY`, `readySubstate: PROMOTED`, sha `e3613678`, alias `app.scalixsystems.com`, `aliasError` nulo.
+
+**Ficha de la alumna (8-dic, Buffy).** El journey y los impagos se ven desde la propia ficha: en Alumnos el nombre y el
+botón «Ficha» (tabla) y «Abrir ficha» (tarjeta del kanban) llevan a
+`/<subcuenta>/crm/contactos/<contactId>?tab=alumno`. La ficha abre en la pestaña pedida (`?tab=`, leída de la URL en el
+navegador para no exigir `Suspense`) y la pestaña «Alumno» es ahora el 360: contacto en la cabecera, engagement/NPS/
+promesa/TTFV, **journey** por venta (paso y fecha), **pagos** por venta (cobrado / por cobrar / impago, próxima cuota y
+cuotas marcadas en mora) y **feedback** (respuestas emparejadas con su contacto, las tres últimas). Todo va atado a sus
+datos: cuotas y cobros por los `sale_id` de sus ventas (ya era así), journey por `sale_id`, feedback por `contact_id`.
+La pestaña «Alumno» existe con solo tener una venta de alumna —antes exigía engagement/NPS/promesa puestos a mano, así
+que una recién comprada no la tenía— y deja fuera canceladas y reservas, igual que Alumnos.
+
+**Cierre de la ficha (8-dic).** PR [#810](https://github.com/torrealex97-star/scalix-growth-ops/pull/810) fusionado con
+merge `30e6ab53`; CI del PR en verde (`Format · Lint · Typecheck · Dead code · Unit tests` 3m37s, `Build` 2m50s, `Smoke
+E2E (Playwright)` 6m30s, `Release gate` y `Secretos`). Deployment `dpl_xoKCT5ufX9ssWvshr9RdbjaPMpJe`: `readyState:
+READY`, `readySubstate: PROMOTED`, sha `30e6ab53`, alias `app.scalixsystems.com`, `aliasError` nulo; en producción `/`
+**200** y `/<subcuenta>/students` **307**. Sin verificar visualmente la ficha: no hay sesión de la subcuenta aquí.
+
+**Cierre del journey en `main` (7-dic).** PR [#800](https://github.com/torrealex97-star/scalix-growth-ops/pull/800)
+(`feat/journey-alumnos-pipeline`, commits `7cd7c6ad` + `5033c87a`) fusionado con merge commit `16e594da`; rama borrada
+en remoto y en local. CI del PR **entero en verde** (`Format · Lint · Typecheck · Dead code · Unit tests` 2m57s, `Build`
+3m56s, `Smoke E2E (Playwright)` 5m56s, `Release gate` y `Secretos (gitleaks)`); `Supabase Preview` en `skipping`.
+Deployment `dpl_HDdX3md7xjw7KdRXJbxMmeALV4YP`: `readyState: READY`, `readySubstate: PROMOTED`, `source: git`,
+`githubCommitSha` = `16e594da` (el HEAD de `main`), alias `app.scalixsystems.com` asignado y `aliasError` nulo. En
+producción: `/` responde **200**, `/api/<subcuenta>/evergreen/students/journey` y `…/journey/steps` responden **401** sin
+sesión (la ruta nueva existe; una inexistente daría 404) y `/<subcuenta>/students` responde **307** al login, como
+cualquier pantalla privada. Catálogo medido en la BD de producción: **8 pasos** en orden (posiciones 0–7, «Formación
+Finalizada» con `is_terminal`) y `student_journey_progress` con **0 filas** —nadie movido todavía—. **NO verificado en
+navegador**: sin sesión no se ha visto la pantalla pintada ni el diálogo «Editar pasos» en funcionamiento; lo verificado
+es el deployment, las rutas y los datos.
+
+**Aprendizajes del cierre de BD (29-nov):** las reglas para no repetir los errores de la
+reconciliación están en `AGENTS.md` §«Reglas de migraciones, advisors y deriva» (registrar solo con
+efecto verificado en catálogo, filas huérfanas clasificadas una a una, advisors contados por
+identificador, cifras de informes generadas, pooler local, limpieza de `.next`). Dos más del turno de
+cierre: **una fila registrada no prueba que el cuerpo corrió** (manda la sonda de efecto) y **un
+`REVOKE` se decide contando políticas y se verifica por capacidad**, y **el informe de `auditar:drift` se
+commitea crudo** y el generador no lo reescribe si solo cambia la marca `_Medido:_`, así que correrlo
+dos veces deja el árbol limpio; y **las capturas de verificación visual van a `verificacion-visual-*/`
+(ignorado)**. El porqué, en `docs/decisions/log.md` (cuatro entradas del 29-nov).
+
+**Base de datos cerrada el 29-nov (medido contra el proyecto real vía MCP, no leído del repo).** Las dos versiones
+pendientes ya están en `supabase_migrations.schema_migrations` (**127 filas**): `20260921110000` aplicada de verdad
+—`fathom_match_review.contact_id` existe con `ON DELETE SET NULL`, índice parcial creado y **69 de 177** filas
+vinculadas; las 108 restantes son correos de personas sin ficha, así que quedan a NULL por diseño— y `20260919231000`
+registrada **sin** re-ejecutar su cuerpo (el índice HNSW y la híbrida ya estaban; su `CREATE OR REPLACE` habría revertido
+la variante de 5 argumentos, hoy envoltorio de la de 6 con `p_types` y gate de subcuenta). Dry-run previo
+`BEGIN … verify … ROLLBACK` en ambos casos. `npm run tipos:bd` regenerado y commiteado: `lib/types/database-generated.ts`
+(147 relaciones) ya incluye `contact_id`, así que el upsert de Fathom deja de fallar con 42703. **Sigue abierto de BD:**
+`W2-01` (**resuelto también el 29-nov**: 151/151 ficheros registrados y las 13 filas sin fichero
+clasificadas con evidencia en `docs/AUDITORIA_DRIFT_MIGRACIONES.md`; se aplicaron `20261110110000_cold_calling`,
+que estaba sin aplicar y dejaba sus 3 tablas inexistentes con 43 referencias en `lib/cold-calling/*`, y
+`20261129120000_cold_calling_indices_fk.sql`, que cubre las 6 FKs que el advisor marcó y devuelve
+`unindexed_foreign_keys` a 31. Los dos hallazgos conocidos de advisors siguen presentes y documentados:
+`auth_leaked_password_protection` y `anon_security_definer_function_executable` en `public_tenant_branding`;
+comparación completa en `docs/AUDIT_LEDGER.md` §«Advisors, hallazgo por hallazgo»). **`W2-04` cerrado el 29-nov
+con `20261129134000_revoke_anon_write_grants.sql`:** `anon` se queda solo con `SELECT` (114 tablas) y
+`authenticated` pierde `TRUNCATE` (0 de 122), con dry-run `BEGIN…ROLLBACK`, advisors contados antes y después
+(security 6/3/1/18/1 sin cambios; `unindexed_foreign_keys` sigue en **31**) y `SELECT` público intacto
+(`vsl_videos` y `public_tenant_branding` siguen legibles por `anon`). **Data repair `20261009200000` aplicado el
+29-nov** con autorización del dueño: 9 ventas enlazadas en 1 tenant (7 filas de comisión con base afectada),
+0 candidatas restantes y 0 enlaces inconsistentes. De BD solo queda `W2-06` (interruptor del panel de Auth).
+
+# TABLERO — Reclamado: code review por secciones, olas W0–W11 (27-nov, Buffy)
+
+**Reclamado (14-dic, Buffy): pull de Calendly — el teléfono sale también del formulario.** Causa medida en
+producción (WDC, 90 días): 428 citas traían la respuesta «¿Cuál es tu número de teléfono?» y el pull solo leía
+`invitee.text_reminder_number`, así que el contacto quedaba sin número. Un helper (`telefonoDeRespuestas` en
+`lib/qualification.ts`) lee las respuestas para el pull y para el webhook. Rama `fix/calendly-telefono-formulario`;
+ficheros: `lib/qualification.ts`, `lib/integrations/citas-sync.ts`,
+`app/api/[tenant]/evergreen/webhooks/calendly/route.ts`, `tests/citas-sync-telefono-formulario.test.mjs`. Sin cambios
+de datos: el histórico se rellena solo en la siguiente pasada que relea cada cita. Añade también la comprobación
+`revisarFormulariosCalendly` (`lib/metrics/formulario-calendly.ts`, `tests/calendly-formulario-corto.test.mjs`):
+aviso de calidad de dato en el brief cuando un calendario de Calendly trae menos respuestas que el formulario
+habitual; `lib/metrics/consulta.ts` suma `external_source` a la lectura de citas.
+
+| Agente                                                                                                                         | Qué                                                                                                                                                                                            | Rama                                                                                                               | Ficheros / tablas                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Fecha  |
+| ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Buffy                                                                                                                          | Code review por secciones según `docs/CODEREVIEW_PLAN.md` (v2): **W0/W1 cerradas; W2 auditada; W3, W4 y W5 implementadas; W6–W11 barridas** con los hallazgos corregidos y los bloqueos con ID | `feat/formacion-pantallas-por-miembro`; los 8 de Instagram van en `fix/instagram-presupuesto-2026-11` (`592423bf`) | `lib/{auth,instagram,meta,testimonios*,carruseles,commissions,tenants,e2e,conversaciones}`, `app/[tenant]/{login,layout,settings/subcuentas,crm,conversaciones,tasks,students}`, auth API (callback/recover/set-password), `app/api/[tenant]/evergreen/{collections,refunds,sales,appointments,tasks,students,contacts,cron,ai,organic,webhooks}/**`, `app/api/{vsl,security}/**`, `components/os/QualificationInsights.tsx`, `components/vsl/VslPlayer.tsx`, `lib/funnels/queries.ts`, `tests/{auth-lecturas-fallidas,vsl-contador-hueco,comisiones-reconciliacion-fallos,dinero-lecturas-fallidas,agenda-lecturas-fallidas,crm-w4-fail-closed,tenant-readiness-hueco,cron-presupuesto-global}.test.mjs`, docs | 27-nov |
+| Buffy                                                                                                                          | Auditoría del lote del tercer barrido: distinción error/ausencia y matriz de reversión; W9-02, STD-02 y la parte de repositorio de DB-02/W2-03                                                 | `feat/formacion-pantallas-por-miembro`                                                                             | `tests/{fail-closed-distincion-w13,ui-contraste-subcuentas}.test.mjs`, `tests/fail-closed/*`, `lib/instagram/sync.ts`, `app/globals.css`, `app/[tenant]/settings/integraciones/page.tsx`, `supabase/migrations/20260921110000_f6_…sql`                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | 28-nov |
+| **Atribución: colaboradora y ads (10-dic, Buffy) — EN `main` (#817, merge `b541ff82`) y desplegado.** Tres causas raíz medidas |
+| sobre producción (WDC): (1) los enlaces de colaboradora llevan `?utm_content=CODIGO&ref=CODIGO`, pero                          |
+| solo se resolvía `ref`; al perderse por el formulario, **16 de 18** toques con código de noviembre (y                          |
+| **5 de 5** de diciembre) quedaban con `collaborator_id` NULL aunque la mitad tenía cita viva, así que                          |
+| las pantallas los etiquetaban por su canal (tiktok/IG + medio orgánico = «Orgánico»); ahora                                    |
+| `ref-signal` lee el código de `utm_content` (forma de código, no un nombre de anuncio) y el webhook de                         |
+| Calendly lo resuelve también desde el toque, con el cutoff de agosto y sin atribuir cancelaciones.                             |
+| (2) `source` es el origen de REGISTRO (typeform/calendly/ghl_import) y mandaba como canal: los leads                           |
+| de Meta se agrupaban como «typeform»; ahora manda `utm_source` y el origen de registro se descarta.                            |
+| (3) el `utm_source` de Meta es el ID de campaña (`120252786405750750`) y `isPaidSource` solo entendía                          |
+| alias, así que todo el tráfico pagado quedaba fuera de «Solo tráfico pago»; ahora el ID numérico                               |
+| (12+ dígitos) cuenta como pago. Además la tabla «Actividad por fuente/anuncio», sus KPIs y la                                  |
+| cobertura de Atribución **nunca se llenaban**: `setFunnelInputs` no se llamaba con los datos ya                                |
+| cargados, y las columnas first/last se mapeaban desde el toque vigente.                                                        |
+| **Histórico reparado (10-dic, autorizado por el dueño):** se ejecutó el backfill existente                                     |
+| `attribute_ghl_contacts_for_collaborator` para WDC (perfil Noelia Zazo, código `NU8BPREX`) y                                   |
+| atribuyó **18** contactos, cada uno con su fila en `audit_logs` (`via=ghl_backfill_trigger`). Quedan                           |
+| **14** sin atribuir **a propósito**: **10** con `collaborator_attribution_blocked` (un admin lo                                |
+| bloqueó y el trigger lo respeta), **3** cuya única cita está `cancelled` (regla «solo agendaron») y                            |
+| **1** con fecha real anterior al corte del 1-ago-2026. Las comisiones de ventas anteriores **no** se                           |
+| recalculan solas: eso es un reconciliado de dinero aparte. Deployment del merge:                                               |
+| `dpl_AF8rnNyPt9roDE84aYguv1yDCvr2` (`READY`, target `production`, alias `app.scalixsystems.com`);                              |
+| `/` **200** y `/<subcuenta>/marketing/adquisicion/atribucion` **307** al login (la ruta existe).                               |
+| CI del PR entero en verde (`Format · Lint · Typecheck · Dead code · Unit tests` 2m51s, `Build` 3m32s,                          |
+| `Smoke E2E (Playwright)` 6m16s, `Release gate` y `Secretos`). Regresión en **#818** (`328479d0`),                              |
+| sobre la propia pantalla: falla si `setFunnelInputs` deja de recibir los datos o si las barras vuelven                         |
+| a pintar el origen de registro en vez del canal; control negativo medido (con cada caso roto a mano,                           |
+| `pass 5 / fail 1`; restaurado, `6/6`). **Pendiente:** sin sesión de la subcuenta, la pantalla no se ha                         |
+| visto pintada.                                                                                                                 |
+
+### Orígenes de registro: lista medida en producción (10-dic, Buffy)
+
+Medición sobre `contact_attributions` primarias de WDC (481 filas). `source` más frecuentes:
+`ghl_import` 129 · `typeform` 115 · ID de campaña de Meta `120252786405750750` 51 · `ghl` 50 ·
+`direct` 32 · `Direct traffic` 26 · `tiktok` 26 · `Referral` 10 · `IG` 8 · `instagram` 7 ·
+`linktr.ee` 6 · `test` 4 · `admin_override` 3 · `chatgpt.com` 3 · `Social media` 3 · `Tk` 3 ·
+`CRM UI` 2 · `google` 1 · `Organic Search` 1 · `meta_ads` 1 · host del formulario LeadConnector 1.
+`utm_source` con más filas: nulo 209 · ID de Meta 120 · `direct` 42 · `Tk` 29 · `tiktok` 26 · `IG` 24.
+
+Decisión (`lib/contacts/canal-alias.ts`): la lista de orígenes de registro queda SOLO con valores
+medidos o escritos por el código — `ghl`, `ghl_import`, `typeform`, `calendly`, `manual`,
+`admin_override`, `CRM UI`, `test` y el host del formulario. Se retiraron los inventados que nadie
+escribe (`api`, `import`, `webhook`, `formularios`…). `Referral`, `Organic Search`, `Social media`,
+`Direct traffic` y `meta_ads` NO se descartan: son tráfico real; se traducen en `etiquetaDeCanal`
+(`Directo`, `Referido`, `Búsqueda orgánica`, `Social`, `Meta Ads`) para que sumen en una sola barra.
+
+Repaso posterior (#820): la forma del ID de Meta vive solo en `esIdMetaEnFuente` (la usaban
+`lib/ads/funnel.ts` y `lib/appointments/lead-origin.ts` con su propia copia de la regex), la etiqueta
+del hueco es `SIN_ATRIBUCION` exportada por `lib/analytics.ts` (antes el page repetía el literal), y las
+agendas del embudo se mapean al contacto canónico como ya hacían ventas y toques — sin eso, la cita
+fusionada caía en «Directo / Sin atribuir».
+
+**Cierre con commits (29-nov, rama `feat/formacion-pantallas-por-miembro`).** Lo que los cierres de
+abajo describían como «en el árbol, sin commitear» ya está commiteado encima de `45d895e5`, en tres
+tramos, y **no queda ninguna ruta segurada modificada** (`git status --porcelain -uno` vacío):
+
+| Commit     | Qué contiene                                                                                                                                                                                                                                                                                                                                          |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `6d9f9542` | W9-02 medido en Chromium (`scripts/verificar-ui-subcuentas.mjs` + `npm run audit:ui` + `tests/ui-contraste-subcuentas.test.mjs`), guard `tests/migraciones-versiones-unicas.test.mjs`, las dos migraciones renombradas (**149 ficheros / 149 versiones únicas**), `app/globals.css` y los cuatro docs de la auditoría                                 |
+| `d0ce92b1` | **118 rutas**: una lectura fallida deja de leerse como dato válido — webhooks que responden 500 en vez de 401/200, rutas con 500 en vez de lista vacía/403/404, guardas de dinero en comisiones/cobros/devoluciones, `lib/*` (Instagram, Meta, conversaciones, forms, YouTube, tracking, privacidad) y 9 pantallas con «fuente ilegible + reintentar» |
+| `983df2db` | **22 ficheros**: 15 tests de regresión fail-closed (W3–W13: dinero, CRM, marketing, analítica, agenda, admin, lecturas por rol, presupuesto de cron) y 7 stubs deterministas (`tests/fail-closed/*`)                                                                                                                                                  |
+
+Gates medidos sobre ese árbol exacto: `npm run quality` **EXIT=0** (`format:check` 0, `lint` 0/0,
+`tsc` 0, `npm test` **2959/2959**, `test:metrics` **789/789**) y `npm run audit:ui` **EXIT=0**
+(4,70:1 en claro, 6,76:1 en oscuro, anillo de foco de 4 px en ambos temas, con los modos de fallo
+saliendo en 1/2 y no en verde). Ya en `main`: push directo `ab1ebae1..6952fc9f` el 29-nov, sin PR. Los «sin commitear» de los
+cierres del 27–28-nov quedan superados por este bloque; lo que sigue abierto es lo externo, no código.
+
+**Sin seguimiento y FUERA del commit (no borrar: no es de esta auditoría).**
+`components/carruseles/{SlideDemo,SlideMenu,SlideTexto}.tsx`,
+`hooks/{useSlideFondo,useSlideNavigation,useSlideTexto}.ts` y
+`lib/carruseles/{theme,validaciones,zonaSegura}.ts` son **9 fuentes reales** del carril de carruseles
+(fechadas 6-nov, ninguna importada fuera de ese racimo, nunca commiteadas): no son artefactos
+generados, así que no se borran ni se commitean a ciegas — **decisión del dueño** integrarlas con su PR
+o borrarlas. Las **3 capturas** `verificacion-visual-778/{azul-dashboard-oscuro,wdc-dashboard-oscuro,wdc-pagos-oscuro}.png`
+son artefactos locales de una verificación visual y desde el 29-nov caen en `verificacion-visual-*/`
+(`.gitignore`), así que ya no aparecen en `git status`.
+
+**Lo que solo puede hacer Alex** está paso a paso en `docs/PASOS_ALEX.md` §6: aplicar y registrar las
+dos versiones renombradas (y conciliar el historial de `W2-01`), más `OPS-01`, `OBS-01`, `INT-01`,
+`REF-01`, `PERF-01`, `TRK-01(a)` y `W2-06`.
+
+**Verificación final e independiente (29-nov).** Primero sobre `3e27065d` (rama) y repetida sobre `main` tras la fusión,
+con estos recuentos medidos, no heredados:
+`npm run quality` **EXIT=0** (`prettier` limpio, `lint` 0/0, `tsc` 0, `npm test` **2959/2959**, `test:metrics`
+**789/789**) y `npm run audit:ui` **EXIT=0** (**4,7:1** en claro, **6,76:1** en oscuro, anillo de 4 px), con los modos
+de fallo también re-medidos: `--fracaso=token` → 1, `--fracaso=foco` → 1, `--fracaso=errat` → 2, normal → 0.
+Contrastado contra git: los tres hashes del bloque anterior existen y son ancestros de `HEAD`; `118`/`22`/`3` ficheros
+por commit; `149` ficheros y `149` versiones de migración; `15` tests + `7` stubs; **0** rutas seguradas modificadas;
+las **12** rutas sin seguimiento son exactamente las listadas arriba. (En ese momento aún no había push; hoy está en
+`main` y desplegado, ver el párrafo de fusión y la revisión final.) Tres imprecisiones
+corregidas en esta pasada, sin borrar histórico: el encabezado de `docs/PASOS_ALEX.md` decía «todo está en `main`»
+antes de que la auditoría estuviera fusionada, las cifras de drift iban sin fecha de medición, y la fila `W2-04` daba solo el
+`REVOKE` sin el `ALTER DEFAULT PRIVILEGES` ejecutable.
+
+**Revisión final sobre `main` (29-nov, commit de código `6952fc9f`).** Medido en esta pasada sobre `main`:
+`npm run quality` **EXIT=0** (`# tests 3026 / pass 3026 / fail 0`, `test:metrics` **791/791**, `tsc` 0, `lint` 0/0,
+prettier limpio), `npm run audit:ui` **EXIT=0** (**4,7:1** claro, **6,76:1** oscuro, anillo 4 px) y `npm run build`
+**EXIT=0** (compilado y 20/20 páginas). Producción: el deployment de `189abe85` (docs-only sobre el merge `a472ba20`) está **`READY` + `PROMOTED`** con alias
+asignado en Vercel (proyecto `growth-ops-app`); los commits de docs posteriores los descarta el `ignoreCommand` con
+`CANCELED` («Ignored Build Step»), así que el alias no se mueve a un build de solo markdown. Sin marcadores de conflicto en el árbol y una sola copia de cada lógica
+fusionada (`reconcileSaleCommissions`: un `let deleted`, un `saleError`; YouTube: una llamada a `uploadReelToYoutube`
+con packaging y deadline, y un solo `#Shorts`). **Rectificación de la misma pasada:** la frase «el repo no
+mantiene tipos generados» era falsa —hay `npm run tipos:bd` (`scripts/generar-tipos-bd.mjs`), que regenera
+`lib/types/database-generated.ts` desde el OpenAPI vivo y se commitea—; el §6 de `PASOS_ALEX.md` y las filas
+`DB-02`/`W2-03` del ledger ya ordenan regenerarlo y commitearlo después de aplicar las migraciones.
+
+**Fusión con `main` y recuentos vigentes (29-nov).** Antes de subir se fusionó `origin/main` (5 commits: #779/#780 de
+comisiones, #781 de contenido y #782/#783 de crons en Vercel Cron) con tres conflictos reales, resueltos conservando
+ambas verdades: en `reconcileSaleCommissions` quedan la guarda de lectura de la venta y el borrado diferido con
+restauración de la rama, más el filtro `soloUsuarioId` y el retorno de atribución de `main`; en YouTube conviven el
+packaging de `main` y el deadline de la rama (`paqueteShort` + presupuesto), y el `#shorts` no se duplica. Gates
+re-medidos sobre la fusión: `npm run quality` **EXIT=0** con **`# tests 3026 / pass 3026 / fail 0`** y
+`test:metrics` **791/791**; `npm run audit:ui` **EXIT=0** con 4,7:1 / 6,76:1 y anillo de 4 px. Los 2959/789 de arriba
+son la medición **previa** a la fusión; los vigentes son 3026/791.
+
+Estado W0–W11 (27-nov, cierre): plan v2 publicado y las once olas barridas. **Gates completos,
+medidos de punta a punta**: `npm run quality` → **EXIT=0** (`tsc` 0 errores, `npm test`
+**2882/2882**, `format:check` 0, `lint` 0/0, `test:metrics` 789/789); `npm run build` **EXIT=0**;
+escáneres de escrituras ciegas **581 vigiladas / 0 ciegas** (1070 ficheros), queries de tenant
+**710 revisadas / 0 candidatos** y columnas fantasma **tier1 0** (tier2 13: solo `DB-02` es real).
+Los 8 ficheros de Instagram salieron del árbol a `fix/instagram-presupuesto-2026-11` (`592423bf`,
+sobre `origin/main`, sin push): aquí ya no quedan modificados.
+`DB-01` quedó aplicada y registrada en producción, con su `NOTIFY pgrst, 'reload schema'`.
+
+**Los «cuelgues» no eran del código** (`OPS-02`): (a) las ejecuciones morían en el tope de la
+herramienta, y (b) el árbol instalado tenía Sentry 11.10.0 frente a 11.14.0 del lockfile, y
+`require('@sentry/node')` entraba en un require circular infinito (>180 s, 100 % CPU) que tumbaba
+`tests/sentry-build-config`. Reparado con `npm ci` (árbol exacto del lock) y restaurando
+`react-icons` (no declarado; lo usa el untracked del otro hilo). `package.json` y `package-lock.json`
+**sin cambios**.
+
+**Cierre del barrido manual de superficie admin (28-nov, sin commit, HEAD `45d895e5`):** leídas a mano
+las 11 rutas de `app/api/[tenant]/evergreen/admin` y las 3 de `.../auth`. Dos defectos reales
+corregidos: `ADM-01` (`backfill-stripe-sales`: seis lecturas que decidían sobre un hueco —usuario y
+pertenencia, plan, venta y cobro existentes—, sin presupuesto global y sin validar el cuerpo) y
+`ADM-02` (siete rutas admin respondían 403 «No autorizado» cuando fallaba la lectura de
+`users.roles`). Regresión: `tests/admin-backfill-fail-closed.test.mjs` (5). Veredictos por ruta y
+descartes con motivo en `docs/AUDIT_LEDGER.md` §Cierre del barrido manual y
+`docs/DECISIONES-PENDIENTES-ALEX.md` §W1 · Superficie admin.
+
+**Cierre del criterio de «hecho» (28-nov):** publicado el mapa **inventario → veredicto** en
+`docs/CODEREVIEW_PLAN.md` §Inventario → veredicto. Comprobado que **43/43** rutas sin marcador de
+auth (y las 8 sin ningún marcador textual: `ver-como/salir`, `auth/{callback,set-password}`,
+`webhooks/{lanzamiento,typeform}`, `mcp`, `mcp/oauth/token`, `webhooks/apify`) tienen fila
+`RT-01…RT-53`; `@ts-ignore` 0; `console.log` 6 (5 telemetría `evt:` descartada, 1 en la rama de
+Instagram); `select('*')` 117/133 con **0 añadidas** por este trabajo; y el «83 TODO/FIXME» de la
+línea base era **0 marcadores reales** (`STD-06`). Defecto nuevo corregido en el barrido: `LCH-02`
+(`resolverContacto` del webhook de lanzamiento respondía 200 «no se identificó» ante un fallo de
+lectura y GHL no reintentaba; ahora 500 con el centinela `'error'` de Typeform). Gates: `npm run
+quality` **EXIT=0** (`npm test` **2927/2927**, `test:metrics` 789/789, `tsc` 0, `lint` 0/0,
+`format:check` 0), escrituras ciegas **581 ok / 0**, tenant **710 / 0 candidatos** y columnas
+fantasma **tier1 0**.
+
+Correcciones de W1: fuera los `any` de Meta/Instagram/testimonios/carruseles/OS y del recuento E2E;
+`console.log` de GHL e Instagram en formato `evt:`; `/api/vsl/live` devuelve 503 con
+`code: 'contador_no_disponible'` y el player muestra «No se pudo leer el contador» + Reintentar;
+`/api/vsl/identify` valida UUID, exige `Origin`/`Referer` autorizado (allowlist del pixel por
+subcuenta, 403 sin origen) y devuelve 404 si la sesión no existe; y el
+fail-closed de autorización (`SEG-02`): un fallo de lectura en `requireTenant`, `requirePantalla`,
+login, callback o recover deja de ser 404/403 o un cierre de sesión y pasa a ser 500 (helper
+`lib/auth/lectura-acceso.ts`, **16 tests de regresión**). Las 27 rutas sin guard por grep quedaron
+clasificadas (tabla RT-01…RT-27 del ledger): todas tienen token, firma, rate limit o son públicas de
+solo lectura. `W1-01` (`tenantsReadiness`) quedó resuelta con `null` + «s/d» y
+`tests/tenant-readiness-hueco.test.mjs`.
+
+**Cierre de W1 (turno 3, árbol de `2ddc1f4d`, sin commit nuevo):** seis huecos más de la MISMA clase
+de `SEG-02` en la puerta de admin/MCP —`authorize` redirigía a un `/login` inexistente (bucle del
+middleware), el layout llamaba «sin perfil» a un fallo de red, `reset-password` respondía «no
+pertenece a esta subcuenta» a un fallo de lectura, `ver-como/estado` borraba el banner (única salida
+de una sesión ajena) ante un error, `ver-como/entrar` podía abrir una sesión sin auditoría y
+`regenerate-tracking-codes` devolvía 404—, todos con test en `tests/auth-lecturas-fallidas.test.mjs`
+(16/16) y filas `W1-02…W1-07`/`OPS-03` en `docs/AUDIT_LEDGER.md`. Gates de cierre (27-nov, con `DB-01` ya aplicada): `npm run quality` **EXIT=0** y suite
+**2879/2879**; `tsc` **0** (tras borrar 43 duplicados `* 2.ts` que iCloud había
+dejado en `.next` y rompían el typecheck con TS2300), `lint` 0/0, `format:check` 0, `build`
+**EXIT=0**, `test:metrics` 789/789, escrituras ciegas **0**, queries de tenant **0 candidatos**.
+**NO está commiteado**: el checkout es compartido y hay trabajo de otra hebra sin commitear.
+Bloqueos: facturación de GitHub (CI y 11 crons parados), DSN de Sentry sin verificar y sesión QA para los E2E.
+(La migración de `DB-01` quedó **aplicada y verificada en producción el 27-nov**; ver la sección siguiente.)
+
+### ✅ RESUELTO — `20261121100000_formacion_pantallas.sql` aplicada y verificada en producción (27-nov)
+
+Aplicada el 27-nov con el contenido **íntegro** del fichero (md5 `037f59d41031ed9dda997241b626942b`, 2127 bytes, las
+2 sentencias del fichero) y su registro `20261121100000 = formacion_pantallas` en `schema_migrations` en la **misma
+transacción**; después `NOTIFY pgrst, 'reload schema';`. Verificado en el esquema vivo: columna
+`training_lessons.panel_hrefs` (`text[]`), CHECK con la regex y la guarda `..`, las 3 lecciones existentes en `NULL`,
+ninguna fila de prueba y ningún índice nuevo; el alta real de una lección con `/dashboard` + `/comisiones?tab=1` se
+comprobó y se borró dentro de la transacción; sonda REST con `anon` → `401 42501` (permisos), no `42703` de columna
+inexistente. Gates: suite **2879/2879**, `tsc` 0, escáner de columnas fantasma **tier1 0**. **Ya no bloquea el
+merge.** Detalle y secuencia en `docs/AUDIT_LEDGER.md` (`DB-01`).
+
+### W2–W11 (barrido del 27-nov, mismos gates)
+
+Medido de punta a punta tras W6: `npm test` → **2873 tests, 2872 verdes**, EXIT=1 solo por
+`DB-01`; `tsc --noEmit --incremental false` → **0 errores**; `lint` 0/0; `format:check` 0;
+`test:metrics` 789/789; escrituras ciegas **0**; queries service-role sin tenant **0 candidatos**;
+`knip` 10 ficheros/31 exports/8 tipos/3 devDeps sin usar (solo informa); `npm run build` **EXIT=0**.
+
+**W3 · Dinero (implementación, 27-nov).** Diez hallazgos corregidos: `COM-01/02/03`, `MON-01…06`,
+`CON-01`. Los siete nuevos (`COM-02/03`, `MON-03…06`, `CON-01`) cierran lecturas de dinero que
+degradaban a «no hay nada»: pagos/cuotas, cobro existente, comisiones liquidadas, factura pagada,
+venta/contrato previo, plantillas, reglas de comisión, perfil de empresa y atribución. La
+reconciliación de comisiones ahora calcula todo antes de borrar y restaura si el INSERT falla.
+Regresión: `tests/dinero-fail-closed-w3.test.mjs` (18 tests, unitario + estáticos). `REF-01` sigue
+bloqueado por la decisión A/B/C; nada más de W3 queda pendiente.
+
+**W4 · CRM, agenda y conversaciones (implementación, 27-nov).** Diez hallazgos: `AGD-01` (ya
+cerrado) más `CRM-01` (PATCH de contacto borraba campos personalizados si fallaba la lectura),
+`CRM-02` (versiones de formulario/orden de campos/actividades y validación de dirección y
+duración), `TASK-01` (duplicados por email posterior al INSERT; zod; tablero vacío ante error),
+`STU-01` (acceso al curso concedido sin webhook configurado/OK), `CONV-01` (configuración ilegible
+pintada como default), `CONV-02` (borrador borrado al no poder releer el evento), `CONV-03`
+(orquestador sin tope/historial/idempotencia si fallaba una lectura), `CONV-04` (conversación sin
+`contact_id` y bandeja sin reintento) y `CRM-03` (ficha/notas/agendas/alumnos pintados como
+vacío/cero). Regresión: `tests/crm-w4-fail-closed.test.mjs` (**13/13**); no sustituye a E2E.
+
+**W5 · Marketing y captación (implementación, 27-nov).** Ocho hallazgos: `FRM-01` (loader público
+fallaba a 404 y saltaba el tope), `FRM-02` (admin de formularios: counts/clon/slug/versión/publicación),
+`FRM-03` (webhooks de formularios y topes), `FRM-04` (submit/sesión/feedback), `MKT-01` (orgánico
+como vacío), `TST-01` (slug/orden de testimonios) y `LCH-01` (checklist/pieza/confirmación de
+lanzamientos) y `AFI-01` (asignación de afiliados). Regresión: `tests/marketing-w5-fail-closed.test.mjs` (**9/9**).
+
+**W6 · Analítica (implementación, 27-nov).** Cuatro hallazgos: `KPI-01` (KPI automático devolvía
+ceros si fallaba una lectura y el panel del closer podía guardarlos; ahora 500 y sin upsert con
+`auto` vacío, con error/Reintentar en la pantalla), `MET-01` (la cobertura de atribución del brief
+pintaba «0 de 0» si fallaban los counts; ahora `null` + fuente con error) y `DH-01` (el historial
+de syncs convertía cualquier error en «nunca ejecutada»; ahora solo la tabla ausente es `{}` y un
+error real lanza) y `KPI-02` (plantillas KPI con esqueleto infinito si fallaba la lectura; ahora
+error + Reintentar). Regresión: `tests/analytics-w6-fail-closed.test.mjs` (**7/7**). Las pantallas
+de ranking/embudo/actividad ya consumían `error`/`truncated`; `test:metrics` sigue 789/789.
+
+| ID        | Qué se corrigió                                                                                                                                                                                    | Regresión                                                                                            |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `W1-01`   | `tenantsReadiness`: contadores y lista de miembros viajan como `null` si la tabla no se pudo leer; la pantalla dice «s/d» y «no se pudo leer la lista»                                             | `tests/tenant-readiness-hueco.test.mjs`                                                              |
+| `COM-01`  | `reconcileSaleCommissions` ya no borra comisiones si falla la lectura de `collections` ni duplica las liquidadas si falla la de `commissions`; `saleNeedsCommissionReview` no se salta la revisión | `tests/comisiones-reconciliacion-fallos.test.mjs`                                                    |
+| `MON-01`  | `refunds/create`: errores consumidos y comisiones/cobros leídos ANTES del INSERT del refund (sin clawback a medias ni doble devolución)                                                            | `tests/dinero-lecturas-fallidas.test.mjs`                                                            |
+| `MON-02`  | `sales/update`: el cobro de una reserva no se queda con el importe viejo en silencio; lectura acotada por `tenant_id`                                                                              | `tests/dinero-lecturas-fallidas.test.mjs`                                                            |
+| `AGD-01`  | Siete rutas de agenda: lectura fallida = 500, no 404; `delete` se corta si no puede comprobar la venta enlazada                                                                                    | `tests/agenda-lecturas-fallidas.test.mjs`                                                            |
+| `CRM-01`  | PATCH de contacto: campos personalizados/nombre se leen antes de mergear; sin borrado silencioso                                                                                                   | `tests/crm-w4-fail-closed.test.mjs`                                                                  |
+| `CRM-02`  | Formularios, orden de campos y actividades: error 500 y validación de dirección/duración                                                                                                           | `tests/crm-w4-fail-closed.test.mjs`                                                                  |
+| `TASK-01` | Tareas: zod, lecturas antes del INSERT, email best-effort, salida de IA validada y tablero con error/Reintentar                                                                                    | `tests/crm-w4-fail-closed.test.mjs`                                                                  |
+| `STU-01`  | Acceso al curso fail-closed: 503 sin webhook, 502 si falla, `externalApplied` si GHL aplicó; la UI revierte la marca optimista                                                                     | `tests/crm-w4-fail-closed.test.mjs`                                                                  |
+| `CONV-01` | Agente, respuestas rápidas y borradores: configuración ilegible = 500, no default; la bandeja avisa si no cargan las respuestas                                                                    | `tests/crm-w4-fail-closed.test.mjs`                                                                  |
+| `CONV-02` | Envío/descarte de borradores: no se pisa `data` con `{}` ni se pierde el texto                                                                                                                     | `tests/crm-w4-fail-closed.test.mjs`                                                                  |
+| `CONV-03` | Orquestador: configuración, historial, tope, idempotencia y contacto consumen `error`                                                                                                              | `tests/crm-w4-fail-closed.test.mjs`                                                                  |
+| `CONV-04` | Persistencia con atribución y bandeja con error + Reintentar                                                                                                                                       | `tests/crm-w4-fail-closed.test.mjs`                                                                  |
+| `CRM-03`  | Ficha, notas, agendas y alumnos distinguen error de vacío; no vacían lo visible                                                                                                                    | `tests/crm-w4-fail-closed.test.mjs`                                                                  |
+| `FRM-01`  | Formulario público fail-closed: tenants/forms/versión/count fallidos = 500, sin saltar el tope                                                                                                     | `tests/marketing-w5-fail-closed.test.mjs`                                                            |
+| `FRM-02`  | Admin de formularios: counts, clon, slug, versión, respuestas, analítica y publicación no inventan datos                                                                                           | `tests/marketing-w5-fail-closed.test.mjs`                                                            |
+| `FRM-03`  | Webhooks de formularios: errores propagados, topes comprobados y sin entregas silenciadas                                                                                                          | `tests/marketing-w5-fail-closed.test.mjs`                                                            |
+| `FRM-04`  | Submit/sesión/feedback: no se reprocesa, no se pierde monotonía y el vacío no oculta errores                                                                                                       | `tests/marketing-w5-fail-closed.test.mjs`                                                            |
+| `MKT-01`  | Orgánico: lectura fallida = 500, no cuenta sin métricas                                                                                                                                            | `tests/marketing-w5-fail-closed.test.mjs`                                                            |
+| `TST-01`  | Testimonios: slug/orden solo con lecturas fiables                                                                                                                                                  | `tests/marketing-w5-fail-closed.test.mjs`                                                            |
+| `LCH-01`  | Lanzamientos: checklist/pieza/confirmación distinguen error de no encontrado                                                                                                                       | `tests/marketing-w5-fail-closed.test.mjs`                                                            |
+| `AFI-01`  | Asignación de afiliados: sin la lista actual no se abre el modal ni se guarda a ciegas                                                                                                             | `tests/marketing-w5-fail-closed.test.mjs`                                                            |
+| `KPI-01`  | KPI automático: error de lectura = 500; el panel no guarda un informe con `auto` vacío y muestra error/Reintentar                                                                                  | `tests/analytics-w6-fail-closed.test.mjs`                                                            |
+| `MET-01`  | Brief: counts de atribución ilegibles viajan como `null` y como fuente con error, no «0 de 0»                                                                                                      | `tests/analytics-w6-fail-closed.test.mjs`                                                            |
+| `DH-01`   | Data Health: `lastRunsByJob` solo devuelve `{}` si falta la tabla; un error real lanza en vez de pintar «nunca ejecutada»                                                                          | `tests/analytics-w6-fail-closed.test.mjs`                                                            |
+| `KPI-02`  | Plantillas KPI: error de lectura apaga el esqueleto, muestra el mensaje y ofrece Reintentar                                                                                                        | `tests/analytics-w6-fail-closed.test.mjs`                                                            |
+| `CRON-01` | Nueve crons multi-subcuenta con presupuesto global (`crearPresupuestoCron(45_000, …)`) y corte declarado `omitida`                                                                                 | `tests/cron-presupuesto-global.test.mjs`                                                             |
+| `W10-01`  | Deadline en las 4 descargas de Drive de `ai/call` y en el count de VSL de `funnels/queries`                                                                                                        | gates + revisión del fuente                                                                          |
+| `VSL-01`  | Contador público: 503 sin ceros y el player oculta el contador mientras es ilegible (no repite un valor viejo)                                                                                     | `tests/vsl-contador-hueco.test.mjs` (3)                                                              |
+| `MCP-01`  | Registro OAuth público de MCP con rate limit 20/min por IP (429 + `Retry-After`)                                                                                                                   | `tests/mcp-registro-limite.test.mjs` (2)                                                             |
+| `STD-03`  | Último `any` real (`SupabaseClient<any>` en `instagram/transcribe`) tipado; grep global = 0                                                                                                        | `tsc` 0                                                                                              |
+| `W9-02`   | «s/d» con `aria-label`/`sr-only`, error `role="alert"` y botón Reintentar con foco visible                                                                                                         | `tests/subcuentas-estado-desconocido.test.mjs` (2); contraste en navegador **pendiente** (sesión QA) |
+
+Auditoría de solo lectura al proyecto `growth-ops-app` vía MCP (W2 cerrada como auditoría): **0
+tablas de `public` sin RLS** y **0 grants `anon`/`authenticated` sobre tablas sin RLS** (`W2-02`,
+sin hallazgo); 423 policies, 0 con `auth.uid()` sin initplan. **Drift** (`W2-01`): 149 ficheros
+(147 versiones) frente a **124 filas**, **62 versiones sin fila** y **39 filas sin fichero**; dos
+versiones duplicadas en disco (`W2-03`: `20260919230000` y `20260921100000`; **renombradas el
+28-nov** a `20260919231000` y `20260921110000`, hoy 151/151 únicas con `20261129120000` y `20261129134000`). **Grants** (`W2-04`, resuelto el 29-nov con `20261129134000`):
+`anon` con `INSERT/UPDATE/DELETE/TRUNCATE` en **114 tablas**, `authenticated` con `TRUNCATE` en
+**122**; sin exposición demostrada por RLS/PostgREST, pero privilegio excesivo (decisión 6).
+**RLS sin policies** en `platform_settings`/`pgss_*` es intencional (service role, `W2-05`).
+**Índices** (`W2-07`): 30 FKs sin índice, todas en tablas ≤236 filas; 0 duplicados, no se crea DDL.
+**Auth** (`W2-06`): leaked-password protection desactivada (panel de Supabase). No se aplicó ninguna
+migración ni se escribió en producción.
+
+**Lo que NO se hizo en esta pasada** (no se declara verificado): revisión visual/contraste en
+navegador (`W9-02`) y los 8 specs E2E (necesitan sesión QA). `knip` y `npm run build` sí se
+ejecutaron (27-nov; el build termina con EXIT=0). `REF-01` sigue esperando la decisión A/B/C;
+`DB-02`/`W2-01`/`W2-03`/`W2-06` y la protección de contraseñas filtradas necesitan el OK de Alex (`docs/DECISIONES-PENDIENTES-ALEX.md`).
+`DB-01` **ya no**: su migración se aplicó y se registró el 27-nov. `DB-02`: la versión `20260921100000`
+está registrada como `contacts_lifecycle`, así que la migración `f6_fathom_match_review_contact_id`
+nunca se aplicó y el upsert de `lib/fathom/ingesta.ts:180` envía una columna inexistente (lanza).
+Es DDL en producción: bloqueado por su propio OK.
 
 # CERRADO — Aislamiento entre subcuentas (18-nov, #767 + #769)
 
@@ -25,9 +592,8 @@ sesión (migración `20261119100000_google_oauth_tokens_solo_servidor.sql`, apli
 Sigue ABIERTO (no tocado): buckets públicos `carrusel-uploads` (16 archivos) e `ig-competitor-reels` (3); el código los sirve con
 `getPublicUrl`, así que privatizarlos exige pasar a URLs firmadas y comprobar publicación en Instagram y transcripción.
 
-CI: `audit:production` usa `scripts/auditar-dependencias.mjs` con una excepción caducable para `picomatch`
-(GHSA-fc5q-39xc-vjpf, sin versión corregida, solo build vía `@sentry/nextjs`). **Caduca el 2026-12-18**: revisar antes y
-quitarla si ya hay versión corregida.
+CI: `audit:production` usa `scripts/auditar-dependencias.mjs` (bloquea avisos altos/críticos de producción, con excepciones
+explícitas y caducables). Sin excepciones desde el 20-nov: la de `picomatch` se retiró al subir `@sentry/nextjs` (#770).
 
 # PENDIENTE — Formación y alta estándar de colaboradora (17-nov)
 
@@ -4969,7 +5535,7 @@ El plan prohíbe que un agente toque producción por su cuenta. Espera confirmac
 - ~~P0 del RAG~~ **APLICADA el 2026-09-21** con aprobación de Alex, como
   `20260921172046_s0_4_match_knowledge_chunks_gate_subcuenta.sql` (renombrada a su versión real).
   Verificado: las 3 firmas sin EXECUTE para `anon`; la de 6 argumentos exige pertenencia.
-- `20260921100000_f6_fathom_match_review_contact_id.sql` — vincula 69 de 177 filas de
+- `20260921110000_f6_fathom_match_review_contact_id.sql` — vincula 69 de 177 filas de
   `fathom_match_review` a su contacto. Las otras 108 son correos de personas que no son contactos:
   ningún borrado por `contact_id` las alcanza, y `erase_person` las cubre borrando por correo.
 
@@ -5422,3 +5988,132 @@ react-table) · #439 (googleapis 183) · #516 (runbook de backups). #436/#437/#4
 - **Pendiente de Alex:** repegar en Integraciones `META_APP_SECRET`, `RESEND_API_KEY` y `YOUTUBE_CLIENT_SECRET`
   (aparecen con `decrypt_error`: guardados con otra `CONFIG_ENC_KEY`); que cada closer pulse «Mi Fathom» y
   «Google Calendar»; elegir A/B/C de backups (hoy no hay; plan Free).
+
+## Cierre del segundo barrido (28-nov, sin commit)
+
+Pedido: «solucionalo todo y revisa todo otra vez». Se midió otra vez el patrón «un hueco no es un
+cero» (`const { data } = await …` sin `{ error }`) y se corrigieron **43 lecturas en 20 ficheros**, en cuatro
+filas del ledger: `SEG-03` (rol y subcuenta en API), `SEG-04` (webhooks y formación), `SEG-05`
+(atribución: tracking, closer, colaborador) y
+`SEG-06` (las seis tools del asistente). Antes, un fallo de BD se servía como 403, 404 «no
+encontrado», «sin bloqueo», «0 campañas» o **agenda duplicada**. Los descartes del barrido (correo,
+ajustes, snapshots de GHL, etiqueta de marketing, listas de UI) están con su motivo en
+`DECISIONES-PENDIENTES-ALEX.md`.
+
+Regresión: `tests/lecturas-rol-fail-closed.test.mjs` (5) y `tests/lecturas-fail-closed-w12.test.mjs`
+(10) — **15/15**, ejecutados con el runner canónico.
+
+Gate final: `npm run quality` **EXIT=0**; `format:check` limpio, `lint` 0/0, `tsc` 0 errores,
+`npm test` **2927/2927**, `test:metrics` **789/789**; escrituras ciegas **1070 ficheros / 581 ok / 0**;
+tenant **710 / 0 candidatos**; columnas fantasma **tier1 0 / tier2 13** (solo `DB-02` es real).
+
+Sigue sin resolverse lo que depende de Alex o de accesos:
+(`OPS-01`, `OBS-01`, `W9-02`, `REF-01`, `TRK-01`(a), `INT-01`, `PERF-01`, `STD-02(b)`, `DB-02`, `W2-01/03/04/06`): está en
+`docs/CODEREVIEW_PLAN.md` §Pendiente-de-Alex.
+
+## Prueba en ejecución de las lecturas (28-nov, sin commit)
+
+Pedido: demostrar **ejecutando** (no leyendo) que las lecturas corregidas fallan cerrado. Hecho con
+`tests/lecturas-fail-closed-ejecucion.test.mjs` (**23 tests** en el runner canónico) y los dobles de
+`tests/fail-closed/`: cliente Supabase falso por tabla, cookies y helpers de sesión sustituidos,
+handlers reales.
+
+Cubierto: rutas de rol/subcuenta (form-config, suggestions, collections/[id], documents/*,
+cron/sequra-morosos, eventos/replay, requireTenant), firma pública (sign y sign-student),
+contracts/my-status, ga4, formación, los cuatro webhooks y la atribución (tracking, closer,
+colaborador). Todas responden **500** con su mensaje, nunca 403/404/vacío/`ok:true`.
+
+**Desviación encontrada y corregida en el mismo pase**: los webhooks de contrato, Calendly y GHL
+resolvían la subcuenta sin `{ error }`; un fallo de BD daba **401 «secreto inválido»** y el
+proveedor no reintentaba (entrega perdida). Ahora 500 «No se pudo comprobar la subcuenta»,
+re-probado en el mismo fichero de test.
+
+Asistente AI: las 6 tools lanzan en vez de devolver `[]` y `runAgent` (contra un endpoint Anthropic
+falso) entrega al modelo `is_error: true`.
+
+Gate final sobre el árbol completo: `npm run quality` **EXIT=0**; `format:check` limpio, `lint` 0/0, `tsc` 0 errores,
+`npm test` **2927/2927**, `test:metrics` **789/789**. Sin commit, sin push, sin PR.
+
+## Tercer barrido de lecturas (28-nov, sin commit)
+
+El escáner de lecturas sin `{ error }` dio **198 candidatos**; se corrigieron los que cambian un
+resultado (entrega de webhook, firma, PII, dinero, duplicados) y se documentó el resto en
+`docs/DECISIONES-PENDIENTES-ALEX.md` §Tercer barrido.
+
+**12 correcciones**: subcuenta en `webhooks/{stripe,fathom,ghl-mensajes,onboarding}` (404/401 → 500),
+compra (Hotmart/Whop) y Typeform (401 → 500), contrato y ventas de `onboarding` (404 → 500),
+`sign-student` POST (no firma sin poder leer al alumno), `erase-person` (no declara «completo» sin
+correos), `meta/sync` (aborta en vez de funnel a cero / campañas duplicadas), `youtube/backfill`
+(no re-encola todo), `generar-pieza` (mensaje propio) y cutoff de colaboradores (no atribuye sin fecha).
+
+`tests/lecturas-fail-closed-w13.test.mjs`: **14 tests** en el runner canónico (los casos de ruta y
+de lib ejecutan el código real con el fallo inyectado; el resto asegura los guards que necesitan red/LLM).
+Falsos positivos cerrados: `DB-02`, `kpi_daily_reports.is_active`, `W0-01` (knip ejecutado).
+
+## Auditoría del lote W13 y de los 10 «bloqueados» (28-nov, sin commit)
+
+**Distinción en dos direcciones.** `tests/fail-closed-distincion-w13.test.mjs` (**11**) demuestra que
+una fila ausente sigue dando su 401/404/resultado vacío en los cinco webhooks y en las libs
+(`erase-person`, `generar-pieza`, `youtube/backfill`), y que en `onboarding`, `sign-student` y el
+cutoff de `ghl` el guard del error está ANTES del «no hay» sin cambiarlo. `lecturas-fail-closed-w13`
+(**14**) cubre la otra mitad (fallo → 500 / aborta).
+
+**Matriz de reversión, 13/13.** Cada guard se revirtió en el árbol real (`if (XErr)` → `if (false)`),
+se ejecutó su prueba, se comprobó que se ponía roja por la aserción correcta y se restauró el
+fichero verificado byte a byte. Ninguna prueba se quedó verde sin la corrección.
+
+**Ítems «bloqueados» revisados contra el código**: resueltos `STD-02(a)`, `STD-02(b)` (token
+`--brand-fallback`), `W9-02` —**probado en navegador real**, no solo con aritmética—, `TRK-01(b)`
+(ya implementado, con prueba) y la parte de repositorio de `DB-02`/`W2-03`.
+Siguen externos, con la acción exacta escrita en el ledger: `OPS-01`, `OBS-01`, `INT-01`, `REF-01`,
+`PERF-01`, `TRK-01(a)`, `W2-01/04/06`.
+
+Gate final sobre el árbol completo: `npm run quality` **EXIT=0** (`tsc` 0 errores, `npm test` **2961/2961**, `test:metrics` 789/789, `format:check` limpio, `lint` 0/0) y `npm run build` **EXIT=0**. Matriz de reversión 13/13, restaurados y verificados byte a byte. Sin commit, push, PR ni merge. (Tras la limpieza posterior de tests, la suite mide **2959/2959**: se quitó una aserción duplicada y se fusionaron dos tests de migraciones.)
+
+### Cierre del 28-nov (segunda pasada): W9-02 en Chromium y migraciones únicas
+
+**W9-02 probado de verdad.** `scripts/verificar-ui-subcuentas.mjs` (`npm run audit:ui`) lanza Chromium
+(Playwright ya instalado en el repo; faltaba el navegador: `npx playwright install chromium`, ~99 MiB)
+con el CSS compilado de `.next/static/css`, renderiza el marcado exacto de la fila de subcuentas y mide:
+**4.70:1** en claro y **6.76:1** en oscuro para el «s/d», y box-shadow de **4 px** al llegar con Tab en
+ambos temas. `--fracaso=token` y `--fracaso=foco` lo ponen en rojo (exit 1), así que la medida no es
+decorativa. Limitación explícita: no se navega la ruta autenticada `/settings/subcuentas` (no hay
+credenciales de tenant en el entorno); se mide el marcado real con el CSS real.
+`tests/ui-contraste-subcuentas.test.mjs` queda etiquetado como **aproximación aritmética** para el gate (sus 3 tests no repiten el nombre accesible ni el aviso de contadores ilegibles: eso vive en `tests/subcuentas-estado-desconocido.test.mjs`); se comprobó que se pone roja al romper el token (`215 16% 82%` → 1.55:1) y al anular el anillo de foco, y que lee las mismas clases que el componente (`text-muted-foreground` sobre `bg-card`). Dependencia para reproducirlo: Playwright ya estaba en el repo; solo faltaba el navegador (`npx playwright install chromium`, ~99 MiB).
+
+Gate final del árbol: `npm run quality` **EXIT=0** (`tsc` 0, `npm test` **2959/2959**, `test:metrics` 789/789, `format:check` limpio, `lint` 0/0), `npm run build` **EXIT=0** y `npm run audit:ui` **EXIT=0**. Sin commit, push, PR ni merge.
+
+**Migraciones consistentes.** `tests/migraciones-versiones-unicas.test.mjs` (4): 151 ficheros / 151
+versiones únicas, patrón de nombre, SQL de Fathom (`ADD COLUMN IF NOT EXISTS contact_id` + backfill) y de
+`knowledge_embeddings` intactos bajo el nombre nuevo, y cero referencias a los nombres viejos en código,
+tests, scripts y docs recorriendo **todo el árbol** (antes eran seis carpetas: una cita en `components/`
+o en un `.md` de la raíz se escapaba). Renombrada también la migración de `knowledge_embeddings` que compartía la versión 23:00 → `20260919231000`
+(DDL idempotente) para eliminar la última colisión. Aplicar y registrar sigue siendo de Alex.
+
+El filtro de «calidad de contactos» de la misma pantalla también usa `canalDe` (#821): leía `source`
+crudo y ofrecía «typeform», «ghl_import» y «calendly» como canales. Ahora la fila trae el canal del
+toque y la columna Fuente y las opciones del filtro muestran ese canal.
+
+La tabla first-vs-last por contacto pinta el canal de cada toque con `canalDe` (#823), no
+`first_utm_source`/`last_utm_source` en crudo, y el hueco usa el mismo texto que las barras. La tabla de
+calidad y los dos selectores dicen «canal» y no «fuente». `npm run typecheck` en el checkout compartido
+falla por `app/[tenant]/students/page.tsx` (trabajo de otra hebra, sin commitear): el typecheck de esta
+rama en un worktree limpio sale en 0.
+
+El hueco «sin canal» de la pantalla de Atribución tiene ya una sola etiqueta: `SIN_CANAL` en
+`lib/contacts/canal-alias.ts` («Directo/Sin UTM»). La usan las barras, las dos tablas, la cobertura y el
+embudo (`lib/analytics.ts`, `lib/ads/funnel.ts`, `AttributionCoverage`, `contact-timeline`). Antes
+convivían «Directo/Sin UTM» y «Directo / Sin atribuir». Test de regresión en
+`tests/atribucion-colaboradora-utm-content-y-canal.test.mjs`: falla si vuelve un segundo nombre.
+
+Vocabulario unificado en pantalla (una etiqueta por concepto): importe vendido = «Facturación»;
+cita = «Agenda»; inasistencia = «No se presentó»; asistencia = «Asistencias»; paso del embudo =
+«Cierres»; rol = «Colaboradora»; cobros = «Cobros» (el menú decía «Pagos»); estado vacío = «Sin
+datos». Rutas, columnas y roles de base de datos NO se renombran. Regresión:
+`tests/vocabulario-unico.test.mjs`.
+
+Configuración › Usuarios preselecciona las páginas del ROL al abrir a una persona o al invitar
+(`paginasPorDefectoDeRol`); cambiar el rol recalcula la lista. Al guardar se compara con el rol y se
+guarda `page_overrides = null` si coincide (`overrideDesdeSeleccion`), así la persona sigue heredando
+los cambios del rol; solo se guarda lista explícita con el añadido o quitado del admin. Regresión:
+`tests/pantallas-por-rol.test.mjs`.

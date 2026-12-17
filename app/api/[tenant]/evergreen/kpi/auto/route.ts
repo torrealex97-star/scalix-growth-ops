@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { addDaysYmd, businessStartOfDay } from '@/lib/dates/business'
+import { addDaysYmd, businessStartOfDay, parseYmd } from '@/lib/dates/business'
 import { createClient as createServiceClient } from '@supabase/supabase-js'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import type { KpiAutoMetrics } from '@/lib/kpi/auto'
@@ -17,7 +17,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     if ('error' in t) return t.error
 
     const date = req.nextUrl.searchParams.get('date')
-    if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    if (!date || !parseYmd(date)) {
       return NextResponse.json({ error: 'Falta date (YYYY-MM-DD)' }, { status: 400 })
     }
 
@@ -34,8 +34,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     }
 
     // El día es el del negocio: `T00:00:00` sin zona se leía en UTC y el día de Madrid empieza 1-2 h antes.
-    const start = (businessStartOfDay(date) ?? new Date(`${date}T00:00:00Z`)).toISOString()
-    const end = (businessStartOfDay(addDaysYmd(date, 1)) ?? new Date(`${date}T00:00:00Z`)).toISOString()
+    const start = businessStartOfDay(date)
+    const end = businessStartOfDay(addDaysYmd(date, 1))
+    if (!start || !end) return NextResponse.json({ error: 'Fecha no válida' }, { status: 400 })
 
     const SHOW = ['show', 'completed']
 
@@ -45,24 +46,31 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
         .select('status')
         .eq('setter_id', targetId)
         .eq('tenant_id', t.tenantId)
-        .gte('appointment_datetime', start)
-        .lt('appointment_datetime', end),
+        .gte('appointment_datetime', start.toISOString())
+        .lt('appointment_datetime', end.toISOString()),
       sb
         .from('appointments')
         .select('status')
         .eq('closer_id', targetId)
         .eq('tenant_id', t.tenantId)
-        .gte('appointment_datetime', start)
-        .lt('appointment_datetime', end),
+        .gte('appointment_datetime', start.toISOString())
+        .lt('appointment_datetime', end.toISOString()),
       sb.from('sales').select('id').eq('closer_id', targetId).eq('tenant_id', t.tenantId).eq('sale_date', date),
       sb
         .from('collections')
         .select('gross_amount, sales!inner(closer_id)')
         .eq('sales.closer_id', targetId)
         .eq('tenant_id', t.tenantId)
-        .gte('collected_at', start)
-        .lt('collected_at', end),
+        .gte('collected_at', start.toISOString())
+        .lt('collected_at', end.toISOString()),
     ])
+
+    // Un fallo de lectura no es «cero agendas/ventas/cash»: devolver 0 haría que el informe
+    // automático del closer se guardara con cifras inventadas.
+    const queryError = [setterAll, closerAll, salesRes, collRes].find((r) => r.error)?.error
+    if (queryError) {
+      return NextResponse.json({ error: `No se pudieron leer los KPI: ${queryError.message}` }, { status: 500 })
+    }
 
     const setterAppts = setterAll.data ?? []
     const closerAppts = closerAll.data ?? []

@@ -1,9 +1,10 @@
+# PLANIFICADOR: Vercel Cron (vercel.json), dos veces al día (08:00 y 20:00 UTC) desde el 28-nov-2026.
+# Antes corría cada 30 min aquí; Hobby solo permite una ejecución diaria por entrada, y dos al día bastan.
+# Este workflow queda SOLO para disparo manual.
 # Fathom PERSONAL: trae las reuniones recientes de cada closer que ha conectado su propia cuenta.
 # Idempotente (la ingesta es la canónica) y barato: 1 página pequeña por conexión.
 name: 'cron: fathom-closers'
 on:
-  schedule:
-    - cron: '*/30 * * * *'
   workflow_dispatch:
 permissions: {}
 concurrency:

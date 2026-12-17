@@ -45,6 +45,12 @@ export async function denyIfNotVisible(
   formId: string
 ): Promise<NextResponse | null> {
   if (role !== 'csm') return null
-  const { data } = await sb.from('forms').select('audience').eq('tenant_id', tenantId).eq('id', formId).maybeSingle()
+  const { data, error } = await sb
+    .from('forms')
+    .select('audience')
+    .eq('tenant_id', tenantId)
+    .eq('id', formId)
+    .maybeSingle()
+  if (error) return NextResponse.json({ error: 'No se pudo comprobar el formulario' }, { status: 500 })
   return data?.audience === 'alumnos' ? null : NextResponse.json({ error: 'Formulario no encontrado' }, { status: 404 })
 }

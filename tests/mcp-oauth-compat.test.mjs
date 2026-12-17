@@ -133,7 +133,7 @@ test('un access token emitido por el servidor se valida (se busca por SHA-256 de
     return hash === hashToken(token) ? { user_id: 'user-1', client_id: 'mcp_1' } : null
   }
   const r = await validarAccessToken(token, buscar)
-  assert.deepEqual(r, { userId: 'user-1', email: '', clientId: 'mcp_1' })
+  assert.deepEqual(r, { userId: 'user-1', email: '', clientId: 'mcp_1', scope: 'read' })
   assert.deepEqual(consultas, [hashToken(token)])
 })
 

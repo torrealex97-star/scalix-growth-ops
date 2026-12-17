@@ -48,7 +48,15 @@ export function companySignatureLabel(c: CompanyProfile): string {
 
 // Lee la fila de company_profile de esta subcuenta y la fusiona con los defaults.
 export async function getCompanyProfile(sb: SupabaseClient, tenantId: string): Promise<CompanyProfile> {
-  const { data } = await sb.from('company_profile').select('*').eq('id', 1).eq('tenant_id', tenantId).maybeSingle()
+  const { data, error } = await sb
+    .from('company_profile')
+    .select('*')
+    .eq('id', 1)
+    .eq('tenant_id', tenantId)
+    .maybeSingle()
+  // "Sin fila" es un estado válido (aún no configurado); un error de lectura NO: estamparía
+  // "Tu Empresa" en un contrato legal.
+  if (error) throw new Error(`No se pudo leer el perfil de empresa: ${error.message}`)
   if (!data) return { ...DEFAULT_COMPANY, tenantId }
   return {
     tenantId,

@@ -28,6 +28,8 @@ import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tool
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { formatNumber, formatDateTime } from '@/lib/utils'
 import { ExternalThumbnail } from '@/components/social/ExternalThumbnail'
+import { ReelAnalysisView, type AnalisisReelUI } from '@/components/social/ReelAnalysisView'
+import { ShortsEnCola } from '@/components/social/ShortsEnCola'
 
 type Media = {
   id: string
@@ -56,7 +58,13 @@ type Media = {
   ai_analysis: ReelAI | null
   ai_analyzed_at: string | null
 }
-type ReelAI = { hook: string; estructura: string; tema: string; por_que_funciona: string; tags: string[] }
+type ReelAI = AnalisisReelUI & {
+  hook: string
+  estructura: string
+  tema: string
+  por_que_funciona: string
+  tags: string[]
+}
 type Daily = {
   snapshot_date: string
   followers_count: number
@@ -515,6 +523,7 @@ export default function InstagramPage() {
           />
         </div>
       )}
+      {platform === 'youtube' && <ShortsEnCola items={media.filter((m) => matchYoutube(m)?.status === 'pending')} />}
 
       {/* Tabs */}
       <div className="flex gap-1 border-b border-border">
@@ -696,27 +705,17 @@ export default function InstagramPage() {
               </div>
               {expanded === m.id && m.ai_analysis && (
                 <div className="border-t border-border p-3 space-y-2 text-sm">
-                  <p>
-                    <span className="text-muted-foreground">Hook:</span>{' '}
-                    <span className="text-foreground">{m.ai_analysis.hook}</span>
-                  </p>
-                  <p>
-                    <span className="text-muted-foreground">Estructura:</span>{' '}
-                    <span className="text-foreground">{m.ai_analysis.estructura}</span>
-                  </p>
-                  <p>
-                    <span className="text-muted-foreground">Por qué funciona:</span>{' '}
-                    <span className="text-foreground">{m.ai_analysis.por_que_funciona}</span>
-                  </p>
-                  {m.ai_analysis.tags?.length > 0 && (
-                    <div className="flex flex-wrap gap-1">
-                      {m.ai_analysis.tags.map((t) => (
-                        <span key={t} className="text-xs bg-muted text-muted-foreground px-2 py-0.5 rounded-full">
-                          {t}
-                        </span>
-                      ))}
-                    </div>
-                  )}
+                  <ReelAnalysisView
+                    tenant={tenant}
+                    analysis={m.ai_analysis}
+                    tabla="ig_media"
+                    id={m.id}
+                    videoUrl={m.media_url}
+                    fuente={`Reel propio «${(m.caption || 'sin descripción').slice(0, 32)}»`}
+                    onAnalysisChange={(a) =>
+                      setMedia((ms) => ms.map((x) => (x.id === m.id ? { ...x, ai_analysis: a as ReelAI } : x)))
+                    }
+                  />
                   {m.transcript && (
                     <details className="mt-2">
                       <summary className="text-xs text-muted-foreground cursor-pointer">Transcripción</summary>

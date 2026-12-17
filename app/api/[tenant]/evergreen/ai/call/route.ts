@@ -19,18 +19,28 @@ const NOT_PUBLIC =
 
 async function downloadFromDrive(fileId: string): Promise<{ buf: Buffer; type: string }> {
   const isBinary = (ct: string) => ct && !ct.includes('text/html') && !ct.includes('application/json')
+  // Presupuesto TOTAL de la descarga (45 s de maxDuration se van también en transcribir y analizar).
+  // Sin esto, una conexión colgada con Drive se comía la función entera sin dejar ni un error.
+  const deadline = Date.now() + 20_000
+  const restante = () => Math.max(1_000, deadline - Date.now())
 
   // 1) Google Drive API con API key (si está configurada) — lo más fiable para archivos públicos
   if (process.env.GOOGLE_API_KEY) {
     const r = await fetch(
-      `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media&key=${process.env.GOOGLE_API_KEY}`
+      `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media&key=${process.env.GOOGLE_API_KEY}`,
+      {
+        signal: AbortSignal.timeout(restante()),
+      }
     )
     const ct = r.headers.get('content-type') || ''
     if (r.ok && isBinary(ct)) return { buf: Buffer.from(await r.arrayBuffer()), type: ct }
   }
 
   // 2) Descarga directa; si Google devuelve HTML es página de confirmación o de error
-  const first = await fetch(`https://drive.google.com/uc?export=download&id=${fileId}`, { redirect: 'follow' })
+  const first = await fetch(`https://drive.google.com/uc?export=download&id=${fileId}`, {
+    redirect: 'follow',
+    signal: AbortSignal.timeout(restante()),
+  })
   const ct1 = first.headers.get('content-type') || ''
   if (first.ok && isBinary(ct1)) return { buf: Buffer.from(await first.arrayBuffer()), type: ct1 }
 
@@ -43,12 +53,14 @@ async function downloadFromDrive(fileId: string): Promise<{ buf: Buffer; type: s
   if (action) {
     const params = new URLSearchParams()
     for (const m of Array.from(html.matchAll(/name="([^"]+)"\s+value="([^"]*)"/g))) params.set(m[1], m[2])
-    const r2 = await fetch(`${action}?${params.toString()}`)
+    const r2 = await fetch(`${action}?${params.toString()}`, { signal: AbortSignal.timeout(restante()) })
     const ct2 = r2.headers.get('content-type') || ''
     if (r2.ok && isBinary(ct2)) return { buf: Buffer.from(await r2.arrayBuffer()), type: ct2 }
   }
   // Último intento: endpoint usercontent con confirm
-  const r3 = await fetch(`https://drive.usercontent.google.com/download?id=${fileId}&export=download&confirm=t`)
+  const r3 = await fetch(`https://drive.usercontent.google.com/download?id=${fileId}&export=download&confirm=t`, {
+    signal: AbortSignal.timeout(restante()),
+  })
   const ct3 = r3.headers.get('content-type') || ''
   if (r3.ok && isBinary(ct3)) return { buf: Buffer.from(await r3.arrayBuffer()), type: ct3 }
 

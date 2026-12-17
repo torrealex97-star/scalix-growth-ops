@@ -357,7 +357,9 @@ export async function getCampaignPerformance(
   { tenantId, sb, env }: ToolContext,
   opts: { period?: Period; nameContains?: string }
 ) {
-  const { data } = await sb.from('campaigns').select('*').eq('tenant_id', tenantId).limit(500)
+  const { data, error: campaignsReadErr } = await sb.from('campaigns').select('*').eq('tenant_id', tenantId).limit(500)
+  // Lanzar es lo honesto: el gateway marca la tool como `is_error` y el modelo NO dice «0 campañas».
+  if (campaignsReadErr) throw new Error(`No se pudieron leer las campañas: ${campaignsReadErr.message}`)
   // Solo cuentas seleccionadas en Integraciones: el rendimiento por campaña no debe listar
   // campañas de cuentas que el usuario ya quitó del negocio.
   let campaigns = campanasDeCuentas((data as Campaign[]) || [], cuentasAdsDeContexto(env))
@@ -390,7 +392,7 @@ export async function getContacts({ tenantId, sb }: ToolContext, query: string, 
   if (!q) return []
   const patron = patronContiene(q)
   if (!patron) return []
-  const { data } = await sb
+  const { data, error: contactosErr } = await sb
     .from('contacts')
     .select('id,full_name,email,phone,lead_status,lead_channel,created_at,first_seen_at')
     .eq('tenant_id', tenantId)
@@ -398,6 +400,8 @@ export async function getContacts({ tenantId, sb }: ToolContext, query: string, 
     .or(`full_name.ilike.${patron},email.ilike.${patron},phone.ilike.${patron}`)
     .order('created_at', { ascending: false })
     .limit(safeLimit)
+  // Un fallo leído como lista vacía el modelo lo cuenta como «no hay contactos con ese nombre».
+  if (contactosErr) throw new Error(`No se pudieron buscar contactos: ${contactosErr.message}`)
   return data || []
 }
 
@@ -445,7 +449,7 @@ export async function searchTranscripts({ tenantId, sb }: ToolContext, query: st
   if (!q) return []
   const patronTranscripcion = patronContiene(q)
   if (!patronTranscripcion) return []
-  const { data } = await sb
+  const { data, error: transcripcionesErr } = await sb
     .from('appointments')
     .select('id,contact_id,appointment_datetime,transcript,ai_summary,contacts(full_name)')
     .eq('tenant_id', tenantId)
@@ -453,6 +457,7 @@ export async function searchTranscripts({ tenantId, sb }: ToolContext, query: st
     .ilike('transcript', patronTranscripcion)
     .order('appointment_datetime', { ascending: false })
     .limit(safeLimit)
+  if (transcripcionesErr) throw new Error(`No se pudieron buscar transcripciones: ${transcripcionesErr.message}`)
 
   return (data || []).map((row) => {
     const r = row as unknown as {
@@ -604,7 +609,7 @@ export async function analyzeFunnelChange(ctx: ToolContext, current: Period, pre
 // vuelve a leer transcripciones completas ni gasta una llamada nueva al LLM por consulta.
 // ─────────────────────────────────────────────────────────────────────────────
 export async function getTopObjections({ tenantId, sb }: ToolContext, period: Period, limit = 10) {
-  const { data } = await sb
+  const { data, error: objecionesErr } = await sb
     .from('appointments')
     .select('ai_analysis, appointment_datetime')
     .eq('tenant_id', tenantId)
@@ -612,6 +617,7 @@ export async function getTopObjections({ tenantId, sb }: ToolContext, period: Pe
     .gte('appointment_datetime', period.from || '1970-01-01')
     .lte('appointment_datetime', period.to || '2999-12-31')
     .limit(2000)
+  if (objecionesErr) throw new Error(`No se pudieron leer las objeciones: ${objecionesErr.message}`)
 
   const rows = (data || []) as Array<{ ai_analysis: { objections?: string[] } | null }>
   const counts = new Map<string, number>()
@@ -714,7 +720,10 @@ export async function getBusinessMemory({ tenantId, sb }: ToolContext, type?: st
     .select('id,type,content,evidence,outcome_of,created_at')
     .eq('tenant_id', tenantId)
   if (type) q = q.eq('type', type)
-  const { data } = await q.order('created_at', { ascending: false }).limit(Math.min(Math.max(limit, 1), 50))
+  const { data, error: memoriaErr } = await q
+    .order('created_at', { ascending: false })
+    .limit(Math.min(Math.max(limit, 1), 50))
+  if (memoriaErr) throw new Error(`No se pudo leer la memoria del negocio: ${memoriaErr.message}`)
   return data || []
 }
 
@@ -724,13 +733,14 @@ export async function getBusinessMemory({ tenantId, sb }: ToolContext, type?: st
 // genera él mismo en cada conversación.
 // ─────────────────────────────────────────────────────────────────────────────
 export async function getRecentInsights({ tenantId, sb }: ToolContext, limit = 10) {
-  const { data } = await sb
+  const { data, error: insightsErr } = await sb
     .from('ai_insights')
     .select('id,type,severity,title,summary,evidence,status,generated_at')
     .eq('tenant_id', tenantId)
     .neq('status', 'stale')
     .order('generated_at', { ascending: false })
     .limit(Math.min(Math.max(limit, 1), 30))
+  if (insightsErr) throw new Error(`No se pudieron leer los insights: ${insightsErr.message}`)
   return data || []
 }
 

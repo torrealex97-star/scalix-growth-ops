@@ -426,7 +426,8 @@ test('la transcripción con Groq vive en un solo sitio', () => {
     const code = sinComentarios(read(p))
     assert.doesNotMatch(code, /async function transcribeGroq/, `${p} tiene su propia copia`)
     assert.doesNotMatch(code, /api\.groq\.com/, `${p} llama a Groq a mano`)
-    assert.match(code, /transcribeAudio\(/, `${p} no usa la implementación compartida`)
+    // transcribeAudioDetallado (timestamps por palabra) vive en el mismo módulo compartido.
+    assert.match(code, /transcribeAudio(Detallado)?\(/, `${p} no usa la implementación compartida`)
   }
   const groq = read('lib/ai/groq.ts')
   assert.match(groq, /AbortSignal\.timeout/)

@@ -20,20 +20,23 @@ export async function closerDeLaSubcuenta(
   closerId: string,
   isSuperAdmin = false
 ): Promise<CloserElegido | null> {
-  const { data } = await sb
+  const { data, error } = await sb
     .from('users')
     .select('id, email, calendly_email, full_name, roles(key)')
     .eq('id', closerId)
     .maybeSingle()
+  // Un fallo de lectura no es «closer no válido»: se lanza para no rechazar una asignación legítima.
+  if (error) throw new Error(`No se pudo comprobar el closer: ${error.message}`)
   const rol = (data?.roles as { key?: string } | null)?.key
   if (!data || (rol !== 'closer' && rol !== 'admin')) return null
   if (!isSuperAdmin) {
-    const { data: miembro } = await sb
+    const { data: miembro, error: miembroErr } = await sb
       .from('tenant_members')
       .select('id')
       .eq('tenant_id', tenantId)
       .eq('user_id', closerId)
       .maybeSingle()
+    if (miembroErr) throw new Error(`No se pudo comprobar la pertenencia del closer: ${miembroErr.message}`)
     if (!miembro) return null
   }
   return data as unknown as CloserElegido

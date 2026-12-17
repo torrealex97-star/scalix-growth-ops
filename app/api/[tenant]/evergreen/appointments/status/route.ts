@@ -35,19 +35,27 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     if (!VALID.includes(status)) return NextResponse.json({ error: 'Estado no válido' }, { status: 400 })
 
     const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
-    const { data: urow } = await sb.from('users').select('data_scope, roles(key)').eq('id', t.userId).single()
+    const { data: urow, error: urowErr } = await sb
+      .from('users')
+      .select('data_scope, roles(key)')
+      .eq('id', t.userId)
+      .single()
+    // Un fallo al leer el rol no se disfraza de 403 (no autorizado): es 500.
+    if (urowErr) return NextResponse.json({ error: `No se pudo comprobar tu rol: ${urowErr.message}` }, { status: 500 })
     const role = (urow?.roles as { key?: string } | null)?.key || ''
     const scope = (urow as { data_scope?: string } | null)?.data_scope || 'own'
     if (!['admin', 'director', 'manager', 'closer', 'setter', 'cold_caller'].includes(role)) {
       return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
     }
 
-    const { data: appt } = await sb
+    const { data: appt, error: apptErr } = await sb
       .from('appointments')
       .select('id, setter_id, closer_id, utm_content, calendly_event_uuid, calendar_name')
       .eq('id', appointmentId)
       .eq('tenant_id', t.tenantId)
       .single()
+    // Un fallo de lectura no es «agenda no encontrada» (antes se respondía 404 y se culpaba al id).
+    if (apptErr) return NextResponse.json({ error: `No se pudo leer la agenda: ${apptErr.message}` }, { status: 500 })
     if (!appt) return NextResponse.json({ error: 'Agenda no encontrada' }, { status: 404 })
 
     // Liderazgo y quien tiene visibilidad de equipo (data_scope='team') pueden gestionar cualquier

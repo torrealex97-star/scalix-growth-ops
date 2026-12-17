@@ -9,3 +9,6 @@ public
 lib/email/plantillas.generated.ts
 .cloud-attachments
 .interface-design
+
+# Skills de terceros vendorizadas tal cual (youtube-agent-skill, MIT)
+.claude/skills/yt-*

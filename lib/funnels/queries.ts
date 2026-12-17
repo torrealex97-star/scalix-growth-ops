@@ -551,6 +551,9 @@ async function countVslSessions(
         Range: '0-0',
       },
       cache: 'no-store',
+      // Una lectura colgada dejaba el panel en "cargando" hasta el corte de la función; con deadline
+      // el catch de abajo la declara como fuente ilegible (no como cero).
+      signal: AbortSignal.timeout(15_000),
     })
     if (!res.ok) {
       const body = await res.text()

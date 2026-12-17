@@ -23,12 +23,15 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ ten
   if (!sesion.isSuperAdmin && !puedeUsar(sesion.role ?? ''))
     return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
   const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
-  const { data } = await sb
+  const { data, error } = await sb
     .from('integration_settings')
     .select('value')
     .eq('tenant_id', sesion.tenantId)
     .eq('key', CLAVE_RESPUESTAS_RAPIDAS)
     .maybeSingle()
+  // Vacío y "no se pudo leer" no son lo mismo: la bandeja diría que no hay respuestas guardadas.
+  if (error)
+    return NextResponse.json({ error: `No se pudieron leer las respuestas: ${error.message}` }, { status: 500 })
   return NextResponse.json({
     respuestas: leerRespuestasRapidas((data as { value?: string } | null)?.value ?? null),
     puedeEditar: sesion.isSuperAdmin || puedeEditar(sesion.role ?? ''),

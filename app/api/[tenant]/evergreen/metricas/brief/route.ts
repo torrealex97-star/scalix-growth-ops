@@ -16,6 +16,7 @@ import { medirObjetivos, type EntradaObjetivo, type ObjetivoMedido } from '@/lib
 import { preverSerie, type Prevision } from '@/lib/metrics/prevision'
 import { avanceDelPeriodo, diaSiguiente } from '@/lib/metrics/series'
 import { calcularLtgpCacAproximado, type LtgpCacAproximado } from '@/lib/metrics/ltgp-aproximado'
+import { revisarFormulariosCalendly } from '@/lib/metrics/formulario-calendly'
 
 export const runtime = 'nodejs'
 
@@ -159,11 +160,30 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     )
   }
 
+  // EL FORMULARIO CORTO DE CALENDLY, dicho en vez de callado. Un tipo de evento duplicado con el
+  // formulario recortado (solo el teléfono) trajo 169 reservas sin ninguna respuesta puntuable y la
+  // sincronización no falló: el hueco solo se veía al abrir una agenda. Se compara cada calendario
+  // con el formulario habitual de la subcuenta y se nombra el que se queda corto.
+  const formularios = revisarFormulariosCalendly(consulta.citas)
+  for (const c of formularios.formulariosCortos) {
+    alertas.push(
+      alertaCalidadDato({
+        key: `formulario_calendly_${c.eventType.split('/').pop() || c.nombre}`,
+        que: `las preguntas del formulario de «${c.nombre}»`,
+        detalle: `${c.reservas} reserva(s) de ese calendario en el periodo traen como máximo ${c.maxRespuestas} respuesta(s), frente a ${c.respuestasEsperadas} del formulario habitual (${c.conMenosRespuestas} con menos). Esas citas no se pueden cualificar.`,
+        comoArreglar:
+          'Añadir al tipo de evento las preguntas que falten en Calendly; si es un calendario duplicado, retirar su enlace.',
+      })
+    )
+  }
+
   // EL HUECO DE ATRIBUCIÓN, dicho en vez de callado. Sin origen no hay CAC por canal, ni se puede
   // separar lo orgánico de la web de los anuncios: el panel enseñaría un CAC global y nadie sabría de
   // qué canal viene. Se avisa con el número exacto para que no parezca una opinión.
   const { contactos, conAtribucion } = consulta.atribucion
-  if (contactos > 0 && conAtribucion < contactos) {
+  // Si alguno de los dos counts no se pudo leer, la cobertura es desconocida: el aviso de fuente
+  // ilegible ya viaja en `fuentesConError`; no se inventa «0 de N».
+  if (contactos !== null && conAtribucion !== null && contactos > 0 && conAtribucion < contactos) {
     alertas.push(
       alertaCalidadDato({
         key: 'atribucion_contactos',

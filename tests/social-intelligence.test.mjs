@@ -36,16 +36,40 @@ test('velocidad y señal sospechosa se calculan con denominadores explícitos', 
 })
 
 test('radar prioriza outlier relativo y conserva el flag de calidad', () => {
+  const base = (id, views, likes = 30) => ({
+    id,
+    username: 'creator',
+    views_count: views,
+    likes_count: likes,
+    published_at: '2026-10-12T10:00:00Z',
+  })
   const ranked = rankRadarPosts(
     [
-      { id: 'a', username: 'creator', views_count: 1000, likes_count: 30, published_at: '2026-10-12T10:00:00Z' },
-      { id: 'b', username: 'creator', views_count: 10_000, likes_count: 10, published_at: '2026-10-12T11:00:00Z' },
+      base('a', 1000),
+      base('c', 1200),
+      base('d', 900),
+      { ...base('b', 10_000, 10), caption: '¿Por qué tu agencia no escala?' },
     ],
     new Date('2026-10-12T12:00:00Z')
   )
   assert.equal(ranked[0].id, 'b')
   assert.equal(ranked[0].suspicious_reach, false)
   assert.ok(ranked[0].outlier_score > ranked[1].outlier_score)
+  assert.equal(ranked[0].baseline_posts, 4)
+  assert.equal(ranked[0].hook_formula, 'La pregunta')
+})
+
+test('sin 4 posts del creador no hay mediana: no se inventa un outlier (regla de swipe.py)', () => {
+  const ranked = rankRadarPosts(
+    [
+      { id: 'a', username: 'fino', views_count: 1000, likes_count: 30, published_at: '2026-10-12T10:00:00Z' },
+      { id: 'b', username: 'fino', views_count: 10_000, likes_count: 10, published_at: '2026-10-12T11:00:00Z' },
+    ],
+    new Date('2026-10-12T12:00:00Z')
+  )
+  assert.ok(ranked.every((p) => p.outlier_score === null))
+  assert.equal(ranked[0].id, 'b', 'sin mediana se ordena por velocidad (views/hora)')
+  assert.equal(ranked[0].baseline_posts, 2)
 })
 
 test('reel por URL usa el contrato exacto del actor y conserva transcripción', () => {

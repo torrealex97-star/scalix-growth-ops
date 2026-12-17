@@ -113,7 +113,7 @@ test('un error de la consulta no se interpreta como "no hay contacto" silencioso
 
 test('la migración vincula por cita resuelta y por correo, siempre dentro de la subcuenta', () => {
   const sql = readFileSync(
-    join(root, 'supabase/migrations/20260921100000_f6_fathom_match_review_contact_id.sql'),
+    join(root, 'supabase/migrations/20260921110000_f6_fathom_match_review_contact_id.sql'),
     'utf8'
   )
   // Los dos caminos de backfill.
@@ -128,7 +128,7 @@ test('la migración vincula por cita resuelta y por correo, siempre dentro de la
 
 test('la migración se abstiene ante correos duplicados, igual que el código', () => {
   const sql = readFileSync(
-    join(root, 'supabase/migrations/20260921100000_f6_fathom_match_review_contact_id.sql'),
+    join(root, 'supabase/migrations/20260921110000_f6_fathom_match_review_contact_id.sql'),
     'utf8'
   )
   assert.match(sql, /\)\s*=\s*1;/, 'el backfill exige coincidencia única')
@@ -136,7 +136,7 @@ test('la migración se abstiene ante correos duplicados, igual que el código', 
 
 test('la columna queda nullable a propósito y con su motivo escrito', () => {
   const sql = readFileSync(
-    join(root, 'supabase/migrations/20260921100000_f6_fathom_match_review_contact_id.sql'),
+    join(root, 'supabase/migrations/20260921110000_f6_fathom_match_review_contact_id.sql'),
     'utf8'
   )
   assert.doesNotMatch(sql, /ALTER COLUMN contact_id SET NOT NULL/)

@@ -45,12 +45,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
   if (!loaded.ok) return NextResponse.json({ error: loaded.error }, { status: loaded.status })
   const { form } = loaded
 
-  const { data: existing } = await sb
+  const { data: existing, error: existingErr } = await sb
     .from('form_sessions')
     .select('status, max_question_index, started_at')
     .eq('tenant_id', form.tenantId)
     .eq('session_id', s.sessionId)
     .maybeSingle()
+  // Sin la foto previa no se puede mantener la monotonía de la sesión (started_at/completed).
+  if (existingErr) return NextResponse.json({ error: 'No se pudo registrar' }, { status: 500 })
   if (existing?.status === 'completed') return NextResponse.json({ ok: true })
 
   const now = new Date().toISOString()

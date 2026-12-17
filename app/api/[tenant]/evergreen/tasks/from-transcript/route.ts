@@ -15,7 +15,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     const t = await requireTenant(tenant)
     if ('error' in t) return t.error
 
-    const { transcript } = await req.json()
+    const body = await req.json().catch(() => ({}))
+    const transcript = body?.transcript
     if (!transcript || typeof transcript !== 'string' || transcript.trim().length < 20) {
       return NextResponse.json({ error: 'Transcripción demasiado corta' }, { status: 400 })
     }
@@ -48,28 +49,34 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     )
     const jsonMatch = text.match(/\{[\s\S]*\}/)
     if (!jsonMatch) return NextResponse.json({ error: 'La IA no devolvió tareas válidas' }, { status: 502 })
-    const parsed = JSON.parse(jsonMatch[0]) as {
+    let parsed: {
       summary?: string
       tasks?: { title: string; description?: string; assignee_name?: string | null; stage?: string | null }[]
     }
+    try {
+      parsed = JSON.parse(jsonMatch[0]) as typeof parsed
+    } catch {
+      return NextResponse.json({ error: 'La IA no devolvió un JSON válido' }, { status: 502 })
+    }
 
     const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim()
-    const proposals = (parsed.tasks || []).map((t) => {
-      const match = t.assignee_name
-        ? users.find(
-            (u) =>
-              norm(u.full_name) === norm(t.assignee_name!) ||
-              norm(u.full_name).startsWith(norm(t.assignee_name!.split(' ')[0]))
-          )
-        : null
-      return {
-        title: t.title,
-        description: t.description || '',
-        stage: t.stage || null,
-        assignee_id: match?.id || null,
-        assignee_name: match?.full_name || t.assignee_name || null,
-      }
-    })
+    const proposals = (Array.isArray(parsed.tasks) ? parsed.tasks : [])
+      .filter((t) => t && typeof t.title === 'string' && t.title.trim())
+      .map((t) => {
+        const nombre = typeof t.assignee_name === 'string' ? t.assignee_name : null
+        const match = nombre
+          ? users.find(
+              (u) => norm(u.full_name) === norm(nombre) || norm(u.full_name).startsWith(norm(nombre.split(' ')[0]))
+            )
+          : null
+        return {
+          title: t.title.trim(),
+          description: typeof t.description === 'string' ? t.description : '',
+          stage: typeof t.stage === 'string' ? t.stage : null,
+          assignee_id: match?.id || null,
+          assignee_name: match?.full_name || nombre || null,
+        }
+      })
 
     return NextResponse.json({ summary: parsed.summary || '', proposals })
   } catch (err) {

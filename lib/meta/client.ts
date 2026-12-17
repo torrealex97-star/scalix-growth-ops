@@ -210,7 +210,7 @@ function proofParam(cfg: MetaConfig): string {
   return `&appsecret_proof=${proof}`
 }
 
-async function graphGetOnce(url: string): Promise<any> {
+async function graphGetOnce(url: string): Promise<unknown> {
   // Timeout duro: sin esto, si la Graph API de Meta se cuelga, el cron consume toda su ventana
   // (maxDuration) en esta única llamada — mismo patrón que lib/calendly.ts. graphGetAll pagina
   // llamando a esta función en bucle, así que sin timeout un solo hueco cuelga toda la sync.
@@ -227,8 +227,8 @@ async function graphGetOnce(url: string): Promise<any> {
   } finally {
     clearTimeout(timer)
   }
-  const json = await res.json()
-  if (!res.ok || json?.error) {
+  const json: unknown = await res.json()
+  if (!res.ok || (json as { error?: unknown } | null)?.error) {
     // Se lanza la causa ya traducida (token caducado, falta permiso, id de cuenta que Meta no
     // reconoce…) en vez del mensaje en inglés para desarrolladores: quien ve esto es quien tiene que
     // arreglarlo, y "Unsupported get request" no le dice qué hacer.
@@ -240,7 +240,7 @@ async function graphGetOnce(url: string): Promise<any> {
 /** Reintentos SOLO para lo que tiene sentido reintentar: rate limit, error temporal o timeout. */
 const RETRY_DELAYS_MS = [800, 2400]
 
-async function graphGet(url: string): Promise<any> {
+async function graphGet(url: string): Promise<unknown> {
   for (let attempt = 0; ; attempt++) {
     try {
       return await graphGetOnce(url)

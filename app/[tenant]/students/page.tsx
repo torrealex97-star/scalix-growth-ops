@@ -1,18 +1,31 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
-import { GraduationCap, ChevronDown, ChevronUp } from 'lucide-react'
+import { GraduationCap, ChevronDown, ChevronUp, ExternalLink, LayoutGrid, Settings2, Table2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { formatCurrency, formatDate, formatPercent } from '@/lib/utils'
 import { detalleMuestra, razon, type Razon } from '@/lib/metrics/razon'
 import { addMonthsUTC, parseFechaDia } from '@/lib/sales/plan-cuotas'
 import { PeriodFilterBar } from '@/components/os/PeriodFilterBar'
-import { DEFAULT_PERIOD, getPeriodRange, inPeriod, type PeriodPreset } from '@/lib/filters/period'
+import { getPeriodRange, inPeriod, type PeriodPreset } from '@/lib/filters/period'
 import { SearchBox, normalizeText } from '@/components/ui/search-box'
-import { useTenant, useTenantId } from '@/lib/tenant-context'
+import { useSesion, useTenant, useTenantId } from '@/lib/tenant-context'
 import { StripePendientesAviso } from '@/components/os/StripePendientesAviso'
 import { AttachSignedContractButton } from '@/components/contracts/AttachSignedContractButton'
+import { StudentsJourneyKanban, type EstudianteKanban } from '@/components/students/StudentsJourneyKanban'
+import {
+  JOURNEY_POR_DEFECTO,
+  SIN_PASO,
+  agruparPasosPorCategoria,
+  indexarProgreso,
+  pasosDeCategoria,
+  type PasoJourney,
+} from '@/lib/students/journey'
+import { StudentsJourneyStepsDialog } from '@/components/students/StudentsJourneyStepsDialog'
+import { ROLES_ELEVADOS } from '@/lib/auth/rol-efectivo'
+import type { AppRole } from '@/lib/auth/permissions'
 
 type EngagementScore = 'bajo' | 'medio' | 'alto'
 type PromiseFulfilled = 'si' | 'no' | 'en_proceso'
@@ -44,7 +57,8 @@ type StudentContact = {
 type StudentRow = {
   id: string
   sale_date: string
-  gross_amount: number
+  /** Lo que se cobró por la matrícula. Solo se pide a la base para admin/dirección; el resto no lo recibe. */
+  gross_amount?: number
   onboarding_date: string | null
   onboarding_scheduled_at: string | null
   onboarding_session_at: string | null
@@ -207,19 +221,68 @@ function subRazon(r: Razon, base: string): string {
   return r.valor === null ? `sin ${base}` : `${formatPercent(r.valor, 0)} de ${base} · ${detalleMuestra(r)}`
 }
 
+type PipelineJourney = { pasos: PasoJourney[]; progreso: Record<string, string> }
+
+/**
+ * Lee el pipeline (pasos de la subcuenta + paso de cada venta). Devuelve `null` si la fuente falla: la lista de alumnos
+ * sigue sirviendo, y la pantalla puede decir «fuente ilegible» en vez de pintar un kanban vacío como si nadie tuviera paso.
+ */
+async function cargarJourney(tenant: string): Promise<PipelineJourney | null> {
+  try {
+    const res = await fetch(`/api/${tenant}/evergreen/students/journey`)
+    if (!res.ok) return null
+    const body = (await res.json()) as {
+      steps?: PasoJourney[]
+      progress?: { sale_id: string; step_id: string | null }[]
+    }
+    return { pasos: body.steps ?? [], progreso: indexarProgreso(body.progress ?? []) }
+  } catch {
+    return null
+  }
+}
+
+/** Copia del progreso con la venta movida a otro paso (`stepId: null` la deja sin paso). */
+function conPaso(progreso: Record<string, string>, saleId: string, stepId: string | null): Record<string, string> {
+  const copia = { ...progreso }
+  if (stepId) copia[saleId] = stepId
+  else delete copia[saleId]
+  return copia
+}
+
 export default function StudentsPage() {
   const tenantId = useTenantId()
   const tenant = useTenant()
+  const sesion = useSesion()
+  // El importe de la matrícula es dinero: solo lo ve quien administra la subcuenta (admin y dirección).
+  // Quien trabaja el pipeline de alumnos (account manager / CSM, manager) no lo necesita, así que la
+  // columna ni siquiera se pide a la base: no viaja al navegador. Se declara antes del primer
+  // `useEffect` porque decide las columnas de esa consulta.
+  const verImportes = !!sesion?.isSuperAdmin || ROLES_ELEVADOS.includes(sesion?.rol as AppRole)
+  const columnasTabla = verImportes ? 13 : 12
   const [rows, setRows] = useState<StudentRow[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
+  const [reloadKey, setReloadKey] = useState(0)
   const [openingPdfId, setOpeningPdfId] = useState<string | null>(null)
   const [filter, setFilter] = useState<EngagementScore | 'all'>('all')
   const [onbView, setOnbView] = useState<OnbView>('all')
   const [q, setQ] = useState('')
   const [expanded, setExpanded] = useState<string | null>(null)
-  const [periodPreset, setPeriodPreset] = useState<PeriodPreset>(DEFAULT_PERIOD)
+  // El pipeline abre en «Todo el periodo» a propósito: el journey de un alumn@ no empieza el día 1 de cada mes, y con
+  // el default global ('month') una subcuenta cuyas ventas son de meses anteriores abría el kanban con todo a cero.
+  const [periodPreset, setPeriodPreset] = useState<PeriodPreset>('all')
   const [customFrom, setCustomFrom] = useState('')
   const [customTo, setCustomTo] = useState('')
+  // Journey: pipeline de pasos (onboarding, roleplays, formación finalizada…) y en qué paso va cada venta.
+  const [view, setView] = useState<'listado' | 'kanban'>('listado')
+  const [pasos, setPasos] = useState<PasoJourney[]>([])
+  const [progreso, setProgreso] = useState<Record<string, string>>({})
+  const [journeyError, setJourneyError] = useState(false)
+  const [journeyFilter, setJourneyFilter] = useState<string>('all')
+  const [categoryFilter, setCategoryFilter] = useState<string>('all')
+  const [stepFilter, setStepFilter] = useState<string>('all')
+  const [savingStepId, setSavingStepId] = useState<string | null>(null)
+  const [stepsOpen, setStepsOpen] = useState(false)
 
   const range = useMemo(() => getPeriodRange(periodPreset, customFrom, customTo), [periodPreset, customFrom, customTo])
 
@@ -227,15 +290,15 @@ export default function StudentsPage() {
     let mounted = true
     async function load() {
       const supabase = createClient()
-      // Cargamos ventas y el tracking de contratos de alumno en paralelo.
-      const [salesRes, contractsRes] = await Promise.all([
-        supabase
-          .from('sales')
-          .select(
-            'id, sale_date, gross_amount, onboarding_date, onboarding_scheduled_at, onboarding_session_at, first_coaching_date, graduation_date, status, course_access_granted_at, course_access_revoked_at, contacts(id, full_name, email, engagement_score, ttfv_date, nps, promise_fulfilled), products(name, duration_months), payment_plans(method, name)'
-          )
-          .eq('tenant_id', tenantId)
-          .order('sale_date', { ascending: false }),
+      // Columnas de la venta que se piden. `gross_amount` solo entra si esta persona puede ver dinero:
+      // así el importe no llega al navegador de un account manager. Va como `'*'` porque el parser de
+      // tipos de Supabase explota (TS2590) con una lista de columnas armada en runtime; la fila real
+      // se tipa a mano con `StudentRow`.
+      const columnasVenta =
+        `id, sale_date, ${verImportes ? 'gross_amount, ' : ''}onboarding_date, onboarding_scheduled_at, onboarding_session_at, first_coaching_date, graduation_date, status, course_access_granted_at, course_access_revoked_at, contacts(id, full_name, email, engagement_score, ttfv_date, nps, promise_fulfilled), products(name, duration_months), payment_plans(method, name)` as '*'
+      // Ventas, tracking de contratos y pipeline del journey, en paralelo.
+      const [salesRes, contractsRes, journey] = await Promise.all([
+        supabase.from('sales').select(columnasVenta).eq('tenant_id', tenantId).order('sale_date', { ascending: false }),
         supabase
           .from('contracts')
           .select('id, sale_id, contact_id, accesos_enviados_at, accesos_abiertos_at, signed_at, signed_pdf_url')
@@ -243,13 +306,20 @@ export default function StudentsPage() {
           .eq('kind', 'venta')
           .neq('contract_party', 'tomador')
           .eq('is_reservation', false),
+        cargarJourney(tenant),
       ])
       if (!mounted) return
-      if (salesRes.error) {
-        toast.error('No se pudieron cargar los alumnos', { description: salesRes.error.message })
+      setJourneyError(journey === null)
+      if (journey) {
+        setPasos(journey.pasos)
+        setProgreso(journey.progreso)
       }
-      if (contractsRes.error) {
-        toast.error('No se pudo cargar el tracking de contratos', { description: contractsRes.error.message })
+      if (salesRes.error || contractsRes.error) {
+        const err = salesRes.error ?? contractsRes.error
+        toast.error('No se pudieron cargar los alumnos', { description: err?.message })
+        setLoadError(true)
+        setLoading(false)
+        return
       }
       // Índice del tracking del contrato de alumno por sale_id (y por contact_id como fallback).
       type CTrack = {
@@ -267,10 +337,12 @@ export default function StudentsPage() {
         if (c.sale_id && !bySale.has(c.sale_id)) bySale.set(c.sale_id, c)
         if (c.contact_id && !byContact.has(c.contact_id)) byContact.set(c.contact_id, c)
       }
-      // Excluye las reservas (payment_plans.method === 'reserva'): no son alumnos todavía
+      // Excluye las reservas (payment_plans.method === 'reserva'): no son alumnos todavía. Y las ventas canceladas:
+      // una matrícula anulada no es un alumno y casi siempre es el alta duplicada de la misma compra (la cancelada
+      // convivía con la buena y la misma persona salía en dos tarjetas). Mismo criterio que Ventas → Pagos.
       const allRows = (salesRes.data as unknown as StudentRow[]) || []
       const merged = allRows
-        .filter((r) => r.payment_plans?.method !== 'reserva')
+        .filter((r) => r.payment_plans?.method !== 'reserva' && r.status !== 'cancelled')
         .map((r) => {
           const t = bySale.get(r.id) || (r.contacts?.id ? byContact.get(r.contacts.id) : undefined)
           return {
@@ -282,19 +354,22 @@ export default function StudentsPage() {
           }
         })
       setRows(merged)
+      setLoadError(false)
       setLoading(false)
     }
     load()
     return () => {
       mounted = false
     }
-    // Idem: espera al tenantId del contexto antes de la primera lectura.
-  }, [tenantId])
+    // Idem: espera al tenantId del contexto antes de la primera lectura. `verImportes` va en las
+    // dependencias porque decide las columnas que se piden: al cambiar, se recarga la lista.
+  }, [tenantId, tenant, reloadKey, verImportes])
 
   const updateContact = async (
     contactId: string,
     patch: Partial<Pick<StudentContact, 'engagement_score' | 'nps' | 'promise_fulfilled' | 'ttfv_date'>>
   ) => {
+    const prevContact = rows.find((r) => r.contacts?.id === contactId)?.contacts
     setRows((prev) =>
       prev.map((r) => (r.contacts?.id === contactId ? { ...r, contacts: { ...r.contacts!, ...patch } } : r))
     )
@@ -307,6 +382,22 @@ export default function StudentsPage() {
     })
     if (!res.ok) {
       const d = await res.json().catch(() => ({}))
+      setRows((prev) =>
+        prev.map((r) =>
+          r.contacts?.id === contactId
+            ? {
+                ...r,
+                contacts: {
+                  ...r.contacts,
+                  engagement_score: prevContact?.engagement_score ?? null,
+                  nps: prevContact?.nps ?? null,
+                  promise_fulfilled: prevContact?.promise_fulfilled ?? null,
+                  ttfv_date: prevContact?.ttfv_date ?? null,
+                },
+              }
+            : r
+        )
+      )
       toast.error('No se pudo actualizar el contacto', { description: d?.error })
     }
   }
@@ -314,6 +405,7 @@ export default function StudentsPage() {
   const [accessSavingId, setAccessSavingId] = useState<string | null>(null)
   const setCourseAccess = async (saleId: string, action: 'grant' | 'revoke') => {
     setAccessSavingId(saleId)
+    const prevRow = rows.find((r) => r.id === saleId)
     const now = new Date().toISOString()
     setRows((prev) =>
       prev.map((r) =>
@@ -334,6 +426,19 @@ export default function StudentsPage() {
     const d = await res.json().catch(() => ({}))
     setAccessSavingId(null)
     if (!res.ok) {
+      // La fila se pintó de forma optimista: si el servidor no aplicó nada, se revierte para no
+      // mostrar un acceso concedido que no existe en `sales` (mismo criterio que el resto de W4).
+      setRows((prev) =>
+        prev.map((r) =>
+          r.id === saleId
+            ? {
+                ...r,
+                course_access_granted_at: prevRow?.course_access_granted_at ?? null,
+                course_access_revoked_at: prevRow?.course_access_revoked_at ?? null,
+              }
+            : r
+        )
+      )
       toast.error(action === 'grant' ? 'No se pudo conceder el acceso' : 'No se pudo revocar el acceso', {
         description: d?.error,
       })
@@ -354,6 +459,7 @@ export default function StudentsPage() {
     saleId: string,
     patch: Partial<Pick<StudentRow, 'onboarding_date' | 'first_coaching_date' | 'graduation_date'>>
   ) => {
+    const prevRow = rows.find((r) => r.id === saleId)
     setRows((prev) => prev.map((r) => (r.id === saleId ? { ...r, ...patch } : r)))
     // Vía API con service-role: sales solo tiene políticas RLS de SELECT e INSERT — NINGÚN rol
     // puede hacer UPDATE directo desde el cliente (0 filas, sin error). Esto hacía que marcar el
@@ -365,13 +471,81 @@ export default function StudentsPage() {
     })
     if (!res.ok) {
       const d = await res.json().catch(() => ({}))
+      setRows((prev) =>
+        prev.map((r) =>
+          r.id === saleId
+            ? {
+                ...r,
+                onboarding_date: prevRow?.onboarding_date ?? null,
+                first_coaching_date: prevRow?.first_coaching_date ?? null,
+                graduation_date: prevRow?.graduation_date ?? null,
+              }
+            : r
+        )
+      )
       toast.error('No se pudo actualizar la matrícula', { description: d?.error })
+    }
+  }
+
+  // Mueve a un alumno de paso del journey. Optimista: la tarjeta cambia ya y se revierte si el servidor falla.
+  const moveJourneyStep = async (saleId: string, stepId: string | null) => {
+    const previo = progreso[saleId] ?? null
+    setSavingStepId(saleId)
+    setProgreso((prev) => conPaso(prev, saleId, stepId))
+    try {
+      const res = await fetch(`/api/${tenant}/evergreen/students/journey`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ saleId, stepId }),
+      })
+      const d = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(d?.error || 'No se pudo mover al alumno')
+    } catch (err) {
+      setProgreso((prev) => conPaso(prev, saleId, previo))
+      toast.error('No se pudo mover al alumno de paso', {
+        description: err instanceof Error ? err.message : undefined,
+      })
+    } finally {
+      setSavingStepId(null)
     }
   }
 
   const periodRows = useMemo(() => rows.filter((r) => inPeriod(r.sale_date, range)), [rows, range])
 
-  const filtered = useMemo(() => {
+  // Pasos del journey visibles según los filtros de jornada y categoría.
+  const journeys = useMemo(() => [...new Set(pasos.map((p) => p.journey))], [pasos])
+  const pasosDelJourney = useMemo(
+    () => (journeyFilter === 'all' ? pasos : pasos.filter((p) => p.journey === journeyFilter)),
+    [pasos, journeyFilter]
+  )
+  const pasosVisibles = useMemo(
+    () => pasosDeCategoria(pasosDelJourney, categoryFilter),
+    [pasosDelJourney, categoryFilter]
+  )
+  // Agrupados por categoría: así se pintan el filtro, el selector de la tabla y el de la tarjeta del kanban.
+  const gruposDelJourney = useMemo(() => agruparPasosPorCategoria(pasosDelJourney), [pasosDelJourney])
+  const gruposVisibles = useMemo(() => agruparPasosPorCategoria(pasosVisibles), [pasosVisibles])
+  const categorias = useMemo(() => gruposDelJourney.map((g) => g.category), [gruposDelJourney])
+  const pasoPorId = useMemo(() => new Map(pasos.map((p) => [p.id, p])), [pasos])
+  // El catálogo se edita por journey: con el filtro en «todos» se edita el primero, el que la pantalla pinta sin filtro.
+  const journeyQueSeEdita = journeyFilter === 'all' ? (journeys[0] ?? JOURNEY_POR_DEFECTO) : journeyFilter
+  // Cambiar el catálogo afecta a toda la subcuenta: mismo techo de rol que la ruta que lo guarda.
+  const puedeEditarPasos = !!sesion?.isSuperAdmin || ['admin', 'director', 'manager'].includes(sesion?.rol ?? '')
+
+  // Filtro del pipeline en un solo sitio: qué pasos dejan pasar y si «sin paso» entra. `sin_paso` no es un paso, son
+  // las ventas que todavía no se han movido; con una jornada elegida siguen visibles (no son de otra jornada), pero con
+  // una categoría elegida no, porque esa categoría no las incluye. `null` = sin filtro de journey.
+  const filtroJourney = useMemo(() => {
+    if (stepFilter === SIN_PASO) return { ids: new Set<string>(), conSinPaso: true }
+    if (stepFilter !== 'all') return { ids: new Set([stepFilter]), conSinPaso: false }
+    if (categoryFilter === 'all' && journeyFilter === 'all') return null
+    return { ids: new Set(pasosVisibles.map((p) => p.id)), conSinPaso: categoryFilter === 'all' }
+  }, [stepFilter, categoryFilter, journeyFilter, pasosVisibles])
+
+  // Base de la pantalla: periodo, engagement, funnel de onboarding y búsqueda. Los contadores del selector de pasos se
+  // calculan aquí y NO sobre `filtered`: contados después de aplicar el propio filtro de paso, elegir uno pondría a cero
+  // todas las demás opciones del selector y dejaría de verse dónde hay gente.
+  const baseFiltrada = useMemo(() => {
     let base = filter === 'all' ? periodRows : periodRows.filter((r) => r.contacts?.engagement_score === filter)
     if (onbView !== 'all') base = base.filter((r) => matchesOnbView(r, onbView))
     const nq = normalizeText(q.trim())
@@ -383,6 +557,15 @@ export default function StudentsPage() {
         normalizeText(r.products?.name || '').includes(nq)
     )
   }, [periodRows, filter, onbView, q])
+
+  const filtered = useMemo(() => {
+    if (!filtroJourney) return baseFiltrada
+    const { ids, conSinPaso } = filtroJourney
+    return baseFiltrada.filter((r) => {
+      const stepId = progreso[r.id]
+      return stepId ? ids.has(stepId) : conSinPaso
+    })
+  }, [baseFiltrada, filtroJourney, progreso])
 
   // Funnel de onboarding: accesos enviados → click en landing → agendado → onboarded.
   const funnel = useMemo(() => {
@@ -439,15 +622,92 @@ export default function StudentsPage() {
     }
   }, [periodRows])
 
+  // Tarjetas del kanban: solo lo que la columna necesita (nombre, contacto, importe y paso), sin la fila entera.
+  const tarjetas: EstudianteKanban[] = useMemo(
+    () =>
+      filtered.map((r) => ({
+        id: r.id,
+        nombre: r.contacts?.full_name || 'Sin nombre',
+        email: r.contacts?.email ?? null,
+        programa: r.products?.name ?? null,
+        importe: verImportes ? Number(r.gross_amount) || 0 : null,
+        stepId: progreso[r.id] ?? null,
+        engagement: r.contacts?.engagement_score ?? null,
+        contactId: r.contacts?.id ?? null,
+      })),
+    [filtered, progreso, verImportes]
+  )
+
+  // Cuántos alumnos caen en cada paso con los filtros de la pantalla (periodo, engagement, funnel, búsqueda). Se cuenta
+  // sobre `baseFiltrada` para que el selector de pasos diga dónde hay gente aunque ya haya un paso elegido.
+  const porPasoCount = useMemo(() => {
+    const cuenta: Record<string, number> = { [SIN_PASO]: 0 }
+    for (const r of baseFiltrada) {
+      const clave = progreso[r.id] ?? SIN_PASO
+      cuenta[clave] = (cuenta[clave] ?? 0) + 1
+    }
+    return cuenta
+  }, [baseFiltrada, progreso])
+
+  const sinPasoCount = porPasoCount[SIN_PASO] ?? 0
+
+  if (loadError) {
+    return (
+      <div className="p-6 space-y-6">
+        <div>
+          <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
+            <GraduationCap className="w-6 h-6 text-brand-400" /> Alumnos
+          </h1>
+          <p className="text-muted-foreground text-sm mt-1">
+            Journey del alumno — onboarding, coaching, graduación, engagement
+          </p>
+        </div>
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-400"
+        >
+          <span>No se pudieron cargar los alumnos. No se muestran KPIs a cero como si no hubiera datos.</span>
+          <button
+            type="button"
+            onClick={() => setReloadKey((k) => k + 1)}
+            className="rounded border border-amber-500/40 px-2 py-1 text-xs hover:bg-amber-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+          >
+            Reintentar
+          </button>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="p-6 space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
-          <GraduationCap className="w-6 h-6 text-brand-400" /> Alumnos
-        </h1>
-        <p className="text-muted-foreground text-sm mt-1">
-          Journey del alumno — onboarding, coaching, graduación, engagement
-        </p>
+      <div className="flex items-start justify-between gap-3 flex-wrap">
+        <div>
+          <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
+            <GraduationCap className="w-6 h-6 text-brand-400" /> Alumnos
+          </h1>
+          <p className="text-muted-foreground text-sm mt-1">
+            Journey del alumno — pipeline de formación, onboarding, coaching y engagement
+          </p>
+        </div>
+        <div className="flex items-center gap-1 rounded-lg border border-border bg-card p-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => setView('listado')}
+            aria-pressed={view === 'listado'}
+            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${view === 'listado' ? 'bg-brand-600 text-white' : 'text-muted-foreground hover:text-foreground'}`}
+          >
+            <Table2 className="w-3.5 h-3.5" /> Listado
+          </button>
+          <button
+            type="button"
+            onClick={() => setView('kanban')}
+            aria-pressed={view === 'kanban'}
+            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${view === 'kanban' ? 'bg-brand-600 text-white' : 'text-muted-foreground hover:text-foreground'}`}
+          >
+            <LayoutGrid className="w-3.5 h-3.5" /> Kanban
+          </button>
+        </div>
       </div>
 
       <PeriodFilterBar
@@ -463,9 +723,20 @@ export default function StudentsPage() {
           setCustomTo('')
           setFilter('all')
           setOnbView('all')
+          setJourneyFilter('all')
+          setCategoryFilter('all')
+          setStepFilter('all')
           setQ('')
         }}
-        hasActiveFilters={periodPreset !== 'all' || filter !== 'all' || onbView !== 'all' || q.trim() !== ''}
+        hasActiveFilters={
+          periodPreset !== 'all' ||
+          filter !== 'all' ||
+          onbView !== 'all' ||
+          journeyFilter !== 'all' ||
+          categoryFilter !== 'all' ||
+          stepFilter !== 'all' ||
+          q.trim() !== ''
+        }
       />
 
       <div className="grid grid-cols-2 md:grid-cols-6 gap-4">
@@ -546,6 +817,112 @@ export default function StudentsPage() {
         className="w-full sm:w-96"
       />
 
+      {/* Pipeline del journey: jornada, categoría y paso. El kanban pinta una columna por paso visible. */}
+      <div className="dashboard-card p-3">
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="min-w-[180px]">
+            <label htmlFor="journey-filtro" className="block text-2xs text-muted-foreground mb-1">
+              Journey
+            </label>
+            <select
+              id="journey-filtro"
+              value={journeyFilter}
+              onChange={(e) => {
+                setJourneyFilter(e.target.value)
+                setCategoryFilter('all')
+                setStepFilter('all')
+              }}
+              className={`${cls} w-full`}
+              disabled={journeyError || journeys.length === 0}
+            >
+              <option value="all">Todos los journeys</option>
+              {journeys.map((j) => (
+                <option key={j} value={j}>
+                  {j}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="min-w-[200px]">
+            <label htmlFor="journey-paso" className="block text-2xs text-muted-foreground mb-1">
+              Paso
+            </label>
+            <select
+              id="journey-paso"
+              value={stepFilter}
+              onChange={(e) => setStepFilter(e.target.value)}
+              className={`${cls} w-full`}
+              disabled={journeyError || pasosVisibles.length === 0}
+            >
+              <option value="all">Todos los pasos</option>
+              <option value={SIN_PASO}>Sin paso ({sinPasoCount})</option>
+              {gruposVisibles.map((grupo) => (
+                <optgroup key={grupo.category} label={grupo.category}>
+                  {grupo.pasos.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({porPasoCount[p.id] ?? 0})
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5 pb-0.5">
+            <button
+              type="button"
+              onClick={() => {
+                setCategoryFilter('all')
+                setStepFilter('all')
+              }}
+              className={`px-2.5 py-1 rounded-md text-xs font-medium border ${categoryFilter === 'all' ? 'bg-brand-600 text-white border-brand-600' : 'bg-card text-muted-foreground border-border'}`}
+            >
+              Todas las categorías
+            </button>
+            {categorias.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => {
+                  setCategoryFilter(categoryFilter === cat ? 'all' : cat)
+                  setStepFilter('all')
+                }}
+                aria-pressed={categoryFilter === cat}
+                className={`px-2.5 py-1 rounded-md text-xs font-medium border ${categoryFilter === cat ? 'bg-brand-600 text-white border-brand-600' : 'bg-card text-muted-foreground border-border'}`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+
+          {puedeEditarPasos && (
+            <button
+              type="button"
+              onClick={() => setStepsOpen(true)}
+              disabled={journeyError}
+              className="ml-auto inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 disabled:opacity-50"
+            >
+              <Settings2 className="h-3.5 w-3.5" /> Editar pasos
+            </button>
+          )}
+        </div>
+        {journeyError && (
+          <p role="alert" className="mt-3 text-xs text-amber-400">
+            No se pudo leer el journey (fuente ilegible). Los alumnos siguen visibles, pero el pipeline y el kanban no.
+          </p>
+        )}
+      </div>
+
+      <StudentsJourneyStepsDialog
+        open={stepsOpen}
+        onOpenChange={setStepsOpen}
+        tenant={tenant}
+        journey={journeyQueSeEdita}
+        pasos={pasos}
+        onSaved={setPasos}
+      />
+
       {/* Filtros del funnel de onboarding */}
       <div className="flex flex-wrap gap-2">
         {(
@@ -585,269 +962,351 @@ export default function StudentsPage() {
         ))}
       </div>
 
-      <div className="rounded-lg border border-border overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-2xs uppercase tracking-wider text-muted-foreground border-b border-border">
-              <th className="text-left font-medium p-3">Alumno</th>
-              <th className="text-left font-medium p-3">Programa</th>
-              <th className="text-right font-medium p-3">Importe</th>
-              <th className="text-left font-medium p-3">Journey</th>
-              <th className="text-left font-medium p-3">Onboarding</th>
-              <th className="text-left font-medium p-3">Inicio</th>
-              <th className="text-left font-medium p-3">Progreso</th>
-              <th className="text-left font-medium p-3">Fin</th>
-              <th className="text-left font-medium p-3">Engagement</th>
-              <th className="text-center font-medium p-3">NPS</th>
-              <th className="text-left font-medium p-3">Promesa</th>
-              <th className="p-3"></th>
-            </tr>
-          </thead>
-          <tbody>
-            {loading ? (
-              <tr>
-                <td colSpan={12} className="p-8 text-center text-muted-foreground">
-                  Cargando…
-                </td>
+      {view === 'kanban' ? (
+        <StudentsJourneyKanban
+          estudiantes={tarjetas}
+          pasos={pasosVisibles}
+          pasosTodos={pasosDelJourney}
+          onMove={(saleId, stepId) => void moveJourneyStep(saleId, stepId)}
+          savingId={savingStepId}
+        />
+      ) : (
+        <div className="rounded-lg border border-border overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-2xs uppercase tracking-wider text-muted-foreground border-b border-border">
+                <th className="text-left font-medium p-3">Alumno</th>
+                <th className="text-left font-medium p-3">Programa</th>
+                {verImportes && <th className="text-right font-medium p-3">Importe</th>}
+                <th className="text-left font-medium p-3">Journey</th>
+                <th className="text-left font-medium p-3">Paso del journey</th>
+                <th className="text-left font-medium p-3">Onboarding</th>
+                <th className="text-left font-medium p-3">Inicio</th>
+                <th className="text-left font-medium p-3">Progreso</th>
+                <th className="text-left font-medium p-3">Fin</th>
+                <th className="text-left font-medium p-3">Engagement</th>
+                <th className="text-center font-medium p-3">NPS</th>
+                <th className="text-left font-medium p-3">Promesa</th>
+                <th className="p-3"></th>
               </tr>
-            ) : filtered.length === 0 ? (
-              <tr>
-                <td colSpan={12} className="p-8 text-center text-muted-foreground">
-                  Sin alumnos.
-                  {/* Una alumna aparece cuando tiene una venta registrada: si hay clientes de Stripe
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr>
+                  <td colSpan={columnasTabla} className="p-8 text-center text-muted-foreground">
+                    Cargando…
+                  </td>
+                </tr>
+              ) : filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={columnasTabla} className="p-8 text-center text-muted-foreground">
+                    Sin alumnos.
+                    {/* Una alumna aparece cuando tiene una venta registrada: si hay clientes de Stripe
                       sincronizados, el vacío se explica y se enlaza a donde se resuelve. */}
-                  <StripePendientesAviso tenant={tenant} contexto="alumnas" />
-                </td>
-              </tr>
-            ) : (
-              filtered.map((r) => {
-                const stage = journeyStage(r)
-                const isOpen = expanded === r.id
-                const contact = r.contacts
-                const progress = progressById.get(r.id)
-                return (
-                  <>
-                    <tr key={r.id} className="border-b border-border/50 last:border-0 hover:bg-card/50">
-                      <td className="p-3">
-                        <div className="text-foreground">{contact?.full_name ?? '—'}</div>
-                        {contact?.email && <div className="text-xs text-muted-foreground">{contact.email}</div>}
-                      </td>
-                      <td className="p-3 text-muted-foreground">{r.products?.name ?? '—'}</td>
-                      <td className="p-3 text-right text-foreground">{formatCurrency(r.gross_amount)}</td>
-                      <td className="p-3">
-                        <span
-                          className={`inline-block text-xs px-2 py-1 rounded-md border ${JOURNEY_META[stage].color}`}
-                        >
-                          {JOURNEY_META[stage].label}
-                        </span>
-                      </td>
-                      <td className="p-3">
-                        <div className="flex flex-wrap gap-1">
-                          <TrackDot on={!!r.accesos_enviados_at} label="Enviado" />
-                          <TrackDot on={!!r.accesos_abiertos_at} label="Click" />
-                          <TrackDot on={!!r.onboarding_scheduled_at} label="Agenda" />
-                        </div>
-                      </td>
-                      <td className="p-3 text-muted-foreground text-xs">
-                        {progress?.startDate ? formatDate(progress.startDate.toISOString()) : '—'}
-                      </td>
-                      <td className="p-3">
-                        {progress?.totalMonths && progress.currentMonth ? (
-                          <div className="min-w-[110px]">
-                            <div className="flex items-center justify-between text-xs text-muted-foreground mb-1">
-                              <span>
-                                Mes {Math.min(progress.currentMonth, progress.totalMonths)} de {progress.totalMonths}
-                              </span>
-                            </div>
-                            <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden">
-                              <div
-                                className="h-full bg-brand-500"
-                                style={{
-                                  width: `${Math.min(100, Math.round((progress.currentMonth / progress.totalMonths) * 100))}%`,
-                                }}
-                              />
-                            </div>
-                            {(progress.renewalStatus === 'proxima' || progress.renewalStatus === 'vencido') && (
-                              <span
-                                className={`inline-block mt-1 text-3xs px-1.5 py-0.5 rounded border ${
-                                  progress.renewalStatus === 'vencido'
-                                    ? 'bg-red-500/20 text-red-400 border-red-500/30'
-                                    : 'bg-amber-500/20 text-amber-400 border-amber-500/30'
-                                }`}
-                              >
-                                {progress.renewalStatus === 'vencido' ? 'Vencido' : 'Renovación próxima'}
-                              </span>
-                            )}
-                          </div>
-                        ) : (
-                          <span className="text-xs text-muted-foreground">—</span>
+                    <StripePendientesAviso tenant={tenant} contexto="alumnas" />
+                  </td>
+                </tr>
+              ) : (
+                filtered.map((r) => {
+                  const stage = journeyStage(r)
+                  const isOpen = expanded === r.id
+                  const contact = r.contacts
+                  const progress = progressById.get(r.id)
+                  return (
+                    <Fragment key={r.id}>
+                      <tr className="border-b border-border/50 last:border-0 hover:bg-card/50">
+                        <td className="p-3">
+                          {/* La ficha (pagos, feedback, contacto) es la del CONTACTO de esta venta: el nombre lleva
+                              directo a ella, abierta en la pestaña «Alumno». */}
+                          {contact?.id ? (
+                            <Link
+                              href={`/${tenant}/crm/contactos/${contact.id}?tab=alumno`}
+                              className="text-foreground hover:text-brand-300 hover:underline"
+                            >
+                              {contact.full_name}
+                            </Link>
+                          ) : (
+                            <div className="text-foreground">—</div>
+                          )}
+                          {contact?.email && <div className="text-xs text-muted-foreground">{contact.email}</div>}
+                        </td>
+                        <td className="p-3 text-muted-foreground">{r.products?.name ?? '—'}</td>
+                        {verImportes && (
+                          <td className="p-3 text-right text-foreground">
+                            {formatCurrency(Number(r.gross_amount) || 0)}
+                          </td>
                         )}
-                      </td>
-                      <td className="p-3 text-muted-foreground text-xs">
-                        {progress?.endDate ? formatDate(progress.endDate.toISOString()) : '—'}
-                      </td>
-                      <td className="p-3">
-                        <select
-                          value={contact?.engagement_score || ''}
-                          onChange={(e) =>
-                            contact &&
-                            updateContact(contact.id, {
-                              engagement_score: (e.target.value || null) as EngagementScore | null,
-                            })
-                          }
-                          className={`${cls} ${contact?.engagement_score ? engagementMeta(contact.engagement_score)?.color : ''}`}
-                        >
-                          <option value="" className="bg-card">
-                            —
-                          </option>
-                          {ENGAGEMENT.map((e) => (
-                            <option key={e.value} value={e.value} className="bg-card text-foreground">
-                              {e.label}
+                        <td className="p-3">
+                          <span
+                            className={`inline-block text-xs px-2 py-1 rounded-md border ${JOURNEY_META[stage].color}`}
+                          >
+                            {JOURNEY_META[stage].label}
+                          </span>
+                        </td>
+                        <td className="p-3">
+                          <select
+                            aria-label={`Paso del journey de ${contact?.full_name ?? 'el alumno'}`}
+                            value={progreso[r.id] ?? ''}
+                            disabled={journeyError || savingStepId === r.id}
+                            onChange={(e) => void moveJourneyStep(r.id, e.target.value || null)}
+                            className={`${cls} max-w-[220px] ${pasoPorId.get(progreso[r.id] ?? '')?.is_terminal ? 'border-emerald-500/40 text-emerald-400' : ''}`}
+                          >
+                            <option value="" className="bg-card">
+                              Sin paso
                             </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td className="p-3 text-center">
-                        <input
-                          type="number"
-                          min={0}
-                          max={10}
-                          value={contact?.nps ?? ''}
-                          onChange={(e) =>
-                            contact &&
-                            updateContact(contact.id, { nps: e.target.value === '' ? null : Number(e.target.value) })
-                          }
-                          className={`${cls} w-14 text-center`}
-                        />
-                      </td>
-                      <td className="p-3">
-                        <select
-                          value={contact?.promise_fulfilled || ''}
-                          onChange={(e) =>
-                            contact &&
-                            updateContact(contact.id, {
-                              promise_fulfilled: (e.target.value || null) as PromiseFulfilled | null,
-                            })
-                          }
-                          className={`${cls} ${contact?.promise_fulfilled ? promiseMeta(contact.promise_fulfilled)?.color : ''}`}
-                        >
-                          <option value="" className="bg-card">
-                            —
-                          </option>
-                          {PROMISE.map((p) => (
-                            <option key={p.value} value={p.value} className="bg-card text-foreground">
-                              {p.label}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td className="p-3 text-right">
-                        <button
-                          onClick={() => setExpanded(isOpen ? null : r.id)}
-                          className="text-brand-400 hover:text-brand-300 inline-flex items-center gap-1 text-xs"
-                        >
-                          Detalle {isOpen ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-                        </button>
-                      </td>
-                    </tr>
-                    {isOpen && (
-                      <tr className="bg-card/30 border-b border-border/50">
-                        <td colSpan={12} className="p-4">
-                          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                            <div>
-                              <label className="text-xs text-muted-foreground block mb-1">Onboarding</label>
-                              <input
-                                type="date"
-                                value={r.onboarding_date || ''}
-                                onChange={(e) => updateSale(r.id, { onboarding_date: e.target.value || null })}
-                                className={`${cls} w-full`}
-                              />
-                              {r.onboarding_scheduled_at && (
-                                <p className="text-2xs text-amber-400 mt-1">
-                                  Agendó onboarding
-                                  {r.onboarding_session_at
-                                    ? ` · sesión ${new Date(r.onboarding_session_at).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`
-                                    : ''}
-                                </p>
-                              )}
-                            </div>
-                            <div>
-                              <label className="text-xs text-muted-foreground block mb-1">1ª Coaching</label>
-                              <input
-                                type="date"
-                                value={r.first_coaching_date || ''}
-                                onChange={(e) => updateSale(r.id, { first_coaching_date: e.target.value || null })}
-                                className={`${cls} w-full`}
-                              />
-                            </div>
-                            <div>
-                              <label className="text-xs text-muted-foreground block mb-1">Graduación</label>
-                              <input
-                                type="date"
-                                value={r.graduation_date || ''}
-                                onChange={(e) => updateSale(r.id, { graduation_date: e.target.value || null })}
-                                className={`${cls} w-full`}
-                              />
-                            </div>
-                            <div>
-                              <label className="text-xs text-muted-foreground block mb-1">TTFV (contacto)</label>
-                              <input
-                                type="date"
-                                value={contact?.ttfv_date || ''}
-                                onChange={(e) =>
-                                  contact && updateContact(contact.id, { ttfv_date: e.target.value || null })
-                                }
-                                className={`${cls} w-full`}
-                              />
-                            </div>
+                            {gruposDelJourney.map((grupo) => (
+                              <optgroup key={grupo.category} label={grupo.category}>
+                                {grupo.pasos.map((p) => (
+                                  <option key={p.id} value={p.id} className="bg-card text-foreground">
+                                    {p.name}
+                                  </option>
+                                ))}
+                              </optgroup>
+                            ))}
+                          </select>
+                        </td>
+                        <td className="p-3">
+                          <div className="flex flex-wrap gap-1">
+                            <TrackDot on={!!r.accesos_enviados_at} label="Enviado" />
+                            <TrackDot on={!!r.accesos_abiertos_at} label="Click" />
+                            <TrackDot on={!!r.onboarding_scheduled_at} label="Agenda" />
                           </div>
-                          <div className="flex flex-wrap items-center gap-4 mt-4 pt-3 border-t border-border/50">
-                            <div>
-                              <label className="text-xs text-muted-foreground block mb-1">Contrato firmado</label>
-                              {r.signed_pdf_url && r.contract_id ? (
-                                <button
-                                  type="button"
-                                  disabled={openingPdfId === r.contract_id}
-                                  onClick={async () => {
-                                    const contractId = r.contract_id
-                                    if (!contractId) return
-                                    setOpeningPdfId(contractId)
-                                    try {
-                                      const res = await fetch(
-                                        `/api/${tenant}/evergreen/contracts/pdf-url?contractId=${contractId}`
-                                      )
-                                      const d = await res.json().catch(() => ({}))
-                                      if (res.ok && d.url) window.open(d.url, '_blank', 'noopener,noreferrer')
-                                      else toast.error('No se pudo abrir el contrato', { description: d?.error })
-                                    } catch {
-                                      toast.error('No se pudo abrir el contrato')
-                                    } finally {
-                                      setOpeningPdfId(null)
-                                    }
+                        </td>
+                        <td className="p-3 text-muted-foreground text-xs">
+                          {progress?.startDate ? formatDate(progress.startDate.toISOString()) : '—'}
+                        </td>
+                        <td className="p-3">
+                          {progress?.totalMonths && progress.currentMonth ? (
+                            <div className="min-w-[110px]">
+                              <div className="flex items-center justify-between text-xs text-muted-foreground mb-1">
+                                <span>
+                                  Mes {Math.min(progress.currentMonth, progress.totalMonths)} de {progress.totalMonths}
+                                </span>
+                              </div>
+                              <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden">
+                                <div
+                                  className="h-full bg-brand-500"
+                                  style={{
+                                    width: `${Math.min(100, Math.round((progress.currentMonth / progress.totalMonths) * 100))}%`,
                                   }}
-                                  className="text-xs text-brand-400 hover:text-brand-300 underline disabled:opacity-60"
-                                >
-                                  {openingPdfId === r.contract_id ? 'Abriendo…' : 'Ver contrato firmado'}
-                                </button>
-                              ) : r.contract_id ? (
-                                <AttachSignedContractButton
-                                  tenant={tenant}
-                                  contractId={r.contract_id}
-                                  onDone={() => window.location.reload()}
                                 />
-                              ) : (
-                                <span className="text-xs text-muted-foreground">Sin contrato generado</span>
+                              </div>
+                              {(progress.renewalStatus === 'proxima' || progress.renewalStatus === 'vencido') && (
+                                <span
+                                  className={`inline-block mt-1 text-3xs px-1.5 py-0.5 rounded border ${
+                                    progress.renewalStatus === 'vencido'
+                                      ? 'bg-red-500/20 text-red-400 border-red-500/30'
+                                      : 'bg-amber-500/20 text-amber-400 border-amber-500/30'
+                                  }`}
+                                >
+                                  {progress.renewalStatus === 'vencido' ? 'Vencido' : 'Renovación próxima'}
+                                </span>
                               )}
                             </div>
-                            <div>
-                              <label className="text-xs text-muted-foreground block mb-1">Acceso al curso (GHL)</label>
-                              {r.course_access_revoked_at &&
-                              (!r.course_access_granted_at ||
-                                r.course_access_revoked_at > r.course_access_granted_at) ? (
-                                <div className="flex items-center gap-2">
-                                  <span className="text-xs text-red-400">
-                                    Revocado {formatDate(r.course_access_revoked_at)}
-                                  </span>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">—</span>
+                          )}
+                        </td>
+                        <td className="p-3 text-muted-foreground text-xs">
+                          {progress?.endDate ? formatDate(progress.endDate.toISOString()) : '—'}
+                        </td>
+                        <td className="p-3">
+                          <select
+                            value={contact?.engagement_score || ''}
+                            onChange={(e) =>
+                              contact &&
+                              updateContact(contact.id, {
+                                engagement_score: (e.target.value || null) as EngagementScore | null,
+                              })
+                            }
+                            className={`${cls} ${contact?.engagement_score ? engagementMeta(contact.engagement_score)?.color : ''}`}
+                          >
+                            <option value="" className="bg-card">
+                              —
+                            </option>
+                            {ENGAGEMENT.map((e) => (
+                              <option key={e.value} value={e.value} className="bg-card text-foreground">
+                                {e.label}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                        <td className="p-3 text-center">
+                          <input
+                            type="number"
+                            min={0}
+                            max={10}
+                            value={contact?.nps ?? ''}
+                            onChange={(e) =>
+                              contact &&
+                              updateContact(contact.id, { nps: e.target.value === '' ? null : Number(e.target.value) })
+                            }
+                            className={`${cls} w-14 text-center`}
+                          />
+                        </td>
+                        <td className="p-3">
+                          <select
+                            value={contact?.promise_fulfilled || ''}
+                            onChange={(e) =>
+                              contact &&
+                              updateContact(contact.id, {
+                                promise_fulfilled: (e.target.value || null) as PromiseFulfilled | null,
+                              })
+                            }
+                            className={`${cls} ${contact?.promise_fulfilled ? promiseMeta(contact.promise_fulfilled)?.color : ''}`}
+                          >
+                            <option value="" className="bg-card">
+                              —
+                            </option>
+                            {PROMISE.map((p) => (
+                              <option key={p.value} value={p.value} className="bg-card text-foreground">
+                                {p.label}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                        <td className="p-3 text-right">
+                          <div className="flex items-center justify-end gap-3">
+                            {contact?.id && (
+                              <Link
+                                href={`/${tenant}/crm/contactos/${contact.id}?tab=alumno`}
+                                className="text-brand-400 hover:text-brand-300 inline-flex items-center gap-1 text-xs"
+                                title="Abrir su ficha: contacto, journey, pagos y feedback"
+                              >
+                                Ficha <ExternalLink className="w-3 h-3" />
+                              </Link>
+                            )}
+                            <button
+                              onClick={() => setExpanded(isOpen ? null : r.id)}
+                              className="text-brand-400 hover:text-brand-300 inline-flex items-center gap-1 text-xs"
+                            >
+                              Detalle {isOpen ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                      {isOpen && (
+                        <tr className="bg-card/30 border-b border-border/50">
+                          <td colSpan={columnasTabla} className="p-4">
+                            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                              <div>
+                                <label className="text-xs text-muted-foreground block mb-1">Onboarding</label>
+                                <input
+                                  type="date"
+                                  value={r.onboarding_date || ''}
+                                  onChange={(e) => updateSale(r.id, { onboarding_date: e.target.value || null })}
+                                  className={`${cls} w-full`}
+                                />
+                                {r.onboarding_scheduled_at && (
+                                  <p className="text-2xs text-amber-400 mt-1">
+                                    Agendó onboarding
+                                    {r.onboarding_session_at
+                                      ? ` · sesión ${new Date(r.onboarding_session_at).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`
+                                      : ''}
+                                  </p>
+                                )}
+                              </div>
+                              <div>
+                                <label className="text-xs text-muted-foreground block mb-1">1ª Coaching</label>
+                                <input
+                                  type="date"
+                                  value={r.first_coaching_date || ''}
+                                  onChange={(e) => updateSale(r.id, { first_coaching_date: e.target.value || null })}
+                                  className={`${cls} w-full`}
+                                />
+                              </div>
+                              <div>
+                                <label className="text-xs text-muted-foreground block mb-1">Graduación</label>
+                                <input
+                                  type="date"
+                                  value={r.graduation_date || ''}
+                                  onChange={(e) => updateSale(r.id, { graduation_date: e.target.value || null })}
+                                  className={`${cls} w-full`}
+                                />
+                              </div>
+                              <div>
+                                <label className="text-xs text-muted-foreground block mb-1">TTFV (contacto)</label>
+                                <input
+                                  type="date"
+                                  value={contact?.ttfv_date || ''}
+                                  onChange={(e) =>
+                                    contact && updateContact(contact.id, { ttfv_date: e.target.value || null })
+                                  }
+                                  className={`${cls} w-full`}
+                                />
+                              </div>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-4 mt-4 pt-3 border-t border-border/50">
+                              <div>
+                                <label className="text-xs text-muted-foreground block mb-1">Contrato firmado</label>
+                                {r.signed_pdf_url && r.contract_id ? (
+                                  <button
+                                    type="button"
+                                    disabled={openingPdfId === r.contract_id}
+                                    onClick={async () => {
+                                      const contractId = r.contract_id
+                                      if (!contractId) return
+                                      setOpeningPdfId(contractId)
+                                      try {
+                                        const res = await fetch(
+                                          `/api/${tenant}/evergreen/contracts/pdf-url?contractId=${contractId}`
+                                        )
+                                        const d = await res.json().catch(() => ({}))
+                                        if (res.ok && d.url) window.open(d.url, '_blank', 'noopener,noreferrer')
+                                        else toast.error('No se pudo abrir el contrato', { description: d?.error })
+                                      } catch {
+                                        toast.error('No se pudo abrir el contrato')
+                                      } finally {
+                                        setOpeningPdfId(null)
+                                      }
+                                    }}
+                                    className="text-xs text-brand-400 hover:text-brand-300 underline disabled:opacity-60"
+                                  >
+                                    {openingPdfId === r.contract_id ? 'Abriendo…' : 'Ver contrato firmado'}
+                                  </button>
+                                ) : r.contract_id ? (
+                                  <AttachSignedContractButton
+                                    tenant={tenant}
+                                    contractId={r.contract_id}
+                                    onDone={() => window.location.reload()}
+                                  />
+                                ) : (
+                                  <span className="text-xs text-muted-foreground">Sin contrato generado</span>
+                                )}
+                              </div>
+                              <div>
+                                <label className="text-xs text-muted-foreground block mb-1">
+                                  Acceso al curso (GHL)
+                                </label>
+                                {r.course_access_revoked_at &&
+                                (!r.course_access_granted_at ||
+                                  r.course_access_revoked_at > r.course_access_granted_at) ? (
+                                  <div className="flex items-center gap-2">
+                                    <span className="text-xs text-red-400">
+                                      Revocado {formatDate(r.course_access_revoked_at)}
+                                    </span>
+                                    <button
+                                      disabled={accessSavingId === r.id}
+                                      onClick={() => setCourseAccess(r.id, 'grant')}
+                                      className="text-xs px-2 py-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 disabled:opacity-50"
+                                    >
+                                      Conceder acceso
+                                    </button>
+                                  </div>
+                                ) : r.course_access_granted_at ? (
+                                  <div className="flex items-center gap-2">
+                                    <span className="text-xs text-emerald-400">
+                                      Concedido {formatDate(r.course_access_granted_at)}
+                                    </span>
+                                    <button
+                                      disabled={accessSavingId === r.id}
+                                      onClick={() => setCourseAccess(r.id, 'revoke')}
+                                      className="text-xs px-2 py-1 rounded-md border border-red-500/30 bg-red-500/10 text-red-400 hover:bg-red-500/20 disabled:opacity-50"
+                                    >
+                                      Revocar acceso
+                                    </button>
+                                  </div>
+                                ) : (
                                   <button
                                     disabled={accessSavingId === r.id}
                                     onClick={() => setCourseAccess(r.id, 'grant')}
@@ -855,44 +1314,23 @@ export default function StudentsPage() {
                                   >
                                     Conceder acceso
                                   </button>
-                                </div>
-                              ) : r.course_access_granted_at ? (
-                                <div className="flex items-center gap-2">
-                                  <span className="text-xs text-emerald-400">
-                                    Concedido {formatDate(r.course_access_granted_at)}
-                                  </span>
-                                  <button
-                                    disabled={accessSavingId === r.id}
-                                    onClick={() => setCourseAccess(r.id, 'revoke')}
-                                    className="text-xs px-2 py-1 rounded-md border border-red-500/30 bg-red-500/10 text-red-400 hover:bg-red-500/20 disabled:opacity-50"
-                                  >
-                                    Revocar acceso
-                                  </button>
-                                </div>
-                              ) : (
-                                <button
-                                  disabled={accessSavingId === r.id}
-                                  onClick={() => setCourseAccess(r.id, 'grant')}
-                                  className="text-xs px-2 py-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 disabled:opacity-50"
-                                >
-                                  Conceder acceso
-                                </button>
-                              )}
+                                )}
+                              </div>
                             </div>
-                          </div>
-                          <div className="text-xs text-muted-foreground mt-3">
-                            Fecha de venta: {formatDate(r.sale_date)}
-                          </div>
-                        </td>
-                      </tr>
-                    )}
-                  </>
-                )
-              })
-            )}
-          </tbody>
-        </table>
-      </div>
+                            <div className="text-xs text-muted-foreground mt-3">
+                              Fecha de venta: {formatDate(r.sale_date)}
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  )
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   )
 }

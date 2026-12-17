@@ -21,12 +21,13 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ ten
     if ('error' in t) return t.error
 
     const sb = serviceClient()
-    const { data: sale } = await sb
+    const { data: sale, error: saleErr } = await sb
       .from('sales')
       .select('id')
       .eq('id', saleId)
       .eq('tenant_id', t.tenantId)
       .maybeSingle()
+    if (saleErr) return NextResponse.json({ error: `No se pudo leer la venta: ${saleErr.message}` }, { status: 500 })
     if (!sale) return NextResponse.json({ error: 'Venta no encontrada' }, { status: 404 })
 
     const { data, error } = await sb
@@ -62,12 +63,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     }
 
     const sb = serviceClient()
-    const { data: sale } = await sb
+    const { data: sale, error: saleErr } = await sb
       .from('sales')
       .select('id')
       .eq('id', saleId)
       .eq('tenant_id', t.tenantId)
       .maybeSingle()
+    if (saleErr) return NextResponse.json({ error: `No se pudo leer la venta: ${saleErr.message}` }, { status: 500 })
     if (!sale) return NextResponse.json({ error: 'Venta no encontrada' }, { status: 404 })
 
     // tenant_id es NOT NULL desde la conversión multi-tenant (20260911150000) pero no tiene

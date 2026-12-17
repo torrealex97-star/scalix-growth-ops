@@ -43,12 +43,7 @@ export const SYNC_DEFS: SyncDef[] = [
     route: 'cron/meta',
     table: 'campaigns',
     requiredKeys: ['META_ACCESS_TOKEN'],
-    // Delegada a GitHub Actions como el resto de crons que no caben en los 2 de Vercel Hobby:
-    // declararla `vercel` con la ruta fuera de vercel.json hacía que este panel dijera "nadie la
-    // ejecuta" aunque cron-meta.yml corriera a diario con éxito.
-    scheduler: 'manual',
-    manualReason:
-      'Se ejecuta a diario por GitHub Actions (03:00 UTC, cron-meta.yml): sincroniza campañas hacia campaigns. También desde Integraciones › Meta.',
+    scheduler: 'vercel',
   },
   {
     id: 'meta-daily',
@@ -56,9 +51,7 @@ export const SYNC_DEFS: SyncDef[] = [
     route: 'cron/meta-daily',
     table: 'campaign_daily',
     requiredKeys: ['META_ACCESS_TOKEN'],
-    scheduler: 'manual',
-    manualReason:
-      'Se ejecuta a diario por GitHub Actions (03:30 UTC, cron-meta-daily.yml): gasto diario por campaña hacia campaign_daily. También desde Integraciones › Meta.',
+    scheduler: 'vercel',
   },
   {
     id: 'meta-ads',
@@ -71,20 +64,15 @@ export const SYNC_DEFS: SyncDef[] = [
   {
     id: 'instagram',
     label: 'Instagram orgánico',
-    // La ruta de cron EXISTE (app/api/[tenant]/evergreen/cron/instagram) y se ejecuta a diario por
-    // GitHub Actions (cron-instagram.yml, 02:30 UTC), NO por Vercel: se retiró de vercel.json porque
-    // el plan Hobby solo admite 2 crons (ver comentario en ese fichero). Declararla `vercel` aquí
-    // hacía que este panel dijera "nadie la ejecuta" aunque SÍ corriera a diario — el mismo patrón
-    // que stripe-payments/calendly-citas de abajo, resuelto igual.
+    // Vercel Cron la ejecuta a diario (vercel.json). Hasta el 28-nov-2026 la disparaba GitHub Actions;
+    // se movió cuando un bloqueo de la cuenta de GitHub dejó cinco días sin ningún cron de producción.
     route: 'cron/instagram',
     // `ig_media` es la tabla que ESCRIBE el cron (y la que lee la pantalla de Instagram). Aquí ponía
     // `instagram_posts`, que no existe en ninguna migración: el panel iba a decir "sin datos" para
     // siempre por contar una tabla inexistente, justo el fallo que este módulo existe para evitar.
     table: 'ig_media',
     requiredKeys: ['INSTAGRAM_ACCESS_TOKEN'],
-    scheduler: 'manual',
-    manualReason:
-      'Se ejecuta a diario por GitHub Actions (02:30 UTC, cron-instagram.yml): sincroniza ig_media, audiencia y estadísticas orgánicas. No está en vercel.json porque el plan Hobby solo admite 2 crons.',
+    scheduler: 'vercel',
   },
   {
     id: 'social-radar',
@@ -92,9 +80,7 @@ export const SYNC_DEFS: SyncDef[] = [
     route: 'cron/social-radar',
     table: 'social_posts',
     requiredKeys: ['APIFY_API_TOKEN'],
-    scheduler: 'manual',
-    manualReason:
-      'Se comprueba a diario por GitHub Actions (03:50 UTC, cron-social-radar.yml) y solo consume créditos cuando "Radar diario automático" está activado y hay perfiles configurados.',
+    scheduler: 'vercel',
   },
   {
     id: 'fathom-closers',
@@ -102,9 +88,7 @@ export const SYNC_DEFS: SyncDef[] = [
     route: 'cron/fathom-closers',
     table: 'user_fathom_connections',
     requiredKeys: [],
-    scheduler: 'manual',
-    manualReason:
-      'Se ejecuta cada 30 min por GitHub Actions (cron-fathom-closers.yml) y solo actúa para los closers que han pegado su propia clave en «Mi Fathom». Cada conexión muestra su última sincronización y su error.',
+    scheduler: 'vercel',
   },
   {
     id: 'analyze-calls',
@@ -113,9 +97,7 @@ export const SYNC_DEFS: SyncDef[] = [
     table: 'appointments',
     requiredKeys: [],
     requiredAny: ['DEEPSEEK_API_KEY', 'ANTHROPIC_API_KEY'],
-    scheduler: 'manual',
-    manualReason:
-      'Se ejecuta a diario por GitHub Actions (04:00 UTC, cron-analyze-calls.yml): analiza las llamadas con transcripción. También desde Integraciones.',
+    scheduler: 'vercel',
   },
   {
     id: 'ai-insights',
@@ -123,9 +105,7 @@ export const SYNC_DEFS: SyncDef[] = [
     route: 'cron/ai-insights',
     table: 'ai_insights',
     requiredKeys: [],
-    scheduler: 'manual',
-    manualReason:
-      'Se ejecuta a diario por GitHub Actions (05:00 UTC, cron-ai-insights.yml): genera los avisos proactivos deterministas del día.',
+    scheduler: 'vercel',
   },
   {
     id: 'monthly',
@@ -133,9 +113,7 @@ export const SYNC_DEFS: SyncDef[] = [
     route: 'cron/monthly',
     table: 'expenses',
     requiredKeys: [],
-    scheduler: 'manual',
-    manualReason:
-      'Se ejecuta el 1 de cada mes por GitHub Actions (06:00 UTC, cron-monthly.yml): crea los gastos de sueldos y recurrentes del mes.',
+    scheduler: 'vercel',
   },
   {
     id: 'reminders',
@@ -151,9 +129,7 @@ export const SYNC_DEFS: SyncDef[] = [
     route: 'cron/sequra-morosos',
     table: 'sequra_delinquent_customers',
     requiredKeys: ['SEQURA_MCP_TOKEN'],
-    scheduler: 'manual',
-    manualReason:
-      'Se ejecuta los lunes por GitHub Actions (08:00 UTC, cron-sequra-morosos.yml) y desde Integraciones › SeQura: marca morosos reales y recuperados. Solo corre en subcuentas con SeQura configurado; las demás se omiten sin error.',
+    scheduler: 'vercel',
   },
   {
     id: 'reels',
@@ -171,34 +147,26 @@ export const SYNC_DEFS: SyncDef[] = [
     id: 'stripe-customers',
     label: 'Stripe — base de clientes y suscripciones',
     // La ruta de cron EXISTE (app/api/[tenant]/evergreen/cron/stripe-customers) y se declara aquí
-    // para que no quede huérfana. Sigue siendo `manual` porque NO está en vercel.json: el proyecto
-    // está en plan Hobby y ya hay nueve crons declarados, así que añadir un décimo sin saber cuántos
-    // ejecuta Vercel de verdad podría desplazar Meta, Instagram o los recordatorios. `scheduler`
-    // manda sobre `route` en assessSync, así que declararla no pinta un verde que no le corresponde.
+    // para que no quede huérfana. Sigue siendo `manual` a propósito: no está en vercel.json.
+    // `scheduler` manda sobre `route` en assessSync, así que declararla no pinta un verde ajeno.
     route: 'cron/stripe-customers',
     table: 'stripe_customers',
     requiredKeys: ['STRIPE_SECRET_KEY'],
     scheduler: 'manual',
     manualReason:
-      'Se actualiza desde Integraciones › Stripe cuando lo pides. La ruta de cron ya está escrita: para automatizarla, añade "/api/_/evergreen/cron/stripe-customers" a vercel.json — antes comprueba en Vercel cuántos crons admite el plan, porque ya hay nueve declarados.',
+      'Se actualiza desde Integraciones › Stripe cuando lo pides. La ruta de cron ya está escrita: para automatizarla, añade "/api/_/evergreen/cron/stripe-customers" a vercel.json (Hobby admite hasta 100 crons diarios).',
   },
   {
     // El ESPEJO de pagos: la fuente primaria de Cash Collected (§2). PaymentIntents liquidados con
     // su devolución, upsert idempotente en stripe_payments, y cotejo con collections vía
-    // lib/canonical/cash.ts. La ruta de cron EXISTE (cron/stripe-payments) y se ejecuta por
-    // GitHub Actions (cron-stripe-payments.yml, diario 04:40 UTC) igual que los otros 7 crons
-    // delegados del plan Hobby; los pagos NUEVOS además llegan en tiempo real por el webhook.
+    // lib/canonical/cash.ts. La ruta de cron (cron/stripe-payments) la ejecuta Vercel Cron a diario
+    // (vercel.json); los pagos NUEVOS además llegan en tiempo real por el webhook.
     id: 'stripe-payments',
     label: 'Stripe — pagos (cash collected)',
     route: 'cron/stripe-payments',
     table: 'stripe_payments',
     requiredKeys: ['STRIPE_SECRET_KEY'],
-    // Los crons delegados a GitHub no viven en vercel.json: si se declarara `vercel`, assessSync
-    // los marcaría "sin planificador" por no estar ahí. Manual-por-delegación es lo que el panel
-    // puede decir con verdad (ver cron-stripe-payments.yml para el horario y el dispatch).
-    scheduler: 'manual',
-    manualReason:
-      'Se ejecuta a diario por GitHub Actions (04:40 UTC) y también desde Integraciones › Stripe ("Sincronizar pagos"): rellena el espejo que alimenta Cash Collected. Los pagos nuevos además entran en tiempo real por el webhook.',
+    scheduler: 'vercel',
   },
   {
     // Pull diario de citas de Calendly (cron/calendly-ghl). Antes de este cron la sync vivía SOLO en
@@ -209,9 +177,7 @@ export const SYNC_DEFS: SyncDef[] = [
     route: 'cron/calendly-ghl',
     table: 'appointments',
     requiredKeys: ['CALENDLY_API_TOKEN'],
-    scheduler: 'manual',
-    manualReason:
-      'Se ejecuta a diario por GitHub Actions (04:20 UTC, cron-calendly-ghl.yml) y también desde Integraciones › Calendly ("Sincronizar histórico"): ventana incremental de 14 días con upsert idempotente.',
+    scheduler: 'vercel',
   },
   {
     // GHL se sincroniza DESDE EL BOTÓN de Integraciones › GHL: su API lista TODOS los contactos de
@@ -225,7 +191,7 @@ export const SYNC_DEFS: SyncDef[] = [
     requiredKeys: ['GHL_API_TOKEN', 'GHL_LOCATION_ID'],
     scheduler: 'manual',
     manualReason:
-      'El cron diario (GitHub Actions, 04:20 UTC) trae sus eventos por ventana temporal (modo soloEventos). La sincronización COMPLETA (contactos + eventos) se hace desde Integraciones › GHL ("Sincronizar histórico"): listar todos los contactos no cabe en el corte de 60 s del plan.',
+      'El cron diario (Vercel Cron, 05:00 UTC) trae sus eventos por ventana temporal (modo soloEventos). La sincronización COMPLETA (contactos + eventos) se hace desde Integraciones › GHL ("Sincronizar histórico"): listar todos los contactos no cabe en el corte de 60 s del plan.',
   },
   {
     id: 'youtube-backfill',

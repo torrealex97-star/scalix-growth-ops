@@ -81,15 +81,41 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     // Si se cambió el importe de una reserva (plan "reserva": el bruto de la venta ES el depósito
     // cobrado al instante), el cobro registrado en su día se queda con el importe antiguo y "Total
     // cobrado" deja de cuadrar con el precio personalizado. Lo actualizamos junto con la venta.
-    if (typeof payload.gross_amount === 'number' && payload.gross_amount !== prev.gross_amount) {
-      const { data: plan } = await sb.from('payment_plans').select('method').eq('id', prev.payment_plan_id).single()
+    if (
+      typeof payload.gross_amount === 'number' &&
+      payload.gross_amount !== prev.gross_amount &&
+      prev.payment_plan_id
+    ) {
+      const { data: plan, error: planErr } = await sb
+        .from('payment_plans')
+        .select('method')
+        .eq('id', prev.payment_plan_id)
+        .eq('tenant_id', t.tenantId)
+        .single()
+      // Un fallo de lectura no es «no es una reserva»: se responde 500 en vez de dejar la venta con
+      // un importe y su cobro con otro, aparentando éxito.
+      if (planErr)
+        return NextResponse.json(
+          { error: `Venta actualizada pero no se pudo comprobar su plan de pago: ${planErr.message}` },
+          { status: 500 }
+        )
       if (plan?.method === 'reserva') {
-        const { data: colls } = await sb.from('collections').select('id, gross_amount').eq('sale_id', saleId)
+        const { data: colls, error: collsErr } = await sb
+          .from('collections')
+          .select('id, gross_amount')
+          .eq('tenant_id', t.tenantId)
+          .eq('sale_id', saleId)
+        if (collsErr)
+          return NextResponse.json(
+            { error: `Venta actualizada pero no se pudo leer su cobro: ${collsErr.message}` },
+            { status: 500 }
+          )
         if (colls && colls.length === 1 && Number(colls[0].gross_amount) === Number(prev.gross_amount)) {
           const { error: collErr } = await sb
             .from('collections')
             .update({ gross_amount: payload.gross_amount })
             .eq('id', colls[0].id)
+            .eq('tenant_id', t.tenantId)
           if (collErr) {
             return NextResponse.json(
               { error: `Venta actualizada pero el cobro no se pudo sincronizar: ${collErr.message}` },

@@ -63,7 +63,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
     }
 
-    const { data: sale } = await sb
+    const { data: sale, error: saleErr } = await sb
       .from('sales')
       .select(
         'id, contact_id, appointment_id, setter_id, closer_id, affiliate_id, affiliate_commission_percent, notes, reservation_completed_at, payment_plans(cash_collection_ratio, fee_percent, method)'
@@ -71,6 +71,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       .eq('id', saleId)
       .eq('tenant_id', t.tenantId)
       .single()
+    if (saleErr) return NextResponse.json({ error: `No se pudo leer la venta: ${saleErr.message}` }, { status: 500 })
     if (!sale) return NextResponse.json({ error: 'Venta no encontrada' }, { status: 404 })
 
     // Si la venta no tiene setter/afiliado, dedúcelos de la atribución del contacto (utm_term →

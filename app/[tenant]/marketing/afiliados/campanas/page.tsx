@@ -193,16 +193,21 @@ export default function CampanasAfiliadosPage() {
 
   // ---- Asignación masiva ----
   const openAssign = async (c: AffiliateCampaign) => {
-    setAssignCampaign(c)
     setSearch('')
-    setAssignOpen(true)
     const sb = createClient()
-    const { data } = await sb
+    const { data, error } = await sb
       .from('affiliate_campaign_members')
       .select('affiliate_id')
       .eq('campaign_id', c.id)
       .eq('tenant_id', tenantId)
+    // Abrir con la selección vacía tras un fallo haría que «Guardar» quitara a todos los afiliados.
+    if (error) {
+      toast.error('No se pudieron cargar los afiliados asignados', { description: error.message })
+      return
+    }
+    setAssignCampaign(c)
     setSelected(new Set(((data as { affiliate_id: string }[]) ?? []).map((m) => m.affiliate_id)))
+    setAssignOpen(true)
   }
 
   const filteredAffiliates = useMemo(() => {
@@ -234,11 +239,17 @@ export default function CampanasAfiliadosPage() {
     if (!assignCampaign) return
     setSavingAssign(true)
     const sb = createClient()
-    const { data: currentRows } = await sb
+    const { data: currentRows, error: currentErr } = await sb
       .from('affiliate_campaign_members')
       .select('affiliate_id')
       .eq('campaign_id', assignCampaign.id)
       .eq('tenant_id', tenantId)
+    // Sin la lista actual no se puede calcular qué quitar: no se borra a ciegas.
+    if (currentErr) {
+      setSavingAssign(false)
+      toast.error('No se pudo comprobar la asignación actual', { description: currentErr.message })
+      return
+    }
     const current = new Set(((currentRows as { affiliate_id: string }[]) ?? []).map((m) => m.affiliate_id))
 
     const toAdd = Array.from(selected).filter((id) => !current.has(id))

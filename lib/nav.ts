@@ -56,6 +56,10 @@ import {
   MessageSquare,
   Rocket,
   Headphones,
+  Smartphone,
+  MonitorPlay,
+  Sparkles,
+  Type,
 } from 'lucide-react'
 import { allowedPrefixesFor, ROLE_LABELS, type AppRole, type Department } from '@/lib/auth/permissions'
 
@@ -200,7 +204,7 @@ export const NAV_SECTIONS: NavSection[] = [
             roles: [...LEAD, 'setter', 'closer', 'affiliate'],
           },
           {
-            label: 'Pagos',
+            label: 'Cobros',
             href: '/ventas/pagos',
             icon: Wallet,
             roles: [...LEAD, 'setter', 'closer', 'cobros', 'affiliate'],
@@ -342,6 +346,46 @@ export const NAV_SECTIONS: NavSection[] = [
           },
         ],
       },
+      // Vídeos cortos y Long form siguen el MISMO patrón que Instagram (pestañas + cabecera + KPIs):
+      // un sitio por formato, no por red social. Detalle en docs/CONTENIDO_ESTILO_REELS_YOUTUBE.md §7.
+      {
+        label: 'Vídeos cortos',
+        href: '/videos-cortos',
+        icon: Smartphone,
+        roles: [...LEAD, 'marketing'],
+        children: [
+          { label: 'Rendimiento', href: '/videos-cortos', icon: Smartphone, roles: [...LEAD, 'marketing'] },
+          {
+            label: 'Mi estilo',
+            href: '/videos-cortos/estilo',
+            icon: Sparkles,
+            roles: [...LEAD, 'marketing'],
+          },
+          {
+            label: 'Shorts en YouTube',
+            href: '/videos-cortos/youtube',
+            icon: MonitorPlay,
+            roles: [...LEAD, 'marketing'],
+          },
+          { label: 'Probar hooks', href: '/videos-cortos/hooks', icon: Type, roles: [...LEAD, 'marketing'] },
+        ],
+      },
+      {
+        label: 'Long form',
+        href: '/long-form',
+        icon: MonitorPlay,
+        roles: [...LEAD, 'marketing'],
+        children: [
+          { label: 'Rendimiento', href: '/long-form', icon: MonitorPlay, roles: [...LEAD, 'marketing'] },
+          {
+            label: 'Título y miniatura',
+            href: '/long-form/titulos',
+            icon: Type,
+            roles: [...LEAD, 'marketing'],
+          },
+          { label: 'Probar hooks', href: '/long-form/hooks', icon: Sparkles, roles: [...LEAD, 'marketing'] },
+        ],
+      },
       { label: 'Contenido', href: '/marketing/contenido', icon: Clapperboard, roles: [...LEAD, 'marketing', 'editor'] },
       {
         label: 'Formularios',
@@ -364,13 +408,13 @@ export const NAV_SECTIONS: NavSection[] = [
         ],
       },
       {
-        label: 'Colaboradores',
+        label: 'Colaboradoras',
         href: '/marketing/afiliados/afiliados',
         icon: TrendingUp,
         roles: [...LEAD, 'affiliate'],
         children: [
           {
-            label: 'Colaboradores',
+            label: 'Colaboradoras',
             href: '/marketing/afiliados/afiliados',
             icon: TrendingUp,
             roles: [...LEAD, 'affiliate'],
@@ -518,20 +562,21 @@ export function makeNavFilter(
   role: AppRole,
   deptOverrides?: string[] | null,
   pageOverrides?: string[] | null,
-  isSuperAdmin = false
+  isSuperAdmin = false,
+  tambienCsm = false
 ): (item: NavItem) => boolean {
   // El superadmin es un rol de plataforma, no el rol funcional guardado en `users`. El layout ya
   // le permite entrar en cualquier ruta; el menú y la búsqueda deben reflejar ese mismo permiso en
   // vez de esconder páginas por el rol/overrides de su perfil dentro de una subcuenta concreta.
   if (isSuperAdmin) return () => true
 
-  const zones = allowedPrefixesFor(role, deptOverrides, pageOverrides)
+  const zones = allowedPrefixesFor(role, deptOverrides, pageOverrides, tambienCsm)
   const hasExplicitOverride = !!((pageOverrides && pageOverrides.length) || (deptOverrides && deptOverrides.length))
   return (item: NavItem) => {
     const inZones =
       !zones || zones.length === 0 || zones.some((z) => item.href.startsWith(z) || z.startsWith(item.href))
     if (hasExplicitOverride) return inZones
-    if (item.roles && !item.roles.includes(role)) return false
+    if (item.roles && !item.roles.includes(role) && !(tambienCsm && item.roles.includes('csm'))) return false
     return inZones
   }
 }

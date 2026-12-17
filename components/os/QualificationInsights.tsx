@@ -31,6 +31,13 @@ type Row = {
   payload: unknown
 }
 
+type FilaCita = {
+  id: string
+  source: string | null
+  raw_payload: unknown
+  contacts: { id: string; full_name: string | null } | { id: string; full_name: string | null }[] | null
+}
+
 // Preguntas que se muestran como distribución (categóricas). "motivo" va aparte (texto libre).
 const DISTRIBUCION_KEYS = ['situacion', 'ingresos', 'compromiso', 'inversion', 'confirma_asistencia', 'vio_vsl']
 
@@ -66,14 +73,20 @@ export function QualificationInsights() {
         setLoading(false)
         return
       }
+      // El cliente Supabase no va tipado con `Database` (deuda documentada): la forma de la fila se
+      // declara aquí y la relación `contacts` llega como objeto o como array según PostgREST.
+      const filas = (data ?? []) as FilaCita[]
       setRows(
-        (data || []).map((r: any) => ({
-          id: r.id,
-          contactName: r.contacts?.full_name ?? null,
-          contactId: typeof r.contacts === 'object' && r.contacts && 'id' in r.contacts ? (r.contacts as any).id : null,
-          source: r.source ?? null,
-          payload: r.raw_payload,
-        }))
+        filas.map((r) => {
+          const contacto = Array.isArray(r.contacts) ? (r.contacts[0] ?? null) : r.contacts
+          return {
+            id: String(r.id),
+            contactName: contacto?.full_name ?? null,
+            contactId: contacto?.id ?? null,
+            source: r.source ?? null,
+            payload: r.raw_payload,
+          }
+        })
       )
       setLoading(false)
     }

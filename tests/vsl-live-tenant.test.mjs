@@ -24,7 +24,13 @@ const identify = read('app/api/vsl/identify/route.ts')
 test('prueba social: con ?tenant= se filtra por la subcuenta (el slug de vídeo NO es único global)', () => {
   // El contador va siempre filtrado por la subcuenta declarada en la query.
   assert.match(live, /JOIN tenants t ON t\.id = v\.tenant_id/, 'la ruta con tenant filtra el tenant')
-  assert.match(live, /AND t\.slug = \$\{tenantQuery\}/, 'filtro por slug de subcuenta')
+  // Una sola consulta para los dos casos: sin tenant el predicado es cierto (el chequeo de dueño
+  // único de arriba ya impide mezclar cuentas); con tenant filtra.
+  assert.match(
+    live,
+    /AND \(\$\{tenantQuery\}::text IS NULL OR t\.slug = \$\{tenantQuery\}\)/,
+    'filtro por slug de subcuenta'
+  )
   // El player manda el tenant: es el vídeo que ya conoce.
   assert.match(
     player,

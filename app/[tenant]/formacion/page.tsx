@@ -1,9 +1,10 @@
 'use client'
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { toast } from 'sonner'
-import { Check, ChevronRight, GraduationCap, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Check, ChevronRight, GraduationCap, MonitorPlay, Pencil, Plus, Trash2 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -13,8 +14,10 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import { Checkbox } from '@/components/ui/checkbox'
 import { ROLE_LABELS, type AppRole } from '@/lib/auth/permissions'
+import { etiquetaPantalla } from '@/lib/formacion/pantallas'
 import { ordenarLecciones, resumenProgreso, siguientePendiente } from '@/lib/formacion/progreso'
 import { parsearVideo } from '@/lib/formacion/video'
+import { SelectorPantallas } from '@/components/formacion/SelectorPantallas'
 import { SopsLista, type Sop } from '@/components/formacion/SopsLista'
 import { useTenant } from '@/lib/tenant-context'
 
@@ -32,6 +35,8 @@ type Leccion = {
   description: string | null
   video_url: string | null
   video_provider: string | null
+  /** Paneles de la app que se abren desde esta lección (rutas internas del catálogo). */
+  panel_hrefs: string[] | null
   position: number
 }
 type Datos = { cursos: Curso[]; lecciones: Leccion[]; recursos: Sop[]; hechas: string[]; puedeEditar: boolean }
@@ -45,6 +50,7 @@ type Editor =
       title: string
       description: string
       videoUrl: string
+      panels: string[]
     }
 
 function FormacionInner() {
@@ -167,6 +173,7 @@ function FormacionInner() {
             title: editor.title,
             description: editor.description,
             videoUrl: editor.videoUrl,
+            panels: editor.panels,
           }
     if (await llamar(cuerpo, 'Guardado')) setEditor(null)
   }
@@ -326,6 +333,7 @@ function FormacionInner() {
                           title: '',
                           description: '',
                           videoUrl: '',
+                          panels: [],
                         })
                       }
                     >
@@ -357,6 +365,7 @@ function FormacionInner() {
                             title: actual.title,
                             description: actual.description ?? '',
                             videoUrl: actual.video_url ?? '',
+                            panels: actual.panel_hrefs ?? [],
                           })
                         }
                       >
@@ -397,6 +406,27 @@ function FormacionInner() {
 
                 {actual.description && (
                   <p className="whitespace-pre-line text-sm text-foreground/90">{actual.description}</p>
+                )}
+
+                {actual.panel_hrefs && actual.panel_hrefs.length > 0 && (
+                  <section aria-label="Pantallas de tu panel" className="space-y-2">
+                    <h3 className="text-sm font-semibold text-foreground">Pantallas de tu panel</h3>
+                    <p className="text-sm text-muted-foreground">
+                      Ábrelas mientras sigues la lección: son las pantallas donde se hace lo que explica el vídeo.
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {actual.panel_hrefs.map((href) => (
+                        <Link
+                          key={href}
+                          href={`/${tenant}${href}`}
+                          className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted"
+                        >
+                          <MonitorPlay className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                          {etiquetaPantalla(href).corto}
+                        </Link>
+                      ))}
+                    </div>
+                  </section>
                 )}
 
                 <SopsLista
@@ -506,6 +536,18 @@ function FormacionInner() {
                       YouTube, Loom, Wistia, Vimeo o Bunny. El vídeo no se sube aquí: se enlaza.
                     </p>
                   </div>
+                  <fieldset className="space-y-2">
+                    <legend className="text-sm font-medium">Pantallas del panel</legend>
+                    <p className="text-xs text-muted-foreground">
+                      Lo que la persona debe abrir mientras sigue la lección (su dashboard, CRM, comisiones…). Solo se
+                      ofrecen los paneles que el público del curso puede abrir.
+                    </p>
+                    <SelectorPantallas
+                      value={editor.panels}
+                      onChange={(panels) => setEditor({ ...editor, panels })}
+                      roles={datos.cursos.find((c) => c.id === editor.courseId)?.audience_roles ?? []}
+                    />
+                  </fieldset>
                 </>
               )}
               <div className="flex justify-end gap-2">

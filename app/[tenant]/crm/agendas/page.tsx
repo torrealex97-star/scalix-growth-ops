@@ -478,12 +478,14 @@ export default function AppointmentsPage() {
         setNaSearchLoading(false)
         return
       }
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from('contacts')
         .select('*')
         .eq('tenant_id', tenantId)
         .or(`full_name.ilike.${patron},email.ilike.${patron},phone.ilike.${patron}`)
         .limit(10)
+      // Un fallo de búsqueda no es "no hay contactos": se dice para que no se cree uno duplicado.
+      if (error) toast.error('No se pudieron buscar contactos', { description: error.message })
       setNaContactResults(data ?? [])
       setNaSearchLoading(false)
     }, 300)
@@ -1312,7 +1314,7 @@ export default function AppointmentsPage() {
               ) : null}
               {isNoShow(row.original.rescheduled_from_status) && (
                 <Badge className="border text-xs bg-red-500/10 text-red-400 border-red-500/30">
-                  Reagenda / No show
+                  Reagendar / No se presentó
                 </Badge>
               )}
               {row.original.rescheduled_from_status === 'show' && (

@@ -63,24 +63,38 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     }
 
     // Importes: por defecto se devuelve lo COBRADO (cash collected)
-    const { data: collections } = await sb
+    const { data: collections, error: collectionsErr } = await sb
       .from('collections')
       .select('gross_amount, commissionable_amount, status')
       .eq('tenant_id', t.tenantId)
       .eq('sale_id', saleId)
       .eq('status', 'collected')
       .limit(10000)
+    // Un fallo de lectura se leía como "no se cobró nada" → 409 «ya está devuelta por completo».
+    // Es un hueco pintado como cero: se declara el fallo, no se decide sobre él.
+    if (collectionsErr)
+      return NextResponse.json(
+        { error: `No se pudo leer lo cobrado de esta venta: ${collectionsErr.message}` },
+        { status: 500 }
+      )
     const totalGross = (collections ?? []).reduce((s, c) => s + Number(c.gross_amount || 0), 0)
     const totalComm = (collections ?? []).reduce((s, c) => s + Number(c.commissionable_amount || 0), 0)
 
     // Lo YA devuelto de esta venta: sin descontarlo, una segunda devolución (o un doble envío) pasaba el tope contra lo
     // cobrado y reclamaba otra vez las mismas comisiones.
-    const { data: previas } = await sb
+    const { data: previas, error: previasErr } = await sb
       .from('refunds')
       .select('gross_refund_amount')
       .eq('tenant_id', t.tenantId)
       .eq('sale_id', saleId)
       .limit(10000)
+    // Sin lo ya devuelto, el tope se comparaba contra el total cobrado y un reintento podía reclamar
+    // dos veces las mismas comisiones (el borrado de abajo ya no se ejecuta sobre un cero falso).
+    if (previasErr)
+      return NextResponse.json(
+        { error: `No se pudo comprobar lo ya devuelto de esta venta: ${previasErr.message}` },
+        { status: 500 }
+      )
     const yaDevuelto = (previas ?? []).reduce((acc, r) => acc + Number(r.gross_refund_amount || 0), 0)
     const devolvible = Math.max(totalGross - yaDevuelto, 0)
     if (devolvible <= 0.01) {
@@ -100,6 +114,27 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     // Comisionable proporcional al importe devuelto
     const commRefund = totalGross > 0 ? (grossRefund / totalGross) * totalComm : grossRefund
     const isFull = yaDevuelto + grossRefund >= totalGross - 0.01
+
+    // Lecturas de las que depende la comisión negativa, ANTES de escribir el refund: si fallan, la
+    // devolución no se registra a medias (antes se insertaba y luego se quedaba sin clawback).
+    const { data: commissions, error: commissionsErr } = await sb
+      .from('commissions')
+      .select('*')
+      .eq('tenant_id', t.tenantId)
+      .eq('sale_id', saleId)
+    const { data: cobrosDeVenta, error: cobrosErr } = await sb
+      .from('collections')
+      .select('*')
+      .eq('tenant_id', t.tenantId)
+      .eq('sale_id', saleId)
+    if (commissionsErr || cobrosErr)
+      return NextResponse.json(
+        {
+          error: `No se pudieron leer las comisiones/cobros de la venta: ${(commissionsErr ?? cobrosErr)?.message}`,
+        },
+        { status: 500 }
+      )
+    const feeMap = await feesForCollections(sb, t.tenantId, (cobrosDeVenta ?? []) as Collection[])
 
     // 1) Registrar la devolución
     const { data: refund, error: refErr } = await sb
@@ -123,17 +158,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     // 2) Comisiones negativas (se restan de las comisiones del rep). La positiva se calculó sobre
     // (comisionable − fee de pasarela); el espejo negativo replica ese reparto: el fee por cobro
     // se resuelve con la MISMA función del motor (espejo Stripe → fee del plan → 0).
-    const { data: commissions } = await sb
-      .from('commissions')
-      .select('*')
-      .eq('tenant_id', t.tenantId)
-      .eq('sale_id', saleId)
-    const { data: cobrosDeVenta } = await sb
-      .from('collections')
-      .select('*')
-      .eq('tenant_id', t.tenantId)
-      .eq('sale_id', saleId)
-    const feeMap = await feesForCollections(sb, t.tenantId, (cobrosDeVenta ?? []) as Collection[])
     const negatives = calculateNegativeCommissionsForRefund(
       refund as Refund,
       (commissions ?? []) as Commission[],

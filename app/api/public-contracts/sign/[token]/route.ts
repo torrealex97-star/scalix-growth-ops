@@ -29,8 +29,10 @@ function service() {
 // El tenant se resuelve leyendo el contrato por `signing_token`, que tiene índice UNIQUE global
 // (20260910110000_restore_original_features.sql) — el token en sí (aleatorio, único) es el
 // mecanismo de seguridad principal, no la subcuenta.
-async function requireActiveTenant(sb: SupabaseClient, tenantId: string): Promise<boolean> {
-  const { data } = await sb.from('tenants').select('id').eq('id', tenantId).eq('status', 'active').maybeSingle()
+async function requireActiveTenant(sb: SupabaseClient, tenantId: string): Promise<boolean | 'error'> {
+  const { data, error } = await sb.from('tenants').select('id').eq('id', tenantId).eq('status', 'active').maybeSingle()
+  // Un fallo de lectura no es «subcuenta inactiva»: la página de firma diría que el enlace no existe.
+  if (error) return 'error'
   return !!data
 }
 
@@ -70,16 +72,28 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ tok
     )
   const { token } = await params
   const sb = service()
-  const { data } = await sb
+  const { data, error: contratoErr } = await sb
     .from('contracts')
     .select(
       'id, tenant_id, title, body_snapshot, terms, status, signer_name, signer_data, signed_at, signed_pdf_url, user_id'
     )
     .eq('signing_token', token)
     .maybeSingle()
-  if (!data || !(await requireActiveTenant(sb, data.tenant_id))) {
-    return NextResponse.json({ error: 'Contrato no encontrado' }, { status: 404 })
+  if (contratoErr) {
+    return NextResponse.json(
+      { error: 'No se pudo comprobar el enlace del contrato. Vuelve a intentarlo.' },
+      { status: 500 }
+    )
   }
+  if (!data) return NextResponse.json({ error: 'Contrato no encontrado' }, { status: 404 })
+  const tenantActivo = await requireActiveTenant(sb, data.tenant_id)
+  if (tenantActivo === 'error') {
+    return NextResponse.json(
+      { error: 'No se pudo comprobar el enlace del contrato. Vuelve a intentarlo.' },
+      { status: 500 }
+    )
+  }
+  if (!tenantActivo) return NextResponse.json({ error: 'Contrato no encontrado' }, { status: 404 })
   const tenantId = data.tenant_id
 
   const company = await getCompanyProfile(sb, tenantId)
@@ -149,14 +163,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
     }
 
     const sb = service()
-    const { data: c } = await sb
+    const { data: c, error: contratoErr } = await sb
       .from('contracts')
       .select('id, tenant_id, title, body_snapshot, terms, status, created_by, user_id, kind')
       .eq('signing_token', token)
       .maybeSingle()
-    if (!c || !(await requireActiveTenant(sb, c.tenant_id))) {
-      return NextResponse.json({ error: 'Contrato no encontrado' }, { status: 404 })
-    }
+    if (contratoErr) throw new Error(`No se pudo comprobar el contrato: ${contratoErr.message}`)
+    if (!c) return NextResponse.json({ error: 'Contrato no encontrado' }, { status: 404 })
+    const tenantActivo = await requireActiveTenant(sb, c.tenant_id)
+    if (tenantActivo === 'error') throw new Error('No se pudo comprobar la subcuenta del contrato')
+    if (!tenantActivo) return NextResponse.json({ error: 'Contrato no encontrado' }, { status: 404 })
     if (c.status === 'firmado') {
       return NextResponse.json({ error: 'Este contrato ya está firmado' }, { status: 409 })
     }

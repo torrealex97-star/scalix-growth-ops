@@ -7,6 +7,11 @@
 
 ---
 
+## Publicado 29-nov-2026 — BD: data repair aplicado y escritura de `anon` cerrada
+
+- `[fix]` **Data repair `20261009200000` aplicado y verificado**: la migración estaba registrada sin haberse ejecutado; enlaza **9 ventas** con su única cita con asistencia en 90 días (1 tenant, 7 filas de comisión con base afectada). Sonda posterior: **0** candidatas, **0** enlaces inconsistentes, 49 ventas con `appointment_id`. Autorizado por el dueño en la misión.
+- `[mejora]` **`W2-04` cerrado (`20261129134000_revoke_anon_write_grants.sql`)**: `anon` pierde `INSERT/UPDATE/DELETE/TRUNCATE/REFERENCES/TRIGGER` en las 114 tablas donde los tenía y `authenticated` pierde `TRUNCATE` (122→0), con `ALTER DEFAULT PRIVILEGES` para tablas futuras; el `SELECT` de `anon` se conserva (lecturas públicas intactas). Dry-run `BEGIN…ROLLBACK`; advisors security **6/3/1/18/1** y `unindexed_foreign_keys` **31** sin cambios.
+
 ## Publicado 29-sep → 2-oct-2026 — composer del inbox y bandeja (deployment READY verificado por API de Vercel en cada merge)
 
 - `[fix]` **Composer del inbox: sin `Content-Type: application/json` GHL ignoraba el body (PR #307)**: `fetch` sin cabecera manda el JSON como `text/plain` y la API lo descarta (404 `Contact id not given` en TODA respuesta del composer). `ghlHeaders()` añade la cabecera + sonda QA reutilizable `scripts/sonda-inbox-envio.mjs` (list/send/cleanup contra las rutas de producción con usuario QA efímero; nunca imprime secretos ni PII).

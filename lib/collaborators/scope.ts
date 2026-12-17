@@ -98,13 +98,15 @@ export async function resolverColaboradorPorCodigo(
   if (!code) return null
   // ilike sin comodines: `%`, `_` y `\` del código se escapan para que se comparen como texto.
   const patron = code.replace(/[\\%_]/g, '\\$&')
-  const { data } = await sb
+  const { data, error } = await sb
     .from('collaborator_profiles')
     .select('id, code')
     .eq('tenant_id', tenantId)
     .eq('status', 'active')
     .ilike('code', patron)
     .limit(2)
+  // Un fallo leído como «código no válido» deja la venta sin colaborador y su comisión sin pagar.
+  if (error) throw new Error(`No se pudo resolver el código de colaborador: ${error.message}`)
   const filas = (data ?? []) as { id: string; code: string }[]
   if (filas.length === 1) return { id: filas[0].id }
   if (filas.length > 1) {

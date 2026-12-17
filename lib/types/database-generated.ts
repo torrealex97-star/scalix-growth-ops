@@ -1,4 +1,4 @@
-// GENERADO — no editar a mano. Fuente: OpenAPI de PostgREST (2026-11-02T15:30:00.000Z).
+// GENERADO — no editar a mano. Fuente: OpenAPI de PostgREST (2026-12-07T14:06:34.836Z).
 // Regenerar con: npm run tipos:bd  (y commitear). El test tests/esquema-tenant-invariante.test.mjs
 // comprueba que este artefacto sigue fresco respecto al esquema vivo.
 // Espejo exacto del esquema public de Supabase; los tipos de APP siguen en lib/types/database.ts.
@@ -1370,6 +1370,129 @@ export type EsquemaPublico = {
         aspect_ratio: string | undefined
         slides: Json | undefined
         created_at: string | undefined
+      }
+    }
+    ColdCallingAssignments: {
+      Row: {
+        id: string
+        tenant_id: string
+        launch_id: string
+        contact_id: string
+        caller_id: string
+        status: string
+        quality: number | string | null
+        notes: string | null
+        recordatorio_at: string | null
+        intentos: number
+        assigned_at: string
+        first_called_at: string | null
+        confirmed_at: string | null
+        updated_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        launch_id: string
+        contact_id: string
+        caller_id: string
+        status: string | undefined
+        quality: number | string | null | undefined
+        notes: string | null | undefined
+        recordatorio_at: string | null | undefined
+        intentos: number | undefined
+        assigned_at: string | undefined
+        first_called_at: string | null | undefined
+        confirmed_at: string | null | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        launch_id: string | undefined
+        contact_id: string | undefined
+        caller_id: string | undefined
+        status: string | undefined
+        quality: number | string | undefined
+        notes: string | undefined
+        recordatorio_at: string | undefined
+        intentos: number | undefined
+        assigned_at: string | undefined
+        first_called_at: string | undefined
+        confirmed_at: string | undefined
+        updated_at: string | undefined
+      }
+    }
+    ColdCallingEvents: {
+      Row: {
+        id: string
+        tenant_id: string
+        assignment_id: string
+        launch_id: string
+        contact_id: string
+        caller_id: string
+        actor_id: string | null
+        tipo: string
+        status: string | null
+        nota: string | null
+        created_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        assignment_id: string
+        launch_id: string
+        contact_id: string
+        caller_id: string
+        actor_id: string | null | undefined
+        tipo: string
+        status: string | null | undefined
+        nota: string | null | undefined
+        created_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        assignment_id: string | undefined
+        launch_id: string | undefined
+        contact_id: string | undefined
+        caller_id: string | undefined
+        actor_id: string | undefined
+        tipo: string | undefined
+        status: string | undefined
+        nota: string | undefined
+        created_at: string | undefined
+      }
+    }
+    ColdCallingSettings: {
+      Row: {
+        tenant_id: string
+        tramos: Json
+        tanda: number
+        pedir_mas_si_quedan: number
+        objetivo_confirmados: number | null
+        updated_by: string | null
+        created_at: string
+        updated_at: string
+      }
+      Insert: {
+        tenant_id: string
+        tramos: Json
+        tanda: number | undefined
+        pedir_mas_si_quedan: number | undefined
+        objetivo_confirmados: number | null | undefined
+        updated_by: string | null | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        tenant_id: string | undefined
+        tramos: Json | undefined
+        tanda: number | undefined
+        pedir_mas_si_quedan: number | undefined
+        objetivo_confirmados: number | undefined
+        updated_by: string | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
       }
     }
     CollaboratorProfiles: {
@@ -3019,6 +3142,7 @@ export type EsquemaPublico = {
         resolved_at: string | null
         created_at: string
         updated_at: string
+        contact_id: string | null
       }
       Insert: {
         id: string | undefined
@@ -3036,6 +3160,7 @@ export type EsquemaPublico = {
         resolved_at: string | null | undefined
         created_at: string | undefined
         updated_at: string | undefined
+        contact_id: string | null | undefined
       }
       Update: {
         id: string | undefined
@@ -3053,6 +3178,7 @@ export type EsquemaPublico = {
         resolved_at: string | undefined
         created_at: string | undefined
         updated_at: string | undefined
+        contact_id: string | undefined
       }
     }
     FbMedia: {
@@ -4413,6 +4539,8 @@ export type EsquemaPublico = {
         movidos: number | null
         created_at: string
         guion_webinar: string | null
+        closed_at: string | null
+        closed_by: string | null
       }
       Insert: {
         id: string | undefined
@@ -4425,6 +4553,8 @@ export type EsquemaPublico = {
         movidos: number | null | undefined
         created_at: string | undefined
         guion_webinar: string | null | undefined
+        closed_at: string | null | undefined
+        closed_by: string | null | undefined
       }
       Update: {
         id: string | undefined
@@ -4437,6 +4567,8 @@ export type EsquemaPublico = {
         movidos: number | undefined
         created_at: string | undefined
         guion_webinar: string | undefined
+        closed_at: string | undefined
+        closed_by: string | undefined
       }
     }
     LinkTemplates: {
@@ -4510,6 +4642,44 @@ export type EsquemaPublico = {
         matched_collection_id: string | undefined
         created_by: string | undefined
         created_at: string | undefined
+      }
+    }
+    McpAuditLog: {
+      Row: {
+        id: number
+        created_at: string
+        user_id: string
+        email: string
+        client_id: string | null
+        tool: string
+        statement: string
+        affected_rows: number
+        ok: boolean
+        error: string | null
+      }
+      Insert: {
+        id: number | undefined
+        created_at: string | undefined
+        user_id: string
+        email: string | undefined
+        client_id: string | null | undefined
+        tool: string
+        statement: string
+        affected_rows: number | undefined
+        ok: boolean
+        error: string | null | undefined
+      }
+      Update: {
+        id: number | undefined
+        created_at: string | undefined
+        user_id: string | undefined
+        email: string | undefined
+        client_id: string | undefined
+        tool: string | undefined
+        statement: string | undefined
+        affected_rows: number | undefined
+        ok: boolean | undefined
+        error: string | undefined
       }
     }
     McpOauthClients: {
@@ -5115,7 +5285,7 @@ export type EsquemaPublico = {
         commissionable_refund_amount: number | string
         reason: string | null
         status: string
-        created_by: string
+        created_by: string | null
         notes: string | null
         created_at: string
         updated_at: string
@@ -5130,7 +5300,7 @@ export type EsquemaPublico = {
         commissionable_refund_amount: number | string
         reason: string | null | undefined
         status: string | undefined
-        created_by: string
+        created_by: string | null | undefined
         notes: string | null | undefined
         created_at: string | undefined
         updated_at: string | undefined
@@ -6132,6 +6302,67 @@ export type EsquemaPublico = {
         created_at: string | undefined
       }
     }
+    StudentJourneyProgress: {
+      Row: {
+        tenant_id: string
+        sale_id: string
+        step_id: string
+        moved_by: string | null
+        moved_at: string
+      }
+      Insert: {
+        tenant_id: string
+        sale_id: string
+        step_id: string
+        moved_by: string | null | undefined
+        moved_at: string | undefined
+      }
+      Update: {
+        tenant_id: string | undefined
+        sale_id: string | undefined
+        step_id: string | undefined
+        moved_by: string | undefined
+        moved_at: string | undefined
+      }
+    }
+    StudentJourneySteps: {
+      Row: {
+        id: string
+        tenant_id: string
+        journey: string
+        category: string
+        slug: string
+        name: string
+        position: number
+        is_terminal: boolean
+        created_at: string
+        updated_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        journey: string
+        category: string
+        slug: string
+        name: string
+        position: number | undefined
+        is_terminal: boolean | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        journey: string | undefined
+        category: string | undefined
+        slug: string | undefined
+        name: string | undefined
+        position: number | undefined
+        is_terminal: boolean | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+    }
     Suggestions: {
       Row: {
         id: string
@@ -6524,6 +6755,7 @@ export type EsquemaPublico = {
         position: number
         created_at: string
         updated_at: string
+        panel_hrefs: string[] | null
       }
       Insert: {
         id: string | undefined
@@ -6538,6 +6770,7 @@ export type EsquemaPublico = {
         position: number | undefined
         created_at: string | undefined
         updated_at: string | undefined
+        panel_hrefs: string[] | null | undefined
       }
       Update: {
         id: string | undefined
@@ -6552,6 +6785,7 @@ export type EsquemaPublico = {
         position: number | undefined
         created_at: string | undefined
         updated_at: string | undefined
+        panel_hrefs: string[] | undefined
       }
     }
     TrainingProgress: {

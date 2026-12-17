@@ -3,6 +3,7 @@ import { getTenantConfigWithFallback } from '@/lib/config'
 import { createClient } from '@supabase/supabase-js'
 import { runMetaDailySync } from '@/lib/meta/sync'
 import { recordSyncRun, SyncBusyError, SyncOmitidaError } from '@/lib/integrations/sync-runs'
+import { crearPresupuestoCron, cuotaAgotada } from '@/lib/perf/presupuesto-cron'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -25,7 +26,20 @@ export async function GET(req: NextRequest) {
     if (tenantsErr) throw new Error(tenantsErr.message)
 
     const perTenant: Record<string, unknown> = {}
+    // Presupuesto global del run (ver lib/perf/presupuesto-cron): el gasto diario pagina por cuenta
+    // y el bucle por subcuentas no tenía techo propio.
+    const presupuesto = crearPresupuestoCron(45_000, Date.now(), (tenants || []).length)
+    let indice = -1
     for (const tn of tenants || []) {
+      indice++
+      const cuota = presupuesto.cuotas[indice]
+      if (!cuota || cuotaAgotada(cuota.deadlineMs, Date.now())) {
+        perTenant[tn.slug] = {
+          omitida: true,
+          motivo: 'Presupuesto global del cron agotado: la siguiente pasada continúa',
+        }
+        continue
+      }
       // Configuración EXPLÍCITA por subcuenta. Antes esto llamaba a ensureConfig(), que vuelca las
       // credenciales en process.env y no borra las anteriores: en este mismo bucle, la subcuenta sin
       // token propio heredaba el de la anterior y se llenaba con SUS campañas.

@@ -46,7 +46,17 @@ export default function LoginPage() {
   useEffect(() => {
     const motivo = new URLSearchParams(window.location.search).get('error')
     if (motivo === 'no_tenant_access') setError('Tu cuenta de Google no tiene acceso a esta subcuenta.')
+    // Fallo al COMPROBAR el acceso (no «no tienes acceso»): se dice lo que pasó para que reintente.
+    else if (motivo === 'access_check_failed') setError('No se pudo comprobar tu acceso. Inténtalo de nuevo.')
     else if (motivo === 'auth_callback_failed') setError('Google no pudo completar el inicio de sesión.')
+    // Enlace del correo (invitación o recuperación) caducado o ya abierto: el enlace es de un solo uso.
+    else if (motivo === 'enlace_caducado')
+      setError(
+        'El enlace del correo ha caducado o ya se usó. Pulsa «¿Olvidaste tu contraseña?» para recibir uno nuevo y crear tu contraseña.'
+      )
+    // Ver como: la sesión del colaborador se abrió pero no se pudo dejar en auditoría, así que se cerró.
+    else if (motivo === 'ver_como_sin_auditoria')
+      setError('No se pudo registrar el acceso en auditoría, así que no se ha abierto la sesión. Inténtalo de nuevo.')
   }, [])
 
   const handleGoogleLogin = async () => {
@@ -83,7 +93,19 @@ export default function LoginPage() {
       // Verificación de membresía: RLS en `tenants` solo devuelve la fila si el
       // usuario es miembro de esta subcuenta o es super_admin de plataforma.
       // Credenciales válidas para OTRA subcuenta no bastan — sin fila, no entra.
-      const { data: tenantRow } = await supabase.from('tenants').select('id, status').eq('slug', tenant).maybeSingle()
+      const { data: tenantRow, error: tenantError } = await supabase
+        .from('tenants')
+        .select('id, status')
+        .eq('slug', tenant)
+        .maybeSingle()
+
+      // Un fallo de red al comprobar la membresía NO es «no tienes acceso»: antes se cerraba la sesión
+      // recién abierta y se culpaba a los permisos. Se dice lo que pasó y se deja reintentar.
+      if (tenantError) {
+        setError('No se pudo comprobar tu acceso. Inténtalo de nuevo.')
+        setLoading(false)
+        return
+      }
 
       if (!tenantRow || tenantRow.status !== 'active') {
         await supabase.auth.signOut()

@@ -22,13 +22,15 @@ export async function GET(_req: Request, { params }: { params: Promise<{ tenant:
       auth: { autoRefreshToken: false, persistSession: false },
     })
 
-    const { data } = await sb
+    const { data, error: contratosErr } = await sb
       .from('contracts')
       .select('status, signing_token, created_at, sent_at')
       .eq('user_id', t.userId)
       .eq('kind', 'equipo')
       .eq('tenant_id', t.tenantId)
       .order('created_at', { ascending: false })
+    // Una lista vacía por un fallo de lectura dejaría SIN bloqueo a quien no ha firmado.
+    if (contratosErr) throw new Error(`No se pudo comprobar tu contrato: ${contratosErr.message}`)
 
     const list = (data ?? []) as {
       status: string

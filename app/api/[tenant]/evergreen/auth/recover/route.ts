@@ -31,12 +31,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       auth: { autoRefreshToken: false, persistSession: false },
     })
 
-    const { data: tenantRow } = await sb
+    const { data: tenantRow, error: tenantError } = await sb
       .from('tenants')
       .select('id')
       .eq('slug', tenant)
       .eq('status', 'active')
       .maybeSingle()
+    // Un fallo de lectura no es «esta subcuenta no existe»: 404 haría que la persona revise un enlace
+    // que está bien. 500 para que reintente (y la página cae al flujo de Supabase).
+    if (tenantError) {
+      return NextResponse.json({ error: 'No se pudo comprobar la subcuenta' }, { status: 500 })
+    }
     if (!tenantRow) return NextResponse.json({ error: 'Subcuenta no encontrada' }, { status: 404 })
 
     // Sin Resend no podemos enviar nosotros el correo → que la página use el flujo de Supabase.

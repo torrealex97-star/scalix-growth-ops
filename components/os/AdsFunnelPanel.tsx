@@ -218,7 +218,7 @@ export function AdsFunnelPanel({ campaigns, targets }: { campaigns: Campaign[]; 
       cost: fmtEur(f.costeAgenda),
       conversion: fmtPct(f.pctConversionVSL),
     },
-    { label: 'Llamadas (show up)', count: fmtNum(f.llamadas), value: f.llamadas, conversion: fmtPct(f.pctShowUp) },
+    { label: 'Asistencias', count: fmtNum(f.llamadas), value: f.llamadas, conversion: fmtPct(f.pctShowUp) },
     {
       label: 'Cierres',
       count: fmtNum(f.cierres),

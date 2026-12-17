@@ -46,14 +46,26 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     if (ok) {
       // OAuth autentica la identidad, no concede acceso a una subcuenta. La consulta pasa por RLS:
       // solo devuelve fila para miembros de este tenant o superadmins de plataforma.
-      const { data: tenantRow } = await supabase.from('tenants').select('id, status').eq('slug', tenant).maybeSingle()
+      const { data: tenantRow, error: tenantError } = await supabase
+        .from('tenants')
+        .select('id, status')
+        .eq('slug', tenant)
+        .maybeSingle()
+      // Un fallo de lectura NO es «no tienes acceso»: antes se cerraba la sesión recién creada y se
+      // culpaba a los permisos. Se deja la sesión y se pide reintentar.
+      if (tenantError) {
+        return NextResponse.redirect(`${origin}/${tenant}/login?error=access_check_failed`)
+      }
       if (!tenantRow || tenantRow.status !== 'active') {
         await supabase.auth.signOut()
         return NextResponse.redirect(`${origin}/${tenant}/login?error=no_tenant_access`)
       }
       return NextResponse.redirect(`${origin}${next}`)
     }
-    return NextResponse.redirect(`${origin}/${tenant}/login?error=auth_callback_failed`)
+    // Un enlace de EMAIL (invitación/recuperación) que falla es un enlace caducado o ya usado: no es Google.
+    // Distinguirlo permite decirle a la persona qué hacer en vez de culpar a un proveedor que no intervino.
+    const motivo = tokenHash && !code ? 'enlace_caducado' : 'auth_callback_failed'
+    return NextResponse.redirect(`${origin}/${tenant}/login?error=${motivo}`)
   } catch (err) {
     console.error('[api/auth/callback GET]', err)
     return NextResponse.json({ error: 'Error interno del servidor' }, { status: 500 })

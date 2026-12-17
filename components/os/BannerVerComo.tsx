@@ -49,8 +49,13 @@ export function useVerComo(tenant: string): { info: VerComoInfo | null; recargar
   useEffect(() => {
     const c = new AbortController()
     fetch(`/api/${tenant}/evergreen/admin/ver-como/estado`, { signal: c.signal })
-      .then((r) => (r.ok ? r.json() : { activo: false }))
-      .then((j) => setInfo(j.activo ? { nombre: j.nombre, email: j.email, expira: j.expira, tenant } : null))
+      // `null` = no se pudo comprobar (red, 500, sesión caída): NO es «no hay modo ver como». El
+      // banner es la única forma de volver a la sesión propia, así que se conserva el que ya había.
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (!j) return
+        setInfo(j.activo ? { nombre: j.nombre, email: j.email, expira: j.expira, tenant } : null)
+      })
       .catch(() => {})
     return () => c.abort()
   }, [tenant, marca])

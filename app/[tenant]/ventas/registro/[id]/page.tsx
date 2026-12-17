@@ -375,6 +375,12 @@ export default function SaleDetailPage() {
     } else {
       toast.success('Venta actualizada')
     }
+    if (data.afiliadoSinPorcentaje) {
+      toast.warning('El colaborador de esta venta no tiene % de comisión', {
+        description: 'No genera comisión hasta que pongas el % aquí o en su ficha de colaborador.',
+        duration: 15000,
+      })
+    }
     setShowEditDialog(false)
     setEditSaving(false)
     fetchData()
@@ -774,12 +780,12 @@ export default function SaleDetailPage() {
                 { label: 'Importe bruto', value: formatCurrency(sale.gross_amount) },
                 { label: 'Comisionable', value: formatCurrency(sale.expected_commissionable_amount) },
                 { label: 'Total cobrado', value: formatCurrency(totalCollected) },
-                { label: 'Plazo devolucion', value: formatDate(sale.refund_deadline_at) },
+                { label: 'Plazo de devolución', value: formatDate(sale.refund_deadline_at) },
                 { label: 'Setter', value: sale.setter?.full_name ?? '—' },
                 { label: 'Closer', value: sale.closer?.full_name ?? '—' },
-                { label: 'Colaborador', value: sale.affiliate?.full_name ?? '—' },
+                { label: 'Colaboradora', value: sale.affiliate?.full_name ?? '—' },
                 {
-                  label: 'Comision afiliado',
+                  label: 'Comisión colaboradora',
                   value: sale.affiliate_commission_percent ? formatPercent(sale.affiliate_commission_percent) : '—',
                 },
               ].map(({ label, value }) => (
@@ -1007,18 +1013,20 @@ export default function SaleDetailPage() {
                         {(isAdminOrDirector || canApproveReview) && (
                           <TableCell>
                             <div className="flex items-center gap-1">
-                              {c.needs_commission_review && canApproveReview && (
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  className="h-7 text-xs text-blue-400 border-blue-500/30 hover:bg-blue-500/10"
-                                  title="Aprobar comisión de esta cuota"
-                                  disabled={approvingCollId === c.id}
-                                  onClick={() => handleApproveCollectionReview(c.id)}
-                                >
-                                  {approvingCollId === c.id ? 'Aprobando...' : 'Aprobar'}
-                                </Button>
-                              )}
+                              {(c.needs_commission_review || !c.is_eligible_for_commission) &&
+                                c.status === 'collected' &&
+                                canApproveReview && (
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="h-7 text-xs text-blue-400 border-blue-500/30 hover:bg-blue-500/10"
+                                    title="Aprobar comisión de esta cuota"
+                                    disabled={approvingCollId === c.id}
+                                    onClick={() => handleApproveCollectionReview(c.id)}
+                                  >
+                                    {approvingCollId === c.id ? 'Aprobando...' : 'Aprobar'}
+                                  </Button>
+                                )}
                               {isAdminOrDirector && (
                                 <>
                                   <Button
@@ -1491,7 +1499,7 @@ export default function SaleDetailPage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent className="bg-card border-border">
-                    <SelectItem value="none">Sin afiliado</SelectItem>
+                    <SelectItem value="none">Sin colaboradora</SelectItem>
                     {teamUsers
                       .filter((u) => isAffiliateRoleKey(u.role))
                       .map((u) => (
@@ -1504,7 +1512,7 @@ export default function SaleDetailPage() {
               </div>
               {editForm.affiliate_id !== 'none' && (
                 <div className="space-y-1.5">
-                  <Label className="text-xs text-muted-foreground">Comisión afiliado (%)</Label>
+                  <Label className="text-xs text-muted-foreground">Comisión colaboradora (%)</Label>
                   <Input
                     type="number"
                     min="0"

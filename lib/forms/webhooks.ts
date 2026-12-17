@@ -220,7 +220,7 @@ async function attempt(sb: SupabaseClient, tenantId: string, d: DeliveryRow, w: 
 }
 
 async function loadContext(sb: SupabaseClient, tenantId: string, responseId: string) {
-  const { data: r } = await sb
+  const { data: r, error: responseErr } = await sb
     .from('form_responses')
     .select(
       'id, form_id, submission_id, version_id, answers, hidden, score, temperature, tags, rating, nps, teacher, module, class_name, outcome, contact_id, completed_at'
@@ -228,11 +228,14 @@ async function loadContext(sb: SupabaseClient, tenantId: string, responseId: str
     .eq('tenant_id', tenantId)
     .eq('id', responseId)
     .maybeSingle()
+  if (responseErr) throw new Error(`No se pudo leer la respuesta para el webhook: ${responseErr.message}`)
   if (!r) return null
-  const [{ data: form }, { data: v }] = await Promise.all([
+  const [{ data: form, error: formErr }, { data: v, error: versionErr }] = await Promise.all([
     sb.from('forms').select('id, name, slug').eq('tenant_id', tenantId).eq('id', r.form_id).maybeSingle(),
     sb.from('form_versions').select('config').eq('tenant_id', tenantId).eq('id', r.version_id).maybeSingle(),
   ])
+  if (formErr || versionErr)
+    throw new Error(`No se pudo leer el contexto del webhook: ${(formErr ?? versionErr)?.message}`)
   const cfg = v ? formConfigSchema.safeParse(v.config) : null
   if (!form) return null
   return {
@@ -243,12 +246,14 @@ async function loadContext(sb: SupabaseClient, tenantId: string, responseId: str
 
 /** Primer intento de todos los webhooks activos del formulario para una respuesta completada. */
 export async function enqueueAndDeliver(sb: SupabaseClient, tenantId: string, formId: string, responseId: string) {
-  const { data: hooks } = await sb
+  const { data: hooks, error: hooksErr } = await sb
     .from('form_webhooks')
     .select('id, url, secret_enc')
     .eq('tenant_id', tenantId)
     .eq('form_id', formId)
     .eq('active', true)
+  // Un fallo de lectura no es "este formulario no tiene webhooks": el llamador lo registra.
+  if (hooksErr) throw new Error(`No se pudieron leer los webhooks: ${hooksErr.message}`)
   if (!hooks?.length) return
   const ctx = await loadContext(sb, tenantId, responseId)
   if (!ctx) return
@@ -274,22 +279,25 @@ export async function enqueueAndDeliver(sb: SupabaseClient, tenantId: string, fo
 
 /** Reintenta entregas pendientes vencidas (cron diario). Devuelve cuántas se intentaron. */
 export async function sweepPendingDeliveries(sb: SupabaseClient, deadlineMs: number, limit = 25): Promise<number> {
-  const { data: due } = await sb
+  const { data: due, error: dueErr } = await sb
     .from('form_webhook_deliveries')
     .select('id, tenant_id, attempts, webhook_id, response_id')
     .eq('status', 'pending')
     .lte('next_attempt_at', new Date().toISOString())
     .order('next_attempt_at')
     .limit(limit)
+  // El cron debe ver el fallo, no un "0 entregas reintentadas".
+  if (dueErr) throw new Error(`No se pudieron leer las entregas pendientes: ${dueErr.message}`)
   let done = 0
   for (const d of (due ?? []) as (DeliveryRow & { tenant_id: string })[]) {
     if (Date.now() > deadlineMs - WEBHOOK_TIMEOUT_MS) break
-    const { data: w } = await sb
+    const { data: w, error: webhookErr } = await sb
       .from('form_webhooks')
       .select('id, url, secret_enc, active')
       .eq('tenant_id', d.tenant_id)
       .eq('id', d.webhook_id)
       .maybeSingle()
+    if (webhookErr) throw new Error(`No se pudo leer el webhook ${d.webhook_id}: ${webhookErr.message}`)
     if (!w || !w.active) {
       const { error: killErr } = await sb
         .from('form_webhook_deliveries')

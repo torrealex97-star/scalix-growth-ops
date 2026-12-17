@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { ROLE_LABELS } from '@/lib/auth/permissions'
 import { requirePantalla } from '@/lib/auth/requirePantalla'
 import { CURSO_ESTANDAR } from '@/lib/formacion/curso-estandar'
+import { pantallaVisibleParaRol, validarPantallas } from '@/lib/formacion/pantallas'
 import { MAX_SOPS_POR_LECCION, validarSop } from '@/lib/formacion/recurso'
 import { servicioFormacion } from '@/lib/formacion/servicio'
 import { parsearVideo } from '@/lib/formacion/video'
@@ -63,11 +64,11 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     .order('created_at', { ascending: true })
     .order('id', { ascending: true })
     .limit(MAX_CURSOS)
+  // El rol sale de la sesión (nunca del cliente) y solo se usa si tiene la forma de una clave de rol.
+  const rol = t.role && /^[a-z_]+$/.test(t.role) ? t.role : null
   // Solo el modo «gestionar» de un administrador ve todo; la pantalla normal y la tarjeta (`resumen`) son «lo que me
   // toca a mí» y filtran por el rol de cada persona, administradores incluidos.
   if (!gestionar || resumen) {
-    // El rol sale de la sesión (nunca del cliente) y solo se interpola si tiene la forma de una clave de rol.
-    const rol = t.role && /^[a-z_]+$/.test(t.role) ? t.role : null
     cursosQ = rol ? cursosQ.or(`audience_roles.is.null,audience_roles.cs.{${rol}}`) : cursosQ.is('audience_roles', null)
   }
   const cursos = await cursosQ
@@ -90,7 +91,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
       .select(
         resumen
           ? 'id, course_id, title, position'
-          : 'id, course_id, title, description, video_url, video_provider, position'
+          : 'id, course_id, title, description, video_url, video_provider, panel_hrefs, position'
       )
       .eq('tenant_id', t.tenantId)
       .in('course_id', idsCursos)
@@ -130,9 +131,20 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     }
     recursos = ((sops.data ?? []) as unknown as { lesson_id: string }[]).filter((r) => idsLecciones.has(r.lesson_id))
   }
+  // A cada persona se le sirven solo las pantallas que su rol puede abrir: la lección lleva a paneles de SU menú, no a
+  // enlaces que la reboten a su inicio a mitad de la formación. Quien administra la subcuenta las ve todas.
+  const filasLecciones = (
+    (lecciones.data ?? []) as unknown as (Record<string, unknown> & {
+      panel_hrefs?: string[] | null
+    })[]
+  ).map((l) =>
+    l.panel_hrefs && rol && !t.administraTenant
+      ? { ...l, panel_hrefs: l.panel_hrefs.filter((h) => pantallaVisibleParaRol(h, rol)) }
+      : l
+  )
   return NextResponse.json({
     cursos: filasCursos,
-    lecciones: lecciones.data ?? [],
+    lecciones: filasLecciones,
     recursos,
     hechas: (progreso.data ?? []).map((p) => (p as { lesson_id: string }).lesson_id),
     puedeEditar: t.administraTenant,
@@ -162,10 +174,18 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
 
   // Siguiente posición = máxima actual + 1, dentro del ámbito (subcuenta para cursos, curso para lecciones).
   // Dos altas simultáneas pueden empatar: el listado desempata por fecha e id, así que el orden sigue siendo estable.
-  const siguientePosicion = async (tabla: 'training_courses' | 'training_lessons', cursoId?: string) => {
+  const siguientePosicion = async (
+    tabla: 'training_courses' | 'training_lessons',
+    cursoId?: string
+  ): Promise<number | null> => {
     let q = sb.from(tabla).select('position').eq('tenant_id', t.tenantId)
     if (cursoId) q = q.eq('course_id', cursoId)
-    const { data } = await q.order('position', { ascending: false }).limit(1)
+    const { data, error: posErr } = await q.order('position', { ascending: false }).limit(1)
+    // Un fallo se leía como «posición 0» y duplicaba el orden de los cursos/lecciones.
+    if (posErr) {
+      console.error('[formacion] siguiente posición:', posErr.message)
+      return null
+    }
     return ((data?.[0] as { position?: number } | undefined)?.position ?? -1) + 1
   }
 
@@ -180,6 +200,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
   const ERR_SOP = 'El SOP necesita un nombre (hasta 120 caracteres) y un enlace https válido.'
   const ERR_VIDEO = 'Enlace de vídeo no admitido. Usa YouTube, Loom, Wistia, Vimeo o Bunny (https).'
   const ERR_PUBLICO = 'El público del curso no es válido.'
+  // Las pantallas salen del catálogo de la app (`lib/formacion/pantallas.ts`), nunca de una ruta inventada por el cliente.
+  const ERR_PANTALLAS = 'Las pantallas de la lección no son válidas.'
 
   switch (body.action) {
     case 'crear_curso': {
@@ -188,6 +210,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       const publico = publicoDe(body.audienceRoles)
       if (!title || description === undefined) return error('Título obligatorio (máx. 160) y descripción de hasta 2000')
       if (publico === 'invalido') return error(ERR_PUBLICO)
+      const posicion = await siguientePosicion('training_courses')
+      if (posicion === null) return error('No se pudo guardar el cambio', 500)
       const { data, error: errBD } = await sb
         .from('training_courses')
         .insert({
@@ -195,7 +219,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
           title,
           description,
           audience_roles: publico,
-          position: await siguientePosicion('training_courses'),
+          position: posicion,
           created_by: t.userId,
         })
         .select('id')
@@ -241,16 +265,21 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       const title = texto(body.title, 160)
       const description = opcional(body.description, 4000)
       const video = videoDe(body.videoUrl)
+      const panels = validarPantallas(body.panels)
       if (!esUuid(body.courseId) || !title || description === undefined) return error('Datos no válidos')
       if (video === 'invalido') return error(ERR_VIDEO)
+      if (panels === 'invalido') return error(ERR_PANTALLAS)
       // El curso debe ser de ESTA subcuenta (la FK compuesta lo exige también en BD).
-      const { data: curso } = await sb
+      const { data: curso, error: cursoErr } = await sb
         .from('training_courses')
         .select('id')
         .eq('tenant_id', t.tenantId)
         .eq('id', body.courseId)
         .maybeSingle()
+      if (cursoErr) return fallaBD('crear_leccion_curso', cursoErr)
       if (!curso) return error('Curso no encontrado', 404)
+      const posicionLeccion = await siguientePosicion('training_lessons', body.courseId)
+      if (posicionLeccion === null) return error('No se pudo guardar el cambio', 500)
       const { data, error: errBD } = await sb
         .from('training_lessons')
         .insert({
@@ -260,7 +289,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
           description,
           video_url: video.url,
           video_provider: video.proveedor,
-          position: await siguientePosicion('training_lessons', body.courseId),
+          panel_hrefs: panels,
+          position: posicionLeccion,
         })
         .select('id')
         .single()
@@ -271,8 +301,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       const title = texto(body.title, 160)
       const description = opcional(body.description, 4000)
       const video = videoDe(body.videoUrl)
+      // Si el cuerpo no trae `panels` la selección NO se toca: omitirlo no puede vaciar las pantallas de la lección.
+      const panels = 'panels' in body ? validarPantallas(body.panels) : undefined
       if (!esUuid(body.id) || !title || description === undefined) return error('Datos no válidos')
       if (video === 'invalido') return error(ERR_VIDEO)
+      if (panels === 'invalido') return error(ERR_PANTALLAS)
       const { data, error: errBD } = await sb
         .from('training_lessons')
         .update({
@@ -280,6 +313,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
           description,
           video_url: video.url,
           video_provider: video.proveedor,
+          ...(panels !== undefined ? { panel_hrefs: panels } : {}),
           updated_at: ahora,
         })
         .eq('tenant_id', t.tenantId)
@@ -305,18 +339,21 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       const sop = validarSop(body.url, body.title)
       if (!esUuid(body.lessonId) || !sop.ok) return error(ERR_SOP)
       // La lección debe ser de ESTA subcuenta y no pasarse del máximo de SOPs.
-      const { data: leccion } = await sb
+      const { data: leccion, error: leccionErr } = await sb
         .from('training_lessons')
         .select('id')
         .eq('tenant_id', t.tenantId)
         .eq('id', body.lessonId)
         .maybeSingle()
+      if (leccionErr) return fallaBD('crear_sop_leccion', leccionErr)
       if (!leccion) return error('Lección no encontrada', 404)
-      const { count } = await sb
+      const { count, error: countErr } = await sb
         .from('training_resources')
         .select('id', { count: 'exact', head: true })
         .eq('tenant_id', t.tenantId)
         .eq('lesson_id', body.lessonId)
+      // Un count fallido leído como 0 saltaba el máximo por lección y duplicaba la posición.
+      if (countErr) return fallaBD('crear_sop_count', countErr)
       if ((count ?? 0) >= MAX_SOPS_POR_LECCION) return error(`Máximo ${MAX_SOPS_POR_LECCION} SOPs por lección.`)
       const { data, error: errBD } = await sb
         .from('training_resources')
@@ -360,6 +397,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     case 'curso_estandar': {
       // Idempotente de verdad: la clave `seed_key` es única por subcuenta en BD, así que dos clics o dos pestañas
       // a la vez no duplican y renombrar el curso no provoca que se vuelva a sembrar.
+      const posicionSeed = await siguientePosicion('training_courses')
+      if (posicionSeed === null) return error('No se pudo guardar el cambio', 500)
       const { data: curso, error: errCurso } = await sb
         .from('training_courses')
         .insert({
@@ -368,7 +407,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
           description: CURSO_ESTANDAR.description,
           seed_key: SEED_ESTANDAR,
           audience_roles: ['affiliate'],
-          position: await siguientePosicion('training_courses'),
+          position: posicionSeed,
           created_by: t.userId,
         })
         .select('id')

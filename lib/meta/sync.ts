@@ -128,7 +128,7 @@ export async function runMetaSync(sb: SupabaseClient, tenantId: string, env: Met
   // PAGINADO: estas tres tablas se leen COMPLETAS para cruzarlas por contacto, y PostgREST devuelve
   // como máximo 1.000 filas sin avisar de que ha recortado. Pasado ese punto, los leads/agendas/
   // cierres atribuidos a cada campaña salían más bajos que los reales y parecían un dato bueno.
-  const { rows: attribs } = await fetchAllRows<Record<string, unknown>>(() =>
+  const { rows: attribs, error: attribsErr } = await fetchAllRows<Record<string, unknown>>(() =>
     sb
       .from('contact_attributions')
       .select(
@@ -139,12 +139,17 @@ export async function runMetaSync(sb: SupabaseClient, tenantId: string, env: Met
 
   // CRM: agendas y ventas por contacto, para el funnel (Agendas → Llamadas →
   // Cierres). Se atribuyen a la campaña por el mismo contacto que ya casó por UTM.
-  const { rows: apptRows } = await fetchAllRows<ApptRow>(() =>
+  const { rows: apptRows, error: apptErr } = await fetchAllRows<ApptRow>(() =>
     sb.from('appointments').select('contact_id, status').eq('tenant_id', tenantId)
   )
-  const { rows: saleRows } = await fetchAllRows<SaleRow>(() =>
+  const { rows: saleRows, error: saleErr } = await fetchAllRows<SaleRow>(() =>
     sb.from('sales').select('contact_id, status, gross_amount').eq('tenant_id', tenantId)
   )
+
+  // Un fallo de lectura aquí NO es «no hay atribuciones»: el cruce de leads saldría a cero y el
+  // panel lo pintaría como un dato bueno. Se aborta el sync con error para que se vea y se repita.
+  const cruceErr = attribsErr ?? apptErr ?? saleErr
+  if (cruceErr) throw new Error(`No se pudieron leer los datos del cruce Meta: ${cruceErr}`)
 
   const crm: CrmIndex = {
     appointmentsByContact: groupBy(apptRows, (r) => String(r.contact_id)),
@@ -158,11 +163,13 @@ export async function runMetaSync(sb: SupabaseClient, tenantId: string, env: Met
   // (no dependemos de ON CONFLICT: el índice único podría no existir). Los ids de
   // campaña de Meta son globalmente únicos, pero acotamos por tenant para no mezclar
   // campañas de otra subcuenta en el mapa (y no actualizar por error una fila ajena).
-  const { data: existingRows } = await sb
+  const { data: existingRows, error: campanasErr } = await sb
     .from('campaigns')
     .select('id, external_id')
     .eq('provider', 'meta')
     .eq('tenant_id', tenantId)
+  // Sin el mapa, cada sync trataría TODAS las campañas como nuevas y duplicaría filas cada pasada.
+  if (campanasErr) throw new Error(`No se pudieron leer las campañas existentes: ${campanasErr.message}`)
   const existingByExt = new Map<string, string>(
     (existingRows || []).filter((r) => r.external_id).map((r) => [r.external_id as string, r.id as string])
   )
@@ -374,11 +381,13 @@ export async function runMetaDailySync(
   const configs = await resolveMetaConfigs(env)
 
   // Mapa campaña Meta (external_id → id) para enlazar cada fila diaria a su campaña.
-  const { data: existingRows } = await sb
+  const { data: existingRows, error: campanasErr } = await sb
     .from('campaigns')
     .select('id, external_id')
     .eq('provider', 'meta')
     .eq('tenant_id', tenantId)
+  // Sin el mapa, las filas diarias quedarían sin campaña y los anuncios huérfanos: se aborta.
+  if (campanasErr) throw new Error(`No se pudieron leer las campañas existentes: ${campanasErr.message}`)
   const campaignByExt = new Map<string, string>(
     (existingRows || []).filter((r) => r.external_id).map((r) => [r.external_id as string, r.id as string])
   )
@@ -525,11 +534,13 @@ export async function runMetaAdsSync(sb: SupabaseClient, tenantId: string, env: 
   const configs = await resolveMetaConfigs(env)
 
   // Mapa campaña Meta (external_id → id) para enlazar cada anuncio a su campaña.
-  const { data: existingRows } = await sb
+  const { data: existingRows, error: campanasErr } = await sb
     .from('campaigns')
     .select('id, external_id')
     .eq('provider', 'meta')
     .eq('tenant_id', tenantId)
+  // Sin el mapa, las filas diarias quedarían sin campaña y los anuncios huérfanos: se aborta.
+  if (campanasErr) throw new Error(`No se pudieron leer las campañas existentes: ${campanasErr.message}`)
   const campaignByExt = new Map<string, string>(
     (existingRows || []).filter((r) => r.external_id).map((r) => [r.external_id as string, r.id as string])
   )

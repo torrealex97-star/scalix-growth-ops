@@ -23,12 +23,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
     }
 
-    const { data: appt } = await sb
+    const { data: appt, error: apptErr } = await sb
       .from('appointments')
       .select('id, external_source, calendly_event_uuid, utm_content, calendar_name')
       .eq('id', appointmentId)
       .eq('tenant_id', t.tenantId)
       .single()
+    // Un fallo de lectura no es «agenda no encontrada».
+    if (apptErr) return NextResponse.json({ error: `No se pudo leer la agenda: ${apptErr.message}` }, { status: 500 })
     if (!appt) return NextResponse.json({ error: 'Agenda no encontrada' }, { status: 404 })
 
     // Token de la subcuenta, no del entorno: cancelar con el token de Vercel (o con el de otra

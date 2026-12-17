@@ -85,6 +85,12 @@ Fuentes: [plan Hobby](https://vercel.com/docs/plans/hobby) y
 | Preview de solo documentación omite el build                 | Ahorra CPU de build; producción nunca se omite                                     |
 | `POSTGRES_URL` documentada para Supavisor transaction pooler | Evita agotar conexiones directas desde serverless                                  |
 | Presupuesto global de 48 s en el cron Calendly/GHL           | Impide que cada tenant reinicie 20+18 s y exceda la Function de 60 s               |
+| **Player VSL: latido 3→15→30 s y «viendo ahora» 10→30→60 s (9 y 11-dic)** | Cada espectador pasa de ~26 a ~3 invocaciones por minuto; el contador `live` se cachea 30 s en CDN |
+| **`pg_cron` residual de `cron/meta` desprogramado (11-dic)** | Llamaba cada 30 min y duplicaba el cron diario de Vercel: **2.160 pasadas en 45 días (48/día), 7.698 s de función**. Medido en `integration_sync_runs`; el trabajo ya no existe en `cron.job`. Además se retiró la ruta `admin/setup-instagram-cron`, que creaba otro `pg_cron` cada 6 h (con el secreto interpolado en SQL) y habría vuelto a encender el gasto invisible |
+| **Sondeo de Investigación de Instagram 5→20 s (11-dic)** | −75 % de llamadas en esa pantalla (de 12 a 3 por minuto por pestaña) |
+| **`loader.js` y `tracker.js` con `s-maxage` (11-dic)** | Sin `s-maxage` Vercel no los cacheaba: cada visita a una landing o a un embed ejecutaba una Function. Ahora 5 min en CDN con refresco en segundo plano |
+| **Watchdog de producción en GitHub Actions (11-dic)** | Un GET a `/` cada 15 min (~2.900/mes: 0,3 % del millón de invocaciones de Hobby), 3 intentos antes de avisar. No consume CPU de Fluid y sigue vivo con Vercel bloqueado |
+| `NODE_OPTIONS=--max-old-space-size=4096` en Production (10-dic, en Vercel, no en el repo) | Sin el tope, `next build` moría por OOM del contenedor de Hobby (`BUILD_UTILS_SPAWN_SIGKILL`) y producción se quedaba congelada en el build anterior |
 
 `ignoreCommand` no evita que una creación de deployment cuente en todos los casos: un build
 cancelado puede seguir contando. Por eso Dependabot se bloquea además en `git.deploymentEnabled`.
@@ -93,15 +99,80 @@ y [Ignored Build Step](https://vercel.com/docs/project-configuration/project-set
 
 ## Inventario de cron jobs
 
-| Ruta             | Frecuencia        |
-| ---------------- | ----------------- |
-| `cron/meta-ads`  | diaria, 02:00 UTC |
-| `cron/reminders` | diaria, 07:00 UTC |
+Desde el **28-nov-2026** todos los crons de producción los dispara **Vercel Cron** (`vercel.json`). Hasta
+entonces 2 vivían en Vercel y el resto en GitHub Actions, por una nota que daba Hobby por limitado a 2
+crons. Límite oficial comprobado el 28-nov en https://vercel.com/docs/cron-jobs/usage-and-pricing:
+**Hobby 100 crons por proyecto, cada expresión como mucho una vez al día, precisión ±59 min**; una
+expresión que corra más de una vez al día hace fallar el despliegue. GitHub Actions dejó de ejecutar nada del 23 al 28-nov por un
+bloqueo de la cuenta y, con él, se pararon cinco días de sincronizaciones: por eso se movieron. Los
+workflows `cron-*.yml` quedan **solo para disparo manual** (`workflow_dispatch`, sin `schedule`), y
+`tests/crons-planificador-unico.test.mjs` impide que un cron vuelva a programarse en los dos sitios.
 
-Estos son los dos únicos crons declarados en `vercel.json` y ambos cumplen Hobby. Las demás rutas
-`cron/*` del código no se ejecutan automáticamente desde Vercel. Las sincronizaciones que necesiten
-frecuencia subdiaria deben ser manuales o migrarse a `pg_cron`/`pg_net` después de medir, sin añadir
-un cron horario en Vercel Hobby.
+| Ruta                  | Frecuencia (UTC, ventana Hobby ±59 min) |
+| --------------------- | --------------------------------------- |
+| `cron/meta-ads`       | diaria, 02:00                           |
+| `cron/instagram`      | diaria, 03:00                           |
+| `cron/social-radar`   | diaria, 03:00 (solo subcuentas con opt-in) |
+| `cron/meta`           | diaria, 04:00                           |
+| `cron/analyze-calls`  | diaria, 04:00                           |
+| `cron/meta-daily`     | diaria, 05:00                           |
+| `cron/calendly-ghl`   | diaria, 05:00                           |
+| `cron/stripe-payments`| diaria, 06:00                           |
+| `cron/monthly`        | día 1 de cada mes, 06:00                |
+| `cron/reminders`      | diaria, 07:00                           |
+| `cron/ai-insights`    | diaria, 07:00                           |
+| `cron/fathom-closers` | dos al día, 08:00 y 20:00 (dos entradas) |
+| `cron/sequra-morosos` | lunes, 08:00                            |
+
+- Las llamadas a la API de Meta (`meta-ads`, `instagram`, `meta`, `meta-daily`) van en **horas distintas**
+  para no solaparse dentro de la ventana de Hobby; lo comprueba `tests/cron-calendly-ghl.test.mjs`.
+- `fathom-closers` corre **dos veces al día con dos entradas** en `vercel.json` (cada una diaria, que es
+  lo que Hobby permite). Antes iba cada 30 min por GitHub; dos al día bastan. Es idempotente.
+- El **backup nocturno** sigue en GitHub Actions: necesita `pg_dump`, que no corre en una Function.
+- Las entradas `H 28 11 *` (recuperación del corte de GitHub, solo se cumplían el 28-nov) se borraron
+  el **11-dic-2026**: ya habían pasado y su siguiente disparo era el 28-nov-2027.
+- Las sincronizaciones que necesiten frecuencia subdiaria deben ser manuales o migrarse a
+  `pg_cron`/`pg_net` después de medir, sin añadir un cron horario en Vercel Hobby.
+
+## Bloqueo por CPU de Fluid (10–11 dic 2026)
+
+**Resuelto el 11-dic-2026**: Alex pasó el equipo a **Pro**; `softBlock` vuelve a `null`, el plan es
+`pro` y `/` responde 200 a las 11:15Z. Lo de abajo queda como historia del incidente y como regla de
+presupuesto.
+
+El **10-dic-2026 a las 22:25:35Z** Vercel bloqueó el equipo `app-b1af` (Hobby) y desde entonces **todas**
+las rutas de `app.scalixsystems.com` responden `402 Payment required` con
+`x-vercel-error: DEPLOYMENT_DISABLED`. No es un fallo del código ni del despliegue: el último deployment
+de `main` (`dpl_DAQkU3TaKheX2azAXgd317ubfMJk`, commit `150f3066`) está `READY` y `PROMOTED`.
+
+Medido con la API (`GET /v2/teams/<teamId>`):
+
+```json
+{
+  "reason": "FAIR_USE_LIMITS_EXCEEDED",
+  "blockedDueToOverageType": "fluidCpuDuration",
+  "blockedAt": 1796941535429,
+  "unpauseAt": 1799533535429
+}
+```
+
+- El límite superado es la **CPU activa de Fluid: 4 h/mes**. El bloqueo se levanta solo el
+  **9-ene-2027 a las 22:25Z** (30 días), o antes si el equipo pasa a **Pro**.
+- Revisar el consumo en <https://vercel.com/dashboard/usage>; la v2 de usage no expone la cifra por
+  `type` sin `from`/`to`, así que la lectura buena es el panel.
+- **Hobby es solo para uso no comercial** y esta app cobra a terceros: aunque se espere el mes, el
+  bloqueo por fair use volverá. La decisión de coste es del propietario: Pro ($20/mes) o mover el
+  hosting.
+- Mientras esté bloqueado, **no pushear a `main`**: cada push crea un build que consume CPU para un
+  deployment que igualmente sirve 402.
+- **Aplicado el 11-dic:** el `pg_cron` 1 (cada 30 min) quedó desprogramado —`cron.job` tiene **0**
+  trabajos y su última pasada fue la de las 10:00Z—, y bajaron el latido y el sondeo del VSL y el
+  sondeo de Instagram (ver tabla de arriba). Queda vigente el cron diario de Vercel para Meta.
+- Un **watchdog en GitHub Actions** (`scripts/watchdog-produccion.mjs`,
+  `.github/workflows/watchdog-produccion.yml`) sondea `/` cada 15 min y abre un issue cuando no
+  recibe 200. Solo empieza a correr cuando la rama llega a `main`; no gasta CPU de Fluid.
+- Al volver, entrar al panel y **reanudar cada proyecto** si Vercel no lo hizo solo; comprobar
+  `readyState: READY` + `readySubstate: PROMOTED` y `/` 200 antes de dar producción por viva.
 
 ## Supabase: decisiones de arquitectura
 

@@ -19,7 +19,7 @@ const STATUSES = [
   { value: 'agendado', label: 'Agendado' },
   { value: 'confirmado', label: 'Confirmado' },
   { value: 'completado', label: 'Completado' },
-  { value: 'no_show', label: 'No show' },
+  { value: 'no_show', label: 'No se presentó' },
   { value: 'reagendado', label: 'Reagendado' },
 ] as const
 

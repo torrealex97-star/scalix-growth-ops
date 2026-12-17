@@ -281,14 +281,18 @@ test('la pantalla y los crons comparten la misma comprobación y el mismo guarda
   assert.ok(!/async function saveLastCheck/.test(ruta), 'el guardado debe vivir en lib/integrations/comprobaciones.ts')
 })
 
-test('vercel.json NO programa meta, meta-daily ni instagram: ya van por GitHub Actions', () => {
+test('meta, meta-daily e instagram tienen UN planificador: Vercel, sin horario duplicado en GitHub', () => {
   // Duplicarlos los ejecutaría dos veces (la A0 documenta que se repartieron SIN solapamiento).
-  const vercel = leer('vercel.json')
-  for (const job of ['cron/meta"', 'cron/meta-daily', 'cron/instagram']) {
-    assert.ok(!vercel.includes(job), `vercel.json programa ${job}: duplicaría el workflow de GitHub`)
+  const vercel = JSON.parse(leer('vercel.json'))
+  for (const job of ['meta', 'meta-daily', 'instagram']) {
+    const diarios = vercel.crons.filter(
+      (c) => c.path === `/api/_/evergreen/cron/${job}` && / \* \* \*$/.test(c.schedule)
+    )
+    assert.equal(diarios.length, 1, `${job}: una sola cadencia diaria en vercel.json`)
   }
   for (const wf of ['cron-meta.yml', 'cron-meta-daily.yml', 'cron-instagram.yml']) {
-    assert.ok(readFileSync(join(root, '.github/workflows', wf), 'utf8').includes('schedule:'), `${wf} sin horario`)
+    const yml = readFileSync(join(root, '.github/workflows', wf), 'utf8')
+    assert.doesNotMatch(yml, /^\s+schedule:/m, `${wf} conserva horario: duplicaría el cron de Vercel`)
   }
 })
 

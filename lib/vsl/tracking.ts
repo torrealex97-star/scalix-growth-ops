@@ -1,6 +1,27 @@
+import { originAllowed } from '@/lib/tracking/ingest'
+
 // Tope de un vídeo razonable (24 h): comparten el saneado de seconds sueltos, posiciones y
 // duraciones que llegan del cliente. Cualquier cosa igual o mayor es basura, no visión.
 export const MAX_VIDEO_SECONDS = 86_400
+
+export type SitioOrigen = { allowed_origins: string[] | null; allow_localhost: boolean }
+
+/**
+ * ¿Puede este `Origin` identificar una sesión de la subcuenta?
+ *
+ * `identify` escribe email/nombre (PII) sobre una sesión, así que el UUID por sí solo no basta.
+ * Se reutiliza la allowlist que ya existe para el pixel (`tracking_sites.allowed_origins`, con
+ * `originAllowed`): los dominios donde el cliente instaló su pixel son los mismos donde vive su
+ * embed. El propio origen de la app siempre vale porque el reproductor se sirve desde aquí y su
+ * `fetch` es same-origin. Sin `Origin`/`Referer` no hay credencial: se rechaza (a diferencia del
+ * pixel, donde un `null` solo ocurre en same-origin y no escribe PII).
+ */
+export function origenIdentidadPermitido(origen: string | null, origenPropio: string, sitios: SitioOrigen[]): boolean {
+  if (!origen) return false
+  const limpio = origen.replace(/\/+$/, '')
+  if (limpio === origenPropio.replace(/\/+$/, '')) return true
+  return sitios.some((sitio) => originAllowed(limpio, sitio.allowed_origins ?? [], sitio.allow_localhost))
+}
 
 export interface VslWatchInterval {
   start: number

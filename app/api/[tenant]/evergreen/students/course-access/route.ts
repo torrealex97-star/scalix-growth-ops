@@ -2,11 +2,10 @@ import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 import { fireCourseAccessWebhook, onboardingWebhookConfigured } from '@/lib/ghl'
 import { requireTenant } from '@/lib/auth/requireTenant'
+import { autorizaAlumnos } from '@/lib/auth/tambien-csm'
 import { getTenantConfigWithFallback } from '@/lib/config'
 
 export const runtime = 'nodejs'
-
-const ALLOWED_ROLES = ['admin', 'director', 'manager', 'csm']
 
 // Concede/revoca el acceso al curso desde la plataforma (los cursos viven en GHL). Dispara el
 // webhook saliente que ya usa el onboarding (misma automatización, evento distinto) para que GHL
@@ -28,21 +27,30 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     })
 
     const role = t.role || ''
-    if (!t.isSuperAdmin && !ALLOWED_ROLES.includes(role))
+    if (!t.isSuperAdmin && !(await autorizaAlumnos(sb, role, t.userId)))
       return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
-    const { data: sale } = await sb
+    const { data: sale, error: saleErr } = await sb
       .from('sales')
       .select('id, contact_id, products(name), contacts(email, phone)')
       .eq('id', saleId)
       .eq('tenant_id', t.tenantId)
       .single()
+    // Un fallo de lectura no es "venta no encontrada": no se debe disparar un acceso externo a ciegas.
+    if (saleErr) return NextResponse.json({ error: `No se pudo leer la venta: ${saleErr.message}` }, { status: 500 })
     if (!sale) return NextResponse.json({ error: 'Venta no encontrada' }, { status: 404 })
 
     const contact = sale.contacts as unknown as { email: string | null; phone: string | null } | null
     const product = sale.products as unknown as { name: string } | null
 
     const ghlEnv = await getTenantConfigWithFallback(t.tenantId)
+    // Sin webhook configurado no hay acceso real: no se puede marcar la venta como concedida.
+    if (!onboardingWebhookConfigured(ghlEnv)) {
+      return NextResponse.json(
+        { error: 'El webhook de onboarding/accesos de GHL no está configurado; no se ha concedido nada.' },
+        { status: 503 }
+      )
+    }
     const webhookResult = await fireCourseAccessWebhook(ghlEnv, action, {
       saleId,
       contactId: sale.contact_id,
@@ -50,6 +58,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       phone: contact?.phone ?? null,
       product: product?.name ?? '',
     })
+    if (!webhookResult.ok) {
+      return NextResponse.json(
+        { error: `No se pudo ejecutar el acceso al curso en GHL: ${webhookResult.error ?? 'error desconocido'}` },
+        { status: 502 }
+      )
+    }
 
     const now = new Date().toISOString()
     const patch =
@@ -63,7 +77,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       .eq('tenant_id', t.tenantId)
       .select()
       .single()
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    if (error)
+      return NextResponse.json(
+        {
+          error: `GHL confirmó ${action === 'grant' ? 'el acceso' : 'la revocación'} pero no se pudo registrar en la venta: ${error.message}. Revisa la venta antes de reintentar.`,
+          externalApplied: true,
+        },
+        { status: 500 }
+      )
 
     const { error: auditErr } = await sb.from('audit_logs').insert({
       tenant_id: t.tenantId,

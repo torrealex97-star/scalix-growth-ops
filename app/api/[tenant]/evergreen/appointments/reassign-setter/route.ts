@@ -24,16 +24,23 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       return NextResponse.json({ error: 'Solo liderazgo puede reasignar el setter' }, { status: 403 })
     }
 
-    const { data: appt } = await sb
+    const { data: appt, error: apptErr } = await sb
       .from('appointments')
       .select('id')
       .eq('id', appointmentId)
       .eq('tenant_id', t.tenantId)
       .single()
+    if (apptErr) return NextResponse.json({ error: `No se pudo leer la agenda: ${apptErr.message}` }, { status: 500 })
     if (!appt) return NextResponse.json({ error: 'Agenda no encontrada' }, { status: 404 })
 
     if (setterId) {
-      const { data: setter } = await sb.from('users').select('id, roles(key)').eq('id', setterId).single()
+      const { data: setter, error: setterErr } = await sb
+        .from('users')
+        .select('id, roles(key)')
+        .eq('id', setterId)
+        .single()
+      if (setterErr)
+        return NextResponse.json({ error: `No se pudo comprobar el setter: ${setterErr.message}` }, { status: 500 })
       const setterRole = (setter?.roles as { key?: string } | null)?.key
       if (!setter || (setterRole !== 'setter' && setterRole !== 'admin')) {
         return NextResponse.json({ error: 'El usuario elegido no es un setter válido' }, { status: 400 })

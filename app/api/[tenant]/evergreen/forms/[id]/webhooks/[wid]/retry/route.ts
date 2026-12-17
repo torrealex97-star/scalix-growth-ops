@@ -19,13 +19,14 @@ export async function POST(
   if (!['admin', 'director'].includes(auth.role ?? ''))
     return NextResponse.json({ error: 'Solo administración' }, { status: 403 })
   const sb = serviceClient()
-  const { data: w } = await sb
+  const { data: w, error: wErr } = await sb
     .from('form_webhooks')
     .select('id')
     .eq('tenant_id', auth.tenantId)
     .eq('form_id', id)
     .eq('id', wid)
     .maybeSingle()
+  if (wErr) return NextResponse.json({ error: 'No se pudo comprobar el webhook' }, { status: 500 })
   if (!w) return NextResponse.json({ error: 'No encontrado' }, { status: 404 })
   const { data, error } = await sb
     .from('form_webhook_deliveries')

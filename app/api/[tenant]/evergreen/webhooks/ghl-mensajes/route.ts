@@ -24,12 +24,17 @@ export const maxDuration = 60
 export async function POST(req: NextRequest, { params }: { params: Promise<{ tenant: string }> }) {
   const { tenant } = await params
   const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
-  const { data: tenantRow } = await sb
+  const { data: tenantRow, error: tenantErr } = await sb
     .from('tenants')
     .select('id, status')
     .eq('slug', tenant)
     .eq('status', 'active')
     .maybeSingle()
+  // Un fallo de BD NO es «secreto inválido»: GHL no reintenta el 401 y el mensaje se perdería.
+  if (tenantErr) {
+    console.error('[ghl-mensajes] no se pudo comprobar la subcuenta:', tenantErr.message)
+    return NextResponse.json({ error: 'No se pudo comprobar la subcuenta' }, { status: 500 })
+  }
   if (!tenantRow) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const cfg = await getTenantConfigWithFallback(tenantRow.id as string, true)

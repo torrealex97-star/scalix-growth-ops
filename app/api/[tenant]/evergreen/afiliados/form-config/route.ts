@@ -18,18 +18,29 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
       auth: { autoRefreshToken: false, persistSession: false },
     })
 
-    const { data: tenantRow } = await supabase.from('tenants').select('id, status').eq('slug', tenant).maybeSingle()
+    const { data: tenantRow, error: tenantErr } = await supabase
+      .from('tenants')
+      .select('id, status')
+      .eq('slug', tenant)
+      .maybeSingle()
+    if (tenantErr) {
+      return NextResponse.json({ error: 'No se pudo cargar el formulario' }, { status: 500 })
+    }
     if (!tenantRow || tenantRow.status !== 'active') {
       return NextResponse.json({ error: 'Subcuenta no encontrada' }, { status: 404 })
     }
     const tenantId = tenantRow.id
 
-    const { data } = await supabase
+    const { data, error: configErr } = await supabase
       .from('affiliate_program_settings')
       .select('program_name, intro, success_message, form_fields')
       .eq('id', 1)
       .eq('tenant_id', tenantId)
       .maybeSingle()
+    // Sin esta lectura el formulario público saldría sin campos, como si no estuviera configurado.
+    if (configErr) {
+      return NextResponse.json({ error: 'No se pudo cargar el formulario' }, { status: 500 })
+    }
 
     const fields = ((data?.form_fields as AffiliateFormField[] | null) ?? []).filter((f) => f.enabled)
 

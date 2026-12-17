@@ -1,7 +1,11 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireTenant } from '@/lib/auth/requireTenant'
-import { generateCommissionsForCollection, saleNeedsCommissionReview } from '@/lib/commissions/generate'
+import {
+  generateCommissionsForCollection,
+  reconcileSaleCommissions,
+  saleNeedsCommissionReview,
+} from '@/lib/commissions/generate'
 import type { Collection, Sale } from '@/lib/types/database'
 
 export const runtime = 'nodejs'
@@ -30,19 +34,27 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       .eq('id', installmentId)
       .eq('tenant_id', t.tenantId)
       .single()
-    if (instErr || !inst) return NextResponse.json({ error: 'Cuota no encontrada' }, { status: 404 })
+    if (instErr) return NextResponse.json({ error: `No se pudo leer la cuota: ${instErr.message}` }, { status: 500 })
+    if (!inst) return NextResponse.json({ error: 'Cuota no encontrada' }, { status: 404 })
 
     if (action === 'paid') {
       // Idempotencia: si la cuota ya está cobrada o ya tiene un cobro asociado (no revertido),
       // NO creamos otro. Evita el doble cobro por doble clic / doble submit (bug de cobros
       // duplicados: la misma cuota generaba 2 collections + 2 comisiones idénticas).
-      const { data: existingColl } = await sb
+      const { data: existingColl, error: existingCollErr } = await sb
         .from('collections')
         .select('id, status')
         .eq('expected_installment_id', installmentId)
         .eq('tenant_id', t.tenantId)
         .neq('status', 'reversed')
         .limit(1)
+      // Un fallo leyendo el cobro existente NO es «no hay cobro»: sin este guard se insertaba un
+      // segundo cobro (y sus comisiones) por un doble clic o un reintento de red.
+      if (existingCollErr)
+        return NextResponse.json(
+          { error: `No se pudo comprobar si la cuota ya tiene un cobro: ${existingCollErr.message}` },
+          { status: 500 }
+        )
       const cobroExistente = existingColl?.[0] ?? null
       // 'disputed' no es cash confirmado (docs/MONEY.md D5, igual que lib/canonical/cash.ts:
       // esCobrado = status === 'collected'). No se duplica el cobro, pero TAMPOCO se marca la
@@ -63,12 +75,27 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
             .from('sale_expected_installments')
             .update({ status: 'collected', flagged_delinquent: false })
             .eq('id', installmentId)
+            .eq('tenant_id', t.tenantId)
           if (syncErr) {
             return NextResponse.json(
               { error: 'El cobro ya existe pero la cuota no se pudo sincronizar', detail: syncErr.message },
               { status: 500 }
             )
           }
+        }
+        // Reparación idempotente: si una pasada anterior insertó el cobro pero falló al generar
+        // las comisiones, el reintento las reconstruye en vez de responder «already» con cero.
+        try {
+          await reconcileSaleCommissions(sb, t.tenantId, inst.sale_id)
+        } catch (reconErr) {
+          return NextResponse.json(
+            {
+              error: `El cobro ya existe pero no se pudieron reconciliar sus comisiones: ${
+                reconErr instanceof Error ? reconErr.message : String(reconErr)
+              }`,
+            },
+            { status: 500 }
+          )
         }
         return NextResponse.json({ ok: true, status: 'collected', already: true, commissionsGenerated: 0 })
       }
@@ -80,6 +107,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
           .from('sale_expected_installments')
           .update({ status: 'collected', flagged_delinquent: false })
           .eq('id', installmentId)
+          .eq('tenant_id', t.tenantId)
         if (monErr) {
           return NextResponse.json(
             { error: 'Error al marcar la cuota de monitorización', detail: monErr.message },
@@ -89,13 +117,22 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
         return NextResponse.json({ ok: true, status: 'collected', monitoring: true })
       }
       const now = new Date().toISOString()
-      // Coste de plataforma de esta cuota (fee_percent del plan de pago)
-      const { data: saleRow } = await sb
+      // La venta se lee UNA vez, ANTES de escribir: su plan decide el fee y sus reps deciden las
+      // comisiones. Un fallo aquí no puede degradarse a fee 0 ni a «sin comisiones».
+      const { data: saleRow, error: saleErr } = await sb
         .from('sales')
-        .select('payment_plans(fee_percent, method)')
+        .select(
+          'id, contact_id, setter_id, closer_id, affiliate_id, affiliate_commission_percent, payment_plans(fee_percent, method)'
+        )
         .eq('id', inst.sale_id)
+        .eq('tenant_id', t.tenantId)
         .single()
-      const plan = saleRow?.payment_plans as { fee_percent?: number; method?: string | null } | null
+      if (saleErr || !saleRow)
+        return NextResponse.json(
+          { error: `No se pudo leer la venta de la cuota: ${saleErr?.message ?? 'no encontrada'}` },
+          { status: 500 }
+        )
+      const plan = saleRow.payment_plans as { fee_percent?: number; method?: string | null } | null
       const feePercent = Number(plan?.fee_percent ?? 0)
       const processingFee = Number(inst.expected_gross_amount || 0) * (feePercent / 100)
 
@@ -138,6 +175,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
             .from('sale_expected_installments')
             .update({ status: 'collected', flagged_delinquent: false })
             .eq('id', installmentId)
+            .eq('tenant_id', t.tenantId)
           if (syncErr) {
             return NextResponse.json(
               { error: 'El cobro ya existe pero la cuota no se pudo sincronizar', detail: syncErr.message },
@@ -154,6 +192,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
         .from('sale_expected_installments')
         .update({ status: 'collected', flagged_delinquent: false })
         .eq('id', installmentId)
+        .eq('tenant_id', t.tenantId)
       if (instErr2) {
         return NextResponse.json(
           { error: 'Error al marcar la cuota como cobrada', detail: instErr2.message },
@@ -164,20 +203,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       // Generar comisiones (pendientes) para este cobro — salvo que esté en revisión
       let commissionsGenerated = 0
       if (newCollection && !needsReview) {
-        const { data: saleFull } = await sb
-          .from('sales')
-          .select('id, setter_id, closer_id, affiliate_id, affiliate_commission_percent')
-          .eq('tenant_id', t.tenantId)
-          .eq('id', inst.sale_id)
-          .maybeSingle()
-        if (saleFull) {
-          commissionsGenerated = await generateCommissionsForCollection(
-            sb,
-            t.tenantId,
-            newCollection as Collection,
-            saleFull as Sale
-          )
-        }
+        commissionsGenerated = await generateCommissionsForCollection(
+          sb,
+          t.tenantId,
+          newCollection as Collection,
+          saleRow as unknown as Sale
+        )
       }
       return NextResponse.json({ ok: true, status: 'collected', commissionsGenerated, needsReview })
     }
@@ -192,6 +223,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
           last_reminder_at: new Date().toISOString(),
         })
         .eq('id', installmentId)
+        .eq('tenant_id', t.tenantId)
       if (delErr) {
         return NextResponse.json(
           { error: 'Error al marcar la cuota como morosa', detail: delErr.message },
@@ -206,6 +238,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       .from('sale_expected_installments')
       .update({ flagged_delinquent: false, status: 'pending' })
       .eq('id', installmentId)
+      .eq('tenant_id', t.tenantId)
     if (unflagErr) {
       return NextResponse.json({ error: 'Error al desmarcar la cuota', detail: unflagErr.message }, { status: 500 })
     }

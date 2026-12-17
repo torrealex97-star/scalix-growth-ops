@@ -51,14 +51,20 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     return NextResponse.redirect(new URL(`/${tenant}/login?error=ver_como_otp_invalido`, request.nextUrl.origin))
   }
 
+  // Cualquier salida DESPUÉS de canjear el OTP cierra la sesión recién puesta: si no se puede
+  // confirmar que es la del objetivo, o no se puede dejar constancia en auditoría, no puede quedar
+  // abierta una sesión ajena sin rastro.
+  const cerrarSesion = async (motivo: string) => {
+    await supabase.auth.signOut()
+    return NextResponse.redirect(new URL(`/${tenant}/login?error=${motivo}`, request.nextUrl.origin))
+  }
+
   // ¿La sesión que queda puesta es la del objetivo del ticket? (protección: un ticket robado sin
   // el OTP no sirve, y un OTP de otro usuario no entra por este ticket)
   const {
     data: { user },
   } = await supabase.auth.getUser()
-  if (user?.id !== ticket.ticket.objetivo.userId) {
-    return NextResponse.redirect(new URL(`/${tenant}/login?error=ver_como_desajuste`, request.nextUrl.origin))
-  }
+  if (user?.id !== ticket.ticket.objetivo.userId) return cerrarSesion('ver_como_desajuste')
 
   // AUDITORÍA. Queda registrado quién entró como quién, en qué subcuenta y cuándo. Sin esto,
   // "ver como" sería indistinguible de una sesión normal en los logs.
@@ -66,10 +72,12 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     auth: { autoRefreshToken: false, persistSession: false },
   })
   // audit_logs.tenant_id es NOT NULL: sin resolver el slug a UUID el insert fallaba SIEMPRE
-  // (y el try/catch de abajo no lo veía — supabase-js no lanza, devuelve { error }).
-  const { data: tenantRow } = await sb.from('tenants').select('id').eq('slug', tenant).maybeSingle()
+  // (supabase-js no lanza, devuelve `{ error }`).
+  const { data: tenantRow, error: tenantErr } = await sb.from('tenants').select('id').eq('slug', tenant).maybeSingle()
+  // La auditoría es parte del mecanismo de "ver como", no un extra: sin el id no se puede escribir.
+  if (tenantErr || !tenantRow) return cerrarSesion('ver_como_sin_auditoria')
   const { error: auditErr } = await sb.from('audit_logs').insert({
-    tenant_id: tenantRow?.id ?? null,
+    tenant_id: tenantRow.id,
     actor_user_id: ticket.ticket.superAdmin.user_id,
     entity_type: 'ver_como',
     entity_id: ticket.ticket.objetivo.userId,
@@ -81,8 +89,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       expira: new Date(ticket.ticket.exp).toISOString(),
     },
   })
-  // La auditoría no debe impedir la sesión, pero su fallo queda en los logs del servidor.
-  if (auditErr) console.error('[ver-como/entrar] no se pudo registrar en audit_logs:', auditErr.message)
+  // Un fallo del insert deja el mismo hueco que no poder resolver la subcuenta: se cierra la sesión
+  // en vez de seguir dentro sin rastro. Antes solo se escribía en los logs y la persona continuaba.
+  if (auditErr) return cerrarSesion('ver_como_sin_auditoria')
 
   return NextResponse.redirect(new URL(`/${tenant}/dashboard`, request.nextUrl.origin))
 }

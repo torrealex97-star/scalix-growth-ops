@@ -67,6 +67,7 @@ export default function TasksPage() {
   const [tasks, setTasks] = useState<Task[]>([])
   const [users, setUsers] = useState<DbUser[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
   const [q, setQ] = useState('')
   const [showNew, setShowNew] = useState(false)
   const [canDelete, setCanDelete] = useState(false)
@@ -105,6 +106,8 @@ export default function TasksPage() {
   })
 
   const load = async () => {
+    setLoading(true)
+    setLoadError(false)
     const supabase = createClient()
     const [tRes, uRes] = await Promise.all([
       (() => {
@@ -119,6 +122,13 @@ export default function TasksPage() {
       })(),
       activeUserNamesQuery(supabase, tenantId),
     ])
+    // Un fallo de lectura no es un tablero vacío: no se pintan columnas sin tareas.
+    if (tRes.error || uRes.error) {
+      setLoadError(true)
+      setLoading(false)
+      toast.error('No se pudieron cargar las tareas', { description: (tRes.error ?? uRes.error)?.message })
+      return
+    }
     setTasks((tRes.data as Task[]) || [])
     setUsers((uRes.data as DbUser[]) || [])
 
@@ -185,7 +195,11 @@ export default function TasksPage() {
       toast.error('Error al crear', { description: d?.error })
       return
     }
-    toast.success(d.emailed ? 'Tarea creada · aviso enviado por email' : 'Tarea creada')
+    if (d.emailWarning) {
+      toast.warning('Tarea creada, pero no se pudo avisar por email', { description: d.emailWarning })
+    } else {
+      toast.success(d.emailed ? 'Tarea creada · aviso enviado por email' : 'Tarea creada')
+    }
     setShowNew(false)
     setNt({ title: '', description: '', assignee_id: '', stage: 'backlog', priority: 'media', due_date: '' })
     load()
@@ -252,7 +266,13 @@ export default function TasksPage() {
       toast.error('Error al crear tareas', { description: d?.error })
       return
     }
-    toast.success(`${d.created} tarea(s) creadas${d.emailed ? ` · ${d.emailed} aviso(s) por email` : ''}`)
+    if (d.emailWarning) {
+      toast.warning(`${d.created} tarea(s) creadas, pero no se pudo avisar por email`, {
+        description: d.emailWarning,
+      })
+    } else {
+      toast.success(`${d.created} tarea(s) creadas${d.emailed ? ` · ${d.emailed} aviso(s) por email` : ''}`)
+    }
     setShowAI(false)
     setTranscript('')
     setProposals([])
@@ -338,7 +358,21 @@ export default function TasksPage() {
         </div>
       </div>
 
-      {loading ? (
+      {loadError ? (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-400"
+        >
+          <span>No se pudieron cargar las tareas. No se muestra un tablero vacío como si no hubiera trabajo.</span>
+          <button
+            type="button"
+            onClick={() => void load()}
+            className="rounded border border-amber-500/40 px-2 py-1 text-xs hover:bg-amber-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+          >
+            Reintentar
+          </button>
+        </div>
+      ) : loading ? (
         <Skeleton className="h-64" />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">

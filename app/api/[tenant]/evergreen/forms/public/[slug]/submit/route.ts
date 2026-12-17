@@ -72,12 +72,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
   if (!loaded.ok) return NextResponse.json({ error: loaded.error }, { status: loaded.status })
   const { form } = loaded
 
-  const { data: existing } = await sb
+  const { data: existing, error: existingErr } = await sb
     .from('form_responses')
     .select('id, status')
     .eq('tenant_id', form.tenantId)
     .eq('submission_id', b.submissionId)
     .maybeSingle()
+  // Sin saber si ya existe no se puede garantizar la idempotencia: no se reprocesa a ciegas.
+  if (existingErr) {
+    return NextResponse.json({ error: 'No se pudo comprobar tu respuesta. Inténtalo de nuevo.' }, { status: 500 })
+  }
 
   const vars: Record<string, string | undefined> = {}
   if (JSON.stringify(form.config).match(/\{\{\s*trustpilot_url\s*\}\}/)) {

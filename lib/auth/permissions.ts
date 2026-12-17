@@ -103,6 +103,8 @@ const DEPARTMENT_PREFIXES: Record<Department, string[]> = {
     '/marketing/contenido',
     '/marketing/formularios',
     '/instagram',
+    '/videos-cortos',
+    '/long-form',
     '/setting-ai',
     '/conversaciones',
     '/funnels',
@@ -132,7 +134,7 @@ export const NAV_PAGES: { href: string; label: string; dept: Department }[] = [
   { href: '/crm/seguimiento', label: 'CRM · Seguimiento', dept: 'ventas' },
   { href: '/crm/fathom-revision', label: 'CRM · Llamadas sin atribuir', dept: 'ventas' },
   { href: '/ventas/registro', label: 'Ventas & Cobros · Registro', dept: 'ventas' },
-  { href: '/ventas/pagos', label: 'Ventas & Cobros · Pagos', dept: 'ventas' },
+  { href: '/ventas/pagos', label: 'Ventas & Cobros · Cobros', dept: 'ventas' },
   { href: '/ventas/reservas', label: 'Ventas & Cobros · Reservas', dept: 'ventas' },
   { href: '/analitica/embudo', label: 'Analítica · Embudo', dept: 'ventas' },
   { href: '/analitica/ranking', label: 'Analítica · Ranking', dept: 'ventas' },
@@ -156,6 +158,13 @@ export const NAV_PAGES: { href: string; label: string; dept: Department }[] = [
   { href: '/instagram', label: 'Instagram · Rendimiento', dept: 'marketing' },
   { href: '/instagram/radar', label: 'Instagram · Radar de contenido', dept: 'marketing' },
   { href: '/instagram/carruseles', label: 'Instagram · Carruseles y Flyers', dept: 'marketing' },
+  { href: '/videos-cortos', label: 'Vídeos cortos · Rendimiento', dept: 'marketing' },
+  { href: '/videos-cortos/estilo', label: 'Vídeos cortos · Mi estilo', dept: 'marketing' },
+  { href: '/videos-cortos/youtube', label: 'Vídeos cortos · Shorts en YouTube', dept: 'marketing' },
+  { href: '/videos-cortos/hooks', label: 'Vídeos cortos · Probar hooks', dept: 'marketing' },
+  { href: '/long-form', label: 'Long form · Rendimiento', dept: 'marketing' },
+  { href: '/long-form/titulos', label: 'Long form · Título y miniatura', dept: 'marketing' },
+  { href: '/long-form/hooks', label: 'Long form · Probar hooks', dept: 'marketing' },
   { href: '/marketing/contenido', label: 'Contenido', dept: 'marketing' },
   { href: '/marketing/formularios', label: 'Formularios', dept: 'marketing' },
   { href: '/marketing/formularios/plantillas', label: 'Formularios · Plantillas', dept: 'marketing' },
@@ -207,7 +216,28 @@ export const PREFIJOS_UNIVERSALES: readonly string[] = ['/formacion']
 
 const PERSONAL_HOME_ROLES: ReadonlySet<AppRole> = new Set<AppRole>(['setter', 'closer', 'affiliate'])
 
+/**
+ * «También CSM»: una persona con rol funcional de ventas (p. ej. closer) que además hace el seguimiento de alumnos.
+ * El rol funcional es único por persona, así que esto va aparte (`users.also_csm`, solo lo cambia un admin). Suma
+ * las pantallas de Customer Success a las que ya tiene; no quita ninguna.
+ */
 export function allowedPrefixesFor(
+  role: AppRole,
+  deptOverrides?: string[] | null,
+  pageOverrides?: string[] | null,
+  tambienCsm = false
+): string[] | undefined {
+  const base = prefijosBase(role, deptOverrides, pageOverrides)
+  if (!tambienCsm || !base || base.length === 0) return base
+  return Array.from(new Set([...base, ...normalizeAllowedPrefixes(ROLE_ALLOWED_PREFIXES.csm ?? [])]))
+}
+
+/** ¿Puede ver y mover el seguimiento de alumnos? Rol de gestión o capacidad «también CSM». */
+export const ROLES_GESTION_ALUMNOS: readonly string[] = ['admin', 'director', 'manager', 'csm']
+export const puedeGestionarAlumnos = (role: string | null | undefined, tambienCsm = false) =>
+  tambienCsm || ROLES_GESTION_ALUMNOS.includes(role ?? '')
+
+function prefijosBase(
   role: AppRole,
   deptOverrides?: string[] | null,
   pageOverrides?: string[] | null
@@ -310,6 +340,8 @@ const ROLE_ALLOWED_PREFIXES: Partial<Record<AppRole, string[]>> = {
     '/marketing/contenido',
     '/marketing/formularios',
     '/instagram',
+    '/videos-cortos',
+    '/long-form',
     '/settings/data-health',
     '/setting-ai',
     '/conversaciones',
@@ -397,4 +429,35 @@ export const PERMISSIONS = {
   canDeleteAuditLog: (_role: AppRole) => false,
   canViewSettings: (role: AppRole) => role === 'admin',
   canExportData: (role: AppRole) => ['admin', 'director'].includes(role),
+}
+
+/**
+ * Páginas del catálogo que un rol ve POR DEFECTO, sin overrides. Es la preselección que el admin ve al
+ * abrir a una persona en Configuración › Usuarios: lo que su posición le da, ya marcado.
+ *
+ * Roles de liderazgo (admin/director/manager) no tienen lista propia en `ROLE_ALLOWED_PREFIXES`:
+ * `allowedPrefixesFor` devuelve `undefined` = sin restricción, y aquí eso significa todas las páginas.
+ */
+export function paginasPorDefectoDeRol(role: string | null | undefined): string[] {
+  if (!role) return []
+  const zonas = allowedPrefixesFor(role as AppRole, null, null)
+  if (!zonas || zonas.length === 0) return NAV_PAGES.map((p) => p.href)
+  return NAV_PAGES.filter((p) => zonas.some((z) => p.href === z || p.href.startsWith(z) || z.startsWith(p.href))).map(
+    (p) => p.href
+  )
+}
+
+/**
+ * Selección del admin → valor que se guarda en `users.page_overrides`.
+ *
+ * Si la lista es la misma que la de su rol (o está vacía), se guarda `null`: la persona sigue heredando
+ * el rol y recoge sus cambios futuros. Solo se guarda una lista EXPLÍCITA cuando el admin añade o quita
+ * algo, que es justo lo que pidió: el rol preselecciona, el admin ajusta.
+ */
+export function overrideDesdeSeleccion(role: string | null | undefined, seleccion: readonly string[]): string[] | null {
+  const limpio = Array.from(new Set(seleccion.map((h) => h.trim()).filter(Boolean)))
+  if (limpio.length === 0) return null
+  const porDefecto = paginasPorDefectoDeRol(role)
+  const mismaLista = limpio.length === porDefecto.length && limpio.every((h) => porDefecto.includes(h))
+  return mismaLista ? null : limpio
 }

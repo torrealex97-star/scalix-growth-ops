@@ -1,24 +1,37 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { refreshOwnMediaUrl, type IgConfig } from '@/lib/instagram/client'
 import { isYoutubeConfigured, uploadReelToYoutube, fetchVideoStats, type YoutubeEnv } from './client'
+import { paqueteShort } from './packaging'
 
 type PendingMedia = {
   caption: string | null
   permalink: string | null
   media_url: string | null
   published_at: string | null
+  /** Si el reel ya se analizó, su hook/tema compiten como título del Short. */
+  ai_analysis?: { hook?: string; tema?: string } | null
 }
 type PendingRow = { ig_media_external_id: string; ig_media: PendingMedia | null }
 
 // Encola (status='pending') cualquier reel propio que aún no tenga fila en youtube_uploads.
 async function enqueuePendingReels(sb: SupabaseClient, tenantId: string): Promise<void> {
-  const { data: allReels } = await sb
+  const { data: allReels, error: reelsErr } = await sb
     .from('ig_media')
     .select('external_id')
     .eq('tenant_id', tenantId)
     .eq('media_product_type', 'REELS')
     .not('media_url', 'is', null)
-  const { data: known } = await sb.from('youtube_uploads').select('ig_media_external_id').eq('tenant_id', tenantId)
+  const { data: known, error: knownErr } = await sb
+    .from('youtube_uploads')
+    .select('ig_media_external_id')
+    .eq('tenant_id', tenantId)
+  // Si cualquiera de las dos lecturas falla, «lo ya subido» sale vacío y se re-encolaría todo: la
+  // misma fila duplicada por cada pasada. No se encola nada y se deja rastro; el cron reintenta.
+  const lecturaErr = reelsErr ?? knownErr
+  if (lecturaErr) {
+    console.error('[youtube/backfill] no se pudo comparar lo subido; no se encola nada:', lecturaErr.message)
+    return
+  }
   const knownSet = new Set((known ?? []).map((r) => r.ig_media_external_id))
   const toEnqueue = (allReels ?? [])
     .filter((r) => !knownSet.has(r.external_id))
@@ -38,13 +51,26 @@ async function loadPendingRows(sb: SupabaseClient, tenantId: string): Promise<Pe
   if (!pendingUploads?.length) return []
   const { data: pendingMedia } = await sb
     .from('ig_media')
-    .select('external_id, caption, permalink, media_url, published_at')
+    // Solo hook/tema del análisis: el JSONB entero lleva la medición palabra a palabra (egress del cron).
+    .select(
+      'external_id, caption, permalink, media_url, published_at, ai_hook:ai_analysis->>hook, ai_tema:ai_analysis->>tema'
+    )
     .eq('tenant_id', tenantId)
     .in(
       'external_id',
       pendingUploads.map((r) => r.ig_media_external_id)
     )
-  const mediaByExternalId = new Map((pendingMedia ?? []).map((m) => [m.external_id, m]))
+  type FilaMedia = Omit<PendingMedia, 'ai_analysis'> & {
+    external_id: string
+    ai_hook: string | null
+    ai_tema: string | null
+  }
+  const mediaByExternalId = new Map(
+    ((pendingMedia ?? []) as unknown as FilaMedia[]).map(({ ai_hook, ai_tema, ...m }) => [
+      m.external_id,
+      { ...m, ai_analysis: ai_hook || ai_tema ? { hook: ai_hook ?? undefined, tema: ai_tema ?? undefined } : null },
+    ])
+  )
   return pendingUploads.map((r) => ({
     ig_media_external_id: r.ig_media_external_id,
     ig_media: mediaByExternalId.get(r.ig_media_external_id) ?? null,
@@ -56,7 +82,8 @@ async function uploadOne(
   cfg: IgConfig,
   tenantId: string,
   row: PendingRow,
-  env: YoutubeEnv
+  env: YoutubeEnv,
+  deadlineMs?: number
 ): Promise<boolean> {
   const media = row.ig_media
   if (!media) return false
@@ -84,9 +111,17 @@ async function uploadOne(
     // media_url de IG expira; la refrescamos justo antes de descargar por si el reel es de hace días.
     const freshUrl = (await refreshOwnMediaUrl(cfg, row.ig_media_external_id)) || media.media_url
     if (!freshUrl) throw new Error('Sin media_url disponible')
-    const caption = media.caption || ''
-    const title = caption.split('\n')[0]?.slice(0, 90) || 'Nuevo Reel'
-    const result = await uploadReelToYoutube(freshUrl, title, `${caption}\n\nOriginal: ${media.permalink ?? ''}`, env)
+    // Packaging con las reglas de yt-package/yt-seo (lib/youtube/packaging.ts), no la primera línea del caption.
+    const paquete = paqueteShort({ caption: media.caption, permalink: media.permalink, analysis: media.ai_analysis })
+    const result = await uploadReelToYoutube(
+      freshUrl,
+      paquete.titulo,
+      paquete.descripcion,
+      env,
+      // Descarga + subida acotadas a lo que le queda al sync de Instagram que nos llamó: una subida
+      // arrancada a última hora se llevaba la lambda por delante.
+      deadlineMs == null ? undefined : Math.max(5_000, deadlineMs - Date.now())
+    )
     const { error: markUploadedErr } = await sb
       .from('youtube_uploads')
       .update({
@@ -168,9 +203,10 @@ export async function runYoutubeSync(
   cfg: IgConfig,
   tenantId: string,
   env: YoutubeEnv,
-  opts: { backfillLimit: number }
+  opts: { backfillLimit: number; deadlineMs?: number }
 ): Promise<number> {
   if (!isYoutubeConfigured(env)) return 0
+  const quedaTiempo = () => opts.deadlineMs == null || Date.now() < opts.deadlineMs
 
   const { data: marker } = await sb
     .from('app_settings')
@@ -193,9 +229,12 @@ export async function runYoutubeSync(
 
   let uploaded = 0
   for (const row of [...newOnes, ...backfillOnes]) {
-    if (await uploadOne(sb, cfg, tenantId, row, env)) uploaded++
+    // Con deadline no se arranca una subida que ya no cabe: la fila sigue 'pending' y la recoge la
+    // pasada siguiente, mejor que dejar la función a medias con un 'uploading' colgado.
+    if (!quedaTiempo()) break
+    if (await uploadOne(sb, cfg, tenantId, row, env, opts.deadlineMs)) uploaded++
   }
 
-  await refreshYoutubeStats(sb, tenantId, env)
+  if (quedaTiempo()) await refreshYoutubeStats(sb, tenantId, env)
   return uploaded
 }
