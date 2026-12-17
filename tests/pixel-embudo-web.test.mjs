@@ -117,3 +117,18 @@ test('un Typeform incrustado recibe los campos ocultos sin pisar los de la pági
     [{ vsl: 'visor-123456' }]
   )
 })
+
+test('todo evento que envía el pixel está permitido en la ingesta', async () => {
+  const { readFileSync } = await import('node:fs')
+  const { TRACKER_JS } = await import('../lib/tracking/tracker-js.ts')
+  const ruta = readFileSync(new URL('../app/api/track/[site]/route.ts', import.meta.url), 'utf8')
+  const permitidos = new Set(
+    ruta.slice(ruta.indexOf('ALLOWED_EVENTS'), ruta.indexOf('MAX_PAYLOAD_BYTES')).match(/'[a-z_]+'/g)
+  )
+  const enviados = [...TRACKER_JS.matchAll(/\bsend\('([a-z_]+)'/g)].map((m) => `'${m[1]}'`)
+  assert.ok(enviados.includes("'vsl_viewer'"))
+  assert.deepEqual(
+    enviados.filter((e) => !permitidos.has(e)),
+    []
+  )
+})

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { ROLES_GESTION } from '@/lib/conversaciones/acciones'
-import { sincronizarDmGhl } from '@/lib/conversaciones/sincronizar'
+import { cuentasPermitidas, sincronizarDmGhl } from '@/lib/conversaciones/sincronizar'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { cfgDesdeEnv } from '@/lib/ghl/conversaciones'
 import { recordSyncRun, SyncBusyError } from '@/lib/integrations/sync-runs'
@@ -34,10 +34,17 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ te
         trigger: 'manual',
         secrets: [cfg.token],
       },
-      () => sincronizarDmGhl(sb, sesion.tenantId, cfg, { deadline: Date.now() + 45_000 }),
+      () =>
+        sincronizarDmGhl(sb, sesion.tenantId, cfg, {
+          cuentas: cuentasPermitidas(tc.GHL_DM_CUENTAS),
+          deadline: Date.now() + 45_000,
+        }),
       (x) => ({
         rowsWritten: x.mensajes,
-        failures: x.fallidas > 0 ? [`${x.fallidas} conversaciones no se pudieron importar`] : [],
+        failures: [
+          ...(x.fallidas > 0 ? [`${x.fallidas} conversaciones no se pudieron importar`] : []),
+          ...(x.omitidas > 0 ? [`${x.omitidas} conversaciones se omiten tras varios intentos`] : []),
+        ],
         detail: x,
       })
     )
