@@ -90,7 +90,16 @@ Ejemplos de buenas respuestas por fase (apertura, cualificación, objeción, pro
 `guion.ejemplos`): lo que dice el lead y cómo contestaría el agente. Entran al prompt como estilo, longitud y estructura —
 NO como datos— y antes de las reglas duras. Un ejemplo que rompa una regla dura (`validarBorrador`: precio, datos de pago,
 enlace ajeno, tema prohibido…) no se guarda: la pantalla lo marca y bloquea el guardado, y `leerConfigAgente` lo descarta
-igualmente. Pendiente: alimentarlos con borradores ya aprobados.
+igualmente.
+
+**Desde borradores aprobados.** El botón «Buscar sugerencias» (`GET …/agente/ejemplos-sugeridos`, solo admin/director, solo
+lectura, 4 lecturas acotadas por subcuenta y nunca por sondeo) propone ejemplos a partir de los últimos 60 borradores
+aprobados: lo que dijo el lead y lo que se envió (con las correcciones de la persona si las hubo; los corregidos van
+primero). Se anonimizan correos, teléfonos y usuarios (`anonimizar`) y se descartan los vacíos, los de más de 400
+caracteres, los repetidos o ya existentes y los que rompan una regla dura con los enlaces del guion. La fase se propone
+(enlace → propuesta de llamada; pega → objeción; resto → cualificación) y la persona elige dónde añadirlo. **Nunca se guardan
+solos**: se añaden al editor y pasan por las mismas reglas al guardar. Ojo: un ejemplo entra al prompt de todas las
+conversaciones, así que hay que revisar que no quede nada que identifique a una persona (nombres propios, por ejemplo).
 
 ## Tiempos de respuesta
 

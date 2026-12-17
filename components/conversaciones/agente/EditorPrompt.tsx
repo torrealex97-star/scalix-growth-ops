@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Plus, Trash2, FlaskConical, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -33,6 +33,8 @@ import {
   type OrigenGuion,
   type PasoGuion,
 } from '@/lib/conversaciones/redactor'
+import { cabeEnFase, type Sugerencia } from '@/lib/conversaciones/ejemplos-sugeridos'
+import { useTenant } from '@/lib/tenant-context'
 import { formatNumber } from '@/lib/utils'
 import type { EstadoAgente } from './useAgente'
 
@@ -527,6 +529,110 @@ function TemasProhibidos({ temas, onCambiar }: { temas: readonly string[]; onCam
   )
 }
 
+/**
+ * Sugerencias desde borradores aprobados: lo que una persona aprobó (o corrigió) es la mejor muestra de «así quiero que
+ * conteste». Se piden con el botón (sin sondeo), se anonimizan y NO se guardan solas: se añaden al editor y pasan por
+ * las mismas reglas duras al guardar.
+ */
+function SugerenciasDeBorradores({
+  ejemplos,
+  onCambiar,
+}: {
+  ejemplos: EjemploFase[]
+  onCambiar: (e: EjemploFase[]) => void
+}) {
+  const tenant = useTenant()
+  const [estado, setEstado] = useState<'inicial' | 'cargando' | 'listo' | 'error'>('inicial')
+  const [sugerencias, setSugerencias] = useState<Sugerencia[]>([])
+  const [aprobados, setAprobados] = useState(0)
+  const [error, setError] = useState<string | null>(null)
+  const ctl = useRef<AbortController | null>(null)
+  useEffect(() => () => ctl.current?.abort(), [])
+
+  async function cargar() {
+    ctl.current?.abort()
+    const c = new AbortController()
+    ctl.current = c
+    setEstado('cargando')
+    setError(null)
+    try {
+      const res = await fetch(`/api/${tenant}/evergreen/conversaciones/agente/ejemplos-sugeridos`, { signal: c.signal })
+      const body = await res.json().catch(() => ({}))
+      if (c.signal.aborted) return
+      if (!res.ok) {
+        setError(body.error ?? 'No se pudieron cargar las sugerencias')
+        setEstado('error')
+        return
+      }
+      setSugerencias(body.sugerencias ?? [])
+      setAprobados(body.borradoresAprobados ?? 0)
+      setEstado('listo')
+    } catch (e) {
+      if (c.signal.aborted) return
+      setError(e instanceof Error ? e.message : 'No se pudieron cargar las sugerencias')
+      setEstado('error')
+    }
+  }
+
+  function anadir(sg: Sugerencia, fase: FaseEjemplo) {
+    if (!cabeEnFase(ejemplos, fase)) return
+    onCambiar([...ejemplos, { fase, lead: sg.lead, agente: sg.agente }])
+    setSugerencias((l) => l.filter((x) => x.eventoId !== sg.eventoId))
+  }
+
+  return (
+    <div className="space-y-2 rounded-lg border border-dashed border-border p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h4 className="text-sm font-medium text-foreground">Desde borradores aprobados</h4>
+          <p className="text-xs text-muted-foreground">
+            Usa como ejemplo lo que ya aprobaste o corregiste. Se quitan correos, teléfonos y usuarios, pero revisa que
+            no quede nada que identifique a nadie.
+          </p>
+        </div>
+        <Button type="button" size="sm" variant="outline" disabled={estado === 'cargando'} onClick={cargar}>
+          {estado === 'cargando' ? 'Buscando…' : estado === 'inicial' ? 'Buscar sugerencias' : 'Actualizar'}
+        </Button>
+      </div>
+      {estado === 'error' && <p className="text-xs text-destructive">{error}</p>}
+      {estado === 'listo' && sugerencias.length === 0 && (
+        <p className="text-xs text-muted-foreground">
+          {aprobados === 0
+            ? 'Aún no hay borradores aprobados. Aprueba algunos en modo Borrador y vuelve.'
+            : 'Los borradores aprobados no sirven como ejemplo (repetidos, demasiado largos o con una regla rota).'}
+        </p>
+      )}
+      {sugerencias.map((sg) => (
+        <div key={sg.eventoId} className="space-y-1 rounded-md bg-muted p-2 text-xs">
+          {sg.lead && (
+            <p className="text-muted-foreground">
+              <span className="font-medium text-foreground">Lead:</span> {sg.lead}
+            </p>
+          )}
+          <p className="text-muted-foreground">
+            <span className="font-medium text-foreground">Agente:</span> {sg.agente}
+            {sg.editado && <span className="ml-1 text-foreground">(corregido por una persona)</span>}
+          </p>
+          <div className="flex flex-wrap items-center gap-1">
+            {FASES_EJEMPLO.map((f) => (
+              <Button
+                key={f}
+                type="button"
+                size="sm"
+                variant={f === sg.fase ? 'default' : 'outline'}
+                disabled={!cabeEnFase(ejemplos, f)}
+                onClick={() => anadir(sg, f)}
+              >
+                + {ETIQUETA_FASE[f]}
+              </Button>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 const AYUDA_FASE: Record<FaseEjemplo, string> = {
   apertura: 'El primer mensaje: cómo saluda y engancha.',
   cualificacion: 'Cómo pregunta para entender su situación, una cosa cada vez.',
@@ -558,6 +664,7 @@ function EjemplosPorFase({ guion, onCambiar }: { guion: GuionAgente; onCambiar: 
           pago, un enlace que no sea el de agenda, un tema prohibido) no se puede guardar.
         </p>
       </div>
+      <SugerenciasDeBorradores ejemplos={ejemplos} onCambiar={onCambiar} />
       {FASES_EJEMPLO.map((fase) => {
         const delaFase = ejemplos.map((e, i) => ({ e, i })).filter((x) => x.e.fase === fase)
         return (
