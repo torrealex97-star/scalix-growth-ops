@@ -16,7 +16,7 @@
 // su web; si la página define window.gopNoMeta = true, el Pixel no se carga.
 //   <script defer src=".../tracker.js" data-site="gop_pk_xxx" data-meta-pixel="1234567890"></script>
 // _fbp/_fbc: se leen de las cookies de Meta (o se arma _fbc desde el fbclid) y viajan con cada evento.
-export const TRACKER_JS_VERSION = '1.4.0'
+export const TRACKER_JS_VERSION = '1.5.0'
 
 export const TRACKER_JS = String.raw`
 (function () {
@@ -221,6 +221,7 @@ export const TRACKER_JS = String.raw`
   // identificadores anónimos como campos ocultos (gop_id, gop_vsl, gop_page): el webhook los usa para
   // unir la respuesta con la visita y con lo que vio del vídeo.
   var VSL_KEY = 'gop_vsl'
+  var visorAnotado = false
   var APP_ORIGIN = script.src.replace(/^(https?:\/\/[^/]+).*$/, '$1')
 
   function vslId() {
@@ -276,6 +277,32 @@ export const TRACKER_JS = String.raw`
   } catch (e) {
     // Navegador sin esta API: se mantiene el tracking de páginas.
   }
+  // Los Typeform incrustados (data-tf-live / data-tf-widget) no tienen enlace que pulsar: los campos
+  // ocultos van en data-tf-hidden y hay que ponerlos antes de que el embed se inicie. Sin tocar el
+  // código de la web anfitriona; se respetan los campos que la página ya hubiera puesto.
+  function marcarEmbeds() {
+    try {
+      var els = document.querySelectorAll('[data-tf-live],[data-tf-widget]')
+      for (var i = 0; i < els.length; i++) {
+        var actual = els[i].getAttribute('data-tf-hidden') || ''
+        var nuevos = actual ? [actual] : []
+        var extra = ocultos()
+        for (var k in extra) {
+          if ((',' + actual).indexOf(',' + k + '=') === -1) nuevos.push(k + '=' + String(extra[k]).replace(/,/g, '%2C'))
+        }
+        var valor = nuevos.join(',')
+        if (valor !== actual) els[i].setAttribute('data-tf-hidden', valor)
+      }
+    } catch (e) {
+      // Nunca interferir con la página anfitriona.
+    }
+  }
+  marcarEmbeds()
+  try {
+    new MutationObserver(marcarEmbeds).observe(document.documentElement, { childList: true, subtree: true })
+  } catch (e) {
+    // Navegador sin esta API: quedan marcados los embeds ya presentes.
+  }
   // El reproductor del VSL (iframe de la app) anuncia su visor anónimo.
   window.addEventListener('message', function (e) {
     var d = e.data
@@ -284,6 +311,13 @@ export const TRACKER_JS = String.raw`
       localStorage.setItem(VSL_KEY, d.anonId.slice(0, 128))
     } catch (err) {
       // Sin storage: el vídeo no se podrá unir al formulario en esta visita.
+    }
+    // El formulario puede haberse iniciado antes que el reproductor: se anota el visor en la visita
+    // para que el webhook lo encuentre aunque la respuesta llegue sin gop_vsl.
+    if (!visorAnotado) {
+      visorAnotado = true
+      send('vsl_viewer', { vsl: d.anonId.slice(0, 128) })
+      marcarEmbeds()
     }
   })
 
