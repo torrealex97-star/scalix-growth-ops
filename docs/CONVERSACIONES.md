@@ -71,8 +71,9 @@ envíen. Sin guion propio el agente usa los campos estructurados de arriba, como
 - Que el workflow de GHL envíe el cuerpo con `conversationId, messageId, contactId, direction, messageType, body, dateAdded`.
 - Si GHL permite/rechaza enviar por «IG» fuera de las 24 h (hoy la app impone 24 h para todos).
 - Que el eco saliente de GHL trae el mismo texto que se envió (así se reconoce).
-- La migración `20261216100000_conversaciones_guion_versiones.sql` (versiones del guion) NO está aplicada en
-  producción: hace falta dry-run, test de aislamiento entre dos subcuentas y `get_advisors` antes de confirmarla.
+- La migración `20261216100000_conversaciones_guion_versiones.sql` está aplicada en producción desde el 2026-12-17
+  (dry-run con rollback, aislamiento sin membresía = 0 filas, advisors sin avisos nuevos). El aviso INFO de FK sin índice
+  en `autor_user_id` es esperado: la tabla tiene como máximo 10 filas por subcuenta.
 - El editor del guion y la pestaña de Entrenamiento no se han probado en un navegador con sesión real (solo código
   fuente, tipos y lint).
 
