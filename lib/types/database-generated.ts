@@ -2346,6 +2346,35 @@ export type EsquemaPublico = {
         tenant_id: string | undefined
       }
     }
+    ConversacionesGuionVersiones: {
+      Row: {
+        id: string
+        tenant_id: string
+        version: number
+        texto: string
+        activa: boolean
+        autor_user_id: string | null
+        created_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        version: number
+        texto: string
+        activa: boolean | undefined
+        autor_user_id: string | null | undefined
+        created_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        version: number | undefined
+        texto: string | undefined
+        activa: boolean | undefined
+        autor_user_id: string | undefined
+        created_at: string | undefined
+      }
+    }
     ConversationEvents: {
       Row: {
         id: string
