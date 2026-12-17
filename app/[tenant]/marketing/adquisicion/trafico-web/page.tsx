@@ -210,7 +210,10 @@ export default function TraficoWebPage() {
           />
           <TopLista
             titulo="Páginas más vistas"
-            filas={a?.topPaginas ?? []}
+            filas={(a?.topPaginas ?? []).map((f) => ({
+              ...f,
+              clave: `${f.clave} · ${formatNumber(f.leads)} leads · ${formatNumber(f.formularios)} formularios`,
+            }))}
             vacio={loading ? 'Cargando…' : 'Sin páginas todavía.'}
           />
         </div>

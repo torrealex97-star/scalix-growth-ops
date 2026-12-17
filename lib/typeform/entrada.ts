@@ -4,6 +4,7 @@ import { getOrCreateContact } from '@/lib/contacts/resolve'
 import { guardarCualificacion, registrarOrigen } from '@/lib/contacts/origen-y-cualificacion'
 import { hechoDesdeSobre } from '@/lib/eventos/canonico'
 import { verificarFirmaTypeform } from '@/lib/webhooks/typeform'
+import { enlazarFormularioWeb } from '@/lib/tracking/formulario-web'
 import { escaparLike } from '@/lib/search/like'
 import { listaFormulariosFeedback, normalizarRespuestaTypeform, type RespuestaTypeform } from '@/lib/typeform/respuesta'
 
@@ -214,6 +215,16 @@ export async function procesarRespuestaTypeform(
   if (contactId && respuesta.proposito === 'feedback') {
     const ok = await registrarFeedback(sb, tenantId, contactId, respuesta, ahora)
     if (!ok) return responder({ error: 'No se pudo registrar el feedback' }, 500)
+  }
+
+  if (contactId && respuesta.proposito === 'lead') {
+    await enlazarFormularioWeb(sb, tenantId, respuesta.ocultos, {
+      token: respuesta.token,
+      email: respuesta.email,
+      telefono: respuesta.telefono,
+      contactId,
+      ocurridoEn: respuesta.enviadoEn ?? ahora,
+    })
   }
 
   const hechoOk = await escribirHecho(sb, tenantId, sobreId, respuesta, contactId, ahora)

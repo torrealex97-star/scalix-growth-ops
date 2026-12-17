@@ -21,7 +21,7 @@ test('cuenta visitantes y sesiones distintos, no filas', () => {
   assert.equal(r.visitantes, 2)
   assert.equal(r.sesiones, 3)
   assert.equal(r.paginasVistas, 4)
-  assert.deepEqual(r.topPaginas[0], { clave: '/oferta', visitantes: 2, porcentaje: 100 })
+  assert.deepEqual(r.topPaginas[0], { clave: '/oferta', visitantes: 2, porcentaje: 100, leads: 0, formularios: 0 })
 })
 
 test('la fuente es utm_source, luego referrer, y cada visitante cuenta una vez (su primera visita)', () => {

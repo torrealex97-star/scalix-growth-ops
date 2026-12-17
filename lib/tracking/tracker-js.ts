@@ -16,7 +16,7 @@
 // su web; si la página define window.gopNoMeta = true, el Pixel no se carga.
 //   <script defer src=".../tracker.js" data-site="gop_pk_xxx" data-meta-pixel="1234567890"></script>
 // _fbp/_fbc: se leen de las cookies de Meta (o se arma _fbc desde el fbclid) y viajan con cada evento.
-export const TRACKER_JS_VERSION = '1.3.1'
+export const TRACKER_JS_VERSION = '1.4.0'
 
 export const TRACKER_JS = String.raw`
 (function () {
@@ -215,6 +215,77 @@ export const TRACKER_JS = String.raw`
     send(event.replace(/[^a-z0-9_]/gi, '_').toLowerCase().slice(0, 60), props)
   }
   window.gop.version = VERSION
+
+  // ---- Clics del embudo e identidad hacia Typeform y Calendly (sin PII) ----
+  // Un clic a formulario, agenda, WhatsApp o vídeo se anota como cta_click. A Typeform viajan los
+  // identificadores anónimos como campos ocultos (gop_id, gop_vsl, gop_page): el webhook los usa para
+  // unir la respuesta con la visita y con lo que vio del vídeo.
+  var VSL_KEY = 'gop_vsl'
+  var APP_ORIGIN = script.src.replace(/^(https?:\/\/[^/]+).*$/, '$1')
+
+  function vslId() {
+    try {
+      return localStorage.getItem(VSL_KEY) || ''
+    } catch (e) {
+      return ''
+    }
+  }
+  function ocultos() {
+    var out = { gop_id: anonId(), gop_page: window.location.origin + window.location.pathname }
+    var v = vslId()
+    if (v) out.gop_vsl = v
+    return out
+  }
+  function tipoDestino(u) {
+    var h = u.hostname
+    if (/(^|\.)typeform\.com$/.test(h)) return 'formulario'
+    if (/(^|\.)calendly\.com$/.test(h)) return 'agenda'
+    if (/^(wa\.me|api\.whatsapp\.com)$/.test(h)) return 'whatsapp'
+    if (/\/([a-z]+-)?agenda(\/|$)/.test(u.pathname)) return 'agenda'
+    if (/\/vsl(\/|$)/.test(u.pathname)) return 'video'
+    return ''
+  }
+  function onClick(ev) {
+    try {
+      var a = ev.target && ev.target.closest ? ev.target.closest('a[href]') : null
+      if (!a) return
+      var u = new URL(a.getAttribute('href'), window.location.href)
+      var tipo = tipoDestino(u)
+      if (!tipo) return
+      if (/(^|\.)typeform\.com$/.test(u.hostname)) {
+        var hash = new URLSearchParams(u.hash.slice(1))
+        var extra = ocultos()
+        for (var k in extra) hash.set(k, extra[k])
+        u.hash = hash.toString()
+        a.setAttribute('href', u.toString())
+      } else if (/(^|\.)calendly\.com$/.test(u.hostname) && vslId() && !u.searchParams.has('salesforce_uuid')) {
+        u.searchParams.set('salesforce_uuid', vslId())
+        a.setAttribute('href', u.toString())
+      }
+      send('cta_click', {
+        cta: String(a.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 60),
+        tipo: tipo,
+        destino: (u.hostname + u.pathname).slice(0, 200),
+      })
+    } catch (e) {
+      // Nunca interferir con el clic de la página anfitriona.
+    }
+  }
+  try {
+    document.addEventListener('click', onClick, true)
+  } catch (e) {
+    // Navegador sin esta API: se mantiene el tracking de páginas.
+  }
+  // El reproductor del VSL (iframe de la app) anuncia su visor anónimo.
+  window.addEventListener('message', function (e) {
+    var d = e.data
+    if (e.origin !== APP_ORIGIN || !d || d.__tccvsl !== 'ready' || typeof d.anonId !== 'string') return
+    try {
+      localStorage.setItem(VSL_KEY, d.anonId.slice(0, 128))
+    } catch (err) {
+      // Sin storage: el vídeo no se podrá unir al formulario en esta visita.
+    }
+  })
 
   // ---- Auto-track: page_view en carga y en navegación SPA (history API) ----
   var lastPath = window.location.pathname + window.location.search

@@ -60,8 +60,12 @@ test('métricas prefieren intervalos precisos y declaran el fallback histórico'
 })
 
 test('identify enlaza con CRM solo por email exacto dentro del tenant', () => {
-  const route = read('app/api/vsl/identify/route.ts')
-  assert.match(route, /tenant_id = \$\{sess\.tenant_id\} AND lower\(email\) = \$\{cleanEmail\}/)
+  assert.match(
+    read('app/api/vsl/identify/route.ts'),
+    /enlazarVisorConContacto\(sess\.tenant_id, sess\.id, cleanEmail\)/
+  )
+  const route = read('lib/vsl/enlazar.ts')
+  assert.match(route, /tenant_id = \$\{tenantId\} AND lower\(email\) = \$\{email\}/)
   assert.match(route, /verified_form_email/)
   assert.match(route, /video_viewer_identified/)
   assert.match(route, /ON CONFLICT \(tenant_id, viewer_id, contact_id\)/)
