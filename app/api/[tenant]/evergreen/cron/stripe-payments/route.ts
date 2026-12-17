@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
-import { syncStripePayments } from '@/lib/finance/stripePaymentsSync'
+import { syncStripePaymentsAlDia } from '@/lib/finance/stripePaymentsSync'
 import { syncReservationRefunds } from '@/lib/finance/reservationRefundSync'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { recordSyncRun, SyncBusyError } from '@/lib/integrations/sync-runs'
@@ -68,22 +68,29 @@ export async function GET(req: NextRequest) {
             trigger: 'cron',
             secrets: [cfg.STRIPE_SECRET_KEY],
           },
-          // Presupuesto por subcuenta para no pisar las demás: si Stripe tiene más historial del
-          // que cabe, `truncated` lo declara y la siguiente ejecución continúa (upsert idempotente).
+          // Cada pasada refresca lo reciente y AVANZA el histórico desde el pago más antiguo del espejo
+          // (varias ejecuciones hasta ponerse al día). Si Stripe tiene más de lo que cabe en una pasada,
+          // eso es progreso, no avería: solo se declara fallo si la pasada queda cortada SIN avanzar.
           () =>
-            syncStripePayments(sb, tn.id, cfg.STRIPE_SECRET_KEY!, cfg.STRIPE_ACCOUNT_ID, {
+            syncStripePaymentsAlDia(sb, tn.id, cfg.STRIPE_SECRET_KEY!, cfg.STRIPE_ACCOUNT_ID, {
               deadline: Math.min(Date.now() + 30_000, cuota.deadlineMs),
             }),
           (r) => ({
             rowsWritten: r.written,
-            failures: r.truncated
-              ? ['Stripe tenía más pagos por leer de los que caben en una ejecución: se completará en la siguiente.']
-              : [],
+            failures:
+              r.truncated && !r.progreso
+                ? [
+                    'La sincronización de Stripe quedó cortada sin avanzar el histórico: hay pagos antiguos sin registrar. Revisa los límites de uso de Stripe o ejecútala a mano.',
+                  ]
+                : [],
             detail: {
               pagos: r.written,
               devueltos: r.refunded,
               paginas: r.pages,
               truncado: r.truncated,
+              historico_pendiente: r.truncated && r.progreso,
+              frontera_antes: r.fronteraAntes,
+              frontera_despues: r.fronteraDespues,
               fees_pendientes: r.feesPendientes,
             },
           })
