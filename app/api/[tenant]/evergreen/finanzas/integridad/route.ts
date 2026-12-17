@@ -2,10 +2,12 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { auditarIntegridad } from '@/lib/finance/integrityAudit'
-import type { AuditCobro, AuditCuota, AuditPago, AuditVenta } from '@/lib/finance/integrityAudit'
+import type { AuditCobro, AuditCuota, AuditPago, AuditSuscripcion, AuditVenta } from '@/lib/finance/integrityAudit'
+import { leerSuscripciones } from '@/lib/finance/stripeSubscriptions'
+import { getTenantConfigWithFallback } from '@/lib/config'
 
 export const runtime = 'nodejs'
-export const maxDuration = 30
+export const maxDuration = 45
 
 const DIAS = 120
 const LIMITE = 3000
@@ -43,7 +45,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ ten
         .limit(LIMITE),
       sb
         .from('sales')
-        .select('id,contact_id,status,gross_amount,payment_plans(method)')
+        .select('id,contact_id,status,gross_amount,created_at,payment_plans(method)')
         .eq('tenant_id', t)
         .eq('status', 'active')
         .limit(LIMITE),
@@ -51,7 +53,45 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ ten
     ])
     const error = [cobros, pagos, cuotas, ventas, refunds].find((r) => r.error)?.error
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    // Suscripciones de Stripe (fin de cobro antes de la última cuota). Mejora, no requisito: si Stripe no está
+    // configurado o falla, el resto de la auditoría sigue y la respuesta lo dice en `avisos`.
+    const avisos: string[] = []
+    let suscripciones: AuditSuscripcion[] = []
+    try {
+      const cfg = await getTenantConfigWithFallback(t, true)
+      if (!cfg.STRIPE_SECRET_KEY) {
+        avisos.push('Stripe no está configurado en esta subcuenta: no se comprueba el fin de las suscripciones.')
+      } else {
+        const leidas = await leerSuscripciones(cfg.STRIPE_SECRET_KEY, cfg.STRIPE_ACCOUNT_ID, {
+          deadline: Date.now() + 20_000,
+        })
+        if (leidas.truncado)
+          avisos.push('Había más suscripciones de las que caben en una pasada: la comprobación es parcial.')
+        const ids = [...new Set(leidas.suscripciones.map((x) => x.stripeCustomerId).filter((x): x is string => !!x))]
+        const contactoDe = new Map<string, string | null>()
+        for (let i = 0; i < ids.length; i += 200) {
+          const { data, error: errClientes } = await sb
+            .from('stripe_customers')
+            .select('stripe_customer_id,contact_id')
+            .eq('tenant_id', t)
+            .in('stripe_customer_id', ids.slice(i, i + 200))
+          if (errClientes) throw new Error(errClientes.message)
+          for (const c of data ?? [])
+            contactoDe.set(c.stripe_customer_id as string, (c.contact_id as string | null) ?? null)
+        }
+        suscripciones = leidas.suscripciones.map((x) => ({
+          id: x.id,
+          contactId: x.stripeCustomerId ? (contactoDe.get(x.stripeCustomerId) ?? null) : null,
+          status: x.status,
+          cancelAt: x.cancelAt,
+        }))
+      }
+    } catch (e) {
+      avisos.push(`No se pudieron leer las suscripciones de Stripe: ${e instanceof Error ? e.message : 'error'}.`)
+    }
     const hallazgos = auditarIntegridad({
+      desdeVentana: desde,
+      suscripciones,
       hoy: new Date().toISOString().slice(0, 10),
       cobros: (cobros.data ?? []) as AuditCobro[],
       pagos: (pagos.data ?? []) as AuditPago[],
@@ -64,12 +104,13 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ ten
           status: v.status,
           gross_amount: v.gross_amount,
           method: Array.isArray(plan) ? (plan[0]?.method ?? null) : (plan?.method ?? null),
+          created_at: v.created_at as string | null,
         } as AuditVenta
       }),
       refundCobroIds: new Set((refunds.data ?? []).map((r) => r.collection_id as string)),
     })
     const truncado = [cobros, pagos, cuotas, ventas].some((r) => (r.data?.length ?? 0) >= LIMITE)
-    return NextResponse.json({ ok: hallazgos.length === 0, truncado, total: hallazgos.length, hallazgos })
+    return NextResponse.json({ ok: hallazgos.length === 0, truncado, avisos, total: hallazgos.length, hallazgos })
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : 'No se pudo auditar' }, { status: 500 })
   }
