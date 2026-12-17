@@ -11,6 +11,7 @@ import {
   DIAS_RECIENTES,
   huboProgreso,
   inicioVentanaReciente,
+  syncStripePaymentsAlDia,
 } from '../lib/finance/stripePaymentsSync.ts'
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
@@ -57,4 +58,53 @@ test('el cron solo declara fallo si la pasada quedó cortada SIN avanzar el hist
   assert.match(cron, /r\.truncated && !r\.progreso/, 'truncado con progreso es continuar, no avería')
   assert.match(cron, /historico_pendiente: r\.truncated && r\.progreso/)
   assert.doesNotMatch(cron, /Stripe tenía más pagos por leer de los que caben en una ejecución/)
+})
+
+test('con la cuota corta del cron (9 s) las comisiones llegan en el listado, sin una llamada por pago', async () => {
+  const original = globalThis.fetch
+  const urls = []
+  globalThis.fetch = async (url) => {
+    const u = String(url)
+    urls.push(u)
+    if (!u.includes('/payment_intents?')) throw new Error(`no debería pedirse ${u}`)
+    const data = u.includes('created%5Bgte%5D')
+      ? [
+          {
+            id: 'pi_1',
+            amount_received: 10_000,
+            currency: 'eur',
+            created: 1_800_000_000,
+            status: 'succeeded',
+            latest_charge: { id: 'ch_1', currency: 'eur', balance_transaction: { fee: 324, currency: 'eur' } },
+          },
+        ]
+      : []
+    return { ok: true, json: async () => ({ object: 'list', data, has_more: false }) }
+  }
+  const escritos = []
+  const sb = {
+    from() {
+      const chain = {
+        select: () => chain,
+        eq: () => chain,
+        not: () => chain,
+        in: () => chain,
+        is: () => chain,
+        order: () => chain,
+        limit: () => chain,
+        upsert: async (filas) => (escritos.push(...filas), { error: null }),
+        then: (ok) => ok({ data: [{ paid_at: '2026-04-07T00:00:00Z' }], error: null }),
+      }
+      return chain
+    },
+  }
+  try {
+    const r = await syncStripePaymentsAlDia(sb, 't1', 'sk_test_x', null, { deadline: Date.now() + 9_000 })
+    assert.match(urls[0], /data\.latest_charge\.balance_transaction/)
+    assert.equal(escritos[0].stripe_fee, 3.24)
+    assert.equal(r.truncated, false)
+    assert.equal(r.feesPendientes, 0)
+  } finally {
+    globalThis.fetch = original
+  }
 })
