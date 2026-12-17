@@ -82,7 +82,7 @@ test('no se puede vender sin oferta ni a quien no asistió', () => {
 })
 
 test('no se puede marcar no-show y asistencia a la vez', () => {
-  assert.match(error({ asistio: true, resultado: 'no_show' }), /no.show/i)
+  assert.match(error({ asistio: true, resultado: 'no_show' }), /no se presentó/i)
 })
 
 // CUALIFICADA ES HABER RECIBIDO LA OFERTA: "si asiste y no se le lanza la oferta es que no estaba

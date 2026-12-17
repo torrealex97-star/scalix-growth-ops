@@ -2,6 +2,7 @@
 // Todas las métricas derivadas (CPM, CPC, CTR, %Carga, CPL, %Registro,
 // %Conversión VSL, %Show Up, %Cierre, CPA) se calculan aquí, no en la BBDD.
 import type { Campaign } from '@/lib/types/database'
+import { esIdMetaEnFuente, SIN_CANAL } from '@/lib/contacts/canal-alias'
 
 // Exportadas para que lib/funnels/ use EXACTAMENTE la misma semántica y no aparezca una segunda
 // definición de "qué pasa cuando el denominador es 0". Devolver null (y pintar "—") es deliberado:
@@ -205,8 +206,16 @@ const PAID_UTM_SOURCES = new Set([
   'messenger',
 ])
 
+// Meta entrega el ID de campaña como utm_source cuando el enlace usa `{{campaign.id}}` (los enlaces de
+// esta cuenta lo hacen: utm_source=120252786405750750&utm_medium=paid). Sin reconocerlo, TODO el tráfico
+// pagado de la cuenta se quedaba fuera de «Solo tráfico pago» y de las agendas del funnel diario.
+// La forma del ID vive en un solo sitio (`esIdMetaEnFuente`), compartida con canal-alias.
 export function isPaidSource(...values: Array<string | null | undefined>): boolean {
-  return values.some((v) => v != null && PAID_UTM_SOURCES.has(String(v).trim().toLowerCase()))
+  return values.some((v) => {
+    if (v == null) return false
+    const fuente = String(v).trim()
+    return esIdMetaEnFuente(fuente) || PAID_UTM_SOURCES.has(fuente.toLowerCase())
+  })
 }
 
 // Etiqueta de origen para agrupar ventas/agendas por canal (mismo criterio que la columna
@@ -217,5 +226,5 @@ export function originLabel(utmSource: string | null | undefined, utmTerm: strin
   const isIA = ['instagram-setting', 'facebook-setting'].includes(src) && (utmTerm || '').toUpperCase().includes('IA')
   if (isIA) return src === 'instagram-setting' ? 'IA Setting (Instagram)' : 'IA Setting (Facebook)'
   if (isPaidSource(src)) return 'Meta Ads (pago)'
-  return src || 'Directo/Sin UTM'
+  return src || SIN_CANAL
 }

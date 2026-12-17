@@ -6,6 +6,7 @@ import { ShieldAlert } from 'lucide-react'
 import { useTenant } from '@/lib/tenant-context'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import GuionEditor from './GuionEditor'
 
 type Config = {
   activo: boolean
@@ -22,6 +23,9 @@ type Guion = {
   objeciones: { disparador: string; respuesta: string }[]
   enlaceAgenda: string | null
   hechosPermitidos: string[]
+  oferta?: string
+  avatar?: string
+  llamada?: string
 }
 
 const campo = 'w-full rounded-lg border border-border bg-muted p-2 text-sm text-foreground'
@@ -67,7 +71,12 @@ export default function AgenteTab() {
         }),
       })
       const body = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(body.error ?? 'No se pudo guardar')
+      if (!res.ok) {
+        const faltan: string[] = Array.isArray(body.pendientes) ? body.pendientes : []
+        throw new Error(
+          `${body.error ?? 'No se pudo guardar'}${faltan.length ? ` Faltan: ${faltan.join(' · ')}.` : ''}`
+        )
+      }
       setConfig(body.config)
       setGuion(body.guion)
       toast.success('Configuración guardada')
@@ -201,6 +210,33 @@ export default function AgenteTab() {
           <input value={guion.tono} onChange={(e) => setGuion({ ...guion, tono: e.target.value })} className={campo} />
         </label>
         <label className="block text-xs text-muted-foreground">
+          Qué vendes y qué resultado da (alimenta la plantilla del guion)
+          <input
+            value={guion.oferta ?? ''}
+            onChange={(e) => setGuion({ ...guion, oferta: e.target.value })}
+            maxLength={300}
+            className={campo}
+          />
+        </label>
+        <label className="block text-xs text-muted-foreground">
+          A quién ayudas (cliente ideal)
+          <input
+            value={guion.avatar ?? ''}
+            onChange={(e) => setGuion({ ...guion, avatar: e.target.value })}
+            maxLength={300}
+            className={campo}
+          />
+        </label>
+        <label className="block text-xs text-muted-foreground">
+          Llamada que propones (nombre y duración)
+          <input
+            value={guion.llamada ?? ''}
+            onChange={(e) => setGuion({ ...guion, llamada: e.target.value })}
+            maxLength={200}
+            className={campo}
+          />
+        </label>
+        <label className="block text-xs text-muted-foreground">
           Enlace de agenda (https). Es el ÚNICO enlace que la IA puede enviar
           <input
             value={guion.enlaceAgenda ?? ''}
@@ -271,6 +307,8 @@ export default function AgenteTab() {
       <Button onClick={guardar} disabled={guardando}>
         {guardando ? 'Guardando…' : 'Guardar'}
       </Button>
+
+      <GuionEditor tenant={tenant} guion={guion} />
     </div>
   )
 }

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -41,4 +41,16 @@ test('la UI de Campañas ya no activa el cron de 30 minutos', () => {
   const pagina = read('app/[tenant]/marketing/adquisicion/campanas/page.tsx')
   assert.doesNotMatch(pagina, /setup-meta-cron/)
   assert.doesNotMatch(pagina, /Auto 30 min/)
+})
+
+test('ninguna ruta de la app programa jobs en pg_cron: el planificador es Vercel', () => {
+  // El 11-dic se desprogramó el pg_cron de Meta que duplicaba el cron diario (2.160 pasadas en 45
+  // días). La ruta `admin/setup-instagram-cron` seguía creando uno cada 6 h: un solo clic de admin
+  // volvía a encender el gasto invisible. Solo se permite `cron.unschedule` (limpieza).
+  const ficheros = readdirSync(join(root, 'app'), { recursive: true }).filter(
+    (f) => typeof f === 'string' && (f.endsWith('.ts') || f.endsWith('.tsx'))
+  )
+  for (const f of ficheros) {
+    assert.doesNotMatch(read(join('app', f)), /cron\.schedule\s*\(/, `${f} programa un job en pg_cron`)
+  }
 })

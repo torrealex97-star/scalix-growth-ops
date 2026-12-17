@@ -56,6 +56,8 @@ export type User = {
   // v12 — afiliado + acceso por departamento
   affiliate_code: string | null
   dept_overrides: string[] | null
+  // «También CSM» (2026-12): closer/setter que además hace el seguimiento de alumnos. Solo lo cambia un admin.
+  also_csm: boolean
   // Quién comisiona (2026-09-23): false = exento (p.ej. socio) — el motor no genera ni
   // proyecta comisiones para esta persona en ningún rol (setter/closer/afiliado/colaborador).
   pays_commissions: boolean

@@ -490,6 +490,13 @@
     "politicas": 3
   },
   {
+    "tabla": "mcp_audit_log",
+    "tieneTenantId": false,
+    "tenantIdNotNull": false,
+    "rlsHabilitada": true,
+    "politicas": 1
+  },
+  {
     "tabla": "mcp_oauth_clients",
     "tieneTenantId": false,
     "tenantIdNotNull": false,

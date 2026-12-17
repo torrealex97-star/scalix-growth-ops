@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import crypto from 'crypto'
 import { firstMemberOf, resolveUserIdByTrackingCode } from '@/lib/tracking'
 import { sql } from '@/lib/vsl/db'
-import { mapKey, slugify } from '@/lib/qualification'
+import { mapKey, slugify, telefonoDeRespuestas } from '@/lib/qualification'
 import { notifyCreatuagente, toZonedISO, addMinutesISO } from '@/lib/creatuagente'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { getOrCreateContact } from '@/lib/contacts/resolve'
@@ -17,6 +17,7 @@ import {
   utmDeReservaConContacto,
 } from '@/lib/contacts/atribucion'
 import { resolverColaboradorPorCodigo } from '@/lib/collaborators/scope'
+import { attributionDateBeforeCutoff } from '@/lib/collaborators/ref-signal'
 
 export const runtime = 'nodejs'
 
@@ -135,7 +136,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     const now = new Date().toISOString()
 
     const email = (p.email as string | null)?.toLowerCase?.().trim() || null
-    let phone = digits(p.text_reminder_number)
+    // El número puede venir como recordatorio de texto o como respuesta del formulario. Las dos
+    // vías usan el mismo helper que el pull (lib/qualification): una sola lectura del teléfono.
+    let phone = digits(p.text_reminder_number) || telefonoDeRespuestas(p.questions_and_answers)
     const fullName = (p.name as string | null)?.trim() || `${p.first_name || ''} ${p.last_name || ''}`.trim() || null
     const sched = p.scheduled_event || {}
     const externalId = (sched.uri as string | null) || (p.uri as string | null) || null
@@ -176,7 +179,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       respuestas.push({ q, a })
       const key = mapKey(q)
       qualification[key || slugify(q)] = a
-      if (key === 'telefono' && !phone) phone = digits(a)
       if (key === 'instagram') instagramFromForm = String(a).replace(/^@/, '').trim() || null
       if (key === 'edad') {
         const m = String(a).match(/\d{1,3}/)
@@ -232,13 +234,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     // lectura falla, se sigue con lo que trajo el payload — un hueco no es un cero y este
     // relleno no es parte del contrato de datos (la atribución del toque se registra más abajo
     // como siempre).
-    if (!hasUtm) {
-      const origen = await leerUtmContacto(sb, tenantId, contact.id)
-      if (origen.ok && origen.utm) {
-        const relleno = utmDeReservaConContacto(utm, origen.utm)
+    const origenContacto = hasUtm ? null : await leerUtmContacto(sb, tenantId, contact.id)
+    if (origenContacto) {
+      if (origenContacto.ok && origenContacto.utm) {
+        const relleno = utmDeReservaConContacto(utm, origenContacto.utm)
         for (const [clave, valor] of Object.entries(relleno)) utm[clave] = valor
-      } else if (!origen.ok) {
-        console.warn('[calendly] no se pudo leer la atribución del contacto para rellenar los UTMs:', origen.error)
+      } else if (!origenContacto.ok) {
+        console.warn(
+          '[calendly] no se pudo leer la atribución del contacto para rellenar los UTMs:',
+          origenContacto.error
+        )
       }
     }
 
@@ -260,12 +265,46 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
           : typeof refCruda?.colaborador === 'string'
             ? refCruda.colaborador
             : null
-    if (refValor) {
-      try {
-        const perfil = await resolverColaboradorPorCodigo(sb, tenantId, refValor)
-        colaboradorId = perfil?.id ?? null
-      } catch (e) {
-        console.warn('[colaborador] no se pudo resolver el ref:', e instanceof Error ? e.message : e)
+    // EL CÓDIGO TAMBIÉN VIAJA EN utm_content, y muchas veces es LO ÚNICO que llega:
+    // `enlaceDeColaborador` escribe `?utm_content=CODIGO&ref=CODIGO`, pero el `ref` se pierde al pasar
+    // por el formulario y la reserva solo trae el código en el toque — el de la reserva o, cuando el
+    // enlace de booking no repite las UTMs, el que ya quedó guardado en el contacto. Sin esto, los
+    // leads de las colaboradoras quedaban con `collaborator_id` NULL y las pantallas los pintaban por
+    // su canal crudo («tiktok», «Orgánico») en vez de por su colaboradora.
+    // El código se resuelve server-side al UUID del perfil (el código nunca es identidad) y una
+    // cancelación no atribuye: la regla es «solo agendaron».
+    if (event !== 'invitee.canceled') {
+      const delToque =
+        (typeof utm.utm_content === 'string' && utm.utm_content.trim()) ||
+        (origenContacto?.ok ? origenContacto.utm?.utm_content : null) ||
+        null
+      const codigo = (refValor || delToque || '').trim()
+      if (codigo) {
+        try {
+          const perfil = await resolverColaboradorPorCodigo(sb, tenantId, codigo)
+          if (perfil && !resolved.created) {
+            // CUTOFF de agosto 2026: un contacto anterior no se atribuye a colaboradores, venga el
+            // código por donde venga. Duda (fecha ilegible) = no se atribuye: fail-closed para dinero,
+            // igual que el webhook de GHL.
+            const { data: fechas, error: fechasErr } = await sb
+              .from('contacts')
+              .select('first_seen_at, created_at')
+              .eq('id', contact.id)
+              .eq('tenant_id', tenantId)
+              .maybeSingle()
+            if (fechasErr) {
+              console.warn('[colaborador] no se pudo leer la fecha del contacto; no se atribuye:', fechasErr.message)
+            } else if (attributionDateBeforeCutoff(fechas ?? {})) {
+              console.info('[colaborador] contacto anterior al cutoff 2026-08-01: no se atribuye a colaboradores')
+            } else {
+              colaboradorId = perfil.id
+            }
+          } else {
+            colaboradorId = perfil?.id ?? null
+          }
+        } catch (e) {
+          console.warn('[colaborador] no se pudo resolver el código de la reserva:', e instanceof Error ? e.message : e)
+        }
       }
     }
     try {

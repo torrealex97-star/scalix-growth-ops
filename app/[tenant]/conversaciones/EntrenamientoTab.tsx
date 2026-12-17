@@ -99,6 +99,11 @@ export default function EntrenamientoTab() {
   const [activeId, setActiveId] = useState<string>('')
   const [corrections, setCorrections] = useState<Corr[]>([])
   const [basePrompt, setBasePrompt] = useState(DEFAULT_BASE_PROMPT)
+  // El prompt base es el GUION DEL AGENTE de esta subcuenta (servidor). Lo que antiguamente se guardaba solo en este
+  // navegador se ofrece una vez para importarlo, nunca se aplica en silencio.
+  const [legacyPrompt, setLegacyPrompt] = useState<string | null>(null)
+  const [guionServidor, setGuionServidor] = useState<string | null>(null)
+  const [aplicando, setAplicando] = useState(false)
   const [notes, setNotes] = useState('')
   const [mode, setMode] = useState<'me' | 'sim'>('me')
   const [model, setModel] = useState('sonnet')
@@ -144,7 +149,8 @@ export default function EntrenamientoTab() {
         setActiveId(s.activeId || s.threads[0].id)
       } else setActiveId((prev) => prev)
       if (s.corrections) setCorrections(s.corrections)
-      if (typeof s.basePrompt === 'string' && s.basePrompt) setBasePrompt(s.basePrompt)
+      const previo = typeof s.basePromptLegacy === 'string' ? s.basePromptLegacy : s.basePrompt
+      if (typeof previo === 'string' && previo.trim() && previo !== DEFAULT_BASE_PROMPT) setLegacyPrompt(previo)
       if (typeof s.notes === 'string') setNotes(s.notes)
       if (s.mode) setMode(s.mode)
       if (s.model) setModel(s.model)
@@ -159,6 +165,76 @@ export default function EntrenamientoTab() {
     if (!activeId && threads[0]) setActiveId(threads[0].id)
   }, [activeId, threads])
 
+  // ---------- Guion del agente (servidor) ----------
+  async function cargarGuion(signal: AbortSignal) {
+    try {
+      const res = await fetch(`/api/${tenant}/evergreen/conversaciones/agente/guion`, { signal })
+      const body = await res.json().catch(() => ({}))
+      if (signal.aborted) return
+      if (!res.ok) {
+        setStatus(body.error ?? 'No se pudo leer el guion del agente; se usa la plantilla de ejemplo.')
+        return
+      }
+      const texto: string | null = body.activa?.texto ?? null
+      setGuionServidor(texto)
+      if (texto) setBasePrompt(texto)
+    } catch {
+      if (!signal.aborted) setStatus('No se pudo leer el guion del agente; se usa la plantilla de ejemplo.')
+    }
+  }
+  const ctlGuion = useRef<AbortController | null>(null)
+  useEffect(() => {
+    ctlGuion.current?.abort()
+    ctlGuion.current = new AbortController()
+    void cargarGuion(ctlGuion.current.signal)
+    return () => ctlGuion.current?.abort()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tenant])
+
+  async function aplicarAlAgente() {
+    if (
+      !confirm(
+        'Esto sustituye el guion activo del agente de esta subcuenta por el prompt base actual (la versión anterior se conserva y se puede restaurar). ¿Continuar?'
+      )
+    )
+      return
+    ctlGuion.current?.abort()
+    ctlGuion.current = new AbortController()
+    const signal = ctlGuion.current.signal
+    setAplicando(true)
+    try {
+      const res = await fetch(`/api/${tenant}/evergreen/conversaciones/agente/guion`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ texto: basePrompt }),
+        signal,
+      })
+      const body = await res.json().catch(() => ({}))
+      if (signal.aborted) return
+      if (!res.ok) throw new Error(body.error ?? 'No se pudo aplicar el guion')
+      setStatus(`Guion aplicado al agente (versión ${body.version}).`)
+      ctlGuion.current = new AbortController()
+      await cargarGuion(ctlGuion.current.signal)
+    } catch (e) {
+      if (!signal.aborted) setStatus(e instanceof Error ? e.message : 'No se pudo aplicar el guion')
+    } finally {
+      if (!signal.aborted) setAplicando(false)
+    }
+  }
+
+  function importarLegacy() {
+    if (!legacyPrompt) return
+    if (
+      !confirm(
+        'Se sustituirá el prompt base de esta sesión por el que tenías guardado solo en este navegador. ¿Importarlo?'
+      )
+    )
+      return
+    setBasePrompt(legacyPrompt)
+    setLegacyPrompt(null)
+    setStatus('Prompt del navegador importado. Pulsa «Aplicar al agente» para que lo use el agente real.')
+  }
+
   // ---------- Persist ----------
   useEffect(() => {
     if (!hydrated) return
@@ -167,12 +243,22 @@ export default function EntrenamientoTab() {
     try {
       localStorage.setItem(
         LS,
-        JSON.stringify({ threads, activeId, corrections, basePrompt, notes, mode, model, autocorrect, persona })
+        JSON.stringify({
+          threads,
+          activeId,
+          corrections,
+          basePromptLegacy: legacyPrompt,
+          notes,
+          mode,
+          model,
+          autocorrect,
+          persona,
+        })
       )
     } catch {
       console.warn('[setting-ai] persistencia local no disponible (navegador privado o cuota llena)')
     }
-  }, [threads, activeId, corrections, basePrompt, notes, mode, model, autocorrect, persona, hydrated])
+  }, [threads, activeId, corrections, legacyPrompt, notes, mode, model, autocorrect, persona, hydrated])
 
   useEffect(() => {
     msgEnd.current?.scrollIntoView({ behavior: 'smooth' })
@@ -485,6 +571,26 @@ export default function EntrenamientoTab() {
         >
           <Pencil className="w-3.5 h-3.5" /> Prompt base
         </button>
+        <button
+          onClick={() => void aplicarAlAgente()}
+          disabled={
+            aplicando || !basePrompt.trim() || basePrompt === guionServidor || basePrompt === DEFAULT_BASE_PROMPT
+          }
+          title={
+            basePrompt === guionServidor ? 'El agente ya usa este guion' : 'Guarda este prompt como guion del agente'
+          }
+          className="bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white rounded-lg px-3 py-1.5 text-xs font-semibold"
+        >
+          {aplicando ? 'Aplicando…' : 'Aplicar al agente'}
+        </button>
+        {legacyPrompt && legacyPrompt !== basePrompt ? (
+          <button
+            onClick={importarLegacy}
+            className="bg-muted hover:bg-muted/70 border border-amber-500/40 text-amber-400 rounded-lg px-3 py-1.5 text-xs"
+          >
+            Importar el prompt guardado en este navegador
+          </button>
+        ) : null}
       </div>
 
       <div className="flex flex-1 min-h-0 gap-0">

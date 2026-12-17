@@ -1,10 +1,11 @@
 # Pasos que dependen de Alex (26-oct-2026)
 
 Todo lo demás está hecho y en `main`, **incluida la auditoría W0–W13**: se fusionó el 29-nov (`a472ba20`, con
-commits de docs encima) y producción sirve ese código (deployment `189abe85`, `READY` + `PROMOTED`). Lo de esta lista no se puede hacer desde el desarrollo
-(permisos de base de datos, paneles de terceros o decisiones de negocio); el §6 va primero porque `DB-02` sigue
-rompiendo la revisión de Fathom con 42703 en la base real. Orden por impacto. Marca cada paso al terminarlo y avisa
-para que se verifique.
+commits de docs encima) y producción sirve el último merge de código (`f171b984`, deployment
+`dpl_5rScsAV4eM6qwWoggGsRAp1nmBbC`, `READY` + `PROMOTED`); los merges de solo docs no mueven el alias. Lo de esta
+lista no se puede hacer desde el desarrollo (permisos de base de datos, paneles de terceros o decisiones de
+negocio); el §6 va primero porque `DB-02` sigue rompiendo la revisión de Fathom con 42703 en la base real. Orden
+por impacto. Marca cada paso al terminarlo y avisa para que se verifique.
 
 ## 1. Aplicar las 4 migraciones pendientes (5 min)
 
@@ -53,7 +54,7 @@ de Lanzamientos; y permite al MCP listar conversaciones (sin mensajes).
 | #   | Qué                     | Cómo                                                                                                                                                                                                        |
 | --- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1   | Experimento A/B del VSL | Pegar el snippet de `docs/VSL_AB_OCT26.md` en vibepreview (crítico el 2-nov)                                                                                                                                |
-| 2   | Backup nocturno         | Añadir los secretos `BACKUP_DATABASE_URL` y `BACKUP_PASSPHRASE` en GitHub (Settings › Secrets › Actions); sin ellos falla cada noche                                                                        |
+| 2   | Backup nocturno         | Añadir los secretos `BACKUP_DATABASE_URL` y `BACKUP_PASSPHRASE` en GitHub (Settings › Secrets › Actions); sin ellos falla cada noche. Paso a paso y checklist en `docs/runbooks/backup-restore.md` §«Poner los secretos y dar el backup por bueno» |
 | 3   | Calendly                | Crear la suscripción de webhook (`POST /webhook_subscriptions`); hoy las citas solo entran por el cron diario                                                                                               |
 | 4   | Typeform                | Añadir los campos ocultos `utm_source`, `utm_medium`, `utm_campaign`, `ref` a la URL del formulario y `purpose=feedback` en los de feedback                                                                 |
 | 5   | Meta CAPI/Pixel         | Decidir si se activa (Pixel ID + token `ads_management` + `META_CAPI_ENABLED`); volver a pegar `META_APP_SECRET` y `RESEND_API_KEY`                                                                         |
@@ -66,6 +67,30 @@ de Lanzamientos; y permite al MCP listar conversaciones (sin mensajes).
   cuando quieras; Dependabot ya lo ignora.
 
 ## 6. Migraciones renombradas y lo externo de la auditoría (29-nov)
+
+**Resuelto el 6-dic: Vercel vuelve a desplegar en cada push a `main`.** La avería del 4-5 dic era de cuenta, no del
+repo: faltaba la **Login Connection** de GitHub y `vercel git connect` respondía `400 — «You need to add a Login
+Connection to your GitHub account first»`. Con GitHub conectado en `https://vercel.com/account/settings/authentication`
+el proyecto quedó enlazado a `torrealex97-star/scalix-growth-ops` y hoy `vercel git connect` responde **«already
+connected to your project»**: los deployments de `main` los crea la integración Git, sin lanzarlos por API.
+
+Cómo comprobar que sigue vivo (cualquier merge a `main`):
+
+```bash
+npx -y vercel@latest ls --scope app-b1af     # el deployment nuevo sale primero, Production
+npx -y vercel@latest inspect <su-url> --scope app-b1af   # status Ready y alias app.scalixsystems.com
+gh api repos/torrealex97-star/scalix-growth-ops/commits/$(git rev-parse origin/main)/status \
+  --jq '.state + " | " + ([.statuses[].context]|join(","))'   # success | Vercel
+```
+
+Señales de que se ha vuelto a romper: CI en verde pero **0 deployments** para el SHA de `main` y **ningún status
+`Vercel`** en el commit (un deployment `CANCELED` por el Ignored Build Step es otra cosa y es normal en commits de solo
+docs).
+
+**No repetir `vercel git disconnect`.** Ese comando fue lo que dejó el proyecto sin vínculo el 5-dic y, sin la Login
+Connection, no hay forma de volver a enlazarlo (`git connect` devuelve el 400). Antes de desconectar, comprobar que la
+Login Connection está puesta. `tests/free-tier-guardrails.test.mjs` vigila que `main` no se desactive en `vercel.json`
+y que el `ignoreCommand` siga saltando solo docs.
 
 > **✅ Hecho el 29-nov por Buffy, contra la base real (MCP de Supabase), con dry-run `BEGIN … ROLLBACK` previo.**
 > `20260921110000` se aplicó y registró: `contact_id` creada (`ON DELETE SET NULL`), índice

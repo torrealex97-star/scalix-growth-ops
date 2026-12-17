@@ -1,3 +1,5 @@
+import { esIdMetaEnFuente } from '@/lib/contacts/canal-alias'
+
 export type AppointmentLeadOriginKind = 'setter' | 'collaborator' | 'ads' | 'organic' | 'web' | 'unknown'
 
 export type AppointmentLeadOrigin = {
@@ -47,7 +49,7 @@ const FUENTE_META = new Set([
 // Redes sociales (Meta y otras) que, con un medio orgánico (bio, story, perfil…), son social ORGÁNICO.
 const RED_SOCIAL = /^(ig|instagram|fb|facebook|tk|tiktok|yt|youtube|threads|x|twitter|linkedin)$/i
 // Meta suele meter el id del anuncio en utm_source ({{ad.id}}): un número largo es un anuncio.
-const ID_NUMERICO_META = /^\d{12,}$/
+// La forma vive en un solo sitio (`esIdMetaEnFuente`).
 
 /**
  * ¿Esta cita viene de un ANUNCIO? Evidencia, por orden: el anuncio/campaña resuelto, un medio de pago,
@@ -59,7 +61,7 @@ export function esOrigenAnuncio(input: Pick<LeadOriginInput, 'utmSource' | 'utmM
   const medio = (input.utmMedium || '').trim()
   const fuente = (input.utmSource || '').trim()
   if (medio && MEDIO_DE_PAGO.test(medio)) return true
-  if (fuente && ID_NUMERICO_META.test(fuente)) return true
+  if (fuente && esIdMetaEnFuente(fuente)) return true
   if (fuente && FUENTE_META.has(fuente.toLowerCase()) && !MEDIO_ORGANICO.test(medio)) return true
   return false
 }
@@ -123,7 +125,7 @@ export function resolveAppointmentLeadOrigin(input: LeadOriginInput): Appointmen
       kind: 'ads',
       shortLabel: 'ADS',
       label: 'Ads',
-      detail: ID_NUMERICO_META.test(channel.trim()) ? `Ads · anuncio ${channel.trim()}` : `Ads · ${channel}`,
+      detail: esIdMetaEnFuente(channel) ? `Ads · anuncio ${channel.trim()}` : `Ads · ${channel}`,
     }
   }
 

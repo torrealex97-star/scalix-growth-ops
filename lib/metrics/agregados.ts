@@ -98,6 +98,8 @@ export type FilaCita = {
   raw_payload?: unknown
   /** Columna estructurada, hoy vacía. Se mira primero por si algún día se rellena. */
   qualification?: unknown
+  /** Proveedor de la cita ('calendly', 'ghl'...): el aviso de formulario corto solo mira Calendly. */
+  external_source?: string | null
 }
 
 export type FilaCampana = {

@@ -578,7 +578,7 @@ function VentasMetricasCompleta() {
               </div>
               <dl className="grid grid-cols-2 gap-x-8 gap-y-3 sm:grid-cols-4">
                 <div>
-                  <dt className="text-2xs text-muted-foreground">Ventas nuevas</dt>
+                  <dt className="text-2xs text-muted-foreground">Cierres</dt>
                   <dd className="mt-1 font-display text-lg font-semibold tabular-nums text-foreground">
                     {metrics.closes}
                   </dd>
@@ -614,7 +614,7 @@ function VentasMetricasCompleta() {
                 stages={[
                   { label: 'Agendadas', value: metrics.bookedSalesCalls, conversion: null },
                   {
-                    label: 'Llamadas atendidas',
+                    label: 'Asistencias',
                     value: metrics.liveSalesCalls,
                     conversion: null,
                   },
@@ -681,7 +681,7 @@ function VentasMetricasCompleta() {
                   [
                     ['agendas', 'Agendas'],
                     ['asistencias', 'Asistencias'],
-                    ['cierres', 'Ventas nuevas'],
+                    ['cierres', 'Cierres'],
                     ['facturacion', 'Facturación'],
                   ] as const
                 ).map(([id, label]) => (
@@ -696,7 +696,7 @@ function VentasMetricasCompleta() {
                 ))}
               </div>
               <TrendChart
-                title={`${{ agendas: 'Agendas', asistencias: 'Asistencias', cierres: 'Ventas nuevas', facturacion: 'Facturación' }[trendMetric]} por ${etiquetaGranularidad}`}
+                title={`${{ agendas: 'Agendas', asistencias: 'Asistencias', cierres: 'Cierres', facturacion: 'Facturación' }[trendMetric]} por ${etiquetaGranularidad}`}
                 data={seriesVentas[trendMetric]}
                 format={trendMetric === 'facturacion' ? formatCurrency : undefined}
                 annotations={marcasEvolucion}
@@ -760,7 +760,7 @@ function VentasMetricasCompleta() {
                 title="% de asistencia"
                 value={pct(metrics.liveSalesCalls, metrics.bookedSalesCalls)}
                 icon={PhoneCall}
-                description="Llamadas atendidas / llamadas agendadas"
+                description="Asistencias / agendas"
               />
               <KPICard
                 title="% de cancelación"
@@ -848,7 +848,7 @@ function VentasMetricasCompleta() {
                     <tr className="border-b border-border text-xs uppercase tracking-wider text-muted-foreground">
                       <th className="text-left px-4 py-2 font-medium">Persona</th>
                       <th className="text-right px-4 py-2 font-medium">Llamadas agendadas</th>
-                      <th className="text-right px-4 py-2 font-medium">Llamadas atendidas</th>
+                      <th className="text-right px-4 py-2 font-medium">Asistencias</th>
                       <th className="text-right px-4 py-2 font-medium">Tasa de asistencia</th>
                       <th className="text-right px-4 py-2 font-medium">Cierres</th>
                       <th className="text-right px-4 py-2 font-medium">Tasa de cierre</th>

@@ -13,6 +13,7 @@ import { aplicarCustomFieldsGhl } from '@/lib/contacts/custom-fields-ghl'
 import { mejorNombre } from '@/lib/contacts/resolve'
 import { estadoAlSincronizar, mapearEstadoExterno } from '@/lib/appointments/status'
 import { resolveUserIdByEmail } from '@/lib/tracking'
+import { telefonoDeRespuestas } from '@/lib/qualification'
 import {
   combinarAtribucionGhl,
   enriquecerAtribucionDesdeContactoGhl,
@@ -135,7 +136,9 @@ export async function findOrCreateContact(
     first_name: mejorNombre(row?.first_name, firstName),
     last_name: mejorNombre(row?.last_name, lastName),
     email,
-    phone,
+    // Un pull sin teléfono NO borra el que ya tenga la ficha (lo puso el webhook o una persona):
+    // la clave se omite y el update no toca la columna. Antes, cada pasada mandaba `phone` nulo.
+    ...(phone ? { phone } : {}),
     country: text(source.country),
     lead_channel: text(source.source),
     ...(externalId ? { ghl_contact_id: externalId } : {}),
@@ -852,10 +855,15 @@ export async function syncCalendly(
       const inviteesBody = (await inviteesResponse.json().catch(() => ({}))) as { collection?: Json[] }
       if (!inviteesResponse.ok) continue
       for (const invitee of inviteesBody.collection ?? []) {
+        // TELÉFONO DEL FORMULARIO. El pull leía solo `text_reminder_number`, que Calendly deja
+        // vacío cuando el número se pide como pregunta: 428 citas de producción traían la
+        // respuesta «¿Cuál es tu número de teléfono?» y el contacto se quedaba sin teléfono.
+        // Se lee con el MISMO helper que el webhook, y el recordatorio de texto sigue mandando
+        // (es el número verificado por Calendly) cuando existe.
         const contact = await findOrCreateContact(sb, tenantId, {
           name: invitee.name,
           email: invitee.email,
-          phone: invitee.text_reminder_number,
+          phone: text(invitee.text_reminder_number) || telefonoDeRespuestas(invitee.questions_and_answers),
           dateAdded: event.created_at,
         })
         if (!contact) continue

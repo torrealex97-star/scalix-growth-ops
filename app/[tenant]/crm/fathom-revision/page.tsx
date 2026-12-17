@@ -225,7 +225,7 @@ export default function FathomRevisionPage() {
                       />
                       <span className="space-y-0.5">
                         <span className="text-foreground block">
-                          {c.missing ? 'Cita ya borrada' : dateTime(c.datetime)}
+                          {c.missing ? 'Agenda ya borrada' : dateTime(c.datetime)}
                           {c.status ? <span className="text-muted-foreground"> · {c.status}</span> : null}
                         </span>
                         <span className="text-muted-foreground block text-xs">

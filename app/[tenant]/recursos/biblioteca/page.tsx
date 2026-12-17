@@ -36,7 +36,7 @@ const STATUS_LABELS: Record<string, string> = {
   completed: 'Completada',
   confirmed: 'Confirmada',
   scheduled: 'Programada',
-  no_show: 'No show',
+  no_show: 'No se presentó',
   rescheduled: 'Reagendada',
   cancelled: 'Cancelada',
   cancelled_admin: 'Cancelada',
