@@ -125,10 +125,24 @@ test('embudo: cuenta cada paso por persona y una persona con dos conversaciones 
     leadEscribio: 1,
     atendidas: 1,
     continuaron: 1,
+    cualificadas: 0,
     conEnlace: 1,
     agendadas: 1,
     ventas: 1,
   })
+})
+
+test('embudo: la etiqueta marca «cualificada» y una conversación vieja con actividad nueva no cuenta como iniciada', () => {
+  const r = calcularEmbudo({
+    ...base,
+    conversaciones: [
+      { ...conv('a', 'k1', dia(3)), labels: ['cualificada'] },
+      conv('vieja', 'k2', '2020-01-01T09:00:00Z'),
+    ],
+    mensajes: [m('a', 'entrante', 'lead', dia(3, 9)), m('vieja', 'entrante', 'lead', dia(3, 9))],
+  })
+  assert.equal(r.embudo.iniciadas, 1)
+  assert.equal(r.embudo.cualificadas, 1)
 })
 
 test('agenda y venta: no cuentan si son ANTERIORES al primer mensaje, canceladas, reembolsadas ni reservas abiertas', () => {

@@ -6,12 +6,19 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { ETIQUETA_ORIGEN, proporcion, type DiaEmbudo, type PasosEmbudo } from '@/lib/conversaciones/embudo'
 import { pct, SIN_DATOS } from '@/lib/conversaciones/formato-metricas'
 import { formatNumber } from '@/lib/utils'
+import ImportarDm from './ImportarDm'
 import { useEmbudoAgente } from './useEmbudoAgente'
 
 // KPIs del agente, DÍA A DÍA: conversaciones iniciadas → mensajes respondidos → enlace de agenda enviado → agendados
 // → ventas. Un hueco se enseña como «Sin datos» (nunca 0). Colores por tokens de la subcuenta (nunca hex) y leyenda con
 // texto y total: el color no es el único encoding. La misma serie va debajo como tabla.
 const PERIODOS = [7, 30, 90] as const
+
+const CANALES = [
+  { valor: '', texto: 'Todos' },
+  { valor: 'instagram', texto: 'Instagram' },
+  { valor: 'tiktok', texto: 'TikTok' },
+] as const
 
 const COLOR_INICIADAS = 'hsl(var(--brand-300) / 0.9)'
 const COLOR_RESPONDIDOS = 'hsl(var(--brand-500) / 0.9)'
@@ -36,7 +43,9 @@ type Serie = { fecha: string; iniciadas: number; respondidos: number; enlaces: n
 
 export default function KpisAgente() {
   const [dias, setDias] = useState<(typeof PERIODOS)[number]>(7)
-  const { datos, error } = useEmbudoAgente(dias)
+  const [canal, setCanal] = useState('')
+  const [version, setVersion] = useState(0)
+  const { datos, error } = useEmbudoAgente(dias, canal, version)
 
   return (
     <section aria-labelledby="kpis-agente" className="dashboard-card space-y-4 p-4">
@@ -49,6 +58,19 @@ export default function KpisAgente() {
             De la primera conversación a la agenda y la venta. Horario de Madrid.
           </p>
         </div>
+        <ImportarDm onImportado={() => setVersion((v) => v + 1)} />
+        <select
+          aria-label="Canal"
+          value={canal}
+          onChange={(e) => setCanal(e.target.value)}
+          className="rounded-md border border-border bg-card px-2 py-1 text-xs text-foreground"
+        >
+          {CANALES.map((c) => (
+            <option key={c.valor} value={c.valor}>
+              {c.texto}
+            </option>
+          ))}
+        </select>
         <div role="group" aria-label="Periodo" className="flex gap-1">
           {PERIODOS.map((p) => (
             <button
@@ -100,6 +122,12 @@ function Contenido({ datos }: { datos: NonNullable<ReturnType<typeof useEmbudoAg
       ayuda: `IA ${num(totalIA)} · equipo ${num(totalEquipo)}`,
     },
     {
+      titulo: 'Cualificadas',
+      valor: embudo.cualificadas,
+      sobre: embudo.iniciadas,
+      ayuda: 'con la etiqueta «cualificada»',
+    },
+    {
       titulo: 'Enlace de agenda enviado',
       valor: embudo.conEnlace,
       sobre: embudo.iniciadas,
@@ -132,12 +160,12 @@ function Contenido({ datos }: { datos: NonNullable<ReturnType<typeof useEmbudoAg
       )}
       {datos.sinEnlaceAgenda && (
         <p role="status" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs text-foreground">
-          «Enlace de agenda enviado» sale en «Sin datos» porque aún no has puesto tu enlace de agenda en el guion del
-          agente (sección «Prompt y guion»).
+          «Enlace de agenda enviado» solo cuenta los enlaces personales de setter y closer: pon tu enlace general de
+          agenda en el guion del agente (sección «Prompt y guion») para contarlo también.
         </p>
       )}
 
-      <ul className="grid grid-cols-2 gap-3 md:grid-cols-5">
+      <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
         {tarjetas.map((t) => (
           <li key={t.titulo} className="rounded-lg border border-border bg-card p-3">
             <p className="text-xs text-muted-foreground">{t.titulo}</p>
@@ -363,6 +391,7 @@ const COLUMNAS: { clave: keyof PasosEmbudo; titulo: string }[] = [
   { clave: 'leadEscribio', titulo: 'Escribió' },
   { clave: 'atendidas', titulo: 'Atendidas' },
   { clave: 'continuaron', titulo: 'Siguió (2+)' },
+  { clave: 'cualificadas', titulo: 'Cualificadas' },
   { clave: 'conEnlace', titulo: 'Enlace' },
   { clave: 'agendadas', titulo: 'Agendadas' },
   { clave: 'ventas', titulo: 'Ventas' },

@@ -65,6 +65,10 @@
       "schedule": "0 7 * * *"
     },
     {
+      "path": "/api/_/evergreen/cron/ghl-mensajes",
+      "schedule": "0 9 * * *"
+    },
+    {
       "path": "/api/_/evergreen/cron/fathom-closers",
       "schedule": "0 8 * * *"
     },
