@@ -51,7 +51,7 @@ export type HallazgoTipo =
   | 'cuota_vencida_sin_cobrar'
   | 'suscripcion_termina_antes'
 
-export type Hallazgo = { tipo: HallazgoTipo; ref: string; detalle: string }
+export type Hallazgo = { tipo: HallazgoTipo; ref: string; detalle: string; contactId?: string | null }
 
 const dia = (s: string | null) => (s ?? '').slice(0, 10)
 const DIAS_5 = 5 * 24 * 60 * 60 * 1000
@@ -167,6 +167,7 @@ export function auditarIntegridad(input: {
       out.push({
         tipo: 'venta_sin_pago',
         ref: v.id,
+        contactId: v.contact_id,
         detalle: `${v.gross_amount} € dada de alta el ${dia(v.created_at)} y sin ningún cobro: registra la transferencia o anúlala`,
       })
   }
@@ -174,6 +175,7 @@ export function auditarIntegridad(input: {
   // 8) CUOTA VENCIDA SIN COBRAR: lleva más de 3 días vencida y no hay ningún cobro cerca de su fecha (el caso con
   //    cobro sin enlazar ya lo da la regla 4).
   const limiteCuota = new Date(input.hoy).getTime() - DIAS_GRACIA_COBRO * DIA_MS
+  const contactoDeVentaCuota = new Map(input.ventas.map((v) => [v.id, v.contact_id]))
   for (const q of input.cuotas) {
     if (q.status !== 'overdue' && q.status !== 'pending') continue
     const due = new Date(q.due_date).getTime()
@@ -188,6 +190,7 @@ export function auditarIntegridad(input: {
       out.push({
         tipo: 'cuota_vencida_sin_cobrar',
         ref: q.id,
+        contactId: contactoDeVentaCuota.get(q.sale_id) ?? null,
         detalle: `${q.expected_gross_amount} € vencida el ${dia(q.due_date)} y sin cobro`,
       })
   }
@@ -212,6 +215,7 @@ export function auditarIntegridad(input: {
       out.push({
         tipo: 'suscripcion_termina_antes',
         ref: sub.id,
+        contactId: sub.contactId,
         detalle: `deja de cobrar el ${fin}; se perderían ${perdidas.length} cuota${perdidas.length === 1 ? '' : 's'} (${Math.round(importe * 100) / 100} €), la última vence el ${perdidas
           .map((q) => dia(q.due_date))
           .sort()
