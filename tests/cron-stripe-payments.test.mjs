@@ -38,7 +38,7 @@ test('el cron recorre subcuentas con su config explícita y deja registro de la 
   assert.doesNotMatch(code, /ensureConfig\(/, 'prohibido volcar credenciales en process.env')
   assert.match(
     code,
-    /syncStripePayments\(\s*sb,\s*tn\.id,\s*cfg\.STRIPE_SECRET_KEY/,
+    /syncStripePaymentsAlDia\(\s*sb,\s*tn\.id,\s*cfg\.STRIPE_SECRET_KEY/,
     'la sync recibe la clave de SU subcuenta'
   )
   assert.match(code, /recordSyncRun\(/, 'sin registro de corrida, la tabla vacía no tiene causa')
