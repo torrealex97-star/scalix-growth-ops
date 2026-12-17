@@ -143,7 +143,9 @@ test('fin de cobro de Stripe: fin programado, cierre del periodo si se cancela a
 })
 
 test('la ruta de integridad lee las suscripciones sin romper la auditoría si Stripe falla', () => {
-  const ruta = readFileSync('app/api/[tenant]/evergreen/finanzas/integridad/route.ts', 'utf8')
+  const ruta = readFileSync('lib/finance/integrityLoad.ts', 'utf8')
+  const endpoint = readFileSync('app/api/[tenant]/evergreen/finanzas/integridad/route.ts', 'utf8')
+  assert.match(endpoint, /cargarAuditoria\(/, 'la ruta usa el cargador compartido')
   assert.match(ruta, /leerSuscripciones\(/)
   assert.match(ruta, /avisos\.push\(/, 'un fallo de Stripe se declara en `avisos`, no tumba la auditoría')
   assert.match(ruta, /desdeVentana: desde/)
