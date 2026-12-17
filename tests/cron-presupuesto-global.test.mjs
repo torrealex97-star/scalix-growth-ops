@@ -18,6 +18,7 @@ const cron = (nombre) => `app/api/[tenant]/evergreen/cron/${nombre}/route.ts`
 
 const RUTAS_CON_BUCLE = [
   'ai-insights',
+  'ghl-mensajes',
   'meta',
   'meta-ads',
   'meta-daily',

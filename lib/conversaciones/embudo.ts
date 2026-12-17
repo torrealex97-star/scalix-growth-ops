@@ -20,7 +20,13 @@ export const ZONA_EMBUDO = 'Europe/Madrid'
 
 export { ETIQUETA_ORIGEN, normalizarOrigen, ORIGENES, type Origen } from './origen'
 
-export type FilaConversacionE = { id: string; contact_id: string | null; created_at: string }
+export type FilaConversacionE = {
+  id: string
+  contact_id: string | null
+  created_at: string
+  /** Etiquetas de la conversación; «cualificada» (puesta en GHL o en la bandeja) marca ese paso. */
+  labels?: string[] | null
+}
 export type FilaMensajeE = { conversation_id: string; direction: string; author: string; sent_at: string }
 /** Mensaje SALIENTE que contiene el enlace de agenda (lo filtra la consulta; aquí solo se cuenta). */
 export type FilaEnlaceE = { conversation_id: string; sent_at: string }
@@ -74,6 +80,8 @@ export type PasosEmbudo = {
   atendidas: number
   /** El lead escribió 2 o más mensajes: la conversación continúa. */
   continuaron: number
+  /** Marcadas como cualificadas (etiqueta «cualificada»). */
+  cualificadas: number
   conEnlace: number | null
   agendadas: number | null
   ventas: number | null
@@ -110,6 +118,7 @@ function pasosVacios(conEnlace: boolean, conCitas: boolean, conVentas: boolean):
     leadEscribio: 0,
     atendidas: 0,
     continuaron: 0,
+    cualificadas: 0,
     conEnlace: conEnlace ? 0 : null,
     agendadas: conCitas ? 0 : null,
     ventas: conVentas ? 0 : null,
@@ -197,10 +206,12 @@ export function calcularEmbudo(e: EntradaEmbudo): ResultadoEmbudo {
     origen: Origen
   }
   const personas = new Map<string, Persona>()
+  const cualificadas = new Set(e.conversaciones.filter((c) => c.labels?.includes('cualificada')).map((c) => c.id))
   for (const c of e.conversaciones) {
     const ms = porConv.get(c.id) ?? []
     const primero = ms[0]
-    const inicio = primero?.sent_at ?? c.created_at
+    // Una conversación anterior al periodo no «empieza» en su primer mensaje de la ventana: manda su nacimiento.
+    const inicio = primero && Date.parse(primero.sent_at) < Date.parse(c.created_at) ? primero.sent_at : c.created_at
     const diaInicio = diaMadrid(inicio)
     // Solo cuentan como «iniciadas» las nacidas en el periodo; las demás solo aportan actividad a la serie diaria.
     if (!diaInicio || !primerDia || diaInicio < primerDia) continue
@@ -271,6 +282,7 @@ export function calcularEmbudo(e: EntradaEmbudo): ResultadoEmbudo {
     if (entrantes.length >= 1) f.leadEscribio++
     if (atendida) f.atendidas++
     if (entrantes.length >= 2) f.continuaron++
+    if (p.conversaciones.some((id) => cualificadas.has(id))) f.cualificadas++
     if (f.conEnlace !== null && p.conversaciones.some((id) => enlacesPorConv.has(id))) f.conEnlace++
     if (f.agendadas !== null && p.contacto && primeraCita.has(p.contacto)) f.agendadas++
     if (f.ventas !== null && p.contacto && primeraVenta.has(p.contacto)) f.ventas++
@@ -281,6 +293,7 @@ export function calcularEmbudo(e: EntradaEmbudo): ResultadoEmbudo {
     total.leadEscribio += f.leadEscribio
     total.atendidas += f.atendidas
     total.continuaron += f.continuaron
+    total.cualificadas += f.cualificadas
     if (total.conEnlace !== null && f.conEnlace !== null) total.conEnlace += f.conEnlace
     if (total.agendadas !== null && f.agendadas !== null) total.agendadas += f.agendadas
     if (total.ventas !== null && f.ventas !== null) total.ventas += f.ventas

@@ -53,21 +53,24 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
   // El enlace de agenda puede ser propio por canal: «enlace enviado» cuenta CUALQUIERA de los enlaces del guion.
   const listaEnlaces = enlacesDelGuion(leerConfigAgente((cfg as { value?: string } | null)?.value ?? null).guion)
   // Los comodines del enlace (_ y %) se buscan como texto literal.
-  const patronesEnlace = listaEnlaces.map((e) => `%${escaparLike(e)}%`)
+  // Además de los enlaces del guion, cualquier enlace personal de setter o closer (llevan `utm_term=`).
+  const patronesEnlace = [...listaEnlaces.map((e) => `%${escaparLike(e)}%`), `%${escaparLike('utm_term=')}%`]
 
-  const { data: convs, error } = await sb
+  const canal = req.nextUrl.searchParams.get('canal')
+  let consulta = sb
     .from('conversations')
-    .select('id,contact_id,created_at')
+    .select('id,contact_id,created_at,labels')
     .eq('tenant_id', tenantId)
     .gte('last_message_at', desde)
-    .limit(TOPE_CONVERSACIONES)
+  if (canal === 'instagram' || canal === 'tiktok') consulta = consulta.eq('channel', canal)
+  const { data: convs, error } = await consulta.limit(TOPE_CONVERSACIONES)
   if (error) return NextResponse.json({ error: 'No se pudieron leer las conversaciones' }, { status: 500 })
   const conversaciones = (convs ?? []) as FilaConversacionE[]
   let parcial = conversaciones.length >= TOPE_CONVERSACIONES
 
   const mensajes: FilaMensajeE[] = []
   const origenes: FilaOrigenE[] = []
-  let enlaces: FilaEnlaceE[] | null = patronesEnlace.length > 0 ? [] : null
+  let enlaces: FilaEnlaceE[] | null = []
   for (let i = 0; i < conversaciones.length && mensajes.length < TOPE_FILAS; i += LOTE) {
     const ids = conversaciones.slice(i, i + LOTE).map((c) => c.id)
     const [m, o, ...ls] = await Promise.all([
@@ -158,7 +161,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
   return NextResponse.json({
     periodoDias: dias,
     parcial,
-    sinEnlaceAgenda: patronesEnlace.length === 0,
+    sinEnlaceAgenda: listaEnlaces.length === 0,
     ...calcularEmbudo(entrada),
     publicaciones: calcularPorPublicacion(entrada),
   })
