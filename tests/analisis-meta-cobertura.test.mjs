@@ -38,7 +38,11 @@ test('las pantallas de cobertura cuentan el hueco con la MISMA redacción base',
   }
   assert.match(coberturaAtribucion, /no llegan a un canal conocido/)
   assert.match(coberturaAtribucion, /no se reparten ni se inventan/)
-  assert.match(coberturaAtribucion, /Directo \/ Sin atribuir/, 'el hueco apunta a la fila que existe en el desglose')
+  assert.match(
+    coberturaAtribucion,
+    /\{SIN_CANAL\}/,
+    'el hueco apunta a la fila del desglose con la etiqueta compartida, no con un literal'
+  )
   // Y las tres por separado: basta que una se quede sin la nota para el caso que la puso aquí.
   assert.match(vista, /sinAtribuirAnuncios/)
   assert.match(tabla, /sinAtribuir/)

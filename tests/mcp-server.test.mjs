@@ -85,8 +85,8 @@ test('OAuth: refresh con rotación (reutilizar revoca) y access revocable por jt
 test('OAuth anuncia offline_access y limita los scopes aceptados', () => {
   const metadata = leer('app/.well-known/oauth-authorization-server/route.ts')
   const oauth = leer('lib/mcp/oauth.ts')
-  assert.match(metadata, /scopes_supported: \['read', 'offline_access'\]/)
-  assert.match(oauth, /ALLOWED_SCOPES = new Set\(\['read', 'offline_access'\]\)/)
+  assert.match(metadata, /scopes_supported: \['read', 'write', 'offline_access'\]/)
+  assert.match(oauth, /ALLOWED_SCOPES = new Set\(\['read', 'write', 'offline_access'\]\)/)
   assert.match(oauth, /scope read es obligatorio/)
   assert.match(oauth, /Scope no permitido/)
 })

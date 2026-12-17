@@ -29,12 +29,17 @@ export function Sidebar({ user, isOpen, onClose, isSuperAdmin = false }: Sidebar
   const branding = useTenantBranding()
   const relPathname = pathname.replace(new RegExp(`^/${tenant}`), '') || '/'
   const role = user.roles.key as AppRole
-  const u = user as unknown as { dept_overrides?: string[] | null; page_overrides?: string[] | null }
+  const u = user as unknown as {
+    dept_overrides?: string[] | null
+    page_overrides?: string[] | null
+    also_csm?: boolean | null
+  }
+  const tambienCsm = !!u?.also_csm
   const deptOverrides = u?.dept_overrides
   const pageOverrides = u?.page_overrides
   const isVisible = useMemo(
-    () => makeNavFilter(role, deptOverrides, pageOverrides, isSuperAdmin),
-    [role, deptOverrides, pageOverrides, isSuperAdmin]
+    () => makeNavFilter(role, deptOverrides, pageOverrides, isSuperAdmin, tambienCsm),
+    [role, deptOverrides, pageOverrides, isSuperAdmin, tambienCsm]
   )
   // NAV_SECTIONS es estática y `isVisible` solo cambia si cambian rol/overrides — sin memo, cada
   // render del Sidebar (incluido cada toggle de una sola sección) recorría y filtraba TODO el

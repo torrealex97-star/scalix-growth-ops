@@ -1,16 +1,16 @@
-# Auditoría de deriva: 151 ficheros vs `schema_migrations`
+# Auditoría de deriva: 153 ficheros vs `schema_migrations`
 
 Generado por `npm run auditar:drift` (`scripts/auditar-drift-migraciones.mjs`) contra el catálogo real.
 Cada veredicto se apoya en objetos con nombre propio (tablas, columnas, índices, políticas, funciones, enums):
 un fichero se da por aplicado solo si **todos** los objetos que crea existen y los que borra no.
 
-Ficheros: **151** · filas registradas: **164** · sin fila: **0** · filas sin fichero: **13**
+Ficheros: **153** · filas registradas: **166** · sin fila: **0** · filas sin fichero: **13**
 
 ## Recuento por veredicto
 
 | Veredicto | Ficheros |
 | --- | ---: |
-| ✅ registrado | 151 |
+| ✅ registrado | 153 |
 
 ## Los 149 ficheros
 
@@ -167,6 +167,8 @@ Ficheros: **151** · filas registradas: **164** · sin fila: **0** · filas sin 
 | `20261121100000` | `20261121100000_formacion_pantallas.sql` | ✅ registrado | 1/1 | — |
 | `20261129120000` | `20261129120000_cold_calling_indices_fk.sql` | ✅ registrado | 6/6 | — |
 | `20261129134000` | `20261129134000_revoke_anon_write_grants.sql` | ✅ registrado | 0/0 | contiene SQL dinámico |
+| `20261207120000` | `20261207120000_student_journey.sql` | ✅ registrado | 5/5 | contiene SQL dinámico |
+| `20261207120100` | `20261207120100_student_journey_indices_fk.sql` | ✅ registrado | 1/1 | — |
 
 ## Filas de `schema_migrations` sin fichero
 
@@ -188,4 +190,4 @@ Ficheros: **151** · filas registradas: **164** · sin fila: **0** · filas sin 
 
 Huérfanas renumerables (mismo SQL): **0** · efecto vivo: **11** · histórica eliminada: **2** · parcial: **0** · sin objetos: **0**
 
-_Medido: 2026-11-29T13:45:32.435Z · 421 tablas/vistas, 435 políticas, 324 funciones en el catálogo._
+_Medido: 2026-12-07T14:11:57.067Z · 423 tablas/vistas, 437 políticas, 324 funciones en el catálogo._

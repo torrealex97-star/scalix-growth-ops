@@ -1314,7 +1314,7 @@ export default function AppointmentsPage() {
               ) : null}
               {isNoShow(row.original.rescheduled_from_status) && (
                 <Badge className="border text-xs bg-red-500/10 text-red-400 border-red-500/30">
-                  Reagenda / No show
+                  Reagendar / No se presentó
                 </Badge>
               )}
               {row.original.rescheduled_from_status === 'show' && (

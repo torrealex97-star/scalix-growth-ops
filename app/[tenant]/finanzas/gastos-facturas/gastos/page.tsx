@@ -18,7 +18,7 @@ import {
   type PeriodRange,
 } from '@/lib/filters/period'
 import { useSesion, useTenant, useTenantId } from '@/lib/tenant-context'
-import { porRevisarFueraDelPeriodo } from '@/lib/finance/gastos-por-revisar'
+import { porRevisarFueraDelPeriodo, rangoQueContiene } from '@/lib/finance/gastos-por-revisar'
 import { ShareDonut } from '@/components/os/ShareDonut'
 import { TrendChart } from '@/components/os/TrendChart'
 import { PeriodFilterBar } from '@/components/os/PeriodFilterBar'
@@ -404,10 +404,23 @@ export default function ExpensesPage() {
   }, [monthItems, q])
 
   // Pendientes de revisar con fecha FUERA del periodo (p. ej. la factura de un colaborador, que se fecha en su
-  // mes de pago): se listan igualmente, marcados, y NO entran en los totales del periodo.
+  // mes de pago): NO se listan en la tabla del periodo; el aviso de arriba dice cuántos son y cómo verlos, y
+  // nunca entran en los totales del periodo.
   const revisarFuera = useMemo(() => porRevisarFueraDelPeriodo(items, periodRange), [items, periodRange])
-  const idsFuera = useMemo(() => new Set(revisarFuera.map((e) => e.id)), [revisarFuera])
-  const filasTabla = useMemo(() => [...revisarFuera, ...visibleItems], [revisarFuera, visibleItems])
+
+  // Un clic desde el aviso: pasar el periodo a «Personalizado» con el rango que CONTIENE esas facturas
+  // (el extremo de sus propias fechas, no uno inventado). Sin ese clic siguen fuera de la tabla y de los
+  // totales; con él, el periodo pasa a ser el suyo y ya no queda nada «fuera» que avisar.
+  const rangoRevision = useMemo(() => rangoQueContiene(revisarFuera), [revisarFuera])
+  const verLosDeFuera = () => {
+    if (!rangoRevision) return
+    setPeriodPreset('custom')
+    setCustomFrom(rangoRevision.from)
+    setCustomTo(rangoRevision.to)
+    // Con una búsqueda activa las facturas estarían dentro del rango pero seguirían sin verse: el clic
+    // promete verlas, así que se limpia la búsqueda en vez de dejar una tabla que parece vacía.
+    setQ('')
+  }
 
   const byCategory = useMemo(() => {
     const map = new Map<string, number>()
@@ -1018,20 +1031,32 @@ export default function ExpensesPage() {
           </div>
 
           {revisarFuera.length > 0 && (
-            <p className="flex items-start gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
+            <div className="flex flex-wrap items-start gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
               <Info className="mt-0.5 w-3.5 h-3.5 shrink-0" />
-              <span>
+              <span className="flex-1 min-w-0">
                 {revisarFuera.length === 1
                   ? 'Hay 1 gasto por revisar con fecha fuera de este periodo'
                   : `Hay ${formatNumber(revisarFuera.length)} gastos por revisar con fecha fuera de este periodo`}
-                . Se muestran arriba de la tabla para que no se queden sin revisar; no suman en los totales del periodo.
-                La factura de un colaborador se fecha en su mes de pago (lo generado en un mes se paga el siguiente).
+                . No se listan aquí ni suman en los totales del periodo:{' '}
+                {/* Sin fechas legibles no hay rango que ofrecer; el recuento se queda igual, sin un botón inútil. */}
+                {rangoRevision ? (
+                  <button
+                    type="button"
+                    onClick={verLosDeFuera}
+                    className="font-medium underline underline-offset-2 hover:text-amber-200"
+                  >
+                    ver el periodo que los contiene
+                  </button>
+                ) : (
+                  'cambia el rango de fechas para verlos'
+                )}
+                . La factura de un colaborador se fecha en su mes de pago (lo generado en un mes se paga el siguiente).
               </span>
-            </p>
+            </div>
           )}
 
           <div className="bg-card/50 border border-border rounded-lg overflow-hidden">
-            {filasTabla.length === 0 ? (
+            {visibleItems.length === 0 ? (
               <div className="p-8 text-center text-muted-foreground text-sm">
                 {monthItems.length === 0
                   ? 'No hay gastos registrados para este mes'
@@ -1051,7 +1076,7 @@ export default function ExpensesPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filasTabla.map((e) => {
+                  {visibleItems.map((e) => {
                     const isExpanded = expandedInvoiceId === e.id
                     return (
                       <Fragment key={e.id}>
@@ -1074,14 +1099,6 @@ export default function ExpensesPage() {
                             {e.needs_review && (
                               <span className="ml-2 text-3xs px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
                                 Revisar
-                              </span>
-                            )}
-                            {idsFuera.has(e.id) && (
-                              <span
-                                title="Su fecha contable queda fuera del periodo que estás viendo: no suma en los totales de arriba."
-                                className="ml-2 text-3xs px-1.5 py-0.5 rounded bg-muted text-muted-foreground border border-border"
-                              >
-                                fuera del periodo
                               </span>
                             )}
                             {e.invoice_url && (

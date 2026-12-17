@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { normalizarCanal } from '../lib/contacts/canal-alias.ts'
+import { normalizarCanal, SIN_CANAL } from '../lib/contacts/canal-alias.ts'
 
 test('los alias inequívocos de una red social se unifican, sin importar mayúsculas ni espacios', () => {
   for (const v of ['ig', 'IG', ' Instagram ', 'insta', 'instagram']) assert.equal(normalizarCanal(v), 'instagram', v)
@@ -10,14 +10,7 @@ test('los alias inequívocos de una red social se unifican, sin importar mayúsc
 })
 
 test('lo demás se deja EXACTAMENTE como viene: no se inventan equivalencias', () => {
-  for (const v of [
-    'meta_ads',
-    'instagram_ads',
-    'linktr.ee',
-    'Directo / Sin atribuir',
-    'campaña-ig-octubre',
-    '12345678901234',
-  ])
+  for (const v of ['meta_ads', 'instagram_ads', 'linktr.ee', SIN_CANAL, 'campaña-ig-octubre', '12345678901234'])
     assert.equal(normalizarCanal(v), v, v)
   assert.equal(normalizarCanal(null), null)
   assert.equal(normalizarCanal(undefined), undefined)

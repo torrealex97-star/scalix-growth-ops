@@ -307,7 +307,7 @@ export function RevenueAttributionView({ tenant, rangeFrom, rangeTo, campaignIds
                 <th className="px-5 py-3 font-medium">Origen</th>
                 <th className="px-3 py-3 text-right font-medium">Agendas</th>
                 <th className="px-3 py-3 text-right font-medium">Shows</th>
-                <th className="px-3 py-3 text-right font-medium">No-show</th>
+                <th className="px-3 py-3 text-right font-medium">No se presentó</th>
                 <th className="px-3 py-3 text-right font-medium">Pendientes</th>
                 <th className="px-3 py-3 text-right font-medium">Show rate</th>
                 <th className="px-3 py-3 text-right font-medium">Ventas</th>

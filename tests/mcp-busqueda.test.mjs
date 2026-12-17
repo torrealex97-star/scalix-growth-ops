@@ -57,13 +57,60 @@ test('formato que ChatGPT espera: results con id/title/url y documento con id/ti
   assert.match(d.text, /Citas \(1\)/)
 })
 
-test('el servidor negocia versión, anuncia solo lectura y devuelve errores de herramienta visibles', () => {
+test('el servidor negocia versión, anuncia lectura y escritura anotada y devuelve errores de herramienta visibles', () => {
   assert.match(ruta, /PROTOCOL_VERSIONS = \['2025-06-18', '2025-03-26', '2024-11-05'\]/)
   assert.match(ruta, /readOnlyHint: true, destructiveHint: false/)
-  for (const t of ['search', 'fetch', 'list_tenants', 'query_db', 'describe_table']) {
+  for (const t of [
+    'search',
+    'fetch',
+    'list_tenants',
+    'query_db',
+    'describe_table',
+    'read_contact_conversations',
+    'write_db',
+  ]) {
     assert.match(ruta, new RegExp(`name: '${t}'`), t)
   }
-  assert.equal((ruta.match(/annotations: \{/g) ?? []).length, 8, 'cada herramienta lleva anotaciones')
+  assert.equal((ruta.match(/annotations: \{/g) ?? []).length, 10, 'cada herramienta lleva anotaciones')
+  assert.match(ruta, /name: 'write_db'[\s\S]*?destructiveHint: true/)
+  assert.match(ruta, /includes\('write'\)/, 'write_db exige el scope write')
+  assert.match(ruta, /args\.confirm !== true/, 'write_db exige confirmación')
   assert.match(ruta, /isError: true/)
   assert.doesNotMatch(ruta, /jsonRpcError\(id, -32000/, 'los fallos de herramienta ya no son errores de protocolo')
+})
+
+test('read_contact_conversations: solo UUID válido y límite acotado; el SQL resultante es de solo lectura', async () => {
+  const { sqlMensajesDeContacto } = await import('../lib/mcp/consultas.ts')
+  const ok = sqlMensajesDeContacto({ contact_id: '84a82220-c26b-40d4-a81f-3ff82387c644' })
+  assert.equal(ok.ok, true)
+  assert.equal(esConsultaSoloLectura(ok.sql), true)
+  for (const malo of ["x' or '1'='1", '', undefined, 'contact:84a82220-c26b-40d4-a81f-3ff82387c644'])
+    assert.equal(sqlMensajesDeContacto({ contact_id: malo }).ok, false)
+  assert.equal(sqlMensajesDeContacto({ contact_id: '84a82220-c26b-40d4-a81f-3ff82387c644', limite: 9999 }).ok, false)
+})
+
+test('write_db: solo INSERT/UPDATE/DELETE de una sentencia; UPDATE/DELETE exigen WHERE; sin DDL ni tablas OAuth', async () => {
+  const { esEscrituraPermitida } = await import('../lib/mcp/sql-executor.ts')
+  for (const bueno of [
+    "update contacts set notes = 'x; y' where id = '84a82220-c26b-40d4-a81f-3ff82387c644'",
+    "insert into contacts (full_name) values ('a') returning id",
+    "delete from appointments where id = '84a82220-c26b-40d4-a81f-3ff82387c644';",
+  ])
+    assert.equal(esEscrituraPermitida(bueno).ok, true, bueno)
+  for (const malo of [
+    'update contacts set notes = 1',
+    'delete from contacts',
+    'drop table contacts',
+    'select 1',
+    "update sales set gross_amount = 0 where id = '84a82220-c26b-40d4-a81f-3ff82387c644'",
+    'delete from commissions where true',
+    'delete from contacts returning (select 1 where true)',
+    'update "mcp_oauth_tokens" set revoked_at = null where true',
+    'update contacts set a=1 where true; delete from sales where true',
+    'update mcp_oauth_tokens set revoked_at = null where true',
+    'update contacts set a = 1 where id in (select id from auth.users)',
+    "update contacts set a = 1 where true /* ' */; reset role; -- '",
+    'with x as (delete from contacts where true returning 1) select * from x',
+  ])
+    assert.equal(esEscrituraPermitida(malo).ok, false, malo)
 })

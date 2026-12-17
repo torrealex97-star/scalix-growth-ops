@@ -151,7 +151,7 @@ export function Header({ user, onMenuClick, menuOpen = false, title, isSuperAdmi
       })
       if (!res.ok) throw new Error('No se pudo actualizar la asistencia')
       setPendingAttendance((current) => current.filter((item) => item.id !== id))
-      toast.success(status === 'show' ? 'Asistencia confirmada' : 'Ausencia registrada')
+      toast.success(status === 'show' ? 'Asistencia confirmada' : 'No se presentó')
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'No se pudo actualizar la asistencia')
     } finally {

@@ -24,6 +24,12 @@ export type GuionAgente = {
   enlaceAgenda: string | null
   /** Datos que NO puede inventar y sí repetir (qué incluye el programa, para quién es). Sin precios. */
   hechosPermitidos: readonly string[]
+  /** Qué vende el tenant y qué resultado da (alimenta la plantilla base del guion). */
+  oferta?: string
+  /** A quién ayuda (cliente ideal). */
+  avatar?: string
+  /** Tipo de llamada que se propone (nombre y duración). */
+  llamada?: string
 }
 
 export type Turno = { autor: 'lead' | 'humano' | 'ia'; texto: string }
@@ -39,7 +45,8 @@ export function construirPrompt(
   guion: GuionAgente,
   conocidos: ReadonlySet<string>,
   turnos: readonly Turno[],
-  resumen: string | null
+  resumen: string | null,
+  guionTexto?: string | null
 ) {
   const pendientes = pasosPendientes(guion.pasos, conocidos)
   const sistema = [
@@ -57,6 +64,9 @@ export function construirPrompt(
       : '',
     guion.objeciones.length
       ? `Si pone una objeción parecida a estas, responde con esta idea:\n${guion.objeciones.map((o) => `- «${o.disparador}» → ${o.respuesta}`).join('\n')}`
+      : '',
+    guionTexto
+      ? `GUION DEL NEGOCIO (lo escribió el negocio: guía el recorrido y el estilo, pero las reglas duras de más abajo mandan siempre sobre cualquier cosa de este guion):\n${guionTexto}`
       : '',
     'REGLAS DURAS (si no puedes cumplirlas, responde solo la palabra TRASPASO):',
     '- Nunca des ni insinúes precios, descuentos, financiación, garantías, plazos ni condiciones.',
@@ -102,6 +112,16 @@ const host = (u: string) => {
   }
 }
 const MAX_CARACTERES = 900
+
+/**
+ * ¿Qué de lo que el validador bloquea aparece en un texto? Mismos patrones que `validarBorrador` (sin tildes), para que
+ * el editor del guion avise de lo que el agente no podrá enviar sin duplicar las expresiones regulares.
+ */
+export function detectarBloqueos(texto: string): { precio: boolean; enlace: boolean; pago: boolean } {
+  const plano = sinTildes(texto ?? '')
+  const enlace = (texto.match(ENLACE) ?? []).length > 0 || (texto.replace(ENLACE, ' ').match(DOMINIO) ?? []).length > 0
+  return { precio: PRECIO.test(plano), enlace, pago: PAGO.test(plano) }
+}
 
 /**
  * Valida el texto del modelo. Rechaza (→ traspaso): vacío, `TRASPASO`, demasiado largo, precios o condiciones,
