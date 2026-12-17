@@ -17,9 +17,16 @@ export default function ImportarDm({ onImportado }: { onImportado: () => void })
       const res = await fetch(`/api/${tenant}/evergreen/conversaciones/sincronizar`, { method: 'POST' })
       const r = await res.json().catch(() => ({}))
       if (!res.ok) return setMensaje(r.error ?? 'No se pudo importar')
+      const vistas = (r.cuentasAjenas ?? []).join(', ')
+      if (r.sinCuentas)
+        return setMensaje(
+          'Falta indicar tus cuentas en Integraciones › GoHighLevel; no se ha importado nada.' +
+            (vistas ? ` Cuentas vistas en GHL: ${vistas}.` : ' No se ha visto ninguna cuenta identificable.')
+        )
       setMensaje(
         `${formatNumber(r.revisadas)} conversaciones revisadas, ${formatNumber(r.conDm)} con DM.` +
-          (r.pendiente ? ' Quedan más: pulsa otra vez.' : ' Al día.')
+          (r.pendiente ? ' Quedan más: pulsa otra vez.' : ' Al día.') +
+          (vistas ? ` Cuentas no incluidas: ${vistas}.` : '')
       )
       onImportado()
     } catch {
