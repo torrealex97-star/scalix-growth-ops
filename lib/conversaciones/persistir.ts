@@ -133,12 +133,12 @@ export async function registrarMensaje(
   }
   // Origen que declaró el workflow de GHL: se guarda UNA vez, al nacer la conversación (sin migración: es un evento).
   // Si falla no se pierde el mensaje; el embudo lo clasificará por quién escribió primero.
-  if (creadaAhora && m.origen) {
+  if (creadaAhora && (m.origen || m.publicacion)) {
     const { error: errOrigen } = await sb.from('conversation_events').insert({
       tenant_id: tenantId,
       conversation_id: conv.id,
       kind: 'origen',
-      data: { tipo: m.origen, fuente: 'campo' },
+      data: { tipo: m.origen ?? null, fuente: 'campo', ...(m.publicacion ? { publicacion: m.publicacion } : {}) },
     })
     if (errOrigen) console.error('[conversaciones] no se pudo registrar el origen:', errOrigen.message)
   }

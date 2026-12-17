@@ -1,6 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { calcularEmbudo, diaMadrid, normalizarOrigen, proporcion } from '../lib/conversaciones/embudo.ts'
+import { readFileSync } from 'node:fs'
+import {
+  calcularEmbudo,
+  calcularPorPublicacion,
+  diaMadrid,
+  MAX_PUBLICACIONES,
+  normalizarOrigen,
+  proporcion,
+} from '../lib/conversaciones/embudo.ts'
 
 const AHORA = new Date('2026-12-16T12:00:00Z')
 const dia = (n, h = 10) => new Date(Date.UTC(2026, 11, 16 - n, h)).toISOString() // n días antes de AHORA
@@ -210,4 +218,78 @@ test('proporción: null sin base y sin parte; nunca 0 % inventado', () => {
   assert.equal(proporcion(5, 0), null)
   assert.equal(proporcion(null, 10), null)
   assert.equal(proporcion(1, 4), 25)
+})
+
+test('por publicación: reparte la cohorte, las citas y las ventas según la publicación de cada conversación', () => {
+  const r = calcularPorPublicacion({
+    ...base,
+    conversaciones: [
+      conv('a', 'k1', dia(2)),
+      conv('b', 'k2', dia(2)),
+      conv('c', 'k3', dia(2)),
+      conv('d', 'k4', dia(2)),
+    ],
+    mensajes: [
+      m('a', 'entrante', 'lead', dia(2, 10)),
+      m('a', 'saliente', 'ia', dia(2, 11)),
+      m('b', 'entrante', 'lead', dia(2, 10)),
+      m('c', 'entrante', 'lead', dia(2, 10)),
+      m('d', 'entrante', 'lead', dia(2, 10)),
+    ],
+    enlaces: [{ conversation_id: 'a', sent_at: dia(2, 11) }],
+    origenes: [
+      { conversation_id: 'a', tipo: 'comentario', publicacion: 'Reel A' },
+      { conversation_id: 'b', tipo: 'comentario', publicacion: 'Reel A' },
+      { conversation_id: 'c', tipo: 'comentario', publicacion: 'https://www.instagram.com/p/XYZ/?igsh=1' },
+    ],
+    citas: [{ contact_id: 'k1', created_at: dia(1), status: 'confirmed' }],
+    ventas: [{ contact_id: 'k1', sale_date: dia(0).slice(0, 10), status: 'completed' }],
+  })
+  assert.equal(r.total, 2)
+  assert.equal(r.sinPublicacion, 1) // d: sin publicación declarada
+  const a = r.filas.find((f) => f.publicacion === 'Reel A')
+  assert.deepEqual({ i: a.iniciadas, at: a.atendidas, e: a.conEnlace, ag: a.agendadas }, { i: 2, at: 1, e: 1, ag: 1 })
+  const c = r.filas.find((f) => f.publicacion === 'https://www.instagram.com/p/XYZ')
+  assert.deepEqual({ i: c.iniciadas, e: c.conEnlace, ag: c.agendadas, v: c.ventas }, { i: 1, e: 0, ag: 0, v: 0 })
+  // Ordenadas por conversaciones iniciadas.
+  assert.equal(r.filas[0].publicacion, 'Reel A')
+})
+
+test('por publicación: sin enlace o sin citas configurados son «sin datos» (null), nunca 0; sin publicaciones, vacío', () => {
+  const vacio = calcularPorPublicacion({ ...base, enlaces: null, citas: null, ventas: null })
+  assert.deepEqual(vacio, { filas: [], total: 0, sinPublicacion: 0 })
+  const r = calcularPorPublicacion({
+    ...base,
+    conversaciones: [conv('a', 'k1', dia(2))],
+    mensajes: [m('a', 'entrante', 'lead', dia(2))],
+    enlaces: null,
+    citas: null,
+    ventas: null,
+    origenes: [{ conversation_id: 'a', tipo: null, publicacion: 'Reel A' }],
+  })
+  assert.equal(r.filas[0].conEnlace, null)
+  assert.equal(r.filas[0].agendadas, null)
+  assert.equal(r.filas[0].ventas, null)
+})
+
+test('por publicación: se muestran como mucho MAX_PUBLICACIONES y el total real se declara', () => {
+  const n = MAX_PUBLICACIONES + 5
+  const ids = Array.from({ length: n }, (_, i) => `c${i}`)
+  const r = calcularPorPublicacion({
+    ...base,
+    conversaciones: ids.map((id, i) => conv(id, `k${i}`, dia(2))),
+    mensajes: ids.map((id) => m(id, 'entrante', 'lead', dia(2))),
+    origenes: ids.map((id, i) => ({ conversation_id: id, tipo: 'comentario', publicacion: `Post ${i}` })),
+  })
+  assert.equal(r.filas.length, MAX_PUBLICACIONES)
+  assert.equal(r.total, n)
+})
+
+test('la ruta del embudo devuelve el rendimiento por publicación y la pantalla lo enseña con su aviso de campo', () => {
+  const ruta = readFileSync('app/api/[tenant]/evergreen/conversaciones/embudo/route.ts', 'utf8')
+  assert.match(ruta, /publicaciones: calcularPorPublicacion\(entrada\)/)
+  assert.match(ruta, /publicacion: ev\.data\?\.publicacion/)
+  const ui = readFileSync('components/conversaciones/agente/KpisAgente.tsx', 'utf8')
+  assert.match(ui, /Rendimiento por publicación/)
+  assert.match(ui, /rel="noopener noreferrer"/)
 })

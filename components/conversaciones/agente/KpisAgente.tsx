@@ -80,7 +80,7 @@ export default function KpisAgente() {
 }
 
 function Contenido({ datos }: { datos: NonNullable<ReturnType<typeof useEmbudoAgente>['datos']> }) {
-  const { dias: serieDias, embudo, porOrigen } = datos
+  const { dias: serieDias, embudo, porOrigen, publicaciones } = datos
   const respondidos = sumar(serieDias, (d) => d.respondidosIA + d.respondidosEquipo)
   const totalIA = sumar(serieDias, (d) => d.respondidosIA)
   const totalEquipo = sumar(serieDias, (d) => d.respondidosEquipo)
@@ -253,6 +253,66 @@ function Contenido({ datos }: { datos: NonNullable<ReturnType<typeof useEmbudoAg
         )}
       </div>
 
+      <div>
+        <h3 className="mb-1 text-sm font-semibold text-foreground">Rendimiento por publicación</h3>
+        <p className="mb-2 text-xs text-muted-foreground">
+          Qué publicaciones traen conversaciones, agendas y ventas. Cada paso es un % de las iniciadas por esa
+          publicación en el periodo.
+        </p>
+        {publicaciones.filas.length === 0 ? (
+          <p className="rounded-lg border border-dashed border-border p-3 text-xs text-muted-foreground">
+            Todavía no hay conversaciones con publicación. Para medirlas, el flujo de GHL tiene que mandar el campo{' '}
+            <code className="rounded bg-muted px-1">publicacion</code> (el enlace o el nombre del post que comentó la
+            persona) en el webhook de mensajes.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] text-sm">
+              <thead>
+                <tr className="border-b border-border text-left text-xs text-muted-foreground">
+                  <th className="py-1.5 pr-3 font-medium">Publicación</th>
+                  {COLUMNAS.map((c) => (
+                    <th key={c.clave} className="px-2 py-1.5 text-right font-medium">
+                      {c.titulo}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {publicaciones.filas.map((f) => (
+                  <tr key={f.publicacion} className="border-b border-border/60">
+                    <th scope="row" className="max-w-[260px] py-1.5 pr-3 text-left font-medium text-foreground">
+                      <EtiquetaPublicacion valor={f.publicacion} />
+                    </th>
+                    {COLUMNAS.map((c) => {
+                      const v = f[c.clave]
+                      return (
+                        <td key={c.clave} className="px-2 py-1.5 text-right tabular-nums">
+                          {num(v)}
+                          {c.clave !== 'iniciadas' && v !== null && f.iniciadas > 0 && (
+                            <span className="ml-1 text-xs text-muted-foreground">
+                              {pct(proporcion(v, f.iniciadas), 0)}
+                            </span>
+                          )}
+                        </td>
+                      )
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {(publicaciones.sinPublicacion > 0 || publicaciones.total > publicaciones.filas.length) && (
+          <p className="mt-2 text-xs text-muted-foreground">
+            {publicaciones.sinPublicacion > 0 &&
+              `${formatNumber(publicaciones.sinPublicacion)} personas iniciadas sin publicación declarada. `}
+            {publicaciones.total > publicaciones.filas.length &&
+              `Se muestran las ${formatNumber(publicaciones.filas.length)} con más conversaciones de ${formatNumber(publicaciones.total)}.`}
+          </p>
+        )}
+      </div>
+
       <details className="rounded-lg border border-border">
         <summary className="cursor-pointer px-3 py-2 text-sm font-medium text-foreground">Tabla día a día</summary>
         <div className="overflow-x-auto px-3 pb-3">
@@ -307,6 +367,23 @@ const COLUMNAS: { clave: keyof PasosEmbudo; titulo: string }[] = [
   { clave: 'agendadas', titulo: 'Agendadas' },
   { clave: 'ventas', titulo: 'Ventas' },
 ]
+
+/** Un enlace de publicación se enseña como dominio + ruta y se abre en otra pestaña; un nombre se enseña tal cual. */
+function EtiquetaPublicacion({ valor }: { valor: string }) {
+  if (!valor.startsWith('https://')) return <span className="block truncate">{valor}</span>
+  const corto = valor.replace(/^https:\/\/(www\.)?/, '')
+  return (
+    <a
+      href={valor}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="block truncate underline-offset-2 hover:underline"
+      title={valor}
+    >
+      {corto}
+    </a>
+  )
+}
 
 function Celda({ v }: { v: number | null }) {
   return <td className="px-2 py-1.5 text-right tabular-nums">{num(v)}</td>

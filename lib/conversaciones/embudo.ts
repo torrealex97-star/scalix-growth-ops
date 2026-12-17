@@ -14,7 +14,7 @@
 
 import { isCancelled, isRescheduled } from '@/lib/appointments/status'
 import { esReservaAbierta, VENTAS_QUE_CUENTAN } from '@/lib/metrics/agregados'
-import { normalizarOrigen, ORIGENES, type Origen } from './origen'
+import { normalizarOrigen, normalizarPublicacion, ORIGENES, type Origen } from './origen'
 
 export const ZONA_EMBUDO = 'Europe/Madrid'
 
@@ -24,7 +24,7 @@ export type FilaConversacionE = { id: string; contact_id: string | null; created
 export type FilaMensajeE = { conversation_id: string; direction: string; author: string; sent_at: string }
 /** Mensaje SALIENTE que contiene el enlace de agenda (lo filtra la consulta; aquí solo se cuenta). */
 export type FilaEnlaceE = { conversation_id: string; sent_at: string }
-export type FilaOrigenE = { conversation_id: string; tipo: unknown }
+export type FilaOrigenE = { conversation_id: string; tipo: unknown; publicacion?: unknown }
 export type FilaCitaE = { contact_id: string | null; created_at: string; status: string | null }
 export type FilaVentaE = {
   contact_id: string | null
@@ -297,4 +297,71 @@ export function calcularEmbudo(e: EntradaEmbudo): ResultadoEmbudo {
 export function proporcion(parte: number | null, base: number | null): number | null {
   if (parte === null || base === null || base <= 0) return null
   return (parte / base) * 100
+}
+
+// ─── Rendimiento por publicación ─────────────────────────────────────────────────────────────────────────────────
+
+export const MAX_PUBLICACIONES = 15
+
+export type FilaPublicacion = { publicacion: string } & PasosEmbudo
+
+export type ResultadoPublicaciones = {
+  /** Las que más conversaciones iniciaron (hasta `MAX_PUBLICACIONES`). */
+  filas: FilaPublicacion[]
+  /** Publicaciones distintas con conversaciones en el periodo (puede ser mayor que `filas.length`). */
+  total: number
+  /** Personas iniciadas en el periodo cuya conversación no declaró publicación. */
+  sinPublicacion: number
+}
+
+/**
+ * Embudo por publicación: la misma cohorte y los mismos predicados que `calcularEmbudo`, repartidos según la
+ * publicación que declaró el workflow de GHL al nacer la conversación. Una persona cuenta en la publicación de su
+ * conversación (si tuviera dos publicaciones distintas, cuenta en cada una: es la forma honesta de atribuir).
+ */
+export function calcularPorPublicacion(e: EntradaEmbudo): ResultadoPublicaciones {
+  const publicacionDe = new Map<string, string>()
+  for (const o of e.origenes) {
+    const p = normalizarPublicacion(o.publicacion)
+    if (p && !publicacionDe.has(o.conversation_id)) publicacionDe.set(o.conversation_id, p)
+  }
+  const grupos = new Map<string, Set<string>>()
+  for (const [conv, pub] of publicacionDe) {
+    const g = grupos.get(pub)
+    if (g) g.add(conv)
+    else grupos.set(pub, new Set([conv]))
+  }
+  const contactoDe = new Map(e.conversaciones.map((c) => [c.id, c.contact_id]))
+
+  const filas: FilaPublicacion[] = []
+  for (const [publicacion, convs] of grupos) {
+    const contactos = new Set<string>()
+    for (const id of convs) {
+      const c = contactoDe.get(id)
+      if (c) contactos.add(c)
+    }
+    const r = calcularEmbudo({
+      ...e,
+      conversaciones: e.conversaciones.filter((c) => convs.has(c.id)),
+      mensajes: e.mensajes.filter((m) => convs.has(m.conversation_id)),
+      enlaces: e.enlaces ? e.enlaces.filter((x) => convs.has(x.conversation_id)) : null,
+      origenes: e.origenes.filter((o) => convs.has(o.conversation_id)),
+      citas: e.citas ? e.citas.filter((c) => !!c.contact_id && contactos.has(c.contact_id)) : null,
+      ventas: e.ventas ? e.ventas.filter((v) => !!v.contact_id && contactos.has(v.contact_id)) : null,
+    })
+    if (r.embudo.iniciadas > 0) filas.push({ publicacion, ...r.embudo })
+  }
+  filas.sort((a, b) => b.iniciadas - a.iniciadas || a.publicacion.localeCompare(b.publicacion))
+
+  // Personas iniciadas en el periodo sin publicación declarada = total del embudo − las atribuidas.
+  const global = calcularEmbudo(e).embudo.iniciadas
+  const atribuidas = calcularEmbudo({
+    ...e,
+    conversaciones: e.conversaciones.filter((c) => publicacionDe.has(c.id)),
+  }).embudo.iniciadas
+  return {
+    filas: filas.slice(0, MAX_PUBLICACIONES),
+    total: filas.length,
+    sinPublicacion: Math.max(0, global - atribuidas),
+  }
 }

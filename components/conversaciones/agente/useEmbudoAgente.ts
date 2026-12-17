@@ -2,9 +2,14 @@
 
 import { useEffect, useState } from 'react'
 import { useTenant } from '@/lib/tenant-context'
-import type { ResultadoEmbudo } from '@/lib/conversaciones/embudo'
+import type { ResultadoEmbudo, ResultadoPublicaciones } from '@/lib/conversaciones/embudo'
 
-export type DatosEmbudo = ResultadoEmbudo & { periodoDias: number; parcial: boolean; sinEnlaceAgenda: boolean }
+export type DatosEmbudo = ResultadoEmbudo & {
+  periodoDias: number
+  parcial: boolean
+  sinEnlaceAgenda: boolean
+  publicaciones: ResultadoPublicaciones
+}
 
 /** Embudo diario del periodo, con cancelación al desmontar o cambiar de periodo (sin carreras ni egress de más). */
 export function useEmbudoAgente(dias: number) {

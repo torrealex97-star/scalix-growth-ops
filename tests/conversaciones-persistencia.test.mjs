@@ -317,3 +317,34 @@ test('la ruta del embudo exige rol de gestión, filtra por subcuenta, acota y de
   assert.match(r, /enlacesDelGuion\(/, 'cuenta el enlace de agenda de TODOS los canales')
   assert.match(r, /escaparLike\(e\)/)
 })
+
+test('el campo `publicacion` del workflow se normaliza: solo https sin credenciales ni parámetros, o un texto corto', () => {
+  assert.equal(
+    msg({ publicacion: 'https://WWW.instagram.com/p/ABC123/?igsh=secreto#x' }).publicacion,
+    'https://www.instagram.com/p/ABC123'
+  )
+  assert.equal(msg({ post: 'Reel del lunes' }).publicacion, 'Reel del lunes')
+  assert.equal(msg({ publicacion: 'http://instagram.com/p/x' }).publicacion, null)
+  assert.equal(msg({ publicacion: 'https://user:pw@instagram.com/p/x' }).publicacion, null)
+  assert.equal(msg({ publicacion: 'javascript://x' }).publicacion, null)
+  assert.equal(msg({ publicacion: '   ' }).publicacion, null)
+  assert.equal(msg({ publicacion: 7 }).publicacion, null)
+  assert.equal(msg({ publicacion: 'x'.repeat(500) }).publicacion.length, 200)
+  assert.equal(msg().publicacion, null)
+})
+
+test('registrarMensaje: la publicación se guarda con el origen, una vez, y sola también crea el evento', async () => {
+  const db = {}
+  await registrarMensaje(cliente(db), 'T', msg({ origen: 'comentario', publicacion: 'Reel del lunes' }))
+  await registrarMensaje(cliente(db), 'T', msg({ messageId: 'm2', publicacion: 'Otro' }))
+  const ev = (db.conversation_events ?? []).filter((e) => e.kind === 'origen')
+  assert.equal(ev.length, 1)
+  assert.deepEqual(ev[0].data, { tipo: 'comentario', fuente: 'campo', publicacion: 'Reel del lunes' })
+  const solo = {}
+  await registrarMensaje(cliente(solo), 'T', msg({ publicacion: 'Reel del lunes' }))
+  assert.deepEqual(solo.conversation_events.find((e) => e.kind === 'origen').data, {
+    tipo: null,
+    fuente: 'campo',
+    publicacion: 'Reel del lunes',
+  })
+})

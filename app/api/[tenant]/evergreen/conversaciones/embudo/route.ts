@@ -6,6 +6,7 @@ import { CLAVE_CONFIG_AGENTE, leerConfigAgente } from '@/lib/conversaciones/conf
 import { enlacesDelGuion } from '@/lib/conversaciones/redactor'
 import {
   calcularEmbudo,
+  calcularPorPublicacion,
   type FilaCitaE,
   type FilaConversacionE,
   type FilaEnlaceE,
@@ -101,8 +102,11 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     ])
     if (m.error || o.error) return NextResponse.json({ error: 'No se pudieron leer los mensajes' }, { status: 500 })
     mensajes.push(...((m.data ?? []) as FilaMensajeE[]))
-    for (const ev of (o.data ?? []) as { conversation_id: string; data: { tipo?: unknown } | null }[])
-      origenes.push({ conversation_id: ev.conversation_id, tipo: ev.data?.tipo })
+    for (const ev of (o.data ?? []) as {
+      conversation_id: string
+      data: { tipo?: unknown; publicacion?: unknown } | null
+    }[])
+      origenes.push({ conversation_id: ev.conversation_id, tipo: ev.data?.tipo, publicacion: ev.data?.publicacion })
     for (const l of ls) {
       // Si la consulta de algún enlace falla, esa columna queda «sin datos» (no se enseña 0).
       if (l.error) enlaces = null
@@ -150,10 +154,12 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     if ((c.data?.length ?? 0) >= 5000 || (v.data?.length ?? 0) >= 5000) parcial = true
   }
 
+  const entrada = { conversaciones, mensajes, enlaces, origenes, citas, ventas, dias, ahora }
   return NextResponse.json({
     periodoDias: dias,
     parcial,
     sinEnlaceAgenda: patronesEnlace.length === 0,
-    ...calcularEmbudo({ conversaciones, mensajes, enlaces, origenes, citas, ventas, dias, ahora }),
+    ...calcularEmbudo(entrada),
+    publicaciones: calcularPorPublicacion(entrada),
   })
 }

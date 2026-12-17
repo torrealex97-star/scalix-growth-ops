@@ -131,6 +131,13 @@ hora de Madrid. La unidad es la **persona** (`contact_id`, o la conversación si
   workflow de GHL con el campo opcional `origen` (`comentario`, `seguidor` o `privado`; se aceptan sinónimos). Se guarda como
   evento `origen` al crear la conversación. Sin campo se infiere por quién escribió primero (entrante → privado; saliente →
   «apertura», sin clasificar) y la pantalla lo avisa.
+- **Rendimiento por publicación**: el workflow de GHL puede mandar el campo opcional `publicacion` (el enlace o el nombre
+  del post/reel que comentó la persona; también `post`, `postUrl` o `post_url`). Se guarda dentro del evento `origen`, al crear
+  la conversación, y es solo una ETIQUETA para agrupar: un enlace se reduce a `https://dominio/ruta` (sin credenciales,
+  parámetros ni #fragmento; `http` se descarta) y un texto se limpia a una línea de ≤200 caracteres. El embudo se calcula
+  por publicación con la MISMA cohorte y predicados que el total (`calcularPorPublicacion`): iniciadas, siguió, enlace,
+  agendadas y ventas; las 15 con más conversaciones, y se avisa de cuántas personas no traían publicación. Sin campo no hay
+  tabla (la pantalla explica qué mandar). Una persona con conversaciones de dos publicaciones cuenta en cada una.
 - Los pasos del embudo NO van anidados y el % es siempre sobre las iniciadas. «% de las iniciadas» no es la «Tasa de agenda»
   canónica (agendas / leads cualificados): no se mezclan.
 - Un hueco es «Sin datos», nunca 0: sin enlace de agenda configurado, o si una consulta falla, esa columna llega `null`.
