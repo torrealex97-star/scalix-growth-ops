@@ -7,6 +7,8 @@ import { registrarMensaje } from '@/lib/conversaciones/persistir'
 import { marcarEcoDeIA } from '@/lib/conversaciones/eco'
 import { procesarMensajeEntrante } from '@/lib/conversaciones/orquestador'
 import { depsReales } from '@/lib/conversaciones/deps-reales'
+import { CLAVE_CONFIG_AGENTE, leerConfigAgente, modoParaNuevas } from '@/lib/conversaciones/config'
+import { CLAVE_DIAGNOSTICO_WEBHOOK, diagnosticarCuerpo } from '@/lib/conversaciones/diagnostico-webhook'
 
 export const runtime = 'nodejs'
 // after() hereda este tope: el agente puede encadenar resumen + respuesta de IA + envío por GHL (cada llamada de IA
@@ -53,12 +55,43 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     return NextResponse.json({ error: 'JSON inválido' }, { status: 400 })
   }
 
+  // Petición AUTENTICADA pero con el cuerpo incompleto: se guardan los NOMBRES de los campos que faltan (nunca los
+  // valores) para que «Agente de IA» le diga a la persona qué añadir en el Custom Webhook de GHL. Solo se escribe
+  // si falta algo, no por cada mensaje correcto.
+  const faltas = diagnosticarCuerpo(payload)
+  if (faltas) {
+    const { error: errDiag } = await sb.from('integration_settings').upsert(
+      {
+        tenant_id: tenantRow.id as string,
+        key: CLAVE_DIAGNOSTICO_WEBHOOK,
+        value: JSON.stringify(faltas),
+        is_secret: false,
+        label: 'Último cuerpo incompleto del webhook de mensajes de GHL (solo nombres de campos)',
+      },
+      { onConflict: 'tenant_id,key' }
+    )
+    if (errDiag) console.warn('[ghl-mensajes] no se pudo guardar el diagnóstico:', errDiag.message)
+  }
+
   const normalizado = normalizarMensajeGhl(payload)
   if (!normalizado) return NextResponse.json({ ok: true, guardado: false, motivo: 'no es un mensaje guardable' })
   // El eco de un envío del agente de IA se guarda como mensaje de la IA, no como respuesta de una persona.
   const mensaje = await marcarEcoDeIA(sb, tenantRow.id as string, normalizado)
 
-  const r = await registrarMensaje(sb, tenantRow.id as string, mensaje)
+  // Modo con el que nacen las conversaciones nuevas (el que se eligió en «Agente de IA»). Se lee solo si hay que
+  // crear una; si no se puede leer, nace con la IA apagada.
+  const r = await registrarMensaje(sb, tenantRow.id as string, mensaje, {
+    modoNuevas: async () => {
+      const { data, error } = await sb
+        .from('integration_settings')
+        .select('value')
+        .eq('tenant_id', tenantRow.id as string)
+        .eq('key', CLAVE_CONFIG_AGENTE)
+        .maybeSingle()
+      if (error) return 'off'
+      return modoParaNuevas(leerConfigAgente((data as { value?: string } | null)?.value ?? null).config)
+    },
+  })
   if (!r.ok) {
     console.error('[ghl-mensajes] no se pudo guardar el mensaje:', r.error)
     return NextResponse.json({ error: 'No se pudo guardar el mensaje' }, { status: 500 })

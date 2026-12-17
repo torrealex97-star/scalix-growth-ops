@@ -74,12 +74,20 @@ test('restaurar POST: crea una versión NUEVA con el texto antiguo y da 404 si n
   assert.doesNotMatch(f, /\.update\(/, 'restaurar no debe reescribir versiones antiguas')
 })
 
-test('agente PUT: puerta de activación — con marcadores sin resolver responde 409 con la lista', () => {
+test('agente: puerta de activación — con marcadores sin resolver responde 409 con la lista, en PUT y en PATCH', () => {
+  // La puerta vive en `guardar()`, que usan el guardado completo (PUT) y el interruptor de modo (PATCH): ninguna de las
+  // dos vías puede encender el agente con un guion a medias.
   const f = funcion(RUTAS.agente, 'PUT')
-  assert.match(f, /marcadoresPendientes\(/)
-  assert.match(f, /leerGuionActivo\(/)
-  assert.match(f, /status:\s*409/)
-  assert.match(f, /pendientes/)
+  const g = RUTAS.agente.slice(
+    RUTAS.agente.indexOf('async function guardar('),
+    RUTAS.agente.indexOf('export async function GET')
+  )
+  assert.match(g, /marcadoresPendientes\(/)
+  assert.match(g, /leerGuionActivo\(/)
+  assert.match(g, /status:\s*409/)
+  assert.match(g, /pendientes/)
   // La puerta va ANTES de guardar la configuración.
-  assert.ok(f.indexOf('marcadoresPendientes(') < f.indexOf(".from('integration_settings')"))
+  assert.ok(g.indexOf('marcadoresPendientes(') < g.indexOf(".from('integration_settings')"))
+  assert.match(f, /guardar\(/, 'PUT pasa por la puerta')
+  assert.match(funcion(RUTAS.agente, 'PATCH'), /guardar\(/, 'PATCH (cambio de modo) pasa por la misma puerta')
 })

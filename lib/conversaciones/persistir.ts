@@ -58,10 +58,20 @@ export function parchePorMensaje(c: FilaConversacion, m: MensajeNormalizado): Pa
 
 export type ResultadoRegistro = { ok: true; nuevo: boolean; conversationId: string } | { ok: false; error: string }
 
+export type OpcionesRegistro = {
+  /**
+   * Modo con el que nace una conversación NUEVA. Se resuelve de forma perezosa: solo se consulta cuando hay que
+   * crear una (un mensaje de una conversación ya existente no paga la lectura). Si falla o no se pasa, nace `off`:
+   * ante la duda la IA queda apagada.
+   */
+  modoNuevas?: () => Promise<'off' | 'borrador' | 'autonomo'>
+}
+
 export async function registrarMensaje(
   sb: SupabaseClient,
   tenantId: string,
-  m: MensajeNormalizado
+  m: MensajeNormalizado,
+  opciones: OpcionesRegistro = {}
 ): Promise<ResultadoRegistro> {
   // 1) Conversación (get-or-create por clave única).
   const { data: previa, error: errBusca } = await sb
@@ -74,6 +84,7 @@ export async function registrarMensaje(
   if (errBusca) return { ok: false, error: errBusca.message }
 
   let conv = previa as FilaConversacion | null
+  let creadaAhora = false
   if (!conv) {
     let contactId: string | null = null
     if (m.contactExternalId) {
@@ -89,7 +100,15 @@ export async function registrarMensaje(
       if (contactErr) return { ok: false, error: contactErr.message }
       contactId = (c as { id: string } | null)?.id ?? null
     }
-    // Una conversación nueva nace con IA apagada y pendiente de que una persona la vea.
+    // Una conversación nueva nace pendiente de que una persona la vea y con el modo que la subcuenta haya elegido
+    // para las nuevas (por defecto, IA apagada).
+    let modoInicial: 'off' | 'borrador' | 'autonomo' = 'off'
+    try {
+      const m2 = await opciones.modoNuevas?.()
+      if (m2 === 'borrador' || m2 === 'autonomo') modoInicial = m2
+    } catch {
+      modoInicial = 'off'
+    }
     const { data: creada, error: errCrea } = await sb
       .from('conversations')
       .upsert(
@@ -100,8 +119,9 @@ export async function registrarMensaje(
           channel: m.canal,
           contact_id: contactId,
           contact_external_id: m.contactExternalId,
-          status: 'abierta',
-          ai_mode: 'off',
+          // Con la IA encendida la conversación nace «pendiente» (la atiende la IA), igual que al encenderla a mano.
+          status: modoInicial === 'off' ? 'abierta' : 'pendiente',
+          ai_mode: modoInicial,
         },
         { onConflict: 'tenant_id,source,external_id', ignoreDuplicates: false }
       )
@@ -109,6 +129,18 @@ export async function registrarMensaje(
       .single()
     if (errCrea || !creada) return { ok: false, error: errCrea?.message ?? 'no se pudo crear la conversación' }
     conv = creada as FilaConversacion
+    creadaAhora = true
+  }
+  // Origen que declaró el workflow de GHL: se guarda UNA vez, al nacer la conversación (sin migración: es un evento).
+  // Si falla no se pierde el mensaje; el embudo lo clasificará por quién escribió primero.
+  if (creadaAhora && (m.origen || m.publicacion)) {
+    const { error: errOrigen } = await sb.from('conversation_events').insert({
+      tenant_id: tenantId,
+      conversation_id: conv.id,
+      kind: 'origen',
+      data: { tipo: m.origen ?? null, fuente: 'campo', ...(m.publicacion ? { publicacion: m.publicacion } : {}) },
+    })
+    if (errOrigen) console.error('[conversaciones] no se pudo registrar el origen:', errOrigen.message)
   }
 
   // 2) Mensaje: idempotente. Si ya existía, no se toca nada más.

@@ -3,17 +3,11 @@
 import { useEffect, useState } from 'react'
 import { useTenant } from '@/lib/tenant-context'
 import { Skeleton } from '@/components/ui/skeleton'
-import { formatNumber, formatPercent } from '@/lib/utils'
+import { formatNumber } from '@/lib/utils'
+import { minutosALegible, pct, SIN_DATOS } from '@/lib/conversaciones/formato-metricas'
 import type { MetricasConversaciones } from '@/lib/conversaciones/metricas'
 
-const SIN_DATOS = 'Sin datos'
-const pct = (v: number | null) => (v === null ? SIN_DATOS : formatPercent(v, 0))
-const min = (v: number | null) =>
-  v === null
-    ? SIN_DATOS
-    : v < 60
-      ? `${formatNumber(Math.round(v))} min`
-      : `${formatNumber(Math.round((v / 60) * 10) / 10)} h`
+const min = minutosALegible
 
 export default function MetricasTab() {
   const tenant = useTenant()

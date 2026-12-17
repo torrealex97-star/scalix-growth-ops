@@ -271,3 +271,186 @@ test('si no se puede guardar el marcador de idempotencia, el agente NO contesta 
   assert.equal(e.llamadas.ia, 0, 'no llega a llamar a la IA')
   assert.equal(e.llamadas.enviar.length, 0, 'ni a enviar')
 })
+
+// ── Tiempos de respuesta: retardo humano antes de enviar ─────────────────────────────────────────────────────────
+
+test('sin retardo configurado no se espera nada (comportamiento de siempre)', async () => {
+  const e = escenario()
+  const esperas = []
+  e.deps.esperar = async (ms) => esperas.push(ms)
+  assert.equal((await correr(e)).accion, 'enviado')
+  assert.deepEqual(esperas, [])
+})
+
+test('con retardo: espera dentro del rango y envía si todo sigue igual', async () => {
+  const e = escenario({ cfg: { ...CFG, retardoMinSeg: 10, retardoMaxSeg: 20 } })
+  const esperas = []
+  e.deps.esperar = async (ms) => esperas.push(ms)
+  e.deps.aleatorio = () => 0.5
+  assert.equal((await correr(e)).accion, 'enviado')
+  assert.equal(esperas.length, 1)
+  // 15 s de objetivo menos lo que tardó la IA (aquí, nada apreciable).
+  assert.ok(esperas[0] > 14_000 && esperas[0] <= 15_000, `esperó ${esperas[0]} ms`)
+  assert.equal(e.llamadas.enviar.length, 1)
+})
+
+test('con retardo: si una persona contesta durante la espera, la IA NO envía y lo deja anotado', async () => {
+  const e = escenario({ cfg: { ...CFG, retardoMinSeg: 5, retardoMaxSeg: 5 } })
+  e.deps.esperar = async () => {
+    e.db.conversation_messages.push({
+      id: 'M2',
+      tenant_id: 'T',
+      conversation_id: 'C1',
+      external_id: 'h1',
+      direction: 'saliente',
+      author: 'humano',
+      body: 'Hola, soy Marta, te cuento',
+      sent_at: new Date(AHORA.getTime() + 1000).toISOString(),
+    })
+  }
+  const r = await correr(e)
+  assert.deepEqual(r, { accion: 'silencio', motivo: 'humano_atiende' })
+  assert.equal(e.llamadas.enviar.length, 0)
+  assert.equal(e.db.conversation_events.find((x) => x.kind === 'ia_descartada').data.motivo, 'humano_atiende')
+})
+
+test('con retardo: si el lead escribe otro mensaje durante la espera, no se envía (contestará el mensaje nuevo)', async () => {
+  const e = escenario({ cfg: { ...CFG, retardoMinSeg: 5, retardoMaxSeg: 5 } })
+  e.deps.esperar = async () => {
+    e.db.conversation_messages.push({
+      id: 'M2',
+      tenant_id: 'T',
+      conversation_id: 'C1',
+      external_id: 'm2',
+      direction: 'entrante',
+      author: 'lead',
+      body: 'Y otra cosa…',
+      sent_at: new Date(AHORA.getTime() + 1000).toISOString(),
+    })
+  }
+  assert.deepEqual(await correr(e), { accion: 'silencio', motivo: 'mensaje_nuevo' })
+  assert.equal(e.llamadas.enviar.length, 0)
+})
+
+test('con retardo: si se apaga el agente o la conversación durante la espera, no se envía', async () => {
+  const apagado = escenario({ cfg: { ...CFG, retardoMinSeg: 5, retardoMaxSeg: 5 } })
+  apagado.deps.esperar = async () => {
+    apagado.db.integration_settings[0].value = JSON.stringify({ ...CFG, activo: false })
+  }
+  assert.deepEqual(await correr(apagado), { accion: 'silencio', motivo: 'agente_apagado' })
+  const off = escenario({ cfg: { ...CFG, retardoMinSeg: 5, retardoMaxSeg: 5 } })
+  off.deps.esperar = async () => {
+    off.db.conversations[0].ai_mode = 'off'
+  }
+  assert.deepEqual(await correr(off), { accion: 'silencio', motivo: 'agente_apagado' })
+  assert.equal(apagado.llamadas.enviar.length + off.llamadas.enviar.length, 0)
+})
+
+test('en borrador no hay retardo: lo aprueba una persona', async () => {
+  const e = escenario({ modo: 'borrador', cfg: { ...CFG, retardoMinSeg: 10, retardoMaxSeg: 20 } })
+  const esperas = []
+  e.deps.esperar = async (ms) => esperas.push(ms)
+  assert.equal((await correr(e)).accion, 'borrador')
+  assert.deepEqual(esperas, [])
+})
+
+test('el prompt que recibe la IA lleva el tono y las instrucciones del canal de la conversación', async () => {
+  const cfg = {
+    ...CFG,
+    tono: 'cercano',
+    canales: { instagram: { tono: 'muy informal', instrucciones: 'Mensajes de una frase.' } },
+  }
+  const e = escenario({ cfg })
+  let sistema = ''
+  e.deps.ia = async (req) => {
+    sistema = req.system
+    return { text: '¿Y cuánto estás generando ahora mismo?' }
+  }
+  assert.equal((await correr(e)).accion, 'enviado')
+  assert.match(sistema, /Tono: muy informal/)
+  assert.match(sistema, /Solo en Instagram:\nMensajes de una frase\./)
+  // La misma configuración en una conversación de Facebook (sin ajustes propios) usa el tono general.
+  const f = escenario({ cfg, extra: { channel: 'facebook' } })
+  f.deps.ia = async (req) => {
+    sistema = req.system
+    return { text: '¿Y cuánto estás generando ahora mismo?' }
+  }
+  await correr(f)
+  assert.match(sistema, /Tono: cercano/)
+  assert.ok(!sistema.includes('Solo en Instagram'))
+})
+
+test('con enlace propio por canal: el prompt lleva ese enlace y un borrador con el enlace general se traspasa', async () => {
+  const cfg = {
+    ...CFG,
+    canales: { instagram: { negocio: 'Marca IG', enlaceAgenda: 'https://cal.example.test/ig' } },
+  }
+  const e = escenario({ cfg })
+  let sistema = ''
+  e.llamadas.respuesta = 'Agenda aquí: https://cal.example.test/ig'
+  e.deps.ia = async (req) => {
+    sistema = req.system
+    return { text: e.llamadas.respuesta }
+  }
+  assert.equal((await correr(e)).accion, 'enviado')
+  assert.match(sistema, /Marca IG/)
+  assert.match(sistema, /https:\/\/cal\.example\.test\/ig/)
+  // El enlace GENERAL no vale en una conversación de Instagram cuyo canal tiene otro.
+  const g = escenario({ cfg })
+  g.llamadas.respuesta = 'Agenda aquí: https://cal.example.test/llamada'
+  const r = await correr(g)
+  assert.notEqual(r.accion, 'enviado')
+  assert.equal(g.llamadas.enviar.length, 0)
+})
+
+test('el prompt lleva las instrucciones del origen declarado, y sin ajustes por origen ni se consulta el origen', async () => {
+  const cfg = {
+    ...CFG,
+    origenes: { comentario: { tono: 'cálido', instrucciones: 'Menciona que viste su comentario.' } },
+  }
+  const origen = {
+    id: 'E0',
+    tenant_id: 'T',
+    conversation_id: 'C1',
+    kind: 'origen',
+    data: { tipo: 'comentario', fuente: 'campo' },
+  }
+  const e = escenario({ cfg })
+  e.db.conversation_events.push(origen)
+  let sistema = ''
+  e.deps.ia = async (req) => {
+    sistema = req.system
+    return { text: '¿Y cuánto estás generando ahora mismo?' }
+  }
+  assert.equal((await correr(e)).accion, 'enviado')
+  assert.match(sistema, /Tono: cálido/)
+  assert.match(sistema, /Menciona que viste su comentario\./)
+  // Sin origen declarado: guion general, sin instrucciones de origen.
+  const s = escenario({ cfg })
+  s.deps.ia = async (req) => {
+    sistema = req.system
+    return { text: '¿Y cuánto estás generando ahora mismo?' }
+  }
+  await correr(s)
+  assert.ok(!sistema.includes('Menciona que viste su comentario.'))
+  // Sin ajustes por origen configurados, el origen ni se lee (ahorra una consulta por respuesta).
+  const n = escenario()
+  n.db.conversation_events.push(origen)
+  let leyoOrigen = false
+  const espiar = (q) =>
+    new Proxy(q, {
+      get(t, k) {
+        const v = t[k]
+        if (typeof v !== 'function') return v
+        return (...args) => {
+          if (k === 'eq' && args[0] === 'kind' && args[1] === 'origen') leyoOrigen = true
+          const r = v.apply(t, args)
+          return r && typeof r === 'object' ? espiar(r) : r
+        }
+      },
+    })
+  const from = n.sb.from.bind(n.sb)
+  n.sb.from = (t) => espiar(from(t))
+  await correr(n)
+  assert.equal(leyoOrigen, false)
+})
