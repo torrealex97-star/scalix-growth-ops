@@ -6,7 +6,7 @@ import { TRACKER_JS } from '../lib/tracking/tracker-js.ts'
 import { calcularTraficoWeb } from '../lib/analytics/trafico-web.ts'
 import { paginaLimpia } from '../lib/tracking/formulario-web.ts'
 
-function navegador() {
+function navegador(embeds = []) {
   const enviados = []
   const oyentes = {}
   const guardado = new Map()
@@ -31,7 +31,7 @@ function navegador() {
       referrer: '',
       cookie: '',
       documentElement: {},
-      querySelectorAll: () => [],
+      querySelectorAll: () => embeds,
       addEventListener: (n, f) => (oyentes[`doc:${n}`] = f),
     },
     history: { pushState() {}, replaceState() {} },
@@ -98,4 +98,22 @@ test('tráfico por página: visitantes, leads y formularios enviados desde ella'
   assert.deepEqual([r.topPaginas[0].visitantes, r.topPaginas[0].leads, r.topPaginas[0].formularios], [2, 1, 1])
   assert.equal(paginaLimpia('https://web.test/vsl?email=x#y'), 'https://web.test/vsl')
   assert.equal(paginaLimpia('javascript:alert(1)'), null)
+})
+
+test('un Typeform incrustado recibe los campos ocultos sin pisar los de la página', () => {
+  const atributos = { 'data-tf-hidden': 'origen=web' }
+  const embed = { getAttribute: (k) => atributos[k] ?? null, setAttribute: (k, v) => (atributos[k] = v) }
+  const n = navegador([embed])
+  assert.equal(
+    atributos['data-tf-hidden'],
+    'origen=web,gop_id=11111111-2222-4333-8444-555555555555,gop_page=https://web.test/vsl'
+  )
+  n.oyentes.message({ origin: 'https://app.test', data: { __tccvsl: 'ready', anonId: 'visor-123456' } })
+  assert.match(atributos['data-tf-hidden'], /,gop_vsl=visor-123456$/)
+  assert.equal(atributos['data-tf-hidden'].split('gop_id=').length, 2)
+  const visor = n.enviados.filter((e) => e.event === 'vsl_viewer')
+  assert.deepEqual(
+    visor.map((e) => e.properties),
+    [{ vsl: 'visor-123456' }]
+  )
 })

@@ -6,7 +6,7 @@ import { sanitizarFbc, sanitizarFbp } from '../lib/tracking/meta-click.ts'
 
 test('el tracker es JavaScript válido y sube de versión', () => {
   assert.doesNotThrow(() => new Function(TRACKER_JS))
-  assert.equal(TRACKER_JS_VERSION, '1.4.0')
+  assert.equal(TRACKER_JS_VERSION, '1.5.0')
 })
 
 test('el Pixel de Meta es opt-in: solo con data-meta-pixel numérico y sin gopNoMeta', () => {

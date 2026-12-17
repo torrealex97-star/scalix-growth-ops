@@ -33,6 +33,7 @@ export async function enlazarFormularioWeb(
 ): Promise<void> {
   try {
     const anon = idValido(ocultos.gop_id)
+    let visorDeLaVisita: string | null = null
     if (anon) {
       const { data } = await sb
         .from('analytics_visitors')
@@ -42,6 +43,19 @@ export async function enlazarFormularioWeb(
         .maybeSingle()
       const visitorId = (data as { id: string } | null)?.id
       if (visitorId) {
+        if (!idValido(ocultos.gop_vsl)) {
+          const { data: visor } = await sb
+            .from('canonical_events')
+            .select('properties')
+            .eq('tenant_id', tenantId)
+            .eq('visitor_id', visitorId)
+            .eq('event_name', 'vsl_viewer')
+            .order('occurred_at', { ascending: false })
+            .limit(1)
+            .maybeSingle()
+          const v = (visor as { properties: { vsl?: unknown } | null } | null)?.properties?.vsl
+          visorDeLaVisita = typeof v === 'string' ? v : null
+        }
         await aplicarVinculo({
           sb,
           tenantId,
@@ -70,7 +84,7 @@ export async function enlazarFormularioWeb(
       }
     }
 
-    const vsl = idValido(ocultos.gop_vsl)
+    const vsl = idValido(ocultos.gop_vsl) ?? idValido(visorDeLaVisita ?? undefined)
     if (vsl && d.email) {
       // Carga diferida: la conexión SQL del vídeo solo se abre cuando la respuesta trae un visor.
       const { enlazarSesionesDeVideo } = await import('@/lib/vsl/enlazar')
