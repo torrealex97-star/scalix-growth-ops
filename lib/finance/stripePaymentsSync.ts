@@ -19,7 +19,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { stripeList } from '@/lib/stripe/client'
-import { fetchStripeFeesForChargeIds } from './stripeFees'
+import { feeEnMonedaDelCobro, fetchStripeFeesForChargeIds, type BalanceTxn } from './stripeFees'
 import { alinearFeesDeCobros } from './feeAlignment'
 import { esMonedaBase, obtenerTasaAEur, type TasaAEur } from './fx'
 import { ultimaDevolucionPorPago, type StripeRefundLite } from './refundDates'
@@ -29,6 +29,8 @@ export type StripePaymentsSyncResult = {
   written: number
   /** `true` = quedaban más pagos por leer en Stripe; se completará en la siguiente ejecución. */
   truncated: boolean
+  /** `true` = lo que quedó a medias es el LISTADO de pagos (no solo alguna comisión). */
+  listadoCortado: boolean
   pages: number
   /** Pagos con devolución total o parcial detectada en esta pasada. */
   refunded: number
@@ -53,6 +55,8 @@ type StripeIntentRow = {
         amount_refunded?: number | null
         refunded?: boolean | null
         disputed?: boolean | null
+        currency?: string | null
+        balance_transaction?: string | BalanceTxn | null
         billing_details?: { email?: string | null } | null
       }
     | null
@@ -74,21 +78,30 @@ export async function syncStripePayments(
   opts: { maxPages?: number; deadline?: number; creado?: { gte?: number; lte?: number } } = {}
 ): Promise<StripePaymentsSyncResult> {
   const query = new URLSearchParams({ limit: '100' })
-  query.append('expand[]', 'data.latest_charge')
+  // La comisión real viene en el MISMO listado (balance_transaction del cargo). Pedirla cargo a cargo exigía
+  // una llamada por pago con su margen de seguridad y, con la cuota corta del cron, no llegaba a leer ninguna.
+  query.append('expand[]', 'data.latest_charge.balance_transaction')
   // Ventana por fecha de creación (segundos Unix). Sin ella se lee de lo más nuevo hacia atrás.
   if (opts.creado?.gte != null) query.set('created[gte]', String(opts.creado.gte))
   if (opts.creado?.lte != null) query.set('created[lte]', String(opts.creado.lte))
 
+  const listar = () =>
+    stripeList<StripeIntentRow>(
+      'payment_intents',
+      query,
+      { secretKey: stripeSecretKey, accountId: stripeAccountId },
+      { maxPages: opts.maxPages ?? 20, deadline: opts.deadline }
+    )
   const {
     items: intents,
     truncated,
     pages,
-  } = await stripeList<StripeIntentRow>(
-    'payment_intents',
-    query,
-    { secretKey: stripeSecretKey, accountId: stripeAccountId },
-    { maxPages: opts.maxPages ?? 20, deadline: opts.deadline }
-  )
+  } = await listar().catch(() => {
+    // Una clave restringida sin permiso sobre los movimientos de saldo rechaza la expansión entera: se lee el
+    // pago sin comisión antes que quedarse sin el dinero.
+    query.set('expand[]', 'data.latest_charge')
+    return listar()
+  })
 
   const filasBase = intents
     .filter((i) => i.status === 'succeeded' && !!i.id)
@@ -135,6 +148,13 @@ export async function syncStripePayments(
   // API cada día es presupuesto quemado. Una lectura del estado previo ahorra el bucle entero
   // cuando no hay pagos nuevos (el caso común). Fail-ruidoso: sin este dato no se puede
   // decidir qué pedir ni qué conservar.
+  const feesEnListado = new Map<string, number>()
+  for (const i of intents) {
+    const charge = typeof i.latest_charge === 'object' ? i.latest_charge : null
+    if (!charge?.id || typeof charge.balance_transaction !== 'object') continue
+    const fee = feeEnMonedaDelCobro(charge.balance_transaction, charge.currency ?? i.currency)
+    if (fee != null) feesEnListado.set(charge.id, fee)
+  }
   const yaConFee = new Set<string>()
   for (let i = 0; i < chargeIds.length; i += 200) {
     const loteIds = chargeIds.slice(i, i + 200)
@@ -153,8 +173,10 @@ export async function syncStripePayments(
     stripeSecretKey,
     stripeAccountId,
     chargeIds,
-    { deadline: opts.deadline, yaConFee, maxFees: 200 }
+    // Solo se piden aparte los que ni están en el espejo ni han venido en el listado.
+    { deadline: opts.deadline, yaConFee: new Set([...yaConFee, ...feesEnListado.keys()]), maxFees: 200 }
   )
+  for (const [chargeId, fee] of feesEnListado) feesDeStripe.set(chargeId, fee)
 
   // Persistencia INCREMENTAL garantizada: el dinero de la página leída se escribe SIEMPRE
   // (idempotente por (tenant_id, payment_id), refresca refunded_amount/status). El fee solo
@@ -254,6 +276,7 @@ export async function syncStripePayments(
   return {
     written,
     truncated: truncated || deadlineReached,
+    listadoCortado: truncated,
     pages,
     refunded: filas.filter((f) => f.refunded_amount > 0).length,
     feesPendientes,
@@ -342,8 +365,10 @@ export async function syncStripePaymentsAlDia(
     })
     resultado = {
       written: reciente.written + historico.written,
-      // Lo reciente cortado también cuenta: quedaron pagos recientes sin refrescar.
-      truncated: historico.truncated || reciente.truncated,
+      // Lo reciente cortado también cuenta: quedaron pagos recientes sin refrescar. Una comisión pendiente NO es
+      // un corte: se declara aparte en `feesPendientes` y la siguiente pasada la recoge.
+      truncated: historico.listadoCortado || reciente.listadoCortado,
+      listadoCortado: historico.listadoCortado || reciente.listadoCortado,
       pages: reciente.pages + historico.pages,
       refunded: reciente.refunded + historico.refunded,
       feesPendientes: reciente.feesPendientes + historico.feesPendientes,
