@@ -30,6 +30,8 @@ const ALLOWED_EVENTS = new Set([
   'appointment_attended',
   'purchase',
   // VSL (el dashboard detallado de VSL usa los mismos; aquí solo cuentan como etapas del funnel)
+  // El pixel anota el visor anónimo del reproductor: une la respuesta del formulario con el vídeo.
+  'vsl_viewer',
   'vsl_view',
   'vsl_progress',
   'vsl_complete',

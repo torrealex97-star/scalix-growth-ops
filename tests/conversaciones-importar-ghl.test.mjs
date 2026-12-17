@@ -3,6 +3,8 @@ import test from 'node:test'
 
 import {
   ESTADO_INICIAL,
+  cuentasPermitidas,
+  soloDeCuentas,
   esCualificadaPorEtiquetas,
   hiloDeDm,
   resumenDeHilo,
@@ -17,6 +19,7 @@ const msg = (id, direction, dateAdded, messageType = 'TYPE_INSTAGRAM', source = 
   messageType,
   source,
   body: id,
+  meta: { ig: { pageId: '1', pageName: 'marca_propia' } },
 })
 
 test('del hilo solo entran los DM de redes; el comentario marca el origen y el automatismo no es respuesta', () => {
@@ -111,12 +114,13 @@ function entorno({ paginas }) {
 }
 
 const CFG = { token: 't', locationId: 'l' }
+const CUENTAS = new Set(['marca_propia'])
 const conv = (id, fecha, tags) => ({ id, fecha, tags })
 
 test('el primer barrido importa todo y el siguiente solo lo que es más nuevo', async () => {
   const paginas = [conv('x2', '2026-06-05T10:00:00Z', ['cualificada']), conv('x1', '2026-06-01T10:00:00Z')]
   const e = entorno({ paginas })
-  const opts = { deadline: Date.now() + 20_000, ahoraMs: AHORA, fetchImpl: e.fetchImpl }
+  const opts = { cuentas: CUENTAS, deadline: Date.now() + 20_000, ahoraMs: AHORA, fetchImpl: e.fetchImpl }
   const uno = await sincronizarDmGhl(e.sb, 't1', CFG, opts)
   assert.deepEqual([uno.conDm, uno.mensajes, uno.pendiente], [2, 2, false])
   const x2 = e.tablas.conversations.find((c) => c.external_id === 'x2')
@@ -124,9 +128,54 @@ test('el primer barrido importa todo y el siguiente solo lo que es más nuevo', 
   assert.equal(x2.created_at, '2026-06-05T10:00:00.000Z')
   assert.equal(x2.ai_mode, 'off')
   const estado = JSON.parse(e.tablas.integration_settings[0].value)
-  assert.deepEqual(estado, { ...ESTADO_INICIAL, suelo: Date.parse('2026-06-05T10:00:00Z') })
+  assert.deepEqual(estado, { ...ESTADO_INICIAL, cuentas: 'marca_propia', suelo: Date.parse('2026-06-05T10:00:00Z') })
 
   paginas.unshift(conv('x3', '2026-06-08T10:00:00Z'))
   const dos = await sincronizarDmGhl(e.sb, 't1', CFG, opts)
   assert.deepEqual([dos.revisadas, dos.conDm, dos.pendiente], [1, 1, false])
+})
+
+test('lo que cae en el margen de gracia se vuelve a mirar en el siguiente barrido', async () => {
+  const reciente = new Date(AHORA - 60_000).toISOString()
+  const e = entorno({ paginas: [conv('y2', reciente), conv('y1', '2026-06-01T10:00:00Z')] })
+  const base = { cuentas: CUENTAS, deadline: Date.now() + 20_000, fetchImpl: e.fetchImpl }
+  const uno = await sincronizarDmGhl(e.sb, 't1', CFG, { ...base, ahoraMs: AHORA })
+  assert.equal(uno.conDm, 1)
+  const dos = await sincronizarDmGhl(e.sb, 't1', CFG, { ...base, ahoraMs: AHORA + 3_600_000 })
+  assert.equal(dos.conDm, 1)
+  assert.ok(e.tablas.conversations.some((c) => c.external_id === 'y2'))
+})
+
+test('una conversación que falla siempre deja de frenar el barrido al tercer intento', async () => {
+  const e = entorno({ paginas: [conv('z2', '2026-06-05T10:00:00Z'), conv('z1', '2026-06-01T10:00:00Z')] })
+  const fetchImpl = async (url, init) =>
+    String(url).includes('/z2/') ? new Response('{}', { status: 500 }) : e.fetchImpl(url, init)
+  const opts = { cuentas: CUENTAS, deadline: Date.now() + 20_000, ahoraMs: AHORA, fetchImpl }
+  for (let intento = 1; intento <= 2; intento++) {
+    const r = await sincronizarDmGhl(e.sb, 't1', CFG, opts)
+    assert.deepEqual([r.fallidas, r.omitidas, r.pendiente], [1, 0, true])
+  }
+  const tres = await sincronizarDmGhl(e.sb, 't1', CFG, opts)
+  assert.deepEqual([tres.fallidas, tres.omitidas, tres.pendiente], [0, 1, false])
+})
+
+test('solo entran los mensajes de las cuentas de la subcuenta; sin lista no se importa nada', async () => {
+  const otra = { ...msg('o', 'inbound', '2026-06-01T10:00:00Z'), meta: { ig: { pageId: '2', pageName: 'otra_marca' } } }
+  const propia = msg('p', 'inbound', '2026-06-01T11:00:00Z')
+  const sinDato = { ...msg('s', 'outbound', '2026-06-01T12:00:00Z'), meta: undefined }
+  const ids = (l) => soloDeCuentas(l, cuentasPermitidas('@Marca_Propia')).map((m) => m.id)
+  assert.deepEqual(ids([propia, sinDato]), ['p', 's'])
+  assert.deepEqual(ids([otra, propia, sinDato]), ['p'])
+  assert.deepEqual(ids([otra, sinDato]), [])
+
+  const e = entorno({ paginas: [conv('k1', '2026-06-01T10:00:00Z')] })
+  const r = await sincronizarDmGhl(e.sb, 't1', CFG, {
+    cuentas: cuentasPermitidas(''),
+    deadline: Date.now() + 20_000,
+    ahoraMs: AHORA,
+    fetchImpl: e.fetchImpl,
+  })
+  assert.deepEqual([r.sinCuentas, r.conDm, r.cuentasAjenas], [true, 0, ['marca_propia']])
+  assert.equal(e.tablas.conversations.length, 0)
+  assert.equal(e.tablas.integration_settings.length, 0)
 })

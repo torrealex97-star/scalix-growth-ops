@@ -23,8 +23,18 @@ const DIAS_ABIERTA = 7
 const PAGINA = 20
 const CONCURRENCIA = 4
 const PAGINAS_MENSAJES = 5
+/** Intentos tras los que una conversación que falla siempre deja de frenar el barrido (se declara como omitida). */
+const INTENTOS_MAX = 3
 
-export type EstadoBarrido = { suelo: number | null; tope: number | null; cursor: number | null }
+export type EstadoBarrido = {
+  suelo: number | null
+  tope: number | null
+  cursor: number | null
+  /** Con qué lista de cuentas se hizo el barrido: si cambia, se vuelve a empezar. */
+  cuentas?: string
+  /** Intentos fallidos por conversación. */
+  fallos?: Record<string, number>
+}
 export const ESTADO_INICIAL: EstadoBarrido = { suelo: null, tope: null, cursor: null }
 
 export type MensajeGhlCrudo = {
@@ -34,6 +44,46 @@ export type MensajeGhlCrudo = {
   dateAdded?: unknown
   messageType?: unknown
   source?: unknown
+  from?: unknown
+  to?: unknown
+  meta?: unknown
+}
+
+/** PURO: la lista «cuenta1, @cuenta2» de Integraciones, lista para comparar. */
+export function cuentasPermitidas(valor: string | null | undefined): Set<string> {
+  return new Set(
+    (valor ?? '')
+      .split(/[,;\n]/)
+      .map(clave)
+      .filter(Boolean)
+  )
+}
+
+const clave = (v: unknown) => (typeof v === 'string' ? v.trim().replace(/^@/, '').toLowerCase() : '')
+
+/** PURO: con qué identificadores declara GHL la cuenta propia de un mensaje, y cómo enseñarla. */
+export function cuentaDeMensaje(c: MensajeGhlCrudo): { claves: string[]; nombre: string | null } {
+  const meta = (c.meta ?? {}) as Record<string, { pageId?: unknown; pageName?: unknown } | undefined>
+  const pagina = meta.ig ?? meta.fb
+  const propio = c.direction === 'inbound' ? c.to : c.from
+  const claves = [pagina?.pageName, pagina?.pageId, propio].map(clave).filter(Boolean)
+  const visible = [pagina?.pageName, pagina?.pageId, propio].find((v) => clave(v))
+  return { claves, nombre: typeof visible === 'string' ? visible.trim() : null }
+}
+
+/**
+ * PURO: los mensajes del hilo que son de las cuentas de esta subcuenta. La subcuenta de GHL puede compartirse entre
+ * marcas: sin una cuenta reconocida no entra nada. Un mensaje sin identificador solo se acepta si el resto del hilo
+ * es, todo él, de las cuentas permitidas.
+ */
+export function soloDeCuentas(crudos: readonly MensajeGhlCrudo[], permitidas: ReadonlySet<string>): MensajeGhlCrudo[] {
+  const marcados = crudos.map((c) => {
+    const { claves } = cuentaDeMensaje(c)
+    return { c, propia: claves.some((k) => permitidas.has(k)), ajena: claves.length > 0 }
+  })
+  if (!marcados.some((m) => m.propia)) return []
+  const mezclado = marcados.some((m) => !m.propia && m.ajena)
+  return marcados.filter((m) => m.propia || (!m.ajena && !mezclado)).map((m) => m.c)
 }
 
 export type Hilo = { mensajes: MensajeNormalizado[]; porComentario: boolean }
@@ -271,6 +321,12 @@ export type ResultadoDm = {
   nuevas: number
   mensajes: number
   fallidas: number
+  /** Conversaciones que se dejan atrás tras `INTENTOS_MAX` fallos. */
+  omitidas: number
+  /** Cuentas vistas en GHL que NO están en la lista de la subcuenta. */
+  cuentasAjenas: string[]
+  /** `true` = falta decir qué cuentas son de esta subcuenta: no se ha importado nada. */
+  sinCuentas: boolean
   /** `true` = el barrido no ha terminado: la siguiente ejecución continúa. */
   pendiente: boolean
 }
@@ -279,14 +335,33 @@ export async function sincronizarDmGhl(
   sb: SupabaseClient,
   tenantId: string,
   cfg: GhConversacionesCfg,
-  opts: { deadline: number; ahoraMs?: number; fetchImpl?: typeof fetch }
+  opts: { cuentas: ReadonlySet<string>; deadline: number; ahoraMs?: number; fetchImpl?: typeof fetch }
 ): Promise<ResultadoDm> {
   const ahora = opts.ahoraMs ?? Date.now()
   const doFetch = opts.fetchImpl ?? fetch
-  const estado = (await leerEstadoDm(sb, tenantId)) ?? { ...ESTADO_INICIAL }
-  const res: ResultadoDm = { revisadas: 0, conDm: 0, nuevas: 0, mensajes: 0, fallidas: 0, pendiente: true }
+  const firma = [...opts.cuentas].sort().join(',')
+  const guardado = await leerEstadoDm(sb, tenantId)
+  const estado: EstadoBarrido =
+    guardado && guardado.cuentas === firma ? guardado : { ...ESTADO_INICIAL, cuentas: firma }
+  const sinCuentas = opts.cuentas.size === 0
+  const ajenas = new Set<string>()
+  const res: ResultadoDm = {
+    revisadas: 0,
+    conDm: 0,
+    nuevas: 0,
+    mensajes: 0,
+    fallidas: 0,
+    omitidas: 0,
+    cuentasAjenas: [],
+    sinCuentas,
+    pendiente: true,
+  }
   // El estado se guarda ya: activa la continuación diaria aunque esta primera pasada se corte.
-  await guardarEstadoDm(sb, tenantId, estado)
+  if (!sinCuentas) await guardarEstadoDm(sb, tenantId, estado)
+  const guardar = async (e: EstadoBarrido) => {
+    if (!sinCuentas) await guardarEstadoDm(sb, tenantId, e)
+  }
+  let paginas = 0
 
   while (Date.now() < opts.deadline) {
     const etiquetas = new Map<string, unknown>()
@@ -309,7 +384,12 @@ export async function sincronizarDmGhl(
       fetchImpl: conEtiquetas,
     })
     const fecha = (iso?: string) => (iso ? Date.parse(iso) : NaN)
-    if (estado.cursor === null) estado.tope = fecha(pagina.conversaciones[0]?.updated_time) || estado.suelo
+    // El suelo del siguiente barrido nunca pasa del margen de gracia: lo más reciente, que hoy se deja al webhook,
+    // se vuelve a mirar la próxima vez.
+    if (estado.cursor === null) {
+      const masNueva = fecha(pagina.conversaciones[0]?.updated_time)
+      estado.tope = Number.isFinite(masNueva) ? Math.min(masNueva, ahora - GRACIA_MS) : estado.suelo
+    }
     const suelo = estado.suelo
     const nuevas = pagina.conversaciones.filter((c) => suelo === null || !(fecha(c.updated_time) <= suelo))
 
@@ -325,34 +405,68 @@ export async function sincronizarDmGhl(
           const c = nuevas[i++]
           try {
             const crudos = await leerMensajes(cfg, c.id, doFetch, opts.deadline)
-            const hilo = hiloDeDm(crudos, { id: c.id, contactId: c.contactId ?? null }, ahora)
+            const conversacion = { id: c.id, contactId: c.contactId ?? null }
+            const propios = soloDeCuentas(crudos, opts.cuentas)
+            if (propios.length < crudos.length) {
+              for (const m of crudos) {
+                if (!/INSTAGRAM|TIKTOK|FACEBOOK|\bIG\b/i.test(String(m.messageType ?? ''))) continue
+                const cuenta = cuentaDeMensaje(m)
+                if (cuenta.nombre && !cuenta.claves.some((k) => opts.cuentas.has(k))) ajenas.add(cuenta.nombre)
+              }
+            }
+            const hilo = hiloDeDm(propios, conversacion, ahora)
             res.revisadas++
-            if (hilo.mensajes.length === 0) continue
+            if (hilo.mensajes.length === 0) {
+              delete estado.fallos?.[c.id]
+              continue
+            }
             const g = await guardarHilo(sb, tenantId, hilo, {
               cualificada: esCualificadaPorEtiquetas(etiquetas.get(c.id)),
               ahoraMs: ahora,
             })
+            delete estado.fallos?.[c.id]
             res.conDm++
             res.mensajes += g.mensajes
             if (g.nueva) res.nuevas++
           } catch (e) {
-            res.fallidas++
-            console.error('[dm-sync] conversación sin importar:', e instanceof Error ? e.message : e)
+            const motivo = e instanceof Error ? e.message : String(e)
+            console.error('[dm-sync] conversación sin importar:', motivo)
+            // Sin permiso, sin cupo o sin tiempo no es culpa de la conversación: no cuenta como intento.
+            const ajeno =
+              /respondió (401|403|429)/.test(motivo) ||
+              (e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError'))
+            const intentos = (estado.fallos?.[c.id] ?? 0) + (ajeno ? 0 : 1)
+            if (!ajeno) estado.fallos = { ...estado.fallos, [c.id]: intentos }
+            if (!ajeno && intentos >= INTENTOS_MAX) res.omitidas++
+            else res.fallidas++
           }
         }
       })
     )
     // Página a medias o con fallos: no se avanza el cursor; la siguiente ejecución la repite (idempotente).
-    if (cortada || res.fallidas > 0) break
+    // Sin cuentas declaradas solo se mira qué cuentas hay, en unas pocas páginas.
+    paginas++
+    if (sinCuentas && (paginas >= 3 || pagina.cursor === undefined)) break
+    if (cortada || res.fallidas > 0) {
+      await guardar(estado)
+      break
+    }
 
     const fin = pagina.cursor === undefined || nuevas.length < pagina.conversaciones.length
     if (fin) {
-      await guardarEstadoDm(sb, tenantId, { suelo: estado.tope ?? estado.suelo, tope: null, cursor: null })
+      await guardar({
+        cuentas: firma,
+        suelo: estado.tope ?? estado.suelo,
+        tope: null,
+        cursor: null,
+        fallos: estado.fallos,
+      })
       res.pendiente = false
       break
     }
     estado.cursor = pagina.cursor ?? null
-    await guardarEstadoDm(sb, tenantId, estado)
+    await guardar(estado)
   }
+  res.cuentasAjenas = [...ajenas].slice(0, 20)
   return res
 }

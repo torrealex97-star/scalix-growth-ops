@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
-import { CLAVE_ESTADO_DM, sincronizarDmGhl } from '@/lib/conversaciones/sincronizar'
+import { CLAVE_ESTADO_DM, cuentasPermitidas, sincronizarDmGhl } from '@/lib/conversaciones/sincronizar'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { cfgDesdeEnv } from '@/lib/ghl/conversaciones'
 import { recordSyncRun, SyncBusyError } from '@/lib/integrations/sync-runs'
@@ -42,14 +42,22 @@ export async function GET(req: NextRequest) {
         porSubcuenta[tn.slug] = { omitida: true, motivo: 'GHL no está configurado en esta subcuenta' }
         continue
       }
+      const cuentas = cuentasPermitidas(tc.GHL_DM_CUENTAS)
+      if (cuentas.size === 0) {
+        porSubcuenta[tn.slug] = { omitida: true, motivo: 'Faltan las cuentas de Instagram/TikTok en Integraciones' }
+        continue
+      }
       try {
         porSubcuenta[tn.slug] = await recordSyncRun(
           sb,
           { tenantId: tn.id, provider: 'ghl', job: 'ghl-mensajes', trigger: 'cron', secrets: [cfg.token] },
-          () => sincronizarDmGhl(sb, tn.id, cfg, { deadline: cuota.deadlineMs }),
+          () => sincronizarDmGhl(sb, tn.id, cfg, { cuentas, deadline: cuota.deadlineMs }),
           (x) => ({
             rowsWritten: x.mensajes,
-            failures: x.fallidas > 0 ? [`${x.fallidas} conversaciones no se pudieron importar`] : [],
+            failures: [
+              ...(x.fallidas > 0 ? [`${x.fallidas} conversaciones no se pudieron importar`] : []),
+              ...(x.omitidas > 0 ? [`${x.omitidas} conversaciones se omiten tras varios intentos`] : []),
+            ],
             detail: x,
           })
         )
