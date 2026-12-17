@@ -1,5 +1,5 @@
 {
-  "_nota": "Tablas con tenant_id REVISADAS: todas deben tener una política RESTRICTIVE por subcuenta (o acceso solo por servidor). Una tabla nueva con tenant_id debe añadirse aquí tras confirmarlo con scripts/qa/sonda-aislamiento-rls.sql. Revisado el 2026-11-18 y ampliado el 2026-11-29 con cold calling (3 tablas con `*_tenant_isolation` RESTRICTIVE y sonda de aislamiento sin filas ajenas). Ampliado el 2026-12-07 con el journey del alumno (student_journey_steps y student_journey_progress: RLS RESTRICTIVE por subcuenta, sin grants a anon/authenticated, acceso solo por la ruta de servidor students/journey).",
+  "_nota": "Tablas con tenant_id REVISADAS: todas deben tener una política RESTRICTIVE por subcuenta (o acceso solo por servidor). Una tabla nueva con tenant_id debe añadirse aquí tras confirmarlo con scripts/qa/sonda-aislamiento-rls.sql. Revisado el 2026-11-18 y ampliado el 2026-11-29 con cold calling (3 tablas con `*_tenant_isolation` RESTRICTIVE y sonda de aislamiento sin filas ajenas). Ampliado el 2026-12-07 con el journey del alumno (student_journey_steps y student_journey_progress: RLS RESTRICTIVE por subcuenta, sin grants a anon/authenticated, acceso solo por la ruta de servidor students/journey). Ampliado el 2026-12-17 con conversaciones_guion_versiones (política `conversaciones_guion_versiones_tenant_isolation` RESTRICTIVE en su migración 20261216100000; lectura por roles de gestión y escritura solo por servidor).",
   "tablas": [
     "activities",
     "affiliate_campaign_members",
@@ -44,6 +44,7 @@
     "content_items",
     "contract_templates",
     "contracts",
+    "conversaciones_guion_versiones",
     "conversation_events",
     "conversation_messages",
     "conversation_notes",
