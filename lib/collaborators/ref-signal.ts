@@ -45,11 +45,24 @@ export function attributionDateBeforeCutoff(contact: {
 /** Solo forma de código: letras y dígitos (los códigos son 8, mayúsculas). */
 const FORMA_CODIGO = /^[A-Z0-9]{4,20}$/
 
-/** Nombres de campo que reconocemos como "código de colaborador". */
+/**
+ * Nombres de campo que reconocemos como "código de colaborador".
+ *
+ * `utm_content` está en la lista porque es donde los enlaces de colaborador llevan el código
+ * (`lib/tracking/enlaces.ts` escribe `?utm_content=CODIGO&ref=CODIGO`): cuando el `ref` se pierde por
+ * el camino —un campo personalizado que no viaja, un enlace de reserva que solo repite las UTMs— el
+ * código seguía llegando en `utm_content` y nadie lo resolvía, así que el lead quedaba sin
+ * `collaborator_id` y las pantallas lo pintaban por su canal crudo («tiktok», «Orgánico»). No abre la
+ * puerta a falsos positivos: el valor tiene que tener forma de código (`FORMA_CODIGO`), y un nombre de
+ * anuncio como «AD NL ALTO | VSL | CLOSER» o un `link_in_bio` no la tienen.
+ */
 const CLAVES_REF =
-  /^(ref|referral|colaborador|colaboradora|codigo_colaborador|c[óo]digo|codigo|collaborator_code|collaborator|affiliate_code|affiliate|tracking_code|tracking|c)$/i
+  /^(ref|referral|colaborador|colaboradora|codigo_colaborador|c[óo]digo|codigo|collaborator_code|collaborator|affiliate_code|affiliate|tracking_code|tracking|utm_content|utmcontent|c)$/i
 
-/** Claves de contenedores donde GHL mete los campos personalizados. */
+/**
+ * Claves de contenedores donde el proveedor mete los campos personalizados o el toque: GHL usa
+ * customData/customFields y preguntas; Calendly manda el toque de la reserva en `tracking`.
+ */
 const CONTENEDORES = [
   'customData',
   'custom_data',
@@ -57,6 +70,7 @@ const CONTENEDORES = [
   'custom_fields',
   'questions_and_answers',
   'questionsAndAnswers',
+  'tracking',
 ] as const
 
 function codigoDeValor(v: unknown): string | null {

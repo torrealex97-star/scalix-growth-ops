@@ -40,6 +40,9 @@ export const EXCEPCIONES_SIN_TENANT: Readonly<Record<string, string>> = {
   event_types:
     'vocabulario de canonical_events.event_name: "una cita de GHL" significa lo mismo para todos los ' +
     'clientes. Sin tenant_id a propósito, y solo el rol de servicio escribe (F1)',
+  mcp_audit_log:
+    'auditoría de escrituras del MCP (write_db): pertenece a un USUARIO (user_id), no a una subcuenta; ' +
+    'solo la lee el super administrador por RLS y solo la escribe el servidor',
   mcp_oauth_clients:
     'credenciales OAuth del servidor MCP: pertenecen a un USUARIO (owner_user_id), no a una ' +
     'subcuenta — el mismo usuario puede conectar desde cualquiera de las suyas y el acceso lo ' +

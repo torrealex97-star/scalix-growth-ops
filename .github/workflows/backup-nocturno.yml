@@ -2,7 +2,8 @@
 # El repo es PÚBLICO: el volcado se cifra (AES-256, gpg simétrico) ANTES de subirse como artifact y
 # nunca se imprime. Sin los dos secretos el workflow falla a propósito: un backup que no se hace no
 # debe parecer un backup que se hizo.
-#   BACKUP_DATABASE_URL  cadena de conexión por el pooler (aws-1-eu-west-1.pooler.supabase.com:6543)
+#   BACKUP_DATABASE_URL  cadena del Session pooler (puerto 5432, usuario postgres.<ref>). NO el
+#                        Transaction pooler (6543): pg_dump necesita una sesión que dure todo el volcado.
 #   BACKUP_PASSPHRASE    frase de cifrado; guárdala también en el gestor de contraseñas
 name: 'backup: nocturno'
 on:

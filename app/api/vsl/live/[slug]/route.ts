@@ -4,7 +4,7 @@ import { sql } from '@/lib/vsl/db'
 export const dynamic = 'force-dynamic'
 
 // Contador REAL de prueba social para un VSL:
-//   - watching: sesiones con un latido en los últimos ~15s (viendo ahora mismo)
+//   - watching: sesiones con un latido en los últimos ~90s (viendo ahora mismo; el player late cada 30s)
 //   - watched : sesiones que han reproducido de verdad (max_position > 0)
 // Pública (la llama el reproductor embebido). Ver PUBLIC_PATHS /api/vsl en middleware.
 // Aislamiento de subcuenta (code review 26-oct): el slug de video NO es único global, solo
@@ -29,30 +29,28 @@ export async function GET(req: Request, { params }: { params: Promise<{ slug: st
       }
     }
 
-    const [row] =
-      tenantQuery === null
-        ? await sql`
-            SELECT
-              count(*) FILTER (WHERE s.last_beat_at > now() - interval '15 seconds')::int AS watching,
-              count(*) FILTER (WHERE s.max_position > 0)::int                              AS watched
-            FROM vsl_sessions s
-            JOIN vsl_videos v ON v.id = s.video_id
-            WHERE v.slug = ${slug}
-          `
-        : await sql`
-            SELECT
-              count(*) FILTER (WHERE s.last_beat_at > now() - interval '15 seconds')::int AS watching,
-              count(*) FILTER (WHERE s.max_position > 0)::int                              AS watched
-            FROM vsl_sessions s
-            JOIN vsl_videos v ON v.id = s.video_id
-            JOIN tenants t ON t.id = v.tenant_id
-            WHERE v.slug = ${slug}
-              AND t.slug = ${tenantQuery}
-          `
+    // Una sola consulta para los dos casos: sin `?tenant=` el predicado es cierto y cuenta todas las
+    // sesiones del slug (el chequeo de dueño único de arriba ya garantiza que no se mezclan cuentas);
+    // con tenant, filtra. Antes eran dos SELECT idénticos y la ventana de 90 s estaba duplicada: un
+    // cambio en una copia y no en la otra es justo el fallo que este repo evita.
+    const [row] = await sql`
+      SELECT
+        count(*) FILTER (WHERE s.last_beat_at > now() - interval '90 seconds')::int AS watching,
+        count(*) FILTER (WHERE s.max_position > 0)::int                              AS watched
+      FROM vsl_sessions s
+      JOIN vsl_videos v ON v.id = s.video_id
+      JOIN tenants t ON t.id = v.tenant_id
+      WHERE v.slug = ${slug}
+        AND (${tenantQuery}::text IS NULL OR t.slug = ${tenantQuery})
+    `
 
+    // Caché de CDN compartida (9-dic, CPU activa Hobby): el contador es público y idéntico para todos
+    // los espectadores del mismo (tenant, slug), así que N viewers sondeando cada 60s comparten UNA
+    // invocación por ventana de 30s. La URL lleva ?tenant=, que forma parte de la clave de caché.
+    // Solo se cachea el éxito: el 503 sigue en no-store para no fijar un hueco como si fuera un dato.
     return NextResponse.json(
       { watching: Number(row?.watching) || 0, watched: Number(row?.watched) || 0 },
-      { headers: { 'Cache-Control': 'no-store' } }
+      { headers: { 'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=60' } }
     )
   } catch (e) {
     console.error('[vsl/live]', e)

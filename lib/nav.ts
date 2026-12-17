@@ -204,7 +204,7 @@ export const NAV_SECTIONS: NavSection[] = [
             roles: [...LEAD, 'setter', 'closer', 'affiliate'],
           },
           {
-            label: 'Pagos',
+            label: 'Cobros',
             href: '/ventas/pagos',
             icon: Wallet,
             roles: [...LEAD, 'setter', 'closer', 'cobros', 'affiliate'],
@@ -408,13 +408,13 @@ export const NAV_SECTIONS: NavSection[] = [
         ],
       },
       {
-        label: 'Colaboradores',
+        label: 'Colaboradoras',
         href: '/marketing/afiliados/afiliados',
         icon: TrendingUp,
         roles: [...LEAD, 'affiliate'],
         children: [
           {
-            label: 'Colaboradores',
+            label: 'Colaboradoras',
             href: '/marketing/afiliados/afiliados',
             icon: TrendingUp,
             roles: [...LEAD, 'affiliate'],
@@ -562,20 +562,21 @@ export function makeNavFilter(
   role: AppRole,
   deptOverrides?: string[] | null,
   pageOverrides?: string[] | null,
-  isSuperAdmin = false
+  isSuperAdmin = false,
+  tambienCsm = false
 ): (item: NavItem) => boolean {
   // El superadmin es un rol de plataforma, no el rol funcional guardado en `users`. El layout ya
   // le permite entrar en cualquier ruta; el menú y la búsqueda deben reflejar ese mismo permiso en
   // vez de esconder páginas por el rol/overrides de su perfil dentro de una subcuenta concreta.
   if (isSuperAdmin) return () => true
 
-  const zones = allowedPrefixesFor(role, deptOverrides, pageOverrides)
+  const zones = allowedPrefixesFor(role, deptOverrides, pageOverrides, tambienCsm)
   const hasExplicitOverride = !!((pageOverrides && pageOverrides.length) || (deptOverrides && deptOverrides.length))
   return (item: NavItem) => {
     const inZones =
       !zones || zones.length === 0 || zones.some((z) => item.href.startsWith(z) || z.startsWith(item.href))
     if (hasExplicitOverride) return inZones
-    if (item.roles && !item.roles.includes(role)) return false
+    if (item.roles && !item.roles.includes(role) && !(tambienCsm && item.roles.includes('csm'))) return false
     return inZones
   }
 }

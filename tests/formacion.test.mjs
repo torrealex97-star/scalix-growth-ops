@@ -430,7 +430,7 @@ test('catálogo de pantallas: sale de NAV_PAGES, sin duplicados y con etiqueta c
     assert.ok(p.label.length > 0 && p.corto.length > 0 && p.grupo.length > 0)
   }
   assert.ok(PANTALLAS.some((p) => p.href === '/dashboard'))
-  assert.deepEqual(etiquetaPantalla('/ventas/pagos'), { label: 'Ventas & Cobros · Pagos', corto: 'Pagos' })
+  assert.deepEqual(etiquetaPantalla('/ventas/pagos'), { label: 'Ventas & Cobros · Cobros', corto: 'Cobros' })
   // Una ruta que ya no está en el catálogo no revienta la página: se muestra tal cual.
   assert.deepEqual(etiquetaPantalla('/pantalla-borrada'), { label: '/pantalla-borrada', corto: '/pantalla-borrada' })
 })

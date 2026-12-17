@@ -93,9 +93,15 @@ export function leerConfigAgente(guardado: unknown): ConfigCompleta {
     horario: leerHorario(j.horario),
     repartoAutomatico: j.repartoAutomatico === true,
   }
+  const oferta = cadena(j.oferta, 300)
+  const avatar = cadena(j.avatar, 300)
+  const llamada = cadena(j.llamada, 200)
   const guion: GuionAgente = {
     negocio: cadena(j.negocio, 120) ?? GUION_POR_DEFECTO.negocio,
     tono: cadena(j.tono, 200) ?? GUION_POR_DEFECTO.tono,
+    ...(oferta ? { oferta } : {}),
+    ...(avatar ? { avatar } : {}),
+    ...(llamada ? { llamada } : {}),
     pasos: leerPasos(j.pasos),
     objeciones: leerObjeciones(j.objeciones),
     enlaceAgenda: enlaceSeguro(j.enlaceAgenda),

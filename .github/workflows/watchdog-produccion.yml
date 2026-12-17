@@ -1,0 +1,79 @@
+# Vigilante de producción: avisa en GitHub cuando la app deja de servir 200 (p. ej. el 402
+# DEPLOYMENT_DISABLED del 10-dic, que pasó ~12 h sin aviso).
+#
+# Corre en GitHub Actions y NO en Vercel Cron a propósito: no consume CPU de Fluid (4 h/mes en
+# Hobby, que ya se agotaron) y sigue funcionando aunque la cuenta de Vercel esté bloqueada, que es
+# justo el fallo que hay que detectar. Coste real: 1 GET a `/` por pasada (~96/día, ~2.900/mes,
+# 0,3 % del millón de invocaciones de Hobby), con 3 intentos antes de dar la alarma.
+# GitHub puede retrasar unos minutos el cron y lo desactiva tras 60 días sin actividad en el repo.
+name: 'watchdog: producción'
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: watchdog-produccion
+  cancel-in-progress: true
+jobs:
+  comprobar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      URL_PRODUCCION: https://app.scalixsystems.com/
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts
+      - name: Sondear producción
+        id: sonda
+        continue-on-error: true
+        run: node scripts/watchdog-produccion.mjs --url "$URL_PRODUCCION" --salida "$RUNNER_TEMP/sonda.json"
+      - name: Registrar el resultado
+        run: |
+          {
+            echo '### Watchdog de producción'
+            echo ''
+            if [ -f "$RUNNER_TEMP/sonda.json" ]; then jq -r '.motivo' "$RUNNER_TEMP/sonda.json"; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Abrir la incidencia (una sola por caída)
+        if: steps.sonda.outcome == 'failure'
+        run: |
+          set -euo pipefail
+          motivo=$(jq -r '.motivo // "sin detalle"' "$RUNNER_TEMP/sonda.json" 2>/dev/null || echo 'sin detalle')
+          estado=$(jq -r '.estado // "sin respuesta"' "$RUNNER_TEMP/sonda.json" 2>/dev/null || echo 'sin respuesta')
+          abiertas=$(gh issue list --state open --search 'in:title "Producción no responde 200"' --json number --jq 'length')
+          if [ "$abiertas" != "0" ]; then
+            echo 'Ya hay una incidencia abierta para esta caída: no se duplica.'
+            exit 0
+          fi
+          gh issue create \
+            --title '🔴 Producción no responde 200 (watchdog)' \
+            --body "$(cat <<EOF
+          El watchdog programado no recibió un 200 de producción.
+
+          - URL: \`$URL_PRODUCCION\`
+          - Estado: \`$estado\`
+          - Detalle: \`$motivo\`
+          - Detectado: $(date -u +%Y-%m-%dT%H:%M:%SZ)
+
+          Revisa el panel de Vercel (deployment, uso y bloqueos del equipo) y confirma el flujo real
+          afectado antes de dar producción por recuperada. Este issue se cierra solo cuando la sonda
+          vuelve a recibir 200.
+          EOF
+          )"
+      - name: Cerrar la incidencia al recuperar
+        if: steps.sonda.outcome == 'success'
+        run: |
+          set -euo pipefail
+          gh issue list --state open --search 'in:title "Producción no responde 200"' --json number --jq '.[].number' |
+            while read -r n; do
+              gh issue close "$n" --comment "Producción vuelve a responder 200. Cierre automático del watchdog."
+            done
+      - name: Fallar la pasada si sigue caída
+        if: steps.sonda.outcome == 'failure'
+        run: exit 1

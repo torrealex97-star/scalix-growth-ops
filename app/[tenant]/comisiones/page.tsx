@@ -816,7 +816,7 @@ export default function CommissionsPage() {
           )}
 
           <div className="space-y-1.5">
-            <Label className="text-xs text-muted-foreground">Tipo / afiliado</Label>
+            <Label className="text-xs text-muted-foreground">Tipo / colaboradora</Label>
             <Select value={filterType} onValueChange={setFilterType}>
               <SelectTrigger className="bg-muted border-border h-9">
                 <SelectValue />
@@ -865,7 +865,13 @@ export default function CommissionsPage() {
           members={members}
           focusUserId={canApprove && filterMember !== 'all' ? filterMember : undefined}
           sugerencias={sugerenciasFactura}
-          libro={canApprove ? commissions : undefined}
+          libro={
+            canApprove
+              ? filterMember !== 'all'
+                ? commissions.filter((c) => c.user_id === filterMember)
+                : commissions
+              : undefined
+          }
         />
       )}
 

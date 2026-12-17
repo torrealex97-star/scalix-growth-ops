@@ -97,6 +97,7 @@ test('la lista de excepciones es cerrada y cada una tiene motivo escrito', () =>
     // Tablas OAuth del servidor MCP (10-oct): pertenecen a un USUARIO (owner_user_id), no a una
     // subcuenta — el aislamiento por tenant de los DATOS que lee el modelo lo pone el RLS de
     // negocio en el ejecutor, no estas tablas de credenciales.
+    'mcp_audit_log',
     'mcp_oauth_clients',
     'mcp_oauth_codes',
     'mcp_oauth_tokens',

@@ -1,12 +1,239 @@
 # ✅ EN `main` desde el 29-nov (`6952fc9f`) — auditoría W0–W13 fusionada; debajo solo queda lo externo
 
+**✅ PRODUCCIÓN RECUPERADA (11-dic 11:15Z, Buffy).** El 10-dic a las 22:25:35Z Vercel bloqueó el equipo
+por CPU de Fluid (`FAIR_USE_LIMITS_EXCEEDED`, `blockedDueToOverageType: fluidCpuDuration`) y todas las
+rutas dieron `402 DEPLOYMENT_DISABLED` durante ~13 h. El deployment de `main` siempre estuvo `READY` +
+`PROMOTED`: fallaba la cuenta, no el código. Alex pasó el equipo a **Pro**: `softBlock` es `null`, el
+plan es `pro` y `/` responde 200. Detalle del incidente en `docs/FREE_TIER_OPERATIONS.md`.
+
+**Recortes de CPU aplicados (11-dic, Buffy).** (1) **`pg_cron` 1 desprogramado** en producción:
+llamaba a `cron/meta` cada 30 min y duplicaba el cron diario; medía **2.160 pasadas en 45 días
+(48/día) y 7.698 s de función**. Verificado: `cron.job` queda con **0** trabajos y la última pasada
+es la de las 10:00Z. El token que llevaba ese cron hay que **rotarlo** (vivía en el comando del
+job). (2) **VSL**: latido 15→30 s, «viendo ahora» 30→60 s, ventana del contador 45→90 s y caché CDN
+20→30 s. (3) **Investigación de Instagram**: sondeo 5→20 s. (4) **`loader.js` y `tracker.js`**: caché
+de CDN de 5 min con `s-maxage` (sin él, cada visita ejecutaba una Function). Tests de VSL, `eslint` y
+`tsc --noEmit` en verde. Va en el PR #826; los recortes entran en producción con ese deployment.
+
+**Vigilante nuevo.** `.github/workflows/watchdog-produccion.yml` sondea `/` cada 15 min desde GitHub
+Actions (no Vercel Cron, para no gastar la CPU que falta) y abre/cierra un issue según responda 200.
+Ya está en `main`; no consume minutos de Vercel.
+
 Regla: lo que esté listo y verde va a `main` sin preguntar. Aquí solo se listan cosas que **no** están en `main` o **no** están
 aplicadas en producción, con lo que hace falta para subirlas. Al fusionarse una, se borra su fila.
 
 **Estado (29-nov):** esta auditoría ya está en `main` — push directo `ab1ebae1..6952fc9f`, sin PR; Vercel construye
 desde ese commit. Lo que sigue abierto abajo es solo lo que necesita acceso de Alex (`PASOS_ALEX.md` §6).
 
+**Estado (6-dic) — Vercel vuelve a desplegar en cada push a `main`.** La Login Connection ya estaba puesta: el
+`connect` respondió «already connected to your project» y no hubo que reconectar nada. Prueba con un merge real, el
+#793 (`f171b984`): la integración Git creó sola el deployment `dpl_5rScsAV4eM6qwWoggGsRAp1nmBbC` (`source: git`,
+`ref: main`, `githubCommitSha` = `f171b984`), con `readyState: READY`, `readySubstate: PROMOTED`, target `production`
+y alias `app.scalixsystems.com`; el commit lleva status `Vercel` success y `https://app.scalixsystems.com/` respondió 200. Con eso queda cerrado el diagnóstico del 5-dic (0 deployments y 0 status para el merge #786): era la cuenta, no
+el repo. El PR #788 ya está fusionado y **no** era la prueba — la prueba es el deployment del propio merge.
+
+**Cómo se comprueba (y qué parece avería y no lo es).** `npx -y vercel@latest git connect
+https://github.com/torrealex97-star/scalix-growth-ops -p growth-ops-app --scope app-b1af --yes` debe responder
+«already connected»; el deployment automático se lee del v13 API (`readyState` + `readySubstate`), porque
+`vercel inspect` no expone el substate. Dos cosas siguen apareciendo «apagadas» por diseño: `git.deploymentEnabled`
+desactiva las ramas `dependabot/**`, `docs/**`, `feat/**`, `fix/**` y `chore/**` (por eso una rama de cierre no
+genera preview), y el `ignoreCommand` salta los commits que solo tocan `docs/**`, `*.md`, `.agents/**` o
+`.claude/skills/**` dejando el deployment `CANCELED` con «Canceled by Ignored Build Step» — es un salto, no un
+fallo. **Medido con el propio PR #794** (merge `78eb456c`): se creó `dpl_7ErLXmnXvJzUuHmpZy5RWyeUaGgp` y quedó
+`CANCELED` a las **15:22:15Z**, 6 s después de crearse; el alias de producción no se movió y siguió en
+`dpl_5rScsAV4eM6qwWoggGsRAp1nmBbC`. El build **sí arranca**: la v13 da `buildingAt` `15:22:10.343Z`, porque el
+`ignoreCommand` se evalúa dentro del build, tras clonar. **Los build logs** (`vercel inspect --logs`) dan la secuencia
+completa, con dos muestras. El #797 (`dpl_8TdQrA7dCcQsxPRaqehFRrZsTkhW`) son 10 líneas: arranque a las 16:44:16.515Z,
+clonado completado en 1,4 s, restauración de la caché de build del deployment anterior, `ignoreCommand` a las
+16:44:22.069Z y cancelación 43 ms después con «The deployment was canceled because the Ignored Build Step command
+returned exit code 0». El #798 (merge `8d352388`, `dpl_7yDsw9nSeHY7Zh84fGhypYaYDs38`) la repite: arranque 09:47:12.285Z,
+clonado en 1,5 s, la misma caché de build (`5rScsAV4eM6qwWoggGsRAp1nmBbC`) y cancelación 135 ms después del
+`ignoreCommand`. En ninguno de los dos registros hay un solo paso de instalación ni de compilación: lo que ahorra el
+salto es instalar y construir, no arrancar el build ni clonar —clonado y caché sí se pagan, ~5,5 s por deployment—.
+Ojo al medirlo: la v6 devuelve `buildingAt: null` para estos deployments y ese null **no** significa que el build no
+haya empezado. **Regla: no repetir
+`vercel git disconnect`**; sin la Login Connection el `connect` responde 400 y el
+proyecto se queda sin vínculo, que fue exactamente la avería del 5–6 dic. Un commit que solo toca docs, además, no
+demuestra que el despliegue funciona: la prueba tiene que tocar código.
+
+**«También CSM» para quien vende y además hace seguimiento (10-dic, Buffy) — EN `main` (#812, merge `0da5abab`),
+migración aplicada y registrada, y desplegado en producción.** El rol funcional es único (`users.role_id`), así que una
+persona con rol de ventas que además lleva alumnos no cabía en el modelo: la pantalla Alumnos le salía vacía porque
+`sales_select_scope` no la incluía. Ahora hay una capacidad por persona, `users.also_csm` (se marca en Ajustes →
+Usuarios, «También Customer Success»): suma las pantallas de alumnos a su rol sin quitarle las de ventas —menú, Cmd+K,
+el guard de pantalla (`requirePantalla`) y las tres rutas de seguimiento (`/students/journey`, `/students/course-access`,
+`/sales/[id]`)—. La lectura la da la migración `20261209120000_csm_ve_alumnos.sql`: helper `is_student_staff()`
+(SECURITY DEFINER, `(select …)` para InitPlan) y su rama en `sales_select_scope` y `contacts_select_scope` (solo
+contactos con venta; el aislamiento entre subcuentas sigue en las políticas RESTRICTIVE). **Medido en producción** con
+`BEGIN … ROLLBACK` y `set local role authenticated`: la closer de la subcuenta pasa de **2 ventas / 766 contactos** a
+**57 / 771** (las mismas 57 que ve un admin); un afiliado de control sigue en **0 / 0** y el admin no cambia.
+**Corregido en la revisión:** la rama reescribía la expresión entera de `contacts_select_scope` con una copia vieja y
+perdía la rama `cold_caller_id` de las citas —quien se había ganado el contacto con una cita dejaba de verlo—;
+restaurada y cubierta por `tests/csm-ve-alumnos.test.mjs`. Deployment del merge: `dpl_7BqgQ5mcdpmgkpqe34aWeRYcrnsb`
+(`READY` + `PROMOTED`, alias `app.scalixsystems.com`, `/` 200). **NO verificado en navegador** (sin sesión de la
+subcuenta). Nota de infraestructura: el preview de la rama `claude/**` murió por OOM del contenedor de build de Hobby
+(`BUILD_UTILS_SPAWN_SIGKILL`), no por el código. Por eso `claude/**` pasa a `git.deploymentEnabled: false`, como
+`feat/**` y `fix/**`: esos previews gastaban el único slot de build y no llegaban a `READY`. El gate de un PR sigue
+siendo el job `Build` de GitHub.
+
+**VSL: menos invocaciones por espectador (10-dic, Buffy) — EN `main` (#815, merge `7881172a`), desplegado.** Latido del
+player 3 s → 15 s, sondeo de «viendo ahora» 10 s → 30 s y en pausa con la pestaña oculta, ventana del contador 15 s →
+45 s y caché de CDN en el contador público (el 503 sigue en `no-store`). Cada espectador pasa de ~26 a ~6
+invocaciones/minuto. **Medido en producción**: `curl -I` a `/api/vsl/live/<slug>?tenant=<subcuenta>` da
+`x-vercel-cache: MISS` y luego **`HIT`**, así que el `dynamic = 'force-dynamic'` no impide la caché compartida;
+`cache-control: public` (Vercel reescribe el `s-maxage` en su propia ventana). Deployment del merge
+`dpl_GfSeNfrXfmaS2c4wT16iUnfxKVu4` (`READY` + `PROMOTED`, alias `app.scalixsystems.com`, `/` 200).
+
+**Build de Vercel: tope de memoria para que producción despliegue (10-dic, Buffy) — configuración FUERA del repo.**
+El 10-dic tres builds seguidos murieron por `BUILD_UTILS_SPAWN_SIGKILL` (OOM del contenedor de Hobby), incluido el del
+merge `28262044`, y producción se quedó en `0da5abab`. Se añadió la variable de entorno **`NODE_OPTIONS` =
+`--max-old-space-size=4096` solo en Production** (Vercel → Settings → Environment Variables; el CLI la guarda como
+`Secret`). Con ella el mismo commit construyó `READY` + `PROMOTED` en ~4 min. No está en `vercel.json` porque Vercel no
+lee entorno de build desde ahí: si se borra la variable, el OOM vuelve. Diagnóstico útil: los builds que morían tardaban
+7–14 min en «Creating an optimized production build» (el que funciona, 2–4 min) y el reporte decía «At least one Out of
+Memory event was detected».
+
 Todo lo que depende de Alex, paso a paso: **[PASOS_ALEX.md](PASOS_ALEX.md)**.
+
+**Journey del alumno (7-dic, Buffy) — EN `main` y desplegado (#800, merge `16e594da`); migraciones aplicadas y
+registradas en producción.** La pantalla `/[tenant]/students` tiene ahora
+pipeline real: catálogo de pasos por subcuenta (`student_journey_steps`), paso actual por venta
+(`student_journey_progress`), vista de listado + kanban y filtros por journey, categoría y paso. Pasos sembrados en WDC
+(8, con «Formación Finalizada» como cierre). Aplicadas y registradas `20261207120000` y `20261207120100` (esta segunda
+devuelve `unindexed_foreign_keys` a 37, la cifra previa). INSPECTED: código y esquema vivo. TESTED: `npm run quality`
+(format/lint/tsc/3035 tests + 791 de métricas en verde), `npm run build`, dry-run `BEGIN…ROLLBACK` con sonda de
+comportamiento y `npm run auditar:drift` (153 ficheros registrados, 0 sin fila). VERIFIED: solo la API y el esquema por
+REST/Postgres (anon recibe 42501 en las tablas nuevas, 8 pasos en WDC, sembrado idempotente). **NO verificado en
+navegador**: el `next dev` local no arranca con el `.env.local` de esta máquina (`CONFIG_ENC_KEY debe tener al menos 32
+bytes UTF-8`), así que el kanban no se ha visto pintado ni se ha arrastrado una tarjeta a mano.
+
+**Catálogo editable (7-dic, misma rama, sin migración nueva).** Los pasos ya no dependen de la semilla: `POST` añade uno
+(`app/api/[tenant]/evergreen/students/journey/steps/route.ts`), `PATCH` lo renombra o recibe el orden completo del
+journey (`{ journey, order }`, un solo `UPSERT` por `id`), y todo se maneja desde el diálogo «Editar pasos» de la
+franja de filtros (`components/students/StudentsJourneyStepsDialog.tsx`), visible para admin/director/manager. Renombrar
+no recalcula el `slug` y no mueve a nadie de paso; los nombres repetidos en un journey se rechazan con 409. La semilla
+queda como estado inicial de una subcuenta vacía. INSPECTED: esquema vivo de las dos tablas (`position`, `slug` único,
+`CHECK` de longitud; `updated_at` sin trigger, así que la ruta lo escribe). TESTED: `npm run quality`
+(`format:check` 0, `lint` 0/0, `tsc` 0, **3037/3037** tests y **791/791** de métricas) y `npm run build` con la ruta
+`students/journey/steps` en la tabla de rutas. **NO verificado en navegador**: el diálogo no se ha abierto y no se ha
+guardado un paso desde la UI —el `next dev` local sigue sin arrancar con el `.env.local` de esta máquina y no hay
+sesión de la subcuenta—, así que el alta, el renombrado al salir del campo y el reordenar están probados solo por sus
+helpers y por el `build`, no contra la BD.
+
+**Punto de partida en «Inicio de llamada» (8-dic, Buffy).** Las alumnas ya no arrancan en «Sin paso»: la migración
+`20261208120000_student_journey_inicio_llamada.sql` (aplicada y **registrada** el 8-dic) asigna a toda venta SIN progreso
+el paso `roleplay_inicio_llamada` de su propia subcuenta, excluyendo reservas (`payment_plans.method = 'reserva'`), que
+no son alumnas todavía. Es idempotente (`NOT EXISTS` + `ON CONFLICT DO NOTHING`), `moved_by` queda NULL porque no lo movió
+una persona, y una alumna ya movida no vuelve atrás. Medido en producción (WDC): **50 filas**, todas en «Roleplay -
+Inicio de llamada», 0 reservas tocadas. Además la pantalla Alumnos abre en **«Todo el periodo»** —heredaba el default
+global `month` y en diciembre el kanban salía a cero porque las ventas eran de abr–nov— y los contadores del selector de
+pasos se calculan sin el propio filtro de paso, para que elegir uno no ponga a cero las demás opciones. TESTED:
+`npm run quality` (3037/3037 + 791/791, `EXIT=0`) y `npm run build` (`EXIT=0`). **NO verificado en navegador**: sin
+sesión de la subcuenta no se ha visto el kanban pintado con las 50 tarjetas ni se ha arrastrado ninguna.
+
+**Cierre (8-dic).** PR [#802](https://github.com/torrealex97-star/scalix-growth-ops/pull/802)
+(`feat/journey-inicio-llamada`, commit `fd356379`) fusionado con merge `dfdc6165`; CI del PR entero en verde (`Format ·
+Lint · Typecheck · Dead code · Unit tests` 2m54s, `Build` 4m03s, `Smoke E2E (Playwright)` 6m20s, `Release gate` y
+`Secretos (gitleaks)`; `Supabase Preview` en `skipping`). Deployment `dpl_8BjnxrYGYXP6M2B83kFfWQNHEGvo`: `readyState:
+READY`, `readySubstate: PROMOTED`, `source: git`, `githubCommitSha` = `dfdc6165` (el HEAD de `main`), alias
+`app.scalixsystems.com` y `aliasError` nulo. En producción: `/` **200**, `/<subcuenta>/students` **307** al login y
+`/api/<subcuenta>/evergreen/students/journey` **401** sin sesión.
+
+**Paso inicial automático para matrículas nuevas (8-dic, Buffy).** Una venta nueva ya no nace en «Sin paso»: el trigger
+`student_journey_paso_inicial` (`AFTER INSERT` en `public.sales` → `student_journey_asignar_paso_inicial()`, migración
+`20261208140000_student_journey_paso_inicial_trigger.sql`, aplicada y **registrada** el 8-dic) escribe la fila de
+`student_journey_progress` con el paso `roleplay_inicio_llamada` de la misma subcuenta. Se hizo en la base y no en el
+alta porque una venta nace por cuatro vías y **solo una pasa por código compartido**: el alta manual
+(`app/[tenant]/ventas/registro/nueva/page.tsx:790`, INSERT desde el navegador con RLS), la RPC
+`resolve_payment_inbox` (`app/api/[tenant]/evergreen/sales/payment-inbox/resolve/route.ts`), el backfill de Stripe
+(`app/api/[tenant]/evergreen/stripe-backfill/registrar/route.ts:250`) y el alta de la venta real de una reserva
+completada (fila nueva con `converted_from_reservation_id`, mismo formulario de alta). El trigger es `SECURITY DEFINER`
+porque el progreso solo es escribible por service-role (RLS RESTRICTIVE) y el alta manual entra con la sesión del
+usuario; excluye reservas (`payment_plans.method = 'reserva'`), no pisa filas existentes (`ON CONFLICT DO NOTHING`),
+`moved_by` queda NULL y **solo** actúa en INSERT: mover a alguien a «Sin paso» sigue siendo definitivo. INSPECTED: el
+trigger existe y está enabled en producción (`tgenabled = 'O'`, `AFTER INSERT`, función `prosecdef = true`) y las
+cuentas siguen en 57 ventas / 50 filas de progreso. TESTED: dry-run `BEGIN … ROLLBACK` con dos sondas clonadas —una
+venta nueva acabó en «Roleplay - Inicio de llamada» y una reserva con 0 filas de progreso, sin dejar rastro—, y prueba
+nueva en `tests/students-journey.test.mjs` que falla si el slug del trigger desaparece de `PASOS_SEMILLA`. **NO
+verificado en navegador**: dar de alta una venta real y ver la tarjeta en la columna requiere sesión de la subcuenta.
+
+**Cierre del paso inicial automático (8-dic).** PR
+[#804](https://github.com/torrealex97-star/scalix-growth-ops/pull/804)
+(`feat/journey-paso-inicial-automatico`, commit `b234b78e`) fusionado con merge `0663fcb7`; CI del PR entero en verde
+(`Format · Lint · Typecheck · Dead code · Unit tests` 2m29s, `Build` 3m48s, `Smoke E2E (Playwright)` 6m18s, `Release
+gate` y `Secretos`). Deployment `dpl_7vXzcKeexzUxvMT96C4aLErx9Rny`: `readyState: READY`, `readySubstate: PROMOTED`,
+sha `0663fcb7`, alias `app.scalixsystems.com`, `aliasError` nulo. En producción: `/` **200** y `/<subcuenta>/students`
+**307** al login. `npm run quality` en verde durante el gate (**3038/3038** tests y **791/791** métricas; el 3038 sale de
+la prueba nueva del slug).
+
+**Punto de partida en Onboarding, incidencias y ventas canceladas (8-dic, Buffy).** Tres cambios sobre el journey: (1)
+una matrícula nueva entra en **Onboarding**, no en el roleplay — migración `20261208160100`, aplicada y registrada; el
+trigger solo cambia el slug que asigna, no reasigna a nadie—; (2) categoría **Incidencias** con «Devoluciones» e
+«Impagos» al final del pipeline (`20261208160000`, aplicada y registrada: se insertan en el catálogo de toda subcuenta
+que YA tenía pasos, no solo en la semilla, porque la semilla únicamente siembra subcuentas vacías); y (3) la pantalla
+Alumnos **excluye las ventas canceladas** además de las reservas: una matrícula anulada no es un alumno y era el origen
+de las tarjetas repetidas — tres personas tenían una venta cancelada conviviendo con la buena, así que salían dos veces
+en el kanban—. Mismo criterio que Ventas → Pagos, que tampoco las cuenta. INSPECTED: catálogo vivo con **10 pasos** en
+orden 0–9 («Incidencias» 8 y 9, `is_terminal` sigue solo en «Formación Finalizada») y trigger con slug `onboarding`.
+TESTED: dry-run `BEGIN … ROLLBACK` (venta clonada → «Onboarding»; reserva clonada → 0 filas; catálogo con los dos pasos
+nuevos), `npm run quality` en verde (**3038/3038** y **791/791**) y `npm run build`. VERIFIED en la BD: la alumna con la
+cuota 1 vencida y marcada en mora quedó en «Impagos» con su fila en `audit_logs` (`moved_by` NULL: la movió el agente,
+no una persona). **NO verificado en navegador**: no hay sesión de la subcuenta en esta máquina.
+
+**Cierre de Onboarding/Incidencias (8-dic).** PR
+[#806](https://github.com/torrealex97-star/scalix-growth-ops/pull/806) fusionado con merge `98e330c4`; CI del PR entero
+en verde (`Format · Lint · Typecheck · Dead code · Unit tests` 2m50s, `Build` 3m11s, `Smoke E2E (Playwright)` 4m55s,
+`Release gate` y `Secretos`). Deployment `dpl_Dq3wtRfsQSkgffSeo9DE1g1sXTzw`: `readyState: READY`, `readySubstate:
+PROMOTED`, sha `98e330c4`, alias `app.scalixsystems.com`, `aliasError` nulo. En producción: `/` **200** y
+`/<subcuenta>/students` **307** al login.
+
+**Impagos automáticos (8-dic, Buffy).** Quien tiene una cuota **vencida y marcada en mora** pasa solo a «Impagos» del
+journey: migración `20261208180000`, aplicada y registrada. El disparador es la propia cuota, no un cron: un trigger
+`AFTER INSERT OR UPDATE OF flagged_delinquent, status` en `sale_expected_installments` con `WHEN (flagged_delinquent AND
+status = 'overdue')`. Hoy el flag solo lo escribe **marcar la cuota como morosa desde Finanzas → Morosidad**
+(`PATCH /evergreen/payments/mark`, `action: 'delinquent'`); el cron de recordatorios pone `overdue` **sin** flag, así que
+una cuota solo vencida no mueve a nadie. Excluye ventas canceladas y reservas, no reescribe nada si ya está en «Impagos»
+y deja `audit_logs` con `origen: 'cuota_en_mora'` y `moved_by` NULL (así se distingue de un arrastre manual). Cobrar o
+desmarcar la cuota **no** devuelve a nadie al paso anterior: no se guarda el paso de origen y esa vuelta la decide el
+equipo. INSPECTED: trigger vivo (`tgenabled = 'O'`, `WHEN (new.flagged_delinquent AND new.status = 'overdue')`) y el
+relleno de morosas ya existentes sin cambios (48 filas de progreso antes y después; 1 en «Impagos»). TESTED: dry-run
+`BEGIN … ROLLBACK` —una alumna sacada de «Onboarding» y marcada en mora volvió a «Impagos» con 1 fila de auditoría, y
+una venta cancelada quedó con 0 filas— y `npm run quality` en verde. **NO verificado en navegador** ni marcando una
+cuota real desde Finanzas: no hay sesión de la subcuenta en esta máquina.
+
+**Cierre de impagos (8-dic).** PR [#808](https://github.com/torrealex97-star/scalix-growth-ops/pull/808) fusionado con
+merge `e3613678`; CI del PR entero en verde (`Format · Lint · Typecheck · Dead code · Unit tests` 2m43s, `Build` 2m56s,
+`Smoke E2E (Playwright)` 4m49s, `Release gate` y `Secretos`). Deployment `dpl_EgbNPzUSctXzTiyiDy8bBLcdmemn`:
+`readyState: READY`, `readySubstate: PROMOTED`, sha `e3613678`, alias `app.scalixsystems.com`, `aliasError` nulo.
+
+**Ficha de la alumna (8-dic, Buffy).** El journey y los impagos se ven desde la propia ficha: en Alumnos el nombre y el
+botón «Ficha» (tabla) y «Abrir ficha» (tarjeta del kanban) llevan a
+`/<subcuenta>/crm/contactos/<contactId>?tab=alumno`. La ficha abre en la pestaña pedida (`?tab=`, leída de la URL en el
+navegador para no exigir `Suspense`) y la pestaña «Alumno» es ahora el 360: contacto en la cabecera, engagement/NPS/
+promesa/TTFV, **journey** por venta (paso y fecha), **pagos** por venta (cobrado / por cobrar / impago, próxima cuota y
+cuotas marcadas en mora) y **feedback** (respuestas emparejadas con su contacto, las tres últimas). Todo va atado a sus
+datos: cuotas y cobros por los `sale_id` de sus ventas (ya era así), journey por `sale_id`, feedback por `contact_id`.
+La pestaña «Alumno» existe con solo tener una venta de alumna —antes exigía engagement/NPS/promesa puestos a mano, así
+que una recién comprada no la tenía— y deja fuera canceladas y reservas, igual que Alumnos.
+
+**Cierre de la ficha (8-dic).** PR [#810](https://github.com/torrealex97-star/scalix-growth-ops/pull/810) fusionado con
+merge `30e6ab53`; CI del PR en verde (`Format · Lint · Typecheck · Dead code · Unit tests` 3m37s, `Build` 2m50s, `Smoke
+E2E (Playwright)` 6m30s, `Release gate` y `Secretos`). Deployment `dpl_xoKCT5ufX9ssWvshr9RdbjaPMpJe`: `readyState:
+READY`, `readySubstate: PROMOTED`, sha `30e6ab53`, alias `app.scalixsystems.com`, `aliasError` nulo; en producción `/`
+**200** y `/<subcuenta>/students` **307**. Sin verificar visualmente la ficha: no hay sesión de la subcuenta aquí.
+
+**Cierre del journey en `main` (7-dic).** PR [#800](https://github.com/torrealex97-star/scalix-growth-ops/pull/800)
+(`feat/journey-alumnos-pipeline`, commits `7cd7c6ad` + `5033c87a`) fusionado con merge commit `16e594da`; rama borrada
+en remoto y en local. CI del PR **entero en verde** (`Format · Lint · Typecheck · Dead code · Unit tests` 2m57s, `Build`
+3m56s, `Smoke E2E (Playwright)` 5m56s, `Release gate` y `Secretos (gitleaks)`); `Supabase Preview` en `skipping`.
+Deployment `dpl_HDdX3md7xjw7KdRXJbxMmeALV4YP`: `readyState: READY`, `readySubstate: PROMOTED`, `source: git`,
+`githubCommitSha` = `16e594da` (el HEAD de `main`), alias `app.scalixsystems.com` asignado y `aliasError` nulo. En
+producción: `/` responde **200**, `/api/<subcuenta>/evergreen/students/journey` y `…/journey/steps` responden **401** sin
+sesión (la ruta nueva existe; una inexistente daría 404) y `/<subcuenta>/students` responde **307** al login, como
+cualquier pantalla privada. Catálogo medido en la BD de producción: **8 pasos** en orden (posiciones 0–7, «Formación
+Finalizada» con `is_terminal`) y `student_journey_progress` con **0 filas** —nadie movido todavía—. **NO verificado en
+navegador**: sin sesión no se ha visto la pantalla pintada ni el diálogo «Editar pasos» en funcionamiento; lo verificado
+es el deployment, las rutas y los datos.
 
 **Aprendizajes del cierre de BD (29-nov):** las reglas para no repetir los errores de la
 reconciliación están en `AGENTS.md` §«Reglas de migraciones, advisors y deriva» (registrar solo con
@@ -14,8 +241,9 @@ efecto verificado en catálogo, filas huérfanas clasificadas una a una, advisor
 identificador, cifras de informes generadas, pooler local, limpieza de `.next`). Dos más del turno de
 cierre: **una fila registrada no prueba que el cuerpo corrió** (manda la sonda de efecto) y **un
 `REVOKE` se decide contando políticas y se verifica por capacidad**, y **el informe de `auditar:drift` se
-commitea crudo** (formatearlo hace que el siguiente run ensucie el árbol sin cambiar cifras). El porqué,
-en `docs/decisions/log.md` (tres entradas del 29-nov).
+commitea crudo** y el generador no lo reescribe si solo cambia la marca `_Medido:_`, así que correrlo
+dos veces deja el árbol limpio; y **las capturas de verificación visual van a `verificacion-visual-*/`
+(ignorado)**. El porqué, en `docs/decisions/log.md` (cuatro entradas del 29-nov).
 
 **Base de datos cerrada el 29-nov (medido contra el proyecto real vía MCP, no leído del repo).** Las dos versiones
 pendientes ya están en `supabase_migrations.schema_migrations` (**127 filas**): `20260921110000` aplicada de verdad
@@ -41,10 +269,72 @@ con `20261129134000_revoke_anon_write_grants.sql`:** `anon` se queda solo con `S
 
 # TABLERO — Reclamado: code review por secciones, olas W0–W11 (27-nov, Buffy)
 
-| Agente | Qué                                                                                                                                                                                            | Rama                                                                                                               | Ficheros / tablas                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Fecha  |
-| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| Buffy  | Code review por secciones según `docs/CODEREVIEW_PLAN.md` (v2): **W0/W1 cerradas; W2 auditada; W3, W4 y W5 implementadas; W6–W11 barridas** con los hallazgos corregidos y los bloqueos con ID | `feat/formacion-pantallas-por-miembro`; los 8 de Instagram van en `fix/instagram-presupuesto-2026-11` (`592423bf`) | `lib/{auth,instagram,meta,testimonios*,carruseles,commissions,tenants,e2e,conversaciones}`, `app/[tenant]/{login,layout,settings/subcuentas,crm,conversaciones,tasks,students}`, auth API (callback/recover/set-password), `app/api/[tenant]/evergreen/{collections,refunds,sales,appointments,tasks,students,contacts,cron,ai,organic,webhooks}/**`, `app/api/{vsl,security}/**`, `components/os/QualificationInsights.tsx`, `components/vsl/VslPlayer.tsx`, `lib/funnels/queries.ts`, `tests/{auth-lecturas-fallidas,vsl-contador-hueco,comisiones-reconciliacion-fallos,dinero-lecturas-fallidas,agenda-lecturas-fallidas,crm-w4-fail-closed,tenant-readiness-hueco,cron-presupuesto-global}.test.mjs`, docs | 27-nov |
-| Buffy  | Auditoría del lote del tercer barrido: distinción error/ausencia y matriz de reversión; W9-02, STD-02 y la parte de repositorio de DB-02/W2-03                                                 | `feat/formacion-pantallas-por-miembro`                                                                             | `tests/{fail-closed-distincion-w13,ui-contraste-subcuentas}.test.mjs`, `tests/fail-closed/*`, `lib/instagram/sync.ts`, `app/globals.css`, `app/[tenant]/settings/integraciones/page.tsx`, `supabase/migrations/20260921110000_f6_…sql`                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | 28-nov |
+**Reclamado (14-dic, Buffy): pull de Calendly — el teléfono sale también del formulario.** Causa medida en
+producción (WDC, 90 días): 428 citas traían la respuesta «¿Cuál es tu número de teléfono?» y el pull solo leía
+`invitee.text_reminder_number`, así que el contacto quedaba sin número. Un helper (`telefonoDeRespuestas` en
+`lib/qualification.ts`) lee las respuestas para el pull y para el webhook. Rama `fix/calendly-telefono-formulario`;
+ficheros: `lib/qualification.ts`, `lib/integrations/citas-sync.ts`,
+`app/api/[tenant]/evergreen/webhooks/calendly/route.ts`, `tests/citas-sync-telefono-formulario.test.mjs`. Sin cambios
+de datos: el histórico se rellena solo en la siguiente pasada que relea cada cita. Añade también la comprobación
+`revisarFormulariosCalendly` (`lib/metrics/formulario-calendly.ts`, `tests/calendly-formulario-corto.test.mjs`):
+aviso de calidad de dato en el brief cuando un calendario de Calendly trae menos respuestas que el formulario
+habitual; `lib/metrics/consulta.ts` suma `external_source` a la lectura de citas.
+
+| Agente                                                                                                                         | Qué                                                                                                                                                                                            | Rama                                                                                                               | Ficheros / tablas                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Fecha  |
+| ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Buffy                                                                                                                          | Code review por secciones según `docs/CODEREVIEW_PLAN.md` (v2): **W0/W1 cerradas; W2 auditada; W3, W4 y W5 implementadas; W6–W11 barridas** con los hallazgos corregidos y los bloqueos con ID | `feat/formacion-pantallas-por-miembro`; los 8 de Instagram van en `fix/instagram-presupuesto-2026-11` (`592423bf`) | `lib/{auth,instagram,meta,testimonios*,carruseles,commissions,tenants,e2e,conversaciones}`, `app/[tenant]/{login,layout,settings/subcuentas,crm,conversaciones,tasks,students}`, auth API (callback/recover/set-password), `app/api/[tenant]/evergreen/{collections,refunds,sales,appointments,tasks,students,contacts,cron,ai,organic,webhooks}/**`, `app/api/{vsl,security}/**`, `components/os/QualificationInsights.tsx`, `components/vsl/VslPlayer.tsx`, `lib/funnels/queries.ts`, `tests/{auth-lecturas-fallidas,vsl-contador-hueco,comisiones-reconciliacion-fallos,dinero-lecturas-fallidas,agenda-lecturas-fallidas,crm-w4-fail-closed,tenant-readiness-hueco,cron-presupuesto-global}.test.mjs`, docs | 27-nov |
+| Buffy                                                                                                                          | Auditoría del lote del tercer barrido: distinción error/ausencia y matriz de reversión; W9-02, STD-02 y la parte de repositorio de DB-02/W2-03                                                 | `feat/formacion-pantallas-por-miembro`                                                                             | `tests/{fail-closed-distincion-w13,ui-contraste-subcuentas}.test.mjs`, `tests/fail-closed/*`, `lib/instagram/sync.ts`, `app/globals.css`, `app/[tenant]/settings/integraciones/page.tsx`, `supabase/migrations/20260921110000_f6_…sql`                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | 28-nov |
+| **Atribución: colaboradora y ads (10-dic, Buffy) — EN `main` (#817, merge `b541ff82`) y desplegado.** Tres causas raíz medidas |
+| sobre producción (WDC): (1) los enlaces de colaboradora llevan `?utm_content=CODIGO&ref=CODIGO`, pero                          |
+| solo se resolvía `ref`; al perderse por el formulario, **16 de 18** toques con código de noviembre (y                          |
+| **5 de 5** de diciembre) quedaban con `collaborator_id` NULL aunque la mitad tenía cita viva, así que                          |
+| las pantallas los etiquetaban por su canal (tiktok/IG + medio orgánico = «Orgánico»); ahora                                    |
+| `ref-signal` lee el código de `utm_content` (forma de código, no un nombre de anuncio) y el webhook de                         |
+| Calendly lo resuelve también desde el toque, con el cutoff de agosto y sin atribuir cancelaciones.                             |
+| (2) `source` es el origen de REGISTRO (typeform/calendly/ghl_import) y mandaba como canal: los leads                           |
+| de Meta se agrupaban como «typeform»; ahora manda `utm_source` y el origen de registro se descarta.                            |
+| (3) el `utm_source` de Meta es el ID de campaña (`120252786405750750`) y `isPaidSource` solo entendía                          |
+| alias, así que todo el tráfico pagado quedaba fuera de «Solo tráfico pago»; ahora el ID numérico                               |
+| (12+ dígitos) cuenta como pago. Además la tabla «Actividad por fuente/anuncio», sus KPIs y la                                  |
+| cobertura de Atribución **nunca se llenaban**: `setFunnelInputs` no se llamaba con los datos ya                                |
+| cargados, y las columnas first/last se mapeaban desde el toque vigente.                                                        |
+| **Histórico reparado (10-dic, autorizado por el dueño):** se ejecutó el backfill existente                                     |
+| `attribute_ghl_contacts_for_collaborator` para WDC (perfil Noelia Zazo, código `NU8BPREX`) y                                   |
+| atribuyó **18** contactos, cada uno con su fila en `audit_logs` (`via=ghl_backfill_trigger`). Quedan                           |
+| **14** sin atribuir **a propósito**: **10** con `collaborator_attribution_blocked` (un admin lo                                |
+| bloqueó y el trigger lo respeta), **3** cuya única cita está `cancelled` (regla «solo agendaron») y                            |
+| **1** con fecha real anterior al corte del 1-ago-2026. Las comisiones de ventas anteriores **no** se                           |
+| recalculan solas: eso es un reconciliado de dinero aparte. Deployment del merge:                                               |
+| `dpl_AF8rnNyPt9roDE84aYguv1yDCvr2` (`READY`, target `production`, alias `app.scalixsystems.com`);                              |
+| `/` **200** y `/<subcuenta>/marketing/adquisicion/atribucion` **307** al login (la ruta existe).                               |
+| CI del PR entero en verde (`Format · Lint · Typecheck · Dead code · Unit tests` 2m51s, `Build` 3m32s,                          |
+| `Smoke E2E (Playwright)` 6m16s, `Release gate` y `Secretos`). Regresión en **#818** (`328479d0`),                              |
+| sobre la propia pantalla: falla si `setFunnelInputs` deja de recibir los datos o si las barras vuelven                         |
+| a pintar el origen de registro en vez del canal; control negativo medido (con cada caso roto a mano,                           |
+| `pass 5 / fail 1`; restaurado, `6/6`). **Pendiente:** sin sesión de la subcuenta, la pantalla no se ha                         |
+| visto pintada.                                                                                                                 |
+
+### Orígenes de registro: lista medida en producción (10-dic, Buffy)
+
+Medición sobre `contact_attributions` primarias de WDC (481 filas). `source` más frecuentes:
+`ghl_import` 129 · `typeform` 115 · ID de campaña de Meta `120252786405750750` 51 · `ghl` 50 ·
+`direct` 32 · `Direct traffic` 26 · `tiktok` 26 · `Referral` 10 · `IG` 8 · `instagram` 7 ·
+`linktr.ee` 6 · `test` 4 · `admin_override` 3 · `chatgpt.com` 3 · `Social media` 3 · `Tk` 3 ·
+`CRM UI` 2 · `google` 1 · `Organic Search` 1 · `meta_ads` 1 · host del formulario LeadConnector 1.
+`utm_source` con más filas: nulo 209 · ID de Meta 120 · `direct` 42 · `Tk` 29 · `tiktok` 26 · `IG` 24.
+
+Decisión (`lib/contacts/canal-alias.ts`): la lista de orígenes de registro queda SOLO con valores
+medidos o escritos por el código — `ghl`, `ghl_import`, `typeform`, `calendly`, `manual`,
+`admin_override`, `CRM UI`, `test` y el host del formulario. Se retiraron los inventados que nadie
+escribe (`api`, `import`, `webhook`, `formularios`…). `Referral`, `Organic Search`, `Social media`,
+`Direct traffic` y `meta_ads` NO se descartan: son tráfico real; se traducen en `etiquetaDeCanal`
+(`Directo`, `Referido`, `Búsqueda orgánica`, `Social`, `Meta Ads`) para que sumen en una sola barra.
+
+Repaso posterior (#820): la forma del ID de Meta vive solo en `esIdMetaEnFuente` (la usaban
+`lib/ads/funnel.ts` y `lib/appointments/lead-origin.ts` con su propia copia de la regex), la etiqueta
+del hueco es `SIN_ATRIBUCION` exportada por `lib/analytics.ts` (antes el page repetía el literal), y las
+agendas del embudo se mapean al contacto canónico como ya hacían ventas y toques — sin eso, la cita
+fusionada caía en «Directo / Sin atribuir».
 
 **Cierre con commits (29-nov, rama `feat/formacion-pantallas-por-miembro`).** Lo que los cierres de
 abajo describían como «en el árbol, sin commitear» ya está commiteado encima de `45d895e5`, en tres
@@ -65,9 +355,12 @@ cierres del 27–28-nov quedan superados por este bloque; lo que sigue abierto e
 **Sin seguimiento y FUERA del commit (no borrar: no es de esta auditoría).**
 `components/carruseles/{SlideDemo,SlideMenu,SlideTexto}.tsx`,
 `hooks/{useSlideFondo,useSlideNavigation,useSlideTexto}.ts` y
-`lib/carruseles/{theme,validaciones,zonaSegura}.ts` forman un racimo del carril de carruseles que
-nada fuera de él importa (HEAD compila y la suite pasa sin ellos), más `verificacion-visual-778/*.png`
-(3 capturas). Su dueño decide si se integran con su PR o se borran.
+`lib/carruseles/{theme,validaciones,zonaSegura}.ts` son **9 fuentes reales** del carril de carruseles
+(fechadas 6-nov, ninguna importada fuera de ese racimo, nunca commiteadas): no son artefactos
+generados, así que no se borran ni se commitean a ciegas — **decisión del dueño** integrarlas con su PR
+o borrarlas. Las **3 capturas** `verificacion-visual-778/{azul-dashboard-oscuro,wdc-dashboard-oscuro,wdc-pagos-oscuro}.png`
+son artefactos locales de una verificación visual y desde el 29-nov caen en `verificacion-visual-*/`
+(`.gitignore`), así que ya no aparecen en `git status`.
 
 **Lo que solo puede hacer Alex** está paso a paso en `docs/PASOS_ALEX.md` §6: aplicar y registrar las
 dos versiones renombradas (y conciliar el historial de `W2-01`), más `OPS-01`, `OBS-01`, `INT-01`,
@@ -5796,3 +6089,31 @@ versiones únicas, patrón de nombre, SQL de Fathom (`ADD COLUMN IF NOT EXISTS c
 tests, scripts y docs recorriendo **todo el árbol** (antes eran seis carpetas: una cita en `components/`
 o en un `.md` de la raíz se escapaba). Renombrada también la migración de `knowledge_embeddings` que compartía la versión 23:00 → `20260919231000`
 (DDL idempotente) para eliminar la última colisión. Aplicar y registrar sigue siendo de Alex.
+
+El filtro de «calidad de contactos» de la misma pantalla también usa `canalDe` (#821): leía `source`
+crudo y ofrecía «typeform», «ghl_import» y «calendly» como canales. Ahora la fila trae el canal del
+toque y la columna Fuente y las opciones del filtro muestran ese canal.
+
+La tabla first-vs-last por contacto pinta el canal de cada toque con `canalDe` (#823), no
+`first_utm_source`/`last_utm_source` en crudo, y el hueco usa el mismo texto que las barras. La tabla de
+calidad y los dos selectores dicen «canal» y no «fuente». `npm run typecheck` en el checkout compartido
+falla por `app/[tenant]/students/page.tsx` (trabajo de otra hebra, sin commitear): el typecheck de esta
+rama en un worktree limpio sale en 0.
+
+El hueco «sin canal» de la pantalla de Atribución tiene ya una sola etiqueta: `SIN_CANAL` en
+`lib/contacts/canal-alias.ts` («Directo/Sin UTM»). La usan las barras, las dos tablas, la cobertura y el
+embudo (`lib/analytics.ts`, `lib/ads/funnel.ts`, `AttributionCoverage`, `contact-timeline`). Antes
+convivían «Directo/Sin UTM» y «Directo / Sin atribuir». Test de regresión en
+`tests/atribucion-colaboradora-utm-content-y-canal.test.mjs`: falla si vuelve un segundo nombre.
+
+Vocabulario unificado en pantalla (una etiqueta por concepto): importe vendido = «Facturación»;
+cita = «Agenda»; inasistencia = «No se presentó»; asistencia = «Asistencias»; paso del embudo =
+«Cierres»; rol = «Colaboradora»; cobros = «Cobros» (el menú decía «Pagos»); estado vacío = «Sin
+datos». Rutas, columnas y roles de base de datos NO se renombran. Regresión:
+`tests/vocabulario-unico.test.mjs`.
+
+Configuración › Usuarios preselecciona las páginas del ROL al abrir a una persona o al invitar
+(`paginasPorDefectoDeRol`); cambiar el rol recalcula la lista. Al guardar se compara con el rol y se
+guarda `page_overrides = null` si coincide (`overrideDesdeSeleccion`), así la persona sigue heredando
+los cambios del rol; solo se guarda lista explícita con el añadido o quitado del admin. Regresión:
+`tests/pantallas-por-rol.test.mjs`.
