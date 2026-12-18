@@ -205,6 +205,14 @@ export const SYNC_DEFS: SyncDef[] = [
       'El cron diario (Vercel Cron, 05:00 UTC) trae sus eventos por ventana temporal (modo soloEventos). La sincronización COMPLETA (contactos + eventos) se hace desde Integraciones › GHL ("Sincronizar histórico"): listar todos los contactos no cabe en el corte de 60 s del plan.',
   },
   {
+    id: 'ghl-mensajes',
+    label: 'GHL — DM de Instagram y TikTok',
+    route: 'cron/ghl-mensajes',
+    table: 'conversation_messages',
+    requiredKeys: ['GHL_API_TOKEN', 'GHL_LOCATION_ID'],
+    scheduler: 'vercel',
+  },
+  {
     id: 'youtube-backfill',
     label: 'Backfill de reels antiguos a YouTube',
     route: 'cron/youtube-backfill',
