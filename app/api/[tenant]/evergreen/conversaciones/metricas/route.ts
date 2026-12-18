@@ -2,7 +2,12 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { ROLES_GESTION } from '@/lib/conversaciones/acciones'
-import { calcularMetricas, type FilaEvento, type FilaMensaje } from '@/lib/conversaciones/metricas'
+import {
+  calcularMetricas,
+  calcularMetricasPorCanal,
+  type FilaEvento,
+  type FilaMensaje,
+} from '@/lib/conversaciones/metricas'
 
 export const runtime = 'nodejs'
 export const maxDuration = 30
@@ -27,12 +32,12 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
 
   const { data: convs, error } = await sb
     .from('conversations')
-    .select('id,contact_id')
+    .select('id,contact_id,channel')
     .eq('tenant_id', sesion.tenantId)
     .gte('last_message_at', desde)
     .limit(TOPE_CONVERSACIONES)
   if (error) return NextResponse.json({ error: 'No se pudieron leer las conversaciones' }, { status: 500 })
-  const conversaciones = (convs ?? []) as { id: string; contact_id: string | null }[]
+  const conversaciones = (convs ?? []) as { id: string; contact_id: string | null; channel: string | null }[]
   let parcial = conversaciones.length >= TOPE_CONVERSACIONES
 
   const mensajes: FilaMensaje[] = []
@@ -77,5 +82,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     citas = r.error ? null : ((r.data ?? []) as { contact_id: string | null; created_at: string }[])
   } else citas = []
 
-  return NextResponse.json({ dias, parcial, metricas: calcularMetricas(conversaciones, mensajes, eventos, citas) })
+  return NextResponse.json({
+    dias,
+    parcial,
+    metricas: calcularMetricas(conversaciones, mensajes, eventos, citas),
+    porCanal: calcularMetricasPorCanal(conversaciones, mensajes, eventos, citas),
+  })
 }

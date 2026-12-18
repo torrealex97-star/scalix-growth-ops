@@ -32,6 +32,7 @@ import HiloReplay from './HiloReplay'
 import type { EventoReplay, MensajeReplay } from '@/lib/conversaciones/replay'
 import { formatDateTime } from '@/lib/utils'
 import { rellenarRespuesta, type RespuestaRapida } from '@/lib/conversaciones/respuestas-rapidas'
+import ImportarDm from '@/components/conversaciones/agente/ImportarDm'
 
 type Fila = {
   id: string
@@ -55,11 +56,35 @@ const nombreDe = (c: Fila['contacts']) => (Array.isArray(c) ? c[0] : c)?.full_na
 const TODOS = 'todas'
 const AUTOR: Record<string, string> = { lead: 'Lead', humano: 'Equipo', ia: 'IA', sistema: 'Sistema' }
 
+// Filtro por plataforma. Instagram y TikTok se filtran en la consulta (no sobre los 100 cargados): así
+// elegir una plataforma enseña SUS últimas conversaciones aunque haya otros canales más recientes.
+const PLATAFORMAS = ['todos', 'instagram', 'tiktok', 'otros'] as const
+type Plataforma = (typeof PLATAFORMAS)[number]
+const ETIQUETA_PLATAFORMA: Record<Plataforma, string> = {
+  todos: 'Todas',
+  instagram: 'Instagram',
+  tiktok: 'TikTok',
+  otros: 'Otros canales',
+}
+const CANAL_LEGIBLE: Record<string, string> = {
+  instagram: 'Instagram',
+  tiktok: 'TikTok',
+  facebook: 'Facebook',
+  whatsapp: 'WhatsApp',
+  sms: 'SMS',
+  email: 'Email',
+  call: 'Llamada',
+  chat: 'Chat',
+}
+const canalLegible = (canal: string) =>
+  CANAL_LEGIBLE[canal] ?? (canal ? canal.charAt(0).toUpperCase() + canal.slice(1) : 'Chat')
+
 export default function BandejaTab() {
   const tenant = useTenant()
   const tenantId = useTenantId()
   const sesion = useSesion()
-  const [estado, setEstado] = useParamUrl<string>('estado', 'abierta')
+  const [estado, setEstado] = useParamUrl<string>('estado', TODOS)
+  const [plataforma, setPlataforma] = useParamUrl<Plataforma>('canal', 'todos', PLATAFORMAS)
   const [lista, setLista] = useState<Fila[] | null>(null)
   const [errorLista, setErrorLista] = useState(false)
   const [sel, setSel] = useState<string | null>(null)
@@ -129,6 +154,8 @@ export default function BandejaTab() {
       .order('last_message_at', { ascending: false, nullsFirst: false })
       .limit(100)
     if (estado !== TODOS && esEstado(estado)) q = q.eq('status', estado)
+    if (plataforma === 'instagram' || plataforma === 'tiktok') q = q.eq('channel', plataforma)
+    else if (plataforma === 'otros') q = q.neq('channel', 'instagram').neq('channel', 'tiktok')
     const { data, error } = await q
     if (error) {
       setErrorLista(true)
@@ -136,7 +163,7 @@ export default function BandejaTab() {
     }
     setErrorLista(false)
     setLista((data ?? []) as unknown as Fila[])
-  }, [tenantId, estado])
+  }, [tenantId, estado, plataforma])
 
   useEffect(() => {
     setLista(null)
@@ -366,10 +393,29 @@ export default function BandejaTab() {
 
   return (
     <div className="space-y-4">
-      <div>
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="text-sm text-muted-foreground">
-          Los mensajes de tus leads por Instagram y el resto de canales conectados a GHL, en un solo sitio.
+          Todas las conversaciones de Instagram y TikTok (y el resto de canales conectados a GHL), con su hilo y sus
+          respuestas.
         </p>
+        <ImportarDm onImportado={() => void cargarLista()} />
+      </div>
+
+      <div className="flex flex-wrap gap-1.5" aria-label="Plataforma">
+        {PLATAFORMAS.map((p) => (
+          <button
+            key={p}
+            type="button"
+            aria-pressed={plataforma === p}
+            onClick={() => {
+              setPlataforma(p)
+              setSel(null)
+            }}
+            className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${plataforma === p ? 'border-brand-600 bg-brand-600 text-white' : 'border-border text-muted-foreground hover:text-foreground'}`}
+          >
+            {ETIQUETA_PLATAFORMA[p]}
+          </button>
+        ))}
       </div>
 
       <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Estado">
@@ -425,7 +471,7 @@ export default function BandejaTab() {
                   ) : null}
                 </div>
                 <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
-                  <span className="capitalize">{c.channel}</span>
+                  <span>{canalLegible(c.channel)}</span>
                   <span>·</span>
                   <span>{ETIQUETA_ESTADO[esEstado(c.status) ? c.status : 'abierta']}</span>
                   {c.ai_mode !== 'off' ? (
@@ -489,7 +535,7 @@ export default function BandejaTab() {
                 <div>
                   <h2 className="text-sm font-semibold text-foreground">{nombreDe(actual.contacts)}</h2>
                   <p className="text-xs text-muted-foreground">
-                    {actual.channel} · último mensaje {formatDateTime(actual.last_message_at)}
+                    {canalLegible(actual.channel)} · último mensaje {formatDateTime(actual.last_message_at)}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-1.5">

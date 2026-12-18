@@ -212,11 +212,14 @@ plan de borrado de personas (`lib/privacidad/*`).
 
 ## Una sola pantalla
 
-`/conversaciones` reúne lo que antes estaba en `/setting-ai` y en las subpáginas del módulo, con pestañas en la URL
-(`?tab=`): **Bandeja** (conversaciones guardadas, estados, borradores), **Plataformas** (lectura en directo de
-Instagram/GHL/Facebook/TikTok con análisis), **Agente de IA** (solo admin/director: encendido, conexión, prompt, KPIs y ajustes), **Entrenamiento** (simulador, crítico
-y mejora del prompt) y **Métricas**. `/setting-ai`, `/conversaciones/agente` y `/conversaciones/metricas` redirigen a la
-pestaña correspondiente. «Setting AI» desaparece del menú.
+`/conversaciones` reúne lo que antes estaba en `/setting-ai` y en las subpáginas del módulo, con **cuatro pestañas** en
+la URL (`?tab=`): **Conversaciones** (todas las conversaciones guardadas —webhook de GHL e importación de DM de IG y
+TikTok— con filtro por plataforma: Todas / Instagram / TikTok / Otros canales, estados, hilo, notas, borradores y
+respuestas), **Agente de IA** (solo admin/director: encendido, conexión, prompt, KPIs y ajustes), **Entrenamiento**
+(simulador, crítico y mejora del prompt) y **Métricas** (cómo se atienden los mensajes, en total y **por plataforma**).
+La antigua pestaña «Plataformas» se retiró porque duplicaba la bandeja con un snapshot aparte; `?tab=bandeja` y
+`?tab=plataformas` caen en **Conversaciones**. `/setting-ai`, `/conversaciones/agente` y `/conversaciones/metricas`
+redirigen a la pestaña correspondiente. «Setting AI» desaparece del menú.
 
 ## Notas privadas y replay temporal
 

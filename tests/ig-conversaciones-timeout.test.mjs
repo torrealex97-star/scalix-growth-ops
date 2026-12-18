@@ -94,11 +94,9 @@ test('la ruta responde configured:false con motivo en fallos de IG (no 500 ciego
   assert.match(route, /3 \* 60_000/, 'umbral de frescura 3 min')
 })
 
-test('el front acota su espera y presenta el motivo', () => {
-  const ui = lee('app/[tenant]/conversaciones/PlataformasTab.tsx')
-  assert.match(ui, /AbortController/, 'timeout en cliente')
-  assert.match(ui, /35_000/, 'techo de espera razonable')
-  assert.match(ui, /r\.ok \?/, 'revisa res.ok antes de parsear')
-  assert.match(ui, /j\.motivo/, 'muestra el motivo accionable')
-  assert.match(ui, /AbortError/, 'traduce el aborto a mensaje útil')
+test('la pantalla de Conversaciones ya no duplica la bandeja con la pestaña Plataformas', () => {
+  // La antigua pestaña Plataformas leía el snapshot aparte y se retiró: una sola bandeja (Conversaciones).
+  const page = lee('app/[tenant]/conversaciones/page.tsx')
+  assert.doesNotMatch(page, /PlataformasTab/)
+  assert.doesNotMatch(page, /plataformas/)
 })

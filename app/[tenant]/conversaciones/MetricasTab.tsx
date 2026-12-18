@@ -5,14 +5,30 @@ import { useTenant } from '@/lib/tenant-context'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatNumber } from '@/lib/utils'
 import { minutosALegible, pct, SIN_DATOS } from '@/lib/conversaciones/formato-metricas'
-import type { MetricasConversaciones } from '@/lib/conversaciones/metricas'
+import type { MetricasConversaciones, MetricasPorCanal } from '@/lib/conversaciones/metricas'
 
 const min = minutosALegible
+const CANAL_LEGIBLE: Record<string, string> = {
+  instagram: 'Instagram',
+  tiktok: 'TikTok',
+  facebook: 'Facebook',
+  whatsapp: 'WhatsApp',
+  sms: 'SMS',
+  email: 'Email',
+  call: 'Llamada',
+  chat: 'Chat',
+}
+const canalLegible = (canal: string) =>
+  CANAL_LEGIBLE[canal] ?? (canal ? canal.charAt(0).toUpperCase() + canal.slice(1) : 'Chat')
 
 export default function MetricasTab() {
   const tenant = useTenant()
   const [dias, setDias] = useState(30)
-  const [datos, setDatos] = useState<{ metricas: MetricasConversaciones; parcial: boolean } | null>(null)
+  const [datos, setDatos] = useState<{
+    metricas: MetricasConversaciones
+    porCanal: MetricasPorCanal[]
+    parcial: boolean
+  } | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -99,6 +115,59 @@ export default function MetricasTab() {
               </div>
             ))}
           </div>
+          {datos.porCanal.length > 0 ? (
+            <section className="dashboard-card p-4" aria-label="Métricas por plataforma">
+              <h2 className="text-sm font-semibold text-foreground">Por plataforma</h2>
+              <p className="text-xs text-muted-foreground">
+                Las mismas cifras separadas por canal (Instagram, TikTok…).
+              </p>
+              <div className="mt-3 grid gap-3 md:grid-cols-2">
+                {datos.porCanal.map((c) => (
+                  <div key={c.canal} className="rounded-lg border border-border p-3">
+                    <p className="text-sm font-semibold text-foreground">{canalLegible(c.canal)}</p>
+                    <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+                      <div className="flex justify-between gap-2">
+                        <dt className="text-muted-foreground">Conversaciones</dt>
+                        <dd className="text-foreground">{formatNumber(c.conversaciones)}</dd>
+                      </div>
+                      <div className="flex justify-between gap-2">
+                        <dt className="text-muted-foreground">Respondidas</dt>
+                        <dd className="text-foreground">{pct(c.respondidas)}</dd>
+                      </div>
+                      <div className="flex justify-between gap-2">
+                        <dt className="text-muted-foreground">1ª respuesta (equipo)</dt>
+                        <dd className="text-foreground">{min(c.primeraRespuestaMin.humano)}</dd>
+                      </div>
+                      <div className="flex justify-between gap-2">
+                        <dt className="text-muted-foreground">1ª respuesta (IA)</dt>
+                        <dd className="text-foreground">{min(c.primeraRespuestaMin.ia)}</dd>
+                      </div>
+                      <div className="flex justify-between gap-2">
+                        <dt className="text-muted-foreground">Atendidas por la IA</dt>
+                        <dd className="text-foreground">{formatNumber(c.atendidasPorIA)}</dd>
+                      </div>
+                      <div className="flex justify-between gap-2">
+                        <dt className="text-muted-foreground">Traspaso a persona</dt>
+                        <dd className="text-foreground">{pct(c.traspasoPct)}</dd>
+                      </div>
+                      <div className="flex justify-between gap-2">
+                        <dt className="text-muted-foreground">Borradores</dt>
+                        <dd className="text-foreground">
+                          {c.borradores.aprobados} aprob. · {c.borradores.pendientes} pend.
+                        </dd>
+                      </div>
+                      <div className="flex justify-between gap-2">
+                        <dt className="text-muted-foreground">Citas posteriores</dt>
+                        <dd className="text-foreground">
+                          {c.agendasPosteriores === null ? SIN_DATOS : formatNumber(c.agendasPosteriores)}
+                        </dd>
+                      </div>
+                    </dl>
+                  </div>
+                ))}
+              </div>
+            </section>
+          ) : null}
           {m && m.motivosTraspaso.length > 0 ? (
             <section className="dashboard-card p-4" aria-label="Motivos de traspaso">
               <h2 className="text-sm font-semibold text-foreground">Por qué pasa a una persona</h2>
