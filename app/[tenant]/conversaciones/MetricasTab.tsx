@@ -6,20 +6,9 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { formatNumber } from '@/lib/utils'
 import { minutosALegible, pct, SIN_DATOS } from '@/lib/conversaciones/formato-metricas'
 import type { MetricasConversaciones, MetricasPorCanal } from '@/lib/conversaciones/metricas'
+import { canalLegible } from '@/lib/conversaciones/canales'
 
 const min = minutosALegible
-const CANAL_LEGIBLE: Record<string, string> = {
-  instagram: 'Instagram',
-  tiktok: 'TikTok',
-  facebook: 'Facebook',
-  whatsapp: 'WhatsApp',
-  sms: 'SMS',
-  email: 'Email',
-  call: 'Llamada',
-  chat: 'Chat',
-}
-const canalLegible = (canal: string) =>
-  CANAL_LEGIBLE[canal] ?? (canal ? canal.charAt(0).toUpperCase() + canal.slice(1) : 'Chat')
 
 export default function MetricasTab() {
   const tenant = useTenant()

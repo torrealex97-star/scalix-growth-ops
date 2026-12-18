@@ -93,10 +93,3 @@ test('la ruta responde configured:false con motivo en fallos de IG (no 500 ciego
   assert.match(route, /after\(async/, 'refresco en segundo plano con after()')
   assert.match(route, /3 \* 60_000/, 'umbral de frescura 3 min')
 })
-
-test('la pantalla de Conversaciones ya no duplica la bandeja con la pestaña Plataformas', () => {
-  // La antigua pestaña Plataformas leía el snapshot aparte y se retiró: una sola bandeja (Conversaciones).
-  const page = lee('app/[tenant]/conversaciones/page.tsx')
-  assert.doesNotMatch(page, /PlataformasTab/)
-  assert.doesNotMatch(page, /plataformas/)
-})

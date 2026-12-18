@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import {
   MessageSquare,
@@ -33,6 +33,7 @@ import type { EventoReplay, MensajeReplay } from '@/lib/conversaciones/replay'
 import { formatDateTime } from '@/lib/utils'
 import { rellenarRespuesta, type RespuestaRapida } from '@/lib/conversaciones/respuestas-rapidas'
 import ImportarDm from '@/components/conversaciones/agente/ImportarDm'
+import { canalLegible } from '@/lib/conversaciones/canales'
 
 type Fila = {
   id: string
@@ -66,18 +67,6 @@ const ETIQUETA_PLATAFORMA: Record<Plataforma, string> = {
   tiktok: 'TikTok',
   otros: 'Otros canales',
 }
-const CANAL_LEGIBLE: Record<string, string> = {
-  instagram: 'Instagram',
-  tiktok: 'TikTok',
-  facebook: 'Facebook',
-  whatsapp: 'WhatsApp',
-  sms: 'SMS',
-  email: 'Email',
-  call: 'Llamada',
-  chat: 'Chat',
-}
-const canalLegible = (canal: string) =>
-  CANAL_LEGIBLE[canal] ?? (canal ? canal.charAt(0).toUpperCase() + canal.slice(1) : 'Chat')
 
 export default function BandejaTab() {
   const tenant = useTenant()
@@ -104,6 +93,9 @@ export default function BandejaTab() {
   const [puedeEditarRapidas, setPuedeEditarRapidas] = useState(false)
   const [tituloNueva, setTituloNueva] = useState('')
   const [etiquetaNueva, setEtiquetaNueva] = useState('')
+  // Turno de la última lectura de la lista: si dos filtros se pulsan seguidos, la respuesta vieja
+  // (que puede llegar después) no pisa la de la selección actual.
+  const peticionLista = useRef(0)
 
   const puedeIA = !!sesion && (sesion.isSuperAdmin || (ROLES_IA as readonly string[]).includes(sesion.rol ?? ''))
   // Las notas son internas del equipo de gestión (el MISMO set que puede actuar en la conversación).
@@ -144,6 +136,7 @@ export default function BandejaTab() {
   }
 
   const cargarLista = useCallback(async () => {
+    const turno = ++peticionLista.current
     const sb = createClient()
     let q = sb
       .from('conversations')
@@ -157,6 +150,7 @@ export default function BandejaTab() {
     if (plataforma === 'instagram' || plataforma === 'tiktok') q = q.eq('channel', plataforma)
     else if (plataforma === 'otros') q = q.neq('channel', 'instagram').neq('channel', 'tiktok')
     const { data, error } = await q
+    if (turno !== peticionLista.current) return
     if (error) {
       setErrorLista(true)
       return
@@ -401,7 +395,7 @@ export default function BandejaTab() {
         <ImportarDm onImportado={() => void cargarLista()} />
       </div>
 
-      <div className="flex flex-wrap gap-1.5" aria-label="Plataforma">
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Plataforma">
         {PLATAFORMAS.map((p) => (
           <button
             key={p}
@@ -448,12 +442,35 @@ export default function BandejaTab() {
           ) : lista === null ? (
             [...Array(5)].map((_, i) => <Skeleton key={i} className="h-16" />)
           ) : lista.length === 0 ? (
-            <EmptyState
-              icon={Inbox}
-              title="Sin conversaciones"
-              description="Cuando un lead escriba y el webhook de mensajes de GHL esté conectado, aparecerá aquí. Lo conectas en Configuración › Integraciones › GoHighLevel."
-              className="py-10"
-            />
+            estado !== TODOS || plataforma !== 'todos' ? (
+              <EmptyState
+                icon={Inbox}
+                title="Sin conversaciones con estos filtros"
+                description="No hay conversaciones para la plataforma y el estado elegidos."
+                action={
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setEstado(TODOS)
+                      setPlataforma('todos')
+                      setSel(null)
+                    }}
+                  >
+                    Ver todas
+                  </Button>
+                }
+                className="py-10"
+              />
+            ) : (
+              <EmptyState
+                icon={Inbox}
+                title="Sin conversaciones"
+                description="Cuando un lead escriba y el webhook de mensajes de GHL esté conectado, aparecerá aquí. También puedes importar los DM de Instagram y TikTok desde GHL."
+                className="py-10"
+              />
+            )
           ) : (
             lista.map((c) => (
               <button
