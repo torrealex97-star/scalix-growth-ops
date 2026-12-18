@@ -1,23 +1,25 @@
 # ✅ EN `main` desde el 29-nov (`6952fc9f`) — auditoría W0–W13 fusionada; debajo solo queda lo externo
 
-**✅ PRODUCCIÓN RECUPERADA (11-dic 11:15Z, Buffy).** El 10-dic a las 22:25:35Z Vercel bloqueó el equipo
-por CPU de Fluid (`FAIR_USE_LIMITS_EXCEEDED`, `blockedDueToOverageType: fluidCpuDuration`) y todas las
-rutas dieron `402 DEPLOYMENT_DISABLED` durante ~13 h. El deployment de `main` siempre estuvo `READY` +
-`PROMOTED`: fallaba la cuenta, no el código. Alex pasó el equipo a **Pro**: `softBlock` es `null`, el
-plan es `pro` y `/` responde 200. Detalle del incidente en `docs/FREE_TIER_OPERATIONS.md`.
+**🔴 PRODUCCIÓN CAÍDA (11-dic, Buffy) — Vercel bloqueó la cuenta, no el código.** Desde el **10-dic a las
+22:25:35Z** todas las rutas de `app.scalixsystems.com` dan **402 `DEPLOYMENT_DISABLED`**
+(`x-vercel-error`). El deployment de `main` (`dpl_DAQkU3TaKheX2azAXgd317ubfMJk`, commit `150f3066`) está
+`READY` + `PROMOTED`: lo que falla es el equipo. Medido con `GET /v2/teams/team_YvXzqjlmm01xRxbzURQncfOk`:
+`softBlock.reason = FAIR_USE_LIMITS_EXCEEDED`, `blockedDueToOverageType = fluidCpuDuration`,
+`unpauseAt = 2027-01-09T22:25:35Z` (30 días). **Solo Alex puede desbloquearlo**: pasar el equipo a Pro
+($20/mes) o esperar al 9-ene; Hobby prohíbe el uso comercial y esta app cobra, así que esperar no evita
+que vuelva. Detalle y guardarraíles en `docs/FREE_TIER_OPERATIONS.md` §«Producción bloqueada por CPU».
+Limpieza hecha en el repo: se borraron los 9 crons con fecha `H 28 11 *` (ya vencidos) de `vercel.json`.
+**No se pusheó**: un build mientras el equipo está bloqueado gasta CPU para un deployment que sirve 402.
+Al levantarse el bloqueo: mergear esa limpieza, comprobar `READY` + `PROMOTED` con alias y `/` 200.
 
 **Recortes de CPU aplicados (11-dic, Buffy).** (1) **`pg_cron` 1 desprogramado** en producción:
 llamaba a `cron/meta` cada 30 min y duplicaba el cron diario; medía **2.160 pasadas en 45 días
 (48/día) y 7.698 s de función**. Verificado: `cron.job` queda con **0** trabajos y la última pasada
 es la de las 10:00Z. El token que llevaba ese cron hay que **rotarlo** (vivía en el comando del
 job). (2) **VSL**: latido 15→30 s, «viendo ahora» 30→60 s, ventana del contador 45→90 s y caché CDN
-20→30 s. (3) **Investigación de Instagram**: sondeo 5→20 s. (4) **`loader.js` y `tracker.js`**: caché
-de CDN de 5 min con `s-maxage` (sin él, cada visita ejecutaba una Function). Tests de VSL, `eslint` y
-`tsc --noEmit` en verde. Va en el PR #826; los recortes entran en producción con ese deployment.
-
-**Vigilante nuevo.** `.github/workflows/watchdog-produccion.yml` sondea `/` cada 15 min desde GitHub
-Actions (no Vercel Cron, para no gastar la CPU que falta) y abre/cierra un issue según responda 200.
-Ya está en `main`; no consume minutos de Vercel.
+20→30 s. (3) **Investigación de Instagram**: sondeo 5→20 s. TESTED: 100/100 tests de VSL, `eslint` y
+`tsc --noEmit` en verde. **NO desplegado** (equipo bloqueado): el cambio llega a producción al
+mergear la rama `fix/vercel-hobby-limpieza-crons`.
 
 Regla: lo que esté listo y verde va a `main` sin preguntar. Aquí solo se listan cosas que **no** están en `main` o **no** están
 aplicadas en producción, con lo que hace falta para subirlas. Al fusionarse una, se borra su fila.
@@ -268,17 +270,6 @@ con `20261129134000_revoke_anon_write_grants.sql`:** `anon` se queda solo con `S
 0 candidatas restantes y 0 enlaces inconsistentes. De BD solo queda `W2-06` (interruptor del panel de Auth).
 
 # TABLERO — Reclamado: code review por secciones, olas W0–W11 (27-nov, Buffy)
-
-**Reclamado (14-dic, Buffy): pull de Calendly — el teléfono sale también del formulario.** Causa medida en
-producción (WDC, 90 días): 428 citas traían la respuesta «¿Cuál es tu número de teléfono?» y el pull solo leía
-`invitee.text_reminder_number`, así que el contacto quedaba sin número. Un helper (`telefonoDeRespuestas` en
-`lib/qualification.ts`) lee las respuestas para el pull y para el webhook. Rama `fix/calendly-telefono-formulario`;
-ficheros: `lib/qualification.ts`, `lib/integrations/citas-sync.ts`,
-`app/api/[tenant]/evergreen/webhooks/calendly/route.ts`, `tests/citas-sync-telefono-formulario.test.mjs`. Sin cambios
-de datos: el histórico se rellena solo en la siguiente pasada que relea cada cita. Añade también la comprobación
-`revisarFormulariosCalendly` (`lib/metrics/formulario-calendly.ts`, `tests/calendly-formulario-corto.test.mjs`):
-aviso de calidad de dato en el brief cuando un calendario de Calendly trae menos respuestas que el formulario
-habitual; `lib/metrics/consulta.ts` suma `external_source` a la lectura de citas.
 
 | Agente                                                                                                                         | Qué                                                                                                                                                                                            | Rama                                                                                                               | Ficheros / tablas                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Fecha  |
 | ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
@@ -5417,6 +5408,7 @@ fusionar, bórrala.** Si lo que vas a tocar está aquí a nombre de otro, no lo 
 | Freebuff    | ~~Retirar el acta `audit_logs` de la limpieza E2E~~ HECHO (PR #638 fusionado 24-oct, CI verde, rama borrada); fila se retira al escribir el relevo                                               | `chore/e2e-cleanup-sin-acta` | —                                                            | 24-oct |
 | Freebuff    | VSL UI: ~~play instantáneo + miniatura dinámica con segmento elegible + borrado desde biblioteca~~ HECHO (PR #640 fusionado 24-oct, CI verde, rama borrada); fila retirada según regla de fusion |
 | Claude Code | Plan: F01 (RLS colaborador, P0), F19; sin rama activa aún — fila sin relevo desde 3-oct, verificar antes de continuar                                                                            | —                            | `docs/plan/`, migraciones RLS                                | 3-oct  |
+| Freebuff    | Fathom de la subcuenta en el cron: `cron/fathom-closers` también sincroniza `FATHOM_API_KEY` (hoy solo botón manual); extrae la paginación a `lib/fathom/sync-subcuenta.ts`, la comparten botón y cron; sin tocar producción ni datos                                                                                          | `feat/fathom-cron-subcuenta` | `lib/fathom/sync-subcuenta.ts`, `cron/fathom-closers`, `history-sync`, `lib/ops/sync-health.ts`, tests | 18-dic |
 
 ## Reglas de trabajo (2026-09-21)
 
