@@ -8,6 +8,8 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const read = (p) => readFileSync(join(root, p), 'utf8')
 const INGESTA = 'lib/fathom/ingesta.ts'
 const SYNC = 'app/api/[tenant]/evergreen/settings/integraciones/history-sync/route.ts'
+const LIB_SYNC = 'lib/fathom/sync-subcuenta.ts'
+const CRON = 'app/api/[tenant]/evergreen/cron/fathom-closers/route.ts'
 const WEBHOOK = 'app/api/[tenant]/evergreen/webhooks/fathom/route.ts'
 // Se comprueba el CÓDIGO, no los comentarios: el archivo explica en prosa qué hacía la versión
 // anterior, así que buscar esas palabras en crudo daría falsos positivos.
@@ -69,11 +71,17 @@ test('hay dry-run y no escribe nada', () => {
 
 // El webhook entrante y el botón de histórico son DOS fuentes de la misma reunión: si cada uno
 // tuviera su propia versión del emparejamiento, divergirían (y ya pasó con las citas).
-test('el webhook y el histórico usan la MISMA ingesta canónica', () => {
+test('el webhook, el histórico y el cron usan la MISMA ingesta canónica', () => {
+  const lib = code(LIB_SYNC)
   const sync = code(SYNC)
+  const cron = code(CRON)
   const webhook = code(WEBHOOK)
-  assert.match(sync, /procesarMeetingFathom\(/)
+  assert.match(lib, /procesarMeetingFathom\(/)
   assert.match(webhook, /procesarMeetingFathom\(/)
+  // El botón y el cron delegan en la misma sincronización de subcuenta: si cada uno tuviera su
+  // copia, una reunión podría emparejarse distinto según por dónde entró.
+  assert.match(sync, /sincronizarFathomSubcuenta\(/)
+  assert.match(cron, /sincronizarFathomSubcuenta\(/)
   // El webhook no escribe en citas por su cuenta: la decisión es de la ingesta, nunca suya.
   assert.doesNotMatch(webhook, /from\('appointments'\)/)
   // Y no toca la API de Fathom: el payload ya trae transcripción y resumen.
@@ -81,7 +89,7 @@ test('el webhook y el histórico usan la MISMA ingesta canónica', () => {
 })
 
 test('el histórico reparte los contadores que devuelve la ingesta', () => {
-  const sync = code(SYNC)
+  const sync = code(LIB_SYNC)
   for (const contador of [
     'ya_en_revision\\+\\+',
     'ya_importadas\\+\\+',

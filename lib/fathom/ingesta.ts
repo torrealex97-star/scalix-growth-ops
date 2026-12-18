@@ -23,7 +23,7 @@ export type ResultadoIngesta =
   | { kind: 'ya_importadas' }
   | { kind: 'emparejadas'; via?: string }
   | { kind: 'a_revision_ambiguas'; razon: string; candidateIds: string[] }
-  | { kind: 'a_revision_sin_candidatos'; razon: string; candidateIds: string[] }
+  | { kind: 'a_revision_sin_candidatos'; razon: string; candidateIds: string[]; omitida?: boolean }
 
 export async function procesarMeetingFathom(
   sb: SupabaseClient,
@@ -146,6 +146,7 @@ export async function procesarMeetingFathom(
       kind: 'a_revision_sin_candidatos',
       razon: 'omitida: sin cita candidata en esta subcuenta',
       candidateIds: [],
+      omitida: true,
     }
   }
 

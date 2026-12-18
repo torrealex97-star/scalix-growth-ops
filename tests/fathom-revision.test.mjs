@@ -98,7 +98,7 @@ test('no se afirma que no hay transcripción cuando solo es que no se encontró'
 // transcripción tiene que traerla la resolución: si no, no llegaría nunca.
 test('la resolución trae la transcripción porque el sync ya no volverá a por ella', () => {
   assert.match(read(ROUTE), /findMeetingById/)
-  const sync = read('app/api/[tenant]/evergreen/settings/integraciones/history-sync/route.ts')
+  const sync = read('lib/fathom/sync-subcuenta.ts')
   assert.match(sync, /ya_en_revision\+\+/, 'el sync ya no salta los casos en revisión')
 })
 
@@ -113,7 +113,8 @@ test('el acceso a Fathom está en un único módulo compartido', () => {
     /api\.fathom\.ai/,
     'el sync vuelve a construir la URL de Fathom por su cuenta'
   )
-  assert.match(sync, /from '@\/lib\/fathom\/meetings'/)
+  assert.match(read('lib/fathom/sync-subcuenta.ts'), /from '@\/lib\/fathom\/meetings'/)
+  assert.match(sync, /from '@\/lib\/fathom\/sync-subcuenta'/)
 })
 
 test('la ruta y la pantalla están registradas en el menú y en los permisos', () => {

@@ -5417,6 +5417,7 @@ fusionar, bórrala.** Si lo que vas a tocar está aquí a nombre de otro, no lo 
 | Freebuff    | ~~Retirar el acta `audit_logs` de la limpieza E2E~~ HECHO (PR #638 fusionado 24-oct, CI verde, rama borrada); fila se retira al escribir el relevo                                               | `chore/e2e-cleanup-sin-acta` | —                                                            | 24-oct |
 | Freebuff    | VSL UI: ~~play instantáneo + miniatura dinámica con segmento elegible + borrado desde biblioteca~~ HECHO (PR #640 fusionado 24-oct, CI verde, rama borrada); fila retirada según regla de fusion |
 | Claude Code | Plan: F01 (RLS colaborador, P0), F19; sin rama activa aún — fila sin relevo desde 3-oct, verificar antes de continuar                                                                            | —                            | `docs/plan/`, migraciones RLS                                | 3-oct  |
+| Freebuff    | Fathom de la subcuenta en el cron: `cron/fathom-closers` también sincroniza `FATHOM_API_KEY` (hoy solo botón manual) y recupera el atraso con un cursor guardado en `integration_sync_runs`; extrae la paginación a `lib/fathom/sync-subcuenta.ts`, compartida por botón, conexiones personales y cron; sin tocar producción ni datos | `feat/fathom-cron-subcuenta` | `lib/fathom/sync-subcuenta.ts`, `cron/fathom-closers`, `history-sync`, `lib/ops/sync-health.ts`, tests | 18-dic |
 
 ## Reglas de trabajo (2026-09-21)
 
