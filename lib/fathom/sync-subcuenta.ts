@@ -1,6 +1,6 @@
 // SINCRONIZACIÓN DE FATHOM CON LA CLAVE DE LA SUBCUENTA: una sola implementación para las DOS
 // entradas que la usan — el botón de histórico (history-sync, que pagina todo) y el cron
-// `cron/fathom-closers`, que trae solo lo reciente.
+// `cron/fathom-closers`, que trae lo reciente y recupera el atraso con un cursor guardado.
 //
 // POR QUÉ EXISTE. La clave de la subcuenta (`FATHOM_API_KEY`) solo se usaba desde el botón manual:
 // las reuniones nuevas que no llegaban por el webhook se quedaban sin importar hasta que alguien
@@ -25,6 +25,11 @@ export type ResumenSyncFathomSubcuenta = {
   fallidas: number
   // Se agotó el presupuesto antes de recorrer todo lo pedido. Lo hecho queda guardado e idempotente.
   cortado: boolean
+  // Cursor de la próxima página que falta por recorrer. `null` = se llegó al final (no queda atraso
+  // pendiente por este recorrido). El cron lo guarda en el historial para continuar en la siguiente
+  // pasada; si el corte ocurre a mitad de una página se guarda el cursor de ESA página para
+  // reintentarla (la ingesta es idempotente y salta las reuniones ya importadas).
+  siguienteCursor: string | null
   // Muestra de lo que haría el dry-run, para que sea legible y no solo un recuento.
   muestra: Array<{ reunion: string; decision: string; detalle?: string }>
 }
@@ -33,12 +38,13 @@ export async function sincronizarFathomSubcuenta(
   sb: SupabaseClient,
   tenantId: string,
   apiKey: string,
-  opts: { dryRun?: boolean; paginas?: number; porPagina?: number; deadlineMs?: number } = {}
+  opts: { dryRun?: boolean; paginas?: number; porPagina?: number; deadlineMs?: number; cursor?: string } = {}
 ): Promise<ResumenSyncFathomSubcuenta> {
   const dryRun = opts.dryRun === true
   const maxPaginas = Math.max(1, opts.paginas ?? 100)
   const porPagina = Math.max(1, Math.min(opts.porPagina ?? 100, 100))
-  let cursor = ''
+  let cursor = opts.cursor ?? ''
+  let siguienteCursor: string | null = cursor || null
   let pages = 0
   let cortado = false
   const resumen: ResumenSyncFathomSubcuenta = {
@@ -51,6 +57,7 @@ export async function sincronizarFathomSubcuenta(
     sin_identificador: 0,
     fallidas: 0,
     cortado: false,
+    siguienteCursor,
     muestra: [],
   }
 
@@ -59,12 +66,17 @@ export async function sincronizarFathomSubcuenta(
       cortado = true
       break
     }
+    // El cursor con el que se PIDE la página. Si el corte llega a mitad de sus reuniones, se
+    // guarda este (no el siguiente) para volver a pedir la misma página en la próxima pasada.
+    const cursorPagina = cursor
     const { items, nextCursor } = await fetchMeetingsPage(apiKey, cursor, { limit: porPagina })
     pages++
+    let paginaCompleta = true
 
     for (const meeting of items) {
       if (opts.deadlineMs && Date.now() >= opts.deadlineMs) {
         cortado = true
+        paginaCompleta = false
         break
       }
       const fathomMeetingId = meetingId(meeting)
@@ -102,12 +114,17 @@ export async function sincronizarFathomSubcuenta(
       }
     }
 
-    if (cortado) break
+    if (cortado) {
+      siguienteCursor = paginaCompleta ? nextCursor || null : cursorPagina || null
+      break
+    }
     cursor = nextCursor
+    siguienteCursor = cursor || null
     if (!cursor) break
   }
 
   resumen.pages = pages
   resumen.cortado = cortado
+  resumen.siguienteCursor = siguienteCursor
   return resumen
 }

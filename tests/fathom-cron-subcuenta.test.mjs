@@ -54,14 +54,50 @@ test('el cron respeta el presupuesto y una subcuenta que falla no tumba a las de
 })
 
 // La paginación y la ingesta por reunión viven en una sola función: el botón (recorrido completo) y
-// el cron (1 página de 25, con deadline) la llaman igual. Si se duplicara, podrían emparejar distinto.
+// el cron (recientes + atraso con cursor, con deadline) la llaman igual. Si se duplicara, podrían
+// emparejar distinto.
 test('boton y cron comparten la misma sincronizacion de subcuenta', () => {
   const lib = sinComentarios(read(LIB))
   assert.match(lib, /procesarMeetingFathom\(sb, tenantId, meeting, \{ dryRun \}\)/)
   assert.match(read(SYNC), /sincronizarFathomSubcuenta\(sb, tenantId, key, \{ dryRun \}\)/)
   const c = sinComentarios(read(CRON))
-  assert.match(c, /paginas: 1[\s\S]*porPagina: 25[\s\S]*deadlineMs/)
+  assert.match(c, /paginas: PAGINAS_RECIENTES[\s\S]*porPagina: POR_PAGINA[\s\S]*deadlineMs/)
+  assert.match(c, /cursor: cursorAtraso[\s\S]*paginas: MAX_PAGINAS_ATRASO[\s\S]*deadlineMs/)
   assert.doesNotMatch(sinComentarios(read(SYNC)), /api\.fathom\.ai/)
+})
+
+// El atraso (noviembre y diciembre) no puede depender del botón: el cron guarda el cursor de Fathom
+// en el historial de la pasada y la siguiente sigue desde ahí dentro del presupuesto.
+test('el cron guarda y reanuda el cursor del atraso, y lo borra al terminar', () => {
+  const c = sinComentarios(read(CRON))
+  assert.match(
+    c,
+    /from\('integration_sync_runs'\)[\s\S]*select\('detail'\)[\s\S]*eq\('job', 'fathom-citas'\)/,
+    'no lee el cursor de la pasada anterior'
+  )
+  assert.match(c, /siguienteCursor[\s\S]*atrasoCompleto/, 'el detalle no guarda el estado para la próxima pasada')
+  assert.match(c, /cursorAtraso = cursorGuardado \?\? recientes\.siguienteCursor/)
+  assert.match(
+    c,
+    /if \(!alDiaPrevio && cursorAtraso && Date\.now\(\) < deadlineMs\)/,
+    'el atraso debe respetar el plazo'
+  )
+  assert.match(c, /const atrasoCompleto = alDiaPrevio \|\| \(atraso !== null && atraso\.siguienteCursor === null\)/)
+  assert.match(c, /POR_SUBCUENTA_MS = 30_000/)
+  assert.match(c, /MAX_PAGINAS_ATRASO = 20/)
+})
+
+// Si el corte llega a mitad de una página hay que volver a pedir ESA página: guardar el cursor
+// siguiente se saltaría las reuniones que no llegaron a procesarse.
+test('el corte a mitad de pagina conserva el cursor de esa pagina y el final lo deja en null', () => {
+  const lib = sinComentarios(read(LIB))
+  assert.match(lib, /const cursorPagina = cursor/)
+  assert.match(lib, /let paginaCompleta = true/)
+  assert.match(lib, /paginaCompleta = false/)
+  assert.match(lib, /siguienteCursor = paginaCompleta \? nextCursor \|\| null : cursorPagina \|\| null/)
+  assert.match(lib, /siguienteCursor = cursor \|\| null/)
+  assert.match(lib, /let cursor = opts\.cursor \?\? ''/)
+  assert.match(lib, /opts: \{[^}]*cursor\?: string/)
 })
 
 test('el deadline se mira antes de cada pagina y antes de cada reunion, y el corte se declara', () => {
