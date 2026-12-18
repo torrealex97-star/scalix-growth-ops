@@ -19,6 +19,8 @@ export type MensajeNormalizado = {
   origen?: Exclude<Origen, 'apertura'> | null
   /** Publicación que originó la conversación (campo opcional `publicacion` del workflow de GHL). */
   publicacion?: string | null
+  /** Usuario de GHL asignado a la conversación (campo `assignedTo` o el usuario del mensaje). Ausente = no lo dijo. */
+  asignadoExternoId?: string
 }
 
 type Json = Record<string, unknown>
@@ -56,6 +58,9 @@ export function normalizarMensajeGhl(
   const propio = idsEnviadosPorLaApp.get(externalId)
   const autor: AutorMensaje = direccion === 'entrante' ? 'lead' : (propio ?? 'humano')
   const cuerpo = txt(payload.body)
+  // El setter humano asignado: primero la asignación de la conversación; si no viene, el usuario del mensaje.
+  const asignado =
+    txt(payload.assignedTo) || txt(payload.assignedToUserId) || txt(payload.assignedUserId) || txt(payload.userId)
   return {
     externalId,
     conversationExternalId,
@@ -67,6 +72,7 @@ export function normalizarMensajeGhl(
     enviadoEn,
     origen: normalizarOrigen(payload.origen ?? payload.origin),
     publicacion: normalizarPublicacion(payload.publicacion ?? payload.post ?? payload.postUrl ?? payload.post_url),
+    ...(asignado ? { asignadoExternoId: asignado } : {}),
   }
 }
 

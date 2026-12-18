@@ -9,7 +9,13 @@
 // bajar (`suelo`) y desde dónde empezó (`tope`, que será el suelo del siguiente).
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { descargarPaginaConversacionesGhl, ghlHeaders, type GhConversacionesCfg } from '@/lib/ghl/conversaciones'
+import {
+  descargarPaginaConversacionesGhl,
+  descargarUsuariosGhl,
+  ghlHeaders,
+  type GhConversacionesCfg,
+  type UsuarioGhl,
+} from '@/lib/ghl/conversaciones'
 import { normalizarMensajeGhl, type MensajeNormalizado } from './ingesta'
 
 const GHL_BASE = 'https://services.leadconnectorhq.com'
@@ -141,6 +147,20 @@ export function esCualificadaPorEtiquetas(etiquetas: unknown): boolean {
   )
 }
 
+/**
+ * PURO: nombre que debe quedar para un setter al actualizar la conversación. Si GHL no resuelve el nombre ahora, se
+ * conserva el anterior SOLO si es el mismo setter; al cambiar de persona nunca se arrastra el nombre del anterior.
+ */
+export function nombreDeAsignado(
+  previo: { assignee_external_id?: string | null; assignee_name?: string | null },
+  nuevo: { externalId: string | null; nombre: string | null }
+): string | null {
+  const id = nuevo.externalId?.trim() || null
+  if (!id) return null
+  if (nuevo.nombre?.trim()) return nuevo.nombre.trim()
+  return previo.assignee_external_id === id ? (previo.assignee_name ?? null) : null
+}
+
 const masReciente = (a: string | null, b: string | null) => (!a ? b : !b ? a : Date.parse(a) >= Date.parse(b) ? a : b)
 const masAntiguo = (a: string | null, b: string | null) => (!a ? b : !b ? a : Date.parse(a) <= Date.parse(b) ? a : b)
 
@@ -184,13 +204,18 @@ export async function guardarHilo(
   sb: SupabaseClient,
   tenantId: string,
   hilo: Hilo,
-  extra: { cualificada: boolean; ahoraMs: number }
+  extra: {
+    cualificada: boolean
+    ahoraMs: number
+    /** Setter humano asignado en GHL; `undefined` = no se pudo resolver (no se borra lo que hubiera). */
+    asignado?: { externalId: string | null; nombre: string | null }
+  }
 ): Promise<{ nueva: boolean; mensajes: number }> {
   const [m0] = hilo.mensajes
   const r = resumenDeHilo(hilo.mensajes)
   const { data: previa, error } = await sb
     .from('conversations')
-    .select('id,created_at,last_message_at,last_inbound_at,first_reply_at,labels')
+    .select('id,created_at,last_message_at,last_inbound_at,first_reply_at,labels,assignee_external_id,assignee_name')
     .eq('tenant_id', tenantId)
     .eq('source', 'ghl')
     .eq('external_id', m0.conversationExternalId)
@@ -229,6 +254,8 @@ export async function guardarHilo(
           status: reciente ? 'abierta' : 'resuelta',
           ai_mode: 'off',
           labels: etiquetas,
+          assignee_external_id: extra.asignado?.externalId ?? null,
+          assignee_name: extra.asignado?.externalId ? (extra.asignado?.nombre ?? null) : null,
           // La fecha de nacimiento es la del primer mensaje, no la de la importación: de ella depende la cohorte.
           created_at: r.primero,
           last_message_at: r.ultimo,
@@ -272,7 +299,10 @@ export async function guardarHilo(
       last_message_at: string | null
       last_inbound_at: string | null
       first_reply_at: string | null
+      assignee_external_id?: string | null
+      assignee_name?: string | null
     }
+    const cambioAsignado = extra.asignado !== undefined
     const up = await sb
       .from('conversations')
       .update({
@@ -281,6 +311,15 @@ export async function guardarHilo(
         last_inbound_at: masReciente(p.last_inbound_at, r.ultimoEntrante),
         first_reply_at: masAntiguo(p.first_reply_at, r.primeraRespuesta),
         labels: etiquetas,
+        ...(cambioAsignado
+          ? {
+              assignee_external_id: extra.asignado?.externalId ?? null,
+              assignee_name: nombreDeAsignado(p, {
+                externalId: extra.asignado?.externalId ?? null,
+                nombre: extra.asignado?.nombre ?? null,
+              }),
+            }
+          : {}),
       })
       .eq('id', id)
       .eq('tenant_id', tenantId)
@@ -361,6 +400,17 @@ export async function sincronizarDmGhl(
   const guardar = async (e: EstadoBarrido) => {
     if (!sinCuentas) await guardarEstadoDm(sb, tenantId, e)
   }
+  // Usuarios de GHL una sola vez por barrido, para poner nombre al setter humano asignado. Si falla, se sigue: el
+  // nombre queda sin resolver (nunca se inventa) y la importación no se bloquea.
+  let usuarios = new Map<string, UsuarioGhl>()
+  try {
+    usuarios = await descargarUsuariosGhl(cfg, {
+      fetchImpl: doFetch,
+      deadlineMs: Math.min(opts.deadline, Date.now() + 10_000),
+    })
+  } catch {
+    usuarios = new Map<string, UsuarioGhl>()
+  }
   let paginas = 0
 
   while (Date.now() < opts.deadline) {
@@ -420,9 +470,14 @@ export async function sincronizarDmGhl(
               delete estado.fallos?.[c.id]
               continue
             }
+            const setterId = c.assignee_external_id ?? null
             const g = await guardarHilo(sb, tenantId, hilo, {
               cualificada: esCualificadaPorEtiquetas(etiquetas.get(c.id)),
               ahoraMs: ahora,
+              asignado: {
+                externalId: setterId,
+                nombre: setterId ? (usuarios.get(setterId)?.name ?? null) : null,
+              },
             })
             delete estado.fallos?.[c.id]
             res.conDm++

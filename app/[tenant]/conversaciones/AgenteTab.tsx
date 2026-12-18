@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { ShieldAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -19,8 +19,15 @@ import { useConexionAgente } from '@/components/conversaciones/agente/useConexio
 import { useMetricasAgente } from '@/components/conversaciones/agente/useMetricasAgente'
 
 import { useTenant } from '@/lib/tenant-context'
+import {
+  aplicarPersonalidad,
+  PERSONALIDADES,
+  personalidadActiva,
+  type PersonalidadId,
+} from '@/lib/conversaciones/personalidades'
 import GuionEditor from './GuionEditor'
 import DatosPlantilla from '@/components/conversaciones/agente/DatosPlantilla'
+import EntrenamientoTab from './EntrenamientoTab'
 
 const ANCLAS_CONEXION = ['credenciales', 'permisos', 'secreto', 'webhook']
 
@@ -32,6 +39,20 @@ export default function AgenteTab() {
   const tenant = useTenant()
   const agente = useAgente()
   const { guardado, edicion, sucio } = agente
+  const [entrenamientoAbierto, setEntrenamientoAbierto] = useState(false)
+  const personalidadActual = edicion ? personalidadActiva(edicion.guion) : null
+
+  function elegirPersonalidad(id: PersonalidadId) {
+    if (!edicion) return
+    if (
+      edicion.guion.instrucciones?.trim() &&
+      personalidadActual !== id &&
+      !window.confirm('Esto sustituye el tono y las instrucciones del guion por esta personalidad. ¿Continuar?')
+    )
+      return
+    agente.setGuion(aplicarPersonalidad(edicion.guion, id))
+    toast.success('Personalidad aplicada. Pulsa «Guardar cambios» para usarla.')
+  }
 
   // Mientras se espera el primer mensaje, el hook sondea cada pocos segundos (con tope de tiempo).
   const conexion = useConexionAgente()
@@ -124,8 +145,57 @@ export default function AgenteTab() {
           {conexionUI}
         </>
       )}
+      <section className="dashboard-card p-4" aria-label="Personalidad del bot">
+        <h2 className="text-sm font-semibold text-foreground">Personalidad del bot</h2>
+        <p className="text-xs text-muted-foreground">
+          Elige un modo de setter. Rellena el tono y las instrucciones del guion; después puedes editarlos y guardar.
+          Las reglas duras (sin precios, sin enlaces ajenos, traspaso a una persona) no cambian.
+        </p>
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          {PERSONALIDADES.map((p) => {
+            const activa = personalidadActual === p.id
+            return (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => elegirPersonalidad(p.id)}
+                aria-pressed={activa}
+                className={`rounded-lg border p-3 text-left ${activa ? 'border-brand-500 bg-brand-500/10' : 'border-border hover:border-brand-500/50'}`}
+              >
+                <span className="block text-sm font-semibold text-foreground">{p.nombre}</span>
+                <span className="mt-0.5 block text-xs text-muted-foreground">{p.resumen}</span>
+              </button>
+            )
+          })}
+        </div>
+      </section>
       <DatosPlantilla agente={agente} />
       <GuionEditor tenant={tenant} guion={edicion.guion} />
+      <section id="entrenamiento" className="dashboard-card p-4" aria-label="Simulador y entrenamiento">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold text-foreground">Simulador y entrenamiento</h2>
+            <p className="text-xs text-muted-foreground">
+              Prueba el guion con un lead simulado, corrige respuestas y exporta una mejora del prompt. Guarda el guion
+              antes de probar.
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setEntrenamientoAbierto((v) => !v)}
+            aria-expanded={entrenamientoAbierto}
+          >
+            {entrenamientoAbierto ? 'Cerrar simulador' : 'Abrir simulador'}
+          </Button>
+        </div>
+        {entrenamientoAbierto ? (
+          <div className="mt-3">
+            <EntrenamientoTab embebido />
+          </div>
+        ) : null}
+      </section>
       <TiemposRespuesta agente={agente} />
       <AjustesAgente agente={agente} />
 

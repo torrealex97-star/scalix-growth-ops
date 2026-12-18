@@ -202,6 +202,15 @@ export const SYNC_DEFS: SyncDef[] = [
     scheduler: 'vercel',
   },
   {
+    id: 'conversaciones-analisis',
+    label: 'Conversaciones — análisis diario con IA',
+    route: 'cron/conversaciones-analisis',
+    table: 'conversation_analyses',
+    // La IA puede venir de la configuración de cada subcuenta, no solo de variables de entorno.
+    requiredKeys: [],
+    scheduler: 'vercel',
+  },
+  {
     id: 'youtube-backfill',
     label: 'Backfill de reels antiguos a YouTube',
     route: 'cron/youtube-backfill',
