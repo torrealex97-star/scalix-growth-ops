@@ -93,12 +93,3 @@ test('la ruta responde configured:false con motivo en fallos de IG (no 500 ciego
   assert.match(route, /after\(async/, 'refresco en segundo plano con after()')
   assert.match(route, /3 \* 60_000/, 'umbral de frescura 3 min')
 })
-
-test('el front acota su espera y presenta el motivo', () => {
-  const ui = lee('app/[tenant]/conversaciones/PlataformasTab.tsx')
-  assert.match(ui, /AbortController/, 'timeout en cliente')
-  assert.match(ui, /35_000/, 'techo de espera razonable')
-  assert.match(ui, /r\.ok \?/, 'revisa res.ok antes de parsear')
-  assert.match(ui, /j\.motivo/, 'muestra el motivo accionable')
-  assert.match(ui, /AbortError/, 'traduce el aborto a mensaje útil')
-})

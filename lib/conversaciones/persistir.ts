@@ -16,6 +16,9 @@ export type FilaConversacion = {
   last_message_at: string | null
   first_reply_at: string | null
   unread_count: number
+  /** Setter humano asignado en GHL (id externo y nombre resuelto). */
+  assignee_external_id?: string | null
+  assignee_name?: string | null
 }
 
 export type ParcheConversacion = {
@@ -65,6 +68,11 @@ export type OpcionesRegistro = {
    * ante la duda la IA queda apagada.
    */
   modoNuevas?: () => Promise<'off' | 'borrador' | 'autonomo'>
+  /**
+   * Nombre del setter de GHL para un id externo. Se llama SOLO si la conversación es nueva o cambió de asignado: así
+   * un mensaje normal no paga ninguna llamada externa. Si falla o no se pasa, el id se guarda y el nombre queda null.
+   */
+  nombreAsignado?: (externalId: string) => Promise<string | null>
 }
 
 export async function registrarMensaje(
@@ -76,7 +84,9 @@ export async function registrarMensaje(
   // 1) Conversación (get-or-create por clave única).
   const { data: previa, error: errBusca } = await sb
     .from('conversations')
-    .select('id,status,snoozed_until,last_inbound_at,last_message_at,first_reply_at,unread_count')
+    .select(
+      'id,status,snoozed_until,last_inbound_at,last_message_at,first_reply_at,unread_count,assignee_external_id,assignee_name'
+    )
     .eq('tenant_id', tenantId)
     .eq('source', 'ghl')
     .eq('external_id', m.conversationExternalId)
@@ -85,6 +95,16 @@ export async function registrarMensaje(
 
   let conv = previa as FilaConversacion | null
   let creadaAhora = false
+  // Setter que declara este mensaje (webhook): solo se toca la asignación si viene y es distinta de la guardada.
+  const asignadoNuevo = m.asignadoExternoId?.trim() || null
+  const nombreAsignado = async (externalId: string): Promise<string | null> => {
+    try {
+      const n = await opciones.nombreAsignado?.(externalId)
+      return typeof n === 'string' && n.trim() ? n.trim() : null
+    } catch {
+      return null
+    }
+  }
   if (!conv) {
     let contactId: string | null = null
     if (m.contactExternalId) {
@@ -109,6 +129,7 @@ export async function registrarMensaje(
     } catch {
       modoInicial = 'off'
     }
+    const nombreInicial = asignadoNuevo ? await nombreAsignado(asignadoNuevo) : null
     const { data: creada, error: errCrea } = await sb
       .from('conversations')
       .upsert(
@@ -122,10 +143,13 @@ export async function registrarMensaje(
           // Con la IA encendida la conversación nace «pendiente» (la atiende la IA), igual que al encenderla a mano.
           status: modoInicial === 'off' ? 'abierta' : 'pendiente',
           ai_mode: modoInicial,
+          ...(asignadoNuevo ? { assignee_external_id: asignadoNuevo, assignee_name: nombreInicial } : {}),
         },
         { onConflict: 'tenant_id,source,external_id', ignoreDuplicates: false }
       )
-      .select('id,status,snoozed_until,last_inbound_at,last_message_at,first_reply_at,unread_count')
+      .select(
+        'id,status,snoozed_until,last_inbound_at,last_message_at,first_reply_at,unread_count,assignee_external_id,assignee_name'
+      )
       .single()
     if (errCrea || !creada) return { ok: false, error: errCrea?.message ?? 'no se pudo crear la conversación' }
     conv = creada as FilaConversacion
@@ -165,14 +189,35 @@ export async function registrarMensaje(
   // insertó el mensaje y falló la actualización → 500 → reintento de GHL), se aplica ahora: antes el reintento veía
   // «ya existe», no avanzaba last_inbound_at ni despertaba al agente, y el lead se quedaba sin respuesta.
   const efectoPendiente = m.direccion === 'entrante' && (conv.last_inbound_at ?? '') < m.enviadoEn
-  if (!insertado && !efectoPendiente) return { ok: true, nuevo: false, conversationId: conv.id }
+  const cambioAsignado = !!asignadoNuevo && asignadoNuevo !== (conv.assignee_external_id ?? null)
+  if (!insertado && !efectoPendiente) {
+    // El mensaje ya existía, pero el webhook puede traer una asignación nueva (o el primer setter): se actualiza sola.
+    if (cambioAsignado) {
+      const nombre = await nombreAsignado(asignadoNuevo!)
+      const { error: errAsig } = await sb
+        .from('conversations')
+        .update({ assignee_external_id: asignadoNuevo, assignee_name: nombre, updated_at: new Date().toISOString() })
+        .eq('id', conv.id)
+        .eq('tenant_id', tenantId)
+      if (errAsig) return { ok: false, error: errAsig.message }
+    }
+    return { ok: true, nuevo: false, conversationId: conv.id }
+  }
 
   // 3) Efecto sobre la conversación y auditoría (solo para mensajes nuevos).
   const estadoAnterior = conv.status
   const parche = parchePorMensaje(conv, m)
+  const cambioAsignadoEnvio = cambioAsignado
+    ? { assignee_external_id: asignadoNuevo, assignee_name: await nombreAsignado(asignadoNuevo!) }
+    : {}
   const { error: errUp } = await sb
     .from('conversations')
-    .update({ ...parche, channel: m.canal, updated_at: new Date().toISOString() })
+    .update({
+      ...parche,
+      channel: m.canal,
+      updated_at: new Date().toISOString(),
+      ...cambioAsignadoEnvio,
+    })
     .eq('id', conv.id)
     .eq('tenant_id', tenantId)
   if (errUp) return { ok: false, error: errUp.message }

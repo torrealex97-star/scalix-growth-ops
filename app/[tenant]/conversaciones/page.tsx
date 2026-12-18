@@ -1,46 +1,45 @@
 'use client'
 
 import { type ComponentType } from 'react'
-import { Bot, GraduationCap, Inbox, LineChart, MessageCircle } from 'lucide-react'
+import { Bot, Inbox, LineChart, Target } from 'lucide-react'
 import { useParamUrl } from '@/lib/hooks/useParamUrl'
 import { useSesion } from '@/lib/tenant-context'
 import { ROLES_IA } from '@/lib/conversaciones/acciones'
 import BandejaTab from './BandejaTab'
-import PlataformasTab from './PlataformasTab'
 import AgenteTab from './AgenteTab'
 import PildoraAgente from '@/components/conversaciones/agente/PildoraAgente'
-import EntrenamientoTab from './EntrenamientoTab'
+import AnalisisTab from './AnalisisTab'
 import MetricasTab from './MetricasTab'
 
 // UNA SOLA PANTALLA para todo lo de conversaciones (antes repartido entre /conversaciones y /setting-ai):
-//   · Bandeja       → conversaciones guardadas (webhook de GHL) con estados, asignación y borradores de la IA.
-//   · Plataformas   → lectura en directo de Instagram / GHL / Facebook / TikTok, con análisis de cada hilo.
-//   · Agente de IA  → encender/apagar, conexión con GHL, prompt, KPIs diarios y ajustes (solo administración).
-//   · Entrenamiento → simulador, crítico y mejora del prompt del setter de IA.
-//   · Métricas      → cómo se atienden los mensajes (equipo vs IA).
+//   · Conversaciones → todas las conversaciones guardadas (webhook de GHL + DM importados de IG y TikTok),
+//                      con filtro por plataforma y estado, hilo, notas, borradores y respuestas.
+//   · Agente de IA   → encender/apagar, conexión con GHL, personalidades, guion, simulador (entrenamiento), KPIs y ajustes.
+//   · Análisis       → análisis diario de conversaciones reales: perfil sí/no, quién agenda y por qué, por setter.
+//   · Métricas       → cómo se atienden los mensajes, en total y por plataforma (Instagram, TikTok…).
+// La antigua pestaña «Plataformas» se retiró: duplicaba la bandeja con un snapshot aparte.
 // La pestaña vive en la URL (?tab=): se puede compartir el enlace y las rutas antiguas redirigen aquí.
 
-const PESTANAS = ['bandeja', 'plataformas', 'agente', 'entrenamiento', 'metricas'] as const
+const PESTANAS = ['conversaciones', 'agente', 'analisis', 'metricas'] as const
 type Pestana = (typeof PESTANAS)[number]
 
 const DEFINICION: Record<
   Pestana,
   { etiqueta: string; icono: ComponentType<{ className?: string }>; Vista: ComponentType }
 > = {
-  bandeja: { etiqueta: 'Bandeja', icono: Inbox, Vista: BandejaTab },
-  plataformas: { etiqueta: 'Plataformas', icono: MessageCircle, Vista: PlataformasTab },
+  conversaciones: { etiqueta: 'Conversaciones', icono: Inbox, Vista: BandejaTab },
   agente: { etiqueta: 'Agente de IA', icono: Bot, Vista: AgenteTab },
-  entrenamiento: { etiqueta: 'Entrenamiento', icono: GraduationCap, Vista: EntrenamientoTab },
+  analisis: { etiqueta: 'Análisis', icono: Target, Vista: AnalisisTab },
   metricas: { etiqueta: 'Métricas', icono: LineChart, Vista: MetricasTab },
 }
 
 export default function ConversacionesPage() {
   const sesion = useSesion()
-  const [tab, setTab] = useParamUrl<Pestana>('tab', 'bandeja', PESTANAS)
+  const [tab, setTab] = useParamUrl<Pestana>('tab', 'conversaciones', PESTANAS)
   const puedeIA = !!sesion && (sesion.isSuperAdmin || (ROLES_IA as readonly string[]).includes(sesion.rol ?? ''))
   // La configuración del agente decide si una IA habla en nombre del negocio: solo administración.
   const visibles = PESTANAS.filter((t) => t !== 'agente' || puedeIA)
-  const activa: Pestana = visibles.includes(tab) ? tab : 'bandeja'
+  const activa: Pestana = visibles.includes(tab) ? tab : 'conversaciones'
   const { Vista } = DEFINICION[activa]
 
   return (
@@ -49,8 +48,8 @@ export default function ConversacionesPage() {
         <div>
           <h1 className="text-xl font-semibold text-foreground">Conversaciones</h1>
           <p className="text-sm text-muted-foreground">
-            Los mensajes de tus leads en todas las plataformas, el agente de IA de setting y su entrenamiento, en un
-            solo sitio.
+            Tus conversaciones de Instagram y TikTok en un solo sitio, el agente de IA que las atiende, el análisis
+            diario y las métricas.
           </p>
         </div>
         {puedeIA && <PildoraAgente irAlAgente={() => setTab('agente')} />}

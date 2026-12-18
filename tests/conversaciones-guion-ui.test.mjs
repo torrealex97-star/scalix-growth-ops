@@ -46,11 +46,11 @@ test('GuionEditor usa el núcleo puro: plantilla del propio tenant, avisos, toke
   assert.match(editor, /marcadoresPendientes\(/)
 })
 
-test('GuionEditor pide confirmación antes de pisar texto o restaurar, y enlaza a Entrenamiento', () => {
+test('GuionEditor pide confirmación antes de pisar texto o restaurar, y enlaza al simulador dentro de Agente', () => {
   assert.match(editor, /confirm\(/)
   assert.match(editor, /Cargar plantilla/)
   assert.match(editor, /Restaurar/)
-  assert.match(editor, /tab=entrenamiento/)
+  assert.match(editor, /tab=agente/)
 })
 
 test('GuionEditor no importa nada de servidor (no se cuela la BD en el bundle del cliente)', () => {

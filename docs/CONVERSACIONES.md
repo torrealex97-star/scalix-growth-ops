@@ -31,6 +31,33 @@ No se ha copiado código; las carpetas `enterprise/` de Chatwoot (SLA, capacity,
 - Fallo de IA, validación o envío → pasa a una persona y se anota; nunca se reintenta a ciegas.
 - El eco que GHL devuelve de un envío de la IA se guarda como mensaje de la IA (no como respuesta humana).
 
+## Análisis diario de conversaciones reales (pestaña Análisis)
+
+Sustituye a la antigua pestaña Entrenamiento; el simulador sigue disponible dentro de **Agente de IA › Simulador y entrenamiento**.
+El cron `/api/_/evergreen/cron/conversaciones-analisis` (10:00 UTC) lee las conversaciones con mensajes del lead en las
+últimas 24 h de cada subcuenta (los últimos 80 mensajes de cada hilo), independientemente de que el agente esté encendido o
+de que atienda un setter humano, y pide a la IA de la subcuenta un JSON con: si la persona es el perfil y por qué, si
+agenda y por qué, la fase, un resumen y una recomendación. Se guarda una fila por conversación y día de Madrid en
+`conversation_analyses` (migración `20261218100000_conversaciones_analisis.sql`, pendiente de aplicar en producción). El
+botón «Analizar ahora» (POST de la misma ruta con sesión de `admin`/`director`) analiza solo la subcuenta de la URL y
+hasta 12 conversaciones por pasada; si quedan pendientes, se pueden analizar en la siguiente pasada o pulsando otra vez.
+Sin IA conectada en la subcuenta no se llama al modelo. La pantalla resume: perfil sí/no/duda, de los perfiles cuántos
+agendan, motivos para agendar y para no agendar, y desglose por setter humano y canal.
+
+**Setter humano:** la importación de GHL lee el usuario asignado de cada conversación (`assignedTo`) y el nombre de los
+usuarios de la subcuenta (`GET /users/`), y los guarda en `conversations.assignee_external_id` / `assignee_name`.
+El webhook de mensajes hace lo mismo al guardar: saca el id de `assignedTo` (o de `assignedToUserId`, `assignedUserId` o
+`userId` del mensaje) y resuelve el nombre solo si la conversación nace o cambia de asignado; en los ecos de la IA no se
+usa `userId` (sería la cuenta que envía). Si el nombre no se puede resolver se guarda el id, nunca un nombre inventado.
+Es independiente de `assignee_id`, que es el responsable interno de la app. Sin asignación en GHL sale «Sin asignar».
+
+## Personalidades del bot
+
+En **Agente de IA › Personalidad del bot** hay cuatro presets editables: Setter academia, Setter colaboración,
+Setter consultivo y Setter directo. Aplicar uno cambia solo `tono` e `instrucciones` del guion y conserva los datos del
+negocio (oferta, avatar, enlace, hechos, pasos, objeciones…). Después se edita y se guarda como cualquier guion; las
+reglas duras no cambian.
+
 ## Guion editable por subcuenta
 
 Cada subcuenta escribe o pega su guion de setting en **Agente de IA › Guion del agente** (texto completo, hasta 20.000
@@ -51,7 +78,7 @@ envíen. Sin guion propio el agente usa los campos estructurados de arriba, como
   los da y traspasa) y claves o contraseñas pegadas (el texto llega al modelo).
 - **Entrenamiento** usa el mismo guion: el prompt base inicial es el guion activo de la subcuenta y «Aplicar al agente»
   lo guarda como versión nueva. Lo que antes vivía solo en `localStorage` se ofrece una vez para importarlo, con
-  confirmación. La semilla de ejemplo ya no ordena ocultar que es una IA: si preguntan si es una persona o un bot, ni se
+  confirmación. El simulador se abre dentro de **Agente de IA** (pestaña plegable «Simulador y entrenamiento»). La semilla de ejemplo ya no ordena ocultar que es una IA: si preguntan si es una persona o un bot, ni se
   afirma ni se niega y pasa a una persona.
 - Permisos: leer y escribir el guion es solo de `admin` y `director`; la lectura por RLS abarca a los roles de gestión.
   Si falla la LECTURA del guion en el orquestador, no se responde a ciegas (`error`).
@@ -212,11 +239,14 @@ plan de borrado de personas (`lib/privacidad/*`).
 
 ## Una sola pantalla
 
-`/conversaciones` reúne lo que antes estaba en `/setting-ai` y en las subpáginas del módulo, con pestañas en la URL
-(`?tab=`): **Bandeja** (conversaciones guardadas, estados, borradores), **Plataformas** (lectura en directo de
-Instagram/GHL/Facebook/TikTok con análisis), **Agente de IA** (solo admin/director: encendido, conexión, prompt, KPIs y ajustes), **Entrenamiento** (simulador, crítico
-y mejora del prompt) y **Métricas**. `/setting-ai`, `/conversaciones/agente` y `/conversaciones/metricas` redirigen a la
-pestaña correspondiente. «Setting AI» desaparece del menú.
+`/conversaciones` reúne lo que antes estaba en `/setting-ai` y en las subpáginas del módulo, con **cuatro pestañas** en
+la URL (`?tab=`): **Conversaciones** (todas las conversaciones guardadas —webhook de GHL e importación de DM de IG y
+TikTok— con filtro por plataforma: Todas / Instagram / TikTok / Otros canales, estados, hilo, notas, borradores y
+respuestas), **Agente de IA** (solo admin/director: encendido, conexión, prompt, KPIs y ajustes), **Entrenamiento**
+(simulador, crítico y mejora del prompt) y **Métricas** (cómo se atienden los mensajes, en total y **por plataforma**).
+La antigua pestaña «Plataformas» se retiró porque duplicaba la bandeja con un snapshot aparte; `?tab=bandeja` y
+`?tab=plataformas` caen en **Conversaciones**. `/setting-ai`, `/conversaciones/agente` y `/conversaciones/metricas`
+redirigen a la pestaña correspondiente. «Setting AI» desaparece del menú.
 
 ## Notas privadas y replay temporal
 
