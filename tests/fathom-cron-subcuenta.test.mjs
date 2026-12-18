@@ -38,17 +38,34 @@ test('la clave de Fathom se lee de cada subcuenta y no del entorno global', () =
   assert.match(c, /getTenantConfig\(tn\.id, true\)/)
 })
 
-test('el cron respeta el presupuesto y una subcuenta que falla no tumba a las demas', () => {
+// El presupuesto global se reparte entre conexiones y subcuentas a partes iguales en el momento de
+// empezar cada trabajo: una conexión lenta no se come el turno de la subcuenta y una que termina
+// pronto deja más margen a la siguiente.
+test('el presupuesto se reparte entre conexiones y subcuentas y se respeta el tope de cada tipo', () => {
   const c = sinComentarios(read(CRON))
   assert.match(c, /maxDuration = 60/)
   assert.match(c, /PRESUPUESTO_MS = 45_000/, 'el presupuesto debe dejar margen real bajo los 60 s')
-  assert.match(c, /const deadlineMs = Math\.min\(Date\.now\(\) \+ POR_SUBCUENTA_MS, inicio \+ PRESUPUESTO_MS\)/)
+  assert.match(c, /MIN_TRABAJO_MS = 3_000/)
+  assert.match(c, /TOPE_CONEXION_MS = 12_000/)
+  assert.match(c, /TOPE_SUBCUENTA_MS = 40_000/)
+  assert.match(c, /function cuotaMs\(stopAt: number, pendientes: number, topeMs: number\)/)
+  assert.match(c, /Math\.min\(topeMs, Math\.floor\(restante \/ Math\.max\(1, pendientes\)\)\)/)
+  assert.match(c, /let pendientes = conexiones\.length \+ subcuentasConClave\.length/)
+  assert.match(c, /cuotaMs\(stopAt, pendientes, TOPE_CONEXION_MS\)/)
+  assert.match(c, /cuotaMs\(stopAt, pendientes, TOPE_SUBCUENTA_MS\)/)
+  // Cada trabajo descuenta el suyo antes de ejecutarse y el que no tiene cuota mínima se declara.
+  assert.ok((c.match(/pendientes--/g) || []).length >= 2)
+  assert.ok((c.match(/cuota < MIN_TRABAJO_MS/g) || []).length >= 2)
+  assert.match(c, /omitida: true, motivo: 'presupuesto agotado'/)
   assert.match(c, /instanceof SyncBusyError/)
   assert.match(
     c,
     /catch \(e\)[\s\S]*subcuentas\.push/,
     'un error de una subcuenta debe quedar anotado sin cortar el bucle'
   )
+  // Si la tabla de conexiones personales no existe, la subcuenta se sigue sincronizando.
+  assert.match(c, /if \(conexionesErr && !esTablaInexistente\(conexionesErr\.message\)\)/)
+  assert.match(c, /const conexiones = \(conexionesErr \? \[\] : \(conexionesData \?\? \[\]\)\) as ConexionFathom\[\]/)
   // El cron exige CRON_SECRET como el resto.
   assert.match(c, /Bearer \$\{process\.env\.CRON_SECRET\}/)
 })
@@ -58,7 +75,7 @@ test('el cron respeta el presupuesto y una subcuenta que falla no tumba a las de
 // emparejar distinto.
 test('boton y cron comparten la misma sincronizacion de subcuenta', () => {
   const lib = sinComentarios(read(LIB))
-  assert.match(lib, /procesarMeetingFathom\(sb, tenantId, meeting, \{ dryRun \}\)/)
+  assert.match(lib, /procesarMeetingFathom\(sb, tenantId, meeting, \{ dryRun, omitirSinCandidatos \}\)/)
   assert.match(read(SYNC), /sincronizarFathomSubcuenta\(sb, tenantId, key, \{ dryRun \}\)/)
   const c = sinComentarios(read(CRON))
   assert.match(c, /paginas: PAGINAS_RECIENTES[\s\S]*porPagina: POR_PAGINA[\s\S]*deadlineMs/)
@@ -83,7 +100,7 @@ test('el cron guarda y reanuda el cursor del atraso, y lo borra al terminar', ()
     'el atraso debe respetar el plazo'
   )
   assert.match(c, /const atrasoCompleto = alDiaPrevio \|\| \(atraso !== null && atraso\.siguienteCursor === null\)/)
-  assert.match(c, /POR_SUBCUENTA_MS = 30_000/)
+  assert.match(c, /TOPE_SUBCUENTA_MS = 40_000/)
   assert.match(c, /MAX_PAGINAS_ATRASO = 20/)
 })
 
@@ -114,6 +131,23 @@ test('una reunion que falla se cuenta y la pasada sigue; nada de abortar todas',
   const c = sinComentarios(read(CRON))
   assert.match(c, /failures: r\.fallidas > 0 \? \[/, 'los fallos parciales deben quedar en el historial')
   assert.match(c, /rowsWritten: r\.emparejadas/)
+})
+
+// La conexión personal ya no tiene su propio bucle de Fathom: usa la misma sincronización con
+// `omitirSinCandidatos`. Y una reunión omitida (sin cita candidata) no es "en revisión" ni suma al
+// contador `meetings_seen`: antes se contaba como si hubiera entrado.
+test('la conexion personal delega en la misma sincronizacion y separa omitidas de en revision', () => {
+  const p = sinComentarios(read('lib/fathom/conexion-personal.ts'))
+  assert.match(p, /sincronizarFathomSubcuenta\(sb, conexion\.tenant_id, clave, \{/)
+  assert.match(p, /omitirSinCandidatos: true/)
+  assert.doesNotMatch(p, /fetchMeetingsPage\(/, 'la conexión personal no debe paginar por su cuenta')
+  assert.doesNotMatch(p, /procesarMeetingFathom\(/, 'la conexión personal no debe ingerir por su cuenta')
+  assert.match(p, /enRevision: r\.a_revision_ambiguas \+ r\.a_revision_sin_candidatos/)
+  assert.match(p, /omitidas: r\.omitidas \+ r\.ya_importadas \+ r\.ya_en_revision \+ r\.sin_identificador/)
+  const lib = sinComentarios(read(LIB))
+  assert.match(lib, /if \(resultado\.omitida\) \{[\s\S]*resumen\.omitidas\+\+/)
+  const ingesta = sinComentarios(read('lib/fathom/ingesta.ts'))
+  assert.match(ingesta, /candidateIds: \[\],[\s\S]*omitida: true/)
 })
 
 test('el cron de Fathom queda declarado en el catalogo de salud como programado', () => {

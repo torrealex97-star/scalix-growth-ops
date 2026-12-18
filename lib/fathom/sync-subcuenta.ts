@@ -1,23 +1,28 @@
-// SINCRONIZACIÓN DE FATHOM CON LA CLAVE DE LA SUBCUENTA: una sola implementación para las DOS
-// entradas que la usan — el botón de histórico (history-sync, que pagina todo) y el cron
+// SINCRONIZACIÓN DE FATHOM: una sola implementación para las TRES entradas que la usan — el botón
+// de histórico (history-sync, que pagina todo), las conexiones personales de cada closer y el cron
 // `cron/fathom-closers`, que trae lo reciente y recupera el atraso con un cursor guardado.
 //
 // POR QUÉ EXISTE. La clave de la subcuenta (`FATHOM_API_KEY`) solo se usaba desde el botón manual:
 // las reuniones nuevas que no llegaban por el webhook se quedaban sin importar hasta que alguien
-// pulsara el botón, y las citas con reunión hecha aparecían sin grabación ni transcripción. El cron
-// reutiliza esta función con un presupuesto corto; la ingesta por reunión sigue siendo la canónica
-// (`procesarMeetingFathom`): matcher + cola de revisión, nunca una escritura a ciegas.
+// pulsara el botón, y las citas con reunión hecha aparecían sin grabación ni transcripción. La
+// ingesta por reunión sigue siendo la canónica (`procesarMeetingFathom`): matcher + cola de
+// revisión, nunca una escritura a ciegas. Lo único que cambia entre entradas es de dónde sale la
+// clave, cuántas páginas se piden y si las reuniones sin cita candidata se omiten (clave personal).
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { procesarMeetingFathom } from '@/lib/fathom/ingesta'
 import { fetchMeetingsPage, meetingId } from '@/lib/fathom/meetings'
 
 export type ResumenSyncFathomSubcuenta = {
+  // Reuniones devueltas por Fathom en las páginas recorridas (con o sin identificador).
+  vistas: number
   pages: number
   emparejadas: number
   ya_importadas: number
   a_revision_ambiguas: number
   a_revision_sin_candidatos: number
+  // Reuniones sin cita candidata que la clave personal omite sin encolar (no son del negocio).
+  omitidas: number
   // Ya estaban en la cola de una pasada anterior: ni se reprocesan ni se vuelven a anotar.
   ya_en_revision: number
   sin_identificador: number
@@ -38,9 +43,18 @@ export async function sincronizarFathomSubcuenta(
   sb: SupabaseClient,
   tenantId: string,
   apiKey: string,
-  opts: { dryRun?: boolean; paginas?: number; porPagina?: number; deadlineMs?: number; cursor?: string } = {}
+  opts: {
+    dryRun?: boolean
+    /** La clave PERSONAL trae reuniones ajenas al negocio: no encola las que no tienen cita candidata. */
+    omitirSinCandidatos?: boolean
+    paginas?: number
+    porPagina?: number
+    deadlineMs?: number
+    cursor?: string
+  } = {}
 ): Promise<ResumenSyncFathomSubcuenta> {
   const dryRun = opts.dryRun === true
+  const omitirSinCandidatos = opts.omitirSinCandidatos === true
   const maxPaginas = Math.max(1, opts.paginas ?? 100)
   const porPagina = Math.max(1, Math.min(opts.porPagina ?? 100, 100))
   let cursor = opts.cursor ?? ''
@@ -48,11 +62,13 @@ export async function sincronizarFathomSubcuenta(
   let pages = 0
   let cortado = false
   const resumen: ResumenSyncFathomSubcuenta = {
+    vistas: 0,
     pages: 0,
     emparejadas: 0,
     ya_importadas: 0,
     a_revision_ambiguas: 0,
     a_revision_sin_candidatos: 0,
+    omitidas: 0,
     ya_en_revision: 0,
     sin_identificador: 0,
     fallidas: 0,
@@ -79,6 +95,7 @@ export async function sincronizarFathomSubcuenta(
         paginaCompleta = false
         break
       }
+      resumen.vistas++
       const fathomMeetingId = meetingId(meeting)
       if (!fathomMeetingId) {
         // Sin identificador estable no hay forma de ser idempotente ni de anotar el caso en la cola
@@ -87,7 +104,7 @@ export async function sincronizarFathomSubcuenta(
         continue
       }
       try {
-        const resultado = await procesarMeetingFathom(sb, tenantId, meeting, { dryRun })
+        const resultado = await procesarMeetingFathom(sb, tenantId, meeting, { dryRun, omitirSinCandidatos })
         // Los contadores y las escrituras los lleva la ingesta por reunión (misma lógica que usa el
         // webhook entrante): aquí solo se anotan, con el porqué en la muestra cuando el caso acaba
         // en la cola de revisión.
@@ -104,9 +121,13 @@ export async function sincronizarFathomSubcuenta(
             resumen.muestra.push({ reunion: fathomMeetingId, decision: 'ambigua', detalle: resultado.razon })
         }
         if (resultado.kind === 'a_revision_sin_candidatos') {
-          resumen.a_revision_sin_candidatos++
-          if (resumen.muestra.length < 20)
-            resumen.muestra.push({ reunion: fathomMeetingId, decision: 'sin_candidatos', detalle: resultado.razon })
+          if (resultado.omitida) {
+            resumen.omitidas++
+          } else {
+            resumen.a_revision_sin_candidatos++
+            if (resumen.muestra.length < 20)
+              resumen.muestra.push({ reunion: fathomMeetingId, decision: 'sin_candidatos', detalle: resultado.razon })
+          }
         }
       } catch (e) {
         resumen.fallidas++
