@@ -19,6 +19,7 @@ const cron = (nombre) => `app/api/[tenant]/evergreen/cron/${nombre}/route.ts`
 const RUTAS_CON_BUCLE = [
   'ai-insights',
   'ghl-mensajes',
+  'instagram',
   'meta',
   'meta-ads',
   'meta-daily',
@@ -40,19 +41,6 @@ test('toda ruta cron que recorre subcuentas reparte un presupuesto global anclad
     assert.match(src, /cuotaAgotada\(cuota\.deadlineMs, Date\.now\(\)\)/, `${nombre}: el corte no se declara`)
     assert.match(src, /omitida: true/, `${nombre}: una subcuenta sin cuota debe declararse omitida, no fallar`)
   }
-})
-
-// El cron de Instagram se movió a `fix/instagram-presupuesto-2026-11` (commit 592423bf, sin
-// fusionar) junto con el resto de sus 8 ficheros. Su presupuesto global viaja en ese commit, así
-// que aquí solo se vigila que la excepción no se quede pegada: si el cron vuelve a traer el helper,
-// esta aserción falla y obliga a devolverlo a RUTAS_CON_BUCLE.
-test('el cron de Instagram está pendiente de la otra rama y no finge tener presupuesto', () => {
-  const src = leer(cron('instagram'))
-  assert.ok(src.includes('runInstagramSync'), 'la ruta sigue siendo el cron de Instagram')
-  assert.ok(
-    !src.includes('crearPresupuestoCron'),
-    'si el cron de Instagram ya trae el presupuesto, vuelve a meterlo en RUTAS_CON_BUCLE'
-  )
 })
 
 test('las dos excepciones declaran su propio techo y no un deadline por subcuenta', () => {

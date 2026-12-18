@@ -5,6 +5,7 @@ import { getTenantConfigWithFallback } from '@/lib/config'
 import { recordSyncRun, SyncBusyError, SyncOmitidaError } from '@/lib/integrations/sync-runs'
 import { comprobarYGuardar } from '@/lib/integrations/comprobaciones'
 import { comprobarSaludInstagram } from '@/lib/instagram/salud'
+import { crearPresupuestoCron, cuotaAgotada } from '@/lib/perf/presupuesto-cron'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -34,7 +35,22 @@ export async function GET(req: NextRequest) {
     // light (FB solo views, sin summaries por reel). Snapshot de cuenta + demografía
     // se refrescan siempre. El backfill completo se hace en local.
     const perTenant: Record<string, unknown> = {}
+    // Presupuesto GLOBAL del run repartido entre subcuentas (fair-share anclado al stopAt, no
+    // `Date.now() + presupuesto/n` en cada vuelta). Antes cada subcuenta podía gastar 40 s y con
+    // dos la suma ya superaba los 60 s de la función: el corte se declaraba demasiado tarde.
+    const presupuesto = crearPresupuestoCron(45_000, Date.now(), (tenants || []).length)
+    let indice = -1
     for (const tn of tenants || []) {
+      indice++
+      const cuota = presupuesto.cuotas[indice]
+      const restante = cuota ? cuota.deadlineMs - Date.now() : 0
+      if (!cuota || cuotaAgotada(cuota.deadlineMs, Date.now()) || restante < 12_000) {
+        perTenant[tn.slug] = {
+          omitida: true,
+          motivo: 'Presupuesto global del cron agotado: la siguiente pasada continúa (sync idempotente)',
+        }
+        continue
+      }
       // Config EXPLÍCITA por subcuenta: ensureConfig() volcaba las credenciales en process.env y no
       // borraba las anteriores, así que en este mismo bucle una subcuenta sin token de Instagram
       // heredaba el de la anterior y se llenaba con SU contenido, estampado con su propio tenant_id.
@@ -58,7 +74,12 @@ export async function GET(req: NextRequest) {
             // proveedor está sin configurar, no averiada (S0.7 §3.5).
             requiere: { claves: [['INSTAGRAM_ACCESS_TOKEN', 'META_ACCESS_TOKEN'], 'IG_USER_ID'], cfg },
           },
-          () => runInstagramSync(sb, tn.id, cfg, { mediaLimit: 25, light: true }),
+          () =>
+            runInstagramSync(sb, tn.id, cfg, {
+              mediaLimit: 25,
+              light: true,
+              presupuestoMs: Math.min(40_000, restante),
+            }),
           (r) => ({
             rowsWritten: r.mediaSynced,
             failures: r.failures,
