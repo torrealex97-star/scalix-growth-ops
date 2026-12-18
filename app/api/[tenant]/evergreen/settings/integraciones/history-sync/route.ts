@@ -20,8 +20,7 @@ import { cargarHistorialTypeform, codificarCursor, decodificarCursor } from '@/l
 import { backfillAtribucionLocal } from '@/lib/contacts/backfill-atribucion'
 import { backfillCampaignId } from '@/lib/contacts/backfill-campaign-id'
 import { runMetaAdsSync, runMetaDailySync, runMetaSync } from '@/lib/meta/sync'
-import { fetchMeetingsPage, meetingId } from '@/lib/fathom/meetings'
-import { procesarMeetingFathom } from '@/lib/fathom/ingesta'
+import { sincronizarFathomSubcuenta } from '@/lib/fathom/sync-subcuenta'
 
 async function requireAdmin(tenant: string) {
   const t = await requireTenant(tenant)
@@ -41,61 +40,10 @@ async function syncFathom(
   const key = cfg.FATHOM_API_KEY
   if (!key) throw new Error('Falta FATHOM_API_KEY')
   const dryRun = opts.dryRun === true
-  let cursor = ''
-  let pages = 0
-  const stats = {
-    emparejadas: 0,
-    ya_importadas: 0,
-    a_revision_ambiguas: 0,
-    a_revision_sin_candidatos: 0,
-    // Ya estaban en la cola de una pasada anterior: ni se reprocesan ni se vuelven a anotar.
-    ya_en_revision: 0,
-    sin_identificador: 0,
-  }
-  // Muestra de lo que haría, para que el dry-run sea legible y no solo un recuento.
-  const muestra: Array<{ reunion: string; decision: string; detalle?: string }> = []
-
-  while (pages < 100) {
-    const { items, nextCursor } = await fetchMeetingsPage(key, cursor)
-
-    for (const meeting of items) {
-      const fathomMeetingId = meetingId(meeting)
-      if (!fathomMeetingId) {
-        // Sin identificador estable no hay forma de ser idempotente ni de anotar el caso en la cola
-        // sin duplicarlo en cada pasada, así que se cuenta y se deja fuera.
-        stats.sin_identificador++
-        continue
-      }
-
-      const resultado = await procesarMeetingFathom(sb, tenantId, meeting, { dryRun })
-      // Los contadores y las escrituras los lleva la ingesta por reunión (misma lógica que usa el
-      // webhook entrante): aquí solo se anotan, con el porqué en la muestra cuando el caso acaba
-      // en la cola de revisión.
-      if (resultado.kind === 'ya_en_revision') stats.ya_en_revision++
-      if (resultado.kind === 'ya_importadas') stats.ya_importadas++
-      if (resultado.kind === 'emparejadas') {
-        stats.emparejadas++
-        if (muestra.length < 20)
-          muestra.push({ reunion: fathomMeetingId, decision: `emparejada (${resultado.via ?? 'via'})` })
-      }
-      if (resultado.kind === 'a_revision_ambiguas') {
-        stats.a_revision_ambiguas++
-        if (muestra.length < 20)
-          muestra.push({ reunion: fathomMeetingId, decision: 'ambigua', detalle: resultado.razon })
-      }
-      if (resultado.kind === 'a_revision_sin_candidatos') {
-        stats.a_revision_sin_candidatos++
-        if (muestra.length < 20)
-          muestra.push({ reunion: fathomMeetingId, decision: 'sin_candidatos', detalle: resultado.razon })
-      }
-    }
-
-    pages++
-    cursor = nextCursor
-    if (!cursor) break
-  }
-
-  return { provider: 'fathom', dryRun, pages, ...stats, muestra }
+  // La paginación y la ingesta por reunión viven en lib/fathom/sync-subcuenta: la usan el botón
+  // (recorrido completo) y el cron (solo lo reciente, con presupuesto).
+  const resumen = await sincronizarFathomSubcuenta(sb, tenantId, key, { dryRun })
+  return { provider: 'fathom', dryRun, ...resumen }
 }
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ tenant: string }> }) {

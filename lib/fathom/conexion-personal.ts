@@ -7,8 +7,8 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { decryptSecret, encryptSecret, getConfigEncryptionKeyFingerprint } from '@/lib/config'
-import { procesarMeetingFathom } from '@/lib/fathom/ingesta'
-import { fetchMeetingsPage, validarClaveFathom } from '@/lib/fathom/meetings'
+import { sincronizarFathomSubcuenta, type ResumenSyncFathomSubcuenta } from '@/lib/fathom/sync-subcuenta'
+import { validarClaveFathom } from '@/lib/fathom/meetings'
 
 export type ConexionFathom = {
   id: string
@@ -129,49 +129,35 @@ export async function sincronizarConexionPersonal(
   conexion: ConexionFathom,
   opts: { paginas?: number; porPagina?: number; deadlineMs?: number } = {}
 ): Promise<ResumenSyncFathom> {
-  const resumen: ResumenSyncFathom = { vistas: 0, nuevas: 0, enRevision: 0, omitidas: 0, fallidas: 0, cortado: false }
   let clave: string
   try {
     clave = decryptSecret(conexion.api_key)
   } catch {
     await marcar(sb, conexion, 'error', 'La clave guardada no se puede descifrar: vuelve a pegarla.')
-    return resumen
+    return { vistas: 0, nuevas: 0, enRevision: 0, omitidas: 0, fallidas: 0, cortado: false }
   }
-  const paginas = Math.max(1, opts.paginas ?? 1)
-  let cursor = ''
+  let r: ResumenSyncFathomSubcuenta
   try {
-    for (let p = 0; p < paginas; p++) {
-      if (opts.deadlineMs && Date.now() > opts.deadlineMs) {
-        resumen.cortado = true
-        break
-      }
-      const pagina = await fetchMeetingsPage(clave, cursor, { limit: opts.porPagina ?? 25 })
-      for (const meeting of pagina.items) {
-        if (opts.deadlineMs && Date.now() > opts.deadlineMs) {
-          resumen.cortado = true
-          break
-        }
-        resumen.vistas++
-        // Una reunión que falla NO tumba la conexión ni el resto de la pasada: se cuenta y se sigue. Antes
-        // una sola excepción marcaba «error» y las reuniones siguientes no se procesaban jamás.
-        try {
-          // `omitirSinCandidatos`: la clave PERSONAL trae también reuniones que no son de este negocio;
-          // solo entran las que tienen contacto en la subcuenta (ver ingesta).
-          const r = await procesarMeetingFathom(sb, conexion.tenant_id, meeting, { omitirSinCandidatos: true })
-          if (r.kind === 'emparejadas') resumen.nuevas++
-          else if (r.kind === 'a_revision_ambiguas' || r.kind === 'a_revision_sin_candidatos') resumen.enRevision++
-          else resumen.omitidas++
-        } catch (e) {
-          resumen.fallidas++
-          console.warn('[fathom-personal] una reunión no se pudo procesar:', e instanceof Error ? e.message : e)
-        }
-      }
-      if (resumen.cortado || !pagina.nextCursor) break
-      cursor = pagina.nextCursor
-    }
+    // Mismo recorrido e ingesta que el botón y el cron de la subcuenta. La opción que cambia es
+    // `omitirSinCandidatos`: la clave PERSONAL trae reuniones ajenas al negocio y esas NO se encolan.
+    r = await sincronizarFathomSubcuenta(sb, conexion.tenant_id, clave, {
+      paginas: Math.max(1, opts.paginas ?? 1),
+      porPagina: opts.porPagina ?? 25,
+      deadlineMs: opts.deadlineMs,
+      omitirSinCandidatos: true,
+    })
   } catch (e) {
     await marcar(sb, conexion, 'error', e instanceof Error ? e.message.slice(0, 300) : 'Error al leer Fathom')
-    return resumen
+    return { vistas: 0, nuevas: 0, enRevision: 0, omitidas: 0, fallidas: 0, cortado: false }
+  }
+  const resumen: ResumenSyncFathom = {
+    vistas: r.vistas,
+    nuevas: r.emparejadas,
+    // Solo lo que de verdad va a la cola de revisión; las omitidas (sin cita candidata) NO entran.
+    enRevision: r.a_revision_ambiguas + r.a_revision_sin_candidatos,
+    omitidas: r.omitidas + r.ya_importadas + r.ya_en_revision + r.sin_identificador,
+    fallidas: r.fallidas,
+    cortado: r.cortado,
   }
   const { error: finErr } = await sb
     .from('user_fathom_connections')

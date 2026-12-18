@@ -91,6 +91,17 @@ export const SYNC_DEFS: SyncDef[] = [
     scheduler: 'vercel',
   },
   {
+    // Fathom de la SUBCUENTA (clave FATHOM_API_KEY del negocio). Antes solo se disparaba con el
+    // botón de histórico; ahora el cron de Fathom también trae lo reciente. Es la misma ruta de cron
+    // que las conexiones personales, pero con su propio job en el historial.
+    id: 'fathom-citas',
+    label: 'Fathom — reuniones de la subcuenta',
+    route: 'cron/fathom-closers',
+    table: 'appointments',
+    requiredKeys: ['FATHOM_API_KEY'],
+    scheduler: 'vercel',
+  },
+  {
     id: 'analyze-calls',
     label: 'Análisis de llamadas con IA',
     route: 'cron/analyze-calls',
