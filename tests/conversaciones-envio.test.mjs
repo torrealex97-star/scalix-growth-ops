@@ -226,7 +226,7 @@ test('la pantalla ofrece responder, aprobar y descartar borradores, y la configu
   assert.match(p, /Aprobar y enviar/)
   assert.match(p, /disabled=\{!ventana\?\.abierta\}/)
   const shell = readFileSync('app/[tenant]/conversaciones/page.tsx', 'utf8')
-  assert.match(shell, /t !== 'agente' \|\| puedeIA/)
+  assert.match(shell, /t !== 'agente' && t !== 'automatizaciones'\) \|\| puedeIA/)
   const a = readFileSync('app/[tenant]/conversaciones/AgenteTab.tsx', 'utf8')
   // El encendido vive en un selector de tres modos y el autónomo pide confirmación explícita.
   assert.match(a, /ControlAgente/)

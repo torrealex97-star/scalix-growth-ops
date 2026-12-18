@@ -52,7 +52,7 @@ export async function marcarEcoDeIA(
     .select('data,created_at')
     .eq('tenant_id', tenantId)
     .eq('conversation_id', id)
-    .eq('kind', 'ia_intento')
+    .in('kind', ['ia_intento', 'automatizacion_intento'])
     .gte('created_at', desde)
     .limit(10)
   const intentos = ((data ?? []) as { data: { texto?: string }; created_at: string }[]).map((e) => ({

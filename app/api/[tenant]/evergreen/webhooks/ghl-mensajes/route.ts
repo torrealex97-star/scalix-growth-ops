@@ -8,6 +8,7 @@ import { marcarEcoDeIA } from '@/lib/conversaciones/eco'
 import { cfgDesdeEnv, descargarUsuariosGhl } from '@/lib/ghl/conversaciones'
 import { procesarMensajeEntrante } from '@/lib/conversaciones/orquestador'
 import { depsReales } from '@/lib/conversaciones/deps-reales'
+import { procesarAutomatizacionesEntrante, procesarOutboxTenant } from '@/lib/conversaciones/automatizaciones-bd'
 import { CLAVE_CONFIG_AGENTE, leerConfigAgente, modoParaNuevas } from '@/lib/conversaciones/config'
 import { CLAVE_DIAGNOSTICO_WEBHOOK, diagnosticarCuerpo } from '@/lib/conversaciones/diagnostico-webhook'
 
@@ -112,19 +113,33 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     return NextResponse.json({ error: 'No se pudo guardar el mensaje' }, { status: 500 })
   }
 
-  // Un mensaje ENTRANTE NUEVO puede activar al agente de IA. Va en segundo plano para responder a GHL al
-  // instante; el orquestador decide (apagado por defecto), es idempotente y deja auditoría de todo.
+  // Un mensaje ENTRANTE NUEVO puede activar una automatización (regla determinista) o, si ninguna responde, al
+  // agente de IA. Va en segundo plano para responder a GHL al instante; las dos capas son idempotentes y dejan
+  // auditoría. La automatización va ANTES de la cola: un mensaje nuevo cancela los seguimientos pendientes de la
+  // conversación y un seguimiento viejo no debe salir encima. Después se procesan las esperas que ya tocan.
   if (r.nuevo && mensaje.direccion === 'entrante') {
     const tenantId = tenantRow.id as string
     after(async () => {
       try {
-        const res = await procesarMensajeEntrante(
+        const deps = await depsReales(tenantId)
+        const auto = await procesarAutomatizacionesEntrante(
           sb,
           tenantId,
           r.conversationId,
-          mensaje.externalId,
-          await depsReales(tenantId)
+          { mensajeId: mensaje.externalId, texto: mensaje.texto },
+          deps
         )
+        if (!auto.ok) console.warn('[ghl-mensajes] automatizaciones:', auto.error)
+        else if (auto.error) console.warn('[ghl-mensajes] automatización:', auto.error)
+        try {
+          const outbox = await procesarOutboxTenant(sb, tenantId, deps, { deadline: Date.now() + 8_000, limite: 5 })
+          if (!outbox.ok) console.warn('[ghl-mensajes] cola de automatizaciones:', outbox.error)
+        } catch (e) {
+          console.warn('[ghl-mensajes] cola de automatizaciones:', e instanceof Error ? e.message : e)
+        }
+        // Si una automatización respondió o tomó el control, la IA no habla encima.
+        if (auto.ok && auto.maneja) return
+        const res = await procesarMensajeEntrante(sb, tenantId, r.conversationId, mensaje.externalId, deps)
         if (res.accion === 'error') console.warn('[ghl-mensajes] agente:', res.error)
       } catch (e) {
         console.error('[ghl-mensajes] el agente falló:', e instanceof Error ? e.message : e)

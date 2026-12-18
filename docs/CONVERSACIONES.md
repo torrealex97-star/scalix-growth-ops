@@ -239,14 +239,76 @@ plan de borrado de personas (`lib/privacidad/*`).
 
 ## Una sola pantalla
 
-`/conversaciones` reúne lo que antes estaba en `/setting-ai` y en las subpáginas del módulo, con **cuatro pestañas** en
+`/conversaciones` reúne lo que antes estaba en `/setting-ai` y en las subpáginas del módulo, con **cinco pestañas** en
 la URL (`?tab=`): **Conversaciones** (todas las conversaciones guardadas —webhook de GHL e importación de DM de IG y
 TikTok— con filtro por plataforma: Todas / Instagram / TikTok / Otros canales, estados, hilo, notas, borradores y
-respuestas), **Agente de IA** (solo admin/director: encendido, conexión, prompt, KPIs y ajustes), **Entrenamiento**
-(simulador, crítico y mejora del prompt) y **Métricas** (cómo se atienden los mensajes, en total y **por plataforma**).
-La antigua pestaña «Plataformas» se retiró porque duplicaba la bandeja con un snapshot aparte; `?tab=bandeja` y
-`?tab=plataformas` caen en **Conversaciones**. `/setting-ai`, `/conversaciones/agente` y `/conversaciones/metricas`
-redirigen a la pestaña correspondiente. «Setting AI» desaparece del menú.
+respuestas), **Agente de IA** (solo admin/director: encendido, conexión, prompt, KPIs y ajustes), **Automatizaciones**
+(solo admin/director: reglas deterministas sobre GHL), **Análisis** (análisis diario de conversaciones reales) y
+**Métricas** (cómo se atienden los mensajes, en total y **por plataforma**). La antigua pestaña «Plataformas» se retiró
+porque duplicaba la bandeja con un snapshot aparte; `?tab=bandeja` y `?tab=plataformas` caen en **Conversaciones**. El
+simulador de entrenamiento vive dentro de **Agente de IA**. `/setting-ai`, `/conversaciones/agente` y
+`/conversaciones/metricas` redirigen a la pestaña correspondiente. «Setting AI» desaparece del menú.
+
+## Automatizaciones de conversaciones (reglas sobre GHL)
+
+Motor determinista para responder, etiquetar, pasar a una persona o programar seguimientos sin depender de la IA. El
+envío sale por **GoHighLevel** (el mismo adaptador que usa el agente); el motor está desacoplado del canal para poder
+conectar el envío directo de Meta más adelante sin cambiar las reglas. No se usa la API directa de Meta ni la de TikTok.
+
+- **Disparadores:** palabra clave (contiene o exacta, sin distinguir tildes ni mayúsculas), origen declarado por el
+  workflow de GHL (`comentario`, `seguidor`, `privado`, con publicación opcional) y primer mensaje de la conversación.
+  Se puede acotar por canal (`instagram`, `facebook`, `whatsapp`, `tiktok`, `sms`, `email`, `chat`).
+- **Acciones en orden:** enviar mensaje (con `{{nombre}}`, `{{negocio}}`, `{{enlace_agenda}}`), añadir etiquetas, pasar a
+  IA (`borrador` o `autonomo`), pausar IA / pasar a una persona (con reparto opcional), cambiar estado y esperar. Cada
+  automatización admite como máximo una espera.
+- **Prioridad y exclusividad:** gana la regla activa de mayor prioridad; una sola regla actúa por mensaje. Si la regla
+  responde o pausa la IA, el orquestador de IA no contesta encima; si solo etiqueta o cambia el modo, la IA puede seguir.
+- **Seguridad:** se respeta la ventana de 24 h (48 h en TikTok), la etiqueta `no-contactar`, las conversaciones
+  `resuelta` y que una persona no haya tomado el hilo. Un fallo de envío deja la ejecución en error, pasa la conversación
+  a `abierta` con la IA apagada y registra un evento `traspaso`; no se reintenta a ciegas.
+- **Seguimientos programados (cola `conversation_outbox`):**
+  - **Tiempo:** entre 1 y 23 h por paso, contado desde que se programa (normalmente justo después del mensaje del lead).
+    `programarSeguimiento` (`lib/conversaciones/seguimientos.ts`) rechaza menos de 1 h, más de 23 h y cualquier vencimiento
+    que caiga fuera de la ventana de 24 h del último mensaje entrante. La BD lo refuerza con `base_inbound_at` y
+    `due_at < base_inbound_at + 24 h`.
+  - **Sin envíos en frío:** sin un mensaje entrante válido no se programa nada (`sin_entrante`). Antes de enviar se
+    vuelve a comprobar la ventana (24 h; TikTok mantiene su ventana de 48 h en `estadoVentana`), la etiqueta
+    `no-contactar`, que la conversación no esté `resuelta`, que la regla siga activa y que no haya una respuesta humana.
+    Si el lead responde (cuando `solo_si_sin_respuesta` está activo) o una persona contesta, el seguimiento se omite.
+    Las respuestas se cuentan por consulta dirigida, sin depender de un límite de mensajes del hilo. Si la regla cambió
+    y la espera ya no está en el mismo paso, el seguimiento se omite (`automatizacion_cambiada`).
+  - **Cancelación al responder:** cuando llega un mensaje entrante nuevo, los seguimientos `pendiente` de esa conversación
+    pasan a `omitido` (`respondio_lead`) antes de evaluar reglas, aunque no haya reglas activas; los que ya están
+    `enviando` no se tocan a mitad de envío. Un reintento del mismo mensaje no cancela el seguimiento que ese mensaje
+    ya programó. En el webhook, la automatización se evalúa antes que la cola para que un seguimiento viejo no salga
+    encima del mensaje nuevo.
+  - **Idempotencia:** una fila por `(tenant_id, run_id, paso)` (único en BD). El alta pasa por
+    `conversation_outbox_encolar`, que devuelve `duplicado` si ya existe la fila, y el envío se reclama con
+    `conversation_outbox_reclamar`, que cambia `pendiente → enviando` de forma atómica antes de llamar a GHL; un
+    reintento del webhook o dos workers no duplican el mensaje. Un claim `enviando` de más de 5 min se recupera como
+    `error` (`claim_vencido`), pasa la conversación a una persona y **no se reintenta a ciegas** (podría haber salido
+    ya).
+  - **Límites por subcuenta:** máximo 200 seguimientos pendientes/enviando, 200 enviados por día UTC y 1 pendiente por
+    conversación (índice único parcial en BD). El encolado y el reclamo pasan por las funciones SQL
+    `conversation_outbox_encolar` y `conversation_outbox_reclamar`, que toman un candado de transacción por subcuenta
+    (`pg_advisory_xact_lock`) antes de contar y escribir: dos peticiones concurrentes no pueden pasar ambas el mismo
+    límite. El cupo diario se reserva al reclamar y cuenta lo enviado hoy más lo que otro worker ya reclamó hoy; si no
+    se puede contar, no se envía. Si se llena la cola de la conversación o de la subcuenta, la ejecución queda
+    `omitido` (`limite_conversacion` / `limite_pendientes_tenant`); si se llena el cupo diario, el seguimiento queda
+    `pendiente` para la siguiente pasada.
+  - **Procesado:** de forma oportunista al recibir un mensaje de la subcuenta, en las pasadas diarias de Vercel (09:00 y
+    21:00 UTC) y con el botón «Procesar esperas ahora». La cadencia diaria limita la precisión: un seguimiento vence a su
+    hora y puede salir en la siguiente oportunidad o pasada, nunca antes; si para entonces la ventana se cerró, se omite.
+- **Comentario → DM:** el workflow de GHL debe declarar `origen=comentario` (y `publicacion` si se quiere separar por
+  publicación) en el webhook de mensajes. La respuesta pública al comentario queda en GHL; el motor responde en DM.
+- **Datos:** `conversation_automations`, `conversation_automation_runs` (idempotencia por regla, conversación y mensaje
+  disparador) y `conversation_outbox`. RLS restrictiva por subcuenta, lectura para roles de gestión y escritura solo por
+  rutas de servidor (service role). La migración `20261218120000_conversaciones_automatizaciones.sql` **no está aplicada
+  en producción**: hasta aplicarla, la pantalla avisa y no se envía nada. El dry-run `BEGIN…ROLLBACK` del 18-dic pasó
+  con aislamiento A/B y límites 200/200/1; `authenticated` solo conserva `SELECT` (sin REFERENCES/TRIGGER).
+- **Rutas:** `GET/POST/PUT/DELETE /api/[tenant]/evergreen/conversaciones/automatizaciones`,
+  `POST …/automatizaciones/ejecutar` y `GET /api/[tenant]/evergreen/cron/conversaciones-automatizaciones` (solo
+  `CRON_SECRET`, declarado en `lib/ops/sync-health.ts`).
 
 ## Notas privadas y replay temporal
 
