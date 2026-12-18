@@ -5,6 +5,7 @@ import { isValidWebhookSecret } from '@/lib/webhooks/verifySecret'
 import { normalizarMensajeGhl } from '@/lib/conversaciones/ingesta'
 import { registrarMensaje } from '@/lib/conversaciones/persistir'
 import { marcarEcoDeIA } from '@/lib/conversaciones/eco'
+import { cfgDesdeEnv, descargarUsuariosGhl } from '@/lib/ghl/conversaciones'
 import { procesarMensajeEntrante } from '@/lib/conversaciones/orquestador'
 import { depsReales } from '@/lib/conversaciones/deps-reales'
 import { CLAVE_CONFIG_AGENTE, leerConfigAgente, modoParaNuevas } from '@/lib/conversaciones/config'
@@ -76,7 +77,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
   const normalizado = normalizarMensajeGhl(payload)
   if (!normalizado) return NextResponse.json({ ok: true, guardado: false, motivo: 'no es un mensaje guardable' })
   // El eco de un envío del agente de IA se guarda como mensaje de la IA, no como respuesta de una persona.
-  const mensaje = await marcarEcoDeIA(sb, tenantRow.id as string, normalizado)
+  const eco = await marcarEcoDeIA(sb, tenantRow.id as string, normalizado)
+  // Si el mensaje es el eco de un envío de la IA, su `userId` es el de la cuenta que envía, no un setter: no se usa.
+  const mensaje = eco.autor === 'ia' ? { ...eco, asignadoExternoId: undefined } : eco
+  const ghlCfg = cfgDesdeEnv({ GHL_API_TOKEN: cfg.GHL_API_TOKEN, GHL_LOCATION_ID: cfg.GHL_LOCATION_ID })
 
   // Modo con el que nacen las conversaciones nuevas (el que se eligió en «Agente de IA»). Se lee solo si hay que
   // crear una; si no se puede leer, nace con la IA apagada.
@@ -90,6 +94,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
         .maybeSingle()
       if (error) return 'off'
       return modoParaNuevas(leerConfigAgente((data as { value?: string } | null)?.value ?? null).config)
+    },
+    // Setter humano: el webhook trae su id (`assignedTo` o el usuario del mensaje); aquí se resuelve el nombre.
+    // Solo se llama si la conversación nace o cambia de asignado (ver registrarMensaje).
+    nombreAsignado: async (externalId) => {
+      if (!ghlCfg) return null
+      try {
+        const usuarios = await descargarUsuariosGhl(ghlCfg, { deadlineMs: Date.now() + 4_000 })
+        return usuarios.get(externalId)?.name ?? null
+      } catch {
+        return null
+      }
     },
   })
   if (!r.ok) {

@@ -4,7 +4,8 @@
 
 export type FilaMensaje = { conversation_id: string; direction: string; author: string; sent_at: string }
 export type FilaEvento = { conversation_id: string; kind: string; data: Record<string, unknown> | null }
-export type FilaConversacionMetrica = { id: string; contact_id: string | null }
+export type FilaConversacionMetrica = { id: string; contact_id: string | null; channel?: string | null }
+export type MetricasPorCanal = MetricasConversaciones & { canal: string }
 export type CitaPosterior = { contact_id: string | null; created_at: string }
 
 export type MetricasConversaciones = {
@@ -120,4 +121,40 @@ export function calcularMetricas(
     enviosIA,
     agendasPosteriores: agendas,
   }
+}
+
+// Mismas métricas agrupadas por plataforma (`conversations.channel`). Instagram y TikTok van primero;
+// el resto, por orden alfabético. Un canal sin mensajes del lead en el periodo no aparece (no hay fila
+// vacía que parezca un cero).
+const ORDEN_CANAL = ['instagram', 'tiktok']
+export function calcularMetricasPorCanal(
+  conversaciones: readonly FilaConversacionMetrica[],
+  mensajes: readonly FilaMensaje[],
+  eventos: readonly FilaEvento[],
+  citas: readonly CitaPosterior[] | null
+): MetricasPorCanal[] {
+  const grupos = new Map<string, FilaConversacionMetrica[]>()
+  for (const c of conversaciones) {
+    const canal = c.channel?.trim() || 'chat'
+    const lista = grupos.get(canal)
+    if (lista) lista.push(c)
+    else grupos.set(canal, [c])
+  }
+  const resultado: MetricasPorCanal[] = []
+  for (const [canal, convs] of grupos) {
+    const ids = new Set(convs.map((c) => c.id))
+    const m = calcularMetricas(
+      convs,
+      mensajes.filter((x) => ids.has(x.conversation_id)),
+      eventos.filter((x) => ids.has(x.conversation_id)),
+      citas
+    )
+    if (m.conversaciones === 0) continue
+    resultado.push({ canal, ...m })
+  }
+  const posicion = (canal: string) => {
+    const i = ORDEN_CANAL.indexOf(canal)
+    return i === -1 ? ORDEN_CANAL.length : i
+  }
+  return resultado.sort((a, b) => posicion(a.canal) - posicion(b.canal) || a.canal.localeCompare(b.canal))
 }

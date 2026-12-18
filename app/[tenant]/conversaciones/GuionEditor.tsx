@@ -190,8 +190,8 @@ export default function GuionEditor({ tenant, guion }: { tenant: string; guion: 
         >
           {ocupado ? 'Guardando…' : 'Guardar guion'}
         </Button>
-        <Link href="?tab=entrenamiento" className="text-xs text-brand-400 underline">
-          Probar en Entrenamiento (guarda antes de salir)
+        <Link href="?tab=agente" className="text-xs text-brand-400 underline">
+          Probar en Agente de IA › Simulador (guarda antes de salir)
         </Link>
       </div>
 

@@ -348,3 +348,48 @@ test('registrarMensaje: la publicación se guarda con el origen, una vez, y sola
     publicacion: 'Reel del lunes',
   })
 })
+
+test('ingesta: el webhook lee el setter asignado (`assignedTo`) o el usuario del mensaje, y no inventa si falta', () => {
+  assert.equal(msg({ assignedTo: 'u-ghl-9' }).asignadoExternoId, 'u-ghl-9')
+  assert.equal(msg({ assignedTo: '  ', userId: 'u-sender-2' }).asignadoExternoId, 'u-sender-2')
+  assert.equal(msg({ assignedToUserId: 'u-3' }).asignadoExternoId, 'u-3')
+  assert.equal(msg().asignadoExternoId, undefined)
+})
+
+test('webhook: una conversación nueva guarda el setter humano y su nombre; el mismo setter no se vuelve a resolver', async () => {
+  const db = { contacts: [] }
+  const llamadas = []
+  const sb = cliente(db)
+  const resolver = async (id) => {
+    llamadas.push(id)
+    return id === 'u-ghl-9' ? 'Ana' : null
+  }
+  await registrarMensaje(sb, 'T', msg({ assignedTo: 'u-ghl-9' }), { nombreAsignado: resolver })
+  assert.equal(db.conversations[0].assignee_external_id, 'u-ghl-9')
+  assert.equal(db.conversations[0].assignee_name, 'Ana')
+  assert.deepEqual(llamadas, ['u-ghl-9'])
+
+  // Mensaje nuevo del mismo setter: no repite la llamada externa.
+  await registrarMensaje(sb, 'T', msg({ messageId: 'm2', assignedTo: 'u-ghl-9', dateAdded: '2026-10-22T10:05:00Z' }), {
+    nombreAsignado: resolver,
+  })
+  assert.deepEqual(llamadas, ['u-ghl-9'])
+
+  // Reasignación a otro setter: se actualiza la conversación aunque el mensaje llegue después.
+  await registrarMensaje(sb, 'T', msg({ messageId: 'm3', assignedTo: 'u-ghl-10', dateAdded: '2026-10-22T10:10:00Z' }), {
+    nombreAsignado: resolver,
+  })
+  assert.equal(db.conversations[0].assignee_external_id, 'u-ghl-10')
+  assert.equal(db.conversations[0].assignee_name, null, 'sin nombre resoluble se guarda el id, no un nombre inventado')
+  assert.deepEqual(llamadas, ['u-ghl-9', 'u-ghl-10'])
+})
+
+test('webhook: la ruta resuelve el nombre del setter de GHL solo al guardar y descarta el usuario si el mensaje es eco de la IA', () => {
+  const r = readFileSync('app/api/[tenant]/evergreen/webhooks/ghl-mensajes/route.ts', 'utf8')
+  assert.match(r, /descargarUsuariosGhl\(ghlCfg/)
+  assert.match(r, /nombreAsignado: async \(externalId\)/)
+  assert.match(r, /eco\.autor === 'ia' \? \{ \.\.\.eco, asignadoExternoId: undefined \}/)
+  const p = readFileSync('lib/conversaciones/persistir.ts', 'utf8')
+  assert.match(p, /assignee_external_id: asignadoNuevo/)
+  assert.match(p, /cambioAsignado/)
+})

@@ -9,6 +9,7 @@ import {
   hiloDeDm,
   resumenDeHilo,
   sincronizarDmGhl,
+  nombreDeAsignado,
 } from '../lib/conversaciones/sincronizar.ts'
 
 const AHORA = Date.parse('2026-06-10T12:00:00Z')
@@ -178,4 +179,12 @@ test('solo entran los mensajes de las cuentas de la subcuenta; sin lista no se i
   assert.deepEqual([r.sinCuentas, r.conDm, r.cuentasAjenas], [true, 0, ['marca_propia']])
   assert.equal(e.tablas.conversations.length, 0)
   assert.equal(e.tablas.integration_settings.length, 0)
+})
+
+test('nombreDeAsignado: conserva el nombre si el setter es el mismo y no lo arrastra al cambiar de persona', () => {
+  const previo = { assignee_external_id: 'u1', assignee_name: 'Ana' }
+  assert.equal(nombreDeAsignado(previo, { externalId: 'u1', nombre: null }), 'Ana')
+  assert.equal(nombreDeAsignado(previo, { externalId: 'u1', nombre: 'Ana María' }), 'Ana María')
+  assert.equal(nombreDeAsignado(previo, { externalId: 'u2', nombre: null }), null)
+  assert.equal(nombreDeAsignado(previo, { externalId: null, nombre: null }), null)
 })
