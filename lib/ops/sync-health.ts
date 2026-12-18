@@ -222,6 +222,16 @@ export const SYNC_DEFS: SyncDef[] = [
     scheduler: 'vercel',
   },
   {
+    // Pasos con espera de las automatizaciones de conversaciones (reglas por palabra clave, origen o primer
+    // mensaje). La cadencia es diaria; las esperas también se procesan al recibir un mensaje de la subcuenta.
+    id: 'conversaciones-automatizaciones',
+    label: 'Conversaciones — esperas de automatizaciones',
+    route: 'cron/conversaciones-automatizaciones',
+    table: 'conversation_outbox',
+    requiredKeys: ['GHL_API_TOKEN', 'GHL_LOCATION_ID'],
+    scheduler: 'vercel',
+  },
+  {
     id: 'youtube-backfill',
     label: 'Backfill de reels antiguos a YouTube',
     route: 'cron/youtube-backfill',
