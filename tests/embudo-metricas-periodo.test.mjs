@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import test from 'node:test'
+
+test('la analítica del embudo calcula los % del periodo con numerador y denominador reales', () => {
+  const page = readFileSync('app/[tenant]/analitica/embudo/page.tsx', 'utf8')
+
+  // Comparativa de equipo: los % salen de las mismas etapas del embudo y del periodo filtrado.
+  assert.match(page, /const funnel = buildPeriodFunnel\(\[\], appts, pSales, true, range\)/)
+  assert.match(page, /bookedSC > 0 \? pct\(liveSC, bookedSC\) : '—'/)
+  assert.match(page, /liveSC > 0 \? pct\(closes, liveSC\) : '—'/)
+  assert.doesNotMatch(page, /closeRate: '—'/)
+  assert.match(page, /\{r\.liveSC\} de \{r\.bookedSC\}/)
+  assert.match(page, /\{r\.closes\} de \{r\.liveSC\}/)
+
+  // El embudo enseña la caída entre pasos consecutivos y no la oculta con activityOnly.
+  assert.match(page, /metrics\.liveSalesCalls \/ metrics\.bookedSalesCalls/)
+  assert.match(page, /metrics\.offers \/ metrics\.liveSalesCalls/)
+  assert.match(page, /metrics\.closes \/ metrics\.offers/)
+  assert.doesNotMatch(page, /<ConnectedFunnel[\s\S]{0,120}activityOnly/)
+
+  // Las tasas antes fijas en «—» se calculan con los cierres del periodo.
+  assert.match(page, /value=\{pct\(metrics\.closes, metrics\.offers\)\}/)
+  assert.match(page, /value=\{pct\(metrics\.closes, metrics\.liveSalesCalls\)\}/)
+  assert.match(page, /value=\{pct\(metrics\.closes, metrics\.bookedSalesCalls\)\}/)
+})
+
+test('«Qué responde la gente» respeta el rango de fechas y la persona del filtro de la página', () => {
+  const page = readFileSync('app/[tenant]/analitica/embudo/page.tsx', 'utf8')
+  const panel = readFileSync('components/os/QualificationInsights.tsx', 'utf8')
+
+  assert.match(page, /<QualificationInsights\s+desde=\{range\.from \? range\.from\.toISOString\(\) : null\}/)
+  assert.match(page, /hasta=\{range\.to \? range\.to\.toISOString\(\) : null\}/)
+  assert.match(page, /personId=\{personId === 'all' \? null : personId\}/)
+
+  // La consulta aplica el rango y la persona, pagina completo y no corta en 2.000 filas.
+  assert.match(panel, /query = query\.gte\('appointment_datetime', desde\)/)
+  assert.match(panel, /query = query\.lte\('appointment_datetime', hasta\)/)
+  assert.match(panel, /query = query\.or\(`closer_id\.eq\.\$\{personId\},setter_id\.eq\.\$\{personId\}`\)/)
+  assert.match(panel, /fetchAllRows<FilaCita>/)
+  assert.doesNotMatch(panel, /\.limit\(2000\)/)
+
+  // Lee también la cualificación ya fusionada y agrupa el resto para que los % sumen 100%.
+  assert.match(panel, /qualification: r\.qualification \?\? null/)
+  assert.match(panel, /Otros \(\$\{resto\.length\} opciones\)/)
+})

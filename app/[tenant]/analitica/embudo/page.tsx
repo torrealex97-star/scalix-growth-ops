@@ -16,7 +16,7 @@ import { PeriodFilterBar } from '@/components/os/PeriodFilterBar'
 import { TrendChart } from '@/components/os/TrendChart'
 import { DEFAULT_PERIOD, getPeriodRange, inPeriod, type PeriodPreset } from '@/lib/filters/period'
 import { originLabel } from '@/lib/ads/funnel'
-import { isAttended, summarizeAttendance } from '@/lib/appointments/status'
+import { isAttended } from '@/lib/appointments/status'
 import { countryISOForPhone, regionForISO } from '@/lib/phone'
 import { metodoDePlan } from '@/lib/metrics/agregados'
 import { canonicalizeAppointments } from '@/lib/canonical/dedup'
@@ -368,37 +368,33 @@ function VentasMetricasCompleta() {
   )
   const periodSales = useMemo(() => sales.filter((s) => inPeriod(s.sale_date, range)), [sales, range])
 
-  // Comparativa de equipo: métricas clave de cada persona en el mismo periodo, una al lado de
-  // otra, para comparar rendimiento (en vez de tener que cambiar el selector uno a uno).
+  // Comparativa de equipo: cada persona con los mismos pasos y el mismo periodo que el embudo.
+  // Los % son caídas entre pasos consecutivos (asistencias / agendadas y cierres / asistencias),
+  // calculados con el mismo buildPeriodFunnel y nunca con un literal fijo.
   const teamComparison = useMemo(() => {
     return people
       .map((p) => {
         const appts = periodAppointments.filter((a) => a.setter_id === p.id || a.closer_id === p.id)
-        const salesCalls = appts
-        const bookedSC = salesCalls.length
-        const pastCalls = salesCalls.filter(
-          (a) => !a.appointment_datetime || Date.parse(a.appointment_datetime) <= Date.now()
-        )
-        const liveSC = pastCalls.filter(
-          (a) => isAttended(a.status) && Date.parse(a.appointment_datetime) <= Date.now()
-        ).length
-        const attendance = summarizeAttendance(pastCalls)
         const pSales = periodSales.filter((s) => s.closer_id === p.id || s.setter_id === p.id)
-        const activeSales = pSales.filter(cuentaComoVenta)
+        const funnel = buildPeriodFunnel([], appts, pSales, true, range)
+        const bookedSC = funnel.agendas
+        const liveSC = funnel.asistencias
+        const closes = funnel.cierres
         return {
           id: p.id,
           name: p.full_name,
           bookedSC,
           liveSC,
-          showRate: attendance.showRate === null ? '—' : `${attendance.showRate.toFixed(1)}%`,
-          closes: activeSales.length,
-          closeRate: '—',
-          revenue: activeSales.reduce((acc, s) => acc + num(s.gross_amount), 0),
+          noShows: funnel.noShows,
+          showRate: bookedSC > 0 ? pct(liveSC, bookedSC) : '—',
+          closes,
+          closeRate: liveSC > 0 ? pct(closes, liveSC) : '—',
+          revenue: funnel.facturacion,
         }
       })
       .filter((r) => r.bookedSC > 0 || r.closes > 0)
       .sort((a, b) => b.revenue - a.revenue)
-  }, [people, periodAppointments, periodSales])
+  }, [people, periodAppointments, periodSales, range])
 
   // Agendas por región (LATAM/USA-Canadá/España/Europa), inferida del prefijo del teléfono del
   // contacto. Solo la ve el director (petición explícita: "unicamente para verlo yo").
@@ -609,23 +605,31 @@ function VentasMetricasCompleta() {
             </div>
             <div className="p-4 sm:p-5">
               <ConnectedFunnel
-                activityOnly
                 compact
                 stages={[
                   { label: 'Agendadas', value: metrics.bookedSalesCalls, conversion: null },
                   {
                     label: 'Asistencias',
                     value: metrics.liveSalesCalls,
-                    conversion: null,
+                    conversion:
+                      metrics.bookedSalesCalls > 0 ? (metrics.liveSalesCalls / metrics.bookedSalesCalls) * 100 : null,
                   },
                   {
                     label: 'Oferta',
                     value: metrics.offers,
-                    conversion: null,
+                    conversion: metrics.liveSalesCalls > 0 ? (metrics.offers / metrics.liveSalesCalls) * 100 : null,
                   },
-                  { label: 'Cierre', value: metrics.closes, conversion: null },
+                  {
+                    label: 'Cierre',
+                    value: metrics.closes,
+                    conversion: metrics.offers > 0 ? (metrics.closes / metrics.offers) * 100 : null,
+                  },
                 ]}
               />
+              <p className="mt-2 text-xs text-muted-foreground">
+                Todas las etapas y sus % de caída corresponden al periodo seleccionado. Cada % es la etapa actual
+                dividida por la anterior (asistencias / agendadas, ofertas / asistencias y cierres / ofertas).
+              </p>
             </div>
           </section>
 
@@ -770,21 +774,21 @@ function VentasMetricasCompleta() {
               />
               <KPICard
                 title="% oferta → cierre"
-                value="—"
+                value={pct(metrics.closes, metrics.offers)}
                 icon={Trophy}
-                description="Requiere ventas enlazadas a las ofertas de la misma cohorte"
+                description="Cierres / ofertas del periodo"
               />
               <KPICard
                 title="% atendidas → cierre"
-                value="—"
+                value={pct(metrics.closes, metrics.liveSalesCalls)}
                 icon={Trophy}
-                description="Requiere ventas enlazadas a las asistencias de la misma cohorte"
+                description="Cierres / asistencias del periodo"
               />
               <KPICard
                 title="% agendadas → cierre"
-                value="—"
+                value={pct(metrics.closes, metrics.bookedSalesCalls)}
                 icon={Trophy}
-                description="Los hechos del periodo no representan una cohorte de conversión"
+                description="Cierres / agendas del periodo"
               />
               <KPICard
                 title="% del pipeline cerrado"
@@ -849,6 +853,7 @@ function VentasMetricasCompleta() {
                       <th className="text-left px-4 py-2 font-medium">Persona</th>
                       <th className="text-right px-4 py-2 font-medium">Llamadas agendadas</th>
                       <th className="text-right px-4 py-2 font-medium">Asistencias</th>
+                      <th className="text-right px-4 py-2 font-medium">No shows</th>
                       <th className="text-right px-4 py-2 font-medium">Tasa de asistencia</th>
                       <th className="text-right px-4 py-2 font-medium">Cierres</th>
                       <th className="text-right px-4 py-2 font-medium">Tasa de cierre</th>
@@ -861,15 +866,31 @@ function VentasMetricasCompleta() {
                         <td className="px-4 py-2 text-foreground font-medium">{r.name}</td>
                         <td className="px-4 py-2 text-right text-foreground">{r.bookedSC}</td>
                         <td className="px-4 py-2 text-right text-foreground">{r.liveSC}</td>
-                        <td className="px-4 py-2 text-right text-muted-foreground">{r.showRate}</td>
+                        <td className="px-4 py-2 text-right text-foreground">{r.noShows}</td>
+                        <td className="px-4 py-2 text-right text-muted-foreground">
+                          <div>{r.showRate}</div>
+                          <div className="text-[10px] text-muted-foreground/80">
+                            {r.liveSC} de {r.bookedSC}
+                          </div>
+                        </td>
                         <td className="px-4 py-2 text-right text-foreground">{r.closes}</td>
-                        <td className="px-4 py-2 text-right text-muted-foreground">{r.closeRate}</td>
+                        <td className="px-4 py-2 text-right text-muted-foreground">
+                          <div>{r.closeRate}</div>
+                          <div className="text-[10px] text-muted-foreground/80">
+                            {r.closes} de {r.liveSC}
+                          </div>
+                        </td>
                         <td className="px-4 py-2 text-right text-foreground">{formatCurrency(r.revenue)}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
+              <p className="text-xs text-muted-foreground mt-2">
+                Tasa de asistencia = asistencias / llamadas agendadas del periodo (las citas futuras o sin marcar
+                cuentan en el denominador y no se asumen como no-show). Tasa de cierre = cierres / asistencias del
+                periodo.
+              </p>
             </div>
           )}
 
@@ -897,7 +918,11 @@ function VentasMetricasCompleta() {
       {/* Qué responde la gente (respuestas del formulario de cualificación de leads):
           movida aquí desde el dashboard principal — es lectura de cierre de venta, no vista
           general del negocio (§ jerarquía de lectura del dashboard). */}
-      <QualificationInsights />
+      <QualificationInsights
+        desde={range.from ? range.from.toISOString() : null}
+        hasta={range.to ? range.to.toISOString() : null}
+        personId={personId === 'all' ? null : personId}
+      />
     </div>
   )
 }
