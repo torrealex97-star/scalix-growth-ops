@@ -869,14 +869,14 @@ function VentasMetricasCompleta() {
                         <td className="px-4 py-2 text-right text-foreground">{r.noShows}</td>
                         <td className="px-4 py-2 text-right text-muted-foreground">
                           <div>{r.showRate}</div>
-                          <div className="text-[10px] text-muted-foreground/80">
+                          <div className="text-3xs text-muted-foreground/80">
                             {r.liveSC} de {r.bookedSC}
                           </div>
                         </td>
                         <td className="px-4 py-2 text-right text-foreground">{r.closes}</td>
                         <td className="px-4 py-2 text-right text-muted-foreground">
                           <div>{r.closeRate}</div>
-                          <div className="text-[10px] text-muted-foreground/80">
+                          <div className="text-3xs text-muted-foreground/80">
                             {r.closes} de {r.liveSC}
                           </div>
                         </td>
