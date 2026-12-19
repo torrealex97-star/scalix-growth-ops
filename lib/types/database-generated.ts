@@ -1,4 +1,4 @@
-// GENERADO — no editar a mano. Fuente: OpenAPI de PostgREST (2026-12-18T16:11:44.170Z).
+// GENERADO — no editar a mano. Fuente: OpenAPI de PostgREST (2026-12-19T14:50:23.011Z).
 // Regenerar con: npm run tipos:bd  (y commitear). El test tests/esquema-tenant-invariante.test.mjs
 // comprueba que este artefacto sigue fresco respecto al esquema vivo.
 // Espejo exacto del esquema public de Supabase; los tipos de APP siguen en lib/types/database.ts.
@@ -2422,6 +2422,85 @@ export type EsquemaPublico = {
         updated_at: string | undefined
       }
     }
+    ConversationAutomationRuns: {
+      Row: {
+        id: string
+        tenant_id: string
+        automation_id: string
+        conversation_id: string
+        trigger_message_id: string
+        estado: string
+        paso: number
+        ultimo_entrante_en: string | null
+        datos: Json
+        created_at: string
+        updated_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        automation_id: string
+        conversation_id: string
+        trigger_message_id: string
+        estado: string | undefined
+        paso: number | undefined
+        ultimo_entrante_en: string | null | undefined
+        datos: Json
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        automation_id: string | undefined
+        conversation_id: string | undefined
+        trigger_message_id: string | undefined
+        estado: string | undefined
+        paso: number | undefined
+        ultimo_entrante_en: string | undefined
+        datos: Json | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+    }
+    ConversationAutomations: {
+      Row: {
+        id: string
+        tenant_id: string
+        nombre: string
+        activa: boolean
+        prioridad: number
+        disparador: Json
+        acciones: Json
+        creado_por: string | null
+        created_at: string
+        updated_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        nombre: string
+        activa: boolean | undefined
+        prioridad: number | undefined
+        disparador: Json
+        acciones: Json
+        creado_por: string | null | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        nombre: string | undefined
+        activa: boolean | undefined
+        prioridad: number | undefined
+        disparador: Json | undefined
+        acciones: Json | undefined
+        creado_por: string | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+    }
     ConversationEvents: {
       Row: {
         id: string
@@ -2516,6 +2595,53 @@ export type EsquemaPublico = {
         pinned: boolean | undefined
         created_at: string | undefined
         updated_at: string | undefined
+      }
+    }
+    ConversationOutbox: {
+      Row: {
+        id: string
+        tenant_id: string
+        conversation_id: string
+        run_id: string
+        paso: number
+        base_inbound_at: string
+        due_at: string
+        estado: string
+        solo_si_sin_respuesta: boolean
+        motivo: string | null
+        claimed_at: string | null
+        sent_at: string | null
+        created_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        conversation_id: string
+        run_id: string
+        paso: number
+        base_inbound_at: string
+        due_at: string
+        estado: string | undefined
+        solo_si_sin_respuesta: boolean | undefined
+        motivo: string | null | undefined
+        claimed_at: string | null | undefined
+        sent_at: string | null | undefined
+        created_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        conversation_id: string | undefined
+        run_id: string | undefined
+        paso: number | undefined
+        base_inbound_at: string | undefined
+        due_at: string | undefined
+        estado: string | undefined
+        solo_si_sin_respuesta: boolean | undefined
+        motivo: string | undefined
+        claimed_at: string | undefined
+        sent_at: string | undefined
+        created_at: string | undefined
       }
     }
     Conversations: {
