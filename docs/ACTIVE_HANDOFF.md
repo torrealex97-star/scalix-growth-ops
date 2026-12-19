@@ -29,6 +29,14 @@ rama `dependabot/npm_and_yarn/minor-and-patch-164303d707` borrada (remota y loca
 `/tmp/wt-dep784` eliminado. `main` local en `122a658b`; deployment `READY` con SHA
 `122a658bfdda6b372850745c465fbfba1eb3deea`.
 
+**QA manual aislado del CI (19-dic, Buffy) — PR #853 fusionada (`5d093f05`) y desplegada.** El smoke
+E2E del CI ya no usa el tenant `qa-e2e`: usa su tenant propio `qa-e2e-ci` con usuarios propios
+(`admin@qa-e2e-ci.test`, `colaborador@qa-e2e-ci.test`). `lib/e2e/tenant.ts` resuelve el slug y
+rechaza los tenants de QA manual reservados (`qa-e2e` y `qa-manual`), así que ni el setup ni el
+teardown pueden limpiar actividad ni rotar la contraseña de la QA manual. Verificado en la BD:
+`qa-e2e` conserva sus usuarios y `qa-e2e-ci` existe como tenant aparte. CI completo en verde,
+incluido el Smoke E2E; deployment `READY` con SHA `5d093f0560e67bff2a010180008ba95be756e2d1`.
+
 **Estado (29-nov):** esta auditoría ya está en `main` — push directo `ab1ebae1..6952fc9f`, sin PR; Vercel construye
 desde ese commit. Lo que sigue abierto abajo es solo lo que necesita acceso de Alex (`PASOS_ALEX.md` §6).
 
