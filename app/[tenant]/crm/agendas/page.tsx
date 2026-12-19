@@ -123,10 +123,30 @@ function isSameDay(a: Date, b: Date): boolean {
 }
 
 const LEAD_SCORE_DOT: Record<LeadScore['nivel'], string> = {
-  alto: 'bg-emerald-400',
-  medio: 'bg-amber-400',
-  bajo: 'bg-red-400',
-  sin_datos: 'bg-muted-foreground/50',
+  alto: 'bg-emerald-400 ring-emerald-200/70',
+  medio: 'bg-amber-400 ring-amber-200/70',
+  bajo: 'bg-red-400 ring-red-200/70',
+  // Visible siempre: con `bg-muted-foreground/50` la ausencia de datos desaparecía sobre el fondo.
+  sin_datos: 'bg-zinc-400 ring-zinc-200/80',
+}
+
+const LEAD_SCORE_LABEL: Record<LeadScore['nivel'], string> = {
+  alto: 'Cualificación alta',
+  medio: 'Cualificación media',
+  bajo: 'Cualificación baja',
+  sin_datos: 'Cualificación sin datos',
+}
+
+function LeadScoreDot({ score, size = 'sm' }: { score: LeadScore; size?: 'sm' | 'md' }) {
+  const detalle = score.puntuacion === null ? 'sin datos' : `${score.puntuacion}/100`
+  return (
+    <span
+      role="img"
+      aria-label={`${LEAD_SCORE_LABEL[score.nivel]}: ${detalle}`}
+      title={`${LEAD_SCORE_LABEL[score.nivel]} · ${detalle}`}
+      className={`inline-block shrink-0 rounded-full ring-1 ${size === 'md' ? 'h-2.5 w-2.5' : 'h-2 w-2'} ${LEAD_SCORE_DOT[score.nivel]}`}
+    />
+  )
 }
 
 export default function AppointmentsPage() {
@@ -1460,6 +1480,17 @@ export default function AppointmentsPage() {
     getFilteredRowModel: filteredRowModel,
   })
 
+  // Orden cronológico de las citas visibles en el calendario para moverse entre ellas desde el
+  // panel de detalle sin cerrarlo (clave en móvil, donde volver a pulsar una tarjeta es incómodo).
+  const navAppointments = useMemo(
+    () =>
+      [...calendarAppointments].sort(
+        (a, b) => new Date(a.appointment_datetime).getTime() - new Date(b.appointment_datetime).getTime()
+      ),
+    [calendarAppointments]
+  )
+  const selectedNavIndex = selectedAppointment ? navAppointments.findIndex((a) => a.id === selectedAppointment.id) : -1
+
   // Closers/setters (y cold callers) pueden marcar asistencia/estado de SUS agendas; el endpoint
   // server-side valida que sea su propia agenda. Liderazgo puede con todas.
   const canChangeStatus = ['admin', 'director', 'manager', 'closer', 'setter', 'cold_caller'].includes(currentUserRole)
@@ -1490,10 +1521,10 @@ export default function AppointmentsPage() {
       </div>
 
       {/* View switcher */}
-      <div className="flex flex-wrap items-center gap-1 dashboard-card p-1 w-fit max-w-full">
+      <div className="flex items-center gap-1 dashboard-card p-1 w-fit max-w-full overflow-x-auto">
         <button
           onClick={() => setView('tabla')}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
+          className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
             view === 'tabla' ? 'bg-brand-600 text-white' : 'text-muted-foreground hover:text-foreground'
           }`}
         >
@@ -1502,7 +1533,7 @@ export default function AppointmentsPage() {
         </button>
         <button
           onClick={() => setView('calendario')}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
+          className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
             view === 'calendario' ? 'bg-brand-600 text-white' : 'text-muted-foreground hover:text-foreground'
           }`}
         >
@@ -1511,7 +1542,7 @@ export default function AppointmentsPage() {
         </button>
         <button
           onClick={() => setView('analisis')}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
+          className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
             view === 'analisis' ? 'bg-brand-600 text-white' : 'text-muted-foreground hover:text-foreground'
           }`}
         >
@@ -1520,7 +1551,7 @@ export default function AppointmentsPage() {
         </button>
         <button
           onClick={() => setView('metricas')}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
+          className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
             view === 'metricas' ? 'bg-brand-600 text-white' : 'text-muted-foreground hover:text-foreground'
           }`}
         >
@@ -1733,11 +1764,11 @@ export default function AppointmentsPage() {
 
       {view === 'calendario' && (
         <div className="space-y-4">
-          {/* Navegación de semana */}
-          <div className="flex items-center justify-between flex-wrap gap-3">
-            <div className="flex items-center gap-2 flex-wrap">
+          {/* Navegación de semana: botones con etiqueta en escritorio e iconos grandes en móvil */}
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-1.5 flex-wrap">
               {/* Toggle Día / Semana */}
-              <div className="flex rounded-md border border-border overflow-hidden">
+              <div className="flex shrink-0 rounded-md border border-border overflow-hidden">
                 <button
                   className={`px-3 py-1.5 text-sm ${calMode === 'day' ? 'bg-brand-600 text-white' : 'text-muted-foreground hover:text-foreground'}`}
                   onClick={() => {
@@ -1760,16 +1791,17 @@ export default function AppointmentsPage() {
               <Button
                 variant="outline"
                 size="sm"
-                className="border-border text-foreground"
+                className="border-border px-2 text-foreground sm:px-3"
+                aria-label={calMode === 'day' ? 'Día anterior' : 'Semana anterior'}
                 onClick={() => setWeekStart((prev) => addDays(prev, calMode === 'day' ? -1 : -7))}
               >
-                <ChevronLeft className="w-4 h-4 mr-1" />
-                {calMode === 'day' ? 'Día anterior' : 'Semana anterior'}
+                <ChevronLeft className="w-4 h-4 sm:mr-1" />
+                <span className="hidden sm:inline">{calMode === 'day' ? 'Día anterior' : 'Semana anterior'}</span>
               </Button>
               <Button
                 variant="outline"
                 size="sm"
-                className="border-border text-foreground"
+                className="border-border px-2.5 text-foreground sm:px-3"
                 onClick={() => setWeekStart(calMode === 'day' ? startOfDay(new Date()) : getMondayOfWeek(new Date()))}
               >
                 Hoy
@@ -1777,18 +1809,21 @@ export default function AppointmentsPage() {
               <Button
                 variant="outline"
                 size="sm"
-                className="border-border text-foreground"
+                className="border-border px-2 text-foreground sm:px-3"
+                aria-label={calMode === 'day' ? 'Día siguiente' : 'Semana siguiente'}
                 onClick={() => setWeekStart((prev) => addDays(prev, calMode === 'day' ? 1 : 7))}
               >
-                {calMode === 'day' ? 'Día siguiente' : 'Semana siguiente'}
-                <ChevronRight className="w-4 h-4 ml-1" />
+                <span className="hidden sm:inline sm:mr-1">
+                  {calMode === 'day' ? 'Día siguiente' : 'Semana siguiente'}
+                </span>
+                <ChevronRight className="w-4 h-4" />
               </Button>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 justify-between sm:justify-end">
               {calMode === 'week' && (isLeadership(currentUserRole as AppRole) || currentUserScope === 'team') && (
                 <Select value={calendarUserFilter} onValueChange={setCalendarUserFilter}>
-                  <SelectTrigger className="w-48 bg-card border-border">
+                  <SelectTrigger className="w-40 bg-card border-border sm:w-48">
                     <SelectValue placeholder="Todo el equipo" />
                   </SelectTrigger>
                   <SelectContent className="bg-card border-border">
@@ -1806,7 +1841,7 @@ export default function AppointmentsPage() {
                   </SelectContent>
                 </Select>
               )}
-              <p className="text-sm text-muted-foreground whitespace-nowrap">
+              <p className="text-xs text-muted-foreground whitespace-nowrap sm:text-sm">
                 {calMode === 'day'
                   ? formatDate(weekStart.toISOString())
                   : `${formatDate(weekDays[0].toISOString())} — ${formatDate(weekDays[6].toISOString())}`}
@@ -1816,15 +1851,25 @@ export default function AppointmentsPage() {
 
           {/* Modo día: elige qué closers ver como columnas (lanes). Vacío = todos. */}
           {calMode === 'day' && closers.length > 0 && (
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs text-muted-foreground">Closers:</span>
+            <div className="-mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1">
+              <span className="shrink-0 text-xs text-muted-foreground">Closers:</span>
+              <button
+                onClick={() => setDayCloserIds([])}
+                className={`min-h-8 shrink-0 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs transition-colors ${
+                  dayCloserIds.length === 0
+                    ? 'bg-brand-600 text-white border-brand-500'
+                    : 'bg-card text-muted-foreground border-border hover:text-foreground'
+                }`}
+              >
+                Todos
+              </button>
               {closers.map((c) => {
                 const on = dayCloserIds.includes(c.id)
                 return (
                   <button
                     key={c.id}
                     onClick={() => setDayCloserIds((prev) => (on ? prev.filter((x) => x !== c.id) : [...prev, c.id]))}
-                    className={`px-2.5 py-1 rounded-full text-xs border transition-colors ${
+                    className={`min-h-8 shrink-0 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs transition-colors ${
                       on
                         ? 'bg-brand-600 text-white border-brand-500'
                         : 'bg-card text-muted-foreground border-border hover:text-foreground'
@@ -1834,20 +1879,12 @@ export default function AppointmentsPage() {
                   </button>
                 )
               })}
-              {dayCloserIds.length > 0 && (
-                <button
-                  onClick={() => setDayCloserIds([])}
-                  className="text-xs text-muted-foreground hover:text-foreground underline"
-                >
-                  Ver todos
-                </button>
-              )}
             </div>
           )}
 
           {/* Grid semanal / diario */}
-          <div className="rounded-lg border border-border overflow-x-auto">
-            <div style={{ minWidth: calMode === 'day' ? 60 + calColumns.length * 220 : 980 }}>
+          <div className="rounded-lg border border-border overflow-x-auto overscroll-x-contain">
+            <div style={{ minWidth: calMode === 'day' ? 60 + calColumns.length * 170 : 900 }}>
               {/* Cabecera: días (semana) o closers (día) */}
               <div
                 className="grid border-b border-border"
@@ -1998,43 +2035,39 @@ export default function AppointmentsPage() {
                             } ${CATEGORY_BLOCK_CLASSES[category]} ${isCancelled ? 'z-10' : 'z-20'} ${appt.needs_followup ? 'ring-2 ring-indigo-400/70' : ''}`}
                           >
                             {tier !== 'full' ? (
-                              <p className="text-2xs leading-none text-foreground truncate flex items-center gap-1">
+                              <p className="text-2xs leading-none text-foreground flex items-center gap-1">
                                 {category === 'compra' && (
                                   <Banknote className="w-3 h-3 text-green-400 shrink-0" aria-label="Venta" />
                                 )}
                                 {appt.contact_id && devueltos.has(appt.contact_id) && (
                                   <Undo2 className="w-3 h-3 text-red-400 shrink-0" aria-label="Devuelto" />
                                 )}
-                                {new Intl.DateTimeFormat('es-ES', { hour: '2-digit', minute: '2-digit' }).format(
-                                  new Date(appt.appointment_datetime)
-                                )}{' '}
-                                {appt.contacts?.full_name || '—'}
+                                <span className="min-w-0 truncate">
+                                  {new Intl.DateTimeFormat('es-ES', { hour: '2-digit', minute: '2-digit' }).format(
+                                    new Date(appt.appointment_datetime)
+                                  )}{' '}
+                                  {appt.contacts?.full_name || '—'}
+                                </span>
                                 {tier === 'xs' && (
                                   <span className="ml-auto flex shrink-0 items-center gap-1">
                                     <span className="text-[9px] font-semibold tracking-wide text-muted-foreground">
                                       {leadOrigin.shortLabel}
                                     </span>
-                                    <span
-                                      className={`inline-block h-2 w-2 rounded-full ${LEAD_SCORE_DOT[leadScore.nivel]}`}
-                                      title={`Lead score: ${leadScore.puntuacion ?? 'sin datos'}`}
-                                    />
+                                    <LeadScoreDot score={leadScore} size="md" />
                                   </span>
                                 )}
                               </p>
                             ) : null}
                             {tier !== 'xs' ? (
-                              <p className="text-3xs text-brand-300 truncate flex items-center gap-1">
-                                {appt.closer?.full_name || 'Sin closer'}
+                              <p className="text-3xs text-brand-300 flex items-center gap-1">
+                                <span className="min-w-0 truncate">{appt.closer?.full_name || 'Sin closer'}</span>
                                 <span
-                                  className="ml-auto rounded border border-border/70 bg-background/30 px-1 py-0.5 text-[9px] font-semibold leading-none tracking-wide text-muted-foreground"
+                                  className="ml-auto shrink-0 rounded border border-border/70 bg-background/30 px-1 py-0.5 text-[9px] font-semibold leading-none tracking-wide text-muted-foreground"
                                   title={leadOrigin.detail}
                                 >
                                   {leadOrigin.shortLabel}
                                 </span>
-                                <span
-                                  className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${LEAD_SCORE_DOT[leadScore.nivel]}`}
-                                  title={`Lead score: ${leadScore.puntuacion ?? 'sin datos'}`}
-                                />
+                                <LeadScoreDot score={leadScore} size="md" />
                               </p>
                             ) : null}
                             {tier === 'full' ? (
@@ -2051,6 +2084,7 @@ export default function AppointmentsPage() {
                                   <p className="text-3xs text-muted-foreground truncate">{appt.setter.full_name}</p>
                                 )}
                                 <div className="flex items-center gap-1 flex-wrap mt-1">
+                                  <LeadScoreDot score={leadScore} size="md" />
                                   <Badge
                                     className={`border text-3xs gap-1 whitespace-nowrap ${CATEGORY_BADGE_CLASSES[category]}`}
                                   >
@@ -2148,6 +2182,33 @@ export default function AppointmentsPage() {
       {/* Detail Sheet */}
       <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
         <SheetContent className="bg-card border-border text-foreground w-full sm:max-w-xl overflow-y-auto">
+          {navAppointments.length > 1 && selectedNavIndex !== -1 && (
+            <div className="mb-4 flex items-center justify-between gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                className="border-border text-foreground"
+                disabled={selectedNavIndex <= 0}
+                onClick={() => setSelectedAppointment(navAppointments[selectedNavIndex - 1])}
+              >
+                <ChevronLeft className="w-4 h-4 mr-1" />
+                Anterior
+              </Button>
+              <span className="text-xs text-muted-foreground">
+                Cita {selectedNavIndex + 1} de {navAppointments.length}
+              </span>
+              <Button
+                variant="outline"
+                size="sm"
+                className="border-border text-foreground"
+                disabled={selectedNavIndex >= navAppointments.length - 1}
+                onClick={() => setSelectedAppointment(navAppointments[selectedNavIndex + 1])}
+              >
+                Siguiente
+                <ChevronRight className="w-4 h-4 ml-1" />
+              </Button>
+            </div>
+          )}
           <SheetHeader>
             {selectedAppointment && (
               <div className="space-y-1">

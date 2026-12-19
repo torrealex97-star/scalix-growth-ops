@@ -57,3 +57,23 @@ test('calendario y kanban muestran el score y el móvil abre el día actual', ()
   assert.match(kanban, /appointmentLeadScore\(a\)/)
   assert.match(kanban, /Score \{leadScore\.puntuacion === null/)
 })
+
+test('el semáforo de cualificación sale siempre y no desaparece con «sin datos»', () => {
+  const calendar = readFileSync('app/[tenant]/crm/agendas/page.tsx', 'utf8')
+
+  // El punto de «sin datos» usa un color visible con anillo, no un gris translúcido invisible.
+  assert.doesNotMatch(calendar, /sin_datos: 'bg-muted-foreground\/50'/)
+  assert.match(calendar, /sin_datos: 'bg-zinc-400 ring-zinc-200\/80'/)
+  // Se pinta en los tres tamaños de tarjeta (xs, sm y full) con un componente que no se recorta.
+  assert.ok((calendar.match(/<LeadScoreDot /g) ?? []).length >= 3)
+  assert.match(calendar, /function LeadScoreDot/)
+})
+
+test('los webhooks de Calendly y GHL fusionan la cualificación en vez de reemplazarla', () => {
+  const calendly = readFileSync('app/api/[tenant]/evergreen/webhooks/calendly/route.ts', 'utf8')
+  const ghl = readFileSync('app/api/[tenant]/evergreen/webhooks/ghl/route.ts', 'utf8')
+
+  assert.match(calendly, /fusionarCualificacion\(\s*contactoQual\?\.qualification/)
+  assert.match(calendly, /fusionarCualificacion\(\s*appt\.qualification/)
+  assert.match(ghl, /fusionarCualificacion\(\s*contactoQual\?\.qualification/)
+})

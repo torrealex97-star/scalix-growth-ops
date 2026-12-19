@@ -105,18 +105,73 @@ function puntuarIntencion(respuesta: string): { puntuacion: number | null; motiv
   const texto = normalizar(respuesta)
   const escala = numeroEscala(respuesta)
   if (escala !== null) return { puntuacion: escala, motivo: `Intención declarada ${escala}/10.` }
-  if (/no puedo|no estoy dispuest|no invertiria|ningun|nada|ahora no/.test(texto)) {
+  if (/no puedo|no estoy dispuest|no invertiria|ningun|nada|ahora no|solo estoy explorando/.test(texto)) {
     return { puntuacion: 0, motivo: `No declara disposición a invertir ("${respuesta.trim()}").` }
   }
-  if (/\bsi\b|dispuest|puedo invertir|invertiria|cuento con/.test(texto)) {
+  if (/lista para empezar|de inmediato|hacer lo necesario/.test(texto)) {
+    return { puntuacion: 9, motivo: `Declara disposición inmediata a invertir ("${respuesta.trim()}").` }
+  }
+  if (/interesada|aun tengo dudas|aún tengo dudas/.test(texto)) {
+    return { puntuacion: 5, motivo: `Disposición a invertir con dudas ("${respuesta.trim()}").` }
+  }
+  if (/dispuest|puedo invertir|invertiria|cuento con/.test(texto)) {
     return { puntuacion: 8, motivo: `Declara disposición a invertir ("${respuesta.trim()}").` }
+  }
+  if (/^menos de/.test(texto)) {
+    return { puntuacion: 2, motivo: `Rango de inversión bajo ("${respuesta.trim()}").` }
   }
   const importe = leerIngresos(respuesta, { ...CONFIG_CUALIFICACION_POR_DEFECTO, ingresosMinimosEur: 1000 })
   if (importe.min !== null) {
-    const puntuacion = importe.min >= 3000 ? 10 : importe.min >= 1000 ? 8 : importe.min >= 600 ? 5 : 2
+    const puntuacion = importe.min >= 1500 ? 10 : importe.min >= 500 ? 8 : importe.min >= 200 ? 6 : 4
     return { puntuacion, motivo: `Capacidad de inversión interpretada de "${respuesta.trim()}".` }
   }
+  if (/\bsi\b/.test(texto)) {
+    return { puntuacion: 8, motivo: `Declara disposición a invertir ("${respuesta.trim()}").` }
+  }
   return { puntuacion: null, motivo: 'La respuesta no permite medir la intención de inversión.' }
+}
+
+function puntuarCompromiso(respuesta: string): { puntuacion: number | null; motivo: string } {
+  const texto = normalizar(respuesta)
+  const escala = numeroEscala(respuesta)
+  if (escala !== null) return { puntuacion: escala, motivo: `Compromiso declarado ${escala}/10.` }
+  if (/no estoy dispuest|no puedo|ahora no es mi momento|solo estoy explorando|ningun|nada/.test(texto)) {
+    return { puntuacion: 0, motivo: `No declara compromiso ("${respuesta.trim()}").` }
+  }
+  if (/lista para empezar|de inmediato|hacer lo necesario/.test(texto)) {
+    return { puntuacion: 9, motivo: `Compromiso alto declarado ("${respuesta.trim()}").` }
+  }
+  if (/quiero cambiar|me comprometo/.test(texto)) {
+    return { puntuacion: 8, motivo: `Compromiso declarado ("${respuesta.trim()}").` }
+  }
+  if (/dispuest|organizar mi tiempo/.test(texto)) {
+    return { puntuacion: 7, motivo: `Compromiso medio declarado ("${respuesta.trim()}").` }
+  }
+  if (/interesada|dudas/.test(texto)) {
+    return { puntuacion: 5, motivo: `Compromiso con dudas ("${respuesta.trim()}").` }
+  }
+  if (/\bsi\b/.test(texto)) return { puntuacion: 8, motivo: `Compromiso declarado ("${respuesta.trim()}").` }
+  return { puntuacion: null, motivo: 'La respuesta no permite medir el compromiso.' }
+}
+
+function mejorPuntuacion(
+  respuestas: RespuestaFormulario[],
+  patrones: string[],
+  puntuar: (respuesta: string) => { puntuacion: number | null; motivo: string }
+): { puntuacion: number | null; motivo: string } {
+  let mejor: { puntuacion: number; motivo: string } | null = null
+  let ultimoMotivo = ''
+  for (const fila of respuestas.filter((r) => contieneAlguno(r.pregunta, patrones))) {
+    const resultado = puntuar(fila.respuesta)
+    if (resultado.puntuacion === null) {
+      ultimoMotivo = resultado.motivo
+      continue
+    }
+    if (!mejor || resultado.puntuacion > mejor.puntuacion) {
+      mejor = { puntuacion: resultado.puntuacion, motivo: resultado.motivo }
+    }
+  }
+  return mejor ?? { puntuacion: null, motivo: ultimoMotivo || 'El formulario no aporta una respuesta legible.' }
 }
 
 /**
@@ -125,10 +180,15 @@ function puntuarIntencion(respuesta: string): { puntuacion: number | null; motiv
  * Una pregunta ausente reduce la confianza, pero no convierte el dato desconocido en cero.
  */
 export function evaluarLeadScore(respuestas: RespuestaFormulario[]): LeadScore {
-  const compromisoFila = respuestas.find((r) =>
-    contieneAlguno(r.pregunta, ['compromiso', 'escala del 1 al 10', 'comprometid'])
+  // El formulario de cualificación cambia de redacción: además de la escala 1-10 se reconocen
+  // las opciones cerradas del formulario actual (disposición, dudas, explorar) para no dejar en
+  // «sin datos» a quien sí contestó.
+  const compromisoP = mejorPuntuacion(
+    respuestas,
+    ['compromiso', 'escala del 1 al 10', 'comprometid', 'estarias dispuesta a invertir'],
+    puntuarCompromiso
   )
-  const compromiso = compromisoFila ? numeroEscala(compromisoFila.respuesta) : null
+  const compromiso = compromisoP.puntuacion
 
   const ingresosFila = respuestas.find((r) =>
     contieneAlguno(r.pregunta, CONFIG_CUALIFICACION_POR_DEFECTO.patronesIngresos)
@@ -147,10 +207,11 @@ export function evaluarLeadScore(respuestas: RespuestaFormulario[]): LeadScore {
               ? 3
               : 0
 
-  const inversionFila = respuestas.find((r) =>
-    contieneAlguno(r.pregunta, ['invertir', 'inversion', 'inversión', 'capacidad economica'])
+  const inversion = mejorPuntuacion(
+    respuestas,
+    ['invertir', 'inversion', 'invirtiendo', 'capacidad economica'],
+    puntuarIntencion
   )
-  const inversion = inversionFila ? puntuarIntencion(inversionFila.respuesta) : null
 
   const dimensiones: DimensionLeadScore[] = [
     {
@@ -158,10 +219,7 @@ export function evaluarLeadScore(respuestas: RespuestaFormulario[]): LeadScore {
       etiqueta: 'Compromiso',
       puntuacion: compromiso,
       peso: 0.4,
-      motivo:
-        compromiso === null
-          ? 'El formulario no aporta una escala de compromiso legible.'
-          : `Compromiso declarado ${compromiso}/10.`,
+      motivo: compromisoP.motivo,
     },
     {
       clave: 'capacidad',
