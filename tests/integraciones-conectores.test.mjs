@@ -169,7 +169,7 @@ test('cada sincronización apunta a una tabla que existe de verdad', () => {
     .join('\n')
 
   const inexistentes = tablas.filter(
-    (t) => !new RegExp(`CREATE TABLE (IF NOT EXISTS )?public\\.${t}\\b`).test(migraciones)
+    (t) => !new RegExp(`CREATE TABLE (IF NOT EXISTS )?public\\.${t}\\b`, 'i').test(migraciones)
   )
   assert.deepEqual(inexistentes, [], `estas tablas no las crea ninguna migración: ${inexistentes.join(', ')}`)
 })

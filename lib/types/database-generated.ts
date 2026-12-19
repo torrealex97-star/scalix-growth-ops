@@ -1,4 +1,4 @@
-// GENERADO — no editar a mano. Fuente: OpenAPI de PostgREST (2026-12-07T14:06:34.836Z).
+// GENERADO — no editar a mano. Fuente: OpenAPI de PostgREST (2026-12-18T16:11:44.170Z).
 // Regenerar con: npm run tipos:bd  (y commitear). El test tests/esquema-tenant-invariante.test.mjs
 // comprueba que este artefacto sigue fresco respecto al esquema vivo.
 // Espejo exacto del esquema public de Supabase; los tipos de APP siguen en lib/types/database.ts.
@@ -2346,6 +2346,82 @@ export type EsquemaPublico = {
         tenant_id: string | undefined
       }
     }
+    ConversacionesGuionVersiones: {
+      Row: {
+        id: string
+        tenant_id: string
+        version: number
+        texto: string
+        activa: boolean
+        autor_user_id: string | null
+        created_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        version: number
+        texto: string
+        activa: boolean | undefined
+        autor_user_id: string | null | undefined
+        created_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        version: number | undefined
+        texto: string | undefined
+        activa: boolean | undefined
+        autor_user_id: string | undefined
+        created_at: string | undefined
+      }
+    }
+    ConversationAnalyses: {
+      Row: {
+        id: string
+        tenant_id: string
+        conversation_id: string
+        dia: string
+        es_perfil: boolean | null
+        motivo_perfil: string | null
+        agendo: boolean | null
+        motivo_agenda: string | null
+        fase: string | null
+        resumen: string | null
+        recomendacion: string | null
+        created_at: string
+        updated_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        conversation_id: string
+        dia: string
+        es_perfil: boolean | null | undefined
+        motivo_perfil: string | null | undefined
+        agendo: boolean | null | undefined
+        motivo_agenda: string | null | undefined
+        fase: string | null | undefined
+        resumen: string | null | undefined
+        recomendacion: string | null | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        conversation_id: string | undefined
+        dia: string | undefined
+        es_perfil: boolean | undefined
+        motivo_perfil: string | undefined
+        agendo: boolean | undefined
+        motivo_agenda: string | undefined
+        fase: string | undefined
+        resumen: string | undefined
+        recomendacion: string | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+    }
     ConversationEvents: {
       Row: {
         id: string
@@ -2463,6 +2539,8 @@ export type EsquemaPublico = {
         summary: string | null
         created_at: string
         updated_at: string
+        assignee_external_id: string | null
+        assignee_name: string | null
       }
       Insert: {
         id: string | undefined
@@ -2484,6 +2562,8 @@ export type EsquemaPublico = {
         summary: string | null | undefined
         created_at: string | undefined
         updated_at: string | undefined
+        assignee_external_id: string | null | undefined
+        assignee_name: string | null | undefined
       }
       Update: {
         id: string | undefined
@@ -2505,6 +2585,8 @@ export type EsquemaPublico = {
         summary: string | undefined
         created_at: string | undefined
         updated_at: string | undefined
+        assignee_external_id: string | undefined
+        assignee_name: string | undefined
       }
     }
     CsmEvents: {
@@ -4646,7 +4728,7 @@ export type EsquemaPublico = {
     }
     McpAuditLog: {
       Row: {
-        id: number
+        id: number | string
         created_at: string
         user_id: string
         email: string
@@ -4658,7 +4740,7 @@ export type EsquemaPublico = {
         error: string | null
       }
       Insert: {
-        id: number | undefined
+        id: number | string
         created_at: string | undefined
         user_id: string
         email: string | undefined
@@ -4670,7 +4752,7 @@ export type EsquemaPublico = {
         error: string | null | undefined
       }
       Update: {
-        id: number | undefined
+        id: number | string | undefined
         created_at: string | undefined
         user_id: string | undefined
         email: string | undefined
@@ -6909,6 +6991,7 @@ export type EsquemaPublico = {
         fijo_unlock_type: string
         fijo_min_revenue: number | string
         pays_commissions: boolean
+        also_csm: boolean
       }
       Insert: {
         id: string
@@ -6940,6 +7023,7 @@ export type EsquemaPublico = {
         fijo_unlock_type: string | undefined
         fijo_min_revenue: number | string | undefined
         pays_commissions: boolean | undefined
+        also_csm: boolean | undefined
       }
       Update: {
         id: string | undefined
@@ -6971,6 +7055,7 @@ export type EsquemaPublico = {
         fijo_unlock_type: string | undefined
         fijo_min_revenue: number | string | undefined
         pays_commissions: boolean | undefined
+        also_csm: boolean | undefined
       }
     }
     VslEmbedLocations: {

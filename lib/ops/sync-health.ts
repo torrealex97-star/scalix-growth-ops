@@ -91,6 +91,17 @@ export const SYNC_DEFS: SyncDef[] = [
     scheduler: 'vercel',
   },
   {
+    // Fathom de la SUBCUENTA (clave FATHOM_API_KEY del negocio). Antes solo se disparaba con el
+    // botón de histórico; ahora el cron de Fathom también trae lo reciente. Es la misma ruta de cron
+    // que las conexiones personales, pero con su propio job en el historial.
+    id: 'fathom-citas',
+    label: 'Fathom — reuniones de la subcuenta',
+    route: 'cron/fathom-closers',
+    table: 'appointments',
+    requiredKeys: ['FATHOM_API_KEY'],
+    scheduler: 'vercel',
+  },
+  {
     id: 'analyze-calls',
     label: 'Análisis de llamadas con IA',
     route: 'cron/analyze-calls',
@@ -192,6 +203,33 @@ export const SYNC_DEFS: SyncDef[] = [
     scheduler: 'manual',
     manualReason:
       'El cron diario (Vercel Cron, 05:00 UTC) trae sus eventos por ventana temporal (modo soloEventos). La sincronización COMPLETA (contactos + eventos) se hace desde Integraciones › GHL ("Sincronizar histórico"): listar todos los contactos no cabe en el corte de 60 s del plan.',
+  },
+  {
+    id: 'ghl-mensajes',
+    label: 'GHL — DM de Instagram y TikTok',
+    route: 'cron/ghl-mensajes',
+    table: 'conversation_messages',
+    requiredKeys: ['GHL_API_TOKEN', 'GHL_LOCATION_ID'],
+    scheduler: 'vercel',
+  },
+  {
+    id: 'conversaciones-analisis',
+    label: 'Conversaciones — análisis diario con IA',
+    route: 'cron/conversaciones-analisis',
+    table: 'conversation_analyses',
+    // La IA puede venir de la configuración de cada subcuenta, no solo de variables de entorno.
+    requiredKeys: [],
+    scheduler: 'vercel',
+  },
+  {
+    // Pasos con espera de las automatizaciones de conversaciones (reglas por palabra clave, origen o primer
+    // mensaje). La cadencia es diaria; las esperas también se procesan al recibir un mensaje de la subcuenta.
+    id: 'conversaciones-automatizaciones',
+    label: 'Conversaciones — esperas de automatizaciones',
+    route: 'cron/conversaciones-automatizaciones',
+    table: 'conversation_outbox',
+    requiredKeys: ['GHL_API_TOKEN', 'GHL_LOCATION_ID'],
+    scheduler: 'vercel',
   },
   {
     id: 'youtube-backfill',

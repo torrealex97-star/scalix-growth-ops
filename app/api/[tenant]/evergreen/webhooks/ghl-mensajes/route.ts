@@ -5,8 +5,12 @@ import { isValidWebhookSecret } from '@/lib/webhooks/verifySecret'
 import { normalizarMensajeGhl } from '@/lib/conversaciones/ingesta'
 import { registrarMensaje } from '@/lib/conversaciones/persistir'
 import { marcarEcoDeIA } from '@/lib/conversaciones/eco'
+import { cfgDesdeEnv, descargarUsuariosGhl } from '@/lib/ghl/conversaciones'
 import { procesarMensajeEntrante } from '@/lib/conversaciones/orquestador'
 import { depsReales } from '@/lib/conversaciones/deps-reales'
+import { procesarAutomatizacionesEntrante, procesarOutboxTenant } from '@/lib/conversaciones/automatizaciones-bd'
+import { CLAVE_CONFIG_AGENTE, leerConfigAgente, modoParaNuevas } from '@/lib/conversaciones/config'
+import { CLAVE_DIAGNOSTICO_WEBHOOK, diagnosticarCuerpo } from '@/lib/conversaciones/diagnostico-webhook'
 
 export const runtime = 'nodejs'
 // after() hereda este tope: el agente puede encadenar resumen + respuesta de IA + envío por GHL (cada llamada de IA
@@ -53,30 +57,89 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     return NextResponse.json({ error: 'JSON inválido' }, { status: 400 })
   }
 
+  // Petición AUTENTICADA pero con el cuerpo incompleto: se guardan los NOMBRES de los campos que faltan (nunca los
+  // valores) para que «Agente de IA» le diga a la persona qué añadir en el Custom Webhook de GHL. Solo se escribe
+  // si falta algo, no por cada mensaje correcto.
+  const faltas = diagnosticarCuerpo(payload)
+  if (faltas) {
+    const { error: errDiag } = await sb.from('integration_settings').upsert(
+      {
+        tenant_id: tenantRow.id as string,
+        key: CLAVE_DIAGNOSTICO_WEBHOOK,
+        value: JSON.stringify(faltas),
+        is_secret: false,
+        label: 'Último cuerpo incompleto del webhook de mensajes de GHL (solo nombres de campos)',
+      },
+      { onConflict: 'tenant_id,key' }
+    )
+    if (errDiag) console.warn('[ghl-mensajes] no se pudo guardar el diagnóstico:', errDiag.message)
+  }
+
   const normalizado = normalizarMensajeGhl(payload)
   if (!normalizado) return NextResponse.json({ ok: true, guardado: false, motivo: 'no es un mensaje guardable' })
   // El eco de un envío del agente de IA se guarda como mensaje de la IA, no como respuesta de una persona.
-  const mensaje = await marcarEcoDeIA(sb, tenantRow.id as string, normalizado)
+  const eco = await marcarEcoDeIA(sb, tenantRow.id as string, normalizado)
+  // Si el mensaje es el eco de un envío de la IA, su `userId` es el de la cuenta que envía, no un setter: no se usa.
+  const mensaje = eco.autor === 'ia' ? { ...eco, asignadoExternoId: undefined } : eco
+  const ghlCfg = cfgDesdeEnv({ GHL_API_TOKEN: cfg.GHL_API_TOKEN, GHL_LOCATION_ID: cfg.GHL_LOCATION_ID })
 
-  const r = await registrarMensaje(sb, tenantRow.id as string, mensaje)
+  // Modo con el que nacen las conversaciones nuevas (el que se eligió en «Agente de IA»). Se lee solo si hay que
+  // crear una; si no se puede leer, nace con la IA apagada.
+  const r = await registrarMensaje(sb, tenantRow.id as string, mensaje, {
+    modoNuevas: async () => {
+      const { data, error } = await sb
+        .from('integration_settings')
+        .select('value')
+        .eq('tenant_id', tenantRow.id as string)
+        .eq('key', CLAVE_CONFIG_AGENTE)
+        .maybeSingle()
+      if (error) return 'off'
+      return modoParaNuevas(leerConfigAgente((data as { value?: string } | null)?.value ?? null).config)
+    },
+    // Setter humano: el webhook trae su id (`assignedTo` o el usuario del mensaje); aquí se resuelve el nombre.
+    // Solo se llama si la conversación nace o cambia de asignado (ver registrarMensaje).
+    nombreAsignado: async (externalId) => {
+      if (!ghlCfg) return null
+      try {
+        const usuarios = await descargarUsuariosGhl(ghlCfg, { deadlineMs: Date.now() + 4_000 })
+        return usuarios.get(externalId)?.name ?? null
+      } catch {
+        return null
+      }
+    },
+  })
   if (!r.ok) {
     console.error('[ghl-mensajes] no se pudo guardar el mensaje:', r.error)
     return NextResponse.json({ error: 'No se pudo guardar el mensaje' }, { status: 500 })
   }
 
-  // Un mensaje ENTRANTE NUEVO puede activar al agente de IA. Va en segundo plano para responder a GHL al
-  // instante; el orquestador decide (apagado por defecto), es idempotente y deja auditoría de todo.
+  // Un mensaje ENTRANTE NUEVO puede activar una automatización (regla determinista) o, si ninguna responde, al
+  // agente de IA. Va en segundo plano para responder a GHL al instante; las dos capas son idempotentes y dejan
+  // auditoría. La automatización va ANTES de la cola: un mensaje nuevo cancela los seguimientos pendientes de la
+  // conversación y un seguimiento viejo no debe salir encima. Después se procesan las esperas que ya tocan.
   if (r.nuevo && mensaje.direccion === 'entrante') {
     const tenantId = tenantRow.id as string
     after(async () => {
       try {
-        const res = await procesarMensajeEntrante(
+        const deps = await depsReales(tenantId)
+        const auto = await procesarAutomatizacionesEntrante(
           sb,
           tenantId,
           r.conversationId,
-          mensaje.externalId,
-          await depsReales(tenantId)
+          { mensajeId: mensaje.externalId, texto: mensaje.texto },
+          deps
         )
+        if (!auto.ok) console.warn('[ghl-mensajes] automatizaciones:', auto.error)
+        else if (auto.error) console.warn('[ghl-mensajes] automatización:', auto.error)
+        try {
+          const outbox = await procesarOutboxTenant(sb, tenantId, deps, { deadline: Date.now() + 8_000, limite: 5 })
+          if (!outbox.ok) console.warn('[ghl-mensajes] cola de automatizaciones:', outbox.error)
+        } catch (e) {
+          console.warn('[ghl-mensajes] cola de automatizaciones:', e instanceof Error ? e.message : e)
+        }
+        // Si una automatización respondió o tomó el control, la IA no habla encima.
+        if (auto.ok && auto.maneja) return
+        const res = await procesarMensajeEntrante(sb, tenantId, r.conversationId, mensaje.externalId, deps)
         if (res.accion === 'error') console.warn('[ghl-mensajes] agente:', res.error)
       } catch (e) {
         console.error('[ghl-mensajes] el agente falló:', e instanceof Error ? e.message : e)

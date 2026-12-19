@@ -11,9 +11,8 @@ import {
   getPageAccessToken,
   fetchFacebookReels,
   fetchConversationStats,
-  refreshOwnMediaUrl,
-  type IgConfig,
   type IgEnv,
+  type MediaInsights,
 } from './client'
 import { runYoutubeSync } from '@/lib/youtube/backfill'
 import { loadYoutubeEnv } from '@/lib/youtube/client'
@@ -22,12 +21,40 @@ import type { YoutubeEnv } from '@/lib/youtube/client'
 const today = (): string => new Date().toISOString().slice(0, 10)
 const round2 = (n: number) => Math.round(n * 100) / 100
 
+/**
+ * Presupuesto de TRABAJO de una pasada, relativo a cuando arranca runInstagramSync. Vercel corta la
+ * función a los 60 s y antes ya se gastan cold start, sesión, config de la subcuenta y el candado de
+ * recordSyncRun, y después queda escribir la respuesta: 40 s dejan >15 s de colchón. El corte se
+ * declara (`mediaPendientes`), no se muere a mitad sin responder.
+ */
+const PRESUPUESTO_IG_MS = 40_000
+/** Tramo del presupuesto que NO usan las medias, para que Facebook, DMs y YouTube lleguen a correr. */
+const RESERVA_OPCIONALES_MS = 12_000
+/** Tramo del espejo a YouTube dentro de los opcionales: descargar y subir un Short no cabe en menos. */
+const RESERVA_YOUTUBE_MS = 8_000
+/** Sin este margen no se arranca una subida: la fila queda 'pending' y la recoge la próxima pasada. */
+const MARGEN_MIN_YOUTUBE_MS = 6_000
+
+/** Agrupa filas por conjunto de claves: PostgREST rechaza un upsert por lotes con claves distintas. */
+function agruparPorClaves<T extends object>(filas: T[]): T[][] {
+  const grupos = new Map<string, T[]>()
+  for (const fila of filas) {
+    const firma = Object.keys(fila).sort().join(',')
+    const grupo = grupos.get(firma)
+    if (grupo) grupo.push(fila)
+    else grupos.set(firma, [fila])
+  }
+  return [...grupos.values()]
+}
+
 export type InstagramSyncResult = {
   ok: true
   igUserId: string
   username?: string
   followers: number
   mediaSynced: number
+  /** Publicaciones que no cupieron en el presupuesto y quedan para la próxima pasada. */
+  mediaPendientes: number
   demographicsRows: number
   fbReelsSynced: number
   conversations: number | null
@@ -60,6 +87,13 @@ export async function runInstagramSync(
   // Los pasos opcionales (Facebook, DMs, espejo a YouTube) solo arrancan si queda margen: es mejor
   // devolver lo esencial a tiempo que perderlo todo por un 504.
   const hayMargen = () => Date.now() - inicio < (opts?.margenOpcionalesMs ?? 42_000)
+  const presupuesto = opts?.presupuestoMs ?? PRESUPUESTO_IG_MS
+  // Cada tramo tiene su instante de corte y TODAS sus llamadas externas lo respetan: mirar el reloj
+  // solo al arrancar el paso no bastaba (un summary de Facebook o una subida a YouTube lo pasaban de
+  // largo). Las medias terminan antes para que los pasos opcionales tengan un tramo de verdad.
+  const finMedias = inicio + presupuesto - RESERVA_OPCIONALES_MS
+  const finFacebook = inicio + presupuesto - RESERVA_YOUTUBE_MS
+  const finOpcionales = inicio + presupuesto
   const failures: string[] = []
   const cfg = getInstagramConfig(env)
   if (!cfg) {
@@ -83,12 +117,9 @@ export async function runInstagramSync(
         snapshot_date: today(),
         followers_count: profile.followers_count,
         media_count: profile.media_count,
-        reach: acc.reach,
-        profile_views: acc.profile_views,
-        new_follows: acc.new_follows,
-        unfollows: acc.unfollows,
-        reach_followers: acc.reach_followers,
-        reach_non_followers: acc.reach_non_followers,
+        // Solo las métricas de insights que esta pasada leyó: PostgREST no toca las columnas que no
+        // van en el payload, así que un fallo de lectura conserva el dato bueno del día.
+        ...acc,
         synced_at: at,
       },
       // NOTA: el índice único original es solo (snapshot_date), global. Con varias
@@ -135,9 +166,8 @@ export async function runInstagramSync(
   // siquiera para guardar lo ya leído. Cada lote se guarda al terminar y, si se agota el presupuesto, se
   // corta limpiamente: lo más reciente (Meta devuelve de nuevo a antiguo) ya está guardado.
   const LOTE = 6
-  const limite = inicio + (opts?.presupuestoMs ?? 38_000)
   for (let i = 0; i < medias.length; i += LOTE) {
-    if (Date.now() > limite) {
+    if (Date.now() > finMedias) {
       mediaCortada = medias.length - i
       break
     }
@@ -145,13 +175,15 @@ export async function runInstagramSync(
     const filas = (
       await Promise.all(
         lote.map(async (m) => {
-          let ins
+          let ins: MediaInsights
           try {
             ins = await fetchMediaInsights(cfg, m)
           } catch {
             return null // un media que no da insights no rompe el resto
           }
-          const engagement = ins.reach > 0 ? round2((ins.total_interactions / ins.reach) * 100) : 0
+          // Solo las métricas leídas: las ausentes no viajan en el payload y conservan su valor.
+          const engagement =
+            ins.reach && ins.total_interactions != null ? round2((ins.total_interactions / ins.reach) * 100) : null
           return {
             tenant_id: tenantId,
             external_id: m.id,
@@ -162,18 +194,8 @@ export async function runInstagramSync(
             thumbnail_url: m.thumbnail_url ?? null,
             media_url: m.media_url ?? null,
             published_at: m.timestamp ?? null,
-            reach: ins.reach,
-            views: ins.views,
-            likes: ins.likes,
-            comments: ins.comments,
-            shares: ins.shares,
-            saved: ins.saved,
-            total_interactions: ins.total_interactions,
-            avg_watch_time: ins.avg_watch_time,
-            reach_followers: ins.reach_followers,
-            reach_non_followers: ins.reach_non_followers,
-            follows: ins.follows,
-            engagement_rate: engagement,
+            ...ins,
+            ...(engagement != null ? { engagement_rate: engagement } : {}),
             synced_at: at,
           }
         })
@@ -181,11 +203,15 @@ export async function runInstagramSync(
     ).filter((f): f is NonNullable<typeof f> => f !== null)
     if (filas.length === 0) continue
     // Upsert por external_id SIN tocar las columnas de transcripción/IA (no van en el payload).
-    const { error } = await sb
-      .from('ig_media')
-      .upsert(filas, { onConflict: 'tenant_id,external_id', ignoreDuplicates: false })
-    if (error) failures.push(`No se pudieron guardar ${filas.length} posts: ${error.message}`)
-    else mediaSynced += filas.length
+    // PostgREST exige las MISMAS claves en todas las filas de un lote: si a una media le faltó una
+    // métrica, su fila viaja en otro grupo sin esa clave (y la columna conserva su valor).
+    for (const grupo of agruparPorClaves(filas)) {
+      const { error } = await sb
+        .from('ig_media')
+        .upsert(grupo, { onConflict: 'tenant_id,external_id', ignoreDuplicates: false })
+      if (error) failures.push(`No se pudieron guardar ${grupo.length} posts: ${error.message}`)
+      else mediaSynced += grupo.length
+    }
   }
   marca(`medias (${mediaSynced})`)
   if (mediaCortada > 0) {
@@ -201,14 +227,15 @@ export async function runInstagramSync(
   let conversations: number | null = null
   try {
     if (!hayMargen()) throw new Error('sin margen')
-    const pageId = await resolveFbPageId(cfg, igUserId)
+    if (Date.now() > finFacebook) throw new Error('sin margen')
+    const pageId = await resolveFbPageId(cfg, igUserId, finFacebook)
     if (pageId) {
-      const pat = await getPageAccessToken(cfg, pageId)
+      const pat = await getPageAccessToken(cfg, pageId, finFacebook)
       if (pat) {
         // Reels de FB. En modo light no pedimos likes/comments por reel (más
         // rápido) y no pisamos los valores ya guardados por el backfill.
         try {
-          const reels = await fetchFacebookReels(cfg, pageId, pat, opts?.mediaLimit ?? 40, !opts?.light)
+          const reels = await fetchFacebookReels(cfg, pageId, pat, opts?.mediaLimit ?? 40, !opts?.light, finFacebook)
           for (const r of reels) {
             const row: Record<string, unknown> = {
               tenant_id: tenantId,
@@ -216,13 +243,14 @@ export async function runInstagramSync(
               description: r.description ?? null,
               permalink: r.permalink ?? null,
               created_time: r.created_time ?? null,
-              views: r.views,
               synced_at: at,
             }
-            if (!opts?.light) {
-              row.likes = r.likes
-              row.comments = r.comments
-            }
+            // Claves omitidas cuando Facebook no devolvió el contador: PostgREST no toca esa columna
+            // en el conflicto del upsert, así que un hueco no pisa con 0 un valor bueno. En modo light
+            // likes/comments llegan siempre en null, así que ni se escriben.
+            if (r.views !== null) row.views = r.views
+            if (r.likes !== null) row.likes = r.likes
+            if (r.comments !== null) row.comments = r.comments
             const { error } = await sb
               .from('fb_media')
               .upsert(row, { onConflict: 'tenant_id,external_id', ignoreDuplicates: false })
@@ -238,7 +266,7 @@ export async function runInstagramSync(
         // con muchos DMs da timeout/error #1. Gate por env hasta tener el permiso.
         if (cfg.enableDmSync)
           try {
-            const stats = await fetchConversationStats(cfg, pageId, pat)
+            const stats = await fetchConversationStats(cfg, pageId, pat, finFacebook)
             const { error: convErr } = await sb.from('ig_conversations_daily').upsert(
               {
                 tenant_id: tenantId,
@@ -268,11 +296,17 @@ export async function runInstagramSync(
   // 5) Espejo a YouTube de los reels propios nuevos (opcional, solo si hay credenciales configuradas).
   let youtubeUploaded = 0
   try {
+    // Subir un Short no es interrumpible: sin el margen mínimo no se arranca (la fila se queda
+    // 'pending' y la recoge la pasada siguiente) en vez de morir a mitad de la subida.
     if (!hayMargen()) throw new Error('sin margen')
+    if (finOpcionales - Date.now() < MARGEN_MIN_YOUTUBE_MS) throw new Error('sin margen')
     // Solo reels nuevos aquí (backfillLimit 0): el backfill de reels antiguos va por su propio
     // cron 3 veces al día (mañana/mediodía/noche), ver /api/${tenant}/evergreen/cron/youtube-backfill.
     const youtubeEnv = await loadYoutubeEnv(sb, tenantId, 'youtube_publish')
-    youtubeUploaded = await runYoutubeSync(sb, cfg, tenantId, youtubeEnv, { backfillLimit: 0 })
+    youtubeUploaded = await runYoutubeSync(sb, cfg, tenantId, youtubeEnv, {
+      backfillLimit: 0,
+      deadlineMs: finOpcionales,
+    })
   } catch {
     /* YouTube opcional: un fallo aquí no debe romper el sync de Instagram */
   }
@@ -284,6 +318,7 @@ export async function runInstagramSync(
     username: profile.username,
     followers: profile.followers_count,
     mediaSynced,
+    mediaPendientes: mediaCortada,
     demographicsRows,
     fbReelsSynced,
     conversations,

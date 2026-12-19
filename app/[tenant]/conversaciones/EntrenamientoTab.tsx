@@ -93,7 +93,7 @@ function mensajeDeError(e: unknown): string {
   return 'fallo inesperado'
 }
 
-export default function EntrenamientoTab() {
+export default function EntrenamientoTab({ embebido = false }: { embebido?: boolean } = {}) {
   const tenant = useTenant()
   const [threads, setThreads] = useState<Thread[]>([{ id: nid(), name: 'Conversación 1', conversation: [] }])
   const [activeId, setActiveId] = useState<string>('')
@@ -529,7 +529,9 @@ export default function EntrenamientoTab() {
 
   // ================= UI =================
   return (
-    <div className="flex flex-col h-[calc(100vh-11rem)] text-foreground dashboard-card">
+    <div
+      className={`flex flex-col text-foreground dashboard-card ${embebido ? 'h-[75vh] min-h-[520px]' : 'h-[calc(100vh-11rem)]'}`}
+    >
       {/* Header */}
       <div className="flex items-center gap-3 flex-wrap pb-3 border-b border-border">
         <div className="flex items-center gap-2">

@@ -2,6 +2,8 @@
 // Idempotente por `external_id`: el mismo mensaje por webhook y por sincronización es UNA fila. Patrones de
 // Chatwoot (MIT): responder 200 enseguida, y los ECOS de nuestros propios envíos no se tratan como mensajes del lead.
 
+import { normalizarOrigen, normalizarPublicacion, type Origen } from './origen'
+
 export type AutorMensaje = 'lead' | 'humano' | 'ia' | 'sistema'
 
 export type MensajeNormalizado = {
@@ -13,6 +15,12 @@ export type MensajeNormalizado = {
   autor: AutorMensaje
   texto: string
   enviadoEn: string
+  /** Origen que declaró el workflow de GHL (campo `origen`); `null` = no lo dijo. */
+  origen?: Exclude<Origen, 'apertura'> | null
+  /** Publicación que originó la conversación (campo opcional `publicacion` del workflow de GHL). */
+  publicacion?: string | null
+  /** Usuario de GHL asignado a la conversación (campo `assignedTo` o el usuario del mensaje). Ausente = no lo dijo. */
+  asignadoExternoId?: string
 }
 
 type Json = Record<string, unknown>
@@ -50,6 +58,9 @@ export function normalizarMensajeGhl(
   const propio = idsEnviadosPorLaApp.get(externalId)
   const autor: AutorMensaje = direccion === 'entrante' ? 'lead' : (propio ?? 'humano')
   const cuerpo = txt(payload.body)
+  // El setter humano asignado: primero la asignación de la conversación; si no viene, el usuario del mensaje.
+  const asignado =
+    txt(payload.assignedTo) || txt(payload.assignedToUserId) || txt(payload.assignedUserId) || txt(payload.userId)
   return {
     externalId,
     conversationExternalId,
@@ -59,6 +70,9 @@ export function normalizarMensajeGhl(
     autor,
     texto: cuerpo || `(${txt(payload.messageType) || 'mensaje'} sin texto)`,
     enviadoEn,
+    origen: normalizarOrigen(payload.origen ?? payload.origin),
+    publicacion: normalizarPublicacion(payload.publicacion ?? payload.post ?? payload.postUrl ?? payload.post_url),
+    ...(asignado ? { asignadoExternoId: asignado } : {}),
   }
 }
 

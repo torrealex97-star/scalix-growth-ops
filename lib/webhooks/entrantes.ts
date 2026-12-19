@@ -117,7 +117,7 @@ export const WEBHOOKS_ENTRANTES: WebhookEntrante[] = [
       donde:
         'GoHighLevel → Automation → Workflows → crea un workflow con el disparador «Customer Replied» (mensaje entrante) y otro con «Message sent» (saliente); en cada uno añade la acción «Custom Webhook» (método POST) con la dirección de arriba.',
       secreto:
-        'Es el MISMO secreto que el webhook de citas de GHL: no generes otro. En el Custom Webhook añade una cabecera llamada x-ghl-secret con ese valor (Integraciones → GoHighLevel → Webhook Secret). En el cuerpo envía conversationId, messageId, contactId, direction, messageType, body y dateAdded.',
+        'Es el MISMO secreto que el webhook de citas de GHL: no generes otro. En el Custom Webhook añade una cabecera llamada x-ghl-secret con ese valor (Integraciones → GoHighLevel → Webhook Secret). En el cuerpo envía conversationId, messageId, contactId, direction, messageType, body y dateAdded; opcional pero recomendado: origen (comentario, seguidor o privado) para separar los KPIs por cómo llegó cada persona, y publicacion (el enlace o el nombre del post/reel que comentó) para ver qué publicaciones traen conversaciones, agendas y ventas.',
       prueba:
         'Escribe un mensaje de prueba por Instagram al perfil conectado a GHL. En Conversaciones debe aparecer la conversación; si no llega, revisa que el workflow esté publicado y que el cuerpo lleve esos campos.',
       secretoLoEligesTu: false,

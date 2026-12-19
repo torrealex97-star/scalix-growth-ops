@@ -15,7 +15,15 @@ test('el SDK del pixel no contiene PII ni secretos', () => {
   assert.equal(TRACKER_JS.includes('service'), false)
   assert.equal(TRACKER_JS.includes('Bearer'), false)
   // No recoge email/teléfono por su cuenta: los props los manda la página de forma explícita.
-  assert.doesNotMatch(TRACKER_JS, /document\.(querySelector|getElementById)/, 'el SDK no espía el DOM')
+  // Única excepción: localizar los contenedores de Typeform incrustado para ESCRIBIRLES identificadores
+  // anónimos (data-tf-hidden). No se lee contenido, campos ni datos de la persona.
+  const EMBEDS = "document.querySelectorAll('[data-tf-live],[data-tf-widget]')"
+  assert.equal(TRACKER_JS.split(EMBEDS).length, 2, 'los embeds se buscan en un solo sitio y con ese selector')
+  assert.doesNotMatch(
+    TRACKER_JS.replace(EMBEDS, ''),
+    /document\.(querySelector|getElementById)/,
+    'el SDK no espía el DOM'
+  )
 })
 
 test('el SDK genera anon id persistente y sesión por pestaña', () => {

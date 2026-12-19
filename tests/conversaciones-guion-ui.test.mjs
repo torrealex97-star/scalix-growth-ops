@@ -7,15 +7,21 @@ import { readFileSync } from 'node:fs'
 
 const editor = readFileSync('app/[tenant]/conversaciones/GuionEditor.tsx', 'utf8')
 const agente = readFileSync('app/[tenant]/conversaciones/AgenteTab.tsx', 'utf8')
+const datos = readFileSync('components/conversaciones/agente/DatosPlantilla.tsx', 'utf8')
+const hook = readFileSync('components/conversaciones/agente/useAgente.ts', 'utf8')
 
 test('AgenteTab importa y monta GuionEditor con el tenant y el guion estructurado', () => {
   assert.match(agente, /import GuionEditor from '\.\/GuionEditor'/)
-  assert.match(agente, /<GuionEditor[^>]*tenant=\{tenant\}[^>]*guion=\{guion\}/)
+  assert.match(agente, /<GuionEditor[^>]*tenant=\{tenant\}[^>]*guion=\{edicion\.guion\}/)
 })
 
-test('AgenteTab ofrece los tres campos nuevos y enseña la lista de pendientes del 409', () => {
-  for (const campo of ['oferta', 'avatar', 'llamada']) assert.match(agente, new RegExp(`guion\\.${campo}`))
-  assert.match(agente, /pendientes/)
+test('La pantalla ofrece los tres campos de la plantilla y enseña la lista de pendientes del 409', () => {
+  assert.match(agente, /<DatosPlantilla/)
+  for (const campo of ['oferta', 'avatar', 'llamada']) assert.match(datos, new RegExp(`guion\\.${campo}`))
+  // Al guardar y al cambiar de modo, el 409 de la puerta enseña QUÉ falta.
+  assert.match(hook, /pendientes/)
+  assert.match(hook, /mensajeError\(body, 'No se pudo guardar'\)/)
+  assert.match(hook, /mensajeError\(body, 'No se pudo cambiar el modo'\)/)
 })
 
 test('GuionEditor usa la ruta del guion, cancela al desmontar y no deja peticiones colgadas', () => {
@@ -40,11 +46,11 @@ test('GuionEditor usa el núcleo puro: plantilla del propio tenant, avisos, toke
   assert.match(editor, /marcadoresPendientes\(/)
 })
 
-test('GuionEditor pide confirmación antes de pisar texto o restaurar, y enlaza a Entrenamiento', () => {
+test('GuionEditor pide confirmación antes de pisar texto o restaurar, y enlaza al simulador dentro de Agente', () => {
   assert.match(editor, /confirm\(/)
   assert.match(editor, /Cargar plantilla/)
   assert.match(editor, /Restaurar/)
-  assert.match(editor, /tab=entrenamiento/)
+  assert.match(editor, /tab=agente/)
 })
 
 test('GuionEditor no importa nada de servidor (no se cuela la BD en el bundle del cliente)', () => {

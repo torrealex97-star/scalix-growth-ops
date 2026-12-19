@@ -65,6 +65,22 @@
       "schedule": "0 7 * * *"
     },
     {
+      "path": "/api/_/evergreen/cron/ghl-mensajes",
+      "schedule": "0 9 * * *"
+    },
+    {
+      "path": "/api/_/evergreen/cron/conversaciones-automatizaciones",
+      "schedule": "0 9 * * *"
+    },
+    {
+      "path": "/api/_/evergreen/cron/conversaciones-analisis",
+      "schedule": "0 10 * * *"
+    },
+    {
+      "path": "/api/_/evergreen/cron/conversaciones-automatizaciones",
+      "schedule": "0 21 * * *"
+    },
+    {
       "path": "/api/_/evergreen/cron/fathom-closers",
       "schedule": "0 8 * * *"
     },

@@ -90,7 +90,7 @@ function q(cfg: IgConfig, extra = ''): string {
 // `graphGetAll` pagina llamando a esta función en bucle, un solo hueco cuelga la sync entera.
 const IG_TIMEOUT_MS = 15_000
 
-async function graphGet(url: string, timeoutMs = IG_TIMEOUT_MS): Promise<any> {
+async function graphGet(url: string, timeoutMs = IG_TIMEOUT_MS): Promise<FilaGraph> {
   let res: Response
   try {
     res = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(timeoutMs) })
@@ -132,12 +132,49 @@ function leerAnidado(valor: unknown, clave: string): string | undefined {
   return texto((valor as Record<string, unknown>)[clave])
 }
 
-async function graphGetAll(firstUrl: string, maxPages = 50, timeoutMs = IG_TIMEOUT_MS): Promise<FilaGraph[]> {
+/** Número de un campo del Graph API: ausente o basura cuentan como 0 (no hay dato que sumar). */
+function num(v: unknown): number {
+  return Number(v) || 0
+}
+
+/** Array de un campo del Graph API, sin dar por hecho que llegó. */
+function lista(v: unknown): FilaGraph[] {
+  return Array.isArray(v) ? (v as FilaGraph[]) : []
+}
+
+/** Objeto de un campo del Graph API, sin dar por hecho que llegó. */
+function objeto(v: unknown): FilaGraph | undefined {
+  return v && typeof v === 'object' && !Array.isArray(v) ? (v as FilaGraph) : undefined
+}
+
+/** `data[0].total_value.breakdowns[0].results` de una respuesta de insights (o [] si no vino). */
+function resultadosDeBreakdown(j: FilaGraph): FilaGraph[] {
+  const fila = lista(j.data)[0]
+  const total = objeto(objeto(fila)?.total_value)
+  return lista(objeto(lista(total?.breakdowns)[0])?.results)
+}
+
+/** Timeout de una llamada que además tiene que caber antes de `deadlineMs` (nunca menos de 1 s: un 0 aborta al instante). */
+function timeoutHacia(deadlineMs: number | undefined, tope = IG_TIMEOUT_MS): number {
+  return deadlineMs == null ? tope : Math.max(1_000, Math.min(tope, deadlineMs - Date.now()))
+}
+
+async function graphGetAll(
+  firstUrl: string,
+  maxPages = 50,
+  timeoutMs = IG_TIMEOUT_MS,
+  // `deadlineMs` corta la PAGINACIÓN, no solo cada llamada: 20 páginas × 15 s de timeout sobreviven
+  // mucho al plazo, y por ahí se colaba un 504 en los pasos opcionales de la sync.
+  deadlineMs?: number
+): Promise<FilaGraph[]> {
   const out: FilaGraph[] = []
   let url: string | null = firstUrl
   let guard = 0
-  while (url && guard < maxPages) {
-    const json = (await graphGet(url, timeoutMs)) as { data?: unknown; paging?: { next?: string | null } }
+  while (url && guard < maxPages && (deadlineMs == null || Date.now() < deadlineMs)) {
+    const json = (await graphGet(url, timeoutHacia(deadlineMs, timeoutMs))) as {
+      data?: unknown
+      paging?: { next?: string | null }
+    }
     if (Array.isArray(json?.data)) out.push(...(json.data as FilaGraph[]))
     url = json?.paging?.next || null
     guard++
@@ -173,10 +210,10 @@ export async function fetchIgProfile(cfg: IgConfig, igId: string): Promise<IgPro
   const j = await graphGet(url)
   return {
     id: String(j.id),
-    username: j.username,
-    name: j.name,
-    followers_count: Number(j.followers_count) || 0,
-    media_count: Number(j.media_count) || 0,
+    username: texto(j.username),
+    name: texto(j.name),
+    followers_count: num(j.followers_count),
+    media_count: num(j.media_count),
   }
 }
 
@@ -214,33 +251,24 @@ export async function fetchIgMedia(cfg: IgConfig, igId: string, limit = 100): Pr
   }))
 }
 
+/**
+ * Insights de un media con SOLO las métricas que esta pasada leyó. Las ausentes no se rellenan con
+ * 0: el sync omite esas claves del upsert y la columna conserva el valor bueno anterior (un hueco no
+ * es un cero). `follows` no está porque Meta no da follows por publicación: escribirlo era estampar
+ * un 0 encima de cualquier valor guardado.
+ */
 export type MediaInsights = {
-  reach: number
-  views: number
-  likes: number
-  comments: number
-  shares: number
-  saved: number
-  total_interactions: number
-  avg_watch_time: number
-  reach_followers: number
-  reach_non_followers: number
-  follows: number
+  reach?: number
+  views?: number
+  likes?: number
+  comments?: number
+  shares?: number
+  saved?: number
+  total_interactions?: number
+  avg_watch_time?: number
+  reach_followers?: number
+  reach_non_followers?: number
 }
-
-const emptyInsights = (): MediaInsights => ({
-  reach: 0,
-  views: 0,
-  likes: 0,
-  comments: 0,
-  shares: 0,
-  saved: 0,
-  total_interactions: 0,
-  avg_watch_time: 0,
-  reach_followers: 0,
-  reach_non_followers: 0,
-  follows: 0,
-})
 
 // Pide un set de métricas y devuelve un mapa metric->value. Si Instagram rechaza
 // el conjunto entero (una métrica inválida tumba la llamada), reintenta métrica a
@@ -250,17 +278,22 @@ async function fetchMetricSet(cfg: IgConfig, mediaId: string, metrics: string[])
     const url = `${GRAPH}/${cfg.version}/${mediaId}/insights?metric=${ms.join(',')}&${q(cfg)}`
     const j = await graphGet(url)
     const out: Record<string, number> = {}
-    for (const row of j?.data || []) {
-      const name = row?.name
+    for (const row of lista(j.data)) {
+      const name = texto(row.name)
       // total_value (métricas nuevas) o values[0].value (clásicas)
-      const v = row?.total_value?.value ?? row?.values?.[0]?.value ?? 0
-      if (name) out[name] = Number(v) || 0
+      const total = objeto(row.total_value)
+      const v = total?.value ?? objeto(lista(row.values)[0])?.value ?? 0
+      if (name) out[name] = num(v)
     }
     return out
   }
   try {
     return await call(metrics)
-  } catch {
+  } catch (e) {
+    // Un timeout o un límite de uso NO se arreglan probando métrica a métrica: ese reintento es
+    // serie y multiplicaría la espera por el número de métricas (hasta 7 × 15 s), justo lo que
+    // tumbaba la sync. Solo se reintenta cuando Meta rechaza el CONJUNTO (métrica no soportada).
+    if (e instanceof InstagramApiError && (e.code === 'timeout' || e.code === 'limite_de_uso')) throw e
     const out: Record<string, number> = {}
     for (const m of metrics) {
       try {
@@ -276,66 +309,66 @@ async function fetchMetricSet(cfg: IgConfig, mediaId: string, metrics: string[])
 // Insights de un media. Elige el set de métricas según sea reel o feed.
 export async function fetchMediaInsights(cfg: IgConfig, media: IgMedia): Promise<MediaInsights> {
   const isReel = (media.media_product_type || '').toUpperCase() === 'REELS'
-  const base = ['reach', 'likes', 'comments', 'shares', 'saved', 'total_interactions']
-  const metrics = isReel ? [...base, 'views', 'ig_reels_avg_watch_time'] : [...base, 'views', 'profile_visits']
-  const m = await fetchMetricSet(cfg, media.id, metrics)
+  const base = ['reach', 'views', 'likes', 'comments', 'shares', 'saved', 'total_interactions']
+  const m = await fetchMetricSet(cfg, media.id, isReel ? [...base, 'ig_reels_avg_watch_time'] : base)
 
-  const ins = emptyInsights()
-  ins.reach = m.reach ?? 0
-  ins.views = m.views ?? 0
-  ins.likes = m.likes ?? media.like_count ?? 0
-  ins.comments = m.comments ?? media.comments_count ?? 0
-  ins.shares = m.shares ?? 0
-  ins.saved = m.saved ?? 0
-  ins.total_interactions = m.total_interactions ?? ins.likes + ins.comments + ins.shares + ins.saved
-  ins.avg_watch_time = m.ig_reels_avg_watch_time ?? 0
+  const ins: MediaInsights = {}
+  if (m.reach != null) ins.reach = m.reach
+  if (m.views != null) ins.views = m.views
+  // Los contadores del propio nodo son dato real: valen de respaldo si insights no los trae.
+  ins.likes = m.likes ?? media.like_count
+  ins.comments = m.comments ?? media.comments_count
+  if (m.shares != null) ins.shares = m.shares
+  if (m.saved != null) ins.saved = m.saved
+  if (m.ig_reels_avg_watch_time != null) ins.avg_watch_time = m.ig_reels_avg_watch_time
+  const { likes, comments, shares, saved } = ins
+  if (m.total_interactions != null) ins.total_interactions = m.total_interactions
+  else if (likes != null && comments != null && shares != null && saved != null)
+    ins.total_interactions = likes + comments + shares + saved
 
   // Reach por tipo de seguidor (descubrimiento) — breakdown aparte, best-effort.
   try {
     const url = `${GRAPH}/${cfg.version}/${media.id}/insights?metric=reach&breakdown=follow_type&${q(cfg)}`
     const j = await graphGet(url)
-    const results = j?.data?.[0]?.total_value?.breakdowns?.[0]?.results || []
-    for (const r of results) {
-      const key = String(r?.dimension_values?.[0] || '').toLowerCase()
-      const v = Number(r?.value) || 0
+    for (const r of resultadosDeBreakdown(j)) {
+      const key = String(lista(r.dimension_values)[0] || '').toLowerCase()
+      const v = num(r.value)
       if (key.includes('non')) ins.reach_non_followers = v
       else if (key.includes('follow')) ins.reach_followers = v
     }
   } catch {
-    /* breakdown no disponible en esta cuenta/versión */
+    /* breakdown no disponible: las dos columnas se omiten y conservan su valor anterior */
   }
 
   return ins
 }
 
+/**
+ * Insights de cuenta del día, con SOLO las métricas que Meta devolvió: las que fallan se omiten del
+ * snapshot en vez de guardarse como 0 (un fallo de lectura no borra el dato del mismo día).
+ * `reach_followers`/`reach_non_followers` no están porque ninguna llamada los rellenaba: se escribía
+ * un 0 fijo encima de la columna.
+ */
 export type AccountInsights = {
-  reach: number
-  profile_views: number
-  new_follows: number
-  unfollows: number
-  reach_followers: number
-  reach_non_followers: number
+  reach?: number
+  profile_views?: number
+  new_follows?: number
+  unfollows?: number
 }
 
 // Insights de cuenta del día (best-effort: distintas cuentas soportan distintas métricas).
 export async function fetchAccountInsights(cfg: IgConfig, igId: string): Promise<AccountInsights> {
-  const out: AccountInsights = {
-    reach: 0,
-    profile_views: 0,
-    new_follows: 0,
-    unfollows: 0,
-    reach_followers: 0,
-    reach_non_followers: 0,
-  }
+  const out: AccountInsights = {}
 
   // reach + profile_views (period=day)
   try {
     const url = `${GRAPH}/${cfg.version}/${igId}/insights?metric=reach,profile_views&period=day&${q(cfg)}`
     const j = await graphGet(url)
-    for (const row of j?.data || []) {
-      const v = row?.total_value?.value ?? row?.values?.[0]?.value ?? 0
-      if (row?.name === 'reach') out.reach = Number(v) || 0
-      if (row?.name === 'profile_views') out.profile_views = Number(v) || 0
+    for (const row of lista(j.data)) {
+      const total = objeto(row.total_value)
+      const v = total?.value ?? objeto(lista(row.values)[0])?.value ?? 0
+      if (row.name === 'reach') out.reach = num(v)
+      if (row.name === 'profile_views') out.profile_views = num(v)
     }
   } catch {
     /* */
@@ -345,15 +378,15 @@ export async function fetchAccountInsights(cfg: IgConfig, igId: string): Promise
   try {
     const url = `${GRAPH}/${cfg.version}/${igId}/insights?metric=follows_and_unfollows&period=day&metric_type=total_value&breakdown=follow_type&${q(cfg)}`
     const j = await graphGet(url)
-    const row = j?.data?.[0]
-    const results = row?.total_value?.breakdowns?.[0]?.results || []
+    const results = resultadosDeBreakdown(j)
     for (const r of results) {
-      const key = String(r?.dimension_values?.[0] || '').toLowerCase()
-      const v = Number(r?.value) || 0
+      const key = String(lista(r.dimension_values)[0] || '').toLowerCase()
+      const v = num(r.value)
       if (key.includes('unfollow')) out.unfollows = v
       else if (key.includes('follow')) out.new_follows = v
     }
-    if (!results.length) out.new_follows = Number(row?.total_value?.value) || 0
+    const total = Number(objeto(objeto(lista(j.data)[0])?.total_value)?.value)
+    if (!results.length && Number.isFinite(total)) out.new_follows = total
   } catch {
     /* */
   }
@@ -376,10 +409,9 @@ export async function fetchFollowerDemographics(cfg: IgConfig, igId: string): Pr
     try {
       const url = `${GRAPH}/${cfg.version}/${igId}/insights?metric=follower_demographics&period=lifetime&metric_type=total_value&breakdown=${bd}&${q(cfg)}`
       const j = await graphGet(url)
-      const results = j?.data?.[0]?.total_value?.breakdowns?.[0]?.results || []
-      for (const r of results) {
-        const bucket = String(r?.dimension_values?.[0] ?? '')
-        const value = Number(r?.value) || 0
+      for (const r of resultadosDeBreakdown(j)) {
+        const bucket = String(lista(r.dimension_values)[0] ?? '')
+        const value = num(r.value)
         if (bucket) rows.push({ dimension: dim, bucket, value })
       }
     } catch {
@@ -389,15 +421,6 @@ export async function fetchFollowerDemographics(cfg: IgConfig, igId: string): Pr
   return rows
 }
 
-type IgComment = {
-  external_id: string
-  media_external_id: string
-  username?: string
-  text?: string
-  like_count: number
-  commented_at?: string
-}
-
 // ── Facebook: la misma cuenta cross-postea sus reels a la página de FB ────────
 // Resolvemos la página cuyo instagram_business_account coincide con IG_USER_ID,
 // derivamos su Page Access Token y leemos sus reels con métricas propias de FB
@@ -405,10 +428,10 @@ type IgComment = {
 
 // Devuelve el id de la página de FB vinculada a la cuenta IG. Usa el IG_PAGE_ID configurado en la
 // subcuenta si lo hay; si no, lo busca por /me/accounts casando el instagram_business_account.
-export async function resolveFbPageId(cfg: IgConfig, igUserId: string): Promise<string | null> {
+export async function resolveFbPageId(cfg: IgConfig, igUserId: string, deadlineMs?: number): Promise<string | null> {
   if (cfg.pageId) return cfg.pageId
   const url = `${GRAPH}/${cfg.version}/me/accounts?fields=instagram_business_account{id}&limit=100&${q(cfg)}`
-  const pages = await graphGetAll(url)
+  const pages = await graphGetAll(url, 50, IG_TIMEOUT_MS, deadlineMs)
   for (const p of pages) {
     if (leerAnidado(p?.instagram_business_account, 'id') === String(igUserId)) {
       return String(p.id)
@@ -418,8 +441,8 @@ export async function resolveFbPageId(cfg: IgConfig, igUserId: string): Promise<
 }
 
 // Page Access Token (necesario para leer reels/insights/conversaciones de la página).
-export async function getPageAccessToken(cfg: IgConfig, pageId: string): Promise<string | null> {
-  const j = await graphGet(`${GRAPH}/${cfg.version}/${pageId}?fields=access_token&${q(cfg)}`)
+export async function getPageAccessToken(cfg: IgConfig, pageId: string, deadlineMs?: number): Promise<string | null> {
+  const j = await graphGet(`${GRAPH}/${cfg.version}/${pageId}?fields=access_token&${q(cfg)}`, timeoutHacia(deadlineMs))
   return j?.access_token ? String(j.access_token) : null
 }
 
@@ -428,9 +451,10 @@ export type FbReel = {
   description?: string
   permalink?: string
   created_time?: string
-  views: number
-  likes: number
-  comments: number
+  /** `null` = Facebook no lo devolvió (no es un cero): el sync no debe pisar el valor guardado. */
+  views: number | null
+  likes: number | null
+  comments: number | null
 }
 
 // Reels de la página de FB con sus métricas. video_insights de reels es
@@ -438,36 +462,46 @@ export type FbReel = {
 // likes/comments por summary (fiable).
 // withEngagement=false salta los summary de likes/comments por reel (1 llamada
 // menos por reel) → se usa en el cron para no exceder los 60s de Vercel Hobby.
+// `deadlineMs` es un instante (Date.now()) a partir del cual NO se piden más summaries: cada
+// summary es una llamada externa y sin este tope el bucle se comía el resto de la lambda
+// (el run manual del 22-nov acabó en timeout con la sync a medio camino).
 export async function fetchFacebookReels(
   cfg: IgConfig,
   pageId: string,
   pat: string,
   limit = 40,
-  withEngagement = true
+  withEngagement = true,
+  deadlineMs?: number
 ): Promise<FbReel[]> {
+  const quedaTiempo = () => deadlineMs == null || Date.now() < deadlineMs
   const pq = `access_token=${encodeURIComponent(pat)}`
   const url = `${GRAPH}/${cfg.version}/${pageId}/video_reels?fields=id,description,permalink_url,created_time,views&limit=${Math.min(limit, 100)}&${pq}`
-  const rows = await graphGetAll(url, Math.ceil(limit / 100) + 1)
+  const rows = await graphGetAll(url, Math.ceil(limit / 100) + 1, IG_TIMEOUT_MS, deadlineMs)
   const out: FbReel[] = []
   for (const r of rows.slice(0, limit)) {
+    const vistas = Number(r.views)
     const reel: FbReel = {
       external_id: String(r.id),
       description: texto(r.description),
       permalink: r.permalink_url ? `https://www.facebook.com${String(r.permalink_url)}` : undefined,
       created_time: texto(r.created_time),
-      views: Number(r.views) || 0,
-      likes: 0,
-      comments: 0,
+      views: Number.isFinite(vistas) ? vistas : null,
+      likes: null,
+      comments: null,
     }
-    if (withEngagement) {
+    if (withEngagement && quedaTiempo()) {
       try {
         const j = await graphGet(
-          `${GRAPH}/${cfg.version}/${r.id}?fields=likes.summary(true).limit(0),comments.summary(true).limit(0)&${pq}`
+          `${GRAPH}/${cfg.version}/${r.id}?fields=likes.summary(true).limit(0),comments.summary(true).limit(0)&${pq}`,
+          timeoutHacia(deadlineMs)
         )
-        reel.likes = Number(j?.likes?.summary?.total_count) || 0
-        reel.comments = Number(j?.comments?.summary?.total_count) || 0
+        const likes = Number(objeto(objeto(j.likes)?.summary)?.total_count)
+        const comments = Number(objeto(objeto(j.comments)?.summary)?.total_count)
+        // Si el summary no trae el contador, se queda en null: un hueco no es un cero.
+        if (Number.isFinite(likes)) reel.likes = likes
+        if (Number.isFinite(comments)) reel.comments = comments
       } catch {
-        /* si falla el summary, dejamos 0 */
+        /* sin summary: likes/comments quedan null y el sync no los pisa */
       }
     }
     out.push(reel)
@@ -507,25 +541,25 @@ export async function fetchBusinessDiscovery(
     'id,caption,media_type,media_product_type,like_count,comments_count,permalink,media_url,thumbnail_url,timestamp'
   const url = `${GRAPH}/${cfg.version}/${igUserId}?fields=business_discovery.username(${encodeURIComponent(uname)}){username,followers_count,media_count,media.limit(${Math.min(mediaLimit, 50)}){${mediaFields}}}&${q(cfg)}`
   const j = await graphGet(url)
-  const bd = j?.business_discovery
+  const bd = objeto(j.business_discovery)
   if (!bd) throw new Error(`No se pudo leer @${uname}. Debe ser una cuenta profesional pública (creador/empresa).`)
-  const media: CompetitorMedia[] = (bd.media?.data || []).map((r: FilaGraph) => ({
+  const media: CompetitorMedia[] = lista(objeto(bd.media)?.data).map((r) => ({
     external_id: String(r.id),
-    caption: r.caption,
-    media_type: r.media_type,
-    media_product_type: r.media_product_type,
-    like_count: Number(r.like_count) || 0,
-    comments_count: Number(r.comments_count) || 0,
-    permalink: r.permalink,
-    media_url: r.media_url,
-    thumbnail_url: r.thumbnail_url,
-    timestamp: r.timestamp,
+    caption: texto(r.caption),
+    media_type: texto(r.media_type),
+    media_product_type: texto(r.media_product_type),
+    like_count: num(r.like_count),
+    comments_count: num(r.comments_count),
+    permalink: texto(r.permalink),
+    media_url: texto(r.media_url),
+    thumbnail_url: texto(r.thumbnail_url),
+    timestamp: texto(r.timestamp),
   }))
   return {
     profile: {
-      username: bd.username || uname,
-      followers_count: Number(bd.followers_count) || 0,
-      media_count: Number(bd.media_count) || 0,
+      username: texto(bd.username) || uname,
+      followers_count: num(bd.followers_count),
+      media_count: num(bd.media_count),
     },
     media,
   }
@@ -536,7 +570,7 @@ export async function fetchBusinessDiscovery(
 export async function refreshOwnMediaUrl(cfg: IgConfig, externalId: string): Promise<string | null> {
   const url = `${GRAPH}/${cfg.version}/${externalId}?fields=media_url&${q(cfg)}`
   const j = await graphGet(url)
-  return j?.media_url || null
+  return texto(j.media_url) ?? null
 }
 
 export type ConversationStats = {
@@ -549,13 +583,18 @@ export type ConversationStats = {
 // Conversaciones (DMs) por polling — fase 3. Requiere scope instagram_manage_messages
 // y un PAGE Access Token (el token del System User da #190). pageId = página de FB
 // vinculada a la cuenta IG (platform=instagram).
-export async function fetchConversationStats(cfg: IgConfig, pageId: string, pat?: string): Promise<ConversationStats> {
+export async function fetchConversationStats(
+  cfg: IgConfig,
+  pageId: string,
+  pat?: string,
+  deadlineMs?: number
+): Promise<ConversationStats> {
   const auth = pat ? `access_token=${encodeURIComponent(pat)}` : q(cfg)
   // Pedir participants para todas las conversaciones da error #1 ("reduce data").
   // Nos quedamos con lo esencial (nº de conversaciones, no leídas, mensajes) con
   // páginas pequeñas. unique_people no está disponible en modo ligero.
   const url = `${GRAPH}/${cfg.version}/${pageId}/conversations?platform=instagram&fields=message_count,unread_count,updated_time&limit=50&${auth}`
-  const rows = await graphGetAll(url, 20)
+  const rows = await graphGetAll(url, 20, IG_TIMEOUT_MS, deadlineMs)
   let unread = 0
   let messages = 0
   for (const c of rows) {
@@ -664,10 +703,10 @@ async function detalleDe(
     const j = await graphGet(
       `${GRAPH}/${cfg.version}/${conversationId}?fields=participants,messages.limit(50){message,from,created_time}&${pq}`
     )
-    const participants = j?.participants?.data || []
-    const other = participants.find((p: FilaGraph) => String(p?.id) !== String(igUserId))
-    const participant = other?.username || other?.name || other?.id
-    const msgRows = j?.messages?.data || []
+    const participants = lista(objeto(j.participants)?.data)
+    const other = participants.find((p) => String(p.id) !== String(igUserId))
+    const participant = texto(other?.username) || texto(other?.name) || texto(other?.id)
+    const msgRows = lista(objeto(j.messages)?.data)
     const messages = msgRows
       .slice()
       .reverse()

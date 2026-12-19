@@ -61,6 +61,18 @@ export class Q {
     this.f.push((r) => String(r[c]) >= v)
     return this
   }
+  gt(c, v) {
+    this.f.push((r) => String(r[c]) > v)
+    return this
+  }
+  lte(c, v) {
+    this.f.push((r) => String(r[c]) <= v)
+    return this
+  }
+  delete() {
+    this.op = 'delete'
+    return this
+  }
   order(c, o) {
     this.orden = [c, o?.ascending !== false]
     return this
@@ -107,6 +119,9 @@ export class Q {
     } else if (this.op === 'update') {
       filas = tabla.filter(ok)
       for (const r of filas) Object.assign(r, this.payload)
+    } else if (this.op === 'delete') {
+      filas = tabla.filter(ok)
+      this.db[this.t] = tabla.filter((r) => !ok(r))
     } else {
       filas = tabla.filter(ok)
       if (this.orden)
@@ -120,4 +135,10 @@ export class Q {
     return { data: filas, error: null }
   }
 }
-export const cliente = (db) => ({ from: (t) => new Q(db, t) })
+export const cliente = (db, opciones = {}) => ({
+  from: (t) => new Q(db, t),
+  rpc: (nombre, args = {}) => {
+    if (typeof opciones.rpc === 'function') return Promise.resolve(opciones.rpc(nombre, args, db))
+    return Promise.resolve({ data: null, error: { message: `rpc no simulada: ${nombre}`, code: 'PGRST202' } })
+  },
+})

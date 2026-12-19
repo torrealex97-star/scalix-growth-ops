@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@supabase/supabase-js'
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { analyzeReel } from '@/lib/ai/claude'
 import { getTenantConfigWithFallback } from '@/lib/config'
@@ -22,7 +22,7 @@ type MedicionPrevia = { medicion?: MedicionAudio | null; estilo_visual?: Medicio
 // ventana de los 50 posts más recientes). Best-effort: si falla, no rompe la
 // transcripción, solo no queda protegido para el futuro.
 async function persistToStorage(
-  sb: import('@supabase/supabase-js').SupabaseClient<any, 'public'>,
+  sb: SupabaseClient,
   table: string,
   rowId: string,
   buf: Buffer,

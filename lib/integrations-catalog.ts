@@ -620,6 +620,14 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
         help: 'Paso 1. Está en la URL de GHL, entre /location/ y la barra siguiente.',
       },
       {
+        key: 'GHL_DM_CUENTAS',
+        label: 'Cuentas de Instagram y TikTok (para importar DM)',
+        type: 'text',
+        secret: false,
+        placeholder: 'mi_cuenta, Mi Cuenta en TikTok',
+        help: 'Nombre o ID de las cuentas de ESTA subcuenta, separadas por comas. Sin ellas no se importa ningún DM; pulsa «Importar DM de GHL» y te dirá las que ve.',
+      },
+      {
         key: 'GHL_WEBHOOK_SECRET',
         label: 'Webhook Secret (entrante)',
         type: 'password',

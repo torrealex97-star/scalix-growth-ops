@@ -208,7 +208,9 @@ export default function InstagramPage() {
       const json = await res.json()
       if (!res.ok) throw new Error(json.error)
       toast.success('Instagram sincronizado', {
-        description: `@${json.username ?? ''} · ${nf(json.followers)} seguidores · ${json.mediaSynced} reels/posts`,
+        description: `@${json.username ?? ''} · ${nf(json.followers)} seguidores · ${json.mediaSynced} reels/posts${
+          json.mediaPendientes > 0 ? ` · ${json.mediaPendientes} quedan para la próxima` : ''
+        }`,
       })
       await load()
     } catch (e) {
@@ -324,6 +326,9 @@ export default function InstagramPage() {
   if (loading) return <div className="text-muted-foreground">Cargando…</div>
 
   const empty = media.length === 0 && daily.length === 0
+  // Un corte por presupuesto ('timeout') necesita tanta atención como un error: antes el banner solo
+  // miraba 'error' y el run del 22-nov, cortado por tiempo, se leía como si todo estuviera bien.
+  const syncFailed = lastSync?.status === 'error' || lastSync?.status === 'timeout'
 
   return (
     <div className="space-y-6">
@@ -350,7 +355,7 @@ export default function InstagramPage() {
         </div>
       </div>
 
-      {(loadError || lastSync?.status === 'error') && (
+      {(loadError || syncFailed) && (
         <div className="flex flex-col gap-3 rounded-lg border border-amber-500/30 bg-amber-500/[0.08] p-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex gap-3">
             <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
@@ -377,7 +382,7 @@ export default function InstagramPage() {
         </div>
       )}
 
-      {empty && !loadError && lastSync?.status !== 'error' && (
+      {empty && !loadError && !syncFailed && (
         <div className="rounded-lg border border-dashed border-border bg-card/40 p-6 text-sm text-muted-foreground">
           Aún no hay publicaciones sincronizadas.{' '}
           {isAdmin

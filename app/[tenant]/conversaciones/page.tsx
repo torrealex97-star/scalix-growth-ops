@@ -1,55 +1,61 @@
 'use client'
 
 import { type ComponentType } from 'react'
-import { Bot, GraduationCap, Inbox, LineChart, MessageCircle } from 'lucide-react'
+import { Bot, Inbox, LineChart, Target, Workflow } from 'lucide-react'
 import { useParamUrl } from '@/lib/hooks/useParamUrl'
 import { useSesion } from '@/lib/tenant-context'
 import { ROLES_IA } from '@/lib/conversaciones/acciones'
 import BandejaTab from './BandejaTab'
-import PlataformasTab from './PlataformasTab'
 import AgenteTab from './AgenteTab'
-import EntrenamientoTab from './EntrenamientoTab'
+import PildoraAgente from '@/components/conversaciones/agente/PildoraAgente'
+import AnalisisTab from './AnalisisTab'
 import MetricasTab from './MetricasTab'
+import AutomatizacionesTab from './AutomatizacionesTab'
 
 // UNA SOLA PANTALLA para todo lo de conversaciones (antes repartido entre /conversaciones y /setting-ai):
-//   · Bandeja       → conversaciones guardadas (webhook de GHL) con estados, asignación y borradores de la IA.
-//   · Plataformas   → lectura en directo de Instagram / GHL / Facebook / TikTok, con análisis de cada hilo.
-//   · Agente de IA  → guion, topes, horario y reparto (solo administración).
-//   · Entrenamiento → simulador, crítico y mejora del prompt del setter de IA.
-//   · Métricas      → cómo se atienden los mensajes (equipo vs IA).
+//   · Conversaciones → todas las conversaciones guardadas (webhook de GHL + DM importados de IG y TikTok),
+//                      con filtro por plataforma y estado, hilo, notas, borradores y respuestas.
+//   · Agente de IA   → encender/apagar, conexión con GHL, personalidades, guion, simulador (entrenamiento), KPIs y ajustes.
+//   · Automatizaciones → reglas deterministas sobre GHL: palabra clave, origen o primer mensaje.
+//   · Análisis       → análisis diario de conversaciones reales: perfil sí/no, quién agenda y por qué, por setter.
+//   · Métricas       → cómo se atienden los mensajes, en total y por plataforma (Instagram, TikTok…).
+// La antigua pestaña «Plataformas» se retiró: duplicaba la bandeja con un snapshot aparte.
 // La pestaña vive en la URL (?tab=): se puede compartir el enlace y las rutas antiguas redirigen aquí.
 
-const PESTANAS = ['bandeja', 'plataformas', 'agente', 'entrenamiento', 'metricas'] as const
+const PESTANAS = ['conversaciones', 'agente', 'automatizaciones', 'analisis', 'metricas'] as const
 type Pestana = (typeof PESTANAS)[number]
 
 const DEFINICION: Record<
   Pestana,
   { etiqueta: string; icono: ComponentType<{ className?: string }>; Vista: ComponentType }
 > = {
-  bandeja: { etiqueta: 'Bandeja', icono: Inbox, Vista: BandejaTab },
-  plataformas: { etiqueta: 'Plataformas', icono: MessageCircle, Vista: PlataformasTab },
+  conversaciones: { etiqueta: 'Conversaciones', icono: Inbox, Vista: BandejaTab },
   agente: { etiqueta: 'Agente de IA', icono: Bot, Vista: AgenteTab },
-  entrenamiento: { etiqueta: 'Entrenamiento', icono: GraduationCap, Vista: EntrenamientoTab },
+  automatizaciones: { etiqueta: 'Automatizaciones', icono: Workflow, Vista: AutomatizacionesTab },
+  analisis: { etiqueta: 'Análisis', icono: Target, Vista: AnalisisTab },
   metricas: { etiqueta: 'Métricas', icono: LineChart, Vista: MetricasTab },
 }
 
 export default function ConversacionesPage() {
   const sesion = useSesion()
-  const [tab, setTab] = useParamUrl<Pestana>('tab', 'bandeja', PESTANAS)
+  const [tab, setTab] = useParamUrl<Pestana>('tab', 'conversaciones', PESTANAS)
   const puedeIA = !!sesion && (sesion.isSuperAdmin || (ROLES_IA as readonly string[]).includes(sesion.rol ?? ''))
-  // La configuración del agente decide si una IA habla en nombre del negocio: solo administración.
-  const visibles = PESTANAS.filter((t) => t !== 'agente' || puedeIA)
-  const activa: Pestana = visibles.includes(tab) ? tab : 'bandeja'
+  // La configuración del agente y las automatizaciones deciden qué mensajes salen en nombre del negocio: solo administración.
+  const visibles = PESTANAS.filter((t) => (t !== 'agente' && t !== 'automatizaciones') || puedeIA)
+  const activa: Pestana = visibles.includes(tab) ? tab : 'conversaciones'
   const { Vista } = DEFINICION[activa]
 
   return (
     <div className="space-y-4 p-4 lg:p-6">
-      <div>
-        <h1 className="text-xl font-semibold text-foreground">Conversaciones</h1>
-        <p className="text-sm text-muted-foreground">
-          Los mensajes de tus leads en todas las plataformas, el agente de IA de setting y su entrenamiento, en un solo
-          sitio.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold text-foreground">Conversaciones</h1>
+          <p className="text-sm text-muted-foreground">
+            Tus conversaciones de Instagram y TikTok en un solo sitio, el agente de IA que las atiende, las
+            automatizaciones, el análisis diario y las métricas.
+          </p>
+        </div>
+        {puedeIA && <PildoraAgente irAlAgente={() => setTab('agente')} />}
       </div>
       <div
         className="flex flex-wrap gap-1.5"

@@ -20,13 +20,16 @@ export type EventoTrafico = {
 
 export type FilaConteo = { clave: string; visitantes: number; porcentaje: number }
 
+/** Una página: quién la vio, cuántos de ellos acabaron siendo lead y cuántos formularios se enviaron desde ella. */
+export type FilaPagina = FilaConteo & { leads: number; formularios: number }
+
 export type ResumenTrafico = {
   visitantes: number
   sesiones: number
   paginasVistas: number
   /** Visitantes que dejaron un lead o compra, sobre visitantes. null sin visitantes. */
   conversion: number | null
-  topPaginas: FilaConteo[]
+  topPaginas: FilaPagina[]
   topFuentes: FilaConteo[]
   topDispositivos: FilaConteo[]
   topPaises: FilaConteo[]
@@ -89,6 +92,7 @@ export function calcularTraficoWeb(eventos: EventoTrafico[], opciones: { top?: n
   // Una sola fuente por visitante: la de su primera visita del periodo (atribución de entrada).
   const primeraFuente = new Map<string, string>()
   let paginasVistas = 0
+  const formulariosPorPagina = new Map<string, number>()
 
   // Orden cronológico: la «primera fuente» de cada visitante depende de él, no del orden de lectura.
   const ordenados = [...eventos].sort((a, b) => a.occurred_at.localeCompare(b.occurred_at))
@@ -100,6 +104,10 @@ export function calcularTraficoWeb(eventos: EventoTrafico[], opciones: { top?: n
       continue
     }
     if (EVENTOS_CONVERSION.has(e.event_name)) convertidos.add(v)
+    if (e.event_name === 'form_submit') {
+      const desde = rutaDe(e.url)
+      if (desde) formulariosPorPagina.set(desde, (formulariosPorPagina.get(desde) ?? 0) + 1)
+    }
     if (!EVENTOS_VISTA.has(e.event_name)) continue
     visitantes.add(v)
     paginasVistas += 1
@@ -118,7 +126,11 @@ export function calcularTraficoWeb(eventos: EventoTrafico[], opciones: { top?: n
     sesiones: sesiones.size,
     paginasVistas,
     conversion: visitantes.size ? (conversores / visitantes.size) * 100 : null,
-    topPaginas: top(porPagina, visitantes.size, n),
+    topPaginas: top(porPagina, visitantes.size, n).map((f) => ({
+      ...f,
+      leads: [...(porPagina.get(f.clave) ?? [])].filter((v) => convertidos.has(v)).length,
+      formularios: formulariosPorPagina.get(f.clave) ?? 0,
+    })),
     topFuentes: top(porFuente, visitantes.size, n),
     topDispositivos: top(porDispositivo, visitantes.size, n),
     topPaises: top(porPais, visitantes.size, n),

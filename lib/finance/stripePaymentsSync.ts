@@ -19,7 +19,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { stripeList } from '@/lib/stripe/client'
-import { fetchStripeFeesForChargeIds } from './stripeFees'
+import { feeEnMonedaDelCobro, fetchStripeFeesForChargeIds, type BalanceTxn } from './stripeFees'
 import { alinearFeesDeCobros } from './feeAlignment'
 import { esMonedaBase, obtenerTasaAEur, type TasaAEur } from './fx'
 import { ultimaDevolucionPorPago, type StripeRefundLite } from './refundDates'
@@ -29,6 +29,8 @@ export type StripePaymentsSyncResult = {
   written: number
   /** `true` = quedaban más pagos por leer en Stripe; se completará en la siguiente ejecución. */
   truncated: boolean
+  /** `true` = lo que quedó a medias es el LISTADO de pagos (no solo alguna comisión). */
+  listadoCortado: boolean
   pages: number
   /** Pagos con devolución total o parcial detectada en esta pasada. */
   refunded: number
@@ -53,6 +55,8 @@ type StripeIntentRow = {
         amount_refunded?: number | null
         refunded?: boolean | null
         disputed?: boolean | null
+        currency?: string | null
+        balance_transaction?: string | BalanceTxn | null
         billing_details?: { email?: string | null } | null
       }
     | null
@@ -71,21 +75,33 @@ export async function syncStripePayments(
   tenantId: string,
   stripeSecretKey: string,
   stripeAccountId?: string | null,
-  opts: { maxPages?: number; deadline?: number } = {}
+  opts: { maxPages?: number; deadline?: number; creado?: { gte?: number; lte?: number } } = {}
 ): Promise<StripePaymentsSyncResult> {
   const query = new URLSearchParams({ limit: '100' })
-  query.append('expand[]', 'data.latest_charge')
+  // La comisión real viene en el MISMO listado (balance_transaction del cargo). Pedirla cargo a cargo exigía
+  // una llamada por pago con su margen de seguridad y, con la cuota corta del cron, no llegaba a leer ninguna.
+  query.append('expand[]', 'data.latest_charge.balance_transaction')
+  // Ventana por fecha de creación (segundos Unix). Sin ella se lee de lo más nuevo hacia atrás.
+  if (opts.creado?.gte != null) query.set('created[gte]', String(opts.creado.gte))
+  if (opts.creado?.lte != null) query.set('created[lte]', String(opts.creado.lte))
 
+  const listar = () =>
+    stripeList<StripeIntentRow>(
+      'payment_intents',
+      query,
+      { secretKey: stripeSecretKey, accountId: stripeAccountId },
+      { maxPages: opts.maxPages ?? 20, deadline: opts.deadline }
+    )
   const {
     items: intents,
     truncated,
     pages,
-  } = await stripeList<StripeIntentRow>(
-    'payment_intents',
-    query,
-    { secretKey: stripeSecretKey, accountId: stripeAccountId },
-    { maxPages: opts.maxPages ?? 20, deadline: opts.deadline }
-  )
+  } = await listar().catch(() => {
+    // Una clave restringida sin permiso sobre los movimientos de saldo rechaza la expansión entera: se lee el
+    // pago sin comisión antes que quedarse sin el dinero.
+    query.set('expand[]', 'data.latest_charge')
+    return listar()
+  })
 
   const filasBase = intents
     .filter((i) => i.status === 'succeeded' && !!i.id)
@@ -132,6 +148,13 @@ export async function syncStripePayments(
   // API cada día es presupuesto quemado. Una lectura del estado previo ahorra el bucle entero
   // cuando no hay pagos nuevos (el caso común). Fail-ruidoso: sin este dato no se puede
   // decidir qué pedir ni qué conservar.
+  const feesEnListado = new Map<string, number>()
+  for (const i of intents) {
+    const charge = typeof i.latest_charge === 'object' ? i.latest_charge : null
+    if (!charge?.id || typeof charge.balance_transaction !== 'object') continue
+    const fee = feeEnMonedaDelCobro(charge.balance_transaction, charge.currency ?? i.currency)
+    if (fee != null) feesEnListado.set(charge.id, fee)
+  }
   const yaConFee = new Set<string>()
   for (let i = 0; i < chargeIds.length; i += 200) {
     const loteIds = chargeIds.slice(i, i + 200)
@@ -150,8 +173,10 @@ export async function syncStripePayments(
     stripeSecretKey,
     stripeAccountId,
     chargeIds,
-    { deadline: opts.deadline, yaConFee, maxFees: 200 }
+    // Solo se piden aparte los que ni están en el espejo ni han venido en el listado.
+    { deadline: opts.deadline, yaConFee: new Set([...yaConFee, ...feesEnListado.keys()]), maxFees: 200 }
   )
+  for (const [chargeId, fee] of feesEnListado) feesDeStripe.set(chargeId, fee)
 
   // Persistencia INCREMENTAL garantizada: el dinero de la página leída se escribe SIEMPRE
   // (idempotente por (tenant_id, payment_id), refresca refunded_amount/status). El fee solo
@@ -251,8 +276,105 @@ export async function syncStripePayments(
   return {
     written,
     truncated: truncated || deadlineReached,
+    listadoCortado: truncated,
     pages,
     refunded: filas.filter((f) => f.refunded_amount > 0).length,
     feesPendientes,
   }
+}
+
+// ── PONERSE AL DÍA EN VARIAS EJECUCIONES ────────────────────────────────────────────────────────
+// Stripe lista de lo más nuevo a lo más viejo. `syncStripePayments` sin ventana relee SIEMPRE las mismas
+// páginas más recientes: si el historial no cabe en una ejecución, `truncated` quedaba verdadero para siempre,
+// la pasada se registraba como `escritura_parcial` cada día y lo antiguo nunca se alcanzaba. Aquí cada pasada
+// hace dos cosas: (1) refresca los últimos días (devoluciones y estados que el webhook pudo perder) y
+// (2) continúa el histórico desde el pago más antiguo que el espejo ya tiene, de modo que cada ejecución avanza.
+
+/** Días recientes que se refrescan en cada pasada. */
+export const DIAS_RECIENTES = 14
+
+/** Segundos Unix de hace `dias` días. Puro: el reloj entra por parámetro. */
+export const inicioVentanaReciente = (ahoraMs: number, dias = DIAS_RECIENTES): number =>
+  Math.floor((ahoraMs - dias * 86_400_000) / 1000)
+
+/** Segundos Unix de una fecha ISO, o null si no es una fecha. */
+export const aSegundosUnix = (iso: string | null | undefined): number | null => {
+  if (!iso) return null
+  const ms = Date.parse(iso)
+  return Number.isFinite(ms) ? Math.floor(ms / 1000) : null
+}
+
+/**
+ * ¿Avanzó el histórico? Sí si la frontera (el pago más antiguo del espejo) retrocedió, o si había espejo vacío y
+ * ahora hay pagos. Una pasada que sigue truncada SIN avanzar es la única que se declara fallo.
+ */
+export function huboProgreso(antes: string | null, despues: string | null): boolean {
+  if (!despues) return false
+  if (!antes) return true
+  return Date.parse(despues) < Date.parse(antes)
+}
+
+async function pagoMasAntiguo(sb: SupabaseClient, tenantId: string): Promise<string | null> {
+  const { data, error } = await sb
+    .from('stripe_payments')
+    .select('paid_at')
+    .eq('tenant_id', tenantId)
+    .not('paid_at', 'is', null)
+    .order('paid_at', { ascending: true })
+    .limit(1)
+  if (error) throw new Error(`No se pudo leer el pago más antiguo del espejo: ${error.message}`)
+  return (data?.[0] as { paid_at: string } | undefined)?.paid_at ?? null
+}
+
+export type StripePaymentsAlDiaResult = StripePaymentsSyncResult & {
+  /** El histórico avanzó en esta pasada (o el espejo estaba vacío y ya tiene pagos). */
+  progreso: boolean
+  /** Pago más antiguo del espejo antes y después: la frontera del histórico. */
+  fronteraAntes: string | null
+  fronteraDespues: string | null
+}
+
+export async function syncStripePaymentsAlDia(
+  sb: SupabaseClient,
+  tenantId: string,
+  stripeSecretKey: string,
+  stripeAccountId: string | null | undefined,
+  opts: { deadline: number; ahoraMs?: number }
+): Promise<StripePaymentsAlDiaResult> {
+  const ahora = opts.ahoraMs ?? Date.now()
+  const fronteraAntes = await pagoMasAntiguo(sb, tenantId)
+
+  let resultado: StripePaymentsSyncResult
+  const frontera = aSegundosUnix(fronteraAntes)
+  if (frontera == null) {
+    // Espejo vacío: primera carga, de lo más nuevo hacia atrás con todo el presupuesto. La siguiente pasada
+    // ya tiene frontera y continúa desde ahí.
+    resultado = await syncStripePayments(sb, tenantId, stripeSecretKey, stripeAccountId, { deadline: opts.deadline })
+  } else {
+    // (1) Refresco de lo reciente, con un tercio del tiempo que queda.
+    const restante = Math.max(opts.deadline - Date.now(), 0)
+    const reciente = await syncStripePayments(sb, tenantId, stripeSecretKey, stripeAccountId, {
+      deadline: Date.now() + Math.floor(restante / 3),
+      maxPages: 5,
+      creado: { gte: inicioVentanaReciente(ahora) },
+    })
+    // (2) Histórico: desde la frontera hacia atrás (el borde se relee: el upsert es idempotente).
+    const historico = await syncStripePayments(sb, tenantId, stripeSecretKey, stripeAccountId, {
+      deadline: opts.deadline,
+      creado: { lte: frontera },
+    })
+    resultado = {
+      written: reciente.written + historico.written,
+      // Lo reciente cortado también cuenta: quedaron pagos recientes sin refrescar. Una comisión pendiente NO es
+      // un corte: se declara aparte en `feesPendientes` y la siguiente pasada la recoge.
+      truncated: historico.listadoCortado || reciente.listadoCortado,
+      listadoCortado: historico.listadoCortado || reciente.listadoCortado,
+      pages: reciente.pages + historico.pages,
+      refunded: reciente.refunded + historico.refunded,
+      feesPendientes: reciente.feesPendientes + historico.feesPendientes,
+    }
+  }
+
+  const fronteraDespues = await pagoMasAntiguo(sb, tenantId)
+  return { ...resultado, progreso: huboProgreso(fronteraAntes, fronteraDespues), fronteraAntes, fronteraDespues }
 }

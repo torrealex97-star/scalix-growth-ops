@@ -28,6 +28,16 @@ export type AuditVenta = {
   status: string
   gross_amount: number | string
   method: string | null
+  /** Fecha de alta de la venta. Sin ella no se evalúa «venta sin pago» (no se sabe si es reciente). */
+  created_at?: string | null
+}
+
+/** Suscripción de Stripe que paga las cuotas de un contacto. `cancelAt`: cuándo deja de cobrar (null = sin fin fijado). */
+export type AuditSuscripcion = {
+  id: string
+  contactId: string | null
+  status: string
+  cancelAt: string | null
 }
 
 export type HallazgoTipo =
@@ -37,11 +47,18 @@ export type HallazgoTipo =
   | 'cuota_vencida_con_cobro'
   | 'pago_stripe_sin_cobro'
   | 'ventas_abiertas_del_mismo_contacto'
+  | 'venta_sin_pago'
+  | 'cuota_vencida_sin_cobrar'
+  | 'suscripcion_termina_antes'
 
-export type Hallazgo = { tipo: HallazgoTipo; ref: string; detalle: string }
+export type Hallazgo = { tipo: HallazgoTipo; ref: string; detalle: string; contactId?: string | null }
 
 const dia = (s: string | null) => (s ?? '').slice(0, 10)
 const DIAS_5 = 5 * 24 * 60 * 60 * 1000
+const DIA_MS = 24 * 60 * 60 * 1000
+/** Días de gracia antes de avisar de una venta sin cobro o de una cuota sin cobrar. */
+export const DIAS_GRACIA_COBRO = 3
+const ESTADOS_SUSCRIPCION_VIVA = new Set(['active', 'past_due', 'trialing', 'unpaid'])
 
 export function auditarIntegridad(input: {
   hoy: string
@@ -50,6 +67,10 @@ export function auditarIntegridad(input: {
   cuotas: readonly AuditCuota[]
   ventas: readonly AuditVenta[]
   refundCobroIds: ReadonlySet<string>
+  /** Suscripciones de Stripe de las cuotas. Opcional: sin ellas no se evalúa el fin de suscripción antes de tiempo. */
+  suscripciones?: readonly AuditSuscripcion[]
+  /** Inicio de la ventana con la que se leyeron los cobros: una venta anterior no se juzga (sus cobros no se leyeron). */
+  desdeVentana?: string
 }): Hallazgo[] {
   const out: Hallazgo[] = []
   const pagoPorRef = new Map<string, AuditPago>()
@@ -132,6 +153,76 @@ export function auditarIntegridad(input: {
   for (const [contacto, vs] of abiertasPorContacto)
     if (vs.length > 1)
       out.push({ tipo: 'ventas_abiertas_del_mismo_contacto', ref: contacto, detalle: vs.map((v) => v.id).join(', ') })
+
+  // 7) VENTA SIN PAGO: venta activa (no reserva) de hace más de 3 días sin NINGÚN cobro cobrado. Solo se juzgan las
+  //    ventas dentro de la ventana de cobros leída: una más antigua puede tener cobros que aquí no se ven.
+  const limiteVenta = new Date(input.hoy).getTime() - DIAS_GRACIA_COBRO * DIA_MS
+  const desdeV = input.desdeVentana ? new Date(input.desdeVentana).getTime() : null
+  for (const v of input.ventas) {
+    if (v.status !== 'active' || v.method === 'reserva' || !v.created_at) continue
+    const alta = new Date(v.created_at).getTime()
+    if (!Number.isFinite(alta) || alta > limiteVenta || (desdeV != null && alta < desdeV)) continue
+    const hayCobro = (cobrosPorVenta.get(v.id) ?? []).some((c) => c.status === 'collected')
+    if (!hayCobro)
+      out.push({
+        tipo: 'venta_sin_pago',
+        ref: v.id,
+        contactId: v.contact_id,
+        detalle: `${v.gross_amount} € dada de alta el ${dia(v.created_at)} y sin ningún cobro: registra la transferencia o anúlala`,
+      })
+  }
+
+  // 8) CUOTA VENCIDA SIN COBRAR: lleva más de 3 días vencida y no hay ningún cobro cerca de su fecha (el caso con
+  //    cobro sin enlazar ya lo da la regla 4).
+  const limiteCuota = new Date(input.hoy).getTime() - DIAS_GRACIA_COBRO * DIA_MS
+  const contactoDeVentaCuota = new Map(input.ventas.map((v) => [v.id, v.contact_id]))
+  for (const q of input.cuotas) {
+    if (q.status !== 'overdue' && q.status !== 'pending') continue
+    const due = new Date(q.due_date).getTime()
+    if (!Number.isFinite(due) || due > limiteCuota) continue
+    const hayCobroCerca = (cobrosPorVenta.get(q.sale_id) ?? []).some(
+      (c) =>
+        c.status === 'collected' &&
+        Math.abs(Number(c.gross_amount) - Number(q.expected_gross_amount)) <= 1 &&
+        Math.abs(new Date(c.collected_at).getTime() - due) <= DIAS_5
+    )
+    if (!hayCobroCerca)
+      out.push({
+        tipo: 'cuota_vencida_sin_cobrar',
+        ref: q.id,
+        contactId: contactoDeVentaCuota.get(q.sale_id) ?? null,
+        detalle: `${q.expected_gross_amount} € vencida el ${dia(q.due_date)} y sin cobro`,
+      })
+  }
+
+  // 9) SUSCRIPCIÓN QUE TERMINA ANTES DE LA ÚLTIMA CUOTA: la suscripción de Stripe deja de cobrar en `cancelAt`, pero
+  //    la venta del contacto tiene cuotas pendientes con vencimiento en esa fecha o después: esas cuotas no se
+  //    cobrarían nunca y nadie se enteraría. Una cuota que vence antes del fin sí se cobra.
+  if (input.suscripciones?.length) {
+    const cuotasPorContacto = new Map<string, AuditCuota[]>()
+    const contactoDeVenta = new Map(input.ventas.filter((v) => v.status === 'active').map((v) => [v.id, v.contact_id]))
+    for (const q of input.cuotas) {
+      if (q.status !== 'pending' && q.status !== 'overdue') continue
+      const contacto = contactoDeVenta.get(q.sale_id)
+      if (contacto) cuotasPorContacto.set(contacto, [...(cuotasPorContacto.get(contacto) ?? []), q])
+    }
+    for (const sub of input.suscripciones) {
+      if (!sub.contactId || !sub.cancelAt || !ESTADOS_SUSCRIPCION_VIVA.has(sub.status)) continue
+      const fin = dia(sub.cancelAt)
+      const perdidas = (cuotasPorContacto.get(sub.contactId) ?? []).filter((q) => dia(q.due_date) >= fin)
+      if (perdidas.length === 0) continue
+      const importe = perdidas.reduce((a, q) => a + Number(q.expected_gross_amount), 0)
+      out.push({
+        tipo: 'suscripcion_termina_antes',
+        ref: sub.id,
+        contactId: sub.contactId,
+        detalle: `deja de cobrar el ${fin}; se perderían ${perdidas.length} cuota${perdidas.length === 1 ? '' : 's'} (${Math.round(importe * 100) / 100} €), la última vence el ${perdidas
+          .map((q) => dia(q.due_date))
+          .sort()
+          .at(-1)}`,
+      })
+    }
+  }
 
   return out
 }

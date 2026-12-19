@@ -43,6 +43,9 @@ export type GhConversation = {
   // fallback a iniciales. Puede ser null y la URL puede caducar — la UI tolera ambos.
   contact_photo_url?: string | null
   updated_time?: string
+  /** Usuario de GHL asignado a la conversación (id y, si se pudo resolver, nombre). */
+  assignee_external_id?: string | null
+  assignee_name?: string | null
   unread_count: number
   message_count: number
   messages: GhConversationMessage[]
@@ -136,6 +139,7 @@ export function typeDe(canal: string): 'SMS' | 'Email' | 'WhatsApp' | 'IG' | 'FB
 
 type FilaSearch = {
   id?: unknown
+  assignedTo?: unknown
   contactId?: unknown
   fullName?: unknown
   contactName?: unknown
@@ -160,6 +164,8 @@ export function mapearConversacionGhl(row: FilaSearch): GhConversation | null {
     participant: texto(row.fullName) || texto(row.contactName) || texto(row.email) || texto(row.phone),
     channel: canalDe(row.lastMessageType, row.type),
     contactId: texto(row.contactId),
+    assignee_external_id: texto(row.assignedTo) ?? null,
+    assignee_name: null,
     contact_email: texto(row.email) || null,
     contact_phone: texto(row.phone) || null,
     contact_photo_url: texto(row.profilePhoto) ?? null,
@@ -168,6 +174,38 @@ export function mapearConversacionGhl(row: FilaSearch): GhConversation | null {
     updated_time: aIsoFecha(row.lastMessageDate),
     messages: [],
   }
+}
+
+export type UsuarioGhl = { id: string; name: string | null; email: string | null }
+
+/**
+ * Usuarios de la subcuenta en GHL (`GET /users/`): id → nombre y email. Sirve para poner nombre al setter asignado a
+ * cada conversación. Una respuesta ilegible devuelve un mapa vacío: el nombre queda sin resolver, nunca inventado.
+ */
+export async function descargarUsuariosGhl(
+  cfg: GhConversacionesCfg,
+  opts: { fetchImpl?: typeof fetch; deadlineMs?: number } = {}
+): Promise<Map<string, UsuarioGhl>> {
+  const doFetch = opts.fetchImpl ?? fetch
+  const deadlineMs = opts.deadlineMs ?? Date.now() + 10_000
+  const url = new URL(`${GHL_BASE}/users/`)
+  url.searchParams.set('locationId', cfg.locationId)
+  url.searchParams.set('limit', '100')
+  const res = await doFetch(url, {
+    headers: ghlHeaders(cfg.token),
+    signal: AbortSignal.timeout(Math.max(1_000, Math.min(10_000, deadlineMs - Date.now()))),
+  })
+  if (!res.ok) throw new GhlConversacionesError(`GHL usuarios respondió ${res.status}`, res.status)
+  const body = (await res.json().catch(() => ({}))) as { users?: unknown }
+  const salida = new Map<string, UsuarioGhl>()
+  for (const raw of Array.isArray(body.users) ? body.users : []) {
+    const u = (raw ?? {}) as { id?: unknown; name?: unknown; firstName?: unknown; lastName?: unknown; email?: unknown }
+    const id = texto(u.id)
+    if (!id) continue
+    const nombre = texto(u.name) || [texto(u.firstName), texto(u.lastName)].filter(Boolean).join(' ') || null
+    salida.set(id, { id, name: nombre, email: texto(u.email) ?? null })
+  }
+  return salida
 }
 
 type FilaMensaje = {

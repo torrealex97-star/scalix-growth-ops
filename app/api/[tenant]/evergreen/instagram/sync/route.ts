@@ -56,6 +56,10 @@ async function handle(req: NextRequest, tenantSlug: string) {
         trigger: 'manual',
         secrets: [cfg.INSTAGRAM_ACCESS_TOKEN, cfg.META_ACCESS_TOKEN, cfg.META_APP_SECRET],
       },
+      // El presupuesto lo pone runInstagramSync (PRESUPUESTO_IG_MS, muy por debajo de los 60 s de la
+      // función) y el corte se declara en `mediaPendientes`: antes este botón pedía la sync completa
+      // sin tope interno y moría por timeout a mitad (run del 22-nov) sin responder ni decir qué
+      // faltaba. Un solo presupuesto sirve a este botón y al cron.
       () => runInstagramSync(sb, tenantId, cfg),
       (r) => ({ rowsWritten: r.mediaSynced, failures: r.failures, detail: { fbReels: r.fbReelsSynced } })
     )

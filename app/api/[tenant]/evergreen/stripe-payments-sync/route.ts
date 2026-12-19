@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { recordSyncRun, SyncBusyError } from '@/lib/integrations/sync-runs'
-import { syncStripePayments } from '@/lib/finance/stripePaymentsSync'
+import { syncStripePaymentsAlDia } from '@/lib/finance/stripePaymentsSync'
 import { syncReservationRefunds } from '@/lib/finance/reservationRefundSync'
 
 export const runtime = 'nodejs'
@@ -43,16 +43,17 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ te
         secrets: [cfg.STRIPE_SECRET_KEY],
       },
       () =>
-        syncStripePayments(sb, auth.tenantId, cfg.STRIPE_SECRET_KEY!, cfg.STRIPE_ACCOUNT_ID, {
+        syncStripePaymentsAlDia(sb, auth.tenantId, cfg.STRIPE_SECRET_KEY!, cfg.STRIPE_ACCOUNT_ID, {
           // Presupuesto de lambda: si no cabe todo, `truncated` lo dice y la siguiente
           // pasada continúa (el upsert es idempotente).
           deadline: Date.now() + 45_000,
         }),
       (r) => ({
         rowsWritten: r.written,
-        failures: r.truncated
-          ? ['Stripe tenía más pagos por leer de los que caben en una ejecución: pulsa de nuevo para continuar.']
-          : [],
+        failures:
+          r.truncated && !r.progreso
+            ? ['La lectura de Stripe quedó cortada sin avanzar el histórico: pulsa de nuevo para continuar.']
+            : [],
         detail: {
           pagos: r.written,
           devueltos: r.refunded,

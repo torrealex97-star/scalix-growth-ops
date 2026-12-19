@@ -173,7 +173,7 @@ test('la ruta del webhook exige el secreto, responde igual a subcuenta inexisten
   assert.match(r, /isValidWebhookSecret\(req\.headers\.get\('x-ghl-secret'\), esperado\)/)
   assert.match(r, /if \(!tenantRow\) return NextResponse\.json\(\{ error: 'Unauthorized' \}, \{ status: 401 \}\)/)
   assert.match(r, /normalizarMensajeGhl\(payload\)/)
-  assert.match(r, /registrarMensaje\(sb, tenantRow\.id as string, mensaje\)/)
+  assert.match(r, /registrarMensaje\(sb, tenantRow\.id as string, mensaje, \{/)
 })
 
 test('los tipos generados incluyen las tablas de conversaciones', () => {
@@ -239,4 +239,157 @@ test('reintento de GHL tras fallar la actualización de la conversación: el efe
   const r2 = await registrar(clienteMem(db), 'T', msg)
   assert.equal(r2.nuevo, false)
   assert.equal(db.conversations[0].unread_count, 1)
+})
+
+test('registrarMensaje: una conversación nueva nace con el modo de las nuevas y «pendiente» si la IA está encendida', async () => {
+  const db = {}
+  const r = await registrarMensaje(cliente(db), 'T', msg(), { modoNuevas: async () => 'borrador' })
+  assert.equal(r.ok, true)
+  assert.equal(db.conversations[0].ai_mode, 'borrador')
+  assert.equal(db.conversations[0].status, 'pendiente')
+})
+
+test('registrarMensaje: sin modo, o si leerlo falla, la conversación nace con la IA APAGADA y abierta', async () => {
+  const sin = {}
+  await registrarMensaje(cliente(sin), 'T', msg())
+  assert.equal(sin.conversations[0].ai_mode, 'off')
+  assert.equal(sin.conversations[0].status, 'abierta')
+  const roto = {}
+  await registrarMensaje(cliente(roto), 'T', msg(), {
+    modoNuevas: async () => {
+      throw new Error('BD caída')
+    },
+  })
+  assert.equal(roto.conversations[0].ai_mode, 'off')
+  const raro = {}
+  await registrarMensaje(cliente(raro), 'T', msg(), { modoNuevas: async () => 'loquesea' })
+  assert.equal(raro.conversations[0].ai_mode, 'off')
+})
+
+test('registrarMensaje: el modo de las nuevas solo se consulta al CREAR una conversación', async () => {
+  const db = {}
+  let consultas = 0
+  const opciones = {
+    modoNuevas: async () => {
+      consultas++
+      return 'borrador'
+    },
+  }
+  await registrarMensaje(cliente(db), 'T', msg(), opciones)
+  await registrarMensaje(cliente(db), 'T', msg({ messageId: 'm2' }), opciones)
+  assert.equal(consultas, 1)
+})
+
+test('el campo `origen` del workflow se normaliza y lo desconocido no se inventa', () => {
+  assert.equal(msg({ origen: 'comentario' }).origen, 'comentario')
+  assert.equal(msg({ origen: 'Seguidor' }).origen, 'seguidor')
+  assert.equal(msg({ origen: 'dm' }).origen, 'privado')
+  assert.equal(msg({ origen: 'marciano' }).origen, null)
+  assert.equal(msg().origen, null)
+})
+
+test('registrarMensaje: el origen declarado se guarda UNA vez, al nacer la conversación', async () => {
+  const db = {}
+  await registrarMensaje(cliente(db), 'T', msg({ origen: 'comentario' }))
+  await registrarMensaje(cliente(db), 'T', msg({ messageId: 'm2', origen: 'privado' }))
+  const eventos = (db.conversation_events ?? []).filter((e) => e.kind === 'origen')
+  assert.equal(eventos.length, 1)
+  assert.deepEqual(eventos[0].data, { tipo: 'comentario', fuente: 'campo' })
+})
+
+test('registrarMensaje: sin origen declarado no se escribe ningún evento de origen', async () => {
+  const db = {}
+  await registrarMensaje(cliente(db), 'T', msg())
+  assert.equal((db.conversation_events ?? []).filter((e) => e.kind === 'origen').length, 0)
+})
+
+test('la ruta del embudo exige rol de gestión, filtra por subcuenta, acota y declara cuando es parcial', () => {
+  const r = readFileSync('app/api/[tenant]/evergreen/conversaciones/embudo/route.ts', 'utf8')
+  assert.match(r, /ROLES_GESTION as readonly string\[\]\)\.includes\(rol\)/)
+  assert.match(r, /TOPE_CONVERSACIONES/)
+  assert.match(r, /parcial/)
+  // Todas las lecturas filtran por la subcuenta de la sesión, nunca por un id recibido.
+  const lecturas = r.match(/\.from\('/g)?.length ?? 0
+  const filtros = r.match(/\.eq\('tenant_id', (sesion\.tenantId|tenantId)\)/g)?.length ?? 0
+  assert.ok(lecturas > 0 && filtros >= lecturas, `${filtros} filtros por tenant para ${lecturas} lecturas`)
+  // El enlace de agenda se busca en BD (sin traer cuerpos) y los comodines del LIKE se escapan con el helper común.
+  assert.match(r, /\.ilike\('body', patron\)/)
+  assert.match(r, /enlacesDelGuion\(/, 'cuenta el enlace de agenda de TODOS los canales')
+  assert.match(r, /escaparLike\(e\)/)
+})
+
+test('el campo `publicacion` del workflow se normaliza: solo https sin credenciales ni parámetros, o un texto corto', () => {
+  assert.equal(
+    msg({ publicacion: 'https://WWW.instagram.com/p/ABC123/?igsh=secreto#x' }).publicacion,
+    'https://www.instagram.com/p/ABC123'
+  )
+  assert.equal(msg({ post: 'Reel del lunes' }).publicacion, 'Reel del lunes')
+  assert.equal(msg({ publicacion: 'http://instagram.com/p/x' }).publicacion, null)
+  assert.equal(msg({ publicacion: 'https://user:pw@instagram.com/p/x' }).publicacion, null)
+  assert.equal(msg({ publicacion: 'javascript://x' }).publicacion, null)
+  assert.equal(msg({ publicacion: '   ' }).publicacion, null)
+  assert.equal(msg({ publicacion: 7 }).publicacion, null)
+  assert.equal(msg({ publicacion: 'x'.repeat(500) }).publicacion.length, 200)
+  assert.equal(msg().publicacion, null)
+})
+
+test('registrarMensaje: la publicación se guarda con el origen, una vez, y sola también crea el evento', async () => {
+  const db = {}
+  await registrarMensaje(cliente(db), 'T', msg({ origen: 'comentario', publicacion: 'Reel del lunes' }))
+  await registrarMensaje(cliente(db), 'T', msg({ messageId: 'm2', publicacion: 'Otro' }))
+  const ev = (db.conversation_events ?? []).filter((e) => e.kind === 'origen')
+  assert.equal(ev.length, 1)
+  assert.deepEqual(ev[0].data, { tipo: 'comentario', fuente: 'campo', publicacion: 'Reel del lunes' })
+  const solo = {}
+  await registrarMensaje(cliente(solo), 'T', msg({ publicacion: 'Reel del lunes' }))
+  assert.deepEqual(solo.conversation_events.find((e) => e.kind === 'origen').data, {
+    tipo: null,
+    fuente: 'campo',
+    publicacion: 'Reel del lunes',
+  })
+})
+
+test('ingesta: el webhook lee el setter asignado (`assignedTo`) o el usuario del mensaje, y no inventa si falta', () => {
+  assert.equal(msg({ assignedTo: 'u-ghl-9' }).asignadoExternoId, 'u-ghl-9')
+  assert.equal(msg({ assignedTo: '  ', userId: 'u-sender-2' }).asignadoExternoId, 'u-sender-2')
+  assert.equal(msg({ assignedToUserId: 'u-3' }).asignadoExternoId, 'u-3')
+  assert.equal(msg().asignadoExternoId, undefined)
+})
+
+test('webhook: una conversación nueva guarda el setter humano y su nombre; el mismo setter no se vuelve a resolver', async () => {
+  const db = { contacts: [] }
+  const llamadas = []
+  const sb = cliente(db)
+  const resolver = async (id) => {
+    llamadas.push(id)
+    return id === 'u-ghl-9' ? 'Ana' : null
+  }
+  await registrarMensaje(sb, 'T', msg({ assignedTo: 'u-ghl-9' }), { nombreAsignado: resolver })
+  assert.equal(db.conversations[0].assignee_external_id, 'u-ghl-9')
+  assert.equal(db.conversations[0].assignee_name, 'Ana')
+  assert.deepEqual(llamadas, ['u-ghl-9'])
+
+  // Mensaje nuevo del mismo setter: no repite la llamada externa.
+  await registrarMensaje(sb, 'T', msg({ messageId: 'm2', assignedTo: 'u-ghl-9', dateAdded: '2026-10-22T10:05:00Z' }), {
+    nombreAsignado: resolver,
+  })
+  assert.deepEqual(llamadas, ['u-ghl-9'])
+
+  // Reasignación a otro setter: se actualiza la conversación aunque el mensaje llegue después.
+  await registrarMensaje(sb, 'T', msg({ messageId: 'm3', assignedTo: 'u-ghl-10', dateAdded: '2026-10-22T10:10:00Z' }), {
+    nombreAsignado: resolver,
+  })
+  assert.equal(db.conversations[0].assignee_external_id, 'u-ghl-10')
+  assert.equal(db.conversations[0].assignee_name, null, 'sin nombre resoluble se guarda el id, no un nombre inventado')
+  assert.deepEqual(llamadas, ['u-ghl-9', 'u-ghl-10'])
+})
+
+test('webhook: la ruta resuelve el nombre del setter de GHL solo al guardar y descarta el usuario si el mensaje es eco de la IA', () => {
+  const r = readFileSync('app/api/[tenant]/evergreen/webhooks/ghl-mensajes/route.ts', 'utf8')
+  assert.match(r, /descargarUsuariosGhl\(ghlCfg/)
+  assert.match(r, /nombreAsignado: async \(externalId\)/)
+  assert.match(r, /eco\.autor === 'ia' \? \{ \.\.\.eco, asignadoExternoId: undefined \}/)
+  const p = readFileSync('lib/conversaciones/persistir.ts', 'utf8')
+  assert.match(p, /assignee_external_id: asignadoNuevo/)
+  assert.match(p, /cambioAsignado/)
 })
