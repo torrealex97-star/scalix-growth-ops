@@ -92,9 +92,9 @@ export default function ConversacionesPage() {
               aria-controls="conv-panel"
               tabIndex={activa === t ? 0 : -1}
               onClick={() => setTab(t)}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold ${
+              className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold sm:min-h-0 ${
                 activa === t
-                  ? 'border-brand-600 bg-brand-600 text-white'
+                  ? 'border-brand-700 bg-brand-700 text-white'
                   : 'border-border text-muted-foreground hover:text-foreground'
               }`}
             >

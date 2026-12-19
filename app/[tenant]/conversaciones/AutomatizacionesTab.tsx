@@ -1,17 +1,29 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { Loader2, Pencil, Play, Plus, Power, Save, Trash2, Workflow, X } from 'lucide-react'
+import {
+  AlertTriangle,
+  ChevronDown,
+  Loader2,
+  Pencil,
+  Play,
+  Plus,
+  Power,
+  RefreshCw,
+  Save,
+  Trash2,
+  Workflow,
+  X,
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useTenant, useTenantId } from '@/lib/tenant-context'
+import { useTenant } from '@/lib/tenant-context'
 import {
-  CANALES_AUTOMATIZACION,
   ESTADOS_ACCION,
   type AccionAutomatizacion,
   type DisparadorAutomatizacion,
@@ -172,10 +184,14 @@ const TIPOS_ACCION: { valor: AccionAutomatizacion['tipo']; etiqueta: string }[] 
 
 const SELECT_CLASS =
   'flex h-9 w-full rounded-md border border-border bg-card px-3 py-1 text-sm text-foreground shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-500'
+const ERROR_CARGA = 'No se pudieron cargar las automatizaciones'
+const BOTON_TACTIL = 'min-h-11 sm:min-h-0'
+const BOTON_ICONO_TACTIL = 'min-h-11 min-w-11 px-0 sm:min-h-0 sm:min-w-0 sm:px-3'
+const BOTON_PRIMARIO = 'bg-brand-700 text-white hover:bg-brand-800'
+const BOTON_PELIGRO = 'text-red-700 hover:bg-red-500/10 hover:text-red-800 dark:text-red-300 dark:hover:text-red-200'
 
 export default function AutomatizacionesTab() {
   const tenant = useTenant()
-  const tenantId = useTenantId()
   const base = `/api/${tenant}/evergreen/conversaciones/automatizaciones`
   const [reglas, setReglas] = useState<ReglaApi[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -183,14 +199,22 @@ export default function AutomatizacionesTab() {
   const [form, setForm] = useState<FormState | null>(null)
   const [guardando, setGuardando] = useState(false)
   const [procesando, setProcesando] = useState(false)
+  const editorRef = useRef<HTMLElement>(null)
+  const editorAbierto = form !== null
 
   const cargar = useCallback(
     async (senal?: AbortSignal) => {
-      const res = await fetch(base, { signal: senal })
+      let res: Response
+      try {
+        res = await fetch(base, { signal: senal })
+      } catch {
+        if (!senal?.aborted) setError(ERROR_CARGA)
+        return
+      }
       const body = await res.json().catch(() => ({}))
       if (senal?.aborted) return
       if (!res.ok) {
-        setError(body.error ?? 'No se pudieron cargar las automatizaciones')
+        setError(typeof body.error === 'string' ? body.error : ERROR_CARGA)
         return
       }
       setError(null)
@@ -202,11 +226,28 @@ export default function AutomatizacionesTab() {
 
   useEffect(() => {
     const ctrl = new AbortController()
-    cargar(ctrl.signal).catch((e) => {
-      if (!ctrl.signal.aborted) setError(e instanceof Error ? e.message : 'No se pudieron cargar')
-    })
+    void cargar(ctrl.signal)
     return () => ctrl.abort()
   }, [cargar])
+
+  // Al abrir el editor desde una regla lejana (sobre todo en móvil), llévalo a la vista y enfoca el primer campo.
+  useEffect(() => {
+    if (!editorAbierto) return
+    const el = editorRef.current
+    if (!el) return
+    const frame = requestAnimationFrame(() => {
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
+      const primerCampo = el.querySelector<HTMLElement>('input:not([type="checkbox"]), select, textarea')
+      primerCampo?.focus({ preventScroll: true })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [editorAbierto])
+
+  function reintentar() {
+    setError(null)
+    void cargar()
+  }
 
   async function guardar() {
     if (!form) return
@@ -281,15 +322,44 @@ export default function AutomatizacionesTab() {
   if (reglas === null && !error) return <Skeleton className="h-96 w-full" />
   if (error && reglas === null)
     return (
-      <p role="alert" className="text-sm text-destructive">
-        {error}
-      </p>
+      <div role="alert" className="dashboard-card border-red-500/40 p-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-red-700 dark:text-red-300" aria-hidden />
+            <div className="space-y-1">
+              <h2 className="text-sm font-semibold text-foreground">No se pudieron cargar las automatizaciones</h2>
+              <p className="text-sm text-red-700 dark:text-red-300">
+                {error === ERROR_CARGA ? 'Revisa tu conexión e inténtalo de nuevo.' : error}
+              </p>
+            </div>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={reintentar}
+            className={`${BOTON_TACTIL} w-full sm:w-auto`}
+          >
+            <RefreshCw className="h-4 w-4" aria-hidden /> Reintentar
+          </Button>
+        </div>
+      </div>
     )
   if (sinMigracion)
     return (
-      <div role="alert" className="dashboard-card p-4 text-sm text-muted-foreground">
-        Las automatizaciones aún no están activas en la base de datos de esta subcuenta. Falta aplicar la migración de
-        conversaciones (el código ya está desplegado; no se envía nada hasta que exista la tabla).
+      <div role="status" className="dashboard-card p-5">
+        <div className="flex items-start gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+            <Workflow className="h-5 w-5" aria-hidden />
+          </span>
+          <div className="space-y-1">
+            <h2 className="text-base font-semibold text-foreground">Automatizaciones no disponibles todavía</h2>
+            <p className="text-sm text-muted-foreground">
+              Esta subcuenta aún no tiene esta función activada. Pide a administración que complete la configuración; no
+              se enviará ningún mensaje mientras tanto.
+            </p>
+          </div>
+        </div>
       </div>
     )
 
@@ -302,12 +372,18 @@ export default function AutomatizacionesTab() {
               <Workflow className="h-5 w-5 text-brand-400" aria-hidden /> Automatizaciones
             </h2>
             <p className="text-sm text-muted-foreground">
-              Reglas deterministas para responder, etiquetar o programar seguimientos. Los mensajes salen por
-              GoHighLevel; la API directa de Meta no se usa aquí.
+              Reglas para responder, etiquetar o programar seguimientos. Los mensajes salen por GoHighLevel.
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={procesarEsperas} disabled={procesando}>
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={procesarEsperas}
+              disabled={procesando}
+              className={`${BOTON_TACTIL} w-full sm:w-auto`}
+            >
               {procesando ? (
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
               ) : (
@@ -315,48 +391,63 @@ export default function AutomatizacionesTab() {
               )}
               Procesar esperas ahora
             </Button>
-            <Button type="button" size="sm" onClick={() => setForm(formVacio())} disabled={!!form}>
-              <Plus className="h-4 w-4" aria-hidden /> Nueva automatización
-            </Button>
+            {reglas && reglas.length > 0 && (
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => setForm(formVacio())}
+                disabled={!!form}
+                className={`${BOTON_PRIMARIO} ${BOTON_TACTIL} w-full sm:w-auto`}
+              >
+                <Plus className="h-4 w-4" aria-hidden /> Nueva automatización
+              </Button>
+            )}
           </div>
         </div>
-        <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">
-          <li>
-            Se respeta la ventana de 24 h de Meta y la etiqueta <code>no-contactar</code>. Nunca se escribe en frío.
-          </li>
-          <li>
-            Para <strong>comentario → DM</strong>, el workflow de GHL debe mandar <code>origen=comentario</code> y, si
-            quieres separar publicaciones, <code>publicacion</code> en el webhook de mensajes.
-          </li>
-          <li>
-            <strong>Seguimientos programados:</strong> una espera de 1 a 23 h desde que se programa, siempre dentro de
-            las 24 h del último mensaje del lead. Solo se envían si hay mensaje del lead y la ventana sigue abierta:
-            nunca en frío.
-          </li>
-          <li>
-            Si el lead responde o una persona atiende antes del envío, el seguimiento se cancela. Límites por subcuenta:
-            200 pendientes y 200 envíos al día; máximo 1 pendiente por conversación.
-          </li>
-          <li>
-            Se procesan al recibir un mensaje de la subcuenta, en las pasadas diarias (09:00 y 21:00 UTC) o con
-            «Procesar esperas ahora»; si la ventana se cerró, se omiten. Un envío trabado más de 5 min pasa a una
-            persona y no se reintenta a ciegas.
-          </li>
-          <li>
-            Variables disponibles en el mensaje: <code>{'{{nombre}}'}</code>, <code>{'{{negocio}}'}</code> y{' '}
-            <code>{'{{enlace_agenda}}'}</code> (salen de la ficha del contacto y del guion del agente).
-          </li>
-        </ul>
+        <details className="group rounded-lg border border-border/70 bg-muted/20 px-3 py-1 text-xs text-muted-foreground">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 py-2 font-medium text-foreground [&::-webkit-details-marker]:hidden sm:min-h-0">
+            Cómo funcionan las reglas
+            <ChevronDown className="h-4 w-4 shrink-0 transition-transform group-open:rotate-180" aria-hidden />
+          </summary>
+          <ul className="list-disc space-y-1.5 pb-2 pl-5">
+            <li>
+              Nunca escribe en frío: respeta la ventana de 24 h de Meta y la etiqueta <code>no-contactar</code>.
+            </li>
+            <li>
+              Para <strong>comentario → DM</strong>, el workflow de GHL debe enviar <code>origen=comentario</code> y, si
+              quieres separar publicaciones, <code>publicacion</code>.
+            </li>
+            <li>
+              <strong>Seguimientos:</strong> espera de 1 a 23 h, siempre dentro de las 24 h del último mensaje del lead.
+              Se cancelan si el lead responde o una persona atiende.
+            </li>
+            <li>Límites por subcuenta: 200 pendientes y 200 envíos al día; máximo 1 pendiente por conversación.</li>
+            <li>
+              Se procesan al recibir un mensaje, en las pasadas diarias (09:00 y 21:00 UTC) o con «Procesar esperas
+              ahora». Si la ventana se cerró, se omiten. Variables: <code>{'{{nombre}}'}</code>,{' '}
+              <code>{'{{negocio}}'}</code> y <code>{'{{enlace_agenda}}'}</code>.
+            </li>
+          </ul>
+        </details>
       </section>
 
       {form && (
-        <section className="dashboard-card space-y-4 p-4" aria-label="Editor de automatización">
-          <div className="flex items-center justify-between">
+        <section ref={editorRef} className="dashboard-card space-y-4 p-4" aria-label="Editor de automatización">
+          <div className="flex items-center justify-between gap-2">
             <h3 className="text-base font-semibold text-foreground">
               {form.id ? 'Editar automatización' : 'Nueva automatización'}
             </h3>
-            <Button type="button" variant="ghost" size="sm" onClick={() => setForm(null)}>
-              <X className="h-4 w-4" aria-hidden /> Cerrar
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-label="Cerrar editor"
+              title="Cerrar editor"
+              onClick={() => setForm(null)}
+              disabled={guardando}
+              className={BOTON_ICONO_TACTIL}
+            >
+              <X className="h-4 w-4" aria-hidden />
             </Button>
           </div>
           <div className="grid gap-3 md:grid-cols-2">
@@ -397,7 +488,7 @@ export default function AutomatizacionesTab() {
 
           <fieldset className="space-y-3 rounded-lg border border-border p-3">
             <legend className="px-1 text-sm font-medium text-foreground">Disparador</legend>
-            <div className="grid gap-3 md:grid-cols-2">
+            <div className={`grid gap-3 ${form.triggerTipo === 'palabra_clave' ? 'md:grid-cols-2' : ''}`}>
               <div className="space-y-1">
                 <Label htmlFor="auto-trigger">Cuándo actúa</Label>
                 <select
@@ -413,19 +504,20 @@ export default function AutomatizacionesTab() {
                   <option value="primer_mensaje">Primer mensaje de la conversación</option>
                 </select>
               </div>
-              <div className="space-y-1">
-                <Label htmlFor="auto-coincidencia">Coincidencia de la palabra</Label>
-                <select
-                  id="auto-coincidencia"
-                  className={SELECT_CLASS}
-                  value={form.coincidencia}
-                  disabled={form.triggerTipo !== 'palabra_clave'}
-                  onChange={(e) => setForm({ ...form, coincidencia: e.target.value as ModoCoincidencia })}
-                >
-                  <option value="contiene">Contiene la palabra</option>
-                  <option value="exacta">El mensaje es exactamente esa palabra</option>
-                </select>
-              </div>
+              {form.triggerTipo === 'palabra_clave' && (
+                <div className="space-y-1">
+                  <Label htmlFor="auto-coincidencia">Coincidencia de la palabra</Label>
+                  <select
+                    id="auto-coincidencia"
+                    className={SELECT_CLASS}
+                    value={form.coincidencia}
+                    onChange={(e) => setForm({ ...form, coincidencia: e.target.value as ModoCoincidencia })}
+                  >
+                    <option value="contiene">Contiene la palabra</option>
+                    <option value="exacta">El mensaje es exactamente esa palabra</option>
+                  </select>
+                </div>
+              )}
             </div>
             {form.triggerTipo === 'palabra_clave' && (
               <div className="space-y-1">
@@ -466,7 +558,7 @@ export default function AutomatizacionesTab() {
               </div>
             )}
             <div className="space-y-1">
-              <span className="text-sm font-medium text-foreground">Canales (ninguno marcado = cualquiera)</span>
+              <span className="text-sm font-medium text-foreground">Canales</span>
               <div className="flex flex-wrap gap-3">
                 {CANALES_VISIBLES.map((canal) => (
                   <label key={canal} className="flex items-center gap-1.5 text-sm text-foreground">
@@ -494,7 +586,7 @@ export default function AutomatizacionesTab() {
                 ))}
               </div>
               <p className="text-xs text-muted-foreground">
-                Canales disponibles en el motor: {CANALES_AUTOMATIZACION.join(', ')} (TikTok y WhatsApp salen por GHL).
+                Si no marcas ninguno, la regla se aplica a todos los canales. TikTok y WhatsApp salen por GHL.
               </p>
             </div>
           </fieldset>
@@ -512,6 +604,7 @@ export default function AutomatizacionesTab() {
                       size="sm"
                       aria-label={`Quitar paso ${i + 1}`}
                       onClick={() => setForm({ ...form, acciones: form.acciones.filter((_, idx) => idx !== i) })}
+                      className={BOTON_ICONO_TACTIL}
                     >
                       <Trash2 className="h-3.5 w-3.5" aria-hidden />
                     </Button>
@@ -683,16 +776,28 @@ export default function AutomatizacionesTab() {
               size="sm"
               disabled={form.acciones.length >= 12}
               onClick={() => setForm({ ...form, acciones: [...form.acciones, accionVacia('enviar_mensaje')] })}
+              className={`${BOTON_TACTIL} w-full sm:w-auto`}
             >
               <Plus className="h-4 w-4" aria-hidden /> Añadir acción
             </Button>
           </fieldset>
 
-          <div className="flex flex-wrap justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => setForm(null)} disabled={guardando}>
+          <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setForm(null)}
+              disabled={guardando}
+              className={`${BOTON_TACTIL} w-full sm:w-auto`}
+            >
               Cancelar
             </Button>
-            <Button type="button" onClick={guardar} disabled={guardando}>
+            <Button
+              type="button"
+              onClick={guardar}
+              disabled={guardando}
+              className={`${BOTON_PRIMARIO} ${BOTON_TACTIL} w-full sm:w-auto`}
+            >
               {guardando ? (
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
               ) : (
@@ -710,7 +815,12 @@ export default function AutomatizacionesTab() {
           title="Todavía no hay automatizaciones"
           description="Crea una regla para responder con una palabra clave, un comentario o el primer mensaje, y etiquetar o programar seguimientos."
           action={
-            <Button type="button" size="sm" onClick={() => setForm(formVacio())}>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => setForm(formVacio())}
+              className={`${BOTON_PRIMARIO} ${BOTON_TACTIL} w-full sm:w-auto`}
+            >
               <Plus className="h-4 w-4" aria-hidden /> Nueva automatización
             </Button>
           }
@@ -736,20 +846,33 @@ export default function AutomatizacionesTab() {
                   </div>
                   <p className="text-xs text-muted-foreground">{resumenDisparador(r.disparador)}</p>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex w-full flex-wrap gap-1.5 sm:w-auto">
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
                     onClick={() => setForm(formDesdeRegla(r))}
                     disabled={!!form}
+                    className={`${BOTON_TACTIL} flex-1 sm:flex-none`}
                   >
                     <Pencil className="h-3.5 w-3.5" aria-hidden /> Editar
                   </Button>
-                  <Button type="button" variant="outline" size="sm" onClick={() => alternar(r)}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => alternar(r)}
+                    className={`${BOTON_TACTIL} flex-1 sm:flex-none`}
+                  >
                     <Power className="h-3.5 w-3.5" aria-hidden /> {r.activa ? 'Desactivar' : 'Activar'}
                   </Button>
-                  <Button type="button" variant="ghost" size="sm" onClick={() => borrar(r)}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => borrar(r)}
+                    className={`${BOTON_TACTIL} ${BOTON_PELIGRO} flex-1 sm:flex-none`}
+                  >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden /> Borrar
                   </Button>
                 </div>
@@ -763,10 +886,9 @@ export default function AutomatizacionesTab() {
           ))}
         </ul>
       )}
-      <p className="text-2xs text-muted-foreground">
-        Subcuenta: {tenantId ? 'configurada' : 'sin identificar'} · Las reglas se guardan por subcuenta con historial de
-        auditoría. Si editas una regla, el seguimiento pendiente usa la versión nueva; si quitas o mueves la espera, se
-        omite. Si la desactivas o borras, tampoco se envía.
+      <p className="text-xs text-muted-foreground">
+        Las reglas se guardan con historial de auditoría. Si editas una regla, el seguimiento pendiente usa la versión
+        nueva; si quitas o mueves la espera, se omite. Si la desactivas o borras, tampoco se envía.
       </p>
     </div>
   )
