@@ -121,7 +121,8 @@ jobs:
 
   # SMOKE E2E (Playwright): los flujos críticos de negocio no se rompen sin que nos demos cuenta.
   # Reservas (alta manual end-to-end) y ficha de contacto (info-first + campos personalizados)
-  # contra el Supabase real con un tenant QA dedicado (qa-e2e), nunca con datos de clientes.
+  # contra el Supabase real con un tenant propio del CI (qa-e2e-ci), nunca con datos de clientes
+  # ni con los tenants de QA manual (qa-e2e / qa-manual), que quedan reservados y protegidos.
   # Después de quality: no gastar minutos E2E si el código ya se sabe roto por otra vía.
   e2e:
     name: Smoke E2E (Playwright)
@@ -131,7 +132,7 @@ jobs:
     # código de dependencias. Quality + build siguen siendo obligatorios para esas PRs.
     if: needs.changes.outputs.app == 'true' && github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
-    # Los jobs E2E comparten el MISMO tenant QA (qa-e2e) en el MISMO Supabase: dos suites en
+    # Los jobs E2E comparten el MISMO tenant del CI (qa-e2e-ci) en el MISMO Supabase: dos suites en
     # paralelo se pisan (la limpieza/rotación de credenciales de la una invalida la sesión
     # del storageState de la otra a mitad de suite). Se serializan por grupo de concurrencia;
     # cancel-in-progress porque el run más nuevo ya valida el mismo árbol.
@@ -175,8 +176,10 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           # Llave fija solo para el proceso QA. Evita fallbacks y no permite leer secretos prod.
           CONFIG_ENC_KEY: ci-e2e-only-config-encryption-key-32-bytes
-          # Password del usuario QA admin@qa-e2e.test — solo el secret, nunca en el repo.
+          # Password del usuario del CI admin@qa-e2e-ci.test — solo el secret, nunca en el repo.
           E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+          # Tenant propio del CI: nunca debe ser un tenant de QA manual.
+          E2E_TENANT_SLUG: qa-e2e-ci
           NEXT_TELEMETRY_DISABLED: 1
       - name: Subir artefactos si falla (vídeo + traza + capturas)
         if: failure()

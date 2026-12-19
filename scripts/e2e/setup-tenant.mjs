@@ -3,12 +3,12 @@
 //   node scripts/e2e/setup-tenant.mjs
 //
 // Crea (si no existen):
-//   · tenant  slug 'qa-e2e' (status active)
-//   · usuario auth admin@qa-e2e.test + fila users (rol 'admin') + tenant_members (admin)
+//   · tenant del CI (por defecto 'qa-e2e-ci'; nunca los de QA manual 'qa-e2e'/'qa-manual')
+//   · usuario auth admin@<slug>.test + fila users (rol 'admin') + tenant_members (admin)
 //   · producto 'E2E Producto' con plan 'reserva' (300) y plan 'pago completo' (3000)
 //   · contactos 'E2E Contacto' y 'E2E Contacto Dos'
 //   · custom_field_defs 'E2E Campo Texto' (text) y 'E2E Campo Booleano' (boolean)
-//   · colaborador 'colaborador@qa-e2e.test' con perfil 'E2E-COLAB' en 'pending_contract'
+//   · colaborador 'colaborador@<slug>.test' con perfil 'E2E-COLAB' en 'pending_contract'
 //     + contrato de equipo 'E2E Contrato Colaborador' en 'enviado' (spec de contratos)
 //
 // SIEMPRE limpia antes la actividad transaccional del tenant (ventas, cobros, comisiones,
@@ -18,6 +18,7 @@ import { createClient } from '@supabase/supabase-js'
 import { randomUUID } from 'node:crypto'
 import { limpiarActividadTenant } from '../../lib/e2e/limpieza.ts'
 import { buscarIdAuth } from '../../lib/e2e/usuario-auth.ts'
+import { resolverTenantE2E } from '../../lib/e2e/tenant.ts'
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -28,8 +29,7 @@ if (!url || !serviceKey || !password) {
 }
 const sb = createClient(url, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } })
 
-const SLUG = 'qa-e2e'
-const EMAIL = 'admin@qa-e2e.test'
+const { slug: SLUG, emailAdmin: EMAIL, emailColaborador: EMAIL_COLAB } = resolverTenantE2E(process.env)
 
 // ── 1. TENANT ────────────────────────────────────────────────────────────────
 let tenantId
@@ -42,7 +42,7 @@ let tenantId
   } else {
     const { data: created, error } = await sb
       .from('tenants')
-      .insert({ slug: SLUG, name: 'QA E2E' })
+      .insert({ slug: SLUG, name: 'QA E2E CI' })
       .select('id')
       .single()
     if (error) throw error
@@ -243,12 +243,11 @@ let contactDosId
 // 'enviado' con token fresco y el perfil en 'pending_contract', que es exactamente el
 // estado inicial que el spec necesita.
 //
-//   · usuario auth colaborador@qa-e2e.test (rol closer) — NO entra a la app, es el firmante.
+//   · usuario auth colaborador@<slug>.test (rol closer) — NO entra a la app, es el firmante.
 //   · perfil collaborator_profiles 'E2E-COLAB' en pending_contract (estado de 'contrato
 //     enviado, pendiente de firma': el alta lo deja así y FIRMAR es lo que lo activa).
 //   · contrato de equipo 'E2E Contrato Colaborador' en 'enviado' con signing_token, para
 //     que la UI ofrezca 'Adjuntar firmado' y el enlace de firma nativa.
-const EMAIL_COLAB = 'colaborador@qa-e2e.test'
 let colaboradorId
 let colaboradorPerfilId
 let contratoEquipoId
