@@ -81,8 +81,9 @@ export async function guardarPrivados(
     .upsert({ user_id: userId, ...limpio, updated_at: new Date().toISOString() }, { onConflict: 'user_id' })
   if (!error) return { error: null }
   if (faltaTablaPrivada(error)) {
-    const { error: legado } = await sb.from('users').update(limpio).eq('id', userId)
-    return { error: legado ? { message: legado.message } : null }
+    const { error: errLegado } = await sb.from('users').update(limpio).eq('id', userId)
+    if (errLegado) return { error: { message: errLegado.message } }
+    return { error: null }
   }
   return { error: { message: error.message } }
 }
