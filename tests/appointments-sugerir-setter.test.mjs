@@ -89,3 +89,27 @@ test('los dos caminos de guardado (webhook y sincronización) persisten el remit
     )
   }
 })
+
+test('con una sola setter activa y sin otra señal, se sugiere a ella con confianza media', () => {
+  const s = sugerirSetter({ ...base, mensajes: [], settersActivos: ['user-m'] })
+  assert.equal(s.setterId, 'user-m')
+  assert.equal(s.confianza, 'media')
+})
+
+test('con varias setters activas o ninguna, el fallback no sugiere', () => {
+  assert.equal(sugerirSetter({ ...base, mensajes: [], settersActivos: ['a', 'b'] }), null)
+  assert.equal(sugerirSetter({ ...base, mensajes: [], settersActivos: [] }), null)
+})
+
+test('el enlace personal y el remitente mandan sobre el fallback', () => {
+  assert.equal(
+    sugerirSetter({ ...base, setterPorEnlace: 'user-x', mensajes: [], settersActivos: ['user-m'] }).setterId,
+    'user-x'
+  )
+  const s = sugerirSetter({
+    ...base,
+    mensajes: [msg(1, 'ghl-a'), msg(2, 'ghl-a'), msg(3, 'ghl-a')],
+    settersActivos: ['user-m'],
+  })
+  assert.equal(s.setterId, 'user-a')
+})
