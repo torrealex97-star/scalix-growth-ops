@@ -64,8 +64,8 @@ test('el semáforo de cualificación sale siempre y no desaparece con «sin dato
   // El punto de «sin datos» usa un color visible con anillo, no un gris translúcido invisible.
   assert.doesNotMatch(calendar, /sin_datos: 'bg-muted-foreground\/50'/)
   assert.match(calendar, /sin_datos: 'bg-zinc-400 ring-zinc-200\/80'/)
-  // Se pinta en los tres tamaños de tarjeta (xs, sm y full) con un componente que no se recorta.
-  assert.ok((calendar.match(/<LeadScoreDot /g) ?? []).length >= 3)
+  // Se pinta una sola vez por tarjeta: en la primera línea (xs) o en la segunda (sm/full).
+  assert.equal((calendar.match(/<LeadScoreDot /g) ?? []).length, 2)
   assert.match(calendar, /function LeadScoreDot/)
 })
 
