@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { fetchAllRows } from '@/lib/supabase/paginate'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { crearPresupuestoCron } from '@/lib/perf/presupuesto-cron'
+import { anexarPrivados } from '@/lib/user-private'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -73,12 +74,13 @@ async function runForTenant(sb: SupabaseClient, tenantId: string, deadline: numb
   // El filtro de subcuenta va EN la consulta (unión con tenant_members): antes se leían los sueldos de TODOS
   // los usuarios de la plataforma con service-role y se descartaban después en memoria. Que no se usaran no
   // quita que se cargaran en memoria datos de otras subcuentas.
-  const { data: teamAll, error: teamErr } = await tenantUsersQuery(sb, tenantId, 'id, full_name, base_salary').eq(
-    'is_active',
-    true
-  )
+  const { data: teamAll, error: teamErr } = await tenantUsersQuery(sb, tenantId, 'id, full_name').eq('is_active', true)
   if (teamErr) throw errorDe('No se pudo leer el equipo activo', teamErr)
-  const team = (teamAll || []) as { id: string; full_name: string; base_salary: number | string | null }[]
+  // El sueldo vive en `user_private` (ver lib/user-private.ts).
+  const team = await anexarPrivados(
+    sb,
+    (teamAll || []) as { id: string; full_name: string; base_salary?: number | string | null }[]
+  )
   // Paginado: de aquí sale el gasto de "sueldo + comisión" que se escribe en `expenses`. Con más
   // de 1.000 comisiones en el mes, PostgREST recortaba la lista sin avisar y el gasto del mes salía
   // más bajo que el real — un error contable con toda la pinta de dato bueno.

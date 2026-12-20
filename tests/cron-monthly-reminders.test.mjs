@@ -34,7 +34,7 @@ test('monthly: ninguna lectura del equipo, plantillas o comisiones se traga como
   // fallo de lectura producía equipo vacío → cero gastos de sueldo → respuesta `ok`. Un hueco no
   // es un cero.
   // El equipo se lee en UNA consulta acotada a la subcuenta (tenantUsersQuery); si falla, tumba el run.
-  assert.match(monthly, /tenantUsersQuery\(sb, tenantId, 'id, full_name, base_salary'\)/)
+  assert.match(monthly, /tenantUsersQuery\(sb, tenantId, 'id, full_name'\)/)
   assert.match(monthly, /if \(teamErr\) throw errorDe\('No se pudo leer el equipo activo', teamErr\)/)
   assert.match(monthly, /No se pudieron leer las comisiones del periodo/)
   assert.match(monthly, /No se pudieron leer las plantillas de gastos recurrentes/)

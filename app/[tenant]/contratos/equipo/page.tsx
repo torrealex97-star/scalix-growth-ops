@@ -2,6 +2,7 @@
 
 import { Skeleton } from '@/components/ui/skeleton'
 import { tenantUsersQuery } from '@/lib/users'
+import { anexarPrivados } from '@/lib/user-private'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -77,7 +78,7 @@ export default function ContratosEquipoPage() {
         .eq('tenant_id', tenantId)
         .order('created_at', { ascending: false }),
     ])
-    setUsers((u.data ?? []) as UserWithRole[])
+    setUsers(await anexarPrivados(sb, (u.data ?? []) as UserWithRole[]))
     setRules((r.data ?? []) as CommissionRule[])
     setTemplates((t.data ?? []) as ContractTemplate[])
     setContracts((c.data ?? []) as TeamContract[])
