@@ -5030,6 +5030,103 @@ export type EsquemaPublico = {
         updated_at: string | undefined
       }
     }
+    MetaEntidades: {
+      Row: {
+        id: string
+        tenant_id: string
+        nivel: string
+        external_id: string
+        nombre: string
+        alias_manual: string | null
+        cuenta_id: string | null
+        campana_external_id: string | null
+        conjunto_external_id: string | null
+        creativo_external_id: string | null
+        estado: string | null
+        estado_efectivo: string | null
+        objetivo: string | null
+        clase: string | null
+        clase_origen: string | null
+        url_tags: string | null
+        destino_url: string | null
+        tracking_ok: boolean | null
+        primera_vez: string
+        ultima_vez: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        nivel: string
+        external_id: string
+        nombre: string
+        alias_manual: string | null | undefined
+        cuenta_id: string | null | undefined
+        campana_external_id: string | null | undefined
+        conjunto_external_id: string | null | undefined
+        creativo_external_id: string | null | undefined
+        estado: string | null | undefined
+        estado_efectivo: string | null | undefined
+        objetivo: string | null | undefined
+        clase: string | null | undefined
+        clase_origen: string | null | undefined
+        url_tags: string | null | undefined
+        destino_url: string | null | undefined
+        tracking_ok: boolean | null | undefined
+        primera_vez: string | undefined
+        ultima_vez: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        nivel: string | undefined
+        external_id: string | undefined
+        nombre: string | undefined
+        alias_manual: string | undefined
+        cuenta_id: string | undefined
+        campana_external_id: string | undefined
+        conjunto_external_id: string | undefined
+        creativo_external_id: string | undefined
+        estado: string | undefined
+        estado_efectivo: string | undefined
+        objetivo: string | undefined
+        clase: string | undefined
+        clase_origen: string | undefined
+        url_tags: string | undefined
+        destino_url: string | undefined
+        tracking_ok: boolean | undefined
+        primera_vez: string | undefined
+        ultima_vez: string | undefined
+      }
+    }
+    MetaEntidadesNombres: {
+      Row: {
+        id: string
+        tenant_id: string
+        nivel: string
+        external_id: string
+        nombre: string
+        visto_desde: string
+        visto_hasta: string | null
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        nivel: string
+        external_id: string
+        nombre: string
+        visto_desde: string | undefined
+        visto_hasta: string | null | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        nivel: string | undefined
+        external_id: string | undefined
+        nombre: string | undefined
+        visto_desde: string | undefined
+        visto_hasta: string | undefined
+      }
+    }
     Partners: {
       Row: {
         id: string

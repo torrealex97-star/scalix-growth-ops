@@ -7,6 +7,7 @@ import { addDaysYmd, businessToday } from '@/lib/dates/business'
 import { formatNumber, formatPercent } from '@/lib/utils'
 import { Skeleton } from '@/components/ui/skeleton'
 import { SaludTracking } from '@/components/dashboard/SaludTracking'
+import { DiccionarioMeta } from '@/components/dashboard/DiccionarioMeta'
 import type { Medicion } from '@/lib/metrics/agregados'
 import type { EmbudoPagado, OrigenUtm, VisitasPagina } from '@/lib/parte/embudo-web'
 
@@ -16,6 +17,15 @@ type RespuestaParte = {
   agregados: Record<string, Medicion>
   cash: { nuevo: number; recurrente: number; cobros: number } | null
   embudoPagado: EmbudoPagado | null
+  gastoPorClase: { total: number; conversion: number; consciencia: number } | null
+  consciencia: {
+    campanas: number
+    gasto: number
+    impresiones: number
+    alcance: number
+    cpm: number | null
+    costePorMilAlcance: number | null
+  } | null
   vistasLandingMeta: number | null
   visitas: VisitasPagina | null
   origen: OrigenUtm | null
@@ -269,13 +279,42 @@ export default function ParteDelDiaPage() {
                   nota="Fuga entre anuncio y tracking"
                 />
                 <Cifra titulo="Leads (Meta)" valor={formatNumber(e.leads)} />
-                <Cifra titulo="CPL" valor={med(e.cpl, eur2)} />
+                <Cifra
+                  titulo="CPL"
+                  valor={med(e.cpl, eur2)}
+                  nota={datos.gastoPorClase ? 'Solo gasto de conversión' : undefined}
+                />
               </div>
             ) : (
               <p className="text-sm text-muted-foreground">
                 Sin campañas cargadas en el periodo: no es cero, es que no hay dato.
               </p>
             )}
+            {datos.gastoPorClase && datos.consciencia ? (
+              <div className="rounded-lg border border-border p-3">
+                <p className="text-xs uppercase tracking-wider text-muted-foreground">
+                  Consciencia (visualización) · fuera de CPL, coste por agenda y CAC
+                </p>
+                <div className="mt-2 grid grid-cols-2 gap-3 md:grid-cols-4">
+                  <Cifra
+                    titulo="Gasto consciencia"
+                    valor={eur2(datos.consciencia.gasto)}
+                    nota={`${datos.consciencia.campanas} campaña(s)`}
+                  />
+                  <Cifra
+                    titulo="Gasto conversión"
+                    valor={eur2(datos.gastoPorClase.conversion)}
+                    nota="El que entra en CPL y CAC"
+                  />
+                  <Cifra titulo="CPM consciencia" valor={eur2(datos.consciencia.cpm)} />
+                  <Cifra
+                    titulo="Alcance"
+                    valor={formatNumber(datos.consciencia.alcance)}
+                    nota={`Coste por mil: ${eur2(datos.consciencia.costePorMilAlcance)}`}
+                  />
+                </div>
+              </div>
+            ) : null}
             {datos.typeform.envios != null ? (
               <p className="text-xs text-muted-foreground">
                 Formularios Typeform enviados: {formatNumber(datos.typeform.envios)}
@@ -358,6 +397,7 @@ export default function ParteDelDiaPage() {
           </Seccion>
 
           <SaludTracking tenant={tenant} />
+          <DiccionarioMeta tenant={tenant} />
         </>
       ) : null}
     </div>

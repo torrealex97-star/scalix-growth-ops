@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { PERMISSIONS, type AppRole } from '@/lib/auth/permissions'
+import { anunciosParaCatalogo, type EntidadMeta } from '@/lib/meta/diccionario'
 
 export const runtime = 'nodejs'
 
@@ -97,6 +98,39 @@ export async function POST(request: Request, { params }: { params: Promise<{ ten
         .in('campaign_external_id', campaignExternalIdsResueltas)
       if (errAdsByCampaign) throw errAdsByCampaign
       for (const row of adsByCampaign ?? []) ads.set(row.external_id, row)
+    }
+
+    // Respaldo: un ad_id que ya no está en `campaign_ads` (anuncio antiguo, sin actividad reciente o borrado)
+    // sigue teniendo nombre en el diccionario de entidades. Best-effort: si la tabla aún no existe o falla, el
+    // catálogo sigue siendo el de siempre (no se rompe la pantalla por un respaldo).
+    const faltantes = adExternalIds.filter((id) => !ads.has(id))
+    if (faltantes.length) {
+      try {
+        const { data: anunciosDic, error: errAnuncios } = await sb
+          .from('meta_entidades')
+          .select('nivel,external_id,nombre,campana_external_id,conjunto_external_id')
+          .eq('tenant_id', auth.tenantId)
+          .eq('nivel', 'anuncio')
+          .in('external_id', faltantes)
+        if (!errAnuncios && anunciosDic?.length) {
+          const conjuntoIds = [
+            ...new Set(anunciosDic.map((a) => a.conjunto_external_id).filter((v): v is string => Boolean(v))),
+          ]
+          const { data: conjuntosDic } = conjuntoIds.length
+            ? await sb
+                .from('meta_entidades')
+                .select('nivel,external_id,nombre')
+                .eq('tenant_id', auth.tenantId)
+                .eq('nivel', 'conjunto')
+                .in('external_id', conjuntoIds)
+            : { data: [] }
+          for (const ref of anunciosParaCatalogo(anunciosDic as EntidadMeta[], (conjuntosDic ?? []) as EntidadMeta[])) {
+            if (!ads.has(ref.external_id)) ads.set(ref.external_id, ref)
+          }
+        }
+      } catch {
+        // Respaldo opcional: se ignora.
+      }
     }
 
     return NextResponse.json(
