@@ -286,6 +286,7 @@ export async function guardarHilo(
       external_id: m.externalId,
       direction: m.direccion,
       author: m.autor,
+      sent_by_external_id: m.enviadoPorExterno ?? null,
       body: m.texto.slice(0, 5000),
       sent_at: m.enviadoEn,
     })),
