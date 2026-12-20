@@ -1,4 +1,4 @@
--- ESTADO: NO APLICADA hasta confirmar (CLAUDE.md). Paso (a) de 3 de `user_private`; es ADITIVO y no rompe nada.
+-- ESTADO: APLICADA en producción (2026-12-20, con confirmación). Paso (a) de 3 de `user_private`; es ADITIVO y no rompe nada.
 --
 -- Datos personales y económicos de cada persona (sueldo, fijo, meta, DNI, dirección, email personal). Hasta ahora vivían
 -- en `users`, y `users_select` deja leer la fila ENTERA a cualquier miembro de la subcuenta: un closer o setter con
