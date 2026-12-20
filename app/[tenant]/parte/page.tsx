@@ -10,6 +10,7 @@ import { SaludTracking } from '@/components/dashboard/SaludTracking'
 import { DiccionarioMeta } from '@/components/dashboard/DiccionarioMeta'
 import type { Medicion } from '@/lib/metrics/agregados'
 import type { EmbudoPagado, OrigenUtm, VisitasPagina } from '@/lib/parte/embudo-web'
+import type { FormulariosPorOrigen } from '@/lib/parte/typeform-origen'
 
 type RespuestaParte = {
   periodo: { desde: string; hasta: string }
@@ -29,7 +30,7 @@ type RespuestaParte = {
   vistasLandingMeta: number | null
   visitas: VisitasPagina | null
   origen: OrigenUtm | null
-  typeform: { envios: number | null }
+  typeform: { envios: number | null; porOrigen: FormulariosPorOrigen | null }
   agendas: { sinUtm: number | null; total: number | null }
   huecos: { fuente: string; motivo: string }[]
   cashNoConvertido: { moneda: string; importe: number; pagos: number }[]
@@ -320,6 +321,49 @@ export default function ParteDelDiaPage() {
                 Formularios Typeform enviados: {formatNumber(datos.typeform.envios)}
               </p>
             ) : null}
+          </Seccion>
+
+          <Seccion titulo="Formularios de cualificación por origen">
+            {datos.typeform.porOrigen ? (
+              <>
+                <p className="text-xs text-muted-foreground">
+                  {formatNumber(datos.typeform.porOrigen.contactos)} personas distintas en{' '}
+                  {formatNumber(datos.typeform.porOrigen.envios)} envíos. El origen sale de la atribución de cada
+                  contacto; sin atribución no se esconde en orgánico.
+                </p>
+                <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+                  <Cifra titulo="Pago (Meta)" valor={formatNumber(datos.typeform.porOrigen.porClase.pago)} />
+                  <Cifra titulo="DM (TikTok/IG)" valor={formatNumber(datos.typeform.porOrigen.porClase.dm)} />
+                  <Cifra titulo="Orgánico" valor={formatNumber(datos.typeform.porOrigen.porClase.organico)} />
+                  <Cifra
+                    titulo="Sin atribución"
+                    valor={formatNumber(datos.typeform.porOrigen.porClase.sin_atribucion)}
+                    nota={`${formatPercent(datos.typeform.porOrigen.sinAtribucionPct, 1)} de las personas`}
+                  />
+                  <Cifra
+                    titulo="Pruebas y enlaces rotos"
+                    valor={formatNumber(
+                      datos.typeform.porOrigen.porClase.prueba + datos.typeform.porOrigen.porClase.roto
+                    )}
+                    nota="No cuentan como lead"
+                  />
+                </div>
+                <ul className="space-y-1 text-xs text-foreground">
+                  {datos.typeform.porOrigen.grupos.slice(0, 8).map((g) => (
+                    <li key={`${g.clase}-${g.fuente}`}>
+                      {g.fuente}{' '}
+                      <span className="text-muted-foreground">
+                        · {g.clase.replace('_', ' ')} · {formatNumber(g.contactos)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                No se pudo leer la atribución de los formularios: sin dato, no es cero.
+              </p>
+            )}
           </Seccion>
 
           <Seccion titulo="Visitas por página exacta">

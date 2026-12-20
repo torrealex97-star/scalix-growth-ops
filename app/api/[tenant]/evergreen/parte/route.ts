@@ -8,6 +8,7 @@ import { consultarMetricas } from '@/lib/metrics/consulta'
 import { clasificarCobrosPorMes } from '@/lib/finance/nuevo-vs-recurrente'
 import { embudoPagado, origenPorUtm, visitasPorPagina } from '@/lib/parte/embudo-web'
 import { costesConsciencia, separarPorClase } from '@/lib/parte/consciencia'
+import { formulariosPorOrigen, type AtribucionContacto } from '@/lib/parte/typeform-origen'
 import type { ClaseCampana } from '@/lib/meta/diccionario'
 import { addDaysYmd, businessToday } from '@/lib/dates/business'
 
@@ -22,6 +23,7 @@ export const maxDuration = 30
 const FECHA = /^\d{4}-\d{2}-\d{2}$/
 const MAX_PAGINAS = 20
 const LOTE_VENTAS = 150
+const LOTE_CONTACTOS = 150
 
 const num = (v: unknown): number => {
   const n = typeof v === 'number' ? v : Number(v)
@@ -115,11 +117,11 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
           .order('id'),
       { maxPages: MAX_PAGINAS }
     ),
-    fetchAllRows<{ id: string }>(
+    fetchAllRows<{ id: string; contact_id: string | null; occurred_at: string }>(
       () =>
         sb
           .from('canonical_events')
-          .select('id')
+          .select('id, contact_id, occurred_at')
           .eq('tenant_id', tenantId)
           .eq('event_name', 'typeform.formulario.enviado')
           .gte('occurred_at', ini)
@@ -182,6 +184,51 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
   const camp = leer(campR, 'campañas (embudo de pago)')
   const cobros = leer(cobrosR, 'cobros del periodo')
   const citasUtm = leer(citasR, 'agendas por UTM')
+
+  // ── Formularios de cualificación por origen ──
+  // El evento de Typeform trae el contacto pero no la sesión ni los UTM: el origen sale de la atribución del
+  // contacto. Si no se puede leer, el desglose queda en null (hueco declarado) y el total de envíos sigue.
+  let formsOrigen: ReturnType<typeof formulariosPorOrigen> | null = null
+  if (forms) {
+    const envios = forms
+      .filter((f) => f.contact_id)
+      .map((f) => ({ contactId: String(f.contact_id), occurredAt: f.occurred_at }))
+    const sinContacto = forms.length - envios.length
+    const ids = [...new Set(envios.map((e) => e.contactId))]
+    const atribuciones: AtribucionContacto[] = []
+    let atribOk = true
+    for (let i = 0; i < ids.length && atribOk; i += LOTE_CONTACTOS) {
+      const { data, error } = await sb
+        .from('contact_attributions')
+        .select('contact_id, utm_source, utm_medium, first_utm_source, last_utm_source, is_primary, updated_at')
+        .eq('tenant_id', tenantId)
+        .in('contact_id', ids.slice(i, i + LOTE_CONTACTOS))
+        .limit(5000)
+      if (error) {
+        atribOk = false
+        huecos.push({ fuente: 'atribución de los formularios', motivo: `No se pudo leer: ${error.message}` })
+      } else {
+        for (const r of data ?? []) {
+          atribuciones.push({
+            contactId: String(r.contact_id),
+            utmSource: r.utm_source,
+            utmMedium: r.utm_medium,
+            firstUtmSource: r.first_utm_source,
+            lastUtmSource: r.last_utm_source,
+            isPrimary: !!r.is_primary,
+            updatedAt: r.updated_at,
+          })
+        }
+      }
+    }
+    if (atribOk) formsOrigen = formulariosPorOrigen(envios, atribuciones)
+    if (sinContacto > 0) {
+      huecos.push({
+        fuente: 'formularios por origen',
+        motivo: `${sinContacto} envío(s) de Typeform sin contacto enlazado: no se pueden atribuir.`,
+      })
+    }
+  }
 
   // ── Visitas por página exacta ──
   const visitas = pv
@@ -377,7 +424,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     vistasLandingMeta: separacion ? separacion.conversion.vistasLanding : null,
     visitas,
     origen,
-    typeform: { envios: forms ? forms.length : null },
+    typeform: { envios: forms ? forms.length : null, porOrigen: formsOrigen },
     agendas: { sinUtm: agendasSinUtm, total: citasUtm ? citasUtm.length : null },
     huecos,
     cashNoConvertido: consulta.cashNoConvertido,
