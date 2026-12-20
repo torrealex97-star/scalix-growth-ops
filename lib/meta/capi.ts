@@ -25,7 +25,8 @@ export type DatosContactoCapi = {
 }
 
 export type EventoCapiEntrada = {
-  eventName: EventoCapiNombre
+  /** Un estándar (EventoCapiNombre) o un nombre PERSONALIZADO (letras, números y guion bajo). */
+  eventName: EventoCapiNombre | (string & {})
   /** Mismo valor que el `eventID` del Pixel del navegador si ambos disparan: Meta deduplica por él. */
   eventId: string
   eventTime: Date
@@ -37,6 +38,8 @@ export type EventoCapiEntrada = {
   userAgent?: string | null
   value?: number | null
   currency?: string | null
+  /** Campos extra de custom_data (p. ej. la definición del valor: cobrado). Value y currency mandan sobre ellos. */
+  customData?: Record<string, unknown> | null
 }
 
 const sha256 = (v: string) => crypto.createHash('sha256').update(v, 'utf8').digest('hex')
@@ -97,7 +100,12 @@ export function construirEventoCapi(e: EventoCapiEntrada): Record<string, unknow
     user_data: userData,
   }
   if (e.url) evento.event_source_url = e.url
-  if (e.value != null && e.currency) evento.custom_data = { value: e.value, currency: e.currency.toUpperCase() }
+  const customData: Record<string, unknown> = { ...(e.customData ?? {}) }
+  if (e.value != null && e.currency) {
+    customData.value = e.value
+    customData.currency = e.currency.toUpperCase()
+  }
+  if (Object.keys(customData).length) evento.custom_data = customData
   return evento
 }
 
