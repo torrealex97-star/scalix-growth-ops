@@ -8,7 +8,10 @@ No se ha copiado código; las carpetas `enterprise/` de Chatwoot (SLA, capacity,
 
 - **Entrada:** webhook `POST /api/{subcuenta}/evergreen/webhooks/ghl-mensajes` (mismo secreto `x-ghl-secret` que el de citas).
   Guarda cada mensaje de forma idempotente (`conversation_messages`, único por subcuenta + id de mensaje) y actualiza la
-  conversación (`conversations`). Auditoría en `conversation_events`.
+  conversación (`conversations`). Auditoría en `conversation_events`. La conversación se enlaza a su contacto de GHL: usa
+  el nombre/email/teléfono del payload o, si falta el nombre, lee la ficha `GET /contacts/{id}`; crea o resuelve el contacto con
+  `contacts_get_or_create` y completa un nombre hueco. Si la ficha no se puede leer, guarda el mensaje igual sin inventar
+  un contacto.
 - **Pantalla:** Conversaciones (menú, junto a Setting AI): lista por estado, hilo, resolver/aplazar/reabrir, responder,
   borradores del agente y métricas. Lecturas por RLS; toda escritura pasa por rutas del servidor.
 - **Estados:** `abierta`, `pendiente` (la atiende la IA), `aplazada`, `resuelta`. El traspaso a humano es `pendiente → abierta`.

@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { resolverContactoGhl, type ContactoGhl } from './contacto-ghl'
 import { siguienteEstado, esEstado, type Estado } from './estados'
 import type { MensajeNormalizado } from './ingesta'
 
@@ -19,6 +20,8 @@ export type FilaConversacion = {
   /** Setter humano asignado en GHL (id externo y nombre resuelto). */
   assignee_external_id?: string | null
   assignee_name?: string | null
+  contact_id?: string | null
+  contact_external_id?: string | null
 }
 
 export type ParcheConversacion = {
@@ -73,6 +76,11 @@ export type OpcionesRegistro = {
    * un mensaje normal no paga ninguna llamada externa. Si falla o no se pasa, el id se guarda y el nombre queda null.
    */
   nombreAsignado?: (externalId: string) => Promise<string | null>
+  /**
+   * Ficha del contacto en GHL cuando el mensaje no trae nombre. Se llama solo si la conversación no tiene contacto
+   * vinculado; un fallo devuelve null y no bloquea el mensaje.
+   */
+  leerContacto?: (contactExternalId: string) => Promise<ContactoGhl | null>
 }
 
 export async function registrarMensaje(
@@ -85,7 +93,7 @@ export async function registrarMensaje(
   const { data: previa, error: errBusca } = await sb
     .from('conversations')
     .select(
-      'id,status,snoozed_until,last_inbound_at,last_message_at,first_reply_at,unread_count,assignee_external_id,assignee_name'
+      'id,status,snoozed_until,last_inbound_at,last_message_at,first_reply_at,unread_count,assignee_external_id,assignee_name,contact_id,contact_external_id'
     )
     .eq('tenant_id', tenantId)
     .eq('source', 'ghl')
@@ -105,21 +113,43 @@ export async function registrarMensaje(
       return null
     }
   }
-  if (!conv) {
-    let contactId: string | null = null
-    if (m.contactExternalId) {
-      const { data: c, error: contactErr } = await sb
-        .from('contacts')
-        .select('id')
-        .eq('tenant_id', tenantId)
-        .eq('ghl_contact_id', m.contactExternalId)
-        .is('merged_into', null)
-        .limit(1)
-        .maybeSingle()
-      // Un fallo de lectura no puede crear la conversación sin contacto (perdería la atribución).
-      if (contactErr) return { ok: false, error: contactErr.message }
-      contactId = (c as { id: string } | null)?.id ?? null
+  const contactIdPrevio = (previa as { contact_id?: string | null } | null)?.contact_id ?? null
+  const contactoExternoId =
+    m.contactExternalId ?? (previa as { contact_external_id?: string | null } | null)?.contact_external_id ?? null
+  let contactId = contactIdPrevio
+  if (!contactId) {
+    let contacto = m.contacto ?? null
+    if (contactoExternoId && !contacto?.nombre) {
+      try {
+        const leido = await opciones.leerContacto?.(contactoExternoId)
+        if (leido) {
+          contacto = {
+            ghlContactId: leido.ghlContactId ?? contacto?.ghlContactId ?? contactoExternoId,
+            nombre: leido.nombre ?? contacto?.nombre ?? null,
+            email: leido.email ?? contacto?.email ?? null,
+            phone: leido.phone ?? contacto?.phone ?? null,
+          }
+        }
+      } catch {
+        // Sin ficha legible se conserva lo que traiga el payload; resolverContactoGhl decidirá.
+      }
     }
+    let contactErr: unknown = null
+    try {
+      contactId = await resolverContactoGhl(sb, tenantId, contacto, contactoExternoId, m.enviadoEn)
+    } catch (e) {
+      contactErr = e
+    }
+    // Un fallo de lectura no puede crear la conversación sin contacto (perdería la atribución). En una ya
+    // existente el mensaje sí se guarda: el contacto se podrá enlazar en un reintento o en la siguiente pasada.
+    if (contactErr) {
+      const error = contactErr instanceof Error ? contactErr.message : String(contactErr)
+      if (!conv) return { ok: false, error }
+      console.warn('[conversaciones] no se pudo resolver el contacto de la conversación:', error)
+    }
+  }
+  const vincular = previa && !contactIdPrevio && contactId ? contactId : null
+  if (!conv) {
     // Una conversación nueva nace pendiente de que una persona la vea y con el modo que la subcuenta haya elegido
     // para las nuevas (por defecto, IA apagada).
     let modoInicial: 'off' | 'borrador' | 'autonomo' = 'off'
@@ -192,12 +222,17 @@ export async function registrarMensaje(
   const efectoPendiente = m.direccion === 'entrante' && (conv.last_inbound_at ?? '') < m.enviadoEn
   const cambioAsignado = !!asignadoNuevo && asignadoNuevo !== (conv.assignee_external_id ?? null)
   if (!insertado && !efectoPendiente) {
-    // El mensaje ya existía, pero el webhook puede traer una asignación nueva (o el primer setter): se actualiza sola.
+    // El mensaje ya existía, pero el webhook puede traer una asignación nueva o el contacto que faltaba.
+    const cambios: Record<string, unknown> = {}
     if (cambioAsignado) {
-      const nombre = await nombreAsignado(asignadoNuevo!)
+      cambios.assignee_external_id = asignadoNuevo
+      cambios.assignee_name = await nombreAsignado(asignadoNuevo!)
+    }
+    if (vincular) cambios.contact_id = vincular
+    if (Object.keys(cambios).length > 0) {
       const { error: errAsig } = await sb
         .from('conversations')
-        .update({ assignee_external_id: asignadoNuevo, assignee_name: nombre, updated_at: new Date().toISOString() })
+        .update({ ...cambios, updated_at: new Date().toISOString() })
         .eq('id', conv.id)
         .eq('tenant_id', tenantId)
       if (errAsig) return { ok: false, error: errAsig.message }
@@ -217,6 +252,7 @@ export async function registrarMensaje(
       ...parche,
       channel: m.canal,
       updated_at: new Date().toISOString(),
+      ...(vincular ? { contact_id: vincular } : {}),
       ...cambioAsignadoEnvio,
     })
     .eq('id', conv.id)

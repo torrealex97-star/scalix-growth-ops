@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { isValidWebhookSecret } from '@/lib/webhooks/verifySecret'
 import { normalizarMensajeGhl } from '@/lib/conversaciones/ingesta'
+import { leerContactoGhl } from '@/lib/conversaciones/contacto-ghl'
 import { registrarMensaje } from '@/lib/conversaciones/persistir'
 import { marcarEcoDeIA } from '@/lib/conversaciones/eco'
 import { cfgDesdeEnv, descargarUsuariosGhl } from '@/lib/ghl/conversaciones'
@@ -95,6 +96,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
         .maybeSingle()
       if (error) return 'off'
       return modoParaNuevas(leerConfigAgente((data as { value?: string } | null)?.value ?? null).config)
+    },
+    // Contacto: si el payload no trae nombre, se lee su ficha en GHL para no dejar la conversación sin nombre.
+    // Se llama solo si la conversación no tiene contacto vinculado; si falla, se guarda el mensaje igual.
+    leerContacto: async (externalId) => {
+      if (!ghlCfg) return null
+      return leerContactoGhl(ghlCfg, externalId, fetch, Date.now() + 4_000)
     },
     // Setter humano: el webhook trae su id (`assignedTo` o el usuario del mensaje); aquí se resuelve el nombre.
     // Solo se llama si la conversación nace o cambia de asignado (ver registrarMensaje).
