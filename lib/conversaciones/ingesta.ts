@@ -21,6 +21,8 @@ export type MensajeNormalizado = {
   publicacion?: string | null
   /** Usuario de GHL asignado a la conversación (campo `assignedTo` o el usuario del mensaje). Ausente = no lo dijo. */
   asignadoExternoId?: string
+  /** Id del usuario de GHL que escribió el mensaje saliente (`userId`); `null` si no lo informó. */
+  enviadoPorExterno?: string | null
 }
 
 type Json = Record<string, unknown>
@@ -73,6 +75,8 @@ export function normalizarMensajeGhl(
     origen: normalizarOrigen(payload.origen ?? payload.origin),
     publicacion: normalizarPublicacion(payload.publicacion ?? payload.post ?? payload.postUrl ?? payload.post_url),
     ...(asignado ? { asignadoExternoId: asignado } : {}),
+    // Solo en mensajes salientes de una persona: el remitente permite atribuir la agenda al setter que escribió.
+    enviadoPorExterno: direccion === 'saliente' && autor === 'humano' ? txt(payload.userId) || null : null,
   }
 }
 
