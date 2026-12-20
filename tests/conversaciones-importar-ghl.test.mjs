@@ -59,17 +59,73 @@ test('la etiqueta de cualificada admite variantes y rechaza la negación', () =>
   assert.equal(esCualificadaPorEtiquetas(undefined), false)
 })
 
-function entorno({ paginas }) {
+function entorno({ paginas, contactosGhl = {} }) {
   const tablas = { integration_settings: [], conversations: [], conversation_messages: [], contacts: [] }
   const sb = {
+    rpc(nombre, args) {
+      let respuesta = { data: null, error: { message: `rpc no simulada: ${nombre}` } }
+      if (nombre === 'contacts_get_or_create') {
+        const email = String(args.p_email ?? '')
+          .trim()
+          .toLowerCase()
+        const phone = String(args.p_phone ?? '').trim()
+        const ghl = String(args.p_ghl_contact_id ?? '').trim()
+        if (!email && !phone && !ghl) {
+          respuesta = {
+            data: null,
+            error: { message: 'contacts_get_or_create: sin email, teléfono ni id de GHL' },
+          }
+        } else {
+          const existente = tablas.contacts.find(
+            (c) =>
+              c.tenant_id === args.p_tenant_id &&
+              ((ghl && c.ghl_contact_id === ghl) ||
+                (email && String(c.email ?? '').toLowerCase() === email) ||
+                (phone && c.phone === phone))
+          )
+          if (existente) {
+            respuesta = {
+              data: {
+                id: existente.id,
+                full_name: existente.full_name,
+                ghl_contact_id: existente.ghl_contact_id ?? null,
+                created: false,
+              },
+              error: null,
+            }
+          } else {
+            const nuevo = {
+              id: `contact-${tablas.contacts.length}`,
+              tenant_id: args.p_tenant_id,
+              full_name: String(args.p_full_name ?? '').trim() || 'Sin nombre',
+              ghl_contact_id: ghl || null,
+              email: args.p_email ?? null,
+              phone: args.p_phone ?? null,
+            }
+            tablas.contacts.push(nuevo)
+            respuesta = { data: { ...nuevo, created: true }, error: null }
+          }
+        }
+      }
+      const chain = {
+        select: () => chain,
+        maybeSingle: async () => respuesta,
+        then: (ok) => ok(respuesta),
+      }
+      return chain
+    },
     from(tabla) {
       const filtros = []
       let escrito = null
-      const filas = () => (tablas[tabla] ??= []).filter((f) => filtros.every(([k, v]) => f[k] === v))
+      let actualizar = null
+      let esLista = false
+      const coincide = (f, [k, v]) => (v === null ? (f[k] ?? null) === null : f[k] === v)
+      const filas = () => (tablas[tabla] ??= []).filter((f) => filtros.every((p) => coincide(f, p)))
       const chain = {
-        select: () => chain,
+        select: () => ((esLista = true), chain),
         limit: () => chain,
-        is: () => chain,
+        order: () => chain,
+        is: (k, v) => (filtros.push([k, v]), chain),
         eq: (k, v) => (filtros.push([k, v]), chain),
         maybeSingle: async () => ({ data: filas()[0] ?? null, error: null }),
         single: async () => ({ data: escrito, error: null }),
@@ -83,9 +139,20 @@ function entorno({ paginas }) {
           }
           return chain
         },
-        update: () => chain,
+        update(v) {
+          actualizar = v
+          esLista = false
+          return chain
+        },
         insert: () => chain,
-        then: (ok) => ok({ data: null, error: null }),
+        then: (ok) => {
+          if (actualizar) {
+            for (const f of filas()) Object.assign(f, actualizar)
+            return ok({ data: null, error: null })
+          }
+          if (esLista) return ok({ data: filas(), error: null })
+          return ok({ data: null, error: null })
+        },
       }
       return chain
     },
@@ -93,6 +160,12 @@ function entorno({ paginas }) {
   const fetchImpl = async (url) => {
     const u = new URL(String(url))
     let cuerpo
+    if (u.pathname.startsWith('/contacts/')) {
+      const id = decodeURIComponent(u.pathname.slice('/contacts/'.length))
+      const ficha = contactosGhl[id]
+      if (!ficha) return new Response('{}', { status: 404 })
+      return new Response(JSON.stringify({ contact: { id, ...ficha } }), { status: 200 })
+    }
     if (u.pathname.endsWith('/conversations/search')) {
       const desde = Number(u.searchParams.get('startAfterDate') ?? Infinity)
       const todas = paginas.filter((c) => Date.parse(c.fecha) < desde)
@@ -100,9 +173,12 @@ function entorno({ paginas }) {
         total: paginas.length,
         conversations: todas.slice(0, 20).map((c) => ({
           id: c.id,
-          contactId: `ct-${c.id}`,
+          ...(c.contactId === null ? {} : { contactId: c.contactId ?? `ct-${c.id}` }),
           lastMessageDate: Date.parse(c.fecha),
           tags: c.tags,
+          ...(c.nombre ? { fullName: c.nombre } : {}),
+          ...(c.email ? { email: c.email } : {}),
+          ...(c.phone ? { phone: c.phone } : {}),
         })),
       }
     } else {
@@ -116,7 +192,7 @@ function entorno({ paginas }) {
 
 const CFG = { token: 't', locationId: 'l' }
 const CUENTAS = new Set(['marca_propia'])
-const conv = (id, fecha, tags) => ({ id, fecha, tags })
+const conv = (id, fecha, tags, extra = {}) => ({ id, fecha, tags, ...extra })
 
 test('el primer barrido importa todo y el siguiente solo lo que es más nuevo', async () => {
   const paginas = [conv('x2', '2026-06-05T10:00:00Z', ['cualificada']), conv('x1', '2026-06-01T10:00:00Z')]
@@ -179,6 +255,104 @@ test('solo entran los mensajes de las cuentas de la subcuenta; sin lista no se i
   assert.deepEqual([r.sinCuentas, r.conDm, r.cuentasAjenas], [true, 0, ['marca_propia']])
   assert.equal(e.tablas.conversations.length, 0)
   assert.equal(e.tablas.integration_settings.length, 0)
+})
+
+test('importar crea el contacto con el nombre de GHL y enlaza la conversación', async () => {
+  const e = entorno({
+    paginas: [
+      conv('n1', '2026-06-05T10:00:00Z', undefined, {
+        nombre: 'Ana García',
+        email: 'ana@example.com',
+        phone: '+34600111222',
+      }),
+    ],
+  })
+  const r = await sincronizarDmGhl(e.sb, 't1', CFG, {
+    cuentas: CUENTAS,
+    deadline: Date.now() + 20_000,
+    ahoraMs: AHORA,
+    fetchImpl: e.fetchImpl,
+  })
+  assert.equal(r.nuevas, 1)
+  const contacto = e.tablas.contacts.find((c) => c.ghl_contact_id === 'ct-n1')
+  assert.ok(contacto, 'se crea el contacto que antes faltaba')
+  assert.equal(contacto.full_name, 'Ana García')
+  assert.equal(contacto.email, 'ana@example.com')
+  assert.equal(contacto.phone, '+34600111222')
+  const conversacion = e.tablas.conversations.find((c) => c.external_id === 'n1')
+  assert.equal(conversacion.contact_id, contacto.id, 'la conversación queda vinculada al contacto')
+})
+
+test('reimportar completa el nombre de un contacto existente que estaba «Sin nombre»', async () => {
+  const e = entorno({
+    paginas: [conv('p1', '2026-06-05T10:00:00Z', undefined, { nombre: 'Marta Ruiz' })],
+  })
+  e.tablas.contacts.push({
+    id: 'contact-old',
+    tenant_id: 't1',
+    full_name: 'Sin nombre',
+    ghl_contact_id: 'ct-p1',
+  })
+  await sincronizarDmGhl(e.sb, 't1', CFG, {
+    cuentas: CUENTAS,
+    deadline: Date.now() + 20_000,
+    ahoraMs: AHORA,
+    fetchImpl: e.fetchImpl,
+  })
+  assert.equal(e.tablas.contacts.length, 1, 'no duplica el contacto que ya existía')
+  assert.equal(e.tablas.contacts[0].full_name, 'Marta Ruiz')
+  assert.equal(e.tablas.conversations.find((c) => c.external_id === 'p1').contact_id, 'contact-old')
+})
+
+test('una conversación ya importada sin contacto se repara aunque quede fuera del suelo del barrido', async () => {
+  const e = entorno({
+    paginas: [conv('r1', '2026-06-01T10:00:00Z')],
+    contactosGhl: {
+      'ct-r1': { firstName: 'Luis', lastName: 'Pérez', email: 'luis@example.com' },
+    },
+  })
+  const opts = { cuentas: CUENTAS, deadline: Date.now() + 20_000, ahoraMs: AHORA, fetchImpl: e.fetchImpl }
+  await sincronizarDmGhl(e.sb, 't1', CFG, opts)
+  const conversacion = e.tablas.conversations.find((c) => c.external_id === 'r1')
+  assert.equal(conversacion.contact_id, null, 'el primer barrido no tenía nombre en el listado')
+
+  await sincronizarDmGhl(e.sb, 't1', CFG, opts)
+  const contacto = e.tablas.contacts.find((c) => c.ghl_contact_id === 'ct-r1')
+  assert.ok(contacto, 'el siguiente barrido consulta la ficha del contacto y lo crea')
+  assert.equal(contacto.full_name, 'Luis Pérez')
+  assert.equal(conversacion.contact_id, contacto.id, 'la conversación ya importada queda enlazada')
+})
+
+test('una conversación sin identificador de contacto se importa sin inventar un contacto', async () => {
+  const e = entorno({
+    paginas: [conv('s1', '2026-06-05T10:00:00Z', undefined, { nombre: 'Solo Nombre', contactId: null })],
+  })
+  const r = await sincronizarDmGhl(e.sb, 't1', CFG, {
+    cuentas: CUENTAS,
+    deadline: Date.now() + 20_000,
+    ahoraMs: AHORA,
+    fetchImpl: e.fetchImpl,
+  })
+  assert.deepEqual([r.nuevas, r.fallidas], [1, 0])
+  assert.equal(e.tablas.contacts.length, 0)
+  assert.equal(e.tablas.conversations.find((c) => c.external_id === 's1').contact_id, null)
+})
+
+test('reimportar una conversación existente sin contacto la enlaza cuando vuelve al barrido', async () => {
+  const paginas = [conv('e1', '2026-06-01T10:00:00Z')]
+  const e = entorno({ paginas })
+  const opts = { cuentas: CUENTAS, deadline: Date.now() + 20_000, ahoraMs: AHORA, fetchImpl: e.fetchImpl }
+  await sincronizarDmGhl(e.sb, 't1', CFG, opts)
+  const conversacion = e.tablas.conversations.find((c) => c.external_id === 'e1')
+  assert.equal(conversacion.contact_id, null)
+
+  paginas[0].fecha = '2026-06-05T10:00:00Z'
+  paginas[0].nombre = 'Elena Díaz'
+  await sincronizarDmGhl(e.sb, 't1', CFG, opts)
+  const contacto = e.tablas.contacts.find((c) => c.ghl_contact_id === 'ct-e1')
+  assert.ok(contacto)
+  assert.equal(contacto.full_name, 'Elena Díaz')
+  assert.equal(conversacion.contact_id, contacto.id)
 })
 
 test('nombreDeAsignado: conserva el nombre si el setter es el mismo y no lo arrastra al cambiar de persona', () => {
