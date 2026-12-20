@@ -1558,15 +1558,18 @@ export default function AppointmentsPage() {
     getFilteredRowModel: filteredRowModel,
   })
 
-  // Orden cronológico de las citas visibles en el calendario para moverse entre ellas desde el
-  // panel de detalle sin cerrarlo (clave en móvil, donde volver a pulsar una tarjeta es incómodo).
-  const navAppointments = useMemo(
-    () =>
-      [...calendarAppointments].sort(
-        (a, b) => new Date(a.appointment_datetime).getTime() - new Date(b.appointment_datetime).getTime()
-      ),
-    [calendarAppointments]
-  )
+  // Orden cronológico de las citas visibles en el calendario (día/semana y filtros activos) para
+  // moverse entre ellas desde el panel de detalle sin cerrarlo (clave en móvil, donde volver a
+  // pulsar una tarjeta es incómodo). Antes recorría las 1026 citas de la subcuenta.
+  const navAppointments = useMemo(() => {
+    const visibles = new Map<string, AppointmentWithRelations>()
+    for (const slots of calendarGrid.values()) {
+      for (const slot of slots) visibles.set(slot.appt.id, slot.appt)
+    }
+    return [...visibles.values()].sort(
+      (a, b) => new Date(a.appointment_datetime).getTime() - new Date(b.appointment_datetime).getTime()
+    )
+  }, [calendarGrid])
   const selectedNavIndex = selectedAppointment ? navAppointments.findIndex((a) => a.id === selectedAppointment.id) : -1
 
   // Closers/setters (y cold callers) pueden marcar asistencia/estado de SUS agendas; el endpoint
@@ -2164,7 +2167,6 @@ export default function AppointmentsPage() {
                                   <p className="text-3xs text-muted-foreground truncate">{appt.setter.full_name}</p>
                                 )}
                                 <div className="flex items-center gap-1 flex-wrap mt-1">
-                                  <LeadScoreDot score={leadScore} size="md" />
                                   <Badge
                                     className={`border text-3xs gap-1 whitespace-nowrap ${CATEGORY_BADGE_CLASSES[category]}`}
                                   >
