@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { getOrCreateContact, mejorNombre } from '@/lib/contacts/resolve'
+import { fusionarCualificacion } from '@/lib/contacts/cualificacion'
 import {
   leerToque,
   leerTrayectoria,
@@ -568,9 +569,19 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       // La cualificación alimenta la pantalla de Atribución y la calidad del lead: si no se
       // guarda, se pierde la única copia de las respuestas del formulario. La entrega responde
       // 500 para que GHL la reintente cuando la base de datos vuelva a estar sana.
+      const { data: contactoQual } = await sb
+        .from('contacts')
+        .select('qualification')
+        .eq('id', contact.id)
+        .eq('tenant_id', tenantId)
+        .maybeSingle()
+      const cualificacionFusionada = fusionarCualificacion(
+        contactoQual?.qualification as Record<string, unknown> | null,
+        ghlQualification
+      )
       const { error: errorQualification } = await sb
         .from('contacts')
-        .update({ qualification: ghlQualification, qualification_updated_at: now })
+        .update({ qualification: cualificacionFusionada, qualification_updated_at: now })
         .eq('id', contact.id)
         .eq('tenant_id', tenantId)
       if (errorQualification) {

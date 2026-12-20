@@ -53,3 +53,44 @@ test('la sílaba si dentro de una palabra no se interpreta como una intención p
   assert.equal(result.puntuacion, null)
   assert.equal(result.nivel, 'sin_datos')
 })
+
+test('el formulario actual de cualificación se puntúa con sus opciones cerradas (no queda en sin datos)', () => {
+  const result = evaluarLeadScore([
+    {
+      pregunta:
+        'Para trazar un plan hacia tus metas de los próximos 3-6 meses, necesito entender tu punto de partida. Ahora mismo, ¿cuánto estás generando al mes?',
+      respuesta: 'Más de 3.000€',
+    },
+    {
+      pregunta:
+        'Convertirte en closer requiere aprendizaje, práctica y constancia. ¿Estarías dispuesta a invertir tiempo y dinero en tu formación?',
+      respuesta: 'Lista para empezar de inmediato y hacer lo necesario',
+    },
+    {
+      pregunta:
+        'Si este programa te guía paso a paso para convertirte en closer y trabajar en remoto, ¿en qué rango mensual te sentirías cómoda invirtiendo en tu formación?',
+      respuesta: 'Entre 500€ y 1.500€ /mes',
+    },
+  ])
+
+  assert.equal(result.nivel, 'alto')
+  assert.equal(result.confianza, 'alta')
+})
+
+test('las dudas declaradas puntúan, pero no se confunden con falta de datos', () => {
+  const result = evaluarLeadScore([
+    {
+      pregunta:
+        'Para trazar un plan hacia tus metas de los próximos 3-6 meses, necesito entender tu punto de partida. Ahora mismo, ¿cuánto estás generando al mes?',
+      respuesta: 'Entre 600 y 1.000€',
+    },
+    {
+      pregunta:
+        'Convertirte en closer requiere aprendizaje, práctica y constancia. ¿Estarías dispuesta a invertir tiempo y dinero en tu formación?',
+      respuesta: 'Interesada, pero aún tengo dudas',
+    },
+  ])
+
+  assert.notEqual(result.nivel, 'sin_datos')
+  assert.notEqual(result.puntuacion, null)
+})

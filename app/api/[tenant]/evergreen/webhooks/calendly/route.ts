@@ -7,6 +7,7 @@ import { mapKey, slugify, telefonoDeRespuestas } from '@/lib/qualification'
 import { notifyCreatuagente, toZonedISO, addMinutesISO } from '@/lib/creatuagente'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { getOrCreateContact } from '@/lib/contacts/resolve'
+import { fusionarCualificacion } from '@/lib/contacts/cualificacion'
 import {
   leerToque,
   leerTrayectoria,
@@ -369,7 +370,31 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       }
     }
 
-    // Volcamos la cualificación al contacto (snapshot consultable en Atribución/Dashboard).
+    // FUSIÓN, NUNCA REEMPLAZO. El formulario de Calendly puede ser más corto que el de Typeform
+    // (a veces solo pregunta el teléfono) y este webhook reemplazaba la cualificación entera del
+    // contacto y de la cita: un lead que ya había contestado ingresos y compromiso en Typeform
+    // volvía a quedarse sin datos. Se conserva lo que ya había y lo nuevo rellena o corrige.
+    if (event !== 'invitee.canceled') {
+      const { data: contactoQual, error: contactoQualErr } = await sb
+        .from('contacts')
+        .select('qualification')
+        .eq('id', contact.id)
+        .eq('tenant_id', tenantId)
+        .maybeSingle()
+      if (contactoQualErr) {
+        console.warn(
+          '[webhooks/calendly] no se pudo leer la cualificación previa del contacto:',
+          contactoQualErr.message
+        )
+      } else {
+        effectiveQualification = fusionarCualificacion(
+          contactoQual?.qualification as Record<string, unknown> | null,
+          effectiveQualification
+        )
+      }
+    }
+
+    // Volcamos la cualificación fusionada al contacto (snapshot consultable en Atribución/Dashboard).
     if (
       Array.isArray(effectiveQualification.respuestas) &&
       (effectiveQualification.respuestas as unknown[]).length > 0
@@ -536,10 +561,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       // se creaba bajo un calendario distinto (bug: "el crm al reagendar cambia la
       // propiedad del lead", antes no pasaba porque cada reagenda creaba fila nueva).
       const { closer_id: _closerField, setter_id: _setterField, ...apptFieldsNoAssignment } = apptFields
+      // La cita también fusiona: sus respuestas propias mandan sobre las del contacto, pero una
+      // respuesta nueva de Calendly no borra las preguntas que ya contestó en Typeform.
+      const cualificacionCita = fusionarCualificacion(
+        appt.qualification as Record<string, unknown> | null,
+        effectiveQualification
+      )
       const { error: apptUpdateErr } = await sb
         .from('appointments')
         .update({
           ...apptFieldsNoAssignment,
+          qualification: cualificacionCita,
           ...(appt.closer_id ? {} : _closerField != null ? { closer_id: _closerField } : {}),
           ...(appt.setter_id ? {} : _setterField != null ? { setter_id: _setterField } : {}),
           ...(migratedReschedule ? { external_id: externalId, status: 'scheduled' } : {}),
@@ -561,7 +593,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       // Log siempre que la cualificación cambie (además de en cada reprogramación entrante),
       // para poder detectar si un evento sobreescribe respuestas reales del formulario
       // (esto es lo que pasó con la reagenda de Alberto: quedó silencioso hasta ahora).
-      const qualificationChanged = JSON.stringify(appt.qualification ?? null) !== JSON.stringify(effectiveQualification)
+      const qualificationChanged = JSON.stringify(appt.qualification ?? null) !== JSON.stringify(cualificacionCita)
       if (migratedReschedule || qualificationChanged) {
         const { error: auditErr } = await sb.from('audit_logs').insert({
           tenant_id: tenantId,
@@ -571,7 +603,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
           old_values: { status: appt.status, qualification: appt.qualification },
           new_values: {
             status: migratedReschedule ? 'scheduled' : appt.status,
-            qualification: effectiveQualification,
+            qualification: cualificacionCita,
             appointment_datetime: apptFields.appointment_datetime,
           },
         })
