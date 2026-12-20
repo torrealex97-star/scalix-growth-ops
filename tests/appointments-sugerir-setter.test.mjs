@@ -79,3 +79,13 @@ test('la ingesta guarda el remitente solo en salientes de una persona', () => {
   })
   assert.equal(entrada.enviadoPorExterno, null)
 })
+
+test('los dos caminos de guardado (webhook y sincronización) persisten el remitente', async () => {
+  const { readFileSync } = await import('node:fs')
+  for (const f of ['lib/conversaciones/persistir.ts', 'lib/conversaciones/sincronizar.ts']) {
+    assert.match(
+      readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'),
+      /sent_by_external_id: m\.enviadoPorExterno \?\? null/
+    )
+  }
+})
