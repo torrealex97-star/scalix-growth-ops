@@ -321,9 +321,14 @@ historial de nombres en `meta_entidades_nombres` (lo escribe un trigger). Coste 
   restricción `unique`.
 - **Lecturas nuevas**: el parte lee `campaigns` y `meta_entidades` (≤2.000 filas, proyección de 2 columnas); la
   ruta del diccionario lee `meta_entidades` y los `ad_id` de las sesiones del periodo (máx. 20 páginas).
-- **Estado de la evidencia**: INSPECTED (código y esquema), TESTED (pruebas unitarias de la lógica pura).
-  **NOT VERIFIED**: migración sin aplicar en producción y sin medir la duración de `cron/meta-ads` antes/después.
-  Pendiente tras aplicar: dry-run, prueba de aislamiento entre subcuentas, `get_advisors` y regenerar tipos.
+- **Estado de la evidencia**:
+  - VERIFIED en producción (20-dic-2026): dry-run con rollback y prueba de aislamiento entre dos subcuentas
+    (cada una ve solo lo suyo; `authenticated` y `anon` no escriben; el trigger guarda el historial sin
+    duplicados al renombrar, repetir y volver al nombre anterior); migración aplicada; `get_advisors` de
+    seguridad y rendimiento sin avisos sobre las tablas nuevas.
+  - TESTED: lógica pura y respaldo de `fetchMetaAds` con `fetch` simulado.
+  - **NOT VERIFIED**: la lectura ampliada de anuncios contra la API real de Meta y la duración de
+    `cron/meta-ads` antes/después (medir en el primer sync).
 
 ## Gate permanente para futuros cambios
 
