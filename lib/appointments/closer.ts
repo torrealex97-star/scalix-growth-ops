@@ -67,7 +67,7 @@ export function proveedorDeReasignacion(c: CitaParaReasignar, ahora = new Date()
 
 /**
  * Setter válido PARA ESTA SUBCUENTA (mismo motivo que el closer: `users` no tiene tenant_id, así que hay
- * que mirar `tenant_members`). Acepta setter o admin, igual que la lista que ofrece la pantalla.
+ * que mirar `tenant_members`). Acepta setter o admin (el admin también puede coger llamadas).
  */
 export async function setterDeLaSubcuenta(
   sb: SupabaseClient,

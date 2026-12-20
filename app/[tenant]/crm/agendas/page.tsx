@@ -715,11 +715,7 @@ export default function AppointmentsPage() {
   }
 
   const setters = useMemo(
-    () =>
-      users.filter((u) => {
-        const key = (u as { roles?: { key?: string } }).roles?.key
-        return key === 'setter' || key === 'admin'
-      }),
+    () => users.filter((u) => (u as { roles?: { key?: string } }).roles?.key === 'setter'),
     [users]
   )
   // Un admin también puede coger llamadas (ej: [tenant]), así que se ofrece igual que un closer
