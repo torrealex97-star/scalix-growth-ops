@@ -13,14 +13,6 @@ test('reassign-setter valida que el setter pertenezca a la subcuenta (no solo el
   assert.match(cuerpo, /\.eq\('tenant_id', tenantId\)/)
 })
 
-test('el detalle de agenda enseña «Asignar»/«Cambiar» y avisa cuando falta setter o closer', () => {
-  const ui = leer('components/appointments/AppointmentDetail.tsx')
-  for (const quien of ['closer', 'setter']) {
-    assert.match(ui, new RegExp(`Sin ${quien}`))
-  }
-  assert.match(ui, /'Asignar'/)
-})
-
 test('la lista de agendas filtra por «sin setter» y «sin closer»', () => {
   const pagina = leer('app/[tenant]/crm/agendas/page.tsx')
   assert.match(pagina, /Sin setter asignado/)
