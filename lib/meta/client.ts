@@ -471,11 +471,23 @@ export async function fetchMetaAds(cfg: MetaConfig): Promise<MetaAd[]> {
   // y nombres de conjunto/campaña/creativo, el objetivo y los parámetros de URL del creativo. La selección
   // anidada del destino pide SOLO los enlaces (no el spec entero) y la página baja a 100 para no rozar el
   // «reduce the amount of data» de Meta con los anidados. Coste a medir en el primer sync (docs/FREE_TIER_OPERATIONS.md).
-  const fields =
-    'id,name,status,effective_status,adset{id,name},campaign{id,name,objective},' +
-    'creative{id,name,url_tags,object_story_spec{link_data{link},video_data{call_to_action{value{link}}}}}'
-  const url = `${GRAPH}/${cfg.version}/${cfg.accountId}/ads?fields=${fields}&limit=100&access_token=${encodeURIComponent(cfg.token)}${proofParam(cfg)}`
-  const { rows } = await graphGetAll(url)
+  const base = 'id,name,status,effective_status,adset{id,name},campaign{id,name,objective}'
+  const conCreativo =
+    base + ',creative{id,name,url_tags,object_story_spec{link_data{link},video_data{call_to_action{value{link}}}}}'
+  const pedir = (fields: string, limit: number) =>
+    graphGetAll(
+      `${GRAPH}/${cfg.version}/${cfg.accountId}/ads?fields=${fields}&limit=${limit}&access_token=${encodeURIComponent(cfg.token)}${proofParam(cfg)}`
+    )
+  // RESPALDO: si Meta rechaza la lectura ampliada (anidados demasiado pesados), se vuelve a la consulta sin
+  // creativo en vez de tumbar el sync de rendimiento de anuncios. Sin creativo, `creative_id` queda ausente y
+  // el diccionario lo trata como «no leído» (tracking_ok = null), nunca como «sin parámetros». Si la consulta
+  // base también falla (token, permisos), se propaga su error como siempre.
+  let rows: FilaGraph[]
+  try {
+    ;({ rows } = await pedir(conCreativo, 100))
+  } catch {
+    ;({ rows } = await pedir(base, 200))
+  }
   return rows.map((r) => {
     const creativoLeido = !!r.creative && typeof r.creative === 'object'
     return {
