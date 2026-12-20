@@ -29,7 +29,8 @@ test.describe('Venta completa — pago completo con cobro y contrato', () => {
     await page.getByRole('button', { name: 'Tabla' }).click()
     const cita = page.getByRole('row', { name: /E2E Contacto Dos/ })
     await expect(cita).toBeVisible({ timeout: 20_000 })
-    await cita.click()
+    // Primera celda (fecha de reserva): el centro de la fila puede caer en el selector de setter editable.
+    await cita.getByRole('cell').first().click()
     const detalleAgenda = page.getByText('Resultado de la llamada').locator('../..')
     await expect(detalleAgenda).toBeVisible()
     // El bloque contiene un Sí para asistencia y, tras marcarla, otro para oferta. El primero es

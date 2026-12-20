@@ -54,6 +54,7 @@ import { toast } from 'sonner'
 import type { AppointmentWithRelations, AppointmentStatus, User, Contact, Sale } from '@/lib/types/database'
 import { guessContactTimezone, DEFAULT_TIMEZONE, TIMEZONE_OPTIONS } from '@/lib/timezone'
 import { isLeadership, type AppRole } from '@/lib/auth/permissions'
+import { sugerirSetter } from '@/lib/appointments/sugerir-setter'
 import { resolverScopeColaborador, contactIdsDeScope } from '@/lib/collaborators/scope'
 import { PeriodFilterBar } from '@/components/os/PeriodFilterBar'
 import {
@@ -1354,6 +1355,27 @@ export default function AppointmentsPage() {
                   ))}
                 </SelectContent>
               </Select>
+              {!row.original.setter_id &&
+                (() => {
+                  const sug = sugerirSetter({
+                    agendaCreadaEn: row.original.created_at,
+                    mensajes: [],
+                    mapaUsuariosGhl: new Map(),
+                    settersActivos: setters.map((u) => u.id),
+                  })
+                  const nombre = sug ? setters.find((u) => u.id === sug.setterId)?.full_name : null
+                  if (!sug || !nombre) return null
+                  return (
+                    <button
+                      type="button"
+                      className="text-primary mt-1 block text-left text-xs underline"
+                      title={sug.motivos.join('. ')}
+                      onClick={() => void reasignarSetterRef.current(row.original.id, sug.setterId)}
+                    >
+                      Sugerida: {nombre} · Aplicar
+                    </button>
+                  )
+                })()}
             </div>
           ) : (
             <span className="text-muted-foreground text-sm">{row.original.setter?.full_name || '—'}</span>
