@@ -38,7 +38,7 @@
     },
     {
       "path": "/api/_/evergreen/cron/analyze-calls",
-      "schedule": "0 4 * * *"
+      "schedule": "0 21 * * *"
     },
     {
       "path": "/api/_/evergreen/cron/meta-daily",

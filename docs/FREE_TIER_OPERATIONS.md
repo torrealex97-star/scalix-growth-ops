@@ -114,7 +114,7 @@ workflows `cron-*.yml` quedan **solo para disparo manual** (`workflow_dispatch`,
 | `cron/instagram`      | diaria, 03:00                           |
 | `cron/social-radar`   | diaria, 03:00 (solo subcuentas con opt-in) |
 | `cron/meta`           | diaria, 04:00                           |
-| `cron/analyze-calls`  | diaria, 04:00                           |
+| `cron/analyze-calls`  | diaria, 21:00 (final del día)           |
 | `cron/meta-daily`     | diaria, 05:00                           |
 | `cron/calendly-ghl`   | diaria, 05:00                           |
 | `cron/stripe-payments`| diaria, 06:00                           |
@@ -124,6 +124,10 @@ workflows `cron-*.yml` quedan **solo para disparo manual** (`workflow_dispatch`,
 | `cron/fathom-closers` | dos al día, 08:00 y 20:00 (dos entradas) |
 | `cron/sequra-morosos` | lunes, 08:00                            |
 
+- `analyze-calls` corre a las **21:00 UTC (22:00 hora de Madrid en invierno)**, después de la última ingesta de
+  Fathom del día (`fathom-closers` a las 20:00): analiza las llamadas del propio día en vez de esperar a la
+  madrugada siguiente, y el parte de la mañana ya las encuentra analizadas. Lo comprueba
+  `tests/cron-analisis-fin-de-dia.test.mjs`. Lote de 15 llamadas por pasada, las más recientes primero.
 - Las llamadas a la API de Meta (`meta-ads`, `instagram`, `meta`, `meta-daily`) van en **horas distintas**
   para no solaparse dentro de la ventana de Hobby; lo comprueba `tests/cron-calendly-ghl.test.mjs`.
 - `fathom-closers` corre **dos veces al día con dos entradas** en `vercel.json` (cada una diaria, que es
