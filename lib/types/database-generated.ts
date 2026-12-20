@@ -7086,6 +7086,44 @@ export type EsquemaPublico = {
         updated_at: string | undefined
       }
     }
+    UserPrivate: {
+      Row: {
+        user_id: string
+        base_salary: number | string | null
+        fijo_unlock_type: string
+        fijo_min_sales: number
+        fijo_min_revenue: number | string
+        monthly_goal: number | string | null
+        dni: string | null
+        address: string | null
+        personal_email: string | null
+        updated_at: string
+      }
+      Insert: {
+        user_id: string
+        base_salary: number | string | null | undefined
+        fijo_unlock_type: string | undefined
+        fijo_min_sales: number | undefined
+        fijo_min_revenue: number | string | undefined
+        monthly_goal: number | string | null | undefined
+        dni: string | null | undefined
+        address: string | null | undefined
+        personal_email: string | null | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        user_id: string | undefined
+        base_salary: number | string | undefined
+        fijo_unlock_type: string | undefined
+        fijo_min_sales: number | undefined
+        fijo_min_revenue: number | string | undefined
+        monthly_goal: number | string | undefined
+        dni: string | undefined
+        address: string | undefined
+        personal_email: string | undefined
+        updated_at: string | undefined
+      }
+    }
     Users: {
       Row: {
         id: string
