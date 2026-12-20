@@ -13,6 +13,8 @@ import {
   type MetaAdInsight,
   type MetaEnv,
 } from './client'
+import { filasDesdeAnuncios } from './diccionario'
+import { registrarEntidades, PROPIAS_SYNC_ANUNCIOS, PROPIAS_SYNC_CAMPANAS } from './diccionario-sync'
 
 // Fuentes UTM que consideramos "Meta" al cruzar los LEADS FUNNEL de la BBDD.
 const META_SOURCES = new Set([
@@ -357,6 +359,28 @@ async function syncOneAccount(
       if (expErr) failures.push(`No se pudo llevar el gasto de "${c.name}" a Finanzas: ${expErr.message}`)
     }
   }
+
+  // Diccionario de entidades: TODAS las campañas que devuelve Meta, también las que no tuvieron datos ni
+  // se pudieron guardar arriba, para que su ID tenga nombre. Best-effort: un fallo aquí no tumba el sync.
+  try {
+    const dic = await registrarEntidades(
+      sb,
+      tenantId,
+      campaigns.map((c) => ({
+        nivel: 'campana' as const,
+        external_id: c.id,
+        nombre: c.name,
+        cuenta_id: cfg.accountId,
+        objetivo: c.objective ?? null,
+        estado: c.effective_status || c.status || null,
+        ultima_vez: at,
+      })),
+      PROPIAS_SYNC_CAMPANAS
+    )
+    failures.push(...dic.fallos)
+  } catch (e) {
+    failures.push(`Diccionario de campañas: ${e instanceof Error ? e.message : 'error desconocido'}`)
+  }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -573,6 +597,23 @@ async function syncAdsOneAccount(
   // reciente o actualmente activos, para mantener la vista enfocada.
   const [ads, adInsights] = await Promise.all([fetchMetaAds(cfg), fetchMetaAdInsights(cfg, 'last_90d')])
   const insByAd = new Map<string, MetaAdInsight>(adInsights.map((i) => [i.ad_id, i]))
+
+  // Diccionario de entidades: se registran TODOS los anuncios que devuelve Meta (no solo los activos o con
+  // actividad reciente que se guardan abajo): un ID visto en una sesión de hace 6 meses debe seguir teniendo nombre.
+  // Best-effort: un fallo aquí no tumba el sync de rendimiento.
+  try {
+    const dic = await registrarEntidades(
+      sb,
+      tenantId,
+      filasDesdeAnuncios(ads, cfg.accountId, at),
+      PROPIAS_SYNC_ANUNCIOS
+    )
+    failures.push(...dic.fallos)
+  } catch (e) {
+    failures.push(
+      `Diccionario de anuncios de ${cfg.accountId}: ${e instanceof Error ? e.message : 'error desconocido'}`
+    )
+  }
   const adRows = ads
     .filter((ad) => {
       const s = (ad.effective_status || ad.status || '').toUpperCase()

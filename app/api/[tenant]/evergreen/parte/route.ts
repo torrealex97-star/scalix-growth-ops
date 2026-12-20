@@ -7,6 +7,8 @@ import { parseAccountIds } from '@/lib/meta/accounts'
 import { consultarMetricas } from '@/lib/metrics/consulta'
 import { clasificarCobrosPorMes } from '@/lib/finance/nuevo-vs-recurrente'
 import { embudoPagado, origenPorUtm, visitasPorPagina } from '@/lib/parte/embudo-web'
+import { costesConsciencia, separarPorClase } from '@/lib/parte/consciencia'
+import type { ClaseCampana } from '@/lib/meta/diccionario'
 import { addDaysYmd, businessToday } from '@/lib/dates/business'
 
 export const runtime = 'nodejs'
@@ -126,6 +128,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
       { maxPages: MAX_PAGINAS }
     ),
     fetchAllRows<{
+      campaign_id: string
+      spend: number | string | null
+      reach: number | string | null
       impressions: number | string | null
       clicks: number | string | null
       leads: number | string | null
@@ -135,7 +140,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
       () => {
         let q = sb
           .from('campaign_daily')
-          .select('impressions, clicks, leads, link_clicks, landing_views')
+          .select('campaign_id, spend, reach, impressions, clicks, leads, link_clicks, landing_views')
           .eq('tenant_id', tenantId)
           .gte('date', desde)
           .lte('date', hasta)
@@ -196,19 +201,92 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
       )
     : null
 
-  // ── Embudo de pago (Meta) ──
+  // ── Consciencia vs conversión (diccionario de entidades) ──
+  // Los anuncios de visualización no llevan tráfico a la VSL: su gasto sale del CPL/coste por agenda/CAC y se
+  // muestra aparte. Si la clasificación no se puede leer, todo cuenta como conversión y se declara el hueco.
+  const claseDe = new Map<string, ClaseCampana>()
+  let clasificacionLeida = false
+  if (camp) {
+    const [internasR, clasesR] = await Promise.all([
+      sb.from('campaigns').select('id, external_id').eq('tenant_id', tenantId).eq('provider', 'meta').limit(2000),
+      sb
+        .from('meta_entidades')
+        .select('external_id, clase')
+        .eq('tenant_id', tenantId)
+        .eq('nivel', 'campana')
+        .limit(2000),
+    ])
+    if (internasR.error || clasesR.error) {
+      huecos.push({
+        fuente: 'clasificación consciencia/conversión',
+        motivo: `No se pudo leer (${internasR.error?.message ?? clasesR.error?.message}): todo el gasto cuenta como conversión.`,
+      })
+    } else {
+      clasificacionLeida = true
+      const clasePorExterno = new Map<string, ClaseCampana>()
+      for (const c of clasesR.data ?? []) {
+        if (c.clase === 'consciencia' || c.clase === 'conversion') clasePorExterno.set(String(c.external_id), c.clase)
+      }
+      for (const c of internasR.data ?? []) {
+        const clase = c.external_id ? clasePorExterno.get(String(c.external_id)) : undefined
+        if (clase) claseDe.set(String(c.id), clase)
+      }
+    }
+  }
+  const separacion = camp
+    ? separarPorClase(
+        camp.map((r) => ({
+          campaignId: String(r.campaign_id),
+          spend: num(r.spend),
+          impressions: num(r.impressions),
+          reach: num(r.reach),
+          clicks: num(r.clicks),
+          linkClicks: num(r.link_clicks),
+          leads: num(r.leads),
+          landingViews: num(r.landing_views),
+        })),
+        claseDe
+      )
+    : null
+  if (separacion && clasificacionLeida && separacion.sinClasificar.length > 0) {
+    huecos.push({
+      fuente: 'clasificación consciencia/conversión',
+      motivo: `${separacion.sinClasificar.length} campaña(s) con gasto sin clase en el diccionario: se cuentan como conversión hasta que se clasifiquen.`,
+    })
+  }
+
+  // ── Embudo de pago (Meta), solo conversión ──
   const a = consulta.agregados
-  const sumaCamp = (k: 'impressions' | 'clicks' | 'leads' | 'link_clicks' | 'landing_views') =>
-    camp ? camp.reduce((acc, r) => acc + num(r[k]), 0) : null
-  const embudo = camp
+  const gastoTotal = a.ad_spend?.valor ?? 0
+  const gastoConsciencia = separacion?.consciencia.gasto ?? 0
+  if (gastoConsciencia > gastoTotal + 0.01) {
+    huecos.push({
+      fuente: 'gasto de consciencia',
+      motivo:
+        'El gasto de consciencia leído por día supera el gasto canónico del periodo: no se resta, revisa la sincronización.',
+    })
+  }
+  // El gasto de conversión es el canónico menos el de consciencia (nunca negativo ni por encima del canónico).
+  const gastoConversion = gastoConsciencia > gastoTotal + 0.01 ? gastoTotal : Math.max(gastoTotal - gastoConsciencia, 0)
+  const embudo = separacion
     ? embudoPagado({
-        gasto: a.ad_spend?.valor ?? 0,
-        impresiones: sumaCamp('impressions') ?? 0,
-        clics: sumaCamp('link_clicks') ?? 0,
-        leads: sumaCamp('leads') ?? 0,
+        gasto: gastoConversion,
+        impresiones: separacion.conversion.impresiones,
+        clics: separacion.conversion.clicsEnlace,
+        leads: separacion.conversion.leads,
         visitasPagina: visitas?.total ?? 0,
       })
     : null
+  const consciencia =
+    separacion && separacion.campanasConsciencia > 0
+      ? {
+          campanas: separacion.campanasConsciencia,
+          gasto: Math.round(gastoConsciencia * 100) / 100,
+          impresiones: separacion.consciencia.impresiones,
+          alcance: separacion.consciencia.alcance,
+          ...costesConsciencia(separacion.consciencia),
+        }
+      : null
 
   // ── Cash nuevo vs recurrente (cobros registrados; el total canónico va aparte, sin cuadrarlo a la fuerza) ──
   let cash: { nuevo: number; recurrente: number; cobros: number } | null = null
@@ -273,13 +351,21 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     definiciones: {
       facturacion: 'Facturación contratada (booked) por fecha de venta, ventas que cuentan, sin reservas abiertas.',
       cash: 'Cash collected por fecha de cobro, deduplicado por referencia de pago, devoluciones restadas en su periodo (bruto).',
+      embudoPagado:
+        'CPM, CTR, CPC y CPL del embudo de pago se calculan SOLO con campañas de conversión: el gasto de visualización (consciencia) se resta del gasto canónico y se muestra aparte. Campañas sin clase cuentan como conversión.',
+      consciencia:
+        'Anuncios de visualización o alcance que elevan el nivel de conciencia y no llevan tráfico a la página: coste por mil impresiones y por mil personas alcanzadas, fuera de CPL, coste por agenda y CAC.',
       cashNuevoRecurrente:
         'Primer cobro de cada venta = nuevo; cuotas posteriores = recurrente. Sobre cobros registrados; puede diferir del cash canónico.',
     },
     agregados: a,
     cash,
     embudoPagado: embudo,
-    vistasLandingMeta: sumaCamp('landing_views'),
+    gastoPorClase: separacion
+      ? { total: gastoTotal, conversion: gastoConversion, consciencia: gastoConsciencia }
+      : null,
+    consciencia,
+    vistasLandingMeta: separacion ? separacion.conversion.vistasLanding : null,
     visitas,
     origen,
     typeform: { envios: forms ? forms.length : null },

@@ -306,6 +306,25 @@ sería complejidad y otro servicio sin carga real que la justifique.
 - Conexiones activas/esperando; confirmar puerto 6543 en `POSTGRES_URL` de Vercel.
 - Errores RLS, queries lentas y actividad suficiente para no pausar.
 
+## Diccionario de entidades de Meta (Fase C, dic-2026)
+
+Cada ID de campaña, conjunto, anuncio y creativo de Meta se guarda con su nombre en `meta_entidades`, con
+historial de nombres en `meta_entidades_nombres` (lo escribe un trigger). Coste y límites:
+
+- **Sin cron nuevo**: la escritura va dentro de `cron/meta-ads` (anuncios, conjuntos, creativos, páginas) y
+  `cron/meta` (campañas). Upsert por lotes de 300; un fallo del diccionario se declara en `failures` y no tumba
+  el sync de rendimiento.
+- **Lectura de Meta**: `fetchMetaAds` pide además `adset{id}`, `campaign{name,objective}` y `creative{...}` con
+  selección anidada solo de los enlaces, y baja `limit` de 200 a 100 por página para no rozar «reduce the amount
+  of data». Si el primer sync devuelve ese error, bajar a 50 o quitar `object_story_spec`.
+- **Sin índices nuevos**: las únicas consultas son por `(tenant_id, nivel, external_id)`, cubiertas por la
+  restricción `unique`.
+- **Lecturas nuevas**: el parte lee `campaigns` y `meta_entidades` (≤2.000 filas, proyección de 2 columnas); la
+  ruta del diccionario lee `meta_entidades` y los `ad_id` de las sesiones del periodo (máx. 20 páginas).
+- **Estado de la evidencia**: INSPECTED (código y esquema), TESTED (pruebas unitarias de la lógica pura).
+  **NOT VERIFIED**: migración sin aplicar en producción y sin medir la duración de `cron/meta-ads` antes/después.
+  Pendiente tras aplicar: dry-run, prueba de aislamiento entre subcuentas, `get_advisors` y regenerar tipos.
+
 ## Gate permanente para futuros cambios
 
 Este checklist se aplica en cada PR que toque datos, red, sincronizaciones o despliegue. No hace
