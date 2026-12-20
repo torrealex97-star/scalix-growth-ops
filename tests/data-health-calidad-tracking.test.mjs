@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { calidadTracking, rutaDe, utmRoto } from '../lib/data-health/calidad-tracking.ts'
+import { calidadTracking, rutaDe, utmRoto, esRedOPago, hostDeReferrer } from '../lib/data-health/calidad-tracking.ts'
 
 const AHORA = new Date('2026-12-20T10:00:00Z')
 const dia = (n) => new Date(AHORA.getTime() - n * 86_400_000).toISOString()
@@ -49,13 +49,54 @@ test('página con tráfico reciente o sin historial no se marca', () => {
   assert.equal(calidadTracking({ ...base, sesiones: [] }).paginasMuertas.length, 0)
 })
 
-test('sesiones sin utm: avisa a partir del 20%', () => {
-  const sin = { ...ses(0, '/vsl'), utmSource: null, utmMedium: null }
-  const r = calidadTracking({ ...base, sesiones: [sin, ses(0, '/vsl'), ses(0, '/vsl'), ses(0, '/vsl')] })
-  assert.equal(r.sesionesSinUtmPct, 25)
+test('sin utm: avisa solo cuando el tráfico de redes o de pago llega sin etiquetar (20% con muestra mínima)', () => {
+  const social = (utm) => ({ ...ses(0, '/vsl'), utmSource: utm, utmMedium: null, referrer: 'https://l.instagram.com/' })
+  // 20 sesiones de red: 5 sin utm = 25% → aviso.
+  const sesiones = [...Array(5)].map(() => social(null)).concat([...Array(15)].map(() => social('IG')))
+  const r = calidadTracking({ ...base, sesiones })
+  assert.equal(r.sesionesRedOPago, 20)
+  assert.equal(r.sinUtmRedOPagoPct, 25)
   assert.ok(r.alertas.some((a) => a.codigo === 'sesiones_sin_utm'))
-  const ok = calidadTracking({ ...base, sesiones: [ses(0, '/vsl'), ses(0, '/vsl')] })
-  assert.equal(ok.alertas.length, 0)
+  // Con menos de 20 sesiones de red no hay muestra: no se avisa.
+  const poca = calidadTracking({ ...base, sesiones: [social(null), social('IG')] })
+  assert.equal(
+    poca.alertas.some((a) => a.codigo === 'sesiones_sin_utm'),
+    false
+  )
+})
+
+test('sin utm: el tráfico directo, de buscador y de la propia web no dispara el aviso', () => {
+  const directo = { ...ses(0, '/vsl'), utmSource: null, utmMedium: null, referrer: null }
+  const google = { ...directo, referrer: 'https://www.google.com/' }
+  const interno = { ...directo, referrer: 'https://dominio.test/vsl' }
+  const calendly = { ...directo, referrer: 'https://calendly.com/' }
+  const sesiones = [...Array(10)].flatMap(() => [directo, google, interno, calendly])
+  const r = calidadTracking({ ...base, sesiones })
+  assert.equal(r.sesionesSinUtmPct, 100)
+  assert.equal(r.sesionesRedOPago, 0)
+  assert.equal(
+    r.alertas.some((a) => a.codigo === 'sesiones_sin_utm'),
+    false
+  )
+})
+
+test('esRedOPago: referrer de red social, clic de pago o sesión de pago; el resto no', () => {
+  assert.equal(esRedOPago({ referrer: 'https://l.instagram.com/' }), true)
+  assert.equal(esRedOPago({ referrer: 'm.facebook.com' }), true)
+  assert.equal(esRedOPago({ referrer: 'https://www.tiktok.com/@x' }), true)
+  assert.equal(esRedOPago({ conClid: true }), true)
+  assert.equal(esRedOPago({ esPago: true }), true)
+  assert.equal(esRedOPago({ referrer: 'https://www.google.com/' }), false)
+  assert.equal(esRedOPago({ referrer: 'https://noinstagram.com.evil.test/' }), false)
+  assert.equal(esRedOPago({ referrer: null }), false)
+  assert.equal(esRedOPago({ referrer: '::no es una url::' }), false)
+})
+
+test('hostDeReferrer: tolera referrers sin protocolo y nunca lanza', () => {
+  assert.equal(hostDeReferrer('https://L.Instagram.com/x'), 'l.instagram.com')
+  assert.equal(hostDeReferrer('m.facebook.com'), 'm.facebook.com')
+  assert.equal(hostDeReferrer(''), null)
+  assert.equal(hostDeReferrer(undefined), null)
 })
 
 test('agendas: excluye pruebas y avisa si la mitad no tiene setter', () => {

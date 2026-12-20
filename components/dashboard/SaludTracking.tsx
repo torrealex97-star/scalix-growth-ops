@@ -75,10 +75,14 @@ export function SaludTracking({ tenant, dias = 30 }: { tenant: string; dias?: nu
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <Medida
-          titulo="Sesiones sin utm"
-          valor={formatPercent(i.sesionesSinUtmPct, 1)}
-          detalle="tráfico que no se puede atribuir"
-          aviso={i.sesionesSinUtmPct >= 20}
+          titulo="Redes y pago sin utm"
+          valor={i.sesionesRedOPago > 0 ? formatPercent(i.sinUtmRedOPagoPct, 1) : '—'}
+          detalle={
+            i.sesionesRedOPago > 0
+              ? `de ${formatNumber(i.sesionesRedOPago)} sesiones de redes o de pago; directo y buscadores no cuentan (${formatPercent(i.sesionesSinUtmPct, 0)} sin utm en total)`
+              : 'sin sesiones de redes o de pago en el periodo'
+          }
+          aviso={i.sesionesRedOPago >= 20 && i.sinUtmRedOPagoPct >= 20}
         />
         <Medida
           titulo="Pago sin ad_id"
