@@ -4,6 +4,8 @@
 //   1. Enlace personal (utm_term → tracking_code): es el dato declarado; confianza alta.
 //   2. Quién escribió a mano al lead en la conversación antes de crearse la agenda (remitente de GHL
 //      mapeado a un usuario de la app). Sin remitente conocido no se sugiere nada: no se adivina.
+//   3. Si hay UNA sola setter activa y nada más demuestra lo contrario, se le sugiere a ella con confianza
+//      media (los setters que atienden por el propio IG/TikTok no tienen usuario en GHL).
 
 export type Confianza = 'alta' | 'media' | 'baja'
 
@@ -29,6 +31,17 @@ export type EntradaSugerencia = {
   mapaUsuariosGhl: ReadonlyMap<string, string>
   /** Cuántos días antes de la agenda cuentan los mensajes (por defecto 14). */
   ventanaDias?: number
+  /** Ids de los setters activos de la subcuenta. Con exactamente uno, es el fallback de la regla 3. */
+  settersActivos?: readonly string[]
+}
+
+function unicaActiva(e: EntradaSugerencia): SugerenciaSetter {
+  if (e.settersActivos?.length !== 1) return null
+  return {
+    setterId: e.settersActivos[0],
+    confianza: 'media',
+    motivos: ['Es la única setter activa y la agenda no trae enlace personal ni remitente identificable'],
+  }
 }
 
 const DIA_MS = 86_400_000
@@ -38,7 +51,7 @@ export function sugerirSetter(e: EntradaSugerencia): SugerenciaSetter {
     return { setterId: e.setterPorEnlace, confianza: 'alta', motivos: ['Reservó con el enlace personal del setter'] }
   }
   const fin = Date.parse(e.agendaCreadaEn)
-  if (!Number.isFinite(fin)) return null
+  if (!Number.isFinite(fin)) return unicaActiva(e)
   const inicio = fin - (e.ventanaDias ?? 14) * DIA_MS
 
   const porSetter = new Map<string, number>()
@@ -52,7 +65,7 @@ export function sugerirSetter(e: EntradaSugerencia): SugerenciaSetter {
     porSetter.set(usuario, (porSetter.get(usuario) ?? 0) + 1)
     total += 1
   }
-  if (total === 0) return null
+  if (total === 0) return unicaActiva(e)
 
   const orden = [...porSetter.entries()].sort((a, b) => b[1] - a[1])
   const [setterId, n] = orden[0]
