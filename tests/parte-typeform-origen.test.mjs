@@ -15,7 +15,7 @@ const atr = (contactId, extra = {}) => ({
 })
 
 test('clasifica el origen: campaña de Meta por ID, enlaces de DM, pruebas, plantillas rotas y orgánico', () => {
-  assert.deepEqual(clasificarOrigenForm('120252786405750750', null), { clase: 'pago', fuente: 'meta (campaña)' })
+  assert.deepEqual(clasificarOrigenForm('120000000000000001', null), { clase: 'pago', fuente: 'meta (campaña)' })
   assert.deepEqual(clasificarOrigenForm('Tk', null), { clase: 'dm', fuente: 'tiktok' })
   assert.deepEqual(clasificarOrigenForm('IG', 'Bio'), { clase: 'dm', fuente: 'instagram' })
   assert.equal(clasificarOrigenForm('meta', 'paid_social').clase, 'pago')
@@ -41,7 +41,7 @@ test('una persona que reenvía cuenta como un contacto y dos envíos', () => {
 test('sin atribución es un hueco declarado, no se esconde en orgánico', () => {
   const r = formulariosPorOrigen(
     [envio('c1'), envio('c2'), envio('c3'), envio('c4')],
-    [atr('c1', { utmSource: '120252786405750750' })]
+    [atr('c1', { utmSource: '120000000000000001' })]
   )
   assert.equal(r.porClase.pago, 1)
   assert.equal(r.porClase.sin_atribucion, 3)
@@ -91,8 +91,8 @@ test('los grupos salen ordenados por contactos y los totales cuadran con las cla
   const r = formulariosPorOrigen(
     [envio('a'), envio('b'), envio('c'), envio('d'), envio('e')],
     [
-      atr('a', { utmSource: '120252786405750750' }),
-      atr('b', { utmSource: '120252786405750750' }),
+      atr('a', { utmSource: '120000000000000001' }),
+      atr('b', { utmSource: '120000000000000001' }),
       atr('c', { utmSource: 'Tk' }),
       atr('d', { utmSource: 'xxxxx' }),
     ]

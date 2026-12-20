@@ -233,6 +233,28 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
         placeholder: '@tucuenta',
         help: 'Sin @ al guardar no pasa nada: el sistema lo normaliza. Se usa para impedir que Apify scrapee esta cuenta y, en el futuro, para la sync oficial.',
       },
+      {
+        key: 'TIKTOK_PIXEL_CODE',
+        label: 'Código del Pixel de TikTok',
+        type: 'text',
+        secret: false,
+        placeholder: 'p. ej. C1ABCDEFGH12',
+        help: 'TikTok Ads Manager › Activos › Eventos › Web Events › tu Pixel › «Pixel code». Es el destino de las conversiones que la app envía a TikTok.',
+      },
+      {
+        key: 'TIKTOK_EVENTS_TOKEN',
+        label: 'Token de la Events API',
+        type: 'password',
+        secret: true,
+        help: 'En la configuración de ese mismo Pixel › «Generate access token» (Events API). Se muestra una sola vez: cópialo aquí al generarlo.',
+      },
+      {
+        key: 'TIKTOK_EVENTS_ENABLED',
+        label: 'Enviar conversiones a TikTok',
+        type: 'boolean',
+        secret: false,
+        help: 'Apagado por defecto. No sale nada hasta que también esté encendido el interruptor general de «Conversiones desde la app». Antes de activarlo, prueba con el código de «Test Events» de TikTok.',
+      },
     ],
   },
   {
@@ -1202,6 +1224,168 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
         type: 'text',
         secret: false,
         help: 'Stream › tu biblioteca › API › CDN Hostname. Parecido a vz-abc123-456.b-cdn.net.',
+      },
+    ],
+  },
+  {
+    id: 'conversiones',
+    title: 'Conversiones desde la app (Meta, TikTok, Google Ads)',
+    description:
+      'La app puede ser la ÚNICA fuente de las conversiones que se envían a las plataformas de anuncios (servidor a servidor, con los datos personales hasheados). Todo viene apagado.',
+    category: 'marketing',
+    pasos: [
+      {
+        titulo: 'Antes de encender nada: un solo emisor',
+        detalle:
+          'Si otra herramienta (por ejemplo GoHighLevel) ya envía Lead, Schedule o Purchase a esas plataformas, desactiva ese envío ANTES de encender el interruptor de aquí. Dos emisores a la vez duplican las conversiones y las campañas optimizan sobre números inflados.',
+      },
+      {
+        titulo: 'Decide el consentimiento',
+        detalle:
+          'La política por defecto es «exigir»: solo se envía con el consentimiento de publicidad concedido, y hoy la web no lo registra, así que no saldría nada. «asumir» envía salvo que se haya denegado. Es una decisión legal de la empresa (RGPD), no técnica.',
+      },
+      {
+        titulo: 'Prueba cada plataforma',
+        detalle:
+          'En cada plataforma configurada hay un envío de prueba (con el código TEST de Meta o TikTok; en Google Ads solo valida, no crea nada). Comprueba que aparece en su herramienta de eventos de prueba antes de encender el interruptor general.',
+      },
+    ],
+    fields: [
+      {
+        key: 'CONVERSIONES_ACTIVAS',
+        label: 'La app envía conversiones (interruptor general)',
+        type: 'boolean',
+        secret: false,
+        help: 'Apagado por defecto. Mientras esté apagado no sale ningún evento, aunque cada plataforma tenga sus claves e interruptor.',
+      },
+      {
+        key: 'CONVERSIONES_CONSENTIMIENTO',
+        label: 'Política de consentimiento',
+        type: 'text',
+        secret: false,
+        placeholder: 'exigir (por defecto) o asumir',
+        help: '«exigir»: solo se envía con el consentimiento concedido. «asumir»: se envía salvo que haya sido denegado. Cualquier otro valor se trata como «exigir».',
+      },
+    ],
+  },
+  {
+    id: 'google_ads',
+    title: 'Google Ads (conversiones)',
+    description:
+      'Sube a Google Ads las conversiones del negocio (clic y conversiones mejoradas) desde el servidor. Es distinto de Google Analytics: aquí se escribe, allí solo se lee.',
+    category: 'marketing',
+    required: [
+      'GOOGLE_ADS_CUSTOMER_ID',
+      'GOOGLE_ADS_DEVELOPER_TOKEN',
+      'GOOGLE_ADS_CLIENT_ID',
+      'GOOGLE_ADS_CLIENT_SECRET',
+      'GOOGLE_ADS_REFRESH_TOKEN',
+    ],
+    pasos: [
+      {
+        titulo: 'ID de cliente de Google Ads',
+        detalle:
+          'Arriba a la derecha en Google Ads: el número de 10 dígitos de la cuenta (xxx-xxx-xxxx). Si entras con una cuenta de administrador, pon también el ID de esa cuenta de administrador.',
+      },
+      {
+        titulo: 'Developer token',
+        detalle:
+          'En la cuenta de administrador: Herramientas › Configuración › Centro de API. Necesita nivel de acceso «Basic» o superior para escribir conversiones.',
+      },
+      {
+        titulo: 'Credenciales OAuth',
+        detalle:
+          'En Google Cloud Console crea un cliente OAuth con la API de Google Ads habilitada, y obtén un refresh token con el permiso de Google Ads (adwords) de la cuenta que gestiona los anuncios.',
+      },
+      {
+        titulo: 'Acciones de conversión',
+        detalle:
+          'En Google Ads › Objetivos › Conversiones crea una acción de tipo «Importar › Otras fuentes de datos o CRM › Hacer un seguimiento de las conversiones de clics» por cada evento que quieras enviar, y pega aquí el ID numérico de cada una (se ve en la URL de la acción: ctId).',
+      },
+    ],
+    fields: [
+      {
+        key: 'GOOGLE_ADS_CUSTOMER_ID',
+        label: 'ID de cliente (10 dígitos)',
+        type: 'text',
+        secret: false,
+        placeholder: '123-456-7890',
+      },
+      {
+        key: 'GOOGLE_ADS_LOGIN_CUSTOMER_ID',
+        label: 'ID de la cuenta de administrador',
+        type: 'text',
+        secret: false,
+        advanced: true,
+        help: 'Solo si accedes a esta cuenta a través de una cuenta de administrador (MCC).',
+      },
+      { key: 'GOOGLE_ADS_DEVELOPER_TOKEN', label: 'Developer token', type: 'password', secret: true },
+      { key: 'GOOGLE_ADS_CLIENT_ID', label: 'Client ID de OAuth', type: 'text', secret: false },
+      { key: 'GOOGLE_ADS_CLIENT_SECRET', label: 'Client secret de OAuth', type: 'password', secret: true },
+      { key: 'GOOGLE_ADS_REFRESH_TOKEN', label: 'Refresh token de OAuth', type: 'password', secret: true },
+      {
+        key: 'GOOGLE_ADS_CONVERSIONS_ENABLED',
+        label: 'Enviar conversiones a Google Ads',
+        type: 'boolean',
+        secret: false,
+        help: 'Apagado por defecto. No sale nada hasta que también esté encendido el interruptor general de «Conversiones desde la app».',
+      },
+      {
+        key: 'GOOGLE_ADS_API_VERSION',
+        label: 'Versión de la API',
+        type: 'text',
+        secret: false,
+        advanced: true,
+        placeholder: 'v21',
+        help: 'Solo si Google retira la versión por defecto y las subidas empiezan a fallar.',
+      },
+      {
+        key: 'GOOGLE_ADS_CA_LEAD',
+        label: 'Acción de conversión · Lead',
+        type: 'text',
+        secret: false,
+        advanced: true,
+        placeholder: 'ID numérico',
+      },
+      {
+        key: 'GOOGLE_ADS_CA_LEAD_CUALIFICADO',
+        label: 'Acción de conversión · Lead cualificado',
+        type: 'text',
+        secret: false,
+        advanced: true,
+        placeholder: 'ID numérico',
+      },
+      {
+        key: 'GOOGLE_ADS_CA_AGENDA',
+        label: 'Acción de conversión · Agenda',
+        type: 'text',
+        secret: false,
+        advanced: true,
+        placeholder: 'ID numérico',
+      },
+      {
+        key: 'GOOGLE_ADS_CA_ASISTENCIA',
+        label: 'Acción de conversión · Llamada asistida',
+        type: 'text',
+        secret: false,
+        advanced: true,
+        placeholder: 'ID numérico',
+      },
+      {
+        key: 'GOOGLE_ADS_CA_OFERTA',
+        label: 'Acción de conversión · Oferta presentada',
+        type: 'text',
+        secret: false,
+        advanced: true,
+        placeholder: 'ID numérico',
+      },
+      {
+        key: 'GOOGLE_ADS_CA_VENTA',
+        label: 'Acción de conversión · Venta (cobrado)',
+        type: 'text',
+        secret: false,
+        advanced: true,
+        placeholder: 'ID numérico',
       },
     ],
   },

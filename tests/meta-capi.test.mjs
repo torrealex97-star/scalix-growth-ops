@@ -114,7 +114,10 @@ test('la ruta de prueba exige admin y código TEST, y nada llama a la CAPI sola'
   assert.match(r, /testEventCode: code/)
 })
 
-test('enviarEventosCapi solo lo usan la ruta de prueba y el despacho de la ingesta', async () => {
+// Cada llamador nuevo es un emisor nuevo de datos a Meta: por eso la lista es cerrada y revisada. El despachador
+// multidestino (lib/conversiones) es el emisor único de la app para Meta, TikTok y Google Ads y respeta el
+// interruptor general CONVERSIONES_ACTIVAS (apagado por defecto).
+test('enviarEventosCapi solo lo usan la ruta de prueba, el despacho de la ingesta y el despachador de conversiones', async () => {
   const { execSync } = await import('node:child_process')
   const usos = execSync("grep -rln 'enviarEventosCapi' app lib --include=*.ts --include=*.tsx || true")
     .toString()
@@ -123,6 +126,7 @@ test('enviarEventosCapi solo lo usan la ruta de prueba y el despacho de la inges
     .sort()
   assert.deepEqual(usos, [
     'app/api/[tenant]/evergreen/settings/integraciones/meta-capi-test/route.ts',
+    'lib/conversiones/despacho.ts',
     'lib/meta/capi-dispatch.ts',
     'lib/meta/capi.ts',
   ])
