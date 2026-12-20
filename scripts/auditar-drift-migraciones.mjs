@@ -17,7 +17,7 @@
 //   - ausente               → sin fila y ningún objeto existe (nunca se aplicó)
 //   - revisar-a-mano        → sin objetos detectables (bloques DO con SQL dinámico, PL/pgSQL)
 
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import postgres from 'postgres'
@@ -541,7 +541,13 @@ lineas.push(
 )
 
 const destino = join(raiz, 'docs/AUDITORIA_DRIFT_MIGRACIONES.md')
-writeFileSync(destino, lineas.join('\n') + '\n')
+// Informe reproducible: si lo único que cambia es la marca `_Medido:_`, no se reescribe. Así correr el
+// auditor dos veces deja el árbol limpio y un diff significa dato nuevo, no la hora de la medición.
+const contenido = lineas.join('\n') + '\n'
+const sinMarca = (texto) => texto.replace(/^_Medido: .*_$/m, '_Medido:_')
+const previo = existsSync(destino) ? readFileSync(destino, 'utf8') : ''
+const escrito = sinMarca(previo) !== sinMarca(contenido)
+if (escrito) writeFileSync(destino, contenido)
 writeFileSync(
   '/tmp/drift.json',
   JSON.stringify(
@@ -561,7 +567,7 @@ writeFileSync(
   )
 )
 
-console.log(`Informe escrito en ${destino}`)
+console.log(`Informe ${escrito ? 'escrito' : 'sin cambios'} en ${destino}`)
 console.log(JSON.stringify(cuenta, null, 2))
 console.log(`sin fila: ${clasificados.filter((c) => !c.fila).length} · filas sin fichero: ${huerfanas.length}`)
 await sql.end({ timeout: 5 })

@@ -374,6 +374,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     // (a veces solo pregunta el teléfono) y este webhook reemplazaba la cualificación entera del
     // contacto y de la cita: un lead que ya había contestado ingresos y compromiso en Typeform
     // volvía a quedarse sin datos. Se conserva lo que ya había y lo nuevo rellena o corrige.
+    let puedeVolcarContacto = false
     if (event !== 'invitee.canceled') {
       const { data: contactoQual, error: contactoQualErr } = await sb
         .from('contacts')
@@ -382,6 +383,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
         .eq('tenant_id', tenantId)
         .maybeSingle()
       if (contactoQualErr) {
+        // Sin la previa no se escribe el contacto: sería un reemplazo a ciegas, no una fusión.
         console.warn(
           '[webhooks/calendly] no se pudo leer la cualificación previa del contacto:',
           contactoQualErr.message
@@ -391,11 +393,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
           contactoQual?.qualification as Record<string, unknown> | null,
           effectiveQualification
         )
+        puedeVolcarContacto = true
       }
     }
 
     // Volcamos la cualificación fusionada al contacto (snapshot consultable en Atribución/Dashboard).
     if (
+      puedeVolcarContacto &&
       Array.isArray(effectiveQualification.respuestas) &&
       (effectiveQualification.respuestas as unknown[]).length > 0
     ) {

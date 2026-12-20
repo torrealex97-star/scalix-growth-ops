@@ -97,21 +97,26 @@ function normalizar(texto: string): string {
 }
 
 function numeroEscala(respuesta: string): number | null {
-  const valor = Number(normalizar(respuesta).match(/\b(10|[1-9])\b/)?.[1])
-  return Number.isFinite(valor) && valor >= 1 && valor <= 10 ? valor : null
+  // Solo una respuesta que ES la nota ("8", "10", "7/10"): buscar el primer número dentro de un
+  // importe convertía "Entre 500€ y 1.500€" en un 1/10.
+  const match = normalizar(respuesta).match(/^(10|[1-9])(?:\s*(?:\/\s*10|de\s*10))?$/)
+  return match ? Number(match[1]) : null
 }
 
 function puntuarIntencion(respuesta: string): { puntuacion: number | null; motivo: string } {
   const texto = normalizar(respuesta)
   const escala = numeroEscala(respuesta)
   if (escala !== null) return { puntuacion: escala, motivo: `Intención declarada ${escala}/10.` }
-  if (/no puedo|no estoy dispuest|no invertiria|ningun|nada|ahora no|solo estoy explorando/.test(texto)) {
+  if (
+    texto === 'no' ||
+    /no puedo|no estoy dispuest|no invertiria|ningun|nada|ahora no|solo estoy explorando/.test(texto)
+  ) {
     return { puntuacion: 0, motivo: `No declara disposición a invertir ("${respuesta.trim()}").` }
   }
   if (/lista para empezar|de inmediato|hacer lo necesario/.test(texto)) {
     return { puntuacion: 9, motivo: `Declara disposición inmediata a invertir ("${respuesta.trim()}").` }
   }
-  if (/interesada|aun tengo dudas|aún tengo dudas/.test(texto)) {
+  if (/interesada|aun tengo dudas/.test(texto)) {
     return { puntuacion: 5, motivo: `Disposición a invertir con dudas ("${respuesta.trim()}").` }
   }
   if (/dispuest|puedo invertir|invertiria|cuento con/.test(texto)) {
@@ -120,7 +125,7 @@ function puntuarIntencion(respuesta: string): { puntuacion: number | null; motiv
   if (/^menos de/.test(texto)) {
     return { puntuacion: 2, motivo: `Rango de inversión bajo ("${respuesta.trim()}").` }
   }
-  const importe = leerIngresos(respuesta, { ...CONFIG_CUALIFICACION_POR_DEFECTO, ingresosMinimosEur: 1000 })
+  const importe = leerIngresos(respuesta)
   if (importe.min !== null) {
     const puntuacion = importe.min >= 1500 ? 10 : importe.min >= 500 ? 8 : importe.min >= 200 ? 6 : 4
     return { puntuacion, motivo: `Capacidad de inversión interpretada de "${respuesta.trim()}".` }
@@ -135,7 +140,10 @@ function puntuarCompromiso(respuesta: string): { puntuacion: number | null; moti
   const texto = normalizar(respuesta)
   const escala = numeroEscala(respuesta)
   if (escala !== null) return { puntuacion: escala, motivo: `Compromiso declarado ${escala}/10.` }
-  if (/no estoy dispuest|no puedo|ahora no es mi momento|solo estoy explorando|ningun|nada/.test(texto)) {
+  if (
+    texto === 'no' ||
+    /no estoy dispuest|no puedo|ahora no es mi momento|solo estoy explorando|ningun|nada/.test(texto)
+  ) {
     return { puntuacion: 0, motivo: `No declara compromiso ("${respuesta.trim()}").` }
   }
   if (/lista para empezar|de inmediato|hacer lo necesario/.test(texto)) {
@@ -154,12 +162,15 @@ function puntuarCompromiso(respuesta: string): { puntuacion: number | null; moti
   return { puntuacion: null, motivo: 'La respuesta no permite medir el compromiso.' }
 }
 
-function mejorPuntuacion(
+// Si varias preguntas miden la misma dimensión, manda la última respuesta legible: el orden es el
+// del formulario y, tras una fusión, lo reciente va al final. Quedarse con la más alta permitía que
+// un «lista para empezar» antiguo tapara un «ahora no es mi momento» contestado después.
+function ultimaPuntuacion(
   respuestas: RespuestaFormulario[],
   patrones: string[],
   puntuar: (respuesta: string) => { puntuacion: number | null; motivo: string }
 ): { puntuacion: number | null; motivo: string } {
-  let mejor: { puntuacion: number; motivo: string } | null = null
+  let ultima: { puntuacion: number; motivo: string } | null = null
   let ultimoMotivo = ''
   for (const fila of respuestas.filter((r) => contieneAlguno(r.pregunta, patrones))) {
     const resultado = puntuar(fila.respuesta)
@@ -167,11 +178,9 @@ function mejorPuntuacion(
       ultimoMotivo = resultado.motivo
       continue
     }
-    if (!mejor || resultado.puntuacion > mejor.puntuacion) {
-      mejor = { puntuacion: resultado.puntuacion, motivo: resultado.motivo }
-    }
+    ultima = { puntuacion: resultado.puntuacion, motivo: resultado.motivo }
   }
-  return mejor ?? { puntuacion: null, motivo: ultimoMotivo || 'El formulario no aporta una respuesta legible.' }
+  return ultima ?? { puntuacion: null, motivo: ultimoMotivo || 'El formulario no aporta una respuesta legible.' }
 }
 
 /**
@@ -183,17 +192,22 @@ export function evaluarLeadScore(respuestas: RespuestaFormulario[]): LeadScore {
   // El formulario de cualificación cambia de redacción: además de la escala 1-10 se reconocen
   // las opciones cerradas del formulario actual (disposición, dudas, explorar) para no dejar en
   // «sin datos» a quien sí contestó.
-  const compromisoP = mejorPuntuacion(
+  const compromisoP = ultimaPuntuacion(
     respuestas,
     ['compromiso', 'escala del 1 al 10', 'comprometid', 'estarias dispuesta a invertir'],
     puntuarCompromiso
   )
   const compromiso = compromisoP.puntuacion
 
-  const ingresosFila = respuestas.find((r) =>
+  // Ingresos: la última lectura con importe manda; una respuesta ilegible no borra la anterior.
+  let ingresos: ReturnType<typeof leerIngresos> | null = null
+  for (const fila of respuestas.filter((r) =>
     contieneAlguno(r.pregunta, CONFIG_CUALIFICACION_POR_DEFECTO.patronesIngresos)
-  )
-  const ingresos = ingresosFila ? leerIngresos(ingresosFila.respuesta) : null
+  )) {
+    const lectura = leerIngresos(fila.respuesta)
+    if (lectura.min !== null || lectura.cumple !== null) ingresos = lectura
+    else if (!ingresos) ingresos = lectura
+  }
   const capacidad =
     ingresos?.min === null || ingresos?.min === undefined
       ? null
@@ -207,7 +221,7 @@ export function evaluarLeadScore(respuestas: RespuestaFormulario[]): LeadScore {
               ? 3
               : 0
 
-  const inversion = mejorPuntuacion(
+  const inversion = ultimaPuntuacion(
     respuestas,
     ['invertir', 'inversion', 'invirtiendo', 'capacidad economica'],
     puntuarIntencion
@@ -226,10 +240,7 @@ export function evaluarLeadScore(respuestas: RespuestaFormulario[]): LeadScore {
       etiqueta: 'Capacidad económica',
       puntuacion: capacidad,
       peso: 0.3,
-      motivo:
-        capacidad === null
-          ? ingresos?.motivo || 'El formulario no aporta ingresos mensuales legibles.'
-          : ingresos?.motivo || 'Capacidad económica declarada.',
+      motivo: ingresos?.motivo || 'El formulario no aporta ingresos mensuales legibles.',
     },
     {
       clave: 'inversion',

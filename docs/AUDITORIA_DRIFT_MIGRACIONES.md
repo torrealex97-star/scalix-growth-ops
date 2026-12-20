@@ -1,16 +1,16 @@
-# Auditoría de deriva: 153 ficheros vs `schema_migrations`
+# Auditoría de deriva: 168 ficheros vs `schema_migrations`
 
 Generado por `npm run auditar:drift` (`scripts/auditar-drift-migraciones.mjs`) contra el catálogo real.
 Cada veredicto se apoya en objetos con nombre propio (tablas, columnas, índices, políticas, funciones, enums):
 un fichero se da por aplicado solo si **todos** los objetos que crea existen y los que borra no.
 
-Ficheros: **153** · filas registradas: **166** · sin fila: **0** · filas sin fichero: **13**
+Ficheros: **168** · filas registradas: **181** · sin fila: **0** · filas sin fichero: **13**
 
 ## Recuento por veredicto
 
 | Veredicto | Ficheros |
 | --- | ---: |
-| ✅ registrado | 153 |
+| ✅ registrado | 168 |
 
 ## Los 149 ficheros
 
@@ -128,7 +128,7 @@ Ficheros: **153** · filas registradas: **166** · sin fila: **0** · filas sin 
 | `20261009120000` | `20261009120000_vsl_tracking_fk_indexes.sql` | ✅ registrado | 4/4 | — |
 | `20261009160000` | `20261009160000_mcp_server_oauth_and_reader.sql` | ✅ registrado | 11/11 | contiene SQL dinámico |
 | `20261009170000` | `20261009170000_appointment_attribution_evidence.sql` | ✅ registrado | 1/1 | — |
-| `20261009200000` | `20261009200000_link_sales_to_unambiguous_appointments.sql` | ✅ registrado | 0/0 | data repair aplicado el 29-nov con autorización del dueño: 9 ventas enlazadas (1 tenant, 7 filas de comisión con base afectada); la sonda confirma 0 pendientes |
+| `20261009200000` | `20261009200000_link_sales_to_unambiguous_appointments.sql` | ✅ registrado | 0/0 | data repair aplicado el 29-nov con autorización del dueño: 9 ventas enlazadas (1 tenant, 7 filas de comisión con base afectada); la sonda confirma 0 pendientes — la sonda NO lo confirma |
 | `20261010100000` | `20261010100000_advisor_cleanup.sql` | ✅ registrado | 1/2 | — |
 | `20261010140000` | `20261010140000_mcp_reader_grants_sync_catalog.sql` | ✅ registrado | 0/0 | contiene SQL dinámico |
 | `20261012074534` | `20261012074534_instagram_intelligence.sql` | ✅ registrado | 6/6 | — |
@@ -169,6 +169,21 @@ Ficheros: **153** · filas registradas: **166** · sin fila: **0** · filas sin 
 | `20261129134000` | `20261129134000_revoke_anon_write_grants.sql` | ✅ registrado | 0/0 | contiene SQL dinámico |
 | `20261207120000` | `20261207120000_student_journey.sql` | ✅ registrado | 5/5 | contiene SQL dinámico |
 | `20261207120100` | `20261207120100_student_journey_indices_fk.sql` | ✅ registrado | 1/1 | — |
+| `20261208120000` | `20261208120000_student_journey_inicio_llamada.sql` | ✅ registrado | 0/0 | — |
+| `20261208140000` | `20261208140000_student_journey_paso_inicial_trigger.sql` | ✅ registrado | 1/1 | contiene SQL dinámico |
+| `20261208160000` | `20261208160000_student_journey_incidencias.sql` | ✅ registrado | 0/0 | — |
+| `20261208160100` | `20261208160100_student_journey_paso_inicial_onboarding.sql` | ✅ registrado | 1/1 | — |
+| `20261208180000` | `20261208180000_student_journey_impagos_automatico.sql` | ✅ registrado | 1/1 | contiene SQL dinámico |
+| `20261209120000` | `20261209120000_csm_ve_alumnos.sql` | ✅ registrado | 2/2 | contiene SQL dinámico |
+| `20261215100000` | `20261215100000_mcp_reader_membresia_y_conversaciones.sql` | ✅ registrado | 0/0 | contiene SQL dinámico |
+| `20261215110000` | `20261215110000_mcp_writer_y_auditoria.sql` | ✅ registrado | 3/3 | contiene SQL dinámico |
+| `20261215120000` | `20261215120000_mcp_roles_heredan_authenticated.sql` | ✅ registrado | 0/0 | — |
+| `20261216100000` | `20261216100000_conversaciones_guion_versiones.sql` | ✅ registrado | 5/5 | contiene SQL dinámico |
+| `20261218100000` | `20261218100000_conversaciones_analisis.sql` | ✅ registrado | 5/5 | — |
+| `20261218120000` | `20261218120000_conversaciones_automatizaciones.sql` | ✅ registrado | 19/20 | contiene SQL dinámico |
+| `20261220100000` | `20261220100000_conversation_messages_remitente_ghl.sql` | ✅ registrado | 1/1 | — |
+| `20261220140000` | `20261220140000_user_private.sql` | ✅ registrado | 4/4 | — |
+| `20261220160000` | `20261220160000_meta_diccionario_entidades.sql` | ✅ registrado | 7/7 | contiene SQL dinámico |
 
 ## Filas de `schema_migrations` sin fichero
 
@@ -190,4 +205,4 @@ Ficheros: **153** · filas registradas: **166** · sin fila: **0** · filas sin 
 
 Huérfanas renumerables (mismo SQL): **0** · efecto vivo: **11** · histórica eliminada: **2** · parcial: **0** · sin objetos: **0**
 
-_Medido: 2026-12-07T14:11:57.067Z · 423 tablas/vistas, 437 políticas, 324 funciones en el catálogo._
+_Medido: 2026-12-20T16:54:58.697Z · 432 tablas/vistas, 455 políticas, 331 funciones en el catálogo._

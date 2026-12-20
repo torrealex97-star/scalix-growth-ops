@@ -569,12 +569,19 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       // La cualificación alimenta la pantalla de Atribución y la calidad del lead: si no se
       // guarda, se pierde la única copia de las respuestas del formulario. La entrega responde
       // 500 para que GHL la reintente cuando la base de datos vuelva a estar sana.
-      const { data: contactoQual } = await sb
+      const { data: contactoQual, error: contactoQualErr } = await sb
         .from('contacts')
         .select('qualification')
         .eq('id', contact.id)
         .eq('tenant_id', tenantId)
         .maybeSingle()
+      // Sin la lectura previa no se fusiona: escribir solo lo nuevo borraría lo que ya había.
+      if (contactoQualErr) {
+        return await responder(
+          { error: 'Error leyendo la cualificación previa del contacto', detail: contactoQualErr.message },
+          { status: 500 }
+        )
+      }
       const cualificacionFusionada = fusionarCualificacion(
         contactoQual?.qualification as Record<string, unknown> | null,
         ghlQualification
