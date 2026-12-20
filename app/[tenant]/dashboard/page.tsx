@@ -30,6 +30,7 @@ import {
 import { isLeadership, type AppRole } from '@/lib/auth/permissions'
 import ColaboradorDashboard from '@/components/collaborators/ColaboradorDashboard'
 import MiDia from '@/components/dashboard/MiDia'
+import { SaludTracking } from '@/components/dashboard/SaludTracking'
 import { EmpiezaAqui } from '@/components/formacion/EmpiezaAqui'
 import { promedioPrimerPago } from '@/lib/finance/nuevo-vs-recurrente'
 import { canonicalCash, serieCanonicaCash, type StripePaymentRow } from '@/lib/canonical/cash'
@@ -1148,6 +1149,8 @@ function DashboardEquipo() {
           </div>
         </div>
       )}
+
+      {leadershipView && <SaludTracking tenant={tenant} />}
 
       <div>
         <h2 className="text-xs uppercase tracking-wider text-muted-foreground mb-3">

@@ -6,6 +6,10 @@ export type SesionWeb = {
   utmSource: string | null
   utmMedium: string | null
   startedAt: string
+  /** Identificador del anuncio que Meta debería pasar en la URL (`ad_id`). */
+  adId?: string | null
+  /** Sesión que viene de un anuncio de pago (clid de Meta o medium de pago). Lo decide quien lee. */
+  esPago?: boolean
 }
 export type AgendaTracking = {
   createdAt: string
@@ -25,8 +29,14 @@ export type InformeCalidad = {
   agendas: number
   agendasSinSetter: number
   agendasSinUtm: number
+  /** Sesiones de pago y % de ellas sin `ad_id` válido: sin él no se atribuye gasto a un anuncio concreto. */
+  sesionesPago: number
+  pagoSinAdIdPct: number
   alertas: Alerta[]
 }
+
+/** Mínimo de sesiones de pago para fiarse del porcentaje de `ad_id` ausente. */
+const MUESTRA_MINIMA_AD_ID = 20
 
 const DIA_MS = 86_400_000
 
@@ -89,6 +99,12 @@ export function calidadTracking(e: {
   const reales = e.agendas.filter((a) => !a.esPrueba)
   const agendasSinSetter = reales.filter((a) => !a.setterId).length
   const agendasSinUtm = reales.filter((a) => !a.utmSource?.trim()).length
+  const sesionesDePago = e.sesiones.filter((s) => s.esPago)
+  const pagoSinAdId = sesionesDePago.filter((s) => {
+    const v = s.adId?.trim()
+    return !v || utmRoto(v)
+  }).length
+  const pagoSinAdIdPct = sesionesDePago.length ? Math.round((pagoSinAdId / sesionesDePago.length) * 1000) / 10 : 0
   const sinUtmPct = e.sesiones.length ? Math.round((sinUtm / e.sesiones.length) * 1000) / 10 : 0
 
   const alertas: Alerta[] = []
@@ -117,6 +133,13 @@ export function calidadTracking(e: {
       mensaje: `${agendasSinSetter} de ${reales.length} agendas sin setter: no se puede medir el trabajo de DM`,
     })
 
+  if (sesionesDePago.length >= MUESTRA_MINIMA_AD_ID && pagoSinAdIdPct >= 50)
+    alertas.push({
+      codigo: 'ad_id_ausente',
+      nivel: 'aviso',
+      mensaje: `El ${pagoSinAdIdPct}% de las sesiones de pago llega sin ad_id: añade ad_id={{ad.id}}, adset_id={{adset.id}} y campaign_id={{campaign.id}} a los parámetros URL del anuncio`,
+    })
+
   return {
     sesiones: e.sesiones.length,
     sesionesSinUtmPct: sinUtmPct,
@@ -125,6 +148,8 @@ export function calidadTracking(e: {
     agendas: reales.length,
     agendasSinSetter,
     agendasSinUtm,
+    sesionesPago: sesionesDePago.length,
+    pagoSinAdIdPct,
     alertas,
   }
 }

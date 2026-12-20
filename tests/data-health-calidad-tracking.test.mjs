@@ -71,3 +71,36 @@ test('sin datos no hay alertas ni divisiones por cero', () => {
   assert.equal(r.sesionesSinUtmPct, 0)
   assert.deepEqual(r.alertas, [])
 })
+
+// --- Cobertura de ad_id en tráfico de pago ---
+const pago = (n, adId = null) => ({ ...ses(n, '/vsl', 'facebook', 'paid'), esPago: true, adId })
+
+test('pagoSinAdIdPct mide solo las sesiones de pago y avisa si el ad_id casi nunca llega', () => {
+  const sesiones = [...Array.from({ length: 20 }, () => pago(0)), pago(0, '120210000000001'), ses(0, '/vsl', 'IG')]
+  const r = calidadTracking({ ...base, sesiones })
+  assert.equal(r.sesionesPago, 21)
+  assert.equal(r.pagoSinAdIdPct, 95.2)
+  assert.ok(r.alertas.some((a) => a.codigo === 'ad_id_ausente' && a.nivel === 'aviso'))
+})
+
+test('sin tráfico de pago o con poca muestra no se da la alerta de ad_id', () => {
+  const poca = calidadTracking({ ...base, sesiones: Array.from({ length: 5 }, () => pago(0)) })
+  assert.equal(poca.sesionesPago, 5)
+  assert.ok(!poca.alertas.some((a) => a.codigo === 'ad_id_ausente'))
+  const ninguna = calidadTracking({ ...base, sesiones: [ses(0, '/vsl')] })
+  assert.equal(ninguna.sesionesPago, 0)
+  assert.equal(ninguna.pagoSinAdIdPct, 0)
+})
+
+test('un ad_id con plantilla sin resolver cuenta como ausente', () => {
+  const sesiones = Array.from({ length: 20 }, () => pago(0, '{{ad.id}}'))
+  const r = calidadTracking({ ...base, sesiones })
+  assert.equal(r.pagoSinAdIdPct, 100)
+})
+
+test('con ad_id presente en el tráfico de pago no hay alerta', () => {
+  const sesiones = Array.from({ length: 20 }, () => pago(0, '120210000000009'))
+  const r = calidadTracking({ ...base, sesiones })
+  assert.equal(r.pagoSinAdIdPct, 0)
+  assert.ok(!r.alertas.some((a) => a.codigo === 'ad_id_ausente'))
+})
