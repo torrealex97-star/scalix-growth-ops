@@ -113,6 +113,9 @@ test('la lista de excepciones es cerrada y cada una tiene motivo escrito', () =>
     'resource_links',
     'roles',
     'tenants',
+    // Datos personales y económicos de una PERSONA (user_private, 20-dic): 1:1 con `users`, sin tenant_id; RLS
+    // propia (la persona + quien administra una subcuenta que comparte con ella).
+    'user_private',
     'users',
   ])
   for (const [tabla, motivo] of Object.entries(EXCEPCIONES_SIN_TENANT)) {

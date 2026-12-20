@@ -16,6 +16,7 @@ import {
   type GhConversacionesCfg,
   type UsuarioGhl,
 } from '@/lib/ghl/conversaciones'
+import { getOrCreateContact, mejorNombre } from '@/lib/contacts/resolve'
 import { normalizarMensajeGhl, type MensajeNormalizado } from './ingesta'
 
 const GHL_BASE = 'https://services.leadconnectorhq.com'
@@ -29,6 +30,8 @@ const DIAS_ABIERTA = 7
 const PAGINA = 20
 const CONCURRENCIA = 4
 const PAGINAS_MENSAJES = 5
+const REPARAR_LOTE = 40
+const REPARAR_TIEMPO_MS = 12_000
 /** Intentos tras los que una conversación que falla siempre deja de frenar el barrido (se declara como omitida). */
 const INTENTOS_MAX = 3
 
@@ -93,6 +96,13 @@ export function soloDeCuentas(crudos: readonly MensajeGhlCrudo[], permitidas: Re
 }
 
 export type Hilo = { mensajes: MensajeNormalizado[]; porComentario: boolean }
+
+type ContactoImportado = {
+  ghlContactId: string | null
+  nombre: string | null
+  email?: string | null
+  phone?: string | null
+}
 
 /** PURO: los DM de redes de un hilo. Un comentario público no es un DM, pero dice de dónde vino la persona. */
 export function hiloDeDm(
@@ -164,6 +174,149 @@ export function nombreDeAsignado(
 const masReciente = (a: string | null, b: string | null) => (!a ? b : !b ? a : Date.parse(a) >= Date.parse(b) ? a : b)
 const masAntiguo = (a: string | null, b: string | null) => (!a ? b : !b ? a : Date.parse(a) <= Date.parse(b) ? a : b)
 
+const textoContacto = (v: unknown) =>
+  typeof v === 'string' && v.trim() ? v.trim() : typeof v === 'number' ? String(v) : null
+
+/** PURO: el nombre visible de un contacto de GHL, con la misma precedencia que el listado de conversaciones. */
+function nombreDeContactoGhl(contacto: Record<string, unknown>): string | null {
+  const nombre = [textoContacto(contacto.firstName), textoContacto(contacto.lastName)].filter(Boolean).join(' ')
+  return (
+    textoContacto(contacto.name) ||
+    textoContacto(contacto.fullName) ||
+    textoContacto(contacto.contactName) ||
+    nombre ||
+    null ||
+    textoContacto(contacto.email) ||
+    textoContacto(contacto.phone)
+  )
+}
+
+async function leerContactoGhl(
+  cfg: GhConversacionesCfg,
+  contactId: string,
+  doFetch: typeof fetch,
+  deadline: number
+): Promise<ContactoImportado | null> {
+  if (Date.now() >= deadline - 1_000) return null
+  try {
+    const res = await doFetch(`${GHL_BASE}/contacts/${encodeURIComponent(contactId)}`, {
+      headers: ghlHeaders(cfg.token),
+      signal: AbortSignal.timeout(Math.max(1_000, Math.min(8_000, deadline - Date.now()))),
+    })
+    if (!res.ok) return null
+    const body = (await res.json().catch(() => ({}))) as { contact?: Record<string, unknown> }
+    const contacto = body.contact
+    if (!contacto) return null
+    return {
+      ghlContactId: contactId,
+      nombre: nombreDeContactoGhl(contacto),
+      email: textoContacto(contacto.email),
+      phone: textoContacto(contacto.phone),
+    }
+  } catch {
+    return null
+  }
+}
+
+async function resolverContactoImportado(
+  sb: SupabaseClient,
+  tenantId: string,
+  contacto: ContactoImportado | undefined,
+  contactoExternoId: string | null,
+  seenAt: string
+): Promise<string | null> {
+  const ghlContactId = contacto?.ghlContactId?.trim() || contactoExternoId?.trim() || null
+  const fullName = contacto?.nombre?.trim() || null
+  const email = contacto?.email?.trim() || null
+  const phone = contacto?.phone?.trim() || null
+  if (!ghlContactId && !email && !phone) return null
+  if (!fullName) {
+    if (!ghlContactId) return null
+    const c = await sb
+      .from('contacts')
+      .select('id')
+      .eq('tenant_id', tenantId)
+      .eq('ghl_contact_id', ghlContactId)
+      .is('merged_into', null)
+      .limit(1)
+      .maybeSingle()
+    if (c.error) throw new Error(`contacto: ${c.error.message}`)
+    return (c.data as { id: string } | null)?.id ?? null
+  }
+  const r = await getOrCreateContact(sb, tenantId, {
+    ghlContactId,
+    fullName,
+    email,
+    phone,
+    seenAt,
+  })
+  if (!r.ok) throw new Error(`contacto: ${r.error}`)
+  const mejor = mejorNombre(r.contact.full_name, fullName)
+  const actual = r.contact.full_name?.trim() || null
+  if (mejor && mejor !== actual) {
+    const up = await sb.from('contacts').update({ full_name: mejor }).eq('id', r.contact.id).eq('tenant_id', tenantId)
+    if (up.error) throw new Error(`contacto: ${up.error.message}`)
+  }
+  return r.contact.id
+}
+
+async function repararContactosSinVincular(
+  sb: SupabaseClient,
+  tenantId: string,
+  cfg: GhConversacionesCfg,
+  doFetch: typeof fetch,
+  deadline: number
+): Promise<void> {
+  if (Date.now() >= deadline) return
+  const { data, error } = await sb
+    .from('conversations')
+    .select('id,contact_external_id,created_at')
+    .eq('tenant_id', tenantId)
+    .eq('source', 'ghl')
+    .is('contact_id', null)
+    .order('created_at', { ascending: false })
+    .limit(REPARAR_LOTE)
+  if (error || !Array.isArray(data)) return
+  const pendientes = (data as { id: string; contact_external_id?: string | null; created_at?: string | null }[]).filter(
+    (c) => c.contact_external_id?.trim()
+  )
+  let i = 0
+  await Promise.all(
+    Array.from({ length: Math.min(CONCURRENCIA, pendientes.length) }, async () => {
+      while (i < pendientes.length) {
+        if (Date.now() >= deadline) return
+        const c = pendientes[i++]
+        const ghlId = c.contact_external_id?.trim()
+        if (!ghlId) continue
+        const detalle = await leerContactoGhl(cfg, ghlId, doFetch, deadline)
+        if (!detalle) continue
+        try {
+          const contactId = await resolverContactoImportado(
+            sb,
+            tenantId,
+            detalle,
+            ghlId,
+            c.created_at || new Date().toISOString()
+          )
+          if (!contactId) continue
+          const up = await sb
+            .from('conversations')
+            .update({ contact_id: contactId })
+            .eq('id', c.id)
+            .eq('tenant_id', tenantId)
+            .is('contact_id', null)
+          if (up.error) console.warn('[dm-sync] no se pudo vincular el contacto de una conversación:', up.error.message)
+        } catch (e) {
+          console.warn(
+            '[dm-sync] no se pudo reparar el contacto de una conversación:',
+            e instanceof Error ? e.message : String(e)
+          )
+        }
+      }
+    })
+  )
+}
+
 async function leerMensajes(
   cfg: GhConversacionesCfg,
   id: string,
@@ -209,13 +362,17 @@ export async function guardarHilo(
     ahoraMs: number
     /** Setter humano asignado en GHL; `undefined` = no se pudo resolver (no se borra lo que hubiera). */
     asignado?: { externalId: string | null; nombre: string | null }
+    /** Contacto que trae el listado de GHL: se resuelve/crea para no dejar la conversación sin nombre. */
+    contacto?: ContactoImportado
   }
 ): Promise<{ nueva: boolean; mensajes: number }> {
   const [m0] = hilo.mensajes
   const r = resumenDeHilo(hilo.mensajes)
   const { data: previa, error } = await sb
     .from('conversations')
-    .select('id,created_at,last_message_at,last_inbound_at,first_reply_at,labels,assignee_external_id,assignee_name')
+    .select(
+      'id,created_at,last_message_at,last_inbound_at,first_reply_at,labels,contact_id,assignee_external_id,assignee_name'
+    )
     .eq('tenant_id', tenantId)
     .eq('source', 'ghl')
     .eq('external_id', m0.conversationExternalId)
@@ -225,21 +382,11 @@ export async function guardarHilo(
   const labels = (previa as { labels?: string[] } | null)?.labels ?? []
   const etiquetas =
     extra.cualificada && !labels.includes(ETIQUETA_CUALIFICADA) ? [...labels, ETIQUETA_CUALIFICADA] : labels
+  const contactoPrevio = (previa as { contact_id?: string | null } | null)?.contact_id ?? null
+  const contactId =
+    contactoPrevio || (await resolverContactoImportado(sb, tenantId, extra.contacto, m0.contactExternalId, r.primero))
 
   if (!id) {
-    let contactId: string | null = null
-    if (m0.contactExternalId) {
-      const c = await sb
-        .from('contacts')
-        .select('id')
-        .eq('tenant_id', tenantId)
-        .eq('ghl_contact_id', m0.contactExternalId)
-        .is('merged_into', null)
-        .limit(1)
-        .maybeSingle()
-      if (c.error) throw new Error(`contacto: ${c.error.message}`)
-      contactId = (c.data as { id: string } | null)?.id ?? null
-    }
     const reciente = Date.parse(r.ultimo) >= extra.ahoraMs - DIAS_ABIERTA * 86_400_000
     const creada = await sb
       .from('conversations')
@@ -286,6 +433,7 @@ export async function guardarHilo(
       external_id: m.externalId,
       direction: m.direccion,
       author: m.autor,
+      sent_by_external_id: m.enviadoPorExterno ?? null,
       body: m.texto.slice(0, 5000),
       sent_at: m.enviadoEn,
     })),
@@ -299,6 +447,7 @@ export async function guardarHilo(
       last_message_at: string | null
       last_inbound_at: string | null
       first_reply_at: string | null
+      contact_id?: string | null
       assignee_external_id?: string | null
       assignee_name?: string | null
     }
@@ -311,6 +460,7 @@ export async function guardarHilo(
         last_inbound_at: masReciente(p.last_inbound_at, r.ultimoEntrante),
         first_reply_at: masAntiguo(p.first_reply_at, r.primeraRespuesta),
         labels: etiquetas,
+        ...(contactId && !p.contact_id ? { contact_id: contactId } : {}),
         ...(cambioAsignado
           ? {
               assignee_external_id: extra.asignado?.externalId ?? null,
@@ -412,6 +562,15 @@ export async function sincronizarDmGhl(
     usuarios = new Map<string, UsuarioGhl>()
   }
   let paginas = 0
+  if (!sinCuentas) {
+    await repararContactosSinVincular(
+      sb,
+      tenantId,
+      cfg,
+      doFetch,
+      Math.min(opts.deadline, Date.now() + REPARAR_TIEMPO_MS)
+    )
+  }
 
   while (Date.now() < opts.deadline) {
     const etiquetas = new Map<string, unknown>()
@@ -477,6 +636,12 @@ export async function sincronizarDmGhl(
               asignado: {
                 externalId: setterId,
                 nombre: setterId ? (usuarios.get(setterId)?.name ?? null) : null,
+              },
+              contacto: {
+                ghlContactId: c.contactId ?? null,
+                nombre: c.participant ?? null,
+                email: c.contact_email ?? null,
+                phone: c.contact_phone ?? null,
               },
             })
             delete estado.fallos?.[c.id]

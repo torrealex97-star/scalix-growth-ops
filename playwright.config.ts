@@ -7,7 +7,7 @@ import { defineConfig, devices } from '@playwright/test'
 //
 // Entorno requerido (local: .env.local; CI: secrets del repo):
 //   NEXT_PUBLIC_SUPABASE_URL · NEXT_PUBLIC_SUPABASE_ANON_KEY · SUPABASE_SERVICE_ROLE_KEY
-//   E2E_PASSWORD  → contraseña del usuario admin@qa-e2e.test (los fixtures NO la fijan en el repo)
+//   E2E_PASSWORD  → contraseña del usuario admin@qa-e2e-ci.test (los fixtures NO la fijan en el repo)
 //
 // El server lo levanta Playwright (webServer): build producción si no existe y `next start`
 // en 3100 (puerto aparte para no chocar con dev servers locales). Si E2E_BASE_URL está puesto,
@@ -21,7 +21,8 @@ export default defineConfig({
   testDir: 'tests/e2e',
   globalSetup: './tests/e2e/global-setup.mjs',
   // Limpia la actividad transaccional del tenant QA AL TERMINAR (pase o falle la suite):
-  // las métricas de qa-e2e no crecen indefinidamente. Los fixtures persisten.
+  // las métricas del tenant del CI (qa-e2e-ci) no crecen indefinidamente. Los fixtures persisten.
+  // Los tenants de QA manual (qa-e2e / qa-manual) son intocables para el CI (lib/e2e/tenant.ts).
   globalTeardown: './tests/e2e/global-teardown.mjs',
   timeout: 90_000,
   expect: { timeout: 15_000 },

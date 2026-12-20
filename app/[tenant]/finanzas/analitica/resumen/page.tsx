@@ -5,6 +5,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useEffect, useMemo, useState } from 'react'
 import { useTenantId } from '@/lib/tenant-context'
 import { createClient } from '@/lib/supabase/client'
+import { anexarPrivados } from '@/lib/user-private'
 import { mensajeDeCarga, primerError } from '@/lib/supabase/resultado'
 import { KPICard } from '@/components/os/DashboardKPICard'
 import { FinanceBreakdown, FinanceEvolution } from '@/components/finanzas/FinanceCharts'
@@ -48,7 +49,7 @@ type CommissionRow = {
   liquidation_month: string | null
   status?: string | null
 }
-type UserRow = { base_salary: number | string | null }
+type UserRow = { id: string; base_salary?: number | string | null }
 
 const num = (x: number | string | null | undefined) => Number(x ?? 0)
 const ymOf = (d: string | null | undefined) => (d ? String(d).slice(0, 7) : '')
@@ -130,7 +131,7 @@ export default function FinanzasPage() {
           .range(0, FINANCE_QUERY_ROW_CAP),
         supabase
           .from('users')
-          .select('base_salary, tenant_members!inner(tenant_id)')
+          .select('id, tenant_members!inner(tenant_id)')
           .eq('tenant_members.tenant_id', tenantId)
           .eq('is_active', true),
         supabase
@@ -152,7 +153,8 @@ export default function FinanzasPage() {
       setExpenses(expensesRes.data || [])
       setRefunds(refundsRes.data || [])
       setCommissions(commissionsRes.data || [])
-      setActiveUsers(usersRes.data || [])
+      // El sueldo vive en `user_private`: se anexa a las personas activas de ESTA subcuenta.
+      setActiveUsers(await anexarPrivados(supabase, (usersRes.data || []) as unknown as UserRow[]))
       setLoading(false)
     }
     load()

@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js'
 import { generateUniqueTrackingCode } from '@/lib/tracking'
 import { getCompanyProfile } from '@/lib/contracts/company'
 import { sendInviteEmail, resendConfigured } from '@/lib/email/resend'
+import { guardarPrivados } from '@/lib/user-private'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { necesitaTrackingCode, presetDeRol } from '@/lib/auth/role-presets'
@@ -135,7 +136,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
         {
           id: userId,
           email,
-          ...(personalEmail ? { personal_email: personalEmail } : {}),
           full_name: fullName || email,
           role_id: roleId,
           is_active: true,
@@ -158,6 +158,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
         // se borra: el error se informa para que un reintento pueda completar el perfil.
         if (linkType === 'invite') await supabase.auth.admin.deleteUser(userId)
         return NextResponse.json({ error: `No se pudo crear el perfil: ${profileError.message}` }, { status: 500 })
+      }
+      // El correo personal vive en `user_private`, no en `users` (que ve todo el equipo).
+      if (personalEmail) {
+        const { error: privadoError } = await guardarPrivados(supabase, userId, { personal_email: personalEmail })
+        if (privadoError) console.error('[invite] no se pudo guardar el correo personal:', privadoError.message)
       }
 
       // Alta en la subcuenta: sin esta fila, el usuario tendría perfil pero

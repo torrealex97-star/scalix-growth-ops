@@ -94,7 +94,7 @@ preguntas" era solo falta de volumen (lleva horas en producción), no un bug.
 
 ## Auditoría runtime 3-oct — acciones concretas para el siguiente agente
 
-1. **P1 · Aislar QA manual de CI:** global setup restablece contraseña y datos, global teardown limpia transacciones. Usar tenant/usuario por ejecución o un QA manual separado; no solucionar con contraseñas hardcodeadas. Validar que ejecutar CI no interrumpe la sesión ni altera fixtures manuales.
+1. **RESUELTO (19-dic, PR #853) · Aislar QA manual de CI:** global setup restablece contraseña y datos, global teardown limpia transacciones. El CI usa ahora su tenant propio `qa-e2e-ci` con usuarios propios, y `lib/e2e/tenant.ts` rechaza los tenants manuales reservados (`qa-e2e` y `qa-manual`). Verificado en el Smoke E2E de CI: ya no limpia datos ni invalida sesiones de QA manual.
 2. **P2 · Accesibilidad:** nombres de filtros (Dashboard 2, Agendas 1, Ventas 5, Cobros 3, Comisiones 6), selects CRM 4 y Vista del Dashboard 1; contraste del acento; 26 ayudas con ARIA inválida y estructura dl en unit-economics; foco de gráfico oculto en Finanzas; scroll de calendario por teclado. Reproducir antes de editar: tabla completa en S1.
 3. **P2 · Devolver foco al cerrar Nueva agenda:** Tab permanece en el modal, pero Escape termina en BODY. Criterio: foco regresa a Nueva agenda en apertura por teclado y ratón.
 4. **P2 · Claridad del wizard:** Crear Venta con plan completo también registra cobro. Confirmación debe dejar explícito ese efecto; no probarlo como si fuera una venta sin cobro.

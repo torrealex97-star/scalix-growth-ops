@@ -1,4 +1,5 @@
 import { randomBytes } from 'crypto'
+import { anexarPrivados, guardarPrivados } from '@/lib/user-private'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { getCompanyProfile } from '@/lib/contracts/company'
 import { applyVars, buildDefaultTerms, generationVars, type ContractTerms } from '@/lib/contracts/terms'
@@ -75,13 +76,24 @@ export async function crearContratoEquipo(input: ContratoEquipoInput): Promise<C
       }
     if (!membership) return { ok: false, estado: 'error', emailed: false, error: 'Miembro no encontrado' }
 
-    const { data: member, error: memberErr } = await sb
+    const { data: memberBase, error: memberErr } = await sb
       .from('users')
-      .select(
-        'id, full_name, email, personal_email, phone, dni, address, start_date, base_salary, default_affiliate_commission_percent'
-      )
+      .select('id, full_name, email, phone, start_date, default_affiliate_commission_percent')
       .eq('id', userId)
       .maybeSingle()
+    // DNI, dirección, sueldo y correo personal viven en `user_private` (ver lib/user-private.ts).
+    const member = memberBase
+      ? (
+          await anexarPrivados(sb, [
+            memberBase as typeof memberBase & {
+              personal_email?: string | null
+              dni?: string | null
+              address?: string | null
+              base_salary?: number | string | null
+            },
+          ])
+        )[0]
+      : null
     if (memberErr)
       return { ok: false, estado: 'error', emailed: false, error: `No se pudo leer el miembro: ${memberErr.message}` }
     if (!member) return { ok: false, estado: 'error', emailed: false, error: 'Miembro no encontrado' }
@@ -144,10 +156,7 @@ export async function crearContratoEquipo(input: ContratoEquipoInput): Promise<C
     }
     const personalEmail = providedPersonalEmail || member.personal_email || null
     if (providedPersonalEmail && providedPersonalEmail !== member.personal_email) {
-      const { error: emailErr } = await sb
-        .from('users')
-        .update({ personal_email: providedPersonalEmail })
-        .eq('id', member.id)
+      const { error: emailErr } = await guardarPrivados(sb, member.id, { personal_email: providedPersonalEmail })
       // Se usa como cc del envío justo debajo con la variable local `personalEmail` (ya resuelta),
       // así que el email de este contrato sale igual; solo el PRÓXIMO envío se quedaría sin él.
       if (emailErr)
@@ -212,7 +221,7 @@ export async function crearContratoEquipo(input: ContratoEquipoInput): Promise<C
       terms = buildDefaultTerms(
         {
           id: member.id,
-          base_salary: member.base_salary,
+          base_salary: member.base_salary == null ? null : Number(member.base_salary),
           default_affiliate_commission_percent: member.default_affiliate_commission_percent,
         },
         input.roleKey ?? null,

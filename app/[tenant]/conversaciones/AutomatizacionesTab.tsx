@@ -1,18 +1,27 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import type { LucideIcon } from 'lucide-react'
 import {
   AlertTriangle,
+  ArrowRight,
+  Bot,
   ChevronDown,
+  CircleDot,
+  Clock,
   Loader2,
+  MessageSquare,
   Pencil,
   Play,
   Plus,
   Power,
   RefreshCw,
   Save,
+  Send,
+  Tag,
   Trash2,
+  User,
   Workflow,
   X,
 } from 'lucide-react'
@@ -20,7 +29,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { EmptyState } from '@/components/ui/empty-state'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTenant } from '@/lib/tenant-context'
 import {
@@ -156,6 +164,42 @@ function resumenAccion(a: AccionAutomatizacion): string {
   }
 }
 
+function resumenDisparadorChip(d: DisparadorAutomatizacion): string {
+  if (d.tipo === 'palabra_clave') {
+    const tipo = d.coincidencia === 'exacta' ? 'Palabra exacta' : 'Palabra clave'
+    return `${tipo}: ${d.palabras.join(', ')}`
+  }
+  if (d.tipo === 'origen') return `Origen: ${d.origen}${d.publicacion ? ` · ${d.publicacion}` : ''}`
+  return 'Primer mensaje'
+}
+
+function chipAccion(a: AccionAutomatizacion): { Icono: LucideIcon; etiqueta: string; detalle: string } {
+  switch (a.tipo) {
+    case 'enviar_mensaje': {
+      const texto = a.texto.trim()
+      return {
+        Icono: Send,
+        etiqueta: 'Mensaje',
+        detalle: texto.length > 42 ? `${texto.slice(0, 42)}…` : texto,
+      }
+    }
+    case 'etiquetar':
+      return { Icono: Tag, etiqueta: 'Etiquetas', detalle: a.etiquetas.join(', ') }
+    case 'pasar_a_ia':
+      return { Icono: Bot, etiqueta: 'IA', detalle: a.modo === 'autonomo' ? 'Autónomo' : 'Borrador' }
+    case 'pausar_ia':
+      return { Icono: User, etiqueta: 'Pausar IA', detalle: a.asignar ? 'Con reparto' : 'A persona' }
+    case 'cambiar_estado':
+      return { Icono: CircleDot, etiqueta: 'Estado', detalle: a.estado }
+    case 'esperar': {
+      const partes: string[] = []
+      if (a.horas) partes.push(`${a.horas} h`)
+      if (a.minutos) partes.push(`${a.minutos} min`)
+      return { Icono: Clock, etiqueta: 'Seguimiento', detalle: partes.join(' ') || '1 h' }
+    }
+  }
+}
+
 function accionVacia(tipo: AccionAutomatizacion['tipo']): AccionAutomatizacion {
   switch (tipo) {
     case 'enviar_mensaje':
@@ -188,6 +232,11 @@ const ERROR_CARGA = 'No se pudieron cargar las automatizaciones'
 const BOTON_TACTIL = 'min-h-11 sm:min-h-0'
 const BOTON_ICONO_TACTIL = 'min-h-11 min-w-11 px-0 sm:min-h-0 sm:min-w-0 sm:px-3'
 const BOTON_PRIMARIO = 'bg-brand-700 text-white hover:bg-brand-800'
+const PASOS_FLUJO = [
+  { Icono: MessageSquare, titulo: 'Disparador', detalle: 'Palabra clave u origen' },
+  { Icono: Send, titulo: 'Acción', detalle: 'Responde o etiqueta' },
+  { Icono: Clock, titulo: 'Seguimiento', detalle: 'Programa otro mensaje' },
+] as const
 const BOTON_PELIGRO = 'text-red-700 hover:bg-red-500/10 hover:text-red-800 dark:text-red-300 dark:hover:text-red-200'
 
 export default function AutomatizacionesTab() {
@@ -319,6 +368,11 @@ export default function AutomatizacionesTab() {
     setForm((f) => (f ? { ...f, acciones: f.acciones.map((a, idx) => (idx === i ? nueva : a)) } : f))
   }
 
+  const hayReglas = reglas !== null && reglas.length > 0
+  const totalReglas = reglas?.length ?? 0
+  const activas = reglas?.filter((r) => r.activa).length ?? 0
+  const pausadas = totalReglas - activas
+
   if (reglas === null && !error) return <Skeleton className="h-96 w-full" />
   if (error && reglas === null)
     return (
@@ -365,33 +419,41 @@ export default function AutomatizacionesTab() {
 
   return (
     <div className="space-y-4">
-      <section className="dashboard-card space-y-3 p-4" aria-label="Automatizaciones de conversaciones">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 className="flex items-center gap-2 text-lg font-semibold text-foreground">
-              <Workflow className="h-5 w-5 text-brand-400" aria-hidden /> Automatizaciones
-            </h2>
-            <p className="text-sm text-muted-foreground">
-              Reglas para responder, etiquetar o programar seguimientos. Los mensajes salen por GoHighLevel.
-            </p>
+      <section className="dashboard-card p-4" aria-label="Automatizaciones de conversaciones">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 items-start gap-3 sm:items-center">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-600/10 text-brand-700 dark:text-brand-300">
+              <Workflow className="h-5 w-5" aria-hidden />
+            </span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-lg font-semibold text-foreground">Automatizaciones</h2>
+                {totalReglas > 0 && (
+                  <span className="rounded-full bg-brand-600/10 px-2 py-0.5 text-2xs font-semibold text-brand-700 dark:text-brand-300">
+                    {totalReglas} {totalReglas === 1 ? 'regla' : 'reglas'}
+                  </span>
+                )}
+              </div>
+              <p className="text-sm text-muted-foreground">Responde, etiqueta y da seguimiento por GoHighLevel.</p>
+            </div>
           </div>
-          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={procesarEsperas}
-              disabled={procesando}
-              className={`${BOTON_TACTIL} w-full sm:w-auto`}
-            >
-              {procesando ? (
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-              ) : (
-                <Play className="h-4 w-4" aria-hidden />
-              )}
-              Procesar esperas ahora
-            </Button>
-            {reglas && reglas.length > 0 && (
+          {hayReglas && (
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={procesarEsperas}
+                disabled={procesando}
+                className={`${BOTON_TACTIL} w-full sm:w-auto`}
+              >
+                {procesando ? (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                ) : (
+                  <Play className="h-4 w-4" aria-hidden />
+                )}
+                Procesar esperas ahora
+              </Button>
               <Button
                 type="button"
                 size="sm"
@@ -401,11 +463,11 @@ export default function AutomatizacionesTab() {
               >
                 <Plus className="h-4 w-4" aria-hidden /> Nueva automatización
               </Button>
-            )}
-          </div>
+            </div>
+          )}
         </div>
-        <details className="group rounded-lg border border-border/70 bg-muted/20 px-3 py-1 text-xs text-muted-foreground">
-          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 py-2 font-medium text-foreground [&::-webkit-details-marker]:hidden sm:min-h-0">
+        <details className="group mt-4 border-t border-border/60 pt-1 text-xs text-muted-foreground">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 py-2 font-medium text-brand-700 hover:underline [&::-webkit-details-marker]:hidden dark:text-brand-300 sm:min-h-0">
             Cómo funcionan las reglas
             <ChevronDown className="h-4 w-4 shrink-0 transition-transform group-open:rotate-180" aria-hidden />
           </summary>
@@ -428,6 +490,10 @@ export default function AutomatizacionesTab() {
               <code>{'{{negocio}}'}</code> y <code>{'{{enlace_agenda}}'}</code>.
             </li>
           </ul>
+          <p className="pb-2 pl-5 text-xs text-muted-foreground">
+            Las reglas se guardan con historial de auditoría. Si editas una regla, el seguimiento pendiente usa la
+            versión nueva; si quitas o mueves la espera, se omite. Si la desactivas o borras, tampoco se envía.
+          </p>
         </details>
       </section>
 
@@ -810,86 +876,160 @@ export default function AutomatizacionesTab() {
       )}
 
       {reglas && reglas.length === 0 && !form && (
-        <EmptyState
-          icon={Workflow}
-          title="Todavía no hay automatizaciones"
-          description="Crea una regla para responder con una palabra clave, un comentario o el primer mensaje, y etiquetar o programar seguimientos."
-          action={
+        <section className="dashboard-card p-5 sm:p-6" aria-label="Sin automatizaciones">
+          <div className="mx-auto flex max-w-2xl flex-col items-center gap-4 text-center">
+            <div className="space-y-1">
+              <h2 className="text-lg font-semibold text-foreground">Sin reglas todavía</h2>
+              <p className="text-sm text-muted-foreground">Crea tu primera regla en tres pasos.</p>
+            </div>
             <Button
               type="button"
               size="sm"
               onClick={() => setForm(formVacio())}
               className={`${BOTON_PRIMARIO} ${BOTON_TACTIL} w-full sm:w-auto`}
             >
-              <Plus className="h-4 w-4" aria-hidden /> Nueva automatización
+              <Plus className="h-4 w-4" aria-hidden /> Crear primera regla
             </Button>
-          }
-        />
+            <ol
+              className="flex w-full flex-col items-stretch gap-2 sm:flex-row sm:items-center"
+              aria-label="Cómo funciona una automatización"
+            >
+              {PASOS_FLUJO.map((paso, i) => {
+                const Icono = paso.Icono
+                return (
+                  <Fragment key={paso.titulo}>
+                    {i > 0 && (
+                      <li aria-hidden className="hidden shrink-0 justify-center text-muted-foreground sm:flex">
+                        <ArrowRight className="h-4 w-4" aria-hidden />
+                      </li>
+                    )}
+                    <li className="flex min-w-0 items-center gap-3 rounded-xl border border-border/70 bg-muted/20 p-3 text-left sm:flex-1">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-600/10 text-brand-700 dark:text-brand-300">
+                        <Icono className="h-4 w-4" aria-hidden />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-xs font-semibold text-foreground">{paso.titulo}</span>
+                        <span className="block text-2xs text-muted-foreground">{paso.detalle}</span>
+                      </span>
+                    </li>
+                  </Fragment>
+                )
+              })}
+            </ol>
+          </div>
+        </section>
       )}
 
-      {reglas && reglas.length > 0 && (
-        <ul className="space-y-3" aria-label="Lista de automatizaciones">
-          {reglas.map((r) => (
-            <li key={r.id} className="dashboard-card space-y-2 p-4">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-sm font-semibold text-foreground">{r.nombre}</h3>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-2xs font-semibold ${
-                        r.activa ? 'bg-emerald-500/15 text-emerald-400' : 'bg-muted text-muted-foreground'
-                      }`}
-                    >
-                      {r.activa ? 'Activa' : 'Inactiva'}
-                    </span>
-                    <span className="text-2xs text-muted-foreground">Prioridad {r.prioridad}</span>
+      {hayReglas && (
+        <section className="space-y-3" aria-label="Reglas de automatización">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="mr-auto text-sm font-semibold text-foreground">Tus reglas</h3>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden />
+              {activas} {activas === 1 ? 'activa' : 'activas'}
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">
+              <span className="h-1.5 w-1.5 rounded-full bg-muted-foreground/60" aria-hidden />
+              {pausadas} {pausadas === 1 ? 'pausada' : 'pausadas'}
+            </span>
+          </div>
+          <ul className="space-y-3" aria-label="Lista de automatizaciones">
+            {reglas?.map((r) => (
+              <li key={r.id} className="dashboard-card p-4">
+                <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                  <div className="min-w-0 flex-1 space-y-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-sm font-semibold text-foreground">{r.nombre}</h3>
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-2xs font-semibold ${
+                          r.activa
+                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-muted text-muted-foreground'
+                        }`}
+                      >
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${
+                            r.activa ? 'bg-emerald-500' : 'bg-muted-foreground/60'
+                          }`}
+                          aria-hidden
+                        />
+                        {r.activa ? 'Activa' : 'Pausada'}
+                      </span>
+                      <span className="rounded-full bg-muted px-2 py-0.5 text-2xs font-medium text-muted-foreground">
+                        Prioridad {r.prioridad}
+                      </span>
+                    </div>
+                    <ol className="flex flex-wrap items-center gap-1.5" aria-label="Flujo de la regla">
+                      <li className="min-w-0">
+                        <span
+                          className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-brand-500/25 bg-brand-600/10 px-2.5 py-1.5 text-xs font-medium text-brand-800 dark:text-brand-200 sm:max-w-xs"
+                          title={resumenDisparador(r.disparador)}
+                        >
+                          <MessageSquare className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                          <span className="min-w-0 truncate">{resumenDisparadorChip(r.disparador)}</span>
+                        </span>
+                      </li>
+                      {r.acciones.map((a, i) => {
+                        const chip = chipAccion(a)
+                        const Icono = chip.Icono
+                        return (
+                          <Fragment key={i}>
+                            <li aria-hidden className="text-muted-foreground">
+                              <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+                            </li>
+                            <li className="min-w-0">
+                              <span
+                                className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-border bg-muted/30 px-2.5 py-1.5 text-xs text-foreground sm:max-w-xs"
+                                title={resumenAccion(a)}
+                              >
+                                <Icono className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                                <span className="min-w-0 truncate">
+                                  <span className="font-medium">{chip.etiqueta}</span>
+                                  {chip.detalle ? ` · ${chip.detalle}` : ''}
+                                </span>
+                              </span>
+                            </li>
+                          </Fragment>
+                        )
+                      })}
+                    </ol>
                   </div>
-                  <p className="text-xs text-muted-foreground">{resumenDisparador(r.disparador)}</p>
+                  <div className="flex w-full flex-wrap gap-1.5 lg:w-auto lg:shrink-0">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setForm(formDesdeRegla(r))}
+                      disabled={!!form}
+                      className={`${BOTON_TACTIL} flex-1 sm:flex-none`}
+                    >
+                      <Pencil className="h-3.5 w-3.5" aria-hidden /> Editar
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => alternar(r)}
+                      className={`${BOTON_TACTIL} flex-1 sm:flex-none`}
+                    >
+                      <Power className="h-3.5 w-3.5" aria-hidden /> {r.activa ? 'Desactivar' : 'Activar'}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => borrar(r)}
+                      className={`${BOTON_TACTIL} ${BOTON_PELIGRO} flex-1 sm:flex-none`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden /> Borrar
+                    </Button>
+                  </div>
                 </div>
-                <div className="flex w-full flex-wrap gap-1.5 sm:w-auto">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setForm(formDesdeRegla(r))}
-                    disabled={!!form}
-                    className={`${BOTON_TACTIL} flex-1 sm:flex-none`}
-                  >
-                    <Pencil className="h-3.5 w-3.5" aria-hidden /> Editar
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => alternar(r)}
-                    className={`${BOTON_TACTIL} flex-1 sm:flex-none`}
-                  >
-                    <Power className="h-3.5 w-3.5" aria-hidden /> {r.activa ? 'Desactivar' : 'Activar'}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => borrar(r)}
-                    className={`${BOTON_TACTIL} ${BOTON_PELIGRO} flex-1 sm:flex-none`}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden /> Borrar
-                  </Button>
-                </div>
-              </div>
-              <ol className="list-decimal space-y-0.5 pl-5 text-xs text-foreground">
-                {r.acciones.map((a, i) => (
-                  <li key={i}>{resumenAccion(a)}</li>
-                ))}
-              </ol>
-            </li>
-          ))}
-        </ul>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
-      <p className="text-xs text-muted-foreground">
-        Las reglas se guardan con historial de auditoría. Si editas una regla, el seguimiento pendiente usa la versión
-        nueva; si quitas o mueves la espera, se omite. Si la desactivas o borras, tampoco se envía.
-      </p>
     </div>
   )
 }

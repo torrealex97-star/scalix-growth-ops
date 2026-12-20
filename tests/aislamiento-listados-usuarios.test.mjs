@@ -92,7 +92,7 @@ test('la pantalla de Usuarios (la del fallo original) lista solo a la gente de S
 
 test('rutas de servidor con service-role: el equipo se acota en la consulta, no después en memoria', () => {
   const cron = leer('app/api/[tenant]/evergreen/cron/monthly/route.ts')
-  assert.match(cron, /tenantUsersQuery\(sb, tenantId, 'id, full_name, base_salary'\)/)
+  assert.match(cron, /tenantUsersQuery\(sb, tenantId, 'id, full_name'\)/)
   assert.doesNotMatch(cron, /memberIdSet/, 'no se cargan sueldos de otras subcuentas para filtrarlos luego')
   const futuras = leer('app/api/[tenant]/evergreen/commissions/future/route.ts')
   assert.match(futuras, /tenantUsersQuery\(\s*sb,\s*t\.tenantId,/)
