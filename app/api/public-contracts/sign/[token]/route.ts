@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { anexarPrivados, guardarPrivados } from '@/lib/user-private'
 import { ipDe, limitar } from '@/lib/security/rate-limit'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { createHash } from 'crypto'
@@ -238,18 +239,26 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
     let memberEmail: string | null = null
     let memberPersonalEmail: string | null = null
     if (c.user_id) {
-      const { data: mu } = await sb
-        .from('users')
-        .select('full_name, email, personal_email')
-        .eq('id', c.user_id)
-        .maybeSingle()
+      const { data: mu } = await sb.from('users').select('id, full_name, email').eq('id', c.user_id).maybeSingle()
+      // El correo personal vive en `user_private` (ver lib/user-private.ts).
+      const [muPriv] = mu ? await anexarPrivados(sb, [mu as typeof mu & { personal_email?: string | null }]) : []
       memberName = mu?.full_name ?? null
       memberEmail = mu?.email ?? null
-      memberPersonalEmail = mu?.personal_email ?? null
+      memberPersonalEmail = muPriv?.personal_email ?? null
       const patch: Record<string, string> = {}
-      if (sd.dni) patch.dni = sd.dni
-      if (sd.address) patch.address = sd.address
       if (sd.phone) patch.phone = sd.phone
+      // DNI y dirección son privados: a `user_private`, no a `users`.
+      const privados: Record<string, string> = {}
+      if (sd.dni) privados.dni = sd.dni
+      if (sd.address) privados.address = sd.address
+      if (Object.keys(privados).length) {
+        const { error: privErr } = await guardarPrivados(sb, c.user_id, privados)
+        if (privErr)
+          console.error(
+            `[public-contracts/sign] contrato ${c.id}: no se pudieron guardar el DNI/dirección aportados:`,
+            privErr.message
+          )
+      }
       if (Object.keys(patch).length) {
         const { error: datosErr } = await sb.from('users').update(patch).eq('id', c.user_id)
         // DNI/dirección/teléfono son datos fiscales que se usan después en contratos y pagos —

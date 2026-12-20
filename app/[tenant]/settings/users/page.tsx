@@ -2,6 +2,7 @@
 
 import { Skeleton } from '@/components/ui/skeleton'
 import { tenantUsersQuery } from '@/lib/users'
+import { anexarPrivados, guardarPrivados } from '@/lib/user-private'
 
 import { useCallback, useState, useEffect } from 'react'
 import { createClient } from '@/lib/supabase/client'
@@ -141,7 +142,8 @@ export default function UsersPage() {
       supabase.from('commission_rules').select('*').eq('tenant_id', tenantId),
     ])
 
-    setUsers((usersRes.data ?? []) as UserWithRole[])
+    // Sueldo, fijo, meta y correo personal viven en `user_private`: se anexan a cada fila.
+    setUsers(await anexarPrivados(supabase, (usersRes.data ?? []) as UserWithRole[]))
     setRoles(rolesRes.data ?? [])
     setTemplates((tplRes.data ?? []) as ContractTemplate[])
     setRules((rulesRes.data ?? []) as CommissionRule[])
@@ -473,11 +475,6 @@ export default function UsersPage() {
         phone: editPhone || null,
         default_affiliate_commission_percent: editAffiliatePercent ? parseFloat(editAffiliatePercent) : null,
         data_scope: editDataScope,
-        base_salary: parsedBaseSalary,
-        fijo_unlock_type: editFijoUnlockType === 'none' ? 'sales' : editFijoUnlockType,
-        fijo_min_sales: editFijoUnlockType === 'sales' && editFijoThreshold ? parseInt(editFijoThreshold, 10) : 0,
-        fijo_min_revenue: editFijoUnlockType === 'revenue' && editFijoThreshold ? parseFloat(editFijoThreshold) : 0,
-        monthly_goal: editMonthlyGoal ? parseFloat(editMonthlyGoal) : null,
         assigned_channel: editAssignedChannel || null,
         member_status: editMemberStatus,
         pays_commissions: editPaysCommissions,
@@ -491,10 +488,21 @@ export default function UsersPage() {
       })
       .eq('id', editingUser.id)
 
+    // Datos económicos privados: a `user_private`, no a `users` (que ve todo el equipo).
+    const { error: errorPrivados } = error
+      ? { error: null }
+      : await guardarPrivados(supabase, editingUser.id, {
+          base_salary: parsedBaseSalary,
+          fijo_unlock_type: editFijoUnlockType === 'none' ? 'sales' : editFijoUnlockType,
+          fijo_min_sales: editFijoUnlockType === 'sales' && editFijoThreshold ? parseInt(editFijoThreshold, 10) : 0,
+          fijo_min_revenue: editFijoUnlockType === 'revenue' && editFijoThreshold ? parseFloat(editFijoThreshold) : 0,
+          monthly_goal: editMonthlyGoal ? parseFloat(editMonthlyGoal) : null,
+        })
+
     setSubmitting(false)
 
-    if (error) {
-      toast.error('Error al actualizar el usuario', { description: error.message })
+    if (error || errorPrivados) {
+      toast.error('Error al actualizar el usuario', { description: (error ?? errorPrivados)?.message })
       return
     }
 

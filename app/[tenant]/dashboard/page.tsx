@@ -7,6 +7,7 @@ import { metodoDePlan } from '@/lib/metrics/agregados'
 import { interpretarRespuestaFuturas, type FilaFutura } from '@/lib/commissions/future-response'
 import dynamic from 'next/dynamic'
 import { createClient } from '@/lib/supabase/client'
+import { anexarPrivados } from '@/lib/user-private'
 import { mensajeDeCarga, primerError } from '@/lib/supabase/resultado'
 import { KPICard } from '@/components/os/DashboardKPICard'
 import { VozClienteDashboard } from '@/components/insights/VozCliente'
@@ -248,7 +249,9 @@ function DashboardEquipo() {
       if (!sesion || !mounted) return
       setUserId(sesion.userId)
 
-      const userData = sesion.user as {
+      // Sueldo y fijo propios: viven en `user_private` (la propia persona sí puede leer su fila).
+      const [userConPrivados] = await anexarPrivados(supabase, [sesion.user as { id: string }])
+      const userData = userConPrivados as {
         full_name?: string
         data_scope?: string
         base_salary?: number | null

@@ -34,6 +34,10 @@ export type EstadoTabla = {
 export const EXCEPCIONES_SIN_TENANT: Readonly<Record<string, string>> = {
   tenants: 'la propia tabla raíz de subcuentas: es lo que las demás referencian',
   users: 'identidad compartida entre subcuentas; la pertenencia vive en tenant_members',
+  user_private:
+    'datos personales y económicos de una PERSONA (sueldo, DNI, dirección, email personal), 1:1 con users: ' +
+    'pertenece al usuario, no a una subcuenta; RLS: solo la propia persona y quien administra una subcuenta que ' +
+    'comparte con ella (auth_can_manage_user)',
   roles: 'catálogo de plataforma, intencionadamente global',
   resource_links: 'biblioteca de recursos global, no por subcuenta',
   resource_link_divisions: 'biblioteca de recursos global, no por subcuenta',

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { requireTenant } from '@/lib/auth/requireTenant'
+import { guardarPrivados } from '@/lib/user-private'
 
 export const runtime = 'nodejs'
 
@@ -106,6 +107,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ te
     if (targetErr) return targetErr
 
     const updates: Record<string, string | null> = {}
+    // El correo personal vive en `user_private` (lo lee solo la persona y quien la administra).
+    let personalEmailNuevo: string | null | undefined
     let authEmailChanged = false
 
     // Correo de empresa (login)
@@ -134,18 +137,22 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ te
     if ('personalEmail' in body) {
       const raw = body.personalEmail
       if (raw === null || raw === undefined || String(raw).trim() === '') {
-        updates.personal_email = null
+        personalEmailNuevo = null
       } else {
         const personalEmail = String(raw).toLowerCase().trim()
         if (!EMAIL_RE.test(personalEmail)) {
           return NextResponse.json({ error: 'El correo personal no es válido' }, { status: 400 })
         }
-        updates.personal_email = personalEmail
+        personalEmailNuevo = personalEmail
       }
     }
 
     if (Object.keys(updates).length > 0) {
       const { error } = await sb.from('users').update(updates).eq('id', userId)
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    }
+    if (personalEmailNuevo !== undefined) {
+      const { error } = await guardarPrivados(sb, userId, { personal_email: personalEmailNuevo })
       if (error) return NextResponse.json({ error: error.message }, { status: 500 })
     }
 

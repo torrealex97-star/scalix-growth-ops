@@ -791,6 +791,13 @@
     "politicas": 2
   },
   {
+    "tabla": "user_private",
+    "tieneTenantId": false,
+    "tenantIdNotNull": false,
+    "rlsHabilitada": true,
+    "politicas": 3
+  },
+  {
     "tabla": "users",
     "tieneTenantId": false,
     "tenantIdNotNull": false,
