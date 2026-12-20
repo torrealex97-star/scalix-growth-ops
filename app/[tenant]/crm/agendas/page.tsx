@@ -797,8 +797,10 @@ export default function AppointmentsPage() {
       if (channelFilter === 'facebook' && a.utm_source !== 'facebook-setting') return false
       if (channelFilter === 'other' && ['instagram-setting', 'facebook-setting'].includes(a.utm_source || ''))
         return false
-      if (setterFilter !== 'all' && a.setter_id !== setterFilter) return false
-      if (closerFilter !== 'all' && a.closer_id !== closerFilter) return false
+      if (setterFilter === '__none__' ? a.setter_id != null : setterFilter !== 'all' && a.setter_id !== setterFilter)
+        return false
+      if (closerFilter === '__none__' ? a.closer_id != null : closerFilter !== 'all' && a.closer_id !== closerFilter)
+        return false
       if ((dateFrom || dateTo) && !inPeriod(a.appointment_datetime, tableDateRange)) return false
       const normalizedSearch = normalizeText(search.trim())
       if (normalizedSearch) {
@@ -1682,6 +1684,7 @@ export default function AppointmentsPage() {
               </SelectTrigger>
               <SelectContent className="bg-card border-border">
                 <SelectItem value="all">Todos los setters</SelectItem>
+                <SelectItem value="__none__">Sin setter asignado</SelectItem>
                 {setters.map((u) => (
                   <SelectItem key={u.id} value={u.id}>
                     {u.full_name}
@@ -1696,6 +1699,7 @@ export default function AppointmentsPage() {
               </SelectTrigger>
               <SelectContent className="bg-card border-border">
                 <SelectItem value="all">Todos los closers</SelectItem>
+                <SelectItem value="__none__">Sin closer asignado</SelectItem>
                 {closers.map((u) => (
                   <SelectItem key={u.id} value={u.id}>
                     {u.full_name}
