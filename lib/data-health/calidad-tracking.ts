@@ -10,6 +10,10 @@ export type SesionWeb = {
   adId?: string | null
   /** Sesión que viene de un anuncio de pago (clid de Meta o medium de pago). Lo decide quien lee. */
   esPago?: boolean
+  /** Página de la que llegó (referrer). Sirve para distinguir tráfico directo/buscador de tráfico de redes. */
+  referrer?: string | null
+  /** Trae un identificador de clic de pago de cualquier plataforma (fbclid, ttclid, gclid). */
+  conClid?: boolean
 }
 export type AgendaTracking = {
   createdAt: string
@@ -23,7 +27,12 @@ export type Alerta = { codigo: string; nivel: 'critica' | 'aviso'; mensaje: stri
 
 export type InformeCalidad = {
   sesiones: number
+  /** % de TODAS las sesiones sin utm (informativo: incluye directo, buscador y navegación interna). */
   sesionesSinUtmPct: number
+  /** Sesiones que vienen de redes sociales o de un clic de pago (donde un enlace sin utm SÍ es un fallo). */
+  sesionesRedOPago: number
+  /** % de esas sesiones que llega sin utm: es lo que dispara el aviso. */
+  sinUtmRedOPagoPct: number
   utmsRotos: { valor: string; sesiones: number }[]
   paginasMuertas: { ruta: string; ultimaSesion: string }[]
   agendas: number
@@ -37,6 +46,31 @@ export type InformeCalidad = {
 
 /** Mínimo de sesiones de pago para fiarse del porcentaje de `ad_id` ausente. */
 const MUESTRA_MINIMA_AD_ID = 20
+/** Mínimo de sesiones de red o de pago para fiarse del porcentaje sin utm. */
+const MUESTRA_MINIMA_RED_O_PAGO = 20
+
+const HOST_RED_SOCIAL = /(^|\.)(facebook|instagram|tiktok|messenger)\.com$|(^|\.)fb\.com$|^fb\.me$/i
+
+/** Host del referrer en minúsculas, o null si no hay o no se puede leer (nunca lanza). */
+export function hostDeReferrer(referrer: string | null | undefined): string | null {
+  const r = (referrer ?? '').trim()
+  if (!r) return null
+  try {
+    return new URL(/^[a-z]+:\/\//i.test(r) ? r : `https://${r}`).hostname.toLowerCase()
+  } catch {
+    return null
+  }
+}
+
+/**
+ * ¿Un enlace sin utm es aquí un fallo? Solo si la sesión viene de una red social o de un clic de pago. El tráfico
+ * directo, de buscador, de la propia web, de Calendly/Typeform o de un asistente de IA no lleva utm y es normal.
+ */
+export function esRedOPago(s: Pick<SesionWeb, 'esPago' | 'conClid' | 'referrer'>): boolean {
+  if (s.esPago || s.conClid) return true
+  const host = hostDeReferrer(s.referrer)
+  return host !== null && HOST_RED_SOCIAL.test(host)
+}
 
 const DIA_MS = 86_400_000
 
@@ -106,6 +140,9 @@ export function calidadTracking(e: {
   }).length
   const pagoSinAdIdPct = sesionesDePago.length ? Math.round((pagoSinAdId / sesionesDePago.length) * 1000) / 10 : 0
   const sinUtmPct = e.sesiones.length ? Math.round((sinUtm / e.sesiones.length) * 1000) / 10 : 0
+  const redOPago = e.sesiones.filter(esRedOPago)
+  const redOPagoSinUtm = redOPago.filter((s) => !s.utmSource?.trim()).length
+  const sinUtmRedOPagoPct = redOPago.length ? Math.round((redOPagoSinUtm / redOPago.length) * 1000) / 10 : 0
 
   const alertas: Alerta[] = []
   if (rotos.size > 0)
@@ -120,11 +157,13 @@ export function calidadTracking(e: {
       nivel: 'aviso',
       mensaje: `${p.ruta} no recibe sesiones desde el ${p.ultimaSesion}`,
     })
-  if (sinUtmPct >= 20)
+  // Solo cuenta donde un enlace sin utm es un fallo: redes sociales y clics de pago. El tráfico directo o de
+  // buscador sin utm es normal y no se avisa por él (el % global sigue visible como dato informativo).
+  if (redOPago.length >= MUESTRA_MINIMA_RED_O_PAGO && sinUtmRedOPagoPct >= 20)
     alertas.push({
       codigo: 'sesiones_sin_utm',
       nivel: 'aviso',
-      mensaje: `El ${sinUtmPct}% de las sesiones llega sin utm: hay tráfico que no se puede atribuir`,
+      mensaje: `El ${sinUtmRedOPagoPct}% de las sesiones de redes o de pago llega sin utm: hay enlaces sin etiquetar`,
     })
   if (reales.length > 0 && agendasSinSetter / reales.length >= 0.5)
     alertas.push({
@@ -143,6 +182,8 @@ export function calidadTracking(e: {
   return {
     sesiones: e.sesiones.length,
     sesionesSinUtmPct: sinUtmPct,
+    sesionesRedOPago: redOPago.length,
+    sinUtmRedOPagoPct,
     utmsRotos: [...rotos.entries()].map(([valor, sesiones]) => ({ valor, sesiones })),
     paginasMuertas,
     agendas: reales.length,

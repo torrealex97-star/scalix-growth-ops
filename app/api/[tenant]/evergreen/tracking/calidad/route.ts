@@ -21,6 +21,9 @@ type FilaSesion = {
   utm_source: string | null
   utm_medium: string | null
   fbclid: string | null
+  ttclid: string | null
+  gclid: string | null
+  referrer: string | null
   ad_id: string | null
 }
 type FilaAgenda = { created_at: string; utm_source: string | null; setter_id: string | null }
@@ -48,7 +51,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
       () =>
         sb
           .from('analytics_sessions')
-          .select('started_at,landing_url,utm_source,utm_medium,fbclid,ad_id:raw_parameters->>ad_id')
+          .select(
+            'started_at,landing_url,utm_source,utm_medium,fbclid,ttclid,gclid,referrer,ad_id:raw_parameters->>ad_id'
+          )
           .eq('tenant_id', t.tenantId)
           .gte('started_at', desde)
           .order('id'),
@@ -76,6 +81,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     startedAt: s.started_at,
     adId: s.ad_id,
     esPago: !!s.fbclid || /paid|cpc|ppc/i.test(s.utm_medium ?? ''),
+    referrer: s.referrer,
+    conClid: !!s.fbclid || !!s.ttclid || !!s.gclid,
   }))
   const agendas: AgendaTracking[] = ag.rows.map((a) => ({
     createdAt: a.created_at,
