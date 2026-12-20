@@ -65,6 +65,30 @@ export function construirUrlUtm(base: string, p: ParametrosUtm): ResultadoUrl {
   return { ok: true, url: url.toString() }
 }
 
+/**
+ * ¿Es un valor de UTM que nunca se rellenó? Un enlace con `xxxxx` de plantilla o con la macro de Meta sin
+ * resolver (`{{campaign.id}}`, `{campaign.id}`, `%7B%7B…`) llega al lead tal cual y estropea la atribución:
+ * no es un origen, es basura que parece uno.
+ */
+export function esValorUtmSinResolver(valor: string | null | undefined): boolean {
+  const v = (valor ?? '').trim()
+  if (!v) return false
+  let d = v
+  try {
+    d = decodeURIComponent(v)
+  } catch {
+    /* se queda con el valor tal cual */
+  }
+  return (
+    /^x{3,}$/i.test(d) ||
+    /^[x_-]{3,}$/i.test(d) ||
+    /\{\{.*\}\}/.test(d) ||
+    /^\{[a-z_.]+\}$/i.test(d) ||
+    /^\[[a-z_. ]+\]$/i.test(d) ||
+    /^(undefined|null|nan|none|todo|tbd|test|prueba)$/i.test(d)
+  )
+}
+
 export type AvisoUtm = { nivel: 'error' | 'aviso'; mensaje: string }
 
 /** Revisa un enlace ya existente y dice qué le falta para poder atribuirse. */
@@ -85,6 +109,12 @@ export function validarUrlUtm(raw: string): AvisoUtm[] {
   }
   for (const [k, v] of q.entries()) {
     if (!k.startsWith('utm_')) continue
+    if (esValorUtmSinResolver(v) && !(Object.values(MACROS_META) as string[]).includes(v)) {
+      avisos.push({
+        nivel: 'error',
+        mensaje: `${k} vale «${v}»: es un marcador sin rellenar y el lead llegaría con un origen falso.`,
+      })
+    }
     if (v !== v.trim() || /\s/.test(v)) avisos.push({ nivel: 'aviso', mensaje: `${k} contiene espacios.` })
     if (/\{\{.*\}\}/.test(v) && !/^\{\{[a-z.]+\}\}$/.test(v)) {
       avisos.push({ nivel: 'aviso', mensaje: `${k} tiene una macro mal formada.` })
