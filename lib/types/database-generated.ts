@@ -1,4 +1,4 @@
-// GENERADO — no editar a mano. Fuente: OpenAPI de PostgREST (2026-12-19T10:46:11.571Z).
+// GENERADO — no editar a mano. Fuente: OpenAPI de PostgREST (2026-12-20T12:39:24.873Z).
 // Regenerar con: npm run tipos:bd  (y commitear). El test tests/esquema-tenant-invariante.test.mjs
 // comprueba que este artefacto sigue fresco respecto al esquema vivo.
 // Espejo exacto del esquema public de Supabase; los tipos de APP siguen en lib/types/database.ts.
@@ -2541,6 +2541,7 @@ export type EsquemaPublico = {
         body: string
         sent_at: string
         created_at: string
+        sent_by_external_id: string | null
       }
       Insert: {
         id: string | undefined
@@ -2552,6 +2553,7 @@ export type EsquemaPublico = {
         body: string | undefined
         sent_at: string
         created_at: string | undefined
+        sent_by_external_id: string | null | undefined
       }
       Update: {
         id: string | undefined
@@ -2563,6 +2565,7 @@ export type EsquemaPublico = {
         body: string | undefined
         sent_at: string | undefined
         created_at: string | undefined
+        sent_by_external_id: string | undefined
       }
     }
     ConversationNotes: {
@@ -7083,6 +7086,44 @@ export type EsquemaPublico = {
         last_error: string | undefined
         meetings_seen: number | undefined
         created_at: string | undefined
+        updated_at: string | undefined
+      }
+    }
+    UserPrivate: {
+      Row: {
+        user_id: string
+        base_salary: number | string | null
+        fijo_unlock_type: string
+        fijo_min_sales: number
+        fijo_min_revenue: number | string
+        monthly_goal: number | string | null
+        dni: string | null
+        address: string | null
+        personal_email: string | null
+        updated_at: string
+      }
+      Insert: {
+        user_id: string
+        base_salary: number | string | null | undefined
+        fijo_unlock_type: string | undefined
+        fijo_min_sales: number | undefined
+        fijo_min_revenue: number | string | undefined
+        monthly_goal: number | string | null | undefined
+        dni: string | null | undefined
+        address: string | null | undefined
+        personal_email: string | null | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        user_id: string | undefined
+        base_salary: number | string | undefined
+        fijo_unlock_type: string | undefined
+        fijo_min_sales: number | undefined
+        fijo_min_revenue: number | string | undefined
+        monthly_goal: number | string | undefined
+        dni: string | undefined
+        address: string | undefined
+        personal_email: string | undefined
         updated_at: string | undefined
       }
     }
