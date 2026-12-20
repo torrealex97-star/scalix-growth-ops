@@ -140,6 +140,50 @@ class Q {
 }
 const cliente = (db) => ({ from: (t) => new Q(db, t) })
 
+// Cliente con la RPC atómica de contactos, igual que la usan los webhooks.
+const clienteConContactos = (db) => ({
+  from: (t) => new Q(db, t),
+  rpc(nombre, args) {
+    assert.equal(nombre, 'contacts_get_or_create')
+    const contactos = (db.contacts ??= [])
+    const email = String(args.p_email ?? '')
+      .trim()
+      .toLowerCase()
+    const phone = String(args.p_phone ?? '').replace(/\D/g, '')
+    const ghl = String(args.p_ghl_contact_id ?? '').trim()
+    assert.ok(email || phone || ghl, 'la RPC exige un identificador de contacto')
+    let c = contactos.find(
+      (x) =>
+        x.tenant_id === args.p_tenant_id &&
+        ((ghl && x.ghl_contact_id === ghl) ||
+          (email && String(x.email ?? '').toLowerCase() === email) ||
+          (phone && String(x.phone ?? '').replace(/\D/g, '') === phone))
+    )
+    let created = false
+    if (!c) {
+      c = {
+        id: crypto.randomUUID(),
+        tenant_id: args.p_tenant_id,
+        full_name: String(args.p_full_name ?? '').trim() || 'Sin nombre',
+        ghl_contact_id: ghl || null,
+        email: args.p_email ?? null,
+        phone: args.p_phone ?? null,
+        merged_into: null,
+      }
+      contactos.push(c)
+      created = true
+    }
+    return {
+      select: () => ({
+        maybeSingle: async () => ({
+          data: { id: c.id, full_name: c.full_name, ghl_contact_id: c.ghl_contact_id ?? null, created },
+          error: null,
+        }),
+      }),
+    }
+  },
+})
+
 test('registrarMensaje: crea la conversación, vincula el contacto de GHL y es idempotente', async () => {
   const db = { contacts: [{ id: 'ct1', tenant_id: 'T', ghl_contact_id: 'k1', merged_into: null }] }
   const sb = cliente(db)
@@ -153,6 +197,132 @@ test('registrarMensaje: crea la conversación, vincula el contacto de GHL y es i
   assert.equal(db.conversation_messages.length, 1)
   // El reintento NO duplicó el contador de no leídos.
   assert.equal(db.conversations[0].unread_count, 1)
+})
+
+test('registrarMensaje: crea el contacto con el nombre del payload y enlaza la conversación', async () => {
+  const db = {}
+  const r = await registrarMensaje(
+    clienteConContactos(db),
+    'T',
+    msg({ fullName: 'Ana García', email: 'ana@example.test' })
+  )
+  assert.equal(r.ok, true)
+  assert.equal(db.contacts.length, 1)
+  assert.equal(db.contacts[0].full_name, 'Ana García')
+  assert.equal(db.contacts[0].ghl_contact_id, 'k1')
+  assert.equal(db.conversations[0].contact_id, db.contacts[0].id)
+})
+
+test('registrarMensaje: completa el nombre de un contacto existente que estaba «Sin nombre»', async () => {
+  const db = {
+    contacts: [{ id: 'ct1', tenant_id: 'T', ghl_contact_id: 'k1', full_name: 'Sin nombre', merged_into: null }],
+  }
+  const r = await registrarMensaje(clienteConContactos(db), 'T', msg({ fullName: 'Ana García' }))
+  assert.equal(r.ok, true)
+  assert.equal(db.contacts[0].full_name, 'Ana García')
+  assert.equal(db.conversations[0].contact_id, 'ct1')
+})
+
+test('registrarMensaje: enlaza una conversación existente sin contacto al recibir un mensaje', async () => {
+  const db = {
+    conversations: [
+      {
+        id: 'C1',
+        tenant_id: 'T',
+        source: 'ghl',
+        external_id: 'g1',
+        channel: 'instagram',
+        status: 'abierta',
+        last_inbound_at: null,
+        last_message_at: null,
+        first_reply_at: null,
+        unread_count: 0,
+        snoozed_until: null,
+        labels: [],
+        contact_id: null,
+        contact_external_id: 'k1',
+      },
+    ],
+  }
+  const r = await registrarMensaje(clienteConContactos(db), 'T', msg({ fullName: 'Ana García' }))
+  assert.equal(r.ok, true)
+  const contacto = db.contacts.find((c) => c.ghl_contact_id === 'k1')
+  assert.ok(contacto)
+  assert.equal(db.conversations[0].contact_id, contacto.id)
+  assert.equal(db.conversation_messages.length, 1)
+})
+
+test('registrarMensaje: si el payload no trae nombre, usa la ficha del contacto de GHL', async () => {
+  const db = {}
+  const pedidos = []
+  const r = await registrarMensaje(clienteConContactos(db), 'T', msg(), {
+    leerContacto: async (id) => {
+      pedidos.push(id)
+      return { ghlContactId: id, nombre: 'Luis Pérez', email: 'luis@example.test', phone: null }
+    },
+  })
+  assert.deepEqual(pedidos, ['k1'])
+  assert.equal(r.ok, true)
+  assert.equal(db.contacts[0].full_name, 'Luis Pérez')
+  assert.equal(db.conversations[0].contact_id, db.contacts[0].id)
+})
+
+test('registrarMensaje: la ficha de GHL completa el nombre sin borrar email ni teléfono del payload', async () => {
+  const db = {}
+  const r = await registrarMensaje(
+    clienteConContactos(db),
+    'T',
+    msg({ email: 'ana@example.test', phone: '+34 600 111 222' }),
+    {
+      leerContacto: async (id) => ({ ghlContactId: id, nombre: 'Ana García', email: null, phone: null }),
+    }
+  )
+  assert.equal(r.ok, true)
+  assert.equal(db.contacts[0].full_name, 'Ana García')
+  assert.equal(db.contacts[0].email, 'ana@example.test')
+  assert.equal(db.contacts[0].phone, '+34 600 111 222')
+})
+
+test('registrarMensaje: si la ficha de contacto no se puede leer, guarda la conversación igual', async () => {
+  const db = {}
+  const r = await registrarMensaje(clienteConContactos(db), 'T', msg(), { leerContacto: async () => null })
+  assert.equal(r.ok, true)
+  assert.equal((db.contacts ?? []).length, 0)
+  assert.equal(db.conversations[0].contact_id, null)
+  assert.equal(db.conversation_messages.length, 1)
+})
+
+test('registrarMensaje: si falla la resolución del contacto en una conversación existente, guarda el mensaje', async () => {
+  const db = {
+    conversations: [
+      {
+        id: 'C1',
+        tenant_id: 'T',
+        source: 'ghl',
+        external_id: 'g1',
+        channel: 'instagram',
+        status: 'abierta',
+        last_inbound_at: null,
+        last_message_at: null,
+        first_reply_at: null,
+        unread_count: 0,
+        snoozed_until: null,
+        labels: [],
+        contact_id: null,
+        contact_external_id: 'k1',
+      },
+    ],
+  }
+  const sb = {
+    from: (t) => new Q(db, t),
+    rpc: () => ({
+      select: () => ({ maybeSingle: async () => ({ data: null, error: { message: 'BD caída' } }) }),
+    }),
+  }
+  const r = await registrarMensaje(sb, 'T', msg({ fullName: 'Ana García' }))
+  assert.equal(r.ok, true)
+  assert.equal(db.conversations[0].contact_id, null)
+  assert.equal(db.conversation_messages.length, 1)
 })
 
 test('registrarMensaje: respuesta humana después del entrante actualiza estado, primera respuesta y deja auditoría', async () => {
@@ -280,6 +450,22 @@ test('registrarMensaje: el modo de las nuevas solo se consulta al CREAR una conv
   assert.equal(consultas, 1)
 })
 
+test('ingesta: lee nombre, email y teléfono del contacto si el payload los trae', () => {
+  const m = msg({
+    fullName: 'Ana García',
+    email: 'ana@example.test',
+    phone: '+34 600 111 222',
+    contact: { firstName: 'Otro' },
+  })
+  assert.deepEqual(m.contacto, {
+    ghlContactId: 'k1',
+    nombre: 'Ana García',
+    email: 'ana@example.test',
+    phone: '+34 600 111 222',
+  })
+  assert.equal(msg().contacto, undefined)
+})
+
 test('el campo `origen` del workflow se normaliza y lo desconocido no se inventa', () => {
   assert.equal(msg({ origen: 'comentario' }).origen, 'comentario')
   assert.equal(msg({ origen: 'Seguidor' }).origen, 'seguidor')
@@ -389,7 +575,10 @@ test('webhook: la ruta resuelve el nombre del setter de GHL solo al guardar y de
   assert.match(r, /descargarUsuariosGhl\(ghlCfg/)
   assert.match(r, /nombreAsignado: async \(externalId\)/)
   assert.match(r, /eco\.autor === 'ia' \? \{ \.\.\.eco, asignadoExternoId: undefined \}/)
+  assert.match(r, /leerContacto: async \(externalId\)/)
+  assert.match(r, /leerContactoGhl\(ghlCfg, externalId, fetch, Date\.now\(\) \+ 4_000\)/)
   const p = readFileSync('lib/conversaciones/persistir.ts', 'utf8')
   assert.match(p, /assignee_external_id: asignadoNuevo/)
   assert.match(p, /cambioAsignado/)
+  assert.match(p, /resolverContactoGhl\(/)
 })

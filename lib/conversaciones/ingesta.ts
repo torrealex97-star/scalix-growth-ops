@@ -2,6 +2,7 @@
 // Idempotente por `external_id`: el mismo mensaje por webhook y por sincronización es UNA fila. Patrones de
 // Chatwoot (MIT): responder 200 enseguida, y los ECOS de nuestros propios envíos no se tratan como mensajes del lead.
 
+import { nombreDeContactoGhl, type ContactoGhl } from './contacto-ghl'
 import { normalizarOrigen, normalizarPublicacion, type Origen } from './origen'
 
 export type AutorMensaje = 'lead' | 'humano' | 'ia' | 'sistema'
@@ -23,6 +24,8 @@ export type MensajeNormalizado = {
   asignadoExternoId?: string
   /** Id del usuario de GHL que escribió el mensaje saliente (`userId`); `null` si no lo informó. */
   enviadoPorExterno?: string | null
+  /** Nombre/email/teléfono del contacto si el payload del webhook los trae (opcional). */
+  contacto?: ContactoGhl
 }
 
 type Json = Record<string, unknown>
@@ -63,10 +66,27 @@ export function normalizarMensajeGhl(
   // El setter humano asignado: primero la asignación de la conversación; si no viene, el usuario del mensaje.
   const asignado =
     txt(payload.assignedTo) || txt(payload.assignedToUserId) || txt(payload.assignedUserId) || txt(payload.userId)
+  const contactId = txt(payload.contactId) || null
+  const contactoRaw = esObjeto(payload.contact) ? payload.contact : {}
+  const nombreContacto = nombreDeContactoGhl({
+    name: contactoRaw.name,
+    firstName: contactoRaw.firstName ?? payload.firstName ?? payload.first_name,
+    lastName: contactoRaw.lastName ?? payload.lastName ?? payload.last_name,
+    fullName: contactoRaw.fullName ?? payload.fullName,
+    contactName: contactoRaw.contactName ?? payload.contactName ?? payload.contact_name,
+  })
+  const emailContacto =
+    txt(contactoRaw.email) || txt(payload.contactEmail) || txt(payload.contact_email) || txt(payload.email) || null
+  const phoneContacto =
+    txt(contactoRaw.phone) || txt(payload.contactPhone) || txt(payload.contact_phone) || txt(payload.phone) || null
+  const contacto =
+    nombreContacto || emailContacto || phoneContacto
+      ? { ghlContactId: contactId, nombre: nombreContacto, email: emailContacto, phone: phoneContacto }
+      : undefined
   return {
     externalId,
     conversationExternalId,
-    contactExternalId: txt(payload.contactId) || null,
+    contactExternalId: contactId,
     canal: canalDe(txt(payload.messageType) || txt(payload.type)),
     direccion,
     autor,
@@ -77,6 +97,7 @@ export function normalizarMensajeGhl(
     ...(asignado ? { asignadoExternoId: asignado } : {}),
     // Solo en mensajes salientes de una persona: el remitente permite atribuir la agenda al setter que escribió.
     enviadoPorExterno: direccion === 'saliente' && autor === 'humano' ? txt(payload.userId) || null : null,
+    ...(contacto ? { contacto } : {}),
   }
 }
 
