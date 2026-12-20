@@ -326,6 +326,14 @@ export const NAV_SECTIONS: NavSection[] = [
         roles: [...LEAD, 'marketing'],
       },
       {
+        // Parte de escalado: inversión, embudo de DMs y de pago, visitas por página, origen por UTM y salud
+        // del tracking en una pantalla, para no pedir el parte por fuera de la app.
+        label: 'Parte de escalado',
+        href: '/parte',
+        icon: ClipboardList,
+        roles: [...LEAD, 'marketing'],
+      },
+      {
         label: 'Instagram',
         href: '/instagram',
         icon: Camera,
