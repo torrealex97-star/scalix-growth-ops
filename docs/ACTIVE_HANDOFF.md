@@ -1,5 +1,18 @@
 # ✅ EN `main` desde el 29-nov (`6952fc9f`) — auditoría W0–W13 fusionada; debajo solo queda lo externo
 
+**Reconciliación de migraciones recientes y ajustes de cualificación (20-dic, Buffy).** `npm run auditar:drift`
+quedó en **168 ficheros · 0 sin fila · 13 filas sin fichero** (las 13 históricas ya clasificadas). Se renumeraron en
+`schema_migrations` 8 filas que se habían aplicado con la marca de tiempo del momento (mismo SQL que el fichero:
+`20261215100000` mcp_reader, `20261215110000` mcp_writer, `20261215120000` mcp_roles_heredan_authenticated,
+`20261216100000` guion_versiones, `20261218100000` conversaciones_analisis, `20261220100000` remitente_ghl,
+`20261220140000` user_private, `20261220160000` meta_diccionario_entidades) y se fusionó la fila suelta del grant del
+writer en `20261215120000` (mismo efecto). Sondas previas: `has_table_privilege` de `mcp_reader` en las 4 tablas, membresía
+`authenticated` para reader y writer y `GRANT mcp_reader TO postgres WITH SET TRUE`. Se borraron 5 copias ` 2.sql`
+sin seguimiento (idénticas a su original). Ajustes de cualificación: fusión que no borra datos con huecos o respuestas
+mal formadas; el lead scoring usa la última respuesta legible (no la más alta) y no confunde importes con notas 1–10;
+webhooks de Calendly y GHL no escriben la cualificación si la lectura previa falla; reparación de Typeform idempotente
+por valor y sin retroceder; el auditor de deriva no reescribe el informe si solo cambia `_Medido:_`.
+
 **✅ PRODUCCIÓN RECUPERADA (11-dic 11:15Z, Buffy).** El 10-dic a las 22:25:35Z Vercel bloqueó el equipo
 por CPU de Fluid (`FAIR_USE_LIMITS_EXCEEDED`, `blockedDueToOverageType: fluidCpuDuration`) y todas las
 rutas dieron `402 DEPLOYMENT_DISABLED` durante ~13 h. El deployment de `main` siempre estuvo `READY` +

@@ -55,3 +55,7 @@ playwright-report/
 # nunca en el repo (pueden contener transcripciones completas de conversaciones).
 .cloud-attachments/
 .interface-design/
+
+# Capturas de verificación visual: artefacto local de una sesión de QA, nunca al repo
+# (pueden mostrar datos de subcuenta y no son código ni documentación).
+verificacion-visual-*/

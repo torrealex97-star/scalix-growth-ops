@@ -41,7 +41,7 @@ El cron `/api/_/evergreen/cron/conversaciones-analisis` (10:00 UTC) lee las conv
 últimas 24 h de cada subcuenta (los últimos 80 mensajes de cada hilo), independientemente de que el agente esté encendido o
 de que atienda un setter humano, y pide a la IA de la subcuenta un JSON con: si la persona es el perfil y por qué, si
 agenda y por qué, la fase, un resumen y una recomendación. Se guarda una fila por conversación y día de Madrid en
-`conversation_analyses` (migración `20261218100000_conversaciones_analisis.sql`, pendiente de aplicar en producción). El
+`conversation_analyses` (migración `20261218100000_conversaciones_analisis.sql`, aplicada y registrada en producción el 20-dic). El
 botón «Analizar ahora» (POST de la misma ruta con sesión de `admin`/`director`) analiza solo la subcuenta de la URL y
 hasta 12 conversaciones por pasada; si quedan pendientes, se pueden analizar en la siguiente pasada o pulsando otra vez.
 Sin IA conectada en la subcuenta no se llama al modelo. La pantalla resume: perfil sí/no/duda, de los perfiles cuántos
@@ -306,9 +306,9 @@ conectar el envío directo de Meta más adelante sin cambiar las reglas. No se u
   publicación) en el webhook de mensajes. La respuesta pública al comentario queda en GHL; el motor responde en DM.
 - **Datos:** `conversation_automations`, `conversation_automation_runs` (idempotencia por regla, conversación y mensaje
   disparador) y `conversation_outbox`. RLS restrictiva por subcuenta, lectura para roles de gestión y escritura solo por
-  rutas de servidor (service role). La migración `20261218120000_conversaciones_automatizaciones.sql` **no está aplicada
-  en producción**: hasta aplicarla, la pantalla avisa y no se envía nada. El dry-run `BEGIN…ROLLBACK` del 18-dic pasó
-  con aislamiento A/B y límites 200/200/1; `authenticated` solo conserva `SELECT` (sin REFERENCES/TRIGGER).
+  rutas de servidor (service role). La migración `20261218120000_conversaciones_automatizaciones.sql` está aplicada y
+  registrada en producción. El dry-run `BEGIN…ROLLBACK` del 18-dic pasó con aislamiento A/B y límites 200/200/1;
+  `authenticated` solo conserva `SELECT` (sin REFERENCES/TRIGGER).
 - **Rutas:** `GET/POST/PUT/DELETE /api/[tenant]/evergreen/conversaciones/automatizaciones`,
   `POST …/automatizaciones/ejecutar` y `GET /api/[tenant]/evergreen/cron/conversaciones-automatizaciones` (solo
   `CRON_SECRET`, declarado en `lib/ops/sync-health.ts`).

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { evaluarLeadScore } from '../lib/metrics/cualificacion.ts'
+import { fusionarCualificacion } from '../lib/contacts/cualificacion.ts'
 
 test('puntúa alto cuando compromiso, ingresos e inversión son altos', () => {
   const result = evaluarLeadScore([
@@ -93,4 +94,67 @@ test('las dudas declaradas puntúan, pero no se confunden con falta de datos', (
 
   assert.notEqual(result.nivel, 'sin_datos')
   assert.notEqual(result.puntuacion, null)
+})
+
+test('si dos preguntas miden la misma dimensión, manda la última respuesta legible', () => {
+  const result = evaluarLeadScore([
+    { pregunta: '¿Puedes invertir tiempo y dinero?', respuesta: 'Lista para empezar de inmediato' },
+    { pregunta: '¿Cuál es tu compromiso?', respuesta: 'Ahora no es mi momento' },
+    { pregunta: 'Ingresos mensuales', respuesta: 'Más de 3.000€' },
+  ])
+
+  const compromiso = result.dimensiones.find((d) => d.clave === 'compromiso')
+  assert.equal(compromiso?.puntuacion, 0)
+  assert.equal(result.nivel, 'medio')
+})
+
+test('una respuesta de ingresos ilegible no borra una lectura anterior válida', () => {
+  const result = evaluarLeadScore([
+    { pregunta: 'Ingresos mensuales', respuesta: 'Más de 3.000€' },
+    { pregunta: '¿Cuánto ganas al mes?', respuesta: 'depende del mes' },
+  ])
+
+  const capacidad = result.dimensiones.find((d) => d.clave === 'capacidad')
+  assert.equal(capacidad?.puntuacion, 10)
+})
+
+test('un «no» exacto es negativa, no falta de datos', () => {
+  const result = evaluarLeadScore([
+    { pregunta: '¿Puedes invertir?', respuesta: 'No' },
+    { pregunta: 'Compromiso', respuesta: 'No' },
+  ])
+
+  assert.equal(result.dimensiones.find((d) => d.clave === 'inversion')?.puntuacion, 0)
+  assert.equal(result.dimensiones.find((d) => d.clave === 'compromiso')?.puntuacion, 0)
+})
+
+test('la fusión ignora huecos y datos mal formados sin borrar lo que ya había', () => {
+  const f = fusionarCualificacion(
+    {
+      ingresos: '1500',
+      instagram: 'ana',
+      respuestas: [
+        { q: 'Ingresos', a: '1500' },
+        { q: '¿Cómo te sientes?', a: 'Quiero un cambio' },
+      ],
+    },
+    {
+      ingresos: '2000',
+      instagram: null,
+      respuestas: [
+        { q: 'ingresos', a: '2000' },
+        { q: '¿Como te sientes?', a: '' },
+        null,
+        { q: 'Sin respuesta', a: '   ' },
+      ],
+    }
+  )
+
+  assert.equal(f.ingresos, '2000')
+  assert.equal(f.instagram, 'ana')
+  assert.deepEqual(f.respuestas, [
+    { q: '¿Cómo te sientes?', a: 'Quiero un cambio' },
+    { q: 'ingresos', a: '2000' },
+  ])
+  assert.equal(fusionarCualificacion(f, { ingresos: '' }).ingresos, '2000')
 })

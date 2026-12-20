@@ -45,6 +45,20 @@ const sb = createClient(url, key, { auth: { persistSession: false, autoRefreshTo
 const PREGUNTA_CUALIFICA =
   /ingres|generando al mes|facturas|cuanto ganas|invertir|invirtiendo|inversion|compromiso|comprometid|escala del 1 al 10|capacidad economica/i
 
+// Postgres jsonb devuelve las claves ordenadas (`{a,q}`) y JS las conserva en el orden de inserción
+// (`{q,a}`). Se comparan los valores con las claves ordenadas para no reescribir lo que no cambió.
+const ordenarClaves = (v) =>
+  Array.isArray(v)
+    ? v.map(ordenarClaves)
+    : v && typeof v === 'object'
+      ? Object.fromEntries(
+          Object.keys(v)
+            .sort()
+            .map((k) => [k, ordenarClaves(v[k])])
+        )
+      : v
+const igualdadDeValor = (a, b) => JSON.stringify(ordenarClaves(a)) === JSON.stringify(ordenarClaves(b))
+
 const stats = {
   eventos: 0,
   sinContacto: 0,
@@ -104,9 +118,11 @@ for (const tenant of tenants ?? []) {
       }
       const contacto = contactos[0]
       const actual = contacto.qualification ?? null
-      const fusionada = fusionarCualificacion(actual, r.cualificacion)
+      // El historial se procesa de antiguo a reciente: lo que ya está guardado puede ser de un
+      // evento posterior y manda. El evento solo rellena lo que falta (así re-ejecutar no retrocede).
+      const fusionada = fusionarCualificacion(r.cualificacion, actual ?? {})
       let cambio = false
-      if (JSON.stringify(fusionada) !== JSON.stringify(actual)) {
+      if (!igualdadDeValor(fusionada, actual)) {
         cambio = true
         stats.contactosActualizados++
         if (escribir) {
@@ -131,8 +147,8 @@ for (const tenant of tenants ?? []) {
       for (const cita of citas ?? []) {
         if (/cancel/i.test(cita.status ?? '')) continue
         const propia = cita.qualification ?? null
-        const fusionCita = fusionarCualificacion(propia, r.cualificacion)
-        if (JSON.stringify(fusionCita) === JSON.stringify(propia)) continue
+        const fusionCita = fusionarCualificacion(r.cualificacion, propia ?? {})
+        if (igualdadDeValor(fusionCita, propia)) continue
         cambio = true
         stats.citasActualizadas++
         if (escribir) {
