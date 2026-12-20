@@ -1173,6 +1173,36 @@ export default function AppointmentsPage() {
     }
   }
 
+  // Solo liderazgo reasigna (afecta a la atribución de comisiones); el endpoint lo vuelve a comprobar.
+  const canReasignarSetter = isLeadership(currentUserRole as AppRole)
+  const [setterGuardandoId, setSetterGuardandoId] = useState<string | null>(null)
+  const reasignarSetter = async (appointmentId: string, value: string) => {
+    const setterId = value === '__none__' ? null : value
+    const actual = appointments.find((a) => a.id === appointmentId)
+    if (!actual || (actual.setter_id ?? null) === setterId) return
+    setSetterGuardandoId(appointmentId)
+    try {
+      const res = await fetch(`/api/${tenant}/evergreen/appointments/reassign-setter`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ appointmentId, setterId }),
+      })
+      const data = await res.json()
+      if (!res.ok || data?.error) throw new Error(data?.error || 'No se pudo reasignar el setter')
+      const nuevo = setterId ? (setters.find((s) => s.id === setterId) ?? null) : null
+      handleSetterChanged(appointmentId, nuevo ? { id: nuevo.id, full_name: nuevo.full_name } : null)
+      toast.success('Setter reasignado')
+    } catch (err) {
+      toast.error('No se pudo reasignar el setter', { description: err instanceof Error ? err.message : undefined })
+    } finally {
+      setSetterGuardandoId(null)
+    }
+  }
+
+  // El handler cambia en cada render; la columna lo lee por ref para no invalidar el useMemo de columnas.
+  const reasignarSetterRef = useRef(reasignarSetter)
+  reasignarSetterRef.current = reasignarSetter
+
   const handleSetterChanged = (id: string, setter: { id: string; full_name: string } | null) => {
     setAppointments((prev) =>
       prev.map((a) =>
@@ -1298,9 +1328,30 @@ export default function AppointmentsPage() {
       columnHelper.display({
         id: 'setter',
         header: 'Setter',
-        cell: ({ row }) => (
-          <span className="text-muted-foreground text-sm">{row.original.setter?.full_name || '—'}</span>
-        ),
+        cell: ({ row }) =>
+          canReasignarSetter ? (
+            <div onClick={(e) => e.stopPropagation()}>
+              <Select
+                value={row.original.setter_id ?? '__none__'}
+                onValueChange={(v) => void reasignarSetterRef.current(row.original.id, v)}
+                disabled={setterGuardandoId === row.original.id}
+              >
+                <SelectTrigger className="h-8 w-[150px] text-sm" aria-label="Setter de la agenda">
+                  <SelectValue placeholder="Sin setter" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">Sin setter</SelectItem>
+                  {setters.map((u) => (
+                    <SelectItem key={u.id} value={u.id}>
+                      {u.full_name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          ) : (
+            <span className="text-muted-foreground text-sm">{row.original.setter?.full_name || '—'}</span>
+          ),
       }),
       columnHelper.display({
         id: 'closer',
@@ -1458,6 +1509,9 @@ export default function AppointmentsPage() {
       }),
     ],
     [
+      canReasignarSetter,
+      setterGuardandoId,
+      setters,
       closerConflicts,
       devueltos,
       reassigningConflictId,
