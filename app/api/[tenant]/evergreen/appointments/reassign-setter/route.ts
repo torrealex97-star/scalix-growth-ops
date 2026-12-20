@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireTenant } from '@/lib/auth/requireTenant'
+import { setterDeLaSubcuenta } from '@/lib/appointments/closer'
 
 export const runtime = 'nodejs'
 
@@ -34,16 +35,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     if (!appt) return NextResponse.json({ error: 'Agenda no encontrada' }, { status: 404 })
 
     if (setterId) {
-      const { data: setter, error: setterErr } = await sb
-        .from('users')
-        .select('id, roles(key)')
-        .eq('id', setterId)
-        .single()
-      if (setterErr)
-        return NextResponse.json({ error: `No se pudo comprobar el setter: ${setterErr.message}` }, { status: 500 })
-      const setterRole = (setter?.roles as { key?: string } | null)?.key
-      if (!setter || (setterRole !== 'setter' && setterRole !== 'admin')) {
-        return NextResponse.json({ error: 'El usuario elegido no es un setter válido' }, { status: 400 })
+      let setter: { id: string } | null
+      try {
+        setter = await setterDeLaSubcuenta(sb, t.tenantId, setterId, t.isSuperAdmin)
+      } catch (e) {
+        return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 })
+      }
+      if (!setter) {
+        return NextResponse.json(
+          { error: 'El usuario elegido no es un setter válido de esta subcuenta' },
+          { status: 400 }
+        )
       }
     }
 

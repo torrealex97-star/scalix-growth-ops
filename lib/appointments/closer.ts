@@ -64,3 +64,30 @@ export function proveedorDeReasignacion(c: CitaParaReasignar, ahora = new Date()
   }
   return 'solo_app'
 }
+
+/**
+ * Setter válido PARA ESTA SUBCUENTA (mismo motivo que el closer: `users` no tiene tenant_id, así que hay
+ * que mirar `tenant_members`). Acepta setter o admin, igual que la lista que ofrece la pantalla.
+ */
+export async function setterDeLaSubcuenta(
+  sb: SupabaseClient,
+  tenantId: string,
+  setterId: string,
+  isSuperAdmin = false
+): Promise<{ id: string } | null> {
+  const { data, error } = await sb.from('users').select('id, roles(key)').eq('id', setterId).maybeSingle()
+  if (error) throw new Error(`No se pudo comprobar el setter: ${error.message}`)
+  const rol = (data?.roles as { key?: string } | null)?.key
+  if (!data || (rol !== 'setter' && rol !== 'admin')) return null
+  if (!isSuperAdmin) {
+    const { data: miembro, error: miembroErr } = await sb
+      .from('tenant_members')
+      .select('id')
+      .eq('tenant_id', tenantId)
+      .eq('user_id', setterId)
+      .maybeSingle()
+    if (miembroErr) throw new Error(`No se pudo comprobar la pertenencia del setter: ${miembroErr.message}`)
+    if (!miembro) return null
+  }
+  return { id: data.id as string }
+}

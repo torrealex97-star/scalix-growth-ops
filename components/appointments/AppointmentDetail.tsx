@@ -7,7 +7,7 @@ import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
 import { CalendarPopover } from '@/components/ui/calendar-popover'
-import { Loader2, Trash2, Phone } from 'lucide-react'
+import { Loader2, Trash2, Phone, Pencil } from 'lucide-react'
 import { formatDateTime, formatDate } from '@/lib/utils'
 import { fireConfetti, cheerMessage } from '@/lib/confetti'
 import { toast } from 'sonner'
@@ -1090,13 +1090,23 @@ export function AppointmentDetail({
                 type="button"
                 onClick={() => setEditingCloser(true)}
                 disabled={closerSaving}
-                className="hover:underline hover:text-brand-400 disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 rounded-sm hover:text-brand-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 disabled:opacity-60"
                 title="Cambiar closer"
               >
                 {closerSaving ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin inline" />
                 ) : (
-                  (appointment.closer?.full_name ?? '—')
+                  <>
+                    {appointment.closer?.full_name ? (
+                      appointment.closer.full_name
+                    ) : (
+                      <span className="text-amber-500">Sin closer</span>
+                    )}
+                    <span className="inline-flex items-center gap-1 text-xs text-brand-400">
+                      <Pencil className="w-3 h-3" aria-hidden="true" />
+                      {appointment.closer?.full_name ? 'Cambiar' : 'Asignar'}
+                    </span>
+                  </>
                 )}
               </button>
             ) : (
@@ -1135,13 +1145,23 @@ export function AppointmentDetail({
                 type="button"
                 onClick={() => setEditingSetter(true)}
                 disabled={setterSaving}
-                className="hover:underline hover:text-brand-400 disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 rounded-sm hover:text-brand-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 disabled:opacity-60"
                 title="Cambiar setter"
               >
                 {setterSaving ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin inline" />
                 ) : (
-                  (appointment.setter?.full_name ?? '—')
+                  <>
+                    {appointment.setter?.full_name ? (
+                      appointment.setter.full_name
+                    ) : (
+                      <span className="text-amber-500">Sin setter</span>
+                    )}
+                    <span className="inline-flex items-center gap-1 text-xs text-brand-400">
+                      <Pencil className="w-3 h-3" aria-hidden="true" />
+                      {appointment.setter?.full_name ? 'Cambiar' : 'Asignar'}
+                    </span>
+                  </>
                 )}
               </button>
             ) : (
