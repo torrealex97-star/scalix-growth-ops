@@ -141,7 +141,9 @@ export function DiccionarioMeta({ tenant, dias = 30 }: { tenant: string; dias?: 
                     <span className="font-medium">{x.nombre}</span>
                     <span className="text-muted-foreground">
                       {' '}
-                      · {x.conjunto} · {x.campana} · {x.problemas.map(textoProblemaUrlTags).join('; ')}
+                      · {x.conjunto} · {x.campana}
+                      {x.gasto !== null ? ` · ${formatNumber(Math.round(x.gasto))} € en 90 días` : ''} ·{' '}
+                      {x.problemas.map(textoProblemaUrlTags).join('; ')}
                     </span>
                   </li>
                 ))}

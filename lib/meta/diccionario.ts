@@ -325,6 +325,8 @@ export type AnuncioSinTracking = {
   conjunto: string
   campana: string
   estadoEfectivo: string | null
+  /** Gasto de los últimos 90 días; null = sin dato (no es un 0). Ordena la lista: primero lo que más gasta. */
+  gasto: number | null
   problemas: ProblemaUrlTags[]
 }
 
@@ -341,7 +343,11 @@ export type AuditoriaDiccionario = {
 /** Estados efectivos en los que el anuncio no puede gastar ya: no hace falta avisar por ellos. */
 const ESTADOS_INACTIVOS = new Set(['DELETED', 'ARCHIVED'])
 
-export function auditarDiccionario(entidades: EntidadMeta[], historial: NombreHistorico[] = []): AuditoriaDiccionario {
+export function auditarDiccionario(
+  entidades: EntidadMeta[],
+  historial: NombreHistorico[] = [],
+  gastoPorAnuncio?: Map<string, number>
+): AuditoriaDiccionario {
   const d = crearDiccionario(entidades, historial)
   const anuncios = entidades.filter(
     (e) => e.nivel === 'anuncio' && !ESTADOS_INACTIVOS.has(String(e.estado ?? '').toUpperCase())
@@ -360,10 +366,17 @@ export function auditarDiccionario(entidades: EntidadMeta[], historial: NombreHi
         conjunto: r.conjunto.nombre,
         campana: r.campana.nombre,
         estadoEfectivo: a.estado_efectivo ?? null,
+        gasto: gastoPorAnuncio?.has(a.external_id) ? (gastoPorAnuncio.get(a.external_id) as number) : null,
         problemas: diagnosticoUrlTags(a.url_tags),
       })
     }
   }
+  // Primero lo que más gasta (los que importan); sin dato al final; a igualdad, por nombre para que sea estable.
+  sinTracking.sort((x, y) => {
+    if (x.gasto === null && y.gasto !== null) return 1
+    if (y.gasto === null && x.gasto !== null) return -1
+    return (y.gasto ?? 0) - (x.gasto ?? 0) || x.nombre.localeCompare(y.nombre)
+  })
   const campanas = entidades.filter((e) => e.nivel === 'campana')
   return {
     anuncios: anuncios.length,
@@ -377,4 +390,29 @@ export function auditarDiccionario(entidades: EntidadMeta[], historial: NombreHi
       sinClase: campanas.filter((c) => !c.clase).length,
     },
   }
+}
+
+// ───────────────────────── respaldo del catálogo de atribución ─────────────────────────
+
+export type AnuncioCatalogoDiccionario = {
+  external_id: string
+  campaign_external_id: string | null
+  name: string
+  adset_name: string | null
+}
+
+/**
+ * Anuncios del diccionario con la forma del catálogo de atribución. Usa el nombre de META (`nombre`), no el alias:
+ * el catálogo sirve para casar `utm_content` (que trae el nombre de Meta), y un alias lo rompería.
+ */
+export function anunciosParaCatalogo(anuncios: EntidadMeta[], conjuntos: EntidadMeta[]): AnuncioCatalogoDiccionario[] {
+  const nombreConjunto = new Map(conjuntos.map((c) => [c.external_id, limpio(c.nombre)]))
+  return anuncios
+    .filter((a) => a.nivel === 'anuncio' && limpio(a.nombre))
+    .map((a) => ({
+      external_id: a.external_id,
+      campaign_external_id: a.campana_external_id ?? null,
+      name: limpio(a.nombre),
+      adset_name: (a.conjunto_external_id ? nombreConjunto.get(a.conjunto_external_id) : undefined) || null,
+    }))
 }

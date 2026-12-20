@@ -201,3 +201,36 @@ test('los parámetros recomendados no tienen ningún problema según el propio d
   assert.deepEqual(diagnosticoUrlTags(PARAMETROS_URL_RECOMENDADOS), [])
   assert.equal(trackingOk(PARAMETROS_URL_RECOMENDADOS, true), true)
 })
+
+test('auditoría: la lista de anuncios a corregir va primero por gasto y el sin dato al final', () => {
+  const mal = { tracking_ok: false, url_tags: '' }
+  const a = auditarDiccionario(
+    [
+      ent('anuncio', 'a1', 'Barato', mal),
+      ent('anuncio', 'a2', 'Caro', mal),
+      ent('anuncio', 'a3', 'Sin dato', mal),
+      ent('anuncio', 'a4', 'Medio', mal),
+    ],
+    [],
+    new Map([
+      ['a1', 5],
+      ['a2', 530],
+      ['a4', 80],
+    ])
+  )
+  assert.deepEqual(
+    a.sinTracking.map((x) => x.nombre),
+    ['Caro', 'Medio', 'Barato', 'Sin dato']
+  )
+  assert.equal(a.sinTracking[3].gasto, null)
+  assert.equal(a.sinTracking[0].gasto, 530)
+})
+
+test('catálogo de atribución: el respaldo usa el nombre de Meta (no el alias) y el nombre del conjunto', async () => {
+  const { anunciosParaCatalogo } = await import('../lib/meta/diccionario.ts')
+  const r = anunciosParaCatalogo(
+    [ent('anuncio', 'a1', 'AD 17', { alias_manual: 'Ganador', campana_external_id: 'c1', conjunto_external_id: 's1' })],
+    [ent('conjunto', 's1', 'LOOKALIKE 2')]
+  )
+  assert.deepEqual(r, [{ external_id: 'a1', campaign_external_id: 'c1', name: 'AD 17', adset_name: 'LOOKALIKE 2' }])
+})

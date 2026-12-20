@@ -257,7 +257,15 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
 
   // ── Embudo de pago (Meta), solo conversión ──
   const a = consulta.agregados
-  const gastoTotal = a.ad_spend?.valor ?? 0
+  const gastoCanonico = a.ad_spend?.valor ?? null
+  if (gastoCanonico === null) {
+    huecos.push({
+      fuente: 'gasto de anuncios',
+      motivo:
+        'Sin gasto canónico en el periodo: CPM, CPC y CPL no son fiables y no se reparte entre consciencia y conversión.',
+    })
+  }
+  const gastoTotal = gastoCanonico ?? 0
   const gastoConsciencia = separacion?.consciencia.gasto ?? 0
   if (gastoConsciencia > gastoTotal + 0.01) {
     huecos.push({
@@ -361,9 +369,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     agregados: a,
     cash,
     embudoPagado: embudo,
-    gastoPorClase: separacion
-      ? { total: gastoTotal, conversion: gastoConversion, consciencia: gastoConsciencia }
-      : null,
+    gastoPorClase:
+      separacion && gastoCanonico !== null
+        ? { total: gastoTotal, conversion: gastoConversion, consciencia: gastoConsciencia }
+        : null,
     consciencia,
     vistasLandingMeta: separacion ? separacion.conversion.vistasLanding : null,
     visitas,

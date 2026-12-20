@@ -43,7 +43,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
   const desde = new Date(Date.now() - dias * 86_400_000).toISOString()
   const sb = cliente()
 
-  const [ent, ses] = await Promise.all([
+  const [ent, ses, gas] = await Promise.all([
     fetchAllRows<EntidadMeta>(
       () => sb.from('meta_entidades').select(COLUMNAS).eq('tenant_id', t.tenantId).order('external_id'),
       { maxPages: MAX_PAGINAS }
@@ -55,7 +55,13 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
           .select('ad_id:raw_parameters->>ad_id')
           .eq('tenant_id', t.tenantId)
           .gte('started_at', desde)
+          // Solo las sesiones que traen ad_id: leer todas duplicaría la lectura de «Salud del tracking».
+          .not('raw_parameters->>ad_id', 'is', null)
           .order('id'),
+      { maxPages: MAX_PAGINAS }
+    ),
+    fetchAllRows<{ external_id: string; spend: number | string | null }>(
+      () => sb.from('campaign_ads').select('external_id,spend').eq('tenant_id', t.tenantId).order('external_id'),
       { maxPages: MAX_PAGINAS }
     ),
   ])
@@ -64,7 +70,12 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
   }
 
   const diccionario = crearDiccionario(ent.rows)
-  const auditoria = auditarDiccionario(ent.rows)
+  // El gasto (últimos 90 días, de campaign_ads) solo ordena la lista: si no se puede leer, se ordena por nombre
+  // y cada anuncio queda con gasto null (sin dato), nunca con 0.
+  const gastoPorAnuncio = gas.error
+    ? undefined
+    : new Map(gas.rows.map((g) => [String(g.external_id), Number(g.spend) || 0] as const))
+  const auditoria = auditarDiccionario(ent.rows, [], gastoPorAnuncio)
 
   // IDs de anuncio que llegan en las sesiones: ¿tienen nombre? Si la lectura de sesiones falla se declara
   // como hueco (`idsEnSesiones: null`), nunca como «0 sin nombre».
