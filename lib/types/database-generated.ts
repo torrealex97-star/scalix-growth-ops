@@ -795,6 +795,35 @@ export type EsquemaPublico = {
         attribution_status: string | undefined
       }
     }
+    AudienciaMiembros: {
+      Row: {
+        id: string
+        tenant_id: string
+        segmento: string
+        plataforma: string
+        audiencia_id: string
+        contact_id: string
+        sincronizado_en: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        segmento: string
+        plataforma: string
+        audiencia_id: string
+        contact_id: string
+        sincronizado_en: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        segmento: string | undefined
+        plataforma: string | undefined
+        audiencia_id: string | undefined
+        contact_id: string | undefined
+        sincronizado_en: string | undefined
+      }
+    }
     AuditLogs: {
       Row: {
         id: string

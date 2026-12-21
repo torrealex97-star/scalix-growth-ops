@@ -6,28 +6,28 @@ hasta que alguien la enciende a propósito.
 
 ## Qué hay
 
-| Pieza | Fichero |
-|---|---|
-| Catálogo de eventos internos y su nombre en cada plataforma (estándar o personalizado) | `lib/conversiones/catalogo.ts` |
-| Normalización y hash de correo, teléfono (E.164) e identificador propio | `lib/conversiones/identidad.ts` |
-| Constructor y emisor de TikTok Events API | `lib/conversiones/tiktok.ts` |
-| Constructor y emisor de Google Ads (subida de conversiones de clic) | `lib/conversiones/google-ads.ts` |
-| Meta (Conversions API) | `lib/meta/capi.ts` (ya existía; ahora admite nombre libre y `custom_data`) |
-| Configuración por destino, apagada por defecto | `lib/conversiones/config.ts` |
-| Despachador único: un evento del negocio → todas las plataformas activas | `lib/conversiones/despacho.ts` |
-| Identidad de un contacto (datos + último clic de su visita) | `lib/conversiones/contacto.ts` |
-| Estado y envío de prueba (admin) | `app/api/[tenant]/evergreen/settings/integraciones/conversiones/route.ts` |
+| Pieza                                                                                  | Fichero                                                                    |
+| -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Catálogo de eventos internos y su nombre en cada plataforma (estándar o personalizado) | `lib/conversiones/catalogo.ts`                                             |
+| Normalización y hash de correo, teléfono (E.164) e identificador propio                | `lib/conversiones/identidad.ts`                                            |
+| Constructor y emisor de TikTok Events API                                              | `lib/conversiones/tiktok.ts`                                               |
+| Constructor y emisor de Google Ads (subida de conversiones de clic)                    | `lib/conversiones/google-ads.ts`                                           |
+| Meta (Conversions API)                                                                 | `lib/meta/capi.ts` (ya existía; ahora admite nombre libre y `custom_data`) |
+| Configuración por destino, apagada por defecto                                         | `lib/conversiones/config.ts`                                               |
+| Despachador único: un evento del negocio → todas las plataformas activas               | `lib/conversiones/despacho.ts`                                             |
+| Identidad de un contacto (datos + último clic de su visita)                            | `lib/conversiones/contacto.ts`                                             |
+| Estado y envío de prueba (admin)                                                       | `app/api/[tenant]/evergreen/settings/integraciones/conversiones/route.ts`  |
 
 ## Eventos del negocio
 
-| Evento interno | Meta | TikTok | Google Ads | Lleva valor |
-|---|---|---|---|---|
-| `lead` | Lead (estándar) | SubmitForm (estándar) | acción de conversión | no |
-| `lead_cualificado` | LeadCualificado (personalizado) | LeadCualificado (personalizado) | acción de conversión | no |
-| `agenda` | Schedule (estándar) | Schedule (personalizado) | acción de conversión | no |
-| `asistencia` | LlamadaAsistida (personalizado) | LlamadaAsistida (personalizado) | acción de conversión | no |
-| `oferta` | OfertaPresentada (personalizado) | OfertaPresentada (personalizado) | acción de conversión | no |
-| `venta` | Purchase (estándar) | CompletePayment (estándar) | acción de conversión | **sí: cobrado, bruto** |
+| Evento interno     | Meta                             | TikTok                           | Google Ads           | Lleva valor            |
+| ------------------ | -------------------------------- | -------------------------------- | -------------------- | ---------------------- |
+| `lead`             | Lead (estándar)                  | SubmitForm (estándar)            | acción de conversión | no                     |
+| `lead_cualificado` | LeadCualificado (personalizado)  | LeadCualificado (personalizado)  | acción de conversión | no                     |
+| `agenda`           | Schedule (estándar)              | Schedule (personalizado)         | acción de conversión | no                     |
+| `asistencia`       | LlamadaAsistida (personalizado)  | LlamadaAsistida (personalizado)  | acción de conversión | no                     |
+| `oferta`           | OfertaPresentada (personalizado) | OfertaPresentada (personalizado) | acción de conversión | no                     |
+| `venta`            | Purchase (estándar)              | CompletePayment (estándar)       | acción de conversión | **sí: cobrado, bruto** |
 
 Un evento personalizado libre (`nombrePersonalizado`) se envía tal cual a Meta y TikTok. Google Ads no admite nombre
 libre: lo que identifica qué se mide es la **acción de conversión** (su ID numérico se configura por evento).
@@ -50,7 +50,7 @@ libre: lo que identifica qué se mide es la **acción de conversión** (su ID nu
 
 1. **Desactiva el envío de eventos de otros emisores** (p. ej. la integración de Facebook/TikTok de GoHighLevel)
    para los eventos que va a enviar la app. Dos emisores duplican las conversiones.
-2. Rellena las claves de cada plataforma en *Configuración → Integraciones* (Meta ya está; TikTok y Google Ads
+2. Rellena las claves de cada plataforma en _Configuración → Integraciones_ (Meta ya está; TikTok y Google Ads
    tienen su ficha) y, para Google Ads, el ID de la acción de conversión de cada evento.
 3. **Envío de prueba** por plataforma (`POST …/integraciones/conversiones`) y comprobación en su herramienta de
    eventos de prueba.
@@ -69,14 +69,14 @@ barrido» en la ficha) lee el estado ya confirmado y envía lo que falta. Es **i
 fallos hasta 5 veces y anota las omisiones definitivas (más de 7 días, consentimiento denegado). Coste: los eventos
 salen con hasta un día de retraso (Meta y TikTok admiten 7).
 
-| Evento | Fuente | Notas |
-|---|---|---|
-| `lead` | evento canónico `typeform.formulario.enviado` con contacto | uno por envío del formulario |
-| `agenda` | `appointments` creada y no cancelada | se excluyen las pruebas (utm `xxxxx`) |
-| `asistencia` | `appointments.status = 'show'` | la marca el closer |
-| `venta` | **primer** cobro confirmado (`collections`) de una venta activa | valor = lo cobrado bruto, en moneda base; una reserva abierta no envía |
-| `lead_cualificado` | **sin fuente** | el resultado del formulario no se guarda en ningún sitio |
-| `oferta` | **sin fuente** | nadie la marca en la app |
+| Evento             | Fuente                                                          | Notas                                                                  |
+| ------------------ | --------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `lead`             | evento canónico `typeform.formulario.enviado` con contacto      | uno por envío del formulario                                           |
+| `agenda`           | `appointments` creada y no cancelada                            | se excluyen las pruebas (utm `xxxxx`)                                  |
+| `asistencia`       | `appointments.status = 'show'`                                  | la marca el closer                                                     |
+| `venta`            | **primer** cobro confirmado (`collections`) de una venta activa | valor = lo cobrado bruto, en moneda base; una reserva abierta no envía |
+| `lead_cualificado` | **sin fuente**                                                  | el resultado del formulario no se guarda en ningún sitio               |
+| `oferta`           | **sin fuente**                                                  | nadie la marca en la app                                               |
 
 Los contactos de prueba (atribución `xxxxx`) nunca se envían. El barrido solo mira los últimos 7 días.
 
@@ -109,3 +109,21 @@ No se han podido probar contra las plataformas desde aquí; los pasos de prueba 
 - Google Ads: la versión de la API por defecto (`v21`; configurable con `GOOGLE_ADS_API_VERSION`), el nivel del
   developer token y que las acciones de conversión sean de tipo «importar conversiones de clic».
 - Meta: que `Schedule`, `Purchase` y los personalizados lleguen a «Probar eventos» con el código TEST.
+
+## Audiencias personalizadas (fase F)
+
+La app también puede **mantener listas de clientes** en Meta y Google Ads (altas y bajas), apagada por defecto.
+
+- Segmentos (`lib/audiencias/segmentos.ts`): `compradoras` (venta activa; una reserva sin completar no cuenta),
+  `asistieron_sin_comprar`, `leads_sin_agenda` (formulario en 60 días y sin cita) y `no_show_sin_recuperar`.
+  Los contactos de prueba (utm `xxxxx`) quedan fuera.
+- Activación: `AUDIENCIAS_ACTIVAS=1` y `AUDIENCIAS_DESTINOS` con el id de cada audiencia, p. ej.
+  `{"compradoras":{"meta":"<id>","google_ads":"<id de la lista>"}}`. Solo se escribe en esas audiencias, nunca en
+  otras. Las listas se crean antes en cada plataforma (Meta: audiencia personalizada de lista de clientes; Google:
+  lista de Customer Match). Credenciales de Google: las mismas `GOOGLE_ADS_*` de las conversiones.
+- Consentimiento: las **altas** siguen `CONVERSIONES_CONSENTIMIENTO` (por defecto `exigir`; como la web aún no lo
+  registra, no sube a nadie hasta decidirlo). Las **bajas** nunca lo exigen.
+- Seguridad: un segmento mal leído se salta (un hueco no es una lista vacía); una baja de más de la mitad de una
+  lista de 20+ se bloquea; el estado (`audiencia_miembros`) solo se anota tras confirmar el envío.
+- Cron `cron/audiencias`, diario 22:30. Meta admite hasta 10.000 usuarios por petición; en Google, altas y bajas van
+  en trabajos distintos. **TikTok no está implementado** (exige subir un fichero y un tamaño mínimo de audiencia).

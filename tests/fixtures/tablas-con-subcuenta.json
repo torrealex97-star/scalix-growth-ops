@@ -54,6 +54,7 @@
     "conversation_outbox",
     "conversations",
     "conversion_envios",
+    "audiencia_miembros",
     "csm_events",
     "custom_field_defs",
     "deleted_appointments_log",
