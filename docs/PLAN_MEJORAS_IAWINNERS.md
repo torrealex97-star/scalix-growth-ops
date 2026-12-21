@@ -2,72 +2,38 @@
 
 Fecha: 21-dic-2026. Fuente comparada: repo `academiaiawinners-netizen/iawinners-app` (commit `a833e73`).
 
-Objetivo: portar y mejorar en Scalix lo que ya está resuelto en IA WINNERS, sin copiar código ni
-migraciones. IA WINNERS es de una sola empresa; Scalix es multi-subcuenta (`tenant_id`, RLS,
-supabase-js, service-role con filtro explícito). Cada bloque es una rama corta y un PR, con su
-migración probada con `BEGIN … ROLLBACK`, fila en `docs/ACTIVE_HANDOFF.md`, `npm run quality` y
-`npm run build` cuando toque rutas o pantallas.
+Criterio único: **solo entra lo que sirve al objetivo de Scalix**. El objetivo es:
+1. que cualquier formación (en GHL, Skool, Whop o plataforma propia) tenga al alumno en el centro:
+   recursos, seguimiento de 0 al éxito, recuperación, calidad de clases y profesores, feedback,
+   reseñas, referidos y KPIs;
+2. cobros y recobros, también con empresas de recobro;
+3. cold callers;
+4. facturas correctas;
+5. operación fiable.
 
-Orden de ejecución acordado: **facturas** y **sesión de Auth** primero; después **recobros**,
-**cold calling**, **producto**, **contratos** y **operación**.
+IA WINNERS es de una sola empresa; Scalix es multi-subcuenta (`tenant_id`, RLS, supabase-js,
+service-role con filtro explícito). No se copia código ni migraciones: se porta el aprendizaje y se
+adapta. Cada bloque es una rama corta y un PR, con migración probada con `BEGIN … ROLLBACK`, fila
+en `docs/ACTIVE_HANDOFF.md`, `npm run quality` y `npm run build` cuando toque rutas o pantallas.
+
+En curso ahora: **facturas** (PR #883), **sesión de Auth** (PR #882) y este documento (PR #881).
+Orden siguiente: recobros, cold calling, producto, contratos y operación.
 
 Leyenda: ✅ hecho · 🚧 en curso · ⬜ pendiente.
 
-## 1. Cold calling
+## 1. Producto — capa de éxito del alumno, para cualquier formación
 
-Estado en Scalix: existen panel de caller (`/llamadas`), panel de equipo (`/cold-calling`),
-reparto, tramos por subcuenta, comisiones y reasignación (`lib/cold-calling/*`). Faltan capturas,
-reagenda auditada, facturación por caller, atribución tardía y Meet.
-
-| Fase | Qué | Detalle |
-| --- | --- | --- |
-| CC-1 ⬜ | Arreglos de uso | Sin leads duplicados al repartir (últimos 9 dígitos de teléfono + email, también dentro de la tanda); nota y estado en una sola petición idempotente; orden estable; móvil (botones 44 px, campos 16 px). Sin migración o solo índice. |
-| CC-2 ⬜ | Capturas de llamada | Tabla `cold_calling_evidences` con `tenant_id`, subida privada a Storage con ruta idempotente, estado «pendiente» que bloquea el cambio de estado, reintento si falla la red. Revisión con IA opcional (resultado, duración, teléfono visible) apagada por defecto por coste. |
-| CC-3 ⬜ | Reagenda con trazabilidad | Reutilizar la reagenda canónica de citas (no duplicar). Guardar fecha y estado anteriores y nuevos en la misma transacción; resetear confirmación; cancelar evento Calendly anterior y reintentar si queda pendiente. |
-| CC-4 ⬜ | Atribución tardía | `sales.attributed_launch_id` con auditoría. Solo cambia el informe del lanzamiento; no toca fechas, importes ni comisiones. |
-| CC-5 ⬜ | Facturación por caller | Extender el flujo canónico de facturas de colaborador (ya existe) con informe por caller (llamadas, seguimientos, ventas) y aprobación y pago. No crear un segundo sistema. |
-| CC-6 ⬜ | Google Meet | Último, y solo con decisión: OAuth por subcuenta, tokens cifrados con el mecanismo existente, cola de reintentos en BD y cron con presupuesto. |
-
-## 2. Recobros con cualquier empresa
-
-Sin depender de una empresa concreta. Núcleo común y adaptadores de canal.
-
-- **Tablas**: `recovery_agencies` (subcuenta, canales api/csv/email, configuración),
-  `recovery_cases` (venta, contacto, estado, importes vencidos y futuros congelados al enviar,
-  versión), `recovery_case_items` (cuotas), `recovery_events` (historial), `recovery_exports`
-  (lotes CSV y correos con huella).
-- **Reglas**: un caso abierto por venta; solo deuda vencida real (no cuotas futuras ni monitor
-  SeQura salvo que la agencia lo soporte); nada de incobrables ni bloqueos manuales; una fila
-  dudosa va a revisión y nunca se asigna sola.
-- **Canales**: interfaz `exportar`, `sincronizarEstado`, `importarResultado`.
-  - **CSV**: exportar con plantilla versionada y descargar; importar con vista previa, validación
-    fila a fila e idempotencia.
-  - **Correo**: cron envía el informe CSV a la agencia (registro de envío único) e importa
-    respuestas o pagos desde subida manual o Gmail.
-  - **API**: adaptador concreto detrás de un interruptor por subcuenta.
-- **Cobros recuperados**: se registran como cobro con referencia; la comisión de la agencia va como
-  gasto. Al confirmar impago se pausa el acceso y al recuperar se restaura.
-- **Pantalla**: pestaña «Recobro» dentro de Morosidad, separada de «propia» y «SeQura».
-
-Fases: RC-1 modelo y listado → RC-2 CSV (funciona el primer día sin integración) → RC-3 correo →
-RC-4 API y sincronización → RC-5 pausa y restauración de acceso y comisiones.
-
-Decisiones pendientes del usuario: primera agencia para el adaptador de API; si el correo es solo
-de salida o también se leen respuestas automáticamente.
-
-## 3. Producto — capa de éxito del alumno, para cualquier formación
-
-Principio: Scalix **no** sustituye a la plataforma donde vive la formación (GHL, Skool, Whop o
-plataforma propia). Scalix es una capa **fácil y funcional** que funciona desde el primer día con
-datos manuales y enlaces, y que se enriquece cuando se conecta la plataforma de origen. Sirve para
-cualquier formación (curso, mentoría, cohorte, membresía) sin duplicar contenidos ni vídeos.
+Scalix **no** sustituye a la plataforma donde vive la formación. Es una capa **fácil y funcional**
+que funciona desde el primer día con datos manuales y enlaces, y se enriquece cuando se conecta la
+plataforma de origen. Sirve para cualquier formación (curso, mentoría, cohorte, membresía) sin
+duplicar contenidos ni vídeos.
 
 Qué debe dar: todos los recursos en un solo lugar de fácil acceso, seguimiento del journey de cada
 alumno de 0 al éxito, recuperación de los desconectados, control de calidad de clases grabadas y en
 directo y de profesores, atención personalizada cuando toca, gamificación, todo el feedback en un
 solo lugar, reseñas y video testimonios, referidos y afiliados, y KPIs de todo.
 
-### Módulos (cada uno usable solo, todos comparten la ficha del alumno)
+### Módulos (cada uno usable solo; todos comparten la ficha del alumno)
 
 1. **Ficha del alumno y su formación.** Alumno (venta y contacto) + formación, edición o cohorte,
    fecha de inicio, plataforma de origen (GHL, Skool, Whop, propia u otra) y enlace de acceso.
@@ -122,9 +88,63 @@ conexión, la pantalla lo dice y todo sigue funcionando con hitos manuales y enl
 
 Decisiones pendientes del usuario: qué conector va primero y si el ranking es visible en la cohorte.
 
-## 4. Contratos — enviar bien desde Scalix
+## 2. Recobros con cualquier empresa
 
-No portar nada de IA WINNERS. Auditar y completar lo propio:
+Sin depender de una empresa concreta. Núcleo común y adaptadores de canal.
+
+- **Tablas**: `recovery_agencies` (subcuenta, canales api/csv/email, configuración),
+  `recovery_cases` (venta, contacto, estado, importes vencidos y futuros congelados al enviar,
+  versión), `recovery_case_items` (cuotas), `recovery_events` (historial), `recovery_exports`
+  (lotes CSV y correos con huella).
+- **Reglas**: un caso abierto por venta; solo deuda vencida real (no cuotas futuras ni monitor
+  SeQura salvo que la agencia lo soporte); nada de incobrables ni bloqueos manuales; una fila
+  dudosa va a revisión y nunca se asigna sola.
+- **Canales**: interfaz `exportar`, `sincronizarEstado`, `importarResultado`.
+  - **CSV**: exportar con plantilla versionada y descargar; importar con vista previa, validación
+    fila a fila e idempotencia.
+  - **Correo**: cron envía el informe CSV a la agencia (registro de envío único) e importa
+    respuestas o pagos desde subida manual o Gmail.
+  - **API**: adaptador concreto detrás de un interruptor por subcuenta, sin atarse a una empresa.
+- **Cobros recuperados**: se registran como cobro con referencia; la comisión de la agencia va como
+  gasto. Al confirmar impago se pausa el acceso y al recuperar se restaura.
+- **Pantalla**: pestaña «Recobro» dentro de Morosidad, separada de «propia» y «SeQura».
+
+Fases: RC-1 modelo y listado → RC-2 CSV (funciona el primer día sin integración) → RC-3 correo →
+RC-4 API y sincronización → RC-5 pausa y restauración de acceso y comisiones.
+
+Decisiones pendientes del usuario: primera agencia para el adaptador de API; si el correo es solo
+de salida o también se leen respuestas automáticamente.
+
+## 3. Cold calling
+
+Estado en Scalix: existen panel de caller (`/llamadas`), panel de equipo (`/cold-calling`),
+reparto, tramos por subcuenta, comisiones y reasignación (`lib/cold-calling/*`). Se completa y
+arregla lo que el equipo usa de verdad:
+
+| Fase | Qué | Detalle |
+| --- | --- | --- |
+| CC-1 ⬜ | Arreglos de uso | Sin leads duplicados al repartir (últimos 9 dígitos de teléfono + email, también dentro de la tanda); nota y estado en una sola petición idempotente; orden estable; móvil (botones 44 px, campos 16 px). Sin migración o solo índice. |
+| CC-2 ⬜ | Capturas de llamada | Tabla `cold_calling_evidences` con `tenant_id`, subida privada a Storage con ruta idempotente, estado «pendiente» que bloquea el cambio de estado, reintento si falla la red. Sin revisión con IA: se revisan a mano. |
+| CC-3 ⬜ | Reagenda con trazabilidad | Reutilizar la reagenda canónica de citas (no duplicar). Guardar fecha y estado anteriores y nuevos en la misma transacción; resetear confirmación; cancelar evento Calendly anterior y reintentar si queda pendiente. |
+| CC-4 ⬜ | Atribución tardía | `sales.attributed_launch_id` con auditoría. Solo cambia el informe del lanzamiento; no toca fechas, importes ni comisiones. |
+| CC-5 ⬜ | Facturación por caller | Extender el flujo canónico de facturas de colaborador (ya existe) con informe por caller (llamadas, seguimientos, ventas) y aprobación y pago. No crear un segundo sistema. |
+
+## 4. Facturas — evitar facturas incorrectas
+
+Scalix ya lee facturas con IA (`lib/ai/invoice-analysis.ts`) y las deja en `needs_review`. Se añade
+la validación que contrasta lo leído con la ficha. **(PR #883, rama `feat/facturas-validacion`)**
+
+- Lógica pura `lib/ai/invoice-validate.ts`: IBAN con dígito de control (mod 97), país ↔ IBAN,
+  SWIFT/BIC, routing ABA con dígito de control, nombre y NIF del PDF contra la ficha, total y
+  número del PDF contra lo declarado, importe contra lo que corresponde por comisiones.
+- Resultado por comprobación (verde/rojo), con dos niveles: bloquea aprobar y bloquea cobro.
+- Si la IA falla o el PDF no se lee, la subida no se bloquea; solo no hay lectura.
+- Conciliación factura contra liquidación, aprobar o rechazar, fecha real de pago y justificante;
+  el gasto se crea idempotente y no se cuenta dos veces con el P&L (siguiente paso de este bloque).
+
+## 5. Contratos — enviar bien desde Scalix
+
+No se porta nada de IA WINNERS. Se audita y completa lo propio:
 
 - Reenvío manual y automático; estado que no miente si falla el correo.
 - Recordatorio de contrato sin firmar (cron, una vez por tramo, se para al firmar).
@@ -136,35 +156,43 @@ No portar nada de IA WINNERS. Auditar y completar lo propio:
   Scalix; dejar externo solo para legado.
 - El texto legal lo revisa una persona: no se cambia sin su OK.
 
-## 5. Operación y calidad
+## 6. Operación y calidad
 
 - Sesión de Auth con plazo total de 5 s en middleware, `requireTenant` y layout; 503 con reintento
-  en vez de cerrar sesión; normalizar email al entrar. **(rama `fix/sesion-auth`)**
+  en vez de cerrar sesión; normalizar email al entrar. **(PR #882, rama `fix/sesion-auth`)**
 - No cargar credenciales de integraciones durante el build.
-- Página de inventario de automatizaciones con pausa y reanudación y aviso si envían mensajes.
 - Controles nuevos en Salud del dato: casos de recobro parados, contratos pendientes demasiado
-  tiempo, respuestas duplicadas de formularios.
+  tiempo, respuestas duplicadas de formularios, alumnos con acceso activo sin recursos en el hub.
 - Pruebas unitarias para lógica pura nueva (máquina de estados de recobro, CSV, validación de
-  factura, identidad de formulario).
+  factura, journey, identidad de formulario).
 
-## 6. Facturas — evitar facturas incorrectas
+## Lo que se descarta de IA WINNERS (y por qué)
 
-Scalix ya lee facturas con IA (`lib/ai/invoice-analysis.ts`) y las deja en `needs_review`. Falta la
-validación que contrasta lo leído con la ficha. **(rama `feat/facturas-validacion`)**
+No entra nada de esto porque no sirve al objetivo o añade complejidad que hoy no toca:
 
-- Lógica pura `lib/ai/invoice-validate.ts`: IBAN con dígito de control (mod 97), país ↔ IBAN,
-  SWIFT/BIC, routing ABA con dígito de control, nombre y NIF del PDF contra la ficha, total y
-  número del PDF contra lo declarado, importe contra lo que corresponde por comisiones.
-- Resultado por comprobación (verde/rojo), con dos niveles: bloquea aprobar y bloquea cobro.
-- Si la IA falla o el PDF no se lee, la subida no se bloquea; solo no hay lectura.
-- Conciliación factura contra liquidación, aprobar o rechazar, fecha real de pago y justificante;
-  el gasto se crea idempotente y no se cuenta dos veces con el P&L.
+- **Calendario de clases con Google Calendar y Meet, grabación y recuperación automática de
+  grabaciones y transcripciones, asistencia por API de Meet y notas de Gemini.** Producto no aloja
+  ni analiza el vídeo: trabaja con el enlace y la valoración de la clase.
+- **Trustpilot y su monitor.** Las reseñas ya se piden y guardan desde el hub y la biblioteca de
+  testimonios.
+- **Informes de Producto en PDF y PowerPoint, tareas y kanban de Producto, cierres mensuales
+  inmutables.** Demasiado peso administrativo para lo que pide el objetivo; los KPIs y la
+  exportación CSV cubren el seguimiento.
+- **Bot de Discord y encuestas de Discord.** No es canal de Scalix.
+- **Catálogo de profesores con identidad y conexión de Google.** Solo queda la valoración y
+  calidad del profesor; la identidad Google no aporta.
+- **Google Meet para cold callers, con OAuth, tokens cifrados, cola de reintentos y grabación.**
+  El cold calling necesita llamar y seguir leads, no crear reuniones desde Scalix.
+- **Facturación de equipo con facturas separadas y prefijos propios.** Se usa el flujo canónico de
+  facturas de colaborador que ya existe y que este plan valida y amplía.
+- **Inventario de automatizaciones con pausa y reanudación.** Útil, pero es operación de IA WINNERS
+  con sus crons; en Scalix solo se añaden controles en Salud del dato para los flujos nuevos.
 
 ## Forma de trabajo
 
 1. `git fetch --prune` y `main` al día antes de cada rama.
 2. Fila en `docs/ACTIVE_HANDOFF.md` antes de tocar código; se borra al fusionar.
-3. Una migración probada con `BEGIN … ROLLBACK` y registrada tras verificar su efecto.
+3. Una migración probada con `BEGIN … ROLLBACK` y registrada tras verificar que hizo efecto.
 4. `tenant_id` + RLS en toda tabla nueva; service-role con filtro explícito.
 5. `npm run quality`; `npm run build` si toca rutas o pantallas.
 6. Relevo en `docs/ACTIVE_HANDOFF.md` con INSPECTED / TESTED / VERIFIED.
