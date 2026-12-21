@@ -57,28 +57,70 @@ de salida o también se leen respuestas automáticamente.
 
 ## 3. Producto — capa de éxito del alumno, para cualquier formación
 
-Principio: Scalix **no** sustituye a la plataforma donde vive la formación (GHL, Skool, Whop,
-plataforma propia). Scalix es la capa que reúne recursos, seguimiento, recuperación, feedback,
-reseñas, referidos y KPIs para **cualquier formación**. Fácil y funcional: sin duplicar cursos ni
-contenido, con la regla «un hueco no es un cero» (si la plataforma no está conectada, se dice).
+Principio: Scalix **no** sustituye a la plataforma donde vive la formación (GHL, Skool, Whop o
+plataforma propia). Scalix es una capa **fácil y funcional** que funciona desde el primer día con
+datos manuales y enlaces, y que se enriquece cuando se conecta la plataforma de origen. Sirve para
+cualquier formación (curso, mentoría, cohorte, membresía) sin duplicar contenidos ni vídeos.
 
-| Fase | Qué | Detalle |
+Qué debe dar: todos los recursos en un solo lugar de fácil acceso, seguimiento del journey de cada
+alumno de 0 al éxito, recuperación de los desconectados, control de calidad de clases grabadas y en
+directo y de profesores, atención personalizada cuando toca, gamificación, todo el feedback en un
+solo lugar, reseñas y video testimonios, referidos y afiliados, y KPIs de todo.
+
+### Módulos (cada uno usable solo, todos comparten la ficha del alumno)
+
+1. **Ficha del alumno y su formación.** Alumno (venta y contacto) + formación, edición o cohorte,
+   fecha de inicio, plataforma de origen (GHL, Skool, Whop, propia u otra) y enlace de acceso.
+   Alta manual o CSV; cuando haya conector, se sincroniza. Sin conector, funciona igual.
+2. **Hub de recursos del alumno.** Un solo lugar con todos los recursos: enlaces a la plataforma,
+   grabaciones, documentos, plantillas, biblioteca y enlaces. Enlace privado por alumno (token),
+   ordenado por etapa del journey, visible solo con acceso activo. Fácil de abrir desde el móvil.
+3. **Journey 0 → éxito.** Pasos configurables por formación (ya existe `student_journey_steps`);
+   hitos automáticos (acceso entregado, primera conexión, primer módulo, clase asistida, primer
+   resultado) y manuales. Tiempo por etapa, estados de éxito y estancamiento.
+4. **Recuperación de desconectados y atención personalizada.** Señales combinables (sin entrar al
+   hub, sin avanzar, sin asistir, impago) con la regla «un hueco no es un cero». Lista de alumnos
+   en riesgo, secuencia de reactivación por correo o WhatsApp con plantillas, registro del contacto y
+   su resultado, y bandeja «necesitan atención hoy» con reglas simples que crean tareas al
+   responsable (ej. 7 días sin avanzar, 80 % del curso sin resultado, baja asistencia).
+5. **Control de calidad de clases grabadas, en directo y profesores.** La sesión se registra como
+   evento con enlace (Zoom, Meet, Skool, Whop o grabación), sin alojar el vídeo. El alumno valora
+   cada clase y cada profesor con una nota rápida y comentario opcional; el equipo puede añadir una
+   checklist de calidad (audio, imagen, orden, claridad, materiales). Medias por clase, por
+   profesor y por formación, con muestra visible; aviso de clases o profesores con calidad baja o
+   bajadas de nota; sin respuestas, la pantalla dice «sin datos», no cero. Sirve igual para clase
+   grabada y en directo.
+6. **Feedback en un solo lugar.** Formularios por formación, clase o módulo y NPS, reutilizando el
+   motor actual con ramas y condiciones. Bandeja única de respuestas del alumno, de clases y de
+   profesores; vinculación por email o ficha; huérfanos a revisión manual; notas medias y NPS
+   honestos (NPS 0–10 aparte del resto).
+7. **Gamificación.** Puntos por hitos, rachas, insignias y misiones configurables por subcuenta;
+   ranking opcional por cohorte con opt-in; clave única por alumno e hito para no contar dos veces.
+8. **Reseñas y video testimonios.** Solicitud automática tras un hito de éxito desde el hub;
+   reseña escrita, vídeo (subida o enlace) y permiso de uso; biblioteca de testimonios (ya existe
+   `testimonios`); publicación opcional en landing. Reseña y testimonio no se mezclan.
+9. **Referidos y afiliados.** Enlace de referido del alumno y del afiliado sobre el módulo
+   `afiliados` existente; atribución por código/UTM; recompensa configurable; seguimiento de
+   referidos (registrados, activos, pagados). No duplicar el sistema de afiliados.
+10. **KPIs y seguimiento.** Activación, avance, éxito, riesgo, recuperación, satisfacción y NPS,
+    calidad de clases y profesores, reseñas, referidos e ingresos por cohorte. Sin base no hay
+    porcentaje; exportación CSV.
+
+### Fases (pocas, cada una entrega valor sola)
+
+| Fase | Qué entra | Valor que ya funciona |
 | --- | --- | --- |
-| PR-0 ⬜ | Ficha del alumno y su formación | Unir alumno (venta y contacto) con programa, edición o cohorte, fecha de inicio, plataforma donde está la formación y enlace de acceso. Alta manual o importación CSV; sin inventar estados. |
-| PR-1 ⬜ | Hub de recursos del alumno | Un solo lugar de fácil acceso con todos los recursos: enlaces a GHL, Skool, Whop o curso propio, grabaciones, documentos, plantillas y biblioteca. Enlace privado por alumno (token), ordenado por etapa del journey, visible solo con acceso activo. |
-| PR-2 ⬜ | Journey 0 → éxito | Pasos configurables por formación (ya existe `student_journey_steps`); hitos automáticos (entrega de acceso, primera conexión, módulo completado, sesión asistida, primer caso) y manuales. Tiempo por etapa, estados de éxito y estancamiento. |
-| PR-3 ⬜ | Recuperación de desconectados | Señales de inactividad combinables: sin entrar al hub, sin avanzar, sin asistir, impago. Lista de alumnos en riesgo, secuencia de reactivación por correo o WhatsApp con plantillas, registro de contacto y resultado. Las señales de la plataforma de origen entran por webhook, API o CSV cuando exista conexión. |
-| PR-4 ⬜ | Atención personalizada | Reglas simples (ej. 7 días sin avanzar, 80 % del curso sin resultado, baja asistencia) que crean tareas al responsable con contexto y una bandeja «necesitan atención hoy». Asignación a CSM. |
-| PR-5 ⬜ | Gamificación | Puntos por hitos, rachas, insignias y misiones configurables por subcuenta; ranking opcional por cohorte con opt-in. Clave única por alumno e hito para no contar dos veces. |
-| PR-6 ⬜ | Feedback en un solo lugar | Formularios en el hub por formación, módulo o sesión, más NPS, reutilizando el motor actual con ramas y condiciones. Bandeja única de respuestas y notas medias; vinculación por email o ficha; huérfanos a revisión manual. |
-| PR-7 ⬜ | Reseñas y video testimonios | Solicitud automática tras un hito de éxito desde el hub; captación de reseña escrita, vídeo (subida o enlace) y permiso de uso; biblioteca de testimonios (ya existe `testimonios`); publicación opcional en landing. Reseña y testimonio no se mezclan. |
-| PR-8 ⬜ | Referidos y afiliados | Enlace de referido del alumno y del afiliado sobre el módulo `afiliados` existente; atribución por código/UTM; recompensa configurable; seguimiento de referidos (registrados, activos, pagados). No duplicar el sistema de afiliados. |
-| PR-9 ⬜ | KPIs y seguimiento | Activación, avance, éxito, riesgo, recuperación, satisfacción y NPS, reseñas, referidos e ingresos por cohorte. Sin base no hay porcentaje; exportación CSV. |
+| P1 ⬜ | Ficha del alumno y su formación + Hub de recursos | El alumno abre todos sus recursos en un solo lugar desde el primer día |
+| P2 ⬜ | Journey 0 → éxito + señales de inactividad + bandeja «necesitan atención» + secuencia de reactivación | Se ve quién avanza, quién se estancó y a quién hay que escribir |
+| P3 ⬜ | Control de calidad de clases grabadas y en directo y profesores + feedback unificado con NPS | Todo lo que dicen alumnos y profesores queda en un solo lugar y se mide |
+| P4 ⬜ | Gamificación (puntos, rachas, insignias, ranking opt-in) | El alumno tiene razones claras para seguir |
+| P5 ⬜ | Reseñas y video testimonios + referidos sobre afiliados | Se piden en el momento de éxito y se les hace seguimiento |
+| P6 ⬜ | Panel de KPIs por cohorte y exportación + conectores de origen por prioridad | Foto completa del éxito de cada formación |
 
-Conectores de origen (GHL, Skool, Whop, plataforma propia): un adaptador por plataforma con la
-misma interfaz; si no hay conexión, la pantalla lo dice y el journey funciona con hitos manuales.
-Decisiones pendientes del usuario: orden de conectores y si el ranking de gamificación es público
-en la cohorte.
+Conectores de origen (GHL, Skool, Whop, plataforma propia): mismo contrato para todos; si no hay
+conexión, la pantalla lo dice y todo sigue funcionando con hitos manuales y enlaces.
+
+Decisiones pendientes del usuario: qué conector va primero y si el ranking es visible en la cohorte.
 
 ## 4. Contratos — enviar bien desde Scalix
 
