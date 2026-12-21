@@ -16,24 +16,29 @@ import { importeAtrasado, ventasConCobroAtrasado } from '../lib/commissions/rete
 
 // ── Función pura ─────────────────────────────────────────────────────────────────────────────
 test('venta pagada entera NO está atrasada aunque su cuota siga marcada overdue', () => {
-  assert.equal(importeAtrasado({ precio: 1997, cobrado: 1997, futuro: 0 }), 0)
+  assert.equal(importeAtrasado({ precio: 1997, cobrado: 1997, futuro: 0, conCalendario: true }), 0)
 })
 
 test('primera cuota cobrada y segunda vencida sin pagar: atrasado = lo que falta', () => {
-  assert.equal(importeAtrasado({ precio: 1997, cobrado: 998.5, futuro: 0 }), 998.5)
+  assert.equal(importeAtrasado({ precio: 1997, cobrado: 998.5, futuro: 0, conCalendario: true }), 998.5)
 })
 
 test('plan al día: lo que falta son cuotas futuras, no atraso', () => {
-  assert.equal(importeAtrasado({ precio: 1997, cobrado: 634.1, futuro: 1363.3 }), 0)
+  assert.equal(importeAtrasado({ precio: 1997, cobrado: 634.1, futuro: 1363.3, conCalendario: true }), 0)
 })
 
 test('tolerancia de céntimos/redondeo de Stripe: no retiene por menos de 1 €', () => {
-  assert.equal(importeAtrasado({ precio: 1997, cobrado: 1996.4, futuro: 0 }), 0)
-  assert.ok(importeAtrasado({ precio: 1997, cobrado: 1990, futuro: 0 }) > 0)
+  assert.equal(importeAtrasado({ precio: 1997, cobrado: 1996.4, futuro: 0, conCalendario: true }), 0)
+  assert.ok(importeAtrasado({ precio: 1997, cobrado: 1990, futuro: 0, conCalendario: true }) > 0)
+})
+
+test('SIN calendario de cuotas no se puede saber si va atrasada: no se retiene (p. ej. suscripción mensual)', () => {
+  // Cobrado 828,80 de 1997 y ninguna cuota registrada: puede estar pagando mes a mes por Stripe y ir al día.
+  assert.equal(importeAtrasado({ precio: 1997, cobrado: 828.8, futuro: 0, conCalendario: false }), 0)
 })
 
 test('sobrecobro nunca da atraso negativo', () => {
-  assert.equal(importeAtrasado({ precio: 1997, cobrado: 2047, futuro: 0 }), 0)
+  assert.equal(importeAtrasado({ precio: 1997, cobrado: 2047, futuro: 0, conCalendario: true }), 0)
 })
 
 // ── Lectura: filtra por tenant, comprueba errores, solo cobros collected y cuotas no canceladas ──
@@ -63,6 +68,8 @@ test('detecta solo las ventas atrasadas y consulta todo con tenant_id', async ()
           { id: 'sonia', gross_amount: 1997 },
           { id: 'cristal', gross_amount: 1997 },
           { id: 'michelle', gross_amount: 1997 },
+          // sinplan: 828,80 de 1997 pero SIN calendario de cuotas (paga por suscripción): no se puede afirmar atraso.
+          { id: 'sinplan', gross_amount: 1997 },
         ],
       },
       collections: {
@@ -71,13 +78,22 @@ test('detecta solo las ventas atrasadas y consulta todo con tenant_id', async ()
           { sale_id: 'cristal', gross_amount: 998.5 },
           { sale_id: 'cristal', gross_amount: 998.5 },
           { sale_id: 'michelle', gross_amount: 634.1 },
+          { sale_id: 'sinplan', gross_amount: 828.8 },
         ],
       },
-      sale_expected_installments: { rows: [{ sale_id: 'michelle', expected_gross_amount: 1363.3 }] },
+      sale_expected_installments: {
+        rows: [
+          // sonia: 2ª cuota vencida y sin pagar. cristal: cuota vencida pero la venta está pagada entera.
+          { sale_id: 'sonia', expected_gross_amount: 998.5, due_date: '2026-12-05' },
+          { sale_id: 'cristal', expected_gross_amount: 998.5, due_date: '2026-11-12' },
+          // michelle: plan al día, el resto son cuotas futuras.
+          { sale_id: 'michelle', expected_gross_amount: 1363.3, due_date: '2027-01-25' },
+        ],
+      },
     },
     registro
   )
-  const atrasadas = await ventasConCobroAtrasado(sb, 't1', ['sonia', 'cristal', 'michelle'], '2026-12-21')
+  const atrasadas = await ventasConCobroAtrasado(sb, 't1', ['sonia', 'cristal', 'michelle', 'sinplan'], '2026-12-21')
   assert.deepEqual([...atrasadas], ['sonia'])
   for (const tabla of ['sales', 'collections', 'sale_expected_installments']) {
     assert.ok(
@@ -86,7 +102,11 @@ test('detecta solo las ventas atrasadas y consulta todo con tenant_id', async ()
     )
   }
   assert.ok(registro.some((r) => r.tabla === 'collections' && r.eq?.[0] === 'status' && r.eq?.[1] === 'collected'))
-  assert.ok(registro.some((r) => r.tabla === 'sale_expected_installments' && r.gte?.[1] === '2026-12-21'))
+  assert.ok(
+    registro.some(
+      (r) => r.tabla === 'sale_expected_installments' && r.neq?.[0] === 'status' && r.neq?.[1] === 'cancelled'
+    )
+  )
 })
 
 test('sin ventas no consulta nada', async () => {

@@ -8,21 +8,34 @@
 // "Atrasado" sale de CAJA, no de `sale_expected_installments.status`: los cobros de Stripe casi nunca
 // se enlazan a su cuota, así que una venta pagada entera puede seguir con la cuota en `overdue`.
 //   atrasado = precio − cobrado − cuotas que aún no han vencido
+// y SOLO si la venta tiene calendario de cuotas registrado. Sin calendario (p. ej. cobro por suscripción
+// mensual) «precio − cobrado» no distingue un impago de un cliente al día que aún no ha terminado de pagar,
+// y retener ahí bloquearía comisiones legítimas: esas ventas no se retienen (no se inventa una heurística).
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 /** Por debajo de esto es redondeo de pasarela/IVA, no un impago. */
 export const TOLERANCIA_ATRASO_EUR = 1
 
-// Ventas por consulta: acota el tamaño del `.in()` (límite de URL de PostgREST) y el egress.
-const LOTE = 150
+// Ventas por consulta: acota el tamaño del `.in()` (límite de URL de PostgREST) y las filas devueltas.
+// PostgREST corta en 1000 filas SIN error: con ~20 cuotas como máximo por venta, 40 ventas caben de sobra.
+const LOTE = 40
 
 const num = (v: unknown) => {
   const n = Number(v)
   return Number.isFinite(n) ? n : 0
 }
 
-/** Importe que el cliente ya debería haber pagado y no ha pagado. 0 si va al corriente o hay sobrecobro. */
-export function importeAtrasado(v: { precio: number; cobrado: number; futuro: number }): number {
+/**
+ * Importe que el cliente ya debería haber pagado y no ha pagado. 0 si va al corriente, hay sobrecobro o la
+ * venta no tiene calendario de cuotas (no se puede afirmar atraso).
+ */
+export function importeAtrasado(v: {
+  precio: number
+  cobrado: number
+  futuro: number
+  conCalendario: boolean
+}): number {
+  if (!v.conCalendario) return 0
   const atrasado = v.precio - v.cobrado - v.futuro
   return atrasado > TOLERANCIA_ATRASO_EUR ? Math.round(atrasado * 100) / 100 : 0
 }
@@ -66,10 +79,9 @@ export async function ventasConCobroAtrasado(
 
     const { data: cuotas, error: cuotasErr } = await sb
       .from('sale_expected_installments')
-      .select('sale_id, expected_gross_amount')
+      .select('sale_id, expected_gross_amount, due_date')
       .eq('tenant_id', tenantId)
       .neq('status', 'cancelled')
-      .gte('due_date', hoy)
       .in('sale_id', lote)
     if (cuotasErr) throw fallo('las cuotas', cuotasErr)
 
@@ -78,8 +90,12 @@ export async function ventasConCobroAtrasado(
       cobrado.set(c.sale_id, (cobrado.get(c.sale_id) ?? 0) + num(c.gross_amount))
     }
     const futuro = new Map<string, number>()
-    for (const q of (cuotas ?? []) as { sale_id: string; expected_gross_amount: unknown }[]) {
-      futuro.set(q.sale_id, (futuro.get(q.sale_id) ?? 0) + num(q.expected_gross_amount))
+    const conCalendario = new Set<string>()
+    for (const q of (cuotas ?? []) as { sale_id: string; expected_gross_amount: unknown; due_date: string | null }[]) {
+      conCalendario.add(q.sale_id)
+      // Una cuota sin fecha no se puede exigir todavía: cuenta como futura.
+      if (!q.due_date || q.due_date >= hoy)
+        futuro.set(q.sale_id, (futuro.get(q.sale_id) ?? 0) + num(q.expected_gross_amount))
     }
 
     for (const v of (ventas ?? []) as { id: string; gross_amount: unknown }[]) {
@@ -87,6 +103,7 @@ export async function ventasConCobroAtrasado(
         precio: num(v.gross_amount),
         cobrado: cobrado.get(v.id) ?? 0,
         futuro: futuro.get(v.id) ?? 0,
+        conCalendario: conCalendario.has(v.id),
       })
       if (atraso > 0) atrasadas.add(v.id)
     }

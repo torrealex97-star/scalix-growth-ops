@@ -262,6 +262,11 @@ cuota de un cliente que luego dejaba de pagar quedaba lista para liquidar.
 - **«Atrasado» sale de caja:** `precio − cobrado − cuotas que aún no han vencido`, con 1 € de tolerancia. NO se lee de
   `sale_expected_installments.status`: los cobros de pasarela casi nunca se enlazan a su cuota, y una venta pagada
   entera puede seguir con la cuota en `overdue`.
+- **Solo ventas con calendario de cuotas registrado.** Sin calendario (p. ej. cobro por suscripción mensual) «precio −
+  cobrado» no distingue un impago de un cliente al día que aún no ha terminado de pagar, así que esas ventas NO se
+  retienen: no se inventa una heurística. Para que una venta quede cubierta hay que cargarle su calendario.
+- **No cubre los cobros manuales sin verificar:** D12 retiene por atraso, no por duda sobre si un cobro existió. Un cobro
+  manual sin pasarela ni justificante contrastado se revisa a mano antes de liquidar.
 - **No es clawback.** Lo ya aprobado o liquidado no se toca, y recuperar una comisión tras un impago o un reembolso
   sigue siendo la decisión abierta A5. La comisión se genera igual sobre el cobro recibido (D7): D12 solo decide cuándo
   se vuelve pagable.
