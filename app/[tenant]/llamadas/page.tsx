@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { AlertTriangle, Bell, Eye, Info, Loader2, Mail, Phone, PhoneCall, RefreshCw, Wallet } from 'lucide-react'
 import { toast } from 'sonner'
+import { ordenarLeadsDeLista } from '@/lib/cold-calling/orden'
 import { CLASE_TONO, textoTramos, type Estado, type Lead, type ListaResponse } from '@/components/cold-calling/tipos'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -36,6 +37,10 @@ type Filtro = (typeof FILTROS)[number]['id']
 
 const CERRADOS = new Set(['no_interesado', 'no_existe', 'asiste', 'no_asiste'])
 const CONFIRMA = new Set(['confirmado', 'asiste'])
+
+// Móvil: botones de 44 px (se tocan con el pulgar) y campos de 16 px (iOS no hace zoom al
+// enfocar). En escritorio se queda la densidad habitual.
+const BOTON_TACTIL = 'min-h-11 sm:min-h-0'
 
 export default function LlamadasPage() {
   return (
@@ -163,12 +168,19 @@ function Lista() {
         if (r.status === 409) void cargar(true)
         return false
       }
+      const devuelto = (j.lead ?? {}) as Partial<Lead>
       const actualizado: Lead = {
         ...lead,
-        ...(cambios.status ? { status: cambios.status as Lead['status'] } : {}),
-        ...(cambios.notes !== undefined ? { notes: cambios.notes } : {}),
-        ...(cambios.recordatorioAt !== undefined ? { recordatorioAt: cambios.recordatorioAt } : {}),
-        updatedAt: j.lead?.updatedAt ?? lead.updatedAt,
+        status: (devuelto.status ?? cambios.status ?? lead.status) as Lead['status'],
+        notes: devuelto.notes !== undefined ? devuelto.notes : cambios.notes !== undefined ? cambios.notes : lead.notes,
+        recordatorioAt:
+          devuelto.recordatorioAt !== undefined
+            ? devuelto.recordatorioAt
+            : cambios.recordatorioAt !== undefined
+              ? cambios.recordatorioAt
+              : lead.recordatorioAt,
+        intentos: devuelto.intentos ?? lead.intentos,
+        updatedAt: devuelto.updatedAt ?? lead.updatedAt,
       }
       setData((d) => (d ? { ...d, leads: d.leads?.map((l) => (l.id === lead.id ? actualizado : l)) } : d))
       setAbierto((a) => (a?.id === lead.id ? actualizado : a))
@@ -211,7 +223,7 @@ function Lista() {
   )
   const visibles = useMemo(() => {
     const texto = normalizeText(q.trim())
-    return leads
+    const filtrados = leads
       .filter((l) => {
         if (filtro === 'trabajar') return !CERRADOS.has(l.status) && !CONFIRMA.has(l.status)
         if (filtro === 'recordatorio') return Boolean(l.recordatorioAt)
@@ -225,12 +237,7 @@ function Lista() {
           normalizeText(l.email ?? '').includes(texto) ||
           phoneMatches(l.phone, q)
       )
-      .sort((a, b) => {
-        // Arriba lo que toca ya: recordatorio vencido, luego sin llamar, luego el resto por nota.
-        const va = a.recordatorioAt && Date.parse(a.recordatorioAt) <= ahora ? 0 : a.status === 'pendiente' ? 1 : 2
-        const vb = b.recordatorioAt && Date.parse(b.recordatorioAt) <= ahora ? 0 : b.status === 'pendiente' ? 1 : 2
-        return va - vb || (b.quality ?? -1) - (a.quality ?? -1)
-      })
+    return ordenarLeadsDeLista(filtrados, ahora)
     // `ahora` cambia en cada render; el orden solo debe recalcularse cuando cambian los datos o el filtro.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [leads, filtro, q])
@@ -294,7 +301,7 @@ function Lista() {
                 id="cc-lanzamiento"
                 value={data?.launch?.id ?? ''}
                 onChange={(e) => cambiarLanzamiento(e.target.value)}
-                className="h-9 rounded-md border border-border bg-background px-2 text-sm"
+                className="h-11 rounded-md border border-border bg-background px-2 text-base sm:h-9 sm:text-sm"
               >
                 {data?.lanzamientos.map((l) => (
                   <option key={l.id} value={l.id}>
@@ -305,7 +312,13 @@ function Lista() {
               </select>
             </>
           )}
-          <Button variant="outline" size="sm" onClick={() => void cargar()} disabled={cargando}>
+          <Button
+            variant="outline"
+            size="sm"
+            className={BOTON_TACTIL}
+            onClick={() => void cargar()}
+            disabled={cargando}
+          >
             <RefreshCw className={cn('mr-1.5 h-4 w-4', cargando && 'animate-spin')} /> Actualizar
           </Button>
         </div>
@@ -332,7 +345,7 @@ function Lista() {
             <AlertTriangle className="h-4 w-4" />
             {data ? 'No se pudo actualizar; ves lo último que se leyó' : 'No se puede mostrar tu lista'}: {error}
           </p>
-          <Button variant="outline" size="sm" className="mt-3" onClick={() => void cargar()}>
+          <Button variant="outline" size="sm" className={cn('mt-3', BOTON_TACTIL)} onClick={() => void cargar()}>
             <RefreshCw className="mr-1.5 h-3.5 w-3.5" /> Reintentar
           </Button>
         </div>
@@ -355,7 +368,7 @@ function Lista() {
             <button
               type="button"
               onClick={() => setFiltro('recordatorio')}
-              className="flex w-full items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-left text-sm text-amber-700 dark:text-amber-300"
+              className="flex min-h-11 w-full items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-left text-sm text-amber-700 dark:text-amber-300"
             >
               <Bell className="h-4 w-4 shrink-0" />
               <span>
@@ -476,7 +489,7 @@ function Lista() {
                     aria-selected={filtro === f.id}
                     onClick={() => setFiltro(f.id)}
                     className={cn(
-                      'rounded-full border px-3 py-1 text-sm transition-colors',
+                      'min-h-11 rounded-full border px-3 py-1 text-base transition-colors sm:min-h-0 sm:text-sm',
                       filtro === f.id
                         ? 'border-brand-500 bg-brand-500/10 text-foreground'
                         : 'border-border text-muted-foreground hover:text-foreground'
@@ -501,7 +514,12 @@ function Lista() {
                     ? `Te quedan ${formatNumber(data.pedirMas.porLlamar)} por llamar. Puedes pedir ${formatNumber(data.pedirMas.tanda)} más.`
                     : data.pedirMas.motivo}
                 </p>
-                <Button size="sm" onClick={() => void pedirMas()} disabled={!data.pedirMas.disponible || pidiendo}>
+                <Button
+                  size="sm"
+                  className={BOTON_TACTIL}
+                  onClick={() => void pedirMas()}
+                  disabled={!data.pedirMas.disponible || pidiendo}
+                >
                   {pidiendo ? (
                     <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
                   ) : (
@@ -552,7 +570,7 @@ function Lista() {
                           <button
                             type="button"
                             onClick={() => setAbierto(l)}
-                            className="text-left font-medium text-foreground underline-offset-2 hover:underline focus-visible:underline"
+                            className="inline-flex min-h-11 items-center text-left font-medium text-foreground underline-offset-2 hover:underline focus-visible:underline sm:min-h-0"
                           >
                             {l.nombre}
                           </button>
@@ -560,7 +578,7 @@ function Lista() {
                             {l.phone ? (
                               <a
                                 href={`tel:${l.phone}`}
-                                className="inline-flex items-center gap-1 text-brand-500 underline-offset-2 hover:underline"
+                                className="inline-flex min-h-11 items-center gap-1 text-brand-500 underline-offset-2 hover:underline sm:min-h-0"
                               >
                                 <Phone className="h-3.5 w-3.5" /> {l.phone}
                               </a>
@@ -614,6 +632,7 @@ function Lista() {
                                 key={e.id}
                                 variant="outline"
                                 size="sm"
+                                className={BOTON_TACTIL}
                                 title={e.ayuda}
                                 disabled={guardando === l.id}
                                 onClick={() => void guardar(l, { status: e.id })}
@@ -621,7 +640,7 @@ function Lista() {
                                 {e.label}
                               </Button>
                             ))}
-                          <Button variant="ghost" size="sm" onClick={() => setAbierto(l)}>
+                          <Button variant="ghost" size="sm" className={BOTON_TACTIL} onClick={() => setAbierto(l)}>
                             Más…
                           </Button>
                         </div>
@@ -722,12 +741,21 @@ function FichaLead({
   // El borrador local gana a la nota guardada: es lo que estaba escribiendo cuando se fue la página.
   const [nota, setNota] = useState(() => (lead ? (leerBorrador(tenant, lead.id) ?? lead.notes ?? '') : ''))
   const [cuando, setCuando] = useState(() => aLocal(lead?.recordatorioAt ?? null))
+  const estadoPulsado = useRef(false)
   if (!lead) return <Sheet open={false} />
 
   const notaSucia = nota.trim() !== (lead.notes ?? '')
   const guardarNota = async () => {
     if (!notaSucia) return guardarBorrador(tenant, lead.id, null)
     if (await onGuardar(lead, { notes: nota.trim() || null })) guardarBorrador(tenant, lead.id, null)
+  }
+  // Al marcar un estado se guarda también la nota pendiente en la MISMA petición.
+  const guardarConEstado = async (status: string) => {
+    if (lead.status === status) return
+    const cambios: { status: string; notes?: string | null } = { status }
+    if (!soloLectura && notaSucia) cambios.notes = nota.trim() || null
+    estadoPulsado.current = false
+    if (await onGuardar(lead, cambios)) guardarBorrador(tenant, lead.id, null)
   }
   const guardarRecordatorio = (valor: string) => {
     setCuando(valor)
@@ -751,7 +779,7 @@ function FichaLead({
           {lead.phone && (
             <a
               href={`tel:${lead.phone}`}
-              className="flex items-center gap-2 text-brand-500 underline-offset-2 hover:underline"
+              className="inline-flex min-h-11 items-center gap-2 text-brand-500 underline-offset-2 hover:underline sm:min-h-0"
             >
               <Phone className="h-4 w-4" /> {lead.phone}
             </a>
@@ -759,7 +787,7 @@ function FichaLead({
           {lead.email && (
             <a
               href={`mailto:${lead.email}`}
-              className="flex items-center gap-2 break-all text-brand-500 underline-offset-2 hover:underline"
+              className="inline-flex min-h-11 items-center gap-2 break-all text-brand-500 underline-offset-2 hover:underline sm:min-h-0"
             >
               <Mail className="h-4 w-4 shrink-0" /> {lead.email}
             </a>
@@ -773,10 +801,20 @@ function FichaLead({
               <button
                 key={e.id}
                 type="button"
+                data-cc-estado="true"
                 aria-pressed={lead.status === e.id}
-                onClick={() => lead.status !== e.id && void onGuardar(lead, { status: e.id })}
+                onPointerDown={() => {
+                  estadoPulsado.current = true
+                }}
+                onPointerLeave={() => {
+                  estadoPulsado.current = false
+                }}
+                onPointerCancel={() => {
+                  estadoPulsado.current = false
+                }}
+                onClick={() => void guardarConEstado(e.id)}
                 className={cn(
-                  'rounded-md border px-3 py-2 text-left text-sm transition-colors disabled:opacity-60',
+                  'min-h-11 rounded-md border px-3 py-2 text-left text-sm transition-colors disabled:opacity-60 sm:min-h-0',
                   lead.status === e.id ? CLASE_TONO[e.tono] : 'border-border hover:bg-muted'
                 )}
               >
@@ -793,7 +831,7 @@ function FichaLead({
           </label>
           <Textarea
             id="cc-nota"
-            className="mt-2 min-h-[110px]"
+            className="mt-2 min-h-[110px] text-base sm:text-sm"
             value={nota}
             maxLength={4000}
             disabled={soloLectura}
@@ -802,7 +840,11 @@ function FichaLead({
               setNota(e.target.value)
               guardarBorrador(tenant, lead.id, e.target.value)
             }}
-            onBlur={() => void guardarNota()}
+            onBlur={(e) => {
+              const destino = e.relatedTarget as HTMLElement | null
+              if (estadoPulsado.current || destino?.dataset?.ccEstado === 'true') return
+              void guardarNota()
+            }}
           />
           {!soloLectura && (
             <p className="mt-1 text-xs text-muted-foreground" aria-live="polite">
@@ -822,10 +864,16 @@ function FichaLead({
               value={cuando}
               disabled={soloLectura || guardando}
               onChange={(e) => guardarRecordatorio(e.target.value)}
-              className="h-9 flex-1 rounded-md border border-border bg-background px-2 text-sm"
+              className="h-11 flex-1 rounded-md border border-border bg-background px-2 text-base sm:h-9 sm:text-sm"
             />
             {cuando && !soloLectura && (
-              <Button variant="ghost" size="sm" onClick={() => guardarRecordatorio('')} disabled={guardando}>
+              <Button
+                variant="ghost"
+                size="sm"
+                className={BOTON_TACTIL}
+                onClick={() => guardarRecordatorio('')}
+                disabled={guardando}
+              >
                 Quitar
               </Button>
             )}

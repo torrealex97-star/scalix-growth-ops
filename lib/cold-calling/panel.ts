@@ -47,7 +47,7 @@ export async function callersDelTenant(sb: SupabaseClient, tenantId: string): Pr
       activa: f.users?.is_active !== false,
       comisiona: f.users?.pays_commissions !== false,
     }))
-    .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es') || a.id.localeCompare(b.id))
 }
 
 type FilaLead = {
@@ -185,7 +185,8 @@ function statsDe(filas: FilaLead[], ventas: VentaDeCaller[], callers: Caller[], 
       b.ventas - a.ventas ||
       b.confirmados - a.confirmados ||
       b.llamados - a.llamados ||
-      a.nombre.localeCompare(b.nombre, 'es')
+      a.nombre.localeCompare(b.nombre, 'es') ||
+      a.callerId.localeCompare(b.callerId)
   )
 }
 
@@ -320,7 +321,7 @@ export async function panelManager(
       return { f, motivo: vencido ? ('recordatorio_vencido' as const) : parado ? ('sin_actividad' as const) : null }
     })
     .filter((x) => x.motivo !== null)
-    .sort((a, b) => Date.parse(a.f.updated_at) - Date.parse(b.f.updated_at))
+    .sort((a, b) => Date.parse(a.f.updated_at) - Date.parse(b.f.updated_at) || a.f.id.localeCompare(b.f.id))
     .slice(0, 100)
     .map((x) => ({ ...aLead(x.f, conVenta), caller: nombreDe.get(x.f.caller_id) ?? '—', motivo: x.motivo }))
 

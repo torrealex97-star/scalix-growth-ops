@@ -18,6 +18,9 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useTenant } from '@/lib/tenant-context'
 import { cn, formatCurrency, formatDateTime, formatNumber } from '@/lib/utils'
 
+// Móvil: botones de 44 px y campos de 16 px (iOS no hace zoom al enfocar).
+const BOTON_TACTIL = 'min-h-11 sm:min-h-0'
+
 // PANEL DEL EQUIPO DE COLD CALLING.
 //
 // Lo que necesita quien reparte y supervisa: cómo va cada cold caller, qué leads se están quedando
@@ -154,7 +157,7 @@ function Panel() {
     return (
       <div className="space-y-3">
         <p className="text-sm text-red-500">{error}</p>
-        <Button variant="outline" size="sm" onClick={() => void cargar()}>
+        <Button variant="outline" size="sm" className={BOTON_TACTIL} onClick={() => void cargar()}>
           Reintentar
         </Button>
       </div>
@@ -193,7 +196,7 @@ function Panel() {
               value={launch?.id ?? ''}
               onChange={(e) => router.replace(`/${tenant}/cold-calling?launch=${e.target.value}`)}
               aria-label="Lanzamiento"
-              className="rounded-md border border-border bg-card px-2 py-1.5 text-sm text-foreground"
+              className="min-h-11 rounded-md border border-border bg-card px-2 py-1.5 text-base text-foreground sm:min-h-0 sm:text-sm"
             >
               {lanzamientos.map((l) => (
                 <option key={l.id} value={l.id}>
@@ -203,7 +206,13 @@ function Panel() {
               ))}
             </select>
           )}
-          <Button variant="outline" size="sm" onClick={() => void cargar(true)} disabled={cargando}>
+          <Button
+            variant="outline"
+            size="sm"
+            className={BOTON_TACTIL}
+            onClick={() => void cargar(true)}
+            disabled={cargando}
+          >
             <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
             Actualizar
           </Button>
@@ -240,6 +249,7 @@ function Panel() {
                 <Button
                   variant="ghost"
                   size="sm"
+                  className={BOTON_TACTIL}
                   onClick={() => void sincronizar()}
                   disabled={accion === 'sincronizar'}
                 >
@@ -327,6 +337,7 @@ function Panel() {
                             <Button
                               variant="ghost"
                               size="sm"
+                              className={BOTON_TACTIL}
                               disabled={accion !== null}
                               onClick={() => void repartir(s)}
                             >
@@ -385,7 +396,12 @@ function Panel() {
                           </span>
                         </td>
                         <td className="px-2 py-2 text-right">
-                          <Button variant="ghost" size="sm" onClick={() => setReasignar({ lead: a, caller: a.caller })}>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className={BOTON_TACTIL}
+                            onClick={() => setReasignar({ lead: a, caller: a.caller })}
+                          >
                             Reasignar
                           </Button>
                         </td>
@@ -541,7 +557,11 @@ function ReasignarLead({
             <h2 className="text-sm font-semibold text-foreground">Reasignar {lead.nombre}</h2>
             <p className="mt-0.5 text-2xs text-muted-foreground">Ahora lo lleva {caller}</p>
           </div>
-          <button type="button" onClick={onClose} className="text-xs text-muted-foreground hover:text-foreground">
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex min-h-11 items-center px-2 text-xs text-muted-foreground hover:text-foreground sm:min-h-0"
+          >
             Cerrar
           </button>
         </div>
@@ -552,7 +572,7 @@ function ReasignarLead({
           id="cc-reasignar-caller"
           value={callerId}
           onChange={(e) => setCallerId(e.target.value)}
-          className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1.5 text-sm text-foreground"
+          className="mt-1 min-h-11 w-full rounded-md border border-border bg-background px-2 py-1.5 text-base text-foreground sm:min-h-0 sm:text-sm"
         >
           {callers.map((c) => (
             <option key={c.id} value={c.id}>
@@ -570,14 +590,14 @@ function ReasignarLead({
           onChange={(e) => setMotivo(e.target.value)}
           rows={3}
           placeholder="No la ha llamado en una semana, está de baja…"
-          className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1.5 text-sm text-foreground"
+          className="mt-1 min-h-11 w-full rounded-md border border-border bg-background px-2 py-1.5 text-base text-foreground sm:min-h-0 sm:text-sm"
         />
         {error && <p className="mt-2 text-xs text-red-500">{error}</p>}
         <div className="mt-4 flex justify-end gap-2">
-          <Button variant="ghost" size="sm" onClick={onClose} disabled={guardando}>
+          <Button variant="ghost" size="sm" className={BOTON_TACTIL} onClick={onClose} disabled={guardando}>
             Cancelar
           </Button>
-          <Button size="sm" onClick={() => void enviar()} disabled={guardando}>
+          <Button size="sm" className={BOTON_TACTIL} onClick={() => void enviar()} disabled={guardando}>
             {guardando ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
             Reasignar
           </Button>

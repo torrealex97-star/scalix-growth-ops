@@ -103,7 +103,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
         recordatorioAt: body.recordatorioAt,
         esperado: typeof body.esperado === 'string' ? body.esperado : null,
       })
-      return NextResponse.json({ ok: true, lead: { id: lead.id, status: lead.status, updatedAt: lead.updated_at } })
+      return NextResponse.json({
+        ok: true,
+        lead: {
+          id: lead.id,
+          status: lead.status,
+          notes: lead.notes,
+          recordatorioAt: lead.recordatorio_at,
+          intentos: lead.intentos,
+          updatedAt: lead.updated_at,
+        },
+      })
     }
 
     if (body.accion === 'pedir_mas') {

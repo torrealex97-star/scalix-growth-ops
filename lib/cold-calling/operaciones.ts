@@ -78,14 +78,18 @@ export async function actualizarLead(
   if (e.status !== undefined) {
     if (!esEstado(e.status)) throw new ErrorColdCalling('Estado no válido')
     const status = e.status
-    set.status = status
-    if (esSuya && ESTADOS_LLAMADA.includes(status)) {
-      // Cada vez que ELLA marca un estado de llamada es un intento, aunque repita "no contesta".
-      set.intentos = actual.intentos + 1
-      if (!actual.first_called_at) set.first_called_at = ahora
+    // Repetir el mismo estado no es una llamada nueva: deja la petición idempotente para que un
+    // reintento de red no sume otro intento ni otro evento.
+    if (status !== actual.status) {
+      set.status = status
+      if (esSuya && ESTADOS_LLAMADA.includes(status)) {
+        // Cada vez que ELLA cambia a un estado de llamada es un intento, aunque repita "no contesta".
+        set.intentos = actual.intentos + 1
+        if (!actual.first_called_at) set.first_called_at = ahora
+      }
+      if (ESTADOS_CONFIRMA.includes(status) && !actual.confirmed_at) set.confirmed_at = ahora
+      eventos.push({ ...base, tipo: 'estado', status })
     }
-    if (ESTADOS_CONFIRMA.includes(status) && !actual.confirmed_at) set.confirmed_at = ahora
-    eventos.push({ ...base, tipo: 'estado', status })
   }
 
   if (e.notes !== undefined) {
