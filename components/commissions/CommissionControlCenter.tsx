@@ -5,9 +5,11 @@ import { ArrowRight, Banknote, Clock3, ReceiptText, Users } from 'lucide-react'
 import { formatCurrency } from '@/lib/utils'
 import {
   buildTeamCommissionSummary,
+  completarConPersonasSinComisiones,
   commissionSettlementSummary,
   nextMonthKey,
   type CommissionDashboardRow,
+  type PersonaComisionable,
 } from '@/lib/commissions/dashboard'
 import { previsionQueSePagaEn } from '@/lib/commissions/mensual'
 import type { FilaFutura } from '@/lib/commissions/future-response'
@@ -45,6 +47,7 @@ export function CommissionControlCenter({
   loading,
   restricted,
   tenant,
+  personasSinFilas = [],
 }: {
   rows: CommissionDashboardRow[]
   future: FutureCommission[]
@@ -54,12 +57,14 @@ export function CommissionControlCenter({
   loading: boolean
   restricted: boolean
   tenant: string
+  /** Equipo comisionable (ya filtrado por persona/tipo/búsqueda): se muestra a 0 si aún no tiene comisiones. */
+  personasSinFilas?: PersonaComisionable[]
 }) {
   const settlement = commissionSettlementSummary(rows)
   // Una cuota se paga el mes SIGUIENTE a su vencimiento (motor: getLiquidationMonth): la previsión del mes que
   // viene son las que vencen ESTE mes y siguen sin cobrar. Impagos y exentas quedan fuera.
   const nextProjected = previsionQueSePagaEn(future as FilaFutura[], nextMonthKey())
-  const team = buildTeamCommissionSummary(rows)
+  const team = completarConPersonasSinComisiones(buildTeamCommissionSummary(rows), restricted ? [] : personasSinFilas)
   const maxCollected = Math.max(...team.map((row) => row.collected), 1)
   const currentObligation = settlement.toApprove + settlement.readyToPay
 

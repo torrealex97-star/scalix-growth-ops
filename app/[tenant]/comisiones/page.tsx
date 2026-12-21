@@ -29,7 +29,7 @@ import { DEFAULT_PERIOD } from '@/lib/filters/period'
 import { getPeriodRange, PERIOD_LABELS, PERIOD_PRESETS_MESES, type PeriodPreset } from '@/lib/filters/period'
 import { DateRangeCalendarPopover } from '@/components/ui/calendar-popover'
 import { tenantActiveUsers } from '@/lib/users'
-import type { CommissionDashboardRow } from '@/lib/commissions/dashboard'
+import type { CommissionDashboardRow, PersonaComisionable } from '@/lib/commissions/dashboard'
 import { enlaceDeRol } from '@/lib/tracking/enlaces'
 
 type SimpleMember = { id: string; full_name: string }
@@ -555,6 +555,22 @@ export default function CommissionsPage() {
   const handleApprove = (ids: string[]) => handleBatchStatus('approve', ids)
   const handleLiquidate = (ids: string[]) => handleBatchStatus('liquidate', ids)
 
+  // Equipo comisionable sin ninguna comisión todavía: el panel «Rendimiento por persona» los enseña a 0 para poder
+  // abrir su perfil y su enlace. Solo administración, y respetando los filtros de persona, tipo y búsqueda.
+  const personasSinFilas = useMemo<PersonaComisionable[]>(() => {
+    if (!canApprove) return []
+    const nq = normalizeText(q.trim())
+    return commissionableMembers.flatMap((m) => {
+      const roleKey = Array.isArray(m.roles) ? m.roles[0]?.key : m.roles?.key
+      if (!roleKey || !['setter', 'closer', 'cold_caller', 'affiliate'].includes(roleKey)) return []
+      if ((m as { is_active?: boolean | null }).is_active === false) return []
+      if (filterMember !== 'all' && m.id !== filterMember) return []
+      if (filterType !== 'all' && filterType !== roleKey) return []
+      if (nq && !normalizeText(m.full_name || '').includes(nq)) return []
+      return [{ userId: m.id, name: m.full_name, participantType: roleKey as ParticipantType }]
+    })
+  }, [canApprove, commissionableMembers, filterMember, filterType, q])
+
   const selectedMember = filterMember === 'all' ? null : (members.find((member) => member.id === filterMember) ?? null)
   const selectedCommissionableMember =
     filterMember === 'all' ? null : (commissionableMembers.find((member) => member.id === filterMember) ?? null)
@@ -840,6 +856,7 @@ export default function CommissionsPage() {
         loading={loading}
         restricted={esColaborador}
         tenant={tenant}
+        personasSinFilas={personasSinFilas}
       />
 
       {canApprove && filterMember !== 'all' && ['affiliate', 'collaborator', 'all'].includes(filterType) && (
