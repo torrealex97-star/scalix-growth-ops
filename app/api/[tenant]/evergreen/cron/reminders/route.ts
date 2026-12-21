@@ -4,6 +4,7 @@ import { getTenantConfigWithFallback } from '@/lib/config'
 import { businessToday } from '@/lib/dates/business'
 import { crearPresupuestoCron } from '@/lib/perf/presupuesto-cron'
 import { sweepPendingDeliveries } from '@/lib/forms/webhooks'
+import { ventasConCobroAtrasado } from '@/lib/commissions/retencion-morosidad'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -28,6 +29,8 @@ function errorDe(fallback: string, err: { message: string } | null): Error {
 type TenantResult = {
   markedOverdue: number
   approvedCommissions: number
+  /** Comisiones de colaboradora que siguen `pending` porque su venta tiene cobro atrasado. */
+  retainedCommissions: number
   calendlyCleanedUp: number
   /** true si se agotó el presupuesto: los reintentos de Calendly restantes quedan para la pasada siguiente. */
   cortado?: boolean
@@ -61,7 +64,9 @@ async function runForTenant(sb: SupabaseClient, tenantId: string, deadline: numb
     .lt('refund_deadline_at', today)
   if (eligibleErr) throw errorDe('No se pudieron leer las ventas fuera de ventana de devolución', eligibleErr)
   const eligibleIds = (eligibleSales ?? []).map((s: { id: string }) => s.id)
+  let retainedCommissions = 0
   if (eligibleIds.length) {
+    // Todo lo que NO es colaboradora (setter, closer…) se aprueba como siempre.
     const { data: approved, error: approvedErr } = await sb
       .from('commissions')
       .update({ status: 'approved' })
@@ -69,10 +74,47 @@ async function runForTenant(sb: SupabaseClient, tenantId: string, deadline: numb
       .eq('status', 'pending')
       .eq('direction', 'positive')
       .is('refund_id', null)
+      .neq('participant_type', 'collaborator')
       .in('sale_id', eligibleIds)
       .select('id')
     if (approvedErr) throw errorDe('No se pudieron aprobar las comisiones fuera de ventana', approvedErr)
     approvedCommissions = approved?.length ?? 0
+
+    // RETENCIÓN POR MOROSIDAD (decisión de Alex, 21-dic-2026): la comisión de una colaboradora no se
+    // aprueba mientras su venta tenga cobro atrasado. Sigue `pending` (ni se borra ni se cancela) y se
+    // aprueba sola en la pasada siguiente a ponerse el cliente al corriente. Ver retencion-morosidad.ts.
+    const { data: colabPend, error: colabPendErr } = await sb
+      .from('commissions')
+      .select('id, sale_id')
+      .eq('tenant_id', tenantId)
+      .eq('status', 'pending')
+      .eq('direction', 'positive')
+      .eq('participant_type', 'collaborator')
+      .is('refund_id', null)
+      .in('sale_id', eligibleIds)
+    if (colabPendErr) throw errorDe('No se pudieron leer las comisiones de colaboradora pendientes', colabPendErr)
+    const pendientes = (colabPend ?? []) as { id: string; sale_id: string }[]
+    if (pendientes.length) {
+      const atrasadas = await ventasConCobroAtrasado(
+        sb,
+        tenantId,
+        [...new Set(pendientes.map((c) => c.sale_id))],
+        today
+      )
+      const aAprobar = pendientes.filter((c) => !atrasadas.has(c.sale_id)).map((c) => c.id)
+      retainedCommissions = pendientes.length - aAprobar.length
+      if (aAprobar.length) {
+        const { data: colabApproved, error: colabApprovedErr } = await sb
+          .from('commissions')
+          .update({ status: 'approved' })
+          .eq('tenant_id', tenantId)
+          .eq('status', 'pending')
+          .in('id', aAprobar)
+          .select('id')
+        if (colabApprovedErr) throw errorDe('No se pudieron aprobar las comisiones de colaboradora', colabApprovedErr)
+        approvedCommissions += colabApproved?.length ?? 0
+      }
+    }
   }
 
   // Reintenta cancelar en Calendly los eventos antiguos que quedaron huérfanos tras una
@@ -138,7 +180,13 @@ async function runForTenant(sb: SupabaseClient, tenantId: string, deadline: numb
     }
   }
 
-  return { markedOverdue: data?.length ?? 0, approvedCommissions, calendlyCleanedUp, ...(cortado ? { cortado } : {}) }
+  return {
+    markedOverdue: data?.length ?? 0,
+    approvedCommissions,
+    retainedCommissions,
+    calendlyCleanedUp,
+    ...(cortado ? { cortado } : {}),
+  }
 }
 
 // Marca como vencidas (overdue) las cuotas pendientes cuya fecha ya pasó.
