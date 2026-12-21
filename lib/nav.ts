@@ -506,7 +506,13 @@ export const NAV_SECTIONS: NavSection[] = [
           { label: 'Conciliación', href: '/finanzas/cobros/conciliacion', icon: Scale, roles: [...LEAD, 'cobros'] },
         ],
       },
-      { label: 'Morosidad', href: '/finanzas/morosidad', icon: AlertTriangle, roles: [...LEAD, 'cobros'] },
+      {
+        label: 'Morosidad',
+        href: '/finanzas/morosidad',
+        icon: AlertTriangle,
+        roles: [...LEAD, 'cobros'],
+        children: [{ label: 'Recobro', href: '/finanzas/morosidad/recobro', icon: Scale, roles: [...LEAD, 'cobros'] }],
+      },
       // Ganancias REALES de los socios (% sobre Pre-Tax Profit, no comisión de venta — ver
       // lib/finance/socios.ts y docs/MONEY.md D9). Visible por rol para dirección; un socio sin
       // rol de dirección llega vía su propio page_overrides (Configuración > Usuarios), y el
