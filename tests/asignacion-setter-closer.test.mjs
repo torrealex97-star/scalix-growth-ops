@@ -28,3 +28,12 @@ test('la lista de agendas filtra por «sin setter» y «sin closer»', () => {
   assert.match(pagina, /setterFilter === '__none__'/)
   assert.match(pagina, /closerFilter === '__none__'/)
 })
+
+test('la ficha del contacto deja asignar el setter de cada agenda (solo liderazgo, setters de la subcuenta)', () => {
+  const ficha = leer('app/[tenant]/crm/contactos/[id]/page.tsx')
+  assert.match(ficha, /isLeadership\(\(sesion\?\.rol \?\? ''\) as AppRole\)/)
+  assert.match(ficha, /evergreen\/appointments\/reassign-setter/)
+  assert.match(ficha, /Setter de la agenda/)
+  // Los setters salen del listado acotado a la subcuenta, nunca de `users` a pelo.
+  assert.match(ficha, /tenantUsersQuery\(createClient\(\), tenantId, 'id, full_name, roles\(key\)'\)/)
+})
