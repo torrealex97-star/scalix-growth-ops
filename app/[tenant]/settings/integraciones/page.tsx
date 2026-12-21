@@ -47,6 +47,7 @@ import { isMetaAppId } from '@/lib/integrations/oauth-credentials'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { CATEGORY_LABELS, type IntegrationCategory } from '@/lib/integrations-catalog'
 import { ProviderWebhooks } from '@/components/integrations/WebhooksEntrantesPanel'
+import { ConversionesPanel } from '@/components/integrations/ConversionesPanel'
 import type { WebhookEntranteEstado } from '@/lib/webhooks/entrantes'
 import { formatNumber } from '@/lib/utils'
 
@@ -1496,6 +1497,8 @@ export default function IntegracionesPage() {
                         <GuiaIntegracion grupo={g} />
 
                         <ProviderWebhooks webhooks={webhooksEntrantes} tenant={tenant} groupId={g.id} />
+
+                        {g.id === 'conversiones' ? <ConversionesPanel tenant={tenant} /> : null}
 
                         {h ? (
                           <section

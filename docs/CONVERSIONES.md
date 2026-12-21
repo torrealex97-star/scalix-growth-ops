@@ -59,14 +59,45 @@ libre: lo que identifica qué se mide es la **acción de conversión** (su ID nu
    no saldría nada. Es una decisión legal de la empresa (RGPD), no técnica.
 5. Enciende el interruptor de cada plataforma y, por último, `CONVERSIONES_ACTIVAS`.
 
-## Lo que NO está hecho (esta fase solo deja el motor listo)
+## Disparadores: el barrido (fase E2)
 
-- **Los disparadores**: nada llama todavía al despachador desde los flujos de negocio (formulario de Typeform, cita de
-  Calendly, marca de asistencia, primer cobro confirmado). Se conectan en una fase posterior, evento a evento, y
-  siempre después del paso 1. El primero natural es la `venta` desde el primer cobro confirmado
-  (`collections.is_confirmed`), con `resolverIdentidadContacto` para el correo, teléfono y último clic.
-- **Captura del consentimiento** en la web (hoy vacío).
-- **Reintentos**: un envío fallido queda en `delivery_attempts` con `status = failed`; no hay reintento automático.
+Los eventos NO se disparan desde dentro de los flujos de cobro, citas o formularios: esos son código de dinero y de
+ingesta con muchas rutas de entrada, y engancharse a todas multiplica el riesgo de duplicar o de romper un cobro. Un
+**barrido** (`lib/conversiones/barrido.ts`, cron diario `cron/conversiones` a las 22:00 UTC y botón «Ejecutar el
+barrido» en la ficha) lee el estado ya confirmado y envía lo que falta. Es **idempotente**: la tabla
+`conversion_envios` guarda una fila por hecho × plataforma × píxel/cuenta, no reenvía lo enviado, reintenta los
+fallos hasta 5 veces y anota las omisiones definitivas (más de 7 días, consentimiento denegado). Coste: los eventos
+salen con hasta un día de retraso (Meta y TikTok admiten 7).
+
+| Evento | Fuente | Notas |
+|---|---|---|
+| `lead` | evento canónico `typeform.formulario.enviado` con contacto | uno por envío del formulario |
+| `agenda` | `appointments` creada y no cancelada | se excluyen las pruebas (utm `xxxxx`) |
+| `asistencia` | `appointments.status = 'show'` | la marca el closer |
+| `venta` | **primer** cobro confirmado (`collections`) de una venta activa | valor = lo cobrado bruto, en moneda base; una reserva abierta no envía |
+| `lead_cualificado` | **sin fuente** | el resultado del formulario no se guarda en ningún sitio |
+| `oferta` | **sin fuente** | nadie la marca en la app |
+
+Los contactos de prueba (atribución `xxxxx`) nunca se envían. El barrido solo mira los últimos 7 días.
+
+## Varios píxeles o cuentas
+
+`CONVERSIONES_DESTINOS_EXTRA` (JSON, cifrado) añade más destinos a los principales. Cada evento sale a todos, con el
+mismo `event_id`; un destino que falla no afecta a los demás y solo él se reintenta. Meta y TikTok llevan su propio
+token; Google Ads reutiliza las credenciales de su ficha y cambia el cliente y las acciones de conversión. En las
+pruebas se usa un solo destino (el principal, o el indicado), porque un código TEST pertenece a un píxel concreto.
+
+## Dónde se maneja
+
+Configuración → Integraciones → **Conversiones desde la app**: estado de cada plataforma (qué claves faltan, envíos
+de los últimos 7 días), envío de prueba por plataforma y evento, y el botón del barrido. Las claves de cada
+plataforma están en sus propias fichas (Meta, TikTok, Google Ads).
+
+## Lo que NO está hecho
+
+- **Captura del consentimiento** en la web (hoy `consent_snapshot` está vacío): con la política `exigir` no sale nada.
+- **Disparadores de `lead_cualificado` y `oferta`**: falta guardar el dato en la app.
+- **Tiempo real**: el barrido es diario; un disparo inmediato exigiría tocar los flujos de dinero.
 - **Retractaciones** (reembolsos) en Google Ads.
 
 ## A verificar en el primer envío de prueba real

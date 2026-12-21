@@ -73,7 +73,18 @@ export function construirConversionGoogle(
 
 export type ResultadoEnvioGoogle = { ok: true; detalle?: string } | { ok: false; error: string }
 
+// El token de acceso dura ~1 h: se reutiliza dentro de la misma instancia en vez de pedir uno por conversión.
+const cacheToken = new Map<string, { token: string; caducaMs: number }>()
+
+/** Solo para tests. */
+export function vaciarCacheTokenGoogle(): void {
+  cacheToken.clear()
+}
+
 async function accessToken(cfg: ConfigGoogleAds, timeoutMs: number): Promise<{ token: string } | { error: string }> {
+  const clave = `${cfg.clientId}|${cfg.refreshToken}`
+  const hit = cacheToken.get(clave)
+  if (hit && hit.caducaMs > Date.now() + 60_000) return { token: hit.token }
   const res = await fetch('https://oauth2.googleapis.com/token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -87,12 +98,14 @@ async function accessToken(cfg: ConfigGoogleAds, timeoutMs: number): Promise<{ t
   })
   const json = (await res.json().catch(() => ({}))) as {
     access_token?: string
+    expires_in?: number
     error_description?: string
     error?: string
   }
   if (!res.ok || !json.access_token) {
     return { error: `Google no concedió el token (${json.error_description ?? json.error ?? res.status})` }
   }
+  cacheToken.set(clave, { token: json.access_token, caducaMs: Date.now() + (json.expires_in ?? 3000) * 1000 })
   return { token: json.access_token }
 }
 

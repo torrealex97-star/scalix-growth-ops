@@ -111,6 +111,15 @@ export const SYNC_DEFS: SyncDef[] = [
     scheduler: 'vercel',
   },
   {
+    id: 'conversiones',
+    label: 'Envío de conversiones a Meta, TikTok y Google Ads',
+    route: 'cron/conversiones',
+    table: 'conversion_envios',
+    // Sin el interruptor general encendido no envía nada: el panel lo muestra como sin configurar, que es lo cierto.
+    requiredKeys: ['CONVERSIONES_ACTIVAS'],
+    scheduler: 'vercel',
+  },
+  {
     id: 'ai-insights',
     label: 'Avisos proactivos',
     route: 'cron/ai-insights',

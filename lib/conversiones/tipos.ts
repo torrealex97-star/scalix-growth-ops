@@ -48,6 +48,6 @@ export type EntradaConversion = {
 }
 
 export type ResultadoDestino =
-  | { plataforma: Plataforma; estado: 'enviado'; detalle?: string }
-  | { plataforma: Plataforma; estado: 'omitido'; motivo: string }
-  | { plataforma: Plataforma; estado: 'fallido'; error: string }
+  | { plataforma: Plataforma; destinoId?: string; estado: 'enviado'; detalle?: string }
+  | { plataforma: Plataforma; destinoId?: string; estado: 'omitido'; motivo: string }
+  | { plataforma: Plataforma; destinoId?: string; estado: 'fallido'; error: string }

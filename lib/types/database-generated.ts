@@ -2718,6 +2718,47 @@ export type EsquemaPublico = {
         assignee_name: string | undefined
       }
     }
+    ConversionEnvios: {
+      Row: {
+        id: string
+        tenant_id: string
+        evento: string
+        clave: string
+        plataforma: string
+        destino_id: string
+        estado: string
+        motivo: string | null
+        intentos: number
+        ultimo_intento: string
+        enviado_en: string | null
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        evento: string
+        clave: string
+        plataforma: string
+        destino_id: string | undefined
+        estado: string
+        motivo: string | null | undefined
+        intentos: number | undefined
+        ultimo_intento: string | undefined
+        enviado_en: string | null | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        evento: string | undefined
+        clave: string | undefined
+        plataforma: string | undefined
+        destino_id: string | undefined
+        estado: string | undefined
+        motivo: string | undefined
+        intentos: number | undefined
+        ultimo_intento: string | undefined
+        enviado_en: string | undefined
+      }
+    }
     CsmEvents: {
       Row: {
         id: string

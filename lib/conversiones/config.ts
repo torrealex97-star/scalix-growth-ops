@@ -142,3 +142,77 @@ export function estadoConversiones(cfg: Cfg): EstadoConversiones {
       : [...EVENTOS_INTERNOS_LISTA],
   }
 }
+
+// ───────────────────────── varios píxeles / cuentas por plataforma ─────────────────────────
+
+export type DestinosExtra = { meta: ConfigCapi[]; tiktok: ConfigTikTok[]; google_ads: ConfigGoogleAds[] }
+
+const MAX_DESTINOS_EXTRA = 10
+
+/**
+ * Destinos ADICIONALES además del principal, en `CONVERSIONES_DESTINOS_EXTRA` (JSON, secreto porque lleva tokens):
+ *   [{"plataforma":"meta","pixelId":"123…","token":"…"},
+ *    {"plataforma":"tiktok","pixelCode":"C1…","token":"…"},
+ *    {"plataforma":"google_ads","customerId":"1234567890","loginCustomerId":"…","acciones":{"venta":"7000000999"}}]
+ * Google Ads reutiliza las credenciales OAuth y el developer token del destino principal (la misma persona
+ * gestiona varias cuentas); cambian el cliente y las acciones de conversión. Una entrada mala se descarta y se
+ * cuenta en `errores`: nunca tumba al resto ni se adivina.
+ */
+export function destinosExtra(cfg: Cfg): { destinos: DestinosExtra; errores: string[] } {
+  const destinos: DestinosExtra = { meta: [], tiktok: [], google_ads: [] }
+  const errores: string[] = []
+  const bruto = texto(cfg.CONVERSIONES_DESTINOS_EXTRA)
+  if (!bruto) return { destinos, errores }
+  let lista: unknown
+  try {
+    lista = JSON.parse(bruto)
+  } catch {
+    return { destinos, errores: ['CONVERSIONES_DESTINOS_EXTRA no es un JSON válido: se ignora entero.'] }
+  }
+  if (!Array.isArray(lista)) return { destinos, errores: ['CONVERSIONES_DESTINOS_EXTRA debe ser una lista.'] }
+  const principalGoogle = configGoogleAds(cfg, { paraPrueba: true })
+  lista.slice(0, MAX_DESTINOS_EXTRA).forEach((raw, i) => {
+    const e = (raw ?? {}) as Record<string, unknown>
+    const s = (k: string) => (typeof e[k] === 'string' ? (e[k] as string).trim() : '')
+    if (e.plataforma === 'meta') {
+      const c = capiConfig({
+        META_PIXEL_ID: s('pixelId'),
+        META_ACCESS_TOKEN: s('token'),
+        META_CAPI_ENABLED: '1',
+        META_API_VERSION: cfg.META_API_VERSION,
+      })
+      if (c) destinos.meta.push(c)
+      else errores.push(`Destino extra ${i + 1} (Meta): pixelId o token no válidos.`)
+    } else if (e.plataforma === 'tiktok') {
+      const c = configTikTok(
+        { TIKTOK_PIXEL_CODE: s('pixelCode'), TIKTOK_EVENTS_TOKEN: s('token') },
+        { paraPrueba: true }
+      )
+      if (c) destinos.tiktok.push(c)
+      else errores.push(`Destino extra ${i + 1} (TikTok): pixelCode o token no válidos.`)
+    } else if (e.plataforma === 'google_ads') {
+      const customerId = s('customerId').replace(/-/g, '')
+      if (!principalGoogle)
+        errores.push(`Destino extra ${i + 1} (Google Ads): falta la configuración principal de Google Ads.`)
+      else if (!/^\d{10}$/.test(customerId)) errores.push(`Destino extra ${i + 1} (Google Ads): customerId no válido.`)
+      else {
+        const acciones: Partial<Record<string, string>> = {}
+        const bruta = (e.acciones ?? {}) as Record<string, unknown>
+        for (const ev of EVENTOS_INTERNOS_LISTA) {
+          const id = typeof bruta[ev] === 'string' ? (bruta[ev] as string).trim() : ''
+          if (/^\d{5,20}$/.test(id)) acciones[ev] = id
+        }
+        const login = s('loginCustomerId').replace(/-/g, '')
+        destinos.google_ads.push({
+          ...principalGoogle,
+          customerId,
+          loginCustomerId: /^\d{10}$/.test(login) ? login : principalGoogle.loginCustomerId,
+          accionesPorEvento: acciones,
+        })
+      }
+    } else {
+      errores.push(`Destino extra ${i + 1}: plataforma desconocida.`)
+    }
+  })
+  return { destinos, errores }
+}
