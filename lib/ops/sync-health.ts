@@ -160,6 +160,14 @@ export const SYNC_DEFS: SyncDef[] = [
     scheduler: 'vercel',
   },
   {
+    id: 'recobros-email',
+    label: 'Informe de recobro por correo',
+    route: 'cron/recobros-email',
+    table: 'recovery_exports',
+    requiredKeys: ['RESEND_API_KEY'],
+    scheduler: 'vercel',
+  },
+  {
     id: 'reels',
     label: 'Borradores de reels del día',
     route: 'cron/reels',

@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTenant } from '@/lib/tenant-context'
 import { formatCurrency, formatDate } from '@/lib/utils'
-import { AlertTriangle, Building2, CheckCircle2, Download, FileUp, Plus, RefreshCw } from 'lucide-react'
+import { AlertTriangle, Building2, CheckCircle2, Download, FileUp, Mail, Plus, RefreshCw } from 'lucide-react'
 import { ETIQUETA_ESTADO, type EstadoCaso } from '@/lib/recovery/casos'
 import type { CasoRecobro, DatosRecobro, RespuestaImportacion } from '@/lib/recovery/servidor'
 
@@ -109,6 +109,7 @@ export function RecobroView() {
     () => casos.filter((c) => c.estado === 'revisado' && c.agencia?.id === agenciaParaExportar),
     [casos, agenciaParaExportar]
   )
+  const agenciaSeleccionada = agenciasActivas.find((a) => a.id === agenciaParaExportar) ?? null
 
   async function crearAgencia(e: React.FormEvent) {
     e.preventDefault()
@@ -136,6 +137,19 @@ export function RecobroView() {
     await ejecutar(`${accion}-${c.id}`, async () => {
       await post('/cases', { accion, caseId: c.id })
       toast.success(accion === 'revisar' ? 'Caso marcado como revisado' : 'Caso cerrado')
+      await cargar()
+    })
+  }
+
+  async function enviarCorreo() {
+    if (!agenciaSeleccionada || agenciaSeleccionada.canal !== 'email') return
+    await ejecutar('correo', async () => {
+      const res = (await post('/email', { agencyId: agenciaSeleccionada.id })) as {
+        casos: number
+        aviso: string | null
+      }
+      toast.success(`Informe enviado a ${agenciaSeleccionada.nombre} (${res.casos} caso${res.casos === 1 ? '' : 's'})`)
+      if (res.aviso) toast.warning('Aviso', { description: res.aviso })
       await cargar()
     })
   }
@@ -346,6 +360,7 @@ export function RecobroView() {
               type="email"
               value={emailAgencia}
               onChange={(e) => setEmailAgencia(e.target.value)}
+              required={canalAgencia === 'email'}
               placeholder="recobros@agencia.com"
               className="w-full px-3 py-2 text-base sm:text-sm rounded-md bg-background border border-border text-foreground"
             />
@@ -468,13 +483,24 @@ export function RecobroView() {
                 ))}
               </select>
             </label>
+            {agenciaSeleccionada?.canal === 'email' && (
+              <button
+                type="button"
+                onClick={enviarCorreo}
+                disabled={busy === 'correo' || revisadosParaExportar.length === 0}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-md bg-brand-600 text-white hover:bg-brand-500 disabled:opacity-50"
+              >
+                <Mail className="w-4 h-4" /> Enviar por correo ({revisadosParaExportar.length})
+              </button>
+            )}
             <button
               type="button"
               onClick={exportar}
+              title="Descarga el CSV y marca los casos revisados como enviados"
               disabled={busy === 'exportar' || revisadosParaExportar.length === 0 || !agenciaParaExportar}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-md bg-brand-600 text-white hover:bg-brand-500 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-md border border-border text-foreground hover:bg-muted/30 disabled:opacity-50"
             >
-              <Download className="w-4 h-4" /> Exportar CSV y marcar enviados ({revisadosParaExportar.length})
+              <Download className="w-4 h-4" /> Exportar CSV ({revisadosParaExportar.length})
             </button>
           </div>
         </div>

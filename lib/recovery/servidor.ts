@@ -232,6 +232,8 @@ export async function crearAgencia(
   if (!(CANALES as readonly string[]).includes(canal)) throw new ErrorRecobro('Canal no válido (csv, email o api).')
   const emailRaw = typeof input.emailReporte === 'string' ? input.emailReporte.trim() : ''
   if (emailRaw && !EMAIL.test(emailRaw)) throw new ErrorRecobro('El correo de reporte no es válido.')
+  if (canal === 'email' && !emailRaw) throw new ErrorRecobro('El canal correo necesita un correo de reporte.')
+  if (canal === 'email' && !EMAIL.test(emailRaw)) throw new ErrorRecobro('El correo de reporte no es válido.')
   const { data, error } = await sb
     .from('recovery_agencies')
     .insert({
@@ -400,25 +402,10 @@ export async function transitarCaso(
   return { estado: hasta }
 }
 
-export async function exportarCasos(
-  sb: Sb,
-  tenantId: string,
-  userId: string,
-  input: { agencyId?: unknown }
-): Promise<{ csv: string; filename: string; casos: number; aviso: string | null }> {
-  const agencyId = typeof input.agencyId === 'string' ? input.agencyId.trim() : ''
-  if (!UUID.test(agencyId)) throw new ErrorRecobro('Elige la agencia a la que se exportan los casos.')
+export type CsvRevisados = { csv: string; ids: string[]; hoy: string }
 
-  // La agencia debe ser de esta subcuenta: un CSV nunca lleva casos a una agencia de otra.
-  const { data: agencia, error: errAgencia } = await sb
-    .from('recovery_agencies')
-    .select('id, activa')
-    .eq('id', agencyId)
-    .eq('tenant_id', tenantId)
-    .maybeSingle()
-  if (errAgencia) throw new Error(`No se pudo leer la agencia: ${errAgencia.message}`)
-  if (!agencia || !agencia.activa) throw new ErrorRecobro('La agencia no existe o está inactiva.')
-
+/** Casos revisados de una agencia convertidos al CSV común. No cambia estados. */
+export async function csvDeCasosRevisados(sb: Sb, tenantId: string, agencyId: string): Promise<CsvRevisados> {
   const { data: casos, error } = await sb
     .from('recovery_cases')
     .select('id, sale_id, deuda_vencida, deuda_futura, moneda, notas, agency_id, contacts(full_name, email, phone)')
@@ -428,11 +415,10 @@ export async function exportarCasos(
     .order('created_at', { ascending: true })
   if (error) throw new Error(`No se pudieron leer los casos revisados: ${error.message}`)
   const filasBase = (casos ?? []) as Array<Record<string, unknown>>
-  if (filasBase.length === 0) {
-    throw new ErrorRecobro('No hay casos revisados para esta agencia. Aprueba primero los borradores.')
-  }
-
   const ids = filasBase.map((c) => String(c.id))
+  const hoy = new Date().toISOString().slice(0, 10)
+  if (ids.length === 0) return { csv: '', ids, hoy }
+
   const saleIds = [...new Set(filasBase.map((c) => String(c.sale_id)))]
   const [ventas, items] = await Promise.all([
     enLotes<VentaJoin & { id: string }>(saleIds, (lote) =>
@@ -467,7 +453,32 @@ export async function exportarCasos(
       notas: typeof c.notas === 'string' ? c.notas : '',
     }
   })
-  const csv = generarCsvRecobro(filas)
+  return { csv: generarCsvRecobro(filas), ids, hoy }
+}
+
+export async function exportarCasos(
+  sb: Sb,
+  tenantId: string,
+  userId: string,
+  input: { agencyId?: unknown }
+): Promise<{ csv: string; filename: string; casos: number; aviso: string | null }> {
+  const agencyId = typeof input.agencyId === 'string' ? input.agencyId.trim() : ''
+  if (!UUID.test(agencyId)) throw new ErrorRecobro('Elige la agencia a la que se exportan los casos.')
+
+  // La agencia debe ser de esta subcuenta: un CSV nunca lleva casos a una agencia de otra.
+  const { data: agencia, error: errAgencia } = await sb
+    .from('recovery_agencies')
+    .select('id, activa')
+    .eq('id', agencyId)
+    .eq('tenant_id', tenantId)
+    .maybeSingle()
+  if (errAgencia) throw new Error(`No se pudo leer la agencia: ${errAgencia.message}`)
+  if (!agencia || !agencia.activa) throw new ErrorRecobro('La agencia no existe o está inactiva.')
+
+  const { csv, ids, hoy } = await csvDeCasosRevisados(sb, tenantId, agencyId)
+  if (ids.length === 0) {
+    throw new ErrorRecobro('No hay casos revisados para esta agencia. Aprueba primero los borradores.')
+  }
   const ahora = new Date().toISOString()
 
   // Un solo UPDATE atómico: o pasan todos a «enviado» o no pasa ninguno.
@@ -510,7 +521,6 @@ export async function exportarCasos(
   })
   if (errEventos || errExport)
     aviso = 'Los casos se marcaron como enviados, pero no se pudo guardar el registro de la exportación.'
-  const hoy = new Date().toISOString().slice(0, 10)
   return { csv, filename: `recobro-${hoy}.csv`, casos: ids.length, aviso }
 }
 

@@ -99,6 +99,10 @@
     {
       "path": "/api/_/evergreen/cron/sequra-morosos",
       "schedule": "0 8 * * 1"
+    },
+    {
+      "path": "/api/_/evergreen/cron/recobros-email",
+      "schedule": "0 9 * * 1"
     }
   ]
 }
