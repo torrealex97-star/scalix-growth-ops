@@ -120,6 +120,14 @@ export const SYNC_DEFS: SyncDef[] = [
     scheduler: 'vercel',
   },
   {
+    id: 'audiencias',
+    label: 'Sincronización de audiencias personalizadas',
+    route: 'cron/audiencias',
+    table: 'audiencia_miembros',
+    requiredKeys: ['AUDIENCIAS_ACTIVAS'],
+    scheduler: 'vercel',
+  },
+  {
     id: 'ai-insights',
     label: 'Avisos proactivos',
     route: 'cron/ai-insights',

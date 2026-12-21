@@ -41,6 +41,10 @@
       "schedule": "0 21 * * *"
     },
     {
+      "path": "/api/_/evergreen/cron/audiencias",
+      "schedule": "30 22 * * *"
+    },
+    {
       "path": "/api/_/evergreen/cron/conversiones",
       "schedule": "0 22 * * *"
     },

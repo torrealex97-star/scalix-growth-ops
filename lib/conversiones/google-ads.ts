@@ -81,7 +81,10 @@ export function vaciarCacheTokenGoogle(): void {
   cacheToken.clear()
 }
 
-async function accessToken(cfg: ConfigGoogleAds, timeoutMs: number): Promise<{ token: string } | { error: string }> {
+export async function accessToken(
+  cfg: ConfigGoogleAds,
+  timeoutMs: number
+): Promise<{ token: string } | { error: string }> {
   const clave = `${cfg.clientId}|${cfg.refreshToken}`
   const hit = cacheToken.get(clave)
   if (hit && hit.caducaMs > Date.now() + 60_000) return { token: hit.token }
