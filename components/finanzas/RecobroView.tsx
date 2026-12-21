@@ -32,6 +32,10 @@ export function RecobroView() {
   const [nombreAgencia, setNombreAgencia] = useState('')
   const [canalAgencia, setCanalAgencia] = useState('csv')
   const [emailAgencia, setEmailAgencia] = useState('')
+  const [apiUrl, setApiUrl] = useState('')
+  const [apiToken, setApiToken] = useState('')
+  const [apiExportPath, setApiExportPath] = useState('')
+  const [apiStatusPath, setApiStatusPath] = useState('')
 
   // Agencia para crear casos y agencia a la que se exporta (nunca se mezclan agencias en un CSV).
   const [agenciaNueva, setAgenciaNueva] = useState('')
@@ -114,11 +118,23 @@ export function RecobroView() {
   async function crearAgencia(e: React.FormEvent) {
     e.preventDefault()
     await ejecutar('agencia', async () => {
-      await post('/agencies', { nombre: nombreAgencia, canal: canalAgencia, emailReporte: emailAgencia })
+      await post('/agencies', {
+        nombre: nombreAgencia,
+        canal: canalAgencia,
+        emailReporte: emailAgencia,
+        apiUrl,
+        apiToken,
+        apiExportPath,
+        apiStatusPath,
+      })
       toast.success('Agencia creada')
       setNombreAgencia('')
       setCanalAgencia('csv')
       setEmailAgencia('')
+      setApiUrl('')
+      setApiToken('')
+      setApiExportPath('')
+      setApiStatusPath('')
       await cargar()
     })
   }
@@ -149,6 +165,44 @@ export function RecobroView() {
         aviso: string | null
       }
       toast.success(`Informe enviado a ${agenciaSeleccionada.nombre} (${res.casos} caso${res.casos === 1 ? '' : 's'})`)
+      if (res.aviso) toast.warning('Aviso', { description: res.aviso })
+      await cargar()
+    })
+  }
+
+  async function exportarApi() {
+    if (!agenciaSeleccionada || agenciaSeleccionada.canal !== 'api') return
+    await ejecutar('api-export', async () => {
+      const res = (await post('/api', { accion: 'exportar', agencyId: agenciaSeleccionada.id })) as {
+        aceptados: number
+        rechazados: number
+        aviso: string | null
+      }
+      toast.success(
+        `${res.aceptados} caso${res.aceptados === 1 ? '' : 's'} exportado${res.aceptados === 1 ? '' : 's'} por API`
+      )
+      if (res.rechazados > 0)
+        toast.warning(
+          `${res.rechazados} caso${res.rechazados === 1 ? '' : 's'} rechazado${res.rechazados === 1 ? '' : 's'} y devuelto${res.rechazados === 1 ? '' : 's'} a revisado`
+        )
+      if (res.aviso) toast.warning('Aviso', { description: res.aviso })
+      await cargar()
+    })
+  }
+
+  async function sincronizarApi() {
+    if (!agenciaSeleccionada || agenciaSeleccionada.canal !== 'api') return
+    await ejecutar('api-sync', async () => {
+      const res = (await post('/api', { accion: 'sincronizar', agencyId: agenciaSeleccionada.id })) as {
+        recibidos: number
+        aplicados: number
+        errores: number
+        aviso: string | null
+      }
+      toast.success(
+        `Sincronización: ${res.recibidos} respuesta${res.recibidos === 1 ? '' : 's'}, ${res.aplicados} caso${res.aplicados === 1 ? '' : 's'} actualizado${res.aplicados === 1 ? '' : 's'}`
+      )
+      if (res.errores > 0) toast.warning(`${res.errores} fila${res.errores === 1 ? '' : 's'} con error no se aplicó`)
       if (res.aviso) toast.warning('Aviso', { description: res.aviso })
       await cargar()
     })
@@ -321,7 +375,7 @@ export function RecobroView() {
             Todavía no hay agencias. Crea la primera para poder preparar casos.
           </p>
         )}
-        <form onSubmit={crearAgencia} className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+        <form onSubmit={crearAgencia} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
           <div>
             <label htmlFor="agencia-nombre" className="block text-xs text-muted-foreground mb-1">
               Nombre
@@ -365,6 +419,62 @@ export function RecobroView() {
               className="w-full px-3 py-2 text-base sm:text-sm rounded-md bg-background border border-border text-foreground"
             />
           </div>
+          {canalAgencia === 'api' && (
+            <>
+              <div>
+                <label htmlFor="agencia-api-url" className="block text-xs text-muted-foreground mb-1">
+                  URL base de la API
+                </label>
+                <input
+                  id="agencia-api-url"
+                  type="url"
+                  value={apiUrl}
+                  onChange={(e) => setApiUrl(e.target.value)}
+                  required={canalAgencia === 'api'}
+                  placeholder="https://api.agencia.com"
+                  className="w-full px-3 py-2 text-base sm:text-sm rounded-md bg-background border border-border text-foreground"
+                />
+              </div>
+              <div>
+                <label htmlFor="agencia-api-token" className="block text-xs text-muted-foreground mb-1">
+                  Token (opcional, se guarda cifrado)
+                </label>
+                <input
+                  id="agencia-api-token"
+                  type="password"
+                  autoComplete="off"
+                  value={apiToken}
+                  onChange={(e) => setApiToken(e.target.value)}
+                  placeholder="Se envía como Bearer"
+                  className="w-full px-3 py-2 text-base sm:text-sm rounded-md bg-background border border-border text-foreground"
+                />
+              </div>
+              <div>
+                <label htmlFor="agencia-api-export" className="block text-xs text-muted-foreground mb-1">
+                  Ruta de exportación
+                </label>
+                <input
+                  id="agencia-api-export"
+                  value={apiExportPath}
+                  onChange={(e) => setApiExportPath(e.target.value)}
+                  placeholder="/export"
+                  className="w-full px-3 py-2 text-base sm:text-sm rounded-md bg-background border border-border text-foreground"
+                />
+              </div>
+              <div>
+                <label htmlFor="agencia-api-status" className="block text-xs text-muted-foreground mb-1">
+                  Ruta de estado
+                </label>
+                <input
+                  id="agencia-api-status"
+                  value={apiStatusPath}
+                  onChange={(e) => setApiStatusPath(e.target.value)}
+                  placeholder="/status"
+                  className="w-full px-3 py-2 text-base sm:text-sm rounded-md bg-background border border-border text-foreground"
+                />
+              </div>
+            </>
+          )}
           <button
             type="submit"
             disabled={busy === 'agencia'}
@@ -463,7 +573,7 @@ export function RecobroView() {
           <div>
             <h2 className="text-sm font-semibold text-foreground">Casos de recobro</h2>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Borrador → Revisado → Enviado. La agencia devuelve los resultados por CSV.
+              Borrador → Revisado → Enviado. La agencia devuelve los resultados por CSV o por API, según su canal.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -493,15 +603,39 @@ export function RecobroView() {
                 <Mail className="w-4 h-4" /> Enviar por correo ({revisadosParaExportar.length})
               </button>
             )}
-            <button
-              type="button"
-              onClick={exportar}
-              title="Descarga el CSV y marca los casos revisados como enviados"
-              disabled={busy === 'exportar' || revisadosParaExportar.length === 0 || !agenciaParaExportar}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-md border border-border text-foreground hover:bg-muted/30 disabled:opacity-50"
-            >
-              <Download className="w-4 h-4" /> Exportar CSV ({revisadosParaExportar.length})
-            </button>
+            {agenciaSeleccionada?.canal === 'api' && (
+              <>
+                <button
+                  type="button"
+                  onClick={exportarApi}
+                  title="Envía los casos revisados a la API de la agencia"
+                  disabled={busy === 'api-export' || revisadosParaExportar.length === 0}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-md bg-brand-600 text-white hover:bg-brand-500 disabled:opacity-50"
+                >
+                  <Download className="w-4 h-4" /> Exportar por API ({revisadosParaExportar.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={sincronizarApi}
+                  title="Pide a la API el estado de los casos abiertos"
+                  disabled={busy === 'api-sync'}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-md border border-border text-foreground hover:bg-muted/30 disabled:opacity-50"
+                >
+                  <RefreshCw className="w-4 h-4" /> Sincronizar estado
+                </button>
+              </>
+            )}
+            {agenciaSeleccionada?.canal !== 'api' && (
+              <button
+                type="button"
+                onClick={exportar}
+                title="Descarga el CSV y marca los casos revisados como enviados"
+                disabled={busy === 'exportar' || revisadosParaExportar.length === 0 || !agenciaParaExportar}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-md border border-border text-foreground hover:bg-muted/30 disabled:opacity-50"
+              >
+                <Download className="w-4 h-4" /> Exportar CSV ({revisadosParaExportar.length})
+              </button>
+            )}
           </div>
         </div>
         {casos.length === 0 ? (

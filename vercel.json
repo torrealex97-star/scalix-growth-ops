@@ -103,6 +103,10 @@
     {
       "path": "/api/_/evergreen/cron/recobros-email",
       "schedule": "0 9 * * 1"
+    },
+    {
+      "path": "/api/_/evergreen/cron/recobros-api",
+      "schedule": "15 8 * * *"
     }
   ]
 }

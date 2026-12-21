@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
+import { encryptSecret } from '@/lib/config'
+import { validarConfigApi } from './api'
 import {
   agruparDeudaPorVenta,
   esEstadoAbierto,
@@ -223,7 +225,16 @@ export async function crearAgencia(
   sb: Sb,
   tenantId: string,
   userId: string,
-  input: { nombre?: unknown; canal?: unknown; emailReporte?: unknown }
+  input: {
+    nombre?: unknown
+    canal?: unknown
+    emailReporte?: unknown
+    apiUrl?: unknown
+    apiToken?: unknown
+    apiExportPath?: unknown
+    apiStatusPath?: unknown
+    apiAuthHeader?: unknown
+  }
 ): Promise<AgenciaRecobro> {
   const nombre = typeof input.nombre === 'string' ? input.nombre.trim() : ''
   if (nombre.length < 2 || nombre.length > 80)
@@ -234,6 +245,35 @@ export async function crearAgencia(
   if (emailRaw && !EMAIL.test(emailRaw)) throw new ErrorRecobro('El correo de reporte no es válido.')
   if (canal === 'email' && !emailRaw) throw new ErrorRecobro('El canal correo necesita un correo de reporte.')
   if (canal === 'email' && !EMAIL.test(emailRaw)) throw new ErrorRecobro('El correo de reporte no es válido.')
+
+  // Configuración del canal API: se guarda por agencia; el token va cifrado y nunca sale al cliente.
+  let config: Record<string, unknown> = {}
+  if (canal === 'api') {
+    const valida = validarConfigApi({
+      baseUrl: input.apiUrl,
+      exportPath: input.apiExportPath,
+      statusPath: input.apiStatusPath,
+      authHeader: input.apiAuthHeader,
+      token: input.apiToken,
+    })
+    if (!valida.ok) throw new ErrorRecobro(valida.error)
+    let tokenCifrado: string | null = null
+    if (valida.token) {
+      try {
+        tokenCifrado = encryptSecret(valida.token)
+      } catch {
+        throw new ErrorRecobro('No se pudo cifrar el token de la agencia: falta la clave de cifrado.', 500)
+      }
+    }
+    config = {
+      base_url: valida.config.baseUrl,
+      export_path: valida.config.exportPath,
+      status_path: valida.config.statusPath,
+      auth_header: valida.config.authHeader,
+      api_token: tokenCifrado,
+    }
+  }
+
   const { data, error } = await sb
     .from('recovery_agencies')
     .insert({
@@ -241,6 +281,7 @@ export async function crearAgencia(
       nombre,
       canal,
       email_reporte: emailRaw || null,
+      config,
       created_by: userId,
     })
     .select('id, nombre, activa, canal, email_reporte, created_at')
@@ -336,7 +377,7 @@ async function registrarEvento(
   tipo: string,
   estado: string | null,
   detalle: string | null,
-  actor: string
+  actor: string | null
 ): Promise<{ error: { message: string } | null }> {
   const { error } = await sb.from('recovery_events').insert({
     tenant_id: tenantId,
@@ -403,9 +444,10 @@ export async function transitarCaso(
 }
 
 export type CsvRevisados = { csv: string; ids: string[]; hoy: string }
+export type DatosRevisados = { filas: FilaExportacion[]; ids: string[]; hoy: string }
 
-/** Casos revisados de una agencia convertidos al CSV común. No cambia estados. */
-export async function csvDeCasosRevisados(sb: Sb, tenantId: string, agencyId: string): Promise<CsvRevisados> {
+/** Casos revisados de una agencia, ya normalizados. No cambia estados. */
+export async function datosDeCasosRevisados(sb: Sb, tenantId: string, agencyId: string): Promise<DatosRevisados> {
   const { data: casos, error } = await sb
     .from('recovery_cases')
     .select('id, sale_id, deuda_vencida, deuda_futura, moneda, notas, agency_id, contacts(full_name, email, phone)')
@@ -417,7 +459,7 @@ export async function csvDeCasosRevisados(sb: Sb, tenantId: string, agencyId: st
   const filasBase = (casos ?? []) as Array<Record<string, unknown>>
   const ids = filasBase.map((c) => String(c.id))
   const hoy = new Date().toISOString().slice(0, 10)
-  if (ids.length === 0) return { csv: '', ids, hoy }
+  if (ids.length === 0) return { filas: [], ids, hoy }
 
   const saleIds = [...new Set(filasBase.map((c) => String(c.sale_id)))]
   const [ventas, items] = await Promise.all([
@@ -453,7 +495,45 @@ export async function csvDeCasosRevisados(sb: Sb, tenantId: string, agencyId: st
       notas: typeof c.notas === 'string' ? c.notas : '',
     }
   })
-  return { csv: generarCsvRecobro(filas), ids, hoy }
+  return { filas, ids, hoy }
+}
+
+/** Casos revisados de una agencia convertidos al CSV común. No cambia estados. */
+export async function csvDeCasosRevisados(sb: Sb, tenantId: string, agencyId: string): Promise<CsvRevisados> {
+  const { filas, ids, hoy } = await datosDeCasosRevisados(sb, tenantId, agencyId)
+  return { csv: ids.length === 0 ? '' : generarCsvRecobro(filas), ids, hoy }
+}
+
+/** Reclamo atómico revisado → enviado. Devuelve solo los ids reclamados de verdad. */
+export async function reclamarRevisados(
+  sb: Sb,
+  tenantId: string,
+  agencyId: string,
+  ids: readonly string[]
+): Promise<string[]> {
+  const ahora = new Date().toISOString()
+  const { data, error } = await sb
+    .from('recovery_cases')
+    .update({ estado: 'enviado', enviado_at: ahora })
+    .eq('tenant_id', tenantId)
+    .eq('estado', 'revisado')
+    .eq('agency_id', agencyId)
+    .in('id', [...ids])
+    .select('id')
+  if (error) throw new Error(`No se pudieron marcar los casos como enviados: ${error.message}`)
+  return (data ?? []).map((r) => String(r.id))
+}
+
+/** Devuelve a revisado los casos reclamados que no llegaron a enviarse. */
+export async function revertirReclamo(sb: Sb, tenantId: string, ids: readonly string[]): Promise<string | null> {
+  if (ids.length === 0) return null
+  const { error } = await sb
+    .from('recovery_cases')
+    .update({ estado: 'revisado', enviado_at: null })
+    .eq('tenant_id', tenantId)
+    .eq('estado', 'enviado')
+    .in('id', [...ids])
+  return error ? error.message : null
 }
 
 export async function exportarCasos(
@@ -479,19 +559,11 @@ export async function exportarCasos(
   if (ids.length === 0) {
     throw new ErrorRecobro('No hay casos revisados para esta agencia. Aprueba primero los borradores.')
   }
-  const ahora = new Date().toISOString()
 
   // Un solo UPDATE atómico: o pasan todos a «enviado» o no pasa ninguno.
-  const { data: marcados, error: errMarcar } = await sb
-    .from('recovery_cases')
-    .update({ estado: 'enviado', enviado_at: ahora })
-    .eq('tenant_id', tenantId)
-    .eq('estado', 'revisado')
-    .eq('agency_id', agencyId)
-    .in('id', ids)
-    .select('id')
-  if (errMarcar) throw new Error(`No se pudieron marcar los casos como enviados: ${errMarcar.message}`)
-  if (!marcados || marcados.length !== ids.length) {
+  const reclamados = await reclamarRevisados(sb, tenantId, agencyId, ids)
+  if (reclamados.length !== ids.length) {
+    await revertirReclamo(sb, tenantId, reclamados)
     throw new ErrorRecobro(
       'Algún caso cambió de estado mientras se exportaba. Recarga la pantalla y repite la exportación.',
       409
@@ -545,6 +617,166 @@ export type RespuestaImportacion = {
   aviso: string | null
 }
 
+export type FilaAplicable = FilaImportacion & { idExterno?: string | null }
+
+type CasoParaImportar = { id: string; estado: EstadoCaso; version: number; external_id?: string | null }
+
+/**
+ * Evalúa y (si `aplicar`) aplica el resultado que devuelve la agencia, venga del CSV pegado/subido o
+ * de la API. Es la ÚNICA puerta de escritura de resultados: mismas transiciones, misma versión
+ * optimista, mismo historial. Con `agencyId` solo puede tocar casos de esa agencia (canal API).
+ */
+export async function aplicarFilasResultado(
+  sb: Sb,
+  tenantId: string,
+  userId: string | null,
+  crudas: FilaAplicable[],
+  opts: { aplicar: boolean; agencyId?: string | null; prefijoDetalle?: string }
+): Promise<{ filas: ResultadoImportado[]; aplicados: number; errores: number }> {
+  const ids = [...new Set(crudas.map((f) => f.idCaso).filter((id) => UUID.test(id)))]
+  const externos = [...new Set(crudas.map((f) => (f.idExterno ?? '').trim()).filter(Boolean))]
+
+  const [casos, casosPorExterno] = await Promise.all([
+    enLotes<CasoParaImportar>(ids, (lote) => {
+      const q = sb
+        .from('recovery_cases')
+        .select('id, estado, version, external_id')
+        .eq('tenant_id', tenantId)
+        .in('id', lote)
+      return opts.agencyId ? q.eq('agency_id', opts.agencyId) : q
+    }),
+    enLotes<CasoParaImportar>(externos, (lote) => {
+      const q = sb
+        .from('recovery_cases')
+        .select('id, estado, version, external_id')
+        .eq('tenant_id', tenantId)
+        .in('external_id', lote)
+      return opts.agencyId ? q.eq('agency_id', opts.agencyId) : q
+    }),
+  ])
+  const casoPorId = new Map(casos.map((c) => [c.id, c]))
+  const porExterno = new Map<string, CasoParaImportar[]>()
+  for (const c of casosPorExterno) {
+    const key = String(c.external_id ?? '')
+    if (!key) continue
+    const lista = porExterno.get(key) ?? []
+    lista.push(c)
+    porExterno.set(key, lista)
+  }
+
+  const filas: ResultadoImportado[] = crudas.map((f) => {
+    let caso: CasoParaImportar | undefined
+    let idCaso = f.idCaso
+    let error = f.error
+    if (!error) {
+      if (f.idCaso) {
+        caso = UUID.test(f.idCaso) ? casoPorId.get(f.idCaso) : undefined
+        if (!caso) error = 'Caso no encontrado en esta subcuenta.'
+      } else if (f.idExterno) {
+        const candidatos = porExterno.get(f.idExterno) ?? []
+        if (candidatos.length === 1) {
+          caso = candidatos[0]
+          idCaso = caso.id
+          casoPorId.set(caso.id, caso)
+        } else if (candidatos.length === 0) error = 'Caso no encontrado en esta subcuenta.'
+        else error = 'El identificador externo coincide con más de un caso: no se aplica.'
+      } else {
+        error = 'Falta id_caso.'
+      }
+    }
+    let sinCambio = false
+    if (!error && caso) {
+      if (!f.estadoNuevo) error = 'Estado desconocido.'
+      else if (esEstadoCaso(caso.estado) && caso.estado === f.estadoNuevo) sinCambio = true
+      else if (esEstadoCaso(caso.estado) && esEstadoFinal(caso.estado)) {
+        error = `El caso ya está cerrado (${ETIQUETA_ESTADO[caso.estado]}).`
+      } else if (!esEstadoCaso(caso.estado) || !puedeTransitar(caso.estado, f.estadoNuevo)) {
+        error = `No se puede pasar de «${ETIQUETA_ESTADO[caso.estado] ?? caso.estado}» a «${ETIQUETA_ESTADO[f.estadoNuevo]}».`
+      }
+    }
+    return {
+      linea: f.linea,
+      idCaso,
+      estado: f.estado,
+      estadoActual: caso && esEstadoCaso(caso.estado) ? caso.estado : null,
+      estadoNuevo: f.estadoNuevo,
+      sinCambio,
+      importeRecuperado: f.importeRecuperado,
+      fecha: f.fecha,
+      nota: f.nota,
+      error,
+    }
+  })
+
+  let aplicados = 0
+  if (opts.aplicar) {
+    const ahora = new Date().toISOString()
+    for (let i = 0; i < filas.length; i++) {
+      const f = filas[i]
+      if (f.error || f.sinCambio || !f.estadoNuevo) continue
+      const caso = casoPorId.get(f.idCaso)
+      if (!caso) {
+        f.error = 'Caso no encontrado en esta subcuenta.'
+        continue
+      }
+      const cambios: Record<string, unknown> = {
+        estado: f.estadoNuevo,
+        external_estado: f.estado,
+        version: Number(caso.version ?? 1) + 1,
+      }
+      const idExterno = crudas[i]?.idExterno?.trim()
+      if (idExterno) cambios.external_id = idExterno
+      if (esEstadoFinal(f.estadoNuevo)) cambios.cerrado_at = ahora
+      const { data: upd, error: errUpd } = await sb
+        .from('recovery_cases')
+        .update(cambios)
+        .eq('id', caso.id)
+        .eq('tenant_id', tenantId)
+        .eq('version', Number(caso.version ?? 1))
+        .select('id')
+      if (errUpd) {
+        f.error =
+          errUpd.code === '23505'
+            ? 'El identificador externo ya está asignado a otro caso.'
+            : `No se pudo guardar: ${errUpd.message}`
+        continue
+      }
+      if (!upd || upd.length === 0) {
+        f.error = 'El caso cambió durante la importación. Repite la importación.'
+        continue
+      }
+      // Actualizar versión en memoria evita que dos filas distintas del mismo caso choquen.
+      casoPorId.set(caso.id, {
+        ...caso,
+        estado: f.estadoNuevo,
+        version: Number(caso.version ?? 1) + 1,
+        external_id: idExterno || caso.external_id || null,
+      })
+      const detalle = [
+        opts.prefijoDetalle ?? '',
+        f.importeRecuperado !== null ? `importe recuperado: ${f.importeRecuperado.toFixed(2)}` : null,
+        f.fecha ? `fecha: ${f.fecha}` : null,
+        f.nota,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+      const { error: errEvento } = await registrarEvento(
+        sb,
+        tenantId,
+        caso.id,
+        'importado_agencia',
+        f.estadoNuevo,
+        detalle || null,
+        userId
+      )
+      if (errEvento) f.error = `Guardado, pero sin historial: ${errEvento.message}`
+      aplicados++
+    }
+  }
+
+  return { filas, aplicados, errores: filas.filter((f) => f.error).length }
+}
+
 export async function importarResultados(
   sb: Sb,
   tenantId: string,
@@ -560,111 +792,22 @@ export async function importarResultados(
   if (crudas.length === 0) throw new ErrorRecobro('El CSV no tiene filas de resultado.')
   if (crudas.length > 5000) throw new ErrorRecobro('El CSV tiene demasiadas filas (máximo 5000).')
 
-  const ids = [...new Set(crudas.filter((f) => !f.error && f.idCaso).map((f) => f.idCaso))]
-  const casos = await enLotes<{ id: string; estado: EstadoCaso; version: number }>(ids, (lote) =>
-    sb.from('recovery_cases').select('id, estado, version').eq('tenant_id', tenantId).in('id', lote)
-  )
-  const casoPorId = new Map(casos.map((c) => [c.id, c]))
-
-  const filas: ResultadoImportado[] = crudas.map((f: FilaImportacion) => {
-    const caso = casoPorId.get(f.idCaso)
-    let error = f.error
-    let sinCambio = false
-    if (!error) {
-      if (!caso) error = 'Caso no encontrado en esta subcuenta.'
-      else if (!f.estadoNuevo) error = 'Estado desconocido.'
-      else if (esEstadoCaso(caso.estado) && caso.estado === f.estadoNuevo) sinCambio = true
-      else if (esEstadoCaso(caso.estado) && esEstadoFinal(caso.estado)) {
-        error = `El caso ya está cerrado (${ETIQUETA_ESTADO[caso.estado]}).`
-      } else if (!esEstadoCaso(caso.estado) || !puedeTransitar(caso.estado, f.estadoNuevo)) {
-        error = `No se puede pasar de «${ETIQUETA_ESTADO[caso.estado] ?? caso.estado}» a «${ETIQUETA_ESTADO[f.estadoNuevo]}».`
-      }
-    }
-    return {
-      linea: f.linea,
-      idCaso: f.idCaso,
-      estado: f.estado,
-      estadoActual: caso && esEstadoCaso(caso.estado) ? caso.estado : null,
-      estadoNuevo: f.estadoNuevo,
-      sinCambio,
-      importeRecuperado: f.importeRecuperado,
-      fecha: f.fecha,
-      nota: f.nota,
-      error,
-    }
-  })
-
-  let aplicados = 0
+  const res = await aplicarFilasResultado(sb, tenantId, userId, crudas, { aplicar })
   let aviso: string | null = null
-  if (aplicar) {
-    const ahora = new Date().toISOString()
-    for (const f of filas) {
-      if (f.error || f.sinCambio || !f.estadoNuevo) continue
-      const caso = casoPorId.get(f.idCaso)
-      if (!caso) continue
-      const cambios: Record<string, unknown> = {
-        estado: f.estadoNuevo,
-        external_estado: f.estado,
-        version: Number(caso.version ?? 1) + 1,
-      }
-      if (esEstadoFinal(f.estadoNuevo)) cambios.cerrado_at = ahora
-      const { data: upd, error: errUpd } = await sb
-        .from('recovery_cases')
-        .update(cambios)
-        .eq('id', f.idCaso)
-        .eq('tenant_id', tenantId)
-        .eq('version', Number(caso.version ?? 1))
-        .select('id')
-      if (errUpd) {
-        f.error = `No se pudo guardar: ${errUpd.message}`
-        continue
-      }
-      if (!upd || upd.length === 0) {
-        f.error = 'El caso cambió durante la importación. Repite la importación.'
-        continue
-      }
-      // Actualizar versión en memoria evita que dos filas distintas del mismo caso choquen.
-      casoPorId.set(f.idCaso, { ...caso, estado: f.estadoNuevo, version: Number(caso.version ?? 1) + 1 })
-      const detalle = [
-        f.importeRecuperado !== null ? `importe recuperado: ${f.importeRecuperado.toFixed(2)}` : null,
-        f.fecha ? `fecha: ${f.fecha}` : null,
-        f.nota,
-      ]
-        .filter(Boolean)
-        .join(' · ')
-      const { error: errEvento } = await registrarEvento(
-        sb,
-        tenantId,
-        f.idCaso,
-        'importado_agencia',
-        f.estadoNuevo,
-        detalle || null,
-        userId
-      )
-      if (errEvento) f.error = `Guardado, pero sin historial: ${errEvento.message}`
-      aplicados++
-    }
-    if (aplicados > 0) {
-      const { error: errExp } = await sb.from('recovery_exports').insert({
-        tenant_id: tenantId,
-        tipo: 'csv_import',
-        filas: filas.length,
-        huella: createHash('sha256').update(csv).digest('hex'),
-        detalle: { aplicados, errores: filas.filter((f) => f.error).length },
-        actor: userId,
-      })
-      if (errExp) {
-        // No se oculta: la importación ya se aplicó, pero el registro de auditoría no se guardó.
-        aviso = 'La importación se aplicó, pero no se pudo guardar el registro de auditoría.'
-      }
+  if (aplicar && res.aplicados > 0) {
+    const { error: errExp } = await sb.from('recovery_exports').insert({
+      tenant_id: tenantId,
+      tipo: 'csv_import',
+      filas: res.filas.length,
+      huella: createHash('sha256').update(csv).digest('hex'),
+      detalle: { aplicados: res.aplicados, errores: res.errores },
+      actor: userId,
+    })
+    if (errExp) {
+      // No se oculta: la importación ya se aplicó, pero el registro de auditoría no se guardó.
+      aviso = 'La importación se aplicó, pero no se pudo guardar el registro de auditoría.'
     }
   }
 
-  return {
-    aplicar,
-    filas,
-    aplicados,
-    errores: filas.filter((f) => f.error).length,
-    aviso,
-  }
+  return { aplicar, filas: res.filas, aplicados: res.aplicados, errores: res.errores, aviso }
 }

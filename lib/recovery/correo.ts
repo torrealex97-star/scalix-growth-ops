@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto'
 import { Resend } from 'resend'
 import { getCompanyProfile } from '@/lib/contracts/company'
 import { getTenantConfigWithFallback } from '@/lib/config'
-import { csvDeCasosRevisados, ErrorRecobro, type cliente } from './servidor'
+import { generarCsvRecobro } from './casos'
+import { datosDeCasosRevisados, ErrorRecobro, reclamarRevisados, revertirReclamo, type cliente } from './servidor'
 
 // ENVÍO DEL INFORME DE RECOBRO POR CORREO (RC-3 del plan 2026-12).
 //
@@ -26,17 +27,6 @@ function escaparHtml(s: string): string {
 
 export type ResultadoEnvioCorreo = { casos: number; messageId: string | null; aviso: string | null }
 
-async function revertirReclamo(sb: Sb, tenantId: string, ids: string[]): Promise<string | null> {
-  if (ids.length === 0) return null
-  const { error } = await sb
-    .from('recovery_cases')
-    .update({ estado: 'revisado', enviado_at: null })
-    .eq('tenant_id', tenantId)
-    .eq('estado', 'enviado')
-    .in('id', ids)
-  return error ? error.message : null
-}
-
 export async function enviarInformeAgencia(
   sb: Sb,
   tenantId: string,
@@ -59,11 +49,11 @@ export async function enviarInformeAgencia(
   const destinatario = String(agencia.email_reporte ?? '').trim()
   if (!EMAIL.test(destinatario)) throw new ErrorRecobro('La agencia no tiene un correo de reporte válido.')
 
-  const { csv, ids, hoy } = await csvDeCasosRevisados(sb, tenantId, agencyId)
+  const { filas: datosExportacion, ids, hoy } = await datosDeCasosRevisados(sb, tenantId, agencyId)
   if (ids.length === 0) {
     throw new ErrorRecobro('No hay casos revisados para esta agencia. Aprueba primero los borradores.')
   }
-
+  const csv = generarCsvRecobro(datosExportacion)
   const [cfg, company] = await Promise.all([
     getTenantConfigWithFallback(tenantId, true),
     getCompanyProfile(sb, tenantId),
@@ -74,17 +64,7 @@ export async function enviarInformeAgencia(
   const from = (cfg.RESEND_FROM ?? '').trim() || `${company.name} <onboarding@resend.dev>`
 
   // Reclamo atómico de los casos revisados (un solo UPDATE).
-  const ahora = new Date().toISOString()
-  const { data: reclamados, error: errReclamo } = await sb
-    .from('recovery_cases')
-    .update({ estado: 'enviado', enviado_at: ahora })
-    .eq('tenant_id', tenantId)
-    .eq('estado', 'revisado')
-    .eq('agency_id', agencyId)
-    .in('id', ids)
-    .select('id')
-  if (errReclamo) throw new Error(`No se pudieron preparar los casos para el envío: ${errReclamo.message}`)
-  const reclamadosIds = (reclamados ?? []).map((r) => String(r.id))
+  const reclamadosIds = await reclamarRevisados(sb, tenantId, agencyId, ids)
   if (reclamadosIds.length !== ids.length) {
     await revertirReclamo(sb, tenantId, reclamadosIds)
     throw new ErrorRecobro(

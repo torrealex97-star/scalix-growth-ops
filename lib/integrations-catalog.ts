@@ -1399,6 +1399,22 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
     ],
   },
   {
+    id: 'recobro',
+    title: 'Recobro con agencias (API)',
+    description:
+      'Interruptor general del canal API de recobro. La URL, las rutas y el token de cada agencia se guardan por agencia en Finanzas › Morosidad › Recobro.',
+    category: 'pagos',
+    fields: [
+      {
+        key: 'RECOBROS_API_ACTIVA',
+        label: 'Permitir el canal API de recobro',
+        type: 'boolean',
+        secret: false,
+        help: 'Apagado por defecto. Mientras esté apagado no se llama a la API de ninguna agencia: ni la exportación manual ni el cron diario de estado. El CSV y el correo no dependen de este interruptor.',
+      },
+    ],
+  },
+  {
     id: 'google',
     title: 'Google Analytics',
     description: 'Conecta GA4 con una cuenta que tenga acceso de lectura a la propiedad.',
