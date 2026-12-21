@@ -5,6 +5,7 @@ import { businessToday } from '@/lib/dates/business'
 import { crearPresupuestoCron } from '@/lib/perf/presupuesto-cron'
 import { sweepPendingDeliveries } from '@/lib/forms/webhooks'
 import { ventasConCobroAtrasado } from '@/lib/commissions/retencion-morosidad'
+import { comisionesNoPagables, type ComisionAComprobar } from '@/lib/commissions/pagables'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -18,6 +19,7 @@ export const maxDuration = 60
 // supabase-js no lanza, devuelve `{ error }`, y tragarlo aquí aprobaba comisiones y marcaba
 // vencidas "con éxito" sin que nada cambiara en la base.
 
+const LOTE_APROBACION = 100 // ids por UPDATE .in(): la URL de PostgREST tiene tope de longitud
 const TIME_BUDGET_MS = 45_000 // deja margen sobre maxDuration=60 para responder siempre
 
 // supabase-js no lanza en fallo: devuelve `{ error }`. Un fallo tratado como "lista vacía" o
@@ -31,6 +33,8 @@ type TenantResult = {
   approvedCommissions: number
   /** Comisiones de colaboradora que siguen `pending` porque su venta tiene cobro atrasado. */
   retainedCommissions: number
+  /** Comisiones que siguen `pending` porque el cobro no está cobrado, la venta no está activa o ya se pagó. */
+  blockedCommissions: number
   calendlyCleanedUp: number
   /** true si se agotó el presupuesto: los reintentos de Calendly restantes quedan para la pasada siguiente. */
   cortado?: boolean
@@ -65,55 +69,50 @@ async function runForTenant(sb: SupabaseClient, tenantId: string, deadline: numb
   if (eligibleErr) throw errorDe('No se pudieron leer las ventas fuera de ventana de devolución', eligibleErr)
   const eligibleIds = (eligibleSales ?? []).map((s: { id: string }) => s.id)
   let retainedCommissions = 0
+  let blockedCommissions = 0
   if (eligibleIds.length) {
-    // Todo lo que NO es colaboradora (setter, closer…) se aprueba como siempre.
-    const { data: approved, error: approvedErr } = await sb
+    // Comisiones pendientes de ventas fuera de ventana. Lectura acotada: el tope explícito evita el
+    // truncado silencioso de PostgREST; lo que quede fuera se procesa en la pasada siguiente.
+    const { data: pend, error: pendErr } = await sb
       .from('commissions')
-      .update({ status: 'approved' })
+      .select('id, sale_id, collection_id, user_id, participant_type')
       .eq('tenant_id', tenantId)
       .eq('status', 'pending')
       .eq('direction', 'positive')
       .is('refund_id', null)
-      .neq('participant_type', 'collaborator')
       .in('sale_id', eligibleIds)
-      .select('id')
-    if (approvedErr) throw errorDe('No se pudieron aprobar las comisiones fuera de ventana', approvedErr)
-    approvedCommissions = approved?.length ?? 0
+      .limit(1000)
+    if (pendErr) throw errorDe('No se pudieron leer las comisiones pendientes', pendErr)
+    const pendientes = (pend ?? []) as ComisionAComprobar[]
+
+    // GUARDA DE PAGABLES (D12): no se aprueba una comisión de un cobro que no está cobrado, de una
+    // venta no activa ni de un cobro cuya comisión ya se liquidó. Se queda `pending` para revisión.
+    const noPagables = await comisionesNoPagables(sb, tenantId, pendientes)
+    blockedCommissions = noPagables.size
+    const pagables = pendientes.filter((c) => !noPagables.has(c.id))
 
     // RETENCIÓN POR MOROSIDAD (decisión de Alex, 21-dic-2026): la comisión de una colaboradora no se
     // aprueba mientras su venta tenga cobro atrasado. Sigue `pending` (ni se borra ni se cancela) y se
     // aprueba sola en la pasada siguiente a ponerse el cliente al corriente. Ver retencion-morosidad.ts.
-    const { data: colabPend, error: colabPendErr } = await sb
-      .from('commissions')
-      .select('id, sale_id')
-      .eq('tenant_id', tenantId)
-      .eq('status', 'pending')
-      .eq('direction', 'positive')
-      .eq('participant_type', 'collaborator')
-      .is('refund_id', null)
-      .in('sale_id', eligibleIds)
-    if (colabPendErr) throw errorDe('No se pudieron leer las comisiones de colaboradora pendientes', colabPendErr)
-    const pendientes = (colabPend ?? []) as { id: string; sale_id: string }[]
-    if (pendientes.length) {
-      const atrasadas = await ventasConCobroAtrasado(
-        sb,
-        tenantId,
-        [...new Set(pendientes.map((c) => c.sale_id))],
-        today
-      )
-      const aAprobar = pendientes.filter((c) => !atrasadas.has(c.sale_id)).map((c) => c.id)
-      retainedCommissions = pendientes.length - aAprobar.length
-      if (aAprobar.length) {
-        const { data: colabApproved, error: colabApprovedErr } = await sb
-          .from('commissions')
-          .update({ status: 'approved' })
-          .eq('tenant_id', tenantId)
-          .eq('status', 'pending')
-          .in('id', aAprobar)
-          .select('id')
-        if (colabApprovedErr) throw errorDe('No se pudieron aprobar las comisiones de colaboradora', colabApprovedErr)
-        approvedCommissions += colabApproved?.length ?? 0
-      }
+    const colabSales = [...new Set(pagables.filter((c) => c.participant_type === 'collaborator').map((c) => c.sale_id))]
+    const atrasadas = colabSales.length
+      ? await ventasConCobroAtrasado(sb, tenantId, colabSales, today)
+      : new Set<string>()
+    const aAprobar = pagables
+      .filter((c) => c.participant_type !== 'collaborator' || !atrasadas.has(c.sale_id))
+      .map((c) => c.id)
+    retainedCommissions = pagables.length - aAprobar.length
+
+    for (let i = 0; i < aAprobar.length; i += LOTE_APROBACION) {
+      const { data: approved, error: approvedErr } = await sb
+        .from('commissions')
+        .update({ status: 'approved' })
+        .eq('tenant_id', tenantId)
+        .eq('status', 'pending')
+        .in('id', aAprobar.slice(i, i + LOTE_APROBACION))
+        .select('id')
+      if (approvedErr) throw errorDe('No se pudieron aprobar las comisiones fuera de ventana', approvedErr)
+      approvedCommissions += approved?.length ?? 0
     }
   }
 
@@ -184,6 +183,7 @@ async function runForTenant(sb: SupabaseClient, tenantId: string, deadline: numb
     markedOverdue: data?.length ?? 0,
     approvedCommissions,
     retainedCommissions,
+    blockedCommissions,
     calendlyCleanedUp,
     ...(cortado ? { cortado } : {}),
   }

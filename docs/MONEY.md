@@ -270,6 +270,13 @@ cuota de un cliente que luego dejaba de pagar quedaba lista para liquidar.
 - **No es clawback.** Lo ya aprobado o liquidado no se toca, y recuperar una comisión tras un impago o un reembolso
   sigue siendo la decisión abierta A5. La comisión se genera igual sobre el cobro recibido (D7): D12 solo decide cuándo
   se vuelve pagable.
+- **Guarda de pagables (todas las vías, no solo colaboradores).** Una comisión NO se aprueba ni se liquida si (a) su
+  venta no está `active`, (b) su cobro no está `collected` («dinero que no está», D7/D8) o (c) ya existe otra comisión
+  `liquidated` del mismo cobro, persona y rol («dinero que ya se pagó»). Un cobro asociado que no se encuentra cuenta
+  como no cobrado. Vive en `lib/commissions/pagables.ts` y se aplica en el cron `reminders` (la comisión queda `pending`
+  y se cuenta en `blockedCommissions`) y en la ruta manual `commissions/batch` (responde 409 con el motivo y los ids,
+  y no cambia nada). La retención por atraso solo corre en el cron: la aprobación manual de un admin sigue siendo
+  una decisión explícita.
 
 ## 12. Decisiones abiertas (requieren a Alex)
 
@@ -311,6 +318,8 @@ cuota de un cliente que luego dejaba de pagar quedaba lista para liquidar.
 
 ## Changelog
 
+- **v1.4.1 (2026-12-21)** — D12 ampliada: guarda de pagables (venta no activa, cobro no cobrado o comisión ya
+  liquidada) en el cron y en la aprobación/liquidación manual.
 - **v1.4.0 (2026-12-21)** — D12 (la comisión de un colaborador queda retenida —`pending`— mientras su venta tenga
   cobro atrasado calculado desde caja; no es clawback, que sigue siendo A5).
 - **v1.3.0 (2026-11-21)** — D11 (% de comisión del colaborador: venta → ficha → usuario; completar un %

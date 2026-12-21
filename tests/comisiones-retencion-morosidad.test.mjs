@@ -129,12 +129,12 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const limpiar = (s) => s.replace(/\/\/[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '')
 const cron = limpiar(readFileSync(join(root, 'app/api/[tenant]/evergreen/cron/reminders/route.ts'), 'utf8'))
 
-test('el cron usa la retención y NO aprueba colaboradoras de ventas atrasadas', () => {
+test('el cron usa la retención y solo la aplica a colaboradoras de ventas atrasadas', () => {
   assert.match(cron, /ventasConCobroAtrasado\(/)
-  assert.match(cron, /participant_type['"]?,\s*['"]collaborator['"]/)
+  assert.match(cron, /participant_type\s*===\s*['"]collaborator['"]/)
   assert.match(cron, /retainedCommissions/)
 })
 
-test('lo que no es colaboradora se sigue aprobando como antes', () => {
-  assert.match(cron, /\.neq\(\s*['"]participant_type['"]\s*,\s*['"]collaborator['"]\s*\)/)
+test('lo que no es colaboradora se sigue aprobando como antes (la retención no le afecta)', () => {
+  assert.match(cron, /participant_type\s*!==\s*['"]collaborator['"]\s*\|\|\s*!atrasadas\.has\(/)
 })

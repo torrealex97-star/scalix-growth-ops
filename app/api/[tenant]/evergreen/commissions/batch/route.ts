@@ -1,13 +1,22 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireTenant } from '@/lib/auth/requireTenant'
+import { comisionesNoPagables, type MotivoNoPagable } from '@/lib/commissions/pagables'
 
 export const runtime = 'nodejs'
 
 /**
  * Cambia estados de comisiones en lote sin permitir saltos de estado ni cruzar tenants.
  * pending -> approved y approved -> liquidated son las únicas transiciones válidas.
+ * Además no se aprueba ni se liquida comisión de dinero que no está (venta no activa, cobro no cobrado) ni de dinero
+ * cuya comisión ya se pagó (ver lib/commissions/pagables.ts).
  */
+
+const MOTIVO_TEXTO: Record<MotivoNoPagable, string> = {
+  venta_no_activa: 'su venta ya no está activa',
+  cobro_no_cobrado: 'su cobro ya no figura como cobrado',
+  ya_pagada: 'ya hay una idéntica liquidada',
+}
 export async function POST(req: NextRequest, { params }: { params: Promise<{ tenant: string }> }) {
   try {
     const { tenant } = await params
@@ -35,7 +44,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
 
     const { data: candidates, error: readError } = await sb
       .from('commissions')
-      .select('id, status, direction, user_id, liquidation_month')
+      .select('id, status, direction, user_id, liquidation_month, sale_id, collection_id, participant_type')
       .eq('tenant_id', t.tenantId)
       .in('id', ids)
     if (readError) return NextResponse.json({ error: readError.message }, { status: 500 })
@@ -46,6 +55,24 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
         {
           error: `Solo se pueden ${action === 'approve' ? 'aprobar pendientes' : 'liquidar aprobadas'} positivas; revisa la selección.`,
           eligible: eligible.length,
+        },
+        { status: 409 }
+      )
+    }
+
+    // No se paga dinero que no está ni dinero ya pagado: se rechaza el lote entero (como el resto de comprobaciones)
+    // y se dice cuántas y por qué, para que el admin quite esas de la selección.
+    const noPagables = await comisionesNoPagables(sb, t.tenantId, eligible)
+    if (noPagables.size > 0) {
+      const porMotivo: Partial<Record<MotivoNoPagable, number>> = {}
+      for (const m of noPagables.values()) porMotivo[m] = (porMotivo[m] ?? 0) + 1
+      const detalle = (Object.entries(porMotivo) as [MotivoNoPagable, number][])
+        .map(([m, n]) => `${n} porque ${MOTIVO_TEXTO[m]}`)
+        .join('; ')
+      return NextResponse.json(
+        {
+          error: `No se puede ${action === 'approve' ? 'aprobar' : 'liquidar'} la selección: ${detalle}. Quita esas comisiones y vuelve a intentarlo.`,
+          bloqueadas: [...noPagables.keys()],
         },
         { status: 409 }
       )
