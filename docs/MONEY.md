@@ -250,6 +250,34 @@ nada y «por pagar» salió a cero sin ningún aviso. El % tampoco estaba en su 
   (`collaborator_attribution_recalc`) qué ventas y qué % escribió.
 - **D9 sigue mandando:** quien tiene `pays_commissions = false` no genera aviso de «falta %» ni comisión.
 
+## 11c. Comisión de colaborador y cliente que se atrasa en las cuotas — D12
+
+**Incidente que fija esta decisión:** el cron de aprobación pasaba a `approved` toda comisión `pending` al cerrarse la
+ventana de devolución sin mirar si el cliente seguía pagando, así que la comisión de un colaborador sobre la primera
+cuota de un cliente que luego dejaba de pagar quedaba lista para liquidar.
+
+- **Retener, no borrar.** La comisión de un colaborador (`participant_type = 'collaborator'`) NO se aprueba mientras su
+  venta tenga cobro atrasado. Sigue `pending`, conserva su importe y se aprueba sola en la pasada siguiente a ponerse
+  el cliente al corriente (`lib/commissions/retencion-morosidad.ts`, cron `reminders`). Setter y closer no cambian.
+- **«Atrasado» sale de caja:** `precio − cobrado − cuotas que aún no han vencido`, con 1 € de tolerancia. NO se lee de
+  `sale_expected_installments.status`: los cobros de pasarela casi nunca se enlazan a su cuota, y una venta pagada
+  entera puede seguir con la cuota en `overdue`.
+- **Solo ventas con calendario de cuotas registrado.** Sin calendario (p. ej. cobro por suscripción mensual) «precio −
+  cobrado» no distingue un impago de un cliente al día que aún no ha terminado de pagar, así que esas ventas NO se
+  retienen: no se inventa una heurística. Para que una venta quede cubierta hay que cargarle su calendario.
+- **No cubre los cobros manuales sin verificar:** D12 retiene por atraso, no por duda sobre si un cobro existió. Un cobro
+  manual sin pasarela ni justificante contrastado se revisa a mano antes de liquidar.
+- **No es clawback.** Lo ya aprobado o liquidado no se toca, y recuperar una comisión tras un impago o un reembolso
+  sigue siendo la decisión abierta A5. La comisión se genera igual sobre el cobro recibido (D7): D12 solo decide cuándo
+  se vuelve pagable.
+- **Guarda de pagables (todas las vías, no solo colaboradores).** Una comisión NO se aprueba ni se liquida si (a) su
+  venta no está `active`, (b) su cobro no está `collected` («dinero que no está», D7/D8) o (c) ya existe otra comisión
+  `liquidated` del mismo cobro, persona y rol («dinero que ya se pagó»). Un cobro asociado que no se encuentra cuenta
+  como no cobrado. Vive en `lib/commissions/pagables.ts` y se aplica en el cron `reminders` (la comisión queda `pending`
+  y se cuenta en `blockedCommissions`) y en la ruta manual `commissions/batch` (responde 409 con el motivo y los ids,
+  y no cambia nada). La retención por atraso solo corre en el cron: la aprobación manual de un admin sigue siendo
+  una decisión explícita.
+
 ## 12. Decisiones abiertas (requieren a Alex)
 
 | Id | Decisión | Qué bloquea | Riesgo de decidir mal |
@@ -290,6 +318,10 @@ nada y «por pagar» salió a cero sin ningún aviso. El % tampoco estaba en su 
 
 ## Changelog
 
+- **v1.4.1 (2026-12-21)** — D12 ampliada: guarda de pagables (venta no activa, cobro no cobrado o comisión ya
+  liquidada) en el cron y en la aprobación/liquidación manual.
+- **v1.4.0 (2026-12-21)** — D12 (la comisión de un colaborador queda retenida —`pending`— mientras su venta tenga
+  cobro atrasado calculado desde caja; no es clawback, que sigue siendo A5).
 - **v1.3.0 (2026-11-21)** — D11 (% de comisión del colaborador: venta → ficha → usuario; completar un %
   ausente es retroactivo y solo a petición al reasignar; el recálculo es solo del colaborador asignado y queda
   auditado).
