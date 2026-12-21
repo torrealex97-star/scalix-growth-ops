@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
-import { generateUniqueTrackingCode } from '@/lib/tracking'
+import { asegurarCodigoTracking } from '@/lib/tracking/provision'
 import { getCompanyProfile } from '@/lib/contracts/company'
 import { sendInviteEmail, resendConfigured } from '@/lib/email/resend'
 import { guardarPrivados } from '@/lib/user-private'
@@ -105,10 +105,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     // 2) Perfil en la tabla users (idempotente).
     const userId = gen.data.user?.id
     if (userId) {
-      let trackingCode: string | null = null
-      if (necesitaTrackingCode(roleKey)) {
-        trackingCode = await generateUniqueTrackingCode(supabase)
-      }
+      // El código de tracking se asegura DESPUÉS de crear el perfil y la membresía (más abajo) y nunca
+      // sustituye uno existente: reinvitar a quien ya comparte enlaces no puede romperlos.
 
       // Lee primero el acceso actual: si esta comprobación falla no debemos modificar el perfil
       // global de un usuario existente y dejar la operación completada solo a medias.
@@ -141,7 +139,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
           is_active: true,
           dept_overrides: Array.isArray(deptOverrides) && deptOverrides.length ? deptOverrides : null,
           page_overrides: Array.isArray(pageOverrides) && pageOverrides.length ? pageOverrides : null,
-          ...(trackingCode ? { tracking_code: trackingCode } : {}),
           ...(preset && linkType === 'invite'
             ? {
                 data_scope: preset.dataScope,
@@ -179,6 +176,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
           { error: `No se pudo dar acceso a la subcuenta: ${membershipError.message}` },
           { status: 500 }
         )
+      }
+
+      // Enlace personal desde el primer momento: quien entra con un rol de atribución (setter, closer, cold
+      // caller, colaborador) sale con su `tracking_code` ya asignado, así aparece en el panel de comisiones
+      // con sus enlaces sin que nadie tenga que generarlo a mano. Idempotente: conserva el código previo.
+      let trackingCode: string | null = null
+      if (necesitaTrackingCode(roleKey)) {
+        const codigo = await asegurarCodigoTracking(supabase, { userId, roleKey })
+        if (codigo.ok) trackingCode = codigo.codigo
+        else console.error('[invite] no se pudo asignar el código de tracking:', codigo.error)
       }
 
       // ALTA ESTÁNDAR DE COLABORADORA: la ficha (collaborator_profiles) es lo que activa su dashboard

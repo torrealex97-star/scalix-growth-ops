@@ -900,6 +900,14 @@ export default function AfiliadosPage() {
                           {persona.full_name ?? 'Sin nombre'}
                         </Link>
                         <p className="truncate text-xs text-muted-foreground">{persona.email ?? 'Sin email'}</p>
+                        {(persona.tracking_code || persona.affiliate_code) && (
+                          <p className="truncate text-xs text-muted-foreground">
+                            Código personal:{' '}
+                            <span className="font-mono text-foreground">
+                              {persona.tracking_code || persona.affiliate_code}
+                            </span>
+                          </p>
+                        )}
                       </div>
                       <div className="flex items-center gap-2 text-xs">
                         <span className="rounded border border-border bg-muted/30 px-2 py-1 text-foreground">

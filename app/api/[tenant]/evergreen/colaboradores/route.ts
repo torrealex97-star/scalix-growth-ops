@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { presetDeRol } from '@/lib/auth/role-presets'
+import { necesitaTrackingCode, presetDeRol } from '@/lib/auth/role-presets'
+import { asegurarCodigoTracking } from '@/lib/tracking/provision'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { generateUniqueTrackingCode } from '@/lib/tracking'
 import { crearContratoEquipo } from '@/lib/contracts/team-contract'
@@ -54,7 +55,30 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ ten
       .eq('pays_commissions', true)
       .order('full_name')
     if (usersError) return NextResponse.json({ error: usersError.message }, { status: 500 })
-    personasComisionables = users ?? []
+
+    // Quien comisiona debe salir con su enlace personal desde que entra. Las altas hechas fuera de la
+    // invitación (o anteriores a ella) pueden no tener `tracking_code`: se le asigna aquí, una sola vez,
+    // sin tocar jamás un código existente. Para colaboradores vale también su `affiliate_code`.
+    type FilaComisionable = {
+      id: string
+      tracking_code: string | null
+      affiliate_code: string | null
+      roles?: { key: string } | { key: string }[] | null
+    }
+    const filas = (users ?? []) as unknown as FilaComisionable[]
+    for (const fila of filas) {
+      const rol = Array.isArray(fila.roles) ? fila.roles[0] : fila.roles
+      const roleKey = rol?.key
+      if (!necesitaTrackingCode(roleKey)) continue
+      const resultado = await asegurarCodigoTracking(sb, {
+        userId: fila.id,
+        roleKey,
+        codigoActual: fila.tracking_code || (roleKey === 'affiliate' ? fila.affiliate_code : null),
+      })
+      if (resultado.ok) fila.tracking_code = fila.tracking_code || (resultado.creado ? resultado.codigo : null)
+      else console.error('[colaboradores] no se pudo asignar el código de tracking:', resultado.error)
+    }
+    personasComisionables = filas
   }
 
   return NextResponse.json({ colaboradores: data ?? [], personasComisionables })
