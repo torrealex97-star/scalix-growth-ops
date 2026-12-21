@@ -44,7 +44,9 @@ export type IntegrationGroup = {
   // conexión que probar ni sincronización): son datos de la propia empresa y se editan en
   // Configuración → Datos de empresa. Sigue en este catálogo porque su persistencia es la misma
   // (integration_settings vía el endpoint genérico, que solo acepta claves conocidas).
-  surface?: 'integraciones' | 'empresa'
+  // 'tracking' = no tiene tarjeta propia en la rejilla: se edita dentro de la pantalla completa
+  // Integraciones → Tracking y atribución (mismo motivo de persistencia).
+  surface?: 'integraciones' | 'empresa' | 'tracking'
   // Guía de puesta en marcha. Existe porque las credenciales no se "rellenan": se van a buscar a
   // otro producto, y saber DÓNDE es la mitad del trabajo. Sin esto, configurar una integración
   // exige que alguien técnico esté delante.
@@ -1126,33 +1128,76 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
   {
     id: 'tracking',
     title: 'Tracking y atribución',
-    description: 'Protege la entrada de eventos del píxel, VSL y atribución del funnel.',
+    description:
+      'Todo el tracking en una sola pantalla: el píxel de tus páginas, Meta, TikTok y Google Ads, las audiencias y la clave de servidor.',
     category: 'seguridad',
-    required: ['TRACKING_INGEST_KEY'],
     pasos: [
+      {
+        titulo: 'Esta ficha solo guarda la clave de servidor (Ingest Key)',
+        detalle:
+          'Es OPCIONAL. Solo la necesita otra herramienta (n8n, Make, tu propio servidor) que vaya a ENVIAR eventos a la app. El píxel de tus páginas NO la usa: lleva su propia clave pública del sitio.',
+      },
       {
         titulo: 'La clave la eliges tú',
         detalle:
-          'No viene de ningún proveedor: es una contraseña que protege la entrada de eventos para que nadie pueda inyectar visitas falsas. Usa algo largo y aleatorio.',
+          'No viene de ningún proveedor. En Integraciones → Tracking y atribución → «Clave de servidor» hay un botón que genera una larga y aleatoria. Pégala aquí y en la herramienta que envía los eventos, idéntica en los dos sitios.',
       },
       {
-        titulo: 'Instala el píxel en tus páginas',
+        titulo: 'Para el píxel, las plataformas y las audiencias',
         detalle:
-          'En Configuración → Data Health tienes el fragmento de código con la clave PÚBLICA de tu sitio, listo para pegar antes de cerrar la etiqueta body. Es distinto de esta clave: el píxel es público y esta es privada del servidor.',
-      },
-      {
-        titulo: 'Comprueba que llegan visitas',
-        detalle:
-          'Abre una página tuya y mira el panel de tracking. Si no aparece nada, lo más común es que el dominio no esté dado de alta como sitio permitido.',
+          'Todo eso se ve y se configura en la pantalla completa de Tracking y atribución (botón «Abrir pantalla completa» de la tarjeta), no aquí.',
       },
     ],
     fields: [
       {
         key: 'TRACKING_INGEST_KEY',
-        label: 'Ingest Key',
+        label: 'Clave de servidor (Ingest Key) — opcional',
         type: 'password',
         secret: true,
-        help: 'Secreto compartido por las fuentes que envían eventos al endpoint de tracking.',
+        help: 'Contraseña que protege la entrada de eventos que envía OTRA herramienta a la app. El píxel de la web no la usa. Déjala vacía si ninguna herramienta externa envía eventos.',
+      },
+    ],
+  },
+  {
+    id: 'audiencias',
+    title: 'Audiencias personalizadas (Meta y Google Ads)',
+    description:
+      'La app mantiene listas de contactos en tus audiencias de Meta y Google Ads (compradoras, asistieron sin comprar, leads sin agenda, no-show). Se configura en Tracking y atribución.',
+    category: 'marketing',
+    surface: 'tracking',
+    pasos: [
+      {
+        titulo: 'Crea la audiencia vacía en la plataforma',
+        detalle:
+          'La app NUNCA crea ni toca una audiencia por su cuenta: solo escribe en las que le indiques con su ID. En Meta: Administrador de anuncios › Audiencias › Crear › Audiencia personalizada › Lista de clientes. En Google Ads: Herramientas › Administrador de públicos › Segmentos › Lista de clientes.',
+      },
+      {
+        titulo: 'Pega su ID en cada segmento',
+        detalle:
+          'El ID de Meta son 8-20 cifras (aparece bajo el nombre de la audiencia). El de Google Ads es el ID de la lista de usuarios. Se guardan en la pantalla de Tracking y atribución.',
+      },
+      {
+        titulo: 'Enciende y prueba',
+        detalle:
+          'Con el interruptor general apagado no se sube nada. Al encenderlo, «Sincronizar ahora» sube las altas y retira las bajas; la política de consentimiento es la misma que la de las conversiones.',
+      },
+    ],
+    fields: [
+      {
+        key: 'AUDIENCIAS_ACTIVAS',
+        label: 'La app mantiene las audiencias (interruptor general)',
+        type: 'boolean',
+        secret: false,
+        help: 'Apagado por defecto. Mientras esté apagado no se sube ni se retira nadie de ninguna audiencia.',
+      },
+      {
+        key: 'AUDIENCIAS_DESTINOS',
+        label: 'IDs de las audiencias por segmento',
+        type: 'textarea',
+        secret: false,
+        advanced: true,
+        placeholder: '{"compradoras":{"meta":"123456789012","google_ads":"987654321"}}',
+        help: 'Lista JSON {segmento: {meta, google_ads}}. Lo edita la pantalla de Tracking y atribución; solo escribe a mano si sabes lo que haces.',
       },
     ],
   },
@@ -1446,7 +1491,9 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
 export const ALL_FIELDS: IntegrationField[] = INTEGRATION_GROUPS.flatMap((g) => g.fields)
 
 // Grupos que se pintan en Configuración → Integraciones: todo menos lo que no es una integración.
-export const INTEGRATION_ONLY_GROUPS: IntegrationGroup[] = INTEGRATION_GROUPS.filter((g) => g.surface !== 'empresa')
+export const INTEGRATION_ONLY_GROUPS: IntegrationGroup[] = INTEGRATION_GROUPS.filter(
+  (g) => g.surface !== 'empresa' && g.surface !== 'tracking'
+)
 export const SECRET_KEYS = new Set(ALL_FIELDS.filter((f) => f.secret).map((f) => f.key))
 export function isKnownKey(k: string): boolean {
   return ALL_FIELDS.some((f) => f.key === k)

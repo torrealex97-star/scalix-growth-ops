@@ -540,6 +540,20 @@ export default function IntegracionesPage() {
   const [savingPriceMap, setSavingPriceMap] = useState(false)
   const [newPriceMap, setNewPriceMap] = useState({ stripePriceId: '', productId: '', planId: '' })
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  // Enlace profundo: /settings/integraciones?abrir=meta abre esa ficha. Lo usa la pantalla de Tracking y
+  // atribución para llevar a cada plataforma. Se lee una vez al montar (sin useSearchParams, que obliga a
+  // un Suspense) y solo abre ids que existen en el catálogo; se limpia de la URL para que recargar no la reabra.
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('abrir')
+    if (!id) return
+    if (id === 'tracking') {
+      router.replace(`/${tenant}/settings/integraciones/tracking`)
+      return
+    }
+    setSelectedId(id)
+    window.history.replaceState(null, '', window.location.pathname)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   // El estado de cada integración lo calcula el servidor (credenciales + última comprobación real
   // contra su API + si sus sincronizaciones pueden funcionar). Antes era un `verification` local que
   // solo existía si habías pulsado "probar" en esa visita: al recargar, todo volvía a "configurada".
@@ -1420,7 +1434,11 @@ export default function IntegracionesPage() {
                   <Fragment key={g.id}>
                     <button
                       type="button"
-                      onClick={() => setSelectedId(g.id)}
+                      onClick={() =>
+                        g.id === 'tracking'
+                          ? router.push(`/${tenant}/settings/integraciones/tracking`)
+                          : setSelectedId(g.id)
+                      }
                       style={{ ['--brand' as string]: brand?.color ?? 'hsl(var(--brand-fallback))' }}
                       className="group relative isolate flex min-h-60 flex-col justify-between overflow-hidden rounded-2xl border border-border bg-card p-5 text-left transition-all duration-300 hover:border-[color:var(--brand)]/40 hover:shadow-[0_0_40px_-12px_var(--brand)]"
                     >
