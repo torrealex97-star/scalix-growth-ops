@@ -254,3 +254,112 @@ test('el hash del teléfono de Meta y el de TikTok/Google son distintos a propó
   assert.equal(meta, sha256('34600112233'))
   assert.equal(tt, sha256('+34600112233'))
 })
+
+import { vaciarCacheTokenGoogle } from '../lib/conversiones/google-ads.ts'
+import { destinosExtra } from '../lib/conversiones/config.ts'
+
+const EXTRA = JSON.stringify([
+  { plataforma: 'meta', pixelId: '2222222222222222', token: 'meta-extra' },
+  { plataforma: 'tiktok', pixelCode: 'C2ZZZZZZZZ22', token: 'tt-extra' },
+  { plataforma: 'google_ads', customerId: '987-654-3210', acciones: { lead: '7000000222' } },
+])
+
+test('varios píxeles: el evento sale al principal y a cada destino extra, con el mismo event_id', async () => {
+  const r = await correr({ cargarConfig: async () => ({ ...CFG, CONVERSIONES_DESTINOS_EXTRA: EXTRA }) })
+  assert.equal(r.resultados.length, 6)
+  assert.ok(r.resultados.every((x) => x.estado === 'enviado'))
+  const metas = r.llamadas.filter((l) => l.url.includes('graph.facebook.com'))
+  assert.equal(metas.length, 2)
+  assert.ok(metas[0].url.includes('1111111111111111') && metas[1].url.includes('2222222222222222'))
+  assert.equal(JSON.parse(metas[0].cuerpo).data[0].event_id, JSON.parse(metas[1].cuerpo).data[0].event_id)
+  assert.equal(JSON.parse(metas[1].cuerpo).access_token, 'meta-extra')
+  const tts = r.llamadas.filter((l) => l.url.includes('tiktok.com'))
+  assert.equal(JSON.parse(tts[1].cuerpo).event_source_id, 'C2ZZZZZZZZ22')
+  assert.equal(tts[1].init.headers['Access-Token'], 'tt-extra')
+  const ggs = r.llamadas.filter((l) => l.url.includes('googleads.googleapis.com'))
+  assert.ok(ggs[1].url.includes('/customers/9876543210:'))
+  assert.equal(
+    JSON.parse(ggs[1].cuerpo).conversions[0].conversionAction,
+    'customers/9876543210/conversionActions/7000000222'
+  )
+  assert.deepEqual(
+    r.resultados.filter((x) => x.plataforma === 'meta').map((x) => x.destinoId),
+    ['1111111111111111', '2222222222222222']
+  )
+})
+
+test('un destino extra que falla no afecta al principal ni a los demás', async () => {
+  const e = entorno()
+  const original = globalThis.fetch
+  globalThis.fetch = async (url, init) =>
+    String(url).includes('2222222222222222')
+      ? new Response(JSON.stringify({ error: { message: 'Pixel sin permisos' } }), { status: 400 })
+      : original(url, init)
+  try {
+    const r = await despacharConversion({
+      sb: e.sb,
+      tenantId: 't1',
+      consentimiento: 'concedido',
+      ahora: AHORA,
+      destinos: ['meta'],
+      cargarConfig: async () => ({ ...CFG, CONVERSIONES_DESTINOS_EXTRA: EXTRA }),
+      entrada: entrada(),
+    })
+    assert.deepEqual(
+      r.resultados.map((x) => x.estado),
+      ['enviado', 'fallido']
+    )
+  } finally {
+    e.restaurar()
+  }
+})
+
+test('en prueba solo se usa un destino: el principal, o el indicado', async () => {
+  const cfgExtra = async () => ({ ...CFG, CONVERSIONES_ACTIVAS: '', CONVERSIONES_DESTINOS_EXTRA: EXTRA })
+  const a = await correr({ destinos: ['meta'], cargarConfig: cfgExtra, prueba: { metaTestCode: 'TEST1' } })
+  assert.equal(a.resultados.length, 1)
+  assert.equal(a.resultados[0].destinoId, '1111111111111111')
+  const b = await correr({
+    destinos: ['meta'],
+    cargarConfig: cfgExtra,
+    prueba: { metaTestCode: 'TEST1', destinoId: '2222222222222222' },
+  })
+  assert.equal(b.resultados.length, 1)
+  assert.equal(b.resultados[0].destinoId, '2222222222222222')
+})
+
+test('destinos extra: JSON roto o entradas malas se descartan y se cuentan, sin tumbar al resto', () => {
+  assert.deepEqual(destinosExtra({}).errores, [])
+  assert.equal(destinosExtra({ CONVERSIONES_DESTINOS_EXTRA: '{no json' }).errores.length, 1)
+  assert.equal(destinosExtra({ CONVERSIONES_DESTINOS_EXTRA: '{"a":1}' }).errores.length, 1)
+  const r = destinosExtra({
+    ...CFG,
+    CONVERSIONES_DESTINOS_EXTRA: JSON.stringify([
+      { plataforma: 'meta', pixelId: 'x', token: '' },
+      { plataforma: 'tiktok', pixelCode: 'C2ZZZZZZZZ22', token: 't' },
+      { plataforma: 'twitter' },
+      { plataforma: 'google_ads', customerId: '12' },
+    ]),
+  })
+  assert.equal(r.destinos.tiktok.length, 1)
+  assert.equal(r.destinos.meta.length, 0)
+  assert.equal(r.errores.length, 3)
+  const sinPrincipal = destinosExtra({
+    CONVERSIONES_DESTINOS_EXTRA: JSON.stringify([{ plataforma: 'google_ads', customerId: '9876543210' }]),
+  })
+  assert.match(sinPrincipal.errores[0], /configuración principal/)
+})
+
+test('evento con fecha futura: se omite en vez de enviarlo mal', async () => {
+  const r = await correr({ entrada: entrada({ ocurrioEn: new Date('2026-12-21T12:00:00Z') }) })
+  assert.ok(r.resultados.every((x) => x.motivo === 'evento_futuro'))
+  assert.equal(r.llamadas.length, 0)
+})
+
+test('Google Ads reutiliza el token de acceso dentro de la misma instancia', async () => {
+  vaciarCacheTokenGoogle()
+  const a = await correr({ destinos: ['google_ads'] })
+  const b = await correr({ destinos: ['google_ads'] })
+  const pedidos = [...a.llamadas, ...b.llamadas].filter((l) => l.url.includes('oauth2.googleapis.com')).length
+  assert.equal(pedidos, 1)
+})

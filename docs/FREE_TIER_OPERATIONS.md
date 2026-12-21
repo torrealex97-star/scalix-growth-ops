@@ -115,6 +115,7 @@ workflows `cron-*.yml` quedan **solo para disparo manual** (`workflow_dispatch`,
 | `cron/social-radar`   | diaria, 03:00 (solo subcuentas con opt-in) |
 | `cron/meta`           | diaria, 04:00                           |
 | `cron/analyze-calls`  | diaria, 21:00 (final del día)           |
+| `cron/conversiones`   | diaria, 22:00 (barrido de conversiones) |
 | `cron/meta-daily`     | diaria, 05:00                           |
 | `cron/calendly-ghl`   | diaria, 05:00                           |
 | `cron/stripe-payments`| diaria, 06:00                           |

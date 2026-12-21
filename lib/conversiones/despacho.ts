@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { getTenantConfig } from '@/lib/config'
 import { construirEventoCapi, enviarEventosCapi } from '@/lib/meta/capi'
 import { DESTINO_ENTREGA, EVENTOS_INTERNOS, PLATAFORMAS, nombreEnPlataforma, type Plataforma } from './catalogo'
-import { configDestinos, emisorActivo, politicaConsentimiento } from './config'
+import { configDestinos, destinosExtra, emisorActivo, politicaConsentimiento } from './config'
 import { normalizarTelefonoE164 } from './identidad'
 import { construirConversionGoogle, enviarGoogleAds, tieneSenalGoogle } from './google-ads'
 import { construirEventoTikTok, enviarTikTok, tieneSenalTikTok } from './tiktok'
@@ -35,8 +35,11 @@ export type ArgsDespacho = {
   /** Limita a estas plataformas (por defecto, todas las activas). */
   destinos?: readonly Plataforma[]
   /** Modo prueba: no se envía nada real. */
-  prueba?: { metaTestCode?: string; tiktokTestCode?: string }
+  /** `destinoId`: en prueba, el píxel/cuenta concreto a probar (por defecto, solo el principal). */
+  prueba?: { metaTestCode?: string; tiktokTestCode?: string; destinoId?: string }
   ahora?: Date
+  /** Destinos ya cubiertos (`<plataforma>:<destinoId>`): se saltan sin llamar (reintentos del barrido). */
+  yaCubiertos?: ReadonlySet<string>
   /** Inyectable en tests; por defecto la configuración de la subcuenta. */
   cargarConfig?: (tenantId: string) => Promise<Record<string, string>>
 }
@@ -77,18 +80,42 @@ export async function despacharConversion(a: ArgsDespacho): Promise<ResultadoDes
   }
 
   const edadMs = ahora.getTime() - entrada.ocurrioEn.getTime()
-  const configs = configDestinos(cfg, { paraPrueba: modoPrueba })
+  // Un evento con fecha futura (reloj desajustado) lo rechazan las plataformas: mejor omitirlo que enviarlo mal.
+  if (edadMs < -5 * 60_000) return todas('evento_futuro')
+  const principal = configDestinos(cfg, { paraPrueba: modoPrueba })
+  const extra = destinosExtra(cfg).destinos
 
-  const enviarA = async (plataforma: Plataforma): Promise<ResultadoDestino> => {
+  // Varios píxeles/cuentas por plataforma: el principal más los extra. En prueba solo uno (el principal o el
+  // indicado), porque un código TEST pertenece a UN píxel concreto.
+  const destinosDe = (p: Plataforma): { id: string; cfg: unknown }[] => {
+    const lista: { id: string; cfg: unknown }[] = []
+    if (p === 'meta') {
+      if (principal.meta) lista.push({ id: principal.meta.pixelId, cfg: principal.meta })
+      for (const c of extra.meta) lista.push({ id: c.pixelId, cfg: c })
+    } else if (p === 'tiktok') {
+      if (principal.tiktok) lista.push({ id: principal.tiktok.pixelCode, cfg: principal.tiktok })
+      for (const c of extra.tiktok) lista.push({ id: c.pixelCode, cfg: c })
+    } else {
+      if (principal.google_ads) lista.push({ id: principal.google_ads.customerId, cfg: principal.google_ads })
+      for (const c of extra.google_ads) lista.push({ id: c.customerId, cfg: c })
+    }
+    if (!modoPrueba) return lista.filter((d) => !a.yaCubiertos?.has(`${p}:${d.id}`))
+    const elegido = a.prueba?.destinoId
+    return elegido ? lista.filter((d) => d.id === elegido) : lista.slice(0, 1)
+  }
+
+  const enviarA = async (plataforma: Plataforma, destino: { id: string; cfg: unknown }): Promise<ResultadoDestino> => {
+    const destinoId = destino.id
+    const omitirD = (motivo: string): ResultadoDestino => ({ plataforma, destinoId, estado: 'omitido', motivo })
     try {
       if (plataforma === 'meta') {
-        if (!configs.meta) return omitir('meta', 'destino_apagado_o_sin_configurar')
-        if (edadMs > SIETE_DIAS_MS) return omitir('meta', 'mas_de_7_dias')
-        if (modoPrueba && !a.prueba?.metaTestCode) return omitir('meta', 'falta_codigo_de_prueba')
+        const conf = destino.cfg as NonNullable<typeof principal.meta>
+        if (edadMs > SIETE_DIAS_MS) return omitirD('mas_de_7_dias')
+        if (modoPrueba && !a.prueba?.metaTestCode) return omitirD('falta_codigo_de_prueba')
         // Meta pide el teléfono con prefijo de país: se normaliza a E.164 (y si es ambiguo, no se envía).
         const c = { ...entrada.contacto, phone: normalizarTelefonoE164(entrada.contacto.phone) }
         if (!c.email && !c.phone && !entrada.clics.fbc && !entrada.clics.fbp)
-          return omitir('meta', 'sin_senal_de_emparejamiento')
+          return omitirD('sin_senal_de_emparejamiento')
         const nombre = nombreEnPlataforma(entrada.evento, 'meta', entrada.nombrePersonalizado).nombre
         const evento = construirEventoCapi({
           eventName: nombre,
@@ -105,55 +132,63 @@ export async function despacharConversion(a: ArgsDespacho): Promise<ResultadoDes
           customData: entrada.valor ? { valor_definicion: 'cobrado_bruto' } : null,
         })
         const t0 = Date.now()
-        const r = await enviarEventosCapi(configs.meta, [evento], {
+        const r = await enviarEventosCapi(conf, [evento], {
           timeoutMs: TIMEOUT_MS,
           testEventCode: a.prueba?.metaTestCode,
         })
-        await registrar(a, 'meta', r.ok, r.ok ? null : r.error, Date.now() - t0, { fbtrace_id: r.fbtraceId })
+        await registrar(a, 'meta', r.ok, r.ok ? null : r.error, Date.now() - t0, {
+          fbtrace_id: r.fbtraceId,
+          destino: destinoId,
+        })
         return r.ok
-          ? { plataforma: 'meta', estado: 'enviado' }
-          : { plataforma: 'meta', estado: 'fallido', error: r.error }
+          ? { plataforma, destinoId, estado: 'enviado' }
+          : { plataforma, destinoId, estado: 'fallido', error: r.error }
       }
 
       if (plataforma === 'tiktok') {
-        if (!configs.tiktok) return omitir('tiktok', 'destino_apagado_o_sin_configurar')
-        if (edadMs > SIETE_DIAS_MS) return omitir('tiktok', 'mas_de_7_dias')
-        if (modoPrueba && !a.prueba?.tiktokTestCode) return omitir('tiktok', 'falta_codigo_de_prueba')
-        if (!tieneSenalTikTok(entrada)) return omitir('tiktok', 'sin_senal_de_emparejamiento')
+        const conf = destino.cfg as NonNullable<typeof principal.tiktok>
+        if (edadMs > SIETE_DIAS_MS) return omitirD('mas_de_7_dias')
+        if (modoPrueba && !a.prueba?.tiktokTestCode) return omitirD('falta_codigo_de_prueba')
+        if (!tieneSenalTikTok(entrada)) return omitirD('sin_senal_de_emparejamiento')
         const nombre = nombreEnPlataforma(entrada.evento, 'tiktok', entrada.nombrePersonalizado).nombre
         const t0 = Date.now()
-        const r = await enviarTikTok(configs.tiktok, [construirEventoTikTok(entrada, nombre)], {
+        const r = await enviarTikTok(conf, [construirEventoTikTok(entrada, nombre)], {
           timeoutMs: TIMEOUT_MS,
           testEventCode: a.prueba?.tiktokTestCode,
         })
-        await registrar(a, 'tiktok', r.ok, r.ok ? null : r.error, Date.now() - t0, {})
+        await registrar(a, 'tiktok', r.ok, r.ok ? null : r.error, Date.now() - t0, { destino: destinoId })
         return r.ok
-          ? { plataforma: 'tiktok', estado: 'enviado' }
-          : { plataforma: 'tiktok', estado: 'fallido', error: r.error }
+          ? { plataforma, destinoId, estado: 'enviado' }
+          : { plataforma, destinoId, estado: 'fallido', error: r.error }
       }
 
       // Google Ads: la acción de conversión (no el nombre del evento) es lo que identifica qué se mide.
-      if (!configs.google_ads) return omitir('google_ads', 'destino_apagado_o_sin_configurar')
-      if (entrada.nombrePersonalizado) return omitir('google_ads', 'google_no_admite_nombre_libre')
-      const accion = configs.google_ads.accionesPorEvento[entrada.evento]
-      if (!accion) return omitir('google_ads', 'sin_accion_de_conversion')
-      if (!tieneSenalGoogle(entrada)) return omitir('google_ads', 'sin_senal_de_emparejamiento')
+      const conf = destino.cfg as NonNullable<typeof principal.google_ads>
+      if (entrada.nombrePersonalizado) return omitirD('google_no_admite_nombre_libre')
+      const accion = conf.accionesPorEvento[entrada.evento]
+      if (!accion) return omitirD('sin_accion_de_conversion')
+      if (!tieneSenalGoogle(entrada)) return omitirD('sin_senal_de_emparejamiento')
       const t0 = Date.now()
-      const r = await enviarGoogleAds(
-        configs.google_ads,
-        [construirConversionGoogle(entrada, configs.google_ads.customerId, accion)],
-        { validateOnly: modoPrueba, timeoutMs: TIMEOUT_MS }
-      )
-      await registrar(a, 'google_ads', r.ok, r.ok ? null : r.error, Date.now() - t0, {})
+      const r = await enviarGoogleAds(conf, [construirConversionGoogle(entrada, conf.customerId, accion)], {
+        validateOnly: modoPrueba,
+        timeoutMs: TIMEOUT_MS,
+      })
+      await registrar(a, 'google_ads', r.ok, r.ok ? null : r.error, Date.now() - t0, { destino: destinoId })
       return r.ok
-        ? { plataforma: 'google_ads', estado: 'enviado', detalle: r.detalle }
-        : { plataforma: 'google_ads', estado: 'fallido', error: r.error }
+        ? { plataforma, destinoId, estado: 'enviado', detalle: r.detalle }
+        : { plataforma, destinoId, estado: 'fallido', error: r.error }
     } catch (e) {
-      return { plataforma, estado: 'fallido', error: e instanceof Error ? e.message : 'error desconocido' }
+      return { plataforma, destinoId, estado: 'fallido', error: e instanceof Error ? e.message : 'error desconocido' }
     }
   }
 
-  return { resultados: await Promise.all(plataformas.map(enviarA)) }
+  const tareas = plataformas.flatMap((p) => {
+    const lista = destinosDe(p)
+    return lista.length
+      ? lista.map((d) => enviarA(p, d))
+      : [Promise.resolve<ResultadoDestino>(omitir(p, 'destino_apagado_o_sin_configurar'))]
+  })
+  return { resultados: await Promise.all(tareas) }
 }
 
 async function registrar(

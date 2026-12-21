@@ -7,11 +7,12 @@ import {
   EVENTOS_INTERNOS,
   EVENTOS_INTERNOS_LISTA,
   NOMBRES_POR_DEFECTO,
+  PLATAFORMAS,
   esEventoInterno,
   esPlataforma,
   validarNombrePersonalizado,
 } from '@/lib/conversiones/catalogo'
-import { estadoConversiones } from '@/lib/conversiones/config'
+import { destinosExtra, estadoConversiones } from '@/lib/conversiones/config'
 import { despacharConversion } from '@/lib/conversiones/despacho'
 
 export const runtime = 'nodejs'
@@ -67,8 +68,27 @@ export async function GET(_req: Request, { params }: { params: Promise<{ tenant:
         })
       )
 
+  // Registro del barrido (conversion_envios): por plataforma y estado, últimos 7 días. Si no se puede leer, null.
+  const registro = await sb
+    .from('conversion_envios')
+    .select('plataforma, estado')
+    .eq('tenant_id', auth.tenantId)
+    .gte('ultimo_intento', desde)
+    .limit(5000)
+  const barrido7d = registro.error
+    ? null
+    : Object.fromEntries(
+        PLATAFORMAS.map((p) => {
+          const filas = (registro.data ?? []).filter((f) => f.plataforma === p)
+          const n = (e: string) => filas.filter((f) => f.estado === e).length
+          return [p, { enviados: n('enviado'), fallidos: n('fallido'), omitidos: n('omitido') }]
+        })
+      )
+
   return NextResponse.json({
     estado: estadoConversiones(cfg),
+    erroresDestinosExtra: destinosExtra(cfg).errores,
+    barrido7d,
     eventos: EVENTOS_INTERNOS_LISTA.map((ev) => ({
       id: ev,
       etiqueta: EVENTOS_INTERNOS[ev].etiqueta,

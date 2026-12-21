@@ -1259,6 +1259,15 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
         help: 'Apagado por defecto. Mientras esté apagado no sale ningún evento, aunque cada plataforma tenga sus claves e interruptor.',
       },
       {
+        key: 'CONVERSIONES_DESTINOS_EXTRA',
+        label: 'Píxeles o cuentas adicionales',
+        type: 'textarea',
+        secret: true,
+        advanced: true,
+        placeholder: '[{"plataforma":"meta","pixelId":"…","token":"…"}]',
+        help: 'Opcional: más de un píxel o cuenta por plataforma. Una lista JSON con entradas {"plataforma":"meta","pixelId","token"}, {"plataforma":"tiktok","pixelCode","token"} o {"plataforma":"google_ads","customerId","loginCustomerId","acciones":{"venta":"id"}}. Google Ads reutiliza las credenciales de su ficha. Cada evento sale a todos con el mismo event_id. Lleva tokens: se guarda cifrado.',
+      },
+      {
         key: 'CONVERSIONES_CONSENTIMIENTO',
         label: 'Política de consentimiento',
         type: 'text',
