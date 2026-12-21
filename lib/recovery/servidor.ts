@@ -10,12 +10,16 @@ import {
   ETIQUETA_ESTADO,
   generarCsvRecobro,
   parsearResultadoAgencia,
+  porcentajeComisionAgencia,
   puedeTransitar,
+  validarPorcentajeComision,
   type CuotaDeuda,
   type EstadoCaso,
   type FilaExportacion,
   type FilaImportacion,
 } from './casos'
+import { pausarAccesosDeCasos } from './acceso'
+import { aplicarEfectosRecuperado } from './cobros-recuperados'
 
 // RECOBRO — capa de servidor. Todas las lecturas y escrituras filtran por tenant_id de forma
 // explícita (service role salta RLS); nada que venga del cliente decide la subcuenta.
@@ -37,6 +41,7 @@ export type AgenciaRecobro = {
   activa: boolean
   canal: CanalRecobro
   email_reporte: string | null
+  comision_porcentaje: number
   created_at: string
 }
 
@@ -52,6 +57,12 @@ export type CasoRecobro = {
   enviado_at: string | null
   cerrado_at: string | null
   created_at: string
+  importe_recuperado: number | null
+  fecha_recuperado: string | null
+  collection_id: string | null
+  agency_expense_id: string | null
+  access_paused_at: string | null
+  access_restored_at: string | null
   contacto: { nombre: string; email: string | null; telefono: string | null }
   agencia: { id: string; nombre: string } | null
   producto: string | null
@@ -129,13 +140,13 @@ export async function listarRecobro(sb: Sb, tenantId: string, hoy: string): Prom
     await Promise.all([
       sb
         .from('recovery_agencies')
-        .select('id, nombre, activa, canal, email_reporte, created_at')
+        .select('id, nombre, activa, canal, email_reporte, config, created_at')
         .eq('tenant_id', tenantId)
         .order('nombre'),
       sb
         .from('recovery_cases')
         .select(
-          'id, sale_id, estado, deuda_vencida, deuda_futura, moneda, notas, version, enviado_at, cerrado_at, created_at, agency_id'
+          'id, sale_id, estado, deuda_vencida, deuda_futura, moneda, notas, version, enviado_at, cerrado_at, created_at, agency_id, importe_recuperado, fecha_recuperado, collection_id, agency_expense_id, access_paused_at, access_restored_at'
         )
         .eq('tenant_id', tenantId)
         .order('created_at', { ascending: false })
@@ -151,7 +162,18 @@ export async function listarRecobro(sb: Sb, tenantId: string, hoy: string): Prom
   if (errCasos) throw new Error(`No se pudieron leer los casos: ${errCasos.message}`)
   if (errCuotas) throw new Error(`No se pudieron leer las cuotas: ${errCuotas.message}`)
 
-  const listaAgencias = (agencias ?? []) as AgenciaRecobro[]
+  // La configuración lleva el token API cifrado: nunca sale completa al cliente.
+  const listaAgencias: AgenciaRecobro[] = (
+    (agencias ?? []) as Array<Omit<AgenciaRecobro, 'comision_porcentaje'> & { config?: Record<string, unknown> | null }>
+  ).map((a) => ({
+    id: a.id,
+    nombre: a.nombre,
+    activa: a.activa,
+    canal: a.canal,
+    email_reporte: a.email_reporte,
+    comision_porcentaje: porcentajeComisionAgencia(a.config?.comision_porcentaje),
+    created_at: a.created_at,
+  }))
   const listaCasos = (casos ?? []) as Array<Record<string, unknown>>
   const listaCuotas = (cuotas ?? []) as CuotaDeuda[]
 
@@ -189,6 +211,13 @@ export async function listarRecobro(sb: Sb, tenantId: string, hoy: string): Prom
       enviado_at: (c.enviado_at as string | null) ?? null,
       cerrado_at: (c.cerrado_at as string | null) ?? null,
       created_at: String(c.created_at),
+      importe_recuperado:
+        c.importe_recuperado === null || c.importe_recuperado === undefined ? null : Number(c.importe_recuperado),
+      fecha_recuperado: (c.fecha_recuperado as string | null) ?? null,
+      collection_id: (c.collection_id as string | null) ?? null,
+      agency_expense_id: (c.agency_expense_id as string | null) ?? null,
+      access_paused_at: (c.access_paused_at as string | null) ?? null,
+      access_restored_at: (c.access_restored_at as string | null) ?? null,
       contacto: {
         nombre: contacto?.full_name?.trim() || 'Sin nombre',
         email: contacto?.email ?? null,
@@ -234,6 +263,7 @@ export async function crearAgencia(
     apiExportPath?: unknown
     apiStatusPath?: unknown
     apiAuthHeader?: unknown
+    comisionPorcentaje?: unknown
   }
 ): Promise<AgenciaRecobro> {
   const nombre = typeof input.nombre === 'string' ? input.nombre.trim() : ''
@@ -245,9 +275,12 @@ export async function crearAgencia(
   if (emailRaw && !EMAIL.test(emailRaw)) throw new ErrorRecobro('El correo de reporte no es válido.')
   if (canal === 'email' && !emailRaw) throw new ErrorRecobro('El canal correo necesita un correo de reporte.')
   if (canal === 'email' && !EMAIL.test(emailRaw)) throw new ErrorRecobro('El correo de reporte no es válido.')
+  const comision = validarPorcentajeComision(input.comisionPorcentaje)
+  if (!comision.ok) throw new ErrorRecobro(comision.error)
 
-  // Configuración del canal API: se guarda por agencia; el token va cifrado y nunca sale al cliente.
-  let config: Record<string, unknown> = {}
+  // Configuración de la agencia: comisión en todos los canales y, en API, token cifrado que nunca
+  // sale al cliente.
+  const config: Record<string, unknown> = { comision_porcentaje: comision.valor }
   if (canal === 'api') {
     const valida = validarConfigApi({
       baseUrl: input.apiUrl,
@@ -265,13 +298,11 @@ export async function crearAgencia(
         throw new ErrorRecobro('No se pudo cifrar el token de la agencia: falta la clave de cifrado.', 500)
       }
     }
-    config = {
-      base_url: valida.config.baseUrl,
-      export_path: valida.config.exportPath,
-      status_path: valida.config.statusPath,
-      auth_header: valida.config.authHeader,
-      api_token: tokenCifrado,
-    }
+    config.base_url = valida.config.baseUrl
+    config.export_path = valida.config.exportPath
+    config.status_path = valida.config.statusPath
+    config.auth_header = valida.config.authHeader
+    config.api_token = tokenCifrado
   }
 
   const { data, error } = await sb
@@ -290,7 +321,7 @@ export async function crearAgencia(
     if (error.code === '23505') throw new ErrorRecobro('Ya existe una agencia con ese nombre en esta subcuenta.')
     throw new Error(`No se pudo crear la agencia: ${error.message}`)
   }
-  return data as AgenciaRecobro
+  return { ...(data as Omit<AgenciaRecobro, 'comision_porcentaje'>), comision_porcentaje: comision.valor }
 }
 
 export async function crearCaso(
@@ -593,7 +624,9 @@ export async function exportarCasos(
   })
   if (errEventos || errExport)
     aviso = 'Los casos se marcaron como enviados, pero no se pudo guardar el registro de la exportación.'
-  return { csv, filename: `recobro-${hoy}.csv`, casos: ids.length, aviso }
+  const pausa = await pausarAccesosDeCasos(sb, tenantId, userId, ids)
+  const avisos = [aviso, ...pausa.avisos].filter(Boolean)
+  return { csv, filename: `recobro-${hoy}.csv`, casos: ids.length, aviso: avisos.length ? avisos.join(' · ') : null }
 }
 
 export type ResultadoImportado = {
@@ -607,6 +640,7 @@ export type ResultadoImportado = {
   fecha: string | null
   nota: string | null
   error: string | null
+  aviso: string | null
 }
 
 export type RespuestaImportacion = {
@@ -632,7 +666,7 @@ export async function aplicarFilasResultado(
   userId: string | null,
   crudas: FilaAplicable[],
   opts: { aplicar: boolean; agencyId?: string | null; prefijoDetalle?: string }
-): Promise<{ filas: ResultadoImportado[]; aplicados: number; errores: number }> {
+): Promise<{ filas: ResultadoImportado[]; aplicados: number; errores: number; avisos: string[] }> {
   const ids = [...new Set(crudas.map((f) => f.idCaso).filter((id) => UUID.test(id)))]
   const externos = [...new Set(crudas.map((f) => (f.idExterno ?? '').trim()).filter(Boolean))]
 
@@ -705,10 +739,12 @@ export async function aplicarFilasResultado(
       fecha: f.fecha,
       nota: f.nota,
       error,
+      aviso: null,
     }
   })
 
   let aplicados = 0
+  const avisos: string[] = []
   if (opts.aplicar) {
     const ahora = new Date().toISOString()
     for (let i = 0; i < filas.length; i++) {
@@ -727,6 +763,10 @@ export async function aplicarFilasResultado(
       const idExterno = crudas[i]?.idExterno?.trim()
       if (idExterno) cambios.external_id = idExterno
       if (esEstadoFinal(f.estadoNuevo)) cambios.cerrado_at = ahora
+      if (f.estadoNuevo === 'recuperado') {
+        cambios.importe_recuperado = f.importeRecuperado
+        cambios.fecha_recuperado = f.fecha ?? ahora.slice(0, 10)
+      }
       const { data: upd, error: errUpd } = await sb
         .from('recovery_cases')
         .update(cambios)
@@ -772,9 +812,37 @@ export async function aplicarFilasResultado(
       if (errEvento) f.error = `Guardado, pero sin historial: ${errEvento.message}`
       aplicados++
     }
+
+    // Efectos del caso recuperado (cobro, comisión de agencia, restauración de acceso). Se ejecutan
+    // también en filas sin cambio para poder reintentar efectos pendientes; son idempotentes.
+    const recuperados = new Map<string, ResultadoImportado[]>()
+    for (const f of filas) {
+      if (f.error || f.estadoNuevo !== 'recuperado' || !f.idCaso) continue
+      const lista = recuperados.get(f.idCaso) ?? []
+      lista.push(f)
+      recuperados.set(f.idCaso, lista)
+    }
+    for (const [caseId, filasCaso] of recuperados) {
+      try {
+        const efectos = await aplicarEfectosRecuperado(sb, tenantId, userId, caseId)
+        for (const aviso of efectos.avisos) {
+          avisos.push(aviso)
+          for (const f of filasCaso) f.aviso = f.aviso ? `${f.aviso} · ${aviso}` : aviso
+        }
+      } catch (e) {
+        const msg = `No se pudieron aplicar los efectos del caso recuperado: ${e instanceof Error ? e.message : String(e)}`
+        avisos.push(msg)
+        for (const f of filasCaso) f.aviso = f.aviso ? `${f.aviso} · ${msg}` : msg
+      }
+    }
   }
 
-  return { filas, aplicados, errores: filas.filter((f) => f.error).length }
+  return {
+    filas,
+    aplicados,
+    errores: filas.filter((f) => f.error).length,
+    avisos: [...new Set(avisos)],
+  }
 }
 
 export async function importarResultados(
@@ -794,6 +862,7 @@ export async function importarResultados(
 
   const res = await aplicarFilasResultado(sb, tenantId, userId, crudas, { aplicar })
   let aviso: string | null = null
+  if (res.avisos.length > 0) aviso = res.avisos.join(' · ')
   if (aplicar && res.aplicados > 0) {
     const { error: errExp } = await sb.from('recovery_exports').insert({
       tenant_id: tenantId,
@@ -805,7 +874,8 @@ export async function importarResultados(
     })
     if (errExp) {
       // No se oculta: la importación ya se aplicó, pero el registro de auditoría no se guardó.
-      aviso = 'La importación se aplicó, pero no se pudo guardar el registro de auditoría.'
+      const msg = 'La importación se aplicó, pero no se pudo guardar el registro de auditoría.'
+      aviso = aviso ? `${aviso} · ${msg}` : msg
     }
   }
 

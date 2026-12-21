@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { Resend } from 'resend'
 import { getCompanyProfile } from '@/lib/contracts/company'
 import { getTenantConfigWithFallback } from '@/lib/config'
+import { pausarAccesosDeCasos } from './acceso'
 import { generarCsvRecobro } from './casos'
 import { datosDeCasosRevisados, ErrorRecobro, reclamarRevisados, revertirReclamo, type cliente } from './servidor'
 
@@ -133,6 +134,11 @@ export async function enviarInformeAgencia(
   ])
   if (eventos.error || registro.error) {
     aviso = 'El correo se envió, pero no se pudo guardar el registro del envío en el historial.'
+  }
+  // El envío ya se hizo: pausa automática del acceso si el interruptor está encendido.
+  const pausa = await pausarAccesosDeCasos(sb, tenantId, userId, ids)
+  if (pausa.avisos.length > 0) {
+    aviso = aviso ? `${aviso} · ${pausa.avisos.join(' · ')}` : pausa.avisos.join(' · ')
   }
   return { casos: ids.length, messageId, aviso }
 }

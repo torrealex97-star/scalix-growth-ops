@@ -32,6 +32,7 @@ export function RecobroView() {
   const [nombreAgencia, setNombreAgencia] = useState('')
   const [canalAgencia, setCanalAgencia] = useState('csv')
   const [emailAgencia, setEmailAgencia] = useState('')
+  const [comisionAgencia, setComisionAgencia] = useState('')
   const [apiUrl, setApiUrl] = useState('')
   const [apiToken, setApiToken] = useState('')
   const [apiExportPath, setApiExportPath] = useState('')
@@ -122,6 +123,7 @@ export function RecobroView() {
         nombre: nombreAgencia,
         canal: canalAgencia,
         emailReporte: emailAgencia,
+        comisionPorcentaje: comisionAgencia,
         apiUrl,
         apiToken,
         apiExportPath,
@@ -131,6 +133,7 @@ export function RecobroView() {
       setNombreAgencia('')
       setCanalAgencia('csv')
       setEmailAgencia('')
+      setComisionAgencia('')
       setApiUrl('')
       setApiToken('')
       setApiExportPath('')
@@ -153,6 +156,18 @@ export function RecobroView() {
     await ejecutar(`${accion}-${c.id}`, async () => {
       await post('/cases', { accion, caseId: c.id })
       toast.success(accion === 'revisar' ? 'Caso marcado como revisado' : 'Caso cerrado')
+      await cargar()
+    })
+  }
+
+  async function accionAcceso(c: CasoRecobro, accion: 'pausar_acceso' | 'restaurar_acceso') {
+    await ejecutar(`${accion}-${c.id}`, async () => {
+      const res = (await post('/cases', { accion, caseId: c.id })) as {
+        estado: string
+        aviso?: string | null
+      }
+      toast.success(accion === 'pausar_acceso' ? 'Acceso al curso pausado' : 'Acceso al curso restaurado')
+      if (res.aviso) toast.warning('Aviso', { description: res.aviso })
       await cargar()
     })
   }
@@ -345,6 +360,7 @@ export function RecobroView() {
                   <th className="px-3 py-2 font-medium">Nombre</th>
                   <th className="px-3 py-2 font-medium">Canal</th>
                   <th className="px-3 py-2 font-medium">Correo de reporte</th>
+                  <th className="px-3 py-2 font-medium">Comisión</th>
                   <th className="px-3 py-2 font-medium">Estado</th>
                 </tr>
               </thead>
@@ -354,6 +370,9 @@ export function RecobroView() {
                     <td className="px-3 py-2 font-medium text-foreground">{a.nombre}</td>
                     <td className="px-3 py-2 text-muted-foreground">{CANAL_ETIQUETA[a.canal] ?? a.canal}</td>
                     <td className="px-3 py-2 text-muted-foreground">{a.email_reporte ?? '—'}</td>
+                    <td className="px-3 py-2 text-muted-foreground">
+                      {a.comision_porcentaje > 0 ? `${a.comision_porcentaje}%` : '—'}
+                    </td>
                     <td className="px-3 py-2">
                       <span
                         className={`text-3xs font-semibold px-2 py-0.5 rounded border ${
@@ -416,6 +435,23 @@ export function RecobroView() {
               onChange={(e) => setEmailAgencia(e.target.value)}
               required={canalAgencia === 'email'}
               placeholder="recobros@agencia.com"
+              className="w-full px-3 py-2 text-base sm:text-sm rounded-md bg-background border border-border text-foreground"
+            />
+          </div>
+          <div>
+            <label htmlFor="agencia-comision" className="block text-xs text-muted-foreground mb-1">
+              Comisión de la agencia (%) — opcional
+            </label>
+            <input
+              id="agencia-comision"
+              type="number"
+              min={0}
+              max={100}
+              step={0.01}
+              inputMode="decimal"
+              value={comisionAgencia}
+              onChange={(e) => setComisionAgencia(e.target.value)}
+              placeholder="0"
               className="w-full px-3 py-2 text-base sm:text-sm rounded-md bg-background border border-border text-foreground"
             />
           </div>
@@ -667,13 +703,23 @@ export function RecobroView() {
                       </p>
                     </td>
                     <td className="px-4 py-3 text-muted-foreground">{c.producto ?? '—'}</td>
-                    <td className="px-4 py-3 font-semibold text-foreground">{formatCurrency(c.deuda_vencida)}</td>
+                    <td className="px-4 py-3">
+                      <span className="font-semibold text-foreground">{formatCurrency(c.deuda_vencida)}</span>
+                      {c.importe_recuperado !== null && (
+                        <p className="text-xs text-emerald-400">Recuperado: {formatCurrency(c.importe_recuperado)}</p>
+                      )}
+                    </td>
                     <td className="px-4 py-3 text-muted-foreground">{formatCurrency(c.deuda_futura)}</td>
                     <td className="px-4 py-3 text-muted-foreground">{c.agencia?.nombre ?? '—'}</td>
                     <td className="px-4 py-3">
                       <span className={`text-3xs font-semibold px-2 py-0.5 rounded border ${ESTADO_BADGE[c.estado]}`}>
                         {ETIQUETA_ESTADO[c.estado].toUpperCase()}
                       </span>
+                      {c.collection_id && <p className="text-3xs text-emerald-400 mt-1">Cobro registrado</p>}
+                      {c.agency_expense_id && <p className="text-3xs text-muted-foreground">Comisión en gastos</p>}
+                      {c.access_paused_at && !c.access_restored_at && (
+                        <p className="text-3xs text-amber-400">Acceso pausado</p>
+                      )}
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap gap-1.5">
@@ -697,6 +743,25 @@ export function RecobroView() {
                             Cerrar
                           </button>
                         )}
+                        {c.access_paused_at && !c.access_restored_at ? (
+                          <button
+                            type="button"
+                            onClick={() => accionAcceso(c, 'restaurar_acceso')}
+                            disabled={busy === `restaurar_acceso-${c.id}`}
+                            className="px-2.5 py-1.5 text-xs rounded-md border border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/10 disabled:opacity-50"
+                          >
+                            Restaurar acceso
+                          </button>
+                        ) : !c.access_paused_at && ['enviado', 'en_recobro', 'devuelto'].includes(c.estado) ? (
+                          <button
+                            type="button"
+                            onClick={() => accionAcceso(c, 'pausar_acceso')}
+                            disabled={busy === `pausar_acceso-${c.id}`}
+                            className="px-2.5 py-1.5 text-xs rounded-md border border-border text-muted-foreground hover:text-foreground disabled:opacity-50"
+                          >
+                            Pausar acceso
+                          </button>
+                        ) : null}
                       </div>
                     </td>
                   </tr>
@@ -718,7 +783,9 @@ export function RecobroView() {
             <code className="text-foreground">estado</code> y, si aplica,{' '}
             <code className="text-foreground">importe_recuperado</code>, <code className="text-foreground">fecha</code>{' '}
             y <code className="text-foreground">nota</code>. Estados válidos: en gestión, recuperado, cerrado o
-            devuelto. Las filas con error no se aplican. Recuperar un caso no crea todavía un cobro automático.
+            devuelto. Las filas con error no se aplican. Al marcar un caso como recuperado con importe se registra el
+            cobro en la venta, la comisión de la agencia en Gastos (si tiene % configurado) y se restaura el acceso si
+            estaba pausado.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -815,6 +882,7 @@ export function RecobroView() {
                         ) : (
                           <span className="text-brand-300">Listo para aplicar</span>
                         )}
+                        {f.aviso && <span className="block text-amber-300 mt-0.5">{f.aviso}</span>}
                       </td>
                     </tr>
                   ))}

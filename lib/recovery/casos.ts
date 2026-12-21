@@ -333,3 +333,49 @@ export function parsearResultadoAgencia(texto: string): { filas: FilaImportacion
   }
   return { filas, errorCabecera: null }
 }
+
+// ── RC-5: cobro recuperado, comisión de agencia y pausa de acceso ─────────────────────────────────
+
+/** Interruptor por subcuenta para pausar/restaurar el acceso automáticamente. Apagado por defecto. */
+export function pausaAccesoActiva(cfg: Record<string, string | undefined>): boolean {
+  return /^(1|true)$/i.test((cfg.RECOBROS_PAUSA_ACCESO ?? '').trim())
+}
+
+/** Valida la comisión de la agencia (0–100 %, opcional; vacío = 0). */
+export function validarPorcentajeComision(raw: unknown): { ok: true; valor: number } | { ok: false; error: string } {
+  if (raw === undefined || raw === null || raw === '') return { ok: true, valor: 0 }
+  if (typeof raw !== 'number' && typeof raw !== 'string') {
+    return { ok: false, error: 'La comisión de la agencia debe ser un número entre 0 y 100.' }
+  }
+  const n = typeof raw === 'number' ? raw : Number(String(raw).trim().replace(',', '.'))
+  if (!Number.isFinite(n) || n < 0 || n > 100) {
+    return { ok: false, error: 'La comisión de la agencia debe ser un número entre 0 y 100.' }
+  }
+  return { ok: true, valor: Math.round(n * 100) / 100 }
+}
+
+/** Lee la comisión guardada en `recovery_agencies.config`; un valor corrupto cuenta como 0. */
+export function porcentajeComisionAgencia(raw: unknown): number {
+  const v = validarPorcentajeComision(raw)
+  return v.ok ? v.valor : 0
+}
+
+/** Importe de la comisión de la agencia sobre lo recuperado, redondeado a céntimos. */
+export function importeComisionAgencia(importeRecuperado: number, porcentaje: number): number {
+  if (!Number.isFinite(importeRecuperado) || importeRecuperado <= 0) return 0
+  if (!Number.isFinite(porcentaje) || porcentaje <= 0) return 0
+  return Math.round(importeRecuperado * (porcentaje / 100) * 100) / 100
+}
+
+/** Referencia única del cobro recuperado (idempotencia en `collections.payment_reference`). */
+export function referenciaCobroRecobro(caseId: string): string {
+  return `recobro:${caseId}`
+}
+
+/**
+ * Clave de idempotencia del gasto de comisión. El único de `expenses` (auto_source, period) es
+ * global: por eso la clave lleva la subcuenta y el caso.
+ */
+export function autoSourceComisionRecobro(tenantId: string, caseId: string): string {
+  return `recobro:${tenantId}:${caseId}`
+}

@@ -18,6 +18,7 @@ import {
   type cliente,
   type ResultadoImportado,
 } from './servidor'
+import { pausarAccesosDeCasos } from './acceso'
 
 // RECOBRO — canal API (RC-4 del plan 2026-12). Capa de servidor.
 //
@@ -226,9 +227,12 @@ export async function exportarCasosApi(
           agencyId,
           prefijoDetalle: 'API · ',
         })
-      : { filas: [], aplicados: 0, errores: 0 }
+      : { filas: [], aplicados: 0, errores: 0, avisos: [] }
   if (aplicacion.errores > 0) {
     aviso = aviso ?? `${aplicacion.errores} estado(s) devuelto(s) por la API no se pudieron aplicar.`
+  }
+  if (aplicacion.avisos.length > 0) {
+    aviso = aviso ? `${aviso} · ${aplicacion.avisos.join(' · ')}` : aplicacion.avisos.join(' · ')
   }
 
   const rechazadosSet = new Set(idsRechazados)
@@ -268,6 +272,12 @@ export async function exportarCasosApi(
   })
   if (errExport || avisoHistorial) {
     aviso = aviso ?? avisoHistorial ?? 'La exportación se hizo, pero no se pudo guardar el registro de auditoría.'
+  }
+
+  // Pausa automática del acceso (si el interruptor está encendido); nunca tumba la exportación.
+  const pausa = await pausarAccesosDeCasos(sb, tenantId, userId, idsEnviados)
+  if (pausa.avisos.length > 0) {
+    aviso = aviso ? `${aviso} · ${pausa.avisos.join(' · ')}` : pausa.avisos.join(' · ')
   }
 
   return {
@@ -356,13 +366,17 @@ export async function sincronizarEstadoApi(
     },
     actor: userId,
   })
+  const avisosSync = [
+    errExp ? 'La sincronización se aplicó, pero no se pudo guardar el registro de auditoría.' : null,
+    ...aplicacion.avisos,
+  ].filter((x): x is string => !!x)
   return {
     consultados: abiertos.length,
     recibidos: leida.filas.length,
     aplicados: aplicacion.aplicados,
     errores: aplicacion.errores,
     filas: aplicacion.filas,
-    aviso: errExp ? 'La sincronización se aplicó, pero no se pudo guardar el registro de auditoría.' : null,
+    aviso: avisosSync.length > 0 ? [...new Set(avisosSync)].join(' · ') : null,
   }
 }
 

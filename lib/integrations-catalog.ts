@@ -1400,9 +1400,9 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
   },
   {
     id: 'recobro',
-    title: 'Recobro con agencias (API)',
+    title: 'Recobro con agencias',
     description:
-      'Interruptor general del canal API de recobro. La URL, las rutas y el token de cada agencia se guardan por agencia en Finanzas › Morosidad › Recobro.',
+      'Interruptores generales de recobro. La URL, las rutas y el token de cada agencia se guardan por agencia en Finanzas › Morosidad › Recobro.',
     category: 'pagos',
     fields: [
       {
@@ -1411,6 +1411,13 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
         type: 'boolean',
         secret: false,
         help: 'Apagado por defecto. Mientras esté apagado no se llama a la API de ninguna agencia: ni la exportación manual ni el cron diario de estado. El CSV y el correo no dependen de este interruptor.',
+      },
+      {
+        key: 'RECOBROS_PAUSA_ACCESO',
+        label: 'Pausar el acceso al curso al enviar a recobro y restaurarlo al recuperar',
+        type: 'boolean',
+        secret: false,
+        help: 'Apagado por defecto. Al enviar casos a la agencia (CSV, correo o API) se pide a GHL revocar el acceso al curso; al marcarlos como recuperados se pide concederlo de nuevo. Necesita el webhook de onboarding/accesos de GHL configurado; sin él no se pausa nada y se avisa. Los botones manuales de cada caso funcionan aunque este interruptor esté apagado.',
       },
     ],
   },
