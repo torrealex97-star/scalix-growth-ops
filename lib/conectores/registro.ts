@@ -30,7 +30,8 @@ export function conectorDe(provider: string): Conector | undefined {
  */
 export function pendientesDeMigrar(): string[] {
   const conContrato = new Set(CONECTORES.map((c) => c.manifest.provider))
-  return INTEGRATION_GROUPS.filter((g) => g.surface !== 'empresa' && !conContrato.has(g.id))
+  // 'tracking' (audiencias) no es un proveedor: son ajustes de la pantalla Tracking y atribución.
+  return INTEGRATION_GROUPS.filter((g) => g.surface !== 'empresa' && g.surface !== 'tracking' && !conContrato.has(g.id))
     .map((g) => g.id)
     .sort()
 }
