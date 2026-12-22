@@ -63,6 +63,21 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     }
     if (!formacion) return NextResponse.json({ error: 'Formación no encontrada' }, { status: 404 })
 
+    // Una sola solicitud de reseña por formación: si ya existe (automática o manual), no se duplica.
+    const { data: existente, error: existenteError } = await sb
+      .from('student_reviews')
+      .select(CAMPOS_RESENA)
+      .eq('tenant_id', t.tenantId)
+      .eq('formation_id', formationId)
+      .order('requested_at', { ascending: false })
+      .order('id', { ascending: true })
+      .limit(1)
+      .maybeSingle()
+    if (existenteError) {
+      return NextResponse.json({ error: 'No se pudo comprobar la reseña' }, { status: 500 })
+    }
+    if (existente) return NextResponse.json({ ok: true, resena: existente, ya_existia: true })
+
     const { data, error } = await sb
       .from('student_reviews')
       .insert({
@@ -76,14 +91,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       .single()
     if (error) {
       if (error.code === '23505') {
-        const { data: existente } = await sb
+        const { data: reciente } = await sb
           .from('student_reviews')
           .select(CAMPOS_RESENA)
           .eq('tenant_id', t.tenantId)
           .eq('formation_id', formationId)
-          .eq('milestone', 'manual')
+          .order('requested_at', { ascending: false })
+          .limit(1)
           .maybeSingle()
-        if (existente) return NextResponse.json({ ok: true, resena: existente, ya_existia: true })
+        if (reciente) return NextResponse.json({ ok: true, resena: reciente, ya_existia: true })
       }
       return NextResponse.json({ error: `No se pudo pedir la reseña: ${error.message}` }, { status: 500 })
     }

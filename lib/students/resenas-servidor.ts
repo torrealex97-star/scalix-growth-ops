@@ -65,7 +65,6 @@ type ReferidoFila = {
   sale_id: string | null
   status: EstadoReferido
   reward_paid_at: string | null
-  reward_note: string | null
   created_at: string
   contacts?: Relacion<{ id: string; full_name: string | null; tenant_id: string }>
 }
@@ -133,7 +132,6 @@ export type ReferidoAdmin = {
   sale_id: string | null
   status: EstadoReferido
   reward_paid_at: string | null
-  reward_note: string | null
   created_at: string
 }
 
@@ -204,7 +202,7 @@ export async function cargarResenasAdmin(sb: SupabaseClient, tenantId: string): 
       sb
         .from('student_referrals')
         .select(
-          'id, formation_id, code, contact_id, sale_id, status, reward_paid_at, reward_note, created_at, contacts!inner(id, full_name, tenant_id)'
+          'id, formation_id, code, contact_id, sale_id, status, reward_paid_at, created_at, contacts!inner(id, full_name, tenant_id)'
         )
         .eq('tenant_id', tenantId)
         .eq('contacts.tenant_id', tenantId)
@@ -290,7 +288,6 @@ export async function cargarResenasAdmin(sb: SupabaseClient, tenantId: string): 
       sale_id: r.sale_id,
       status: r.status,
       reward_paid_at: r.reward_paid_at,
-      reward_note: r.reward_note,
       created_at: r.created_at,
     }
   })
@@ -364,17 +361,13 @@ export async function cargarResenasHub(
   formacion: { id: string; tenant_id: string; referral_code: string | null }
 ): Promise<CargaResenasHub> {
   const [resenasRes, videoRes, configRes] = await Promise.all([
-    fetchAllRows<ResenaFila>(() =>
-      sb
-        .from('student_reviews')
-        .select(
-          'id, formation_id, milestone, status, rating, title, body, use_permission, publish_landing, requested_at, submitted_at, reviewed_at'
-        )
-        .eq('tenant_id', formacion.tenant_id)
-        .eq('formation_id', formacion.id)
-        .order('requested_at', { ascending: false })
-        .order('id', { ascending: true })
-    ),
+    sb
+      .from('student_reviews')
+      .select('id, status, rating, title, body, use_permission, publish_landing, requested_at, submitted_at')
+      .eq('tenant_id', formacion.tenant_id)
+      .eq('formation_id', formacion.id)
+      .order('requested_at', { ascending: false })
+      .order('id', { ascending: true }),
     sb
       .from('student_video_testimonials')
       .select('id, formation_id, video_url, use_permission, publish_landing, status, submitted_at, reviewed_at')
@@ -391,8 +384,17 @@ export async function cargarResenasHub(
     return { ok: false, error: 'No se pudo cargar tu opinión y referidos' }
   }
 
-  const filas = resenasRes.rows
-  const elegida = filas.find((r) => r.status === 'solicitada' || r.status === 'recibida') ?? filas[0] ?? null
+  const filas = (resenasRes.data ?? []) as {
+    id: string
+    status: EstadoResena
+    rating: number | null
+    title: string | null
+    body: string | null
+    use_permission: boolean
+    publish_landing: boolean
+    submitted_at: string | null
+  }[]
+  const elegida = filas.find((r) => r.status === 'solicitada') ?? filas[0] ?? null
   const resena: ResenaHub | null = elegida
     ? {
         id: elegida.id,

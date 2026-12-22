@@ -10,6 +10,7 @@ import {
   normalizarConfigReferidos,
   resumenResenas,
   validarModeracion,
+  validarModeracionVideo,
   validarRecompensaReferido,
   validarResena,
   validarSolicitudResena,
@@ -28,9 +29,9 @@ test('P5 configuración de referidos: defaults y rangos validados', () => {
 
   const ok = normalizarConfigReferidos({
     activa: false,
-    enlaceBase: 'https://example.com/form?utm_source=x',
-    recompensaMomento: 'pagado',
-    recompensaDescripcion: '  Un mes gratis  ',
+    enlace_base: 'https://example.com/form?utm_source=x',
+    recompensa_momento: 'pagado',
+    recompensa_descripcion: '  Un mes gratis  ',
   })
   assert.equal(ok.ok, true)
   assert.equal(ok.data.activa, false)
@@ -98,14 +99,17 @@ test('P5 vídeo testimonio: enlace https, permiso de uso y publicación', () => 
   assert.equal(ok.data.usePermission, true)
   assert.equal(ok.data.publishLanding, true)
 
-  const sinPermiso = validarVideoTestimonio({ video_url: 'https://example.com/v.mp4' })
-  assert.equal(sinPermiso.ok, true)
-  assert.equal(sinPermiso.data.usePermission, false)
-
   assert.equal(validarVideoTestimonio(null).ok, false)
-  assert.equal(validarVideoTestimonio({ videoUrl: 'http://example.com/v.mp4' }).ok, false)
-  assert.equal(validarVideoTestimonio({ videoUrl: 'javascript:alert(1)' }).ok, false)
-  assert.equal(validarVideoTestimonio({ videoUrl: 'https://example.com/v.mp4', publishLanding: true }).ok, false)
+  // El vídeo siempre exige permiso de uso, como en el formulario del hub.
+  assert.equal(validarVideoTestimonio({ videoUrl: 'https://example.com/v.mp4' }).ok, false)
+  assert.equal(validarVideoTestimonio({ videoUrl: 'https://example.com/v.mp4', usePermission: false }).ok, false)
+  assert.equal(validarVideoTestimonio({ videoUrl: 'http://example.com/v.mp4', usePermission: true }).ok, false)
+  assert.equal(validarVideoTestimonio({ videoUrl: 'javascript:alert(1)', usePermission: true }).ok, false)
+  assert.equal(
+    validarVideoTestimonio({ videoUrl: 'https://example.com/v.mp4', usePermission: true, publishLanding: 'si' }).ok,
+    false
+  )
+  assert.equal(validarVideoTestimonio({ videoUrl: 'https://example.com/v.mp4', usePermission: true }).ok, true)
 })
 
 test('P5 código y enlace de referido: AL + 6 hexadecimales, ref y utm_content sin pisar otros', () => {
@@ -138,10 +142,18 @@ test('P5 solicitud, moderación, recompensa y resumen honesto', () => {
   assert.equal(validarModeracion({ status: 'aprobada', publishLanding: 'si' }).ok, false)
   assert.equal(validarModeracion(null).ok, false)
 
-  assert.equal(validarRecompensaReferido({ pagado: true }).ok, true)
-  assert.equal(validarRecompensaReferido({ pagado: false, nota: '  Se equivocó  ' }).data.nota, 'Se equivocó')
+  // El vídeo usa los estados de su CHECK (`aprobado` / `rechazado`), no los de la reseña.
+  assert.equal(validarModeracionVideo({ status: 'aprobado', publishLanding: true }).ok, true)
+  assert.equal(validarModeracionVideo({ status: 'rechazado' }).ok, true)
+  assert.equal(validarModeracionVideo({ status: 'rechazado', publishLanding: true }).ok, false)
+  assert.equal(validarModeracionVideo({ status: 'aprobada' }).ok, false)
+  assert.equal(validarModeracionVideo({ status: 'rechazada' }).ok, false)
+  assert.equal(validarModeracionVideo(null).ok, false)
+
+  assert.deepEqual(validarRecompensaReferido({ pagado: true }), { ok: true, data: { pagado: true } })
+  assert.deepEqual(validarRecompensaReferido({ pagado: false }), { ok: true, data: { pagado: false } })
   assert.equal(validarRecompensaReferido({ pagado: 'si' }).ok, false)
-  assert.equal(validarRecompensaReferido({ pagado: true, nota: 'x'.repeat(301) }).ok, false)
+  assert.equal(validarRecompensaReferido(null).ok, false)
 
   assert.deepEqual(ESTADOS_REFERIDO, ['registrado', 'activo', 'pagado'])
 
@@ -208,7 +220,8 @@ test('P5 APIs admin y pública: permisos, aislamiento, moderación y webhook de 
   assert.match(moderar, /La reseña no tiene permiso de uso/)
 
   const videos = await leer('app/api/[tenant]/evergreen/students/reviews/videos/[id]/route.ts')
-  assert.match(videos, /validarModeracion\(body\)/)
+  assert.match(videos, /validarModeracionVideo\(body\)/)
+  assert.doesNotMatch(videos, /validarModeracion\(body\)/)
   assert.match(videos, /\.eq\('tenant_id', t\.tenantId\)/)
   assert.match(videos, /El vídeo no tiene permiso de uso/)
 
@@ -218,6 +231,7 @@ test('P5 APIs admin y pública: permisos, aislamiento, moderación y webhook de 
 
   const ref = await leer('app/api/[tenant]/evergreen/students/referrals/[id]/route.ts')
   assert.match(ref, /validarRecompensaReferido\(body\)/)
+  assert.doesNotMatch(ref, /reward_note/)
   assert.match(ref, /El referido aún no tiene venta/)
   assert.match(ref, /\.eq\('tenant_id', t\.tenantId\)/)
 
@@ -237,7 +251,7 @@ test('P5 APIs admin y pública: permisos, aislamiento, moderación y webhook de 
   assert.match(pubReview, /limitar\(/)
   assert.match(pubReview, /resolverFormacionHubPublica\(sb, token\)/)
   assert.match(pubReview, /validarResena\(body\)/)
-  assert.match(pubReview, /\.eq\('tenant_id', f\.tenant_id\)/)
+  assert.match(pubReview, /x\.status === 'solicitada'/)
   assert.match(pubReview, /Cache-Control/)
   assert.doesNotMatch(pubReview, /console\.log/)
 
@@ -278,6 +292,10 @@ test('P5 pantalla, hub y navegación: reseñas separadas del vídeo, permiso y s
   assert.match(pagina, /Sin datos: aún no hay referidos registrados/)
   assert.match(pagina, /Sin datos: aún ningún alumno ha enviado su reseña/)
   assert.match(pagina, /Publicar en landing/)
+  assert.match(pagina, /moderarVideo\(v, 'aprobado'\)/)
+  assert.match(pagina, /moderarVideo\(v, 'rechazado'\)/)
+  assert.doesNotMatch(pagina, /moderarVideo\(v, 'aprobada'\)/)
+  assert.doesNotMatch(pagina, /\?ref=`/)
   assert.match(pagina, /min-h-11/)
   assert.match(pagina, /from '@\/components\/ui\/skeleton'/)
   assert.doesNotMatch(pagina, /dangerouslySetInnerHTML/)

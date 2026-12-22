@@ -22,7 +22,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ te
     const body = await req.json().catch(() => null)
     const validado = validarRecompensaReferido(body)
     if (!validado.ok) return NextResponse.json({ error: validado.error }, { status: 400 })
-    const { pagado, nota } = validado.data
+    const { pagado } = validado.data
 
     const { data: actual, error: actualError } = await sb
       .from('student_referrals')
@@ -42,11 +42,10 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ te
       .update({
         status: pagado ? 'pagado' : fila.sale_id ? 'activo' : 'registrado',
         reward_paid_at: pagado ? new Date().toISOString() : null,
-        reward_note: nota,
       })
       .eq('id', id)
       .eq('tenant_id', t.tenantId)
-      .select('id, status, reward_paid_at, reward_note')
+      .select('id, status, reward_paid_at')
       .single()
     if (error) return NextResponse.json({ error: `No se pudo guardar el referido: ${error.message}` }, { status: 500 })
     return NextResponse.json({ ok: true, referido: data })

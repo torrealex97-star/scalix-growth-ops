@@ -3,7 +3,7 @@ import { requireTenant } from '@/lib/auth/requireTenant'
 import { autorizaAlumnos } from '@/lib/auth/tambien-csm'
 import { esUuid } from '@/lib/students/formaciones'
 import { servicioFormaciones } from '@/lib/students/formaciones-servidor'
-import { validarModeracion } from '@/lib/students/resenas'
+import { validarModeracionVideo } from '@/lib/students/resenas'
 
 export const runtime = 'nodejs'
 
@@ -23,7 +23,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ te
     }
     if (!esUuid(id)) return NextResponse.json({ error: 'Vídeo no válido' }, { status: 400 })
     const body = await req.json().catch(() => null)
-    const validado = validarModeracion(body)
+    const validado = validarModeracionVideo(body)
     if (!validado.ok) return NextResponse.json({ error: validado.error }, { status: 400 })
     const m = validado.data
 
@@ -38,7 +38,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ te
     if (m.publishLanding === true && !(actual as { use_permission: boolean }).use_permission) {
       return NextResponse.json({ error: 'El vídeo no tiene permiso de uso' }, { status: 400 })
     }
-    const publishLanding = m.status === 'rechazada' ? false : m.publishLanding
+    const publishLanding = m.status === 'rechazado' ? false : m.publishLanding
 
     const { data, error } = await sb
       .from('student_video_testimonials')

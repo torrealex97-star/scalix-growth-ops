@@ -81,26 +81,26 @@ export function normalizarConfigReferidos(input: unknown): Resultado<ConfigRefer
   }
 
   let enlace_base: string | null = null
-  const enlaceRaw = raw.enlace_base !== undefined ? raw.enlace_base : raw.enlaceBase
-  if (enlaceRaw !== undefined && enlaceRaw !== null && enlaceRaw !== '') {
-    const url = urlHttpsValida(enlaceRaw)
+  if (raw.enlace_base !== undefined && raw.enlace_base !== null && raw.enlace_base !== '') {
+    const url = urlHttpsValida(raw.enlace_base)
     if (!url.ok) return { ok: false, error: 'La URL base debe empezar por https:// y ser válida' }
     enlace_base = url.url
   }
 
   let recompensa_momento: MomentoRecompensa = base.recompensa_momento
-  const momentoRaw = raw.recompensa_momento !== undefined ? raw.recompensa_momento : raw.recompensaMomento
-  if (momentoRaw !== undefined) {
-    if (typeof momentoRaw !== 'string' || !(MOMENTOS_RECOMPENSA as readonly string[]).includes(momentoRaw)) {
+  if (raw.recompensa_momento !== undefined) {
+    if (
+      typeof raw.recompensa_momento !== 'string' ||
+      !(MOMENTOS_RECOMPENSA as readonly string[]).includes(raw.recompensa_momento)
+    ) {
       return { ok: false, error: 'El momento de la recompensa no es válido' }
     }
-    recompensa_momento = momentoRaw as MomentoRecompensa
+    recompensa_momento = raw.recompensa_momento as MomentoRecompensa
   }
 
-  const descRaw = raw.recompensa_descripcion !== undefined ? raw.recompensa_descripcion : raw.recompensaDescripcion
   let recompensa_descripcion: string | null = null
-  if (descRaw !== undefined && descRaw !== null) {
-    const d = textoOpcional(descRaw, 300)
+  if (raw.recompensa_descripcion !== undefined && raw.recompensa_descripcion !== null) {
+    const d = textoOpcional(raw.recompensa_descripcion, 300)
     if (d === undefined) return { ok: false, error: 'La recompensa no puede superar 300 caracteres' }
     recompensa_descripcion = d
   }
@@ -165,12 +165,10 @@ export type VideoValidado = {
 export function validarVideoTestimonio(input: unknown): Resultado<VideoValidado> {
   if (!input || typeof input !== 'object') return { ok: false, error: 'Datos del vídeo no válidos' }
   const raw = input as Record<string, unknown>
-  const url = urlHttpsValida(raw.videoUrl ?? raw.video_url)
+  const url = urlHttpsValida(raw.videoUrl)
   if (!url.ok) return { ok: false, error: 'El vídeo debe ser un enlace https válido' }
-  let usePermission = false
-  if (raw.usePermission !== undefined) {
-    if (typeof raw.usePermission !== 'boolean') return { ok: false, error: 'El permiso de uso no es válido' }
-    usePermission = raw.usePermission
+  if (raw.usePermission !== true) {
+    return { ok: false, error: 'Marca el permiso de uso para enviar tu vídeo' }
   }
   let publishLanding = false
   if (raw.publishLanding !== undefined) {
@@ -179,10 +177,7 @@ export function validarVideoTestimonio(input: unknown): Resultado<VideoValidado>
     }
     publishLanding = raw.publishLanding
   }
-  if (publishLanding && !usePermission) {
-    return { ok: false, error: 'Para publicar en la landing primero da permiso de uso' }
-  }
-  return { ok: true, data: { videoUrl: url.url, usePermission, publishLanding } }
+  return { ok: true, data: { videoUrl: url.url, usePermission: true, publishLanding } }
 }
 
 /** Códigos de alumno: `AL` + 6 caracteres hexadecimales en mayúsculas (8 en total). */
@@ -216,13 +211,13 @@ export function validarSolicitudResena(input: unknown): Resultado<{ formationId:
   return { ok: true, data: { formationId: raw.formationId } }
 }
 
-/** Valida la moderación de una reseña o de un vídeo testimonio. */
-export function validarModeracion(
-  input: unknown
-): Resultado<{ status: 'aprobada' | 'rechazada'; publishLanding: boolean | null }> {
+function validarModeracionBase<T extends string>(
+  input: unknown,
+  estados: { aprobado: T; rechazado: T }
+): Resultado<{ status: T; publishLanding: boolean | null }> {
   if (!input || typeof input !== 'object') return { ok: false, error: 'Datos no válidos' }
   const raw = input as Record<string, unknown>
-  if (raw.status !== 'aprobada' && raw.status !== 'rechazada') {
+  if (raw.status !== estados.aprobado && raw.status !== estados.rechazado) {
     return { ok: false, error: 'Indica si se aprueba o se rechaza' }
   }
   let publishLanding: boolean | null = null
@@ -232,20 +227,32 @@ export function validarModeracion(
     }
     publishLanding = raw.publishLanding
   }
-  if (raw.status === 'rechazada' && publishLanding === true) {
+  if (raw.status === estados.rechazado && publishLanding === true) {
     return { ok: false, error: 'No se puede publicar algo rechazado' }
   }
-  return { ok: true, data: { status: raw.status, publishLanding } }
+  return { ok: true, data: { status: raw.status as T, publishLanding } }
+}
+
+/** Valida la moderación de una reseña escrita (`aprobada` / `rechazada`). */
+export function validarModeracion(
+  input: unknown
+): Resultado<{ status: 'aprobada' | 'rechazada'; publishLanding: boolean | null }> {
+  return validarModeracionBase<'aprobada' | 'rechazada'>(input, { aprobado: 'aprobada', rechazado: 'rechazada' })
+}
+
+/** Valida la moderación de un vídeo testimonio (`aprobado` / `rechazado`, como su CHECK). */
+export function validarModeracionVideo(
+  input: unknown
+): Resultado<{ status: 'aprobado' | 'rechazado'; publishLanding: boolean | null }> {
+  return validarModeracionBase<'aprobado' | 'rechazado'>(input, { aprobado: 'aprobado', rechazado: 'rechazado' })
 }
 
 /** Valida la marca manual de recompensa entregada (pagado) o su reversión. */
-export function validarRecompensaReferido(input: unknown): Resultado<{ pagado: boolean; nota: string | null }> {
+export function validarRecompensaReferido(input: unknown): Resultado<{ pagado: boolean }> {
   if (!input || typeof input !== 'object') return { ok: false, error: 'Datos no válidos' }
   const raw = input as Record<string, unknown>
   if (typeof raw.pagado !== 'boolean') return { ok: false, error: 'Indica si la recompensa está pagada' }
-  const nota = textoOpcional(raw.nota ?? raw.rewardNote, 300)
-  if (nota === undefined) return { ok: false, error: 'La nota no puede superar 300 caracteres' }
-  return { ok: true, data: { pagado: raw.pagado, nota } }
+  return { ok: true, data: { pagado: raw.pagado } }
 }
 
 /** Resumen honesto de reseñas: media `null` si no hay ninguna valoración. */

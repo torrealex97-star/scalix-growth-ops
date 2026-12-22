@@ -67,7 +67,6 @@ type Referido = {
   sale_id: string | null
   status: string
   reward_paid_at: string | null
-  reward_note: string | null
   created_at: string
 }
 
@@ -215,7 +214,7 @@ export default function ResenasPage() {
         toast.error(j.error || 'No se pudo pedir la reseña.')
         return
       }
-      toast.success(j.ya_existia ? 'Ya había una solicitud manual para este alumno' : 'Reseña solicitada')
+      toast.success(j.ya_existia ? 'Ya existe una solicitud de reseña para este alumno' : 'Reseña solicitada')
       recargar()
     } catch {
       toast.error('Error de conexión. Inténtalo de nuevo.')
@@ -249,7 +248,7 @@ export default function ResenasPage() {
     }
   }
 
-  const moderarVideo = async (v: Video, status: 'aprobada' | 'rechazada', publishLanding?: boolean) => {
+  const moderarVideo = async (v: Video, status: 'aprobado' | 'rechazado', publishLanding?: boolean) => {
     setOcupado(`video:${v.id}`)
     try {
       const res = await fetch(`/api/${tenant}/evergreen/students/reviews/videos/${v.id}`, {
@@ -280,7 +279,7 @@ export default function ResenasPage() {
       const res = await fetch(`/api/${tenant}/evergreen/students/referrals/${ref.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pagado, nota: ref.reward_note }),
+        body: JSON.stringify({ pagado }),
       })
       const j = await res.json().catch(() => ({}))
       if (!res.ok) {
@@ -476,7 +475,8 @@ export default function ResenasPage() {
                         {r.alumno} <span className="text-muted-foreground">· {r.programa}</span>
                       </p>
                       <p className="mt-0.5 text-2xs text-muted-foreground">
-                        Solicitada {fechaCorta(r.requested_at)} ({r.milestone === 'manual' ? 'a mano' : r.milestone})
+                        Solicitada {fechaCorta(r.requested_at)} (
+                        {r.milestone === 'manual' ? 'pedida a mano' : 'automática al lograr el primer resultado'})
                       </p>
                     </div>
                     {(() => {
@@ -567,7 +567,7 @@ export default function ResenasPage() {
                       {v.status !== 'aprobado' && (
                         <button
                           type="button"
-                          onClick={() => moderarVideo(v, 'aprobada')}
+                          onClick={() => moderarVideo(v, 'aprobado')}
                           disabled={ocupado === `video:${v.id}`}
                           className={CLASE_BOTON_PRIMARIO}
                         >
@@ -577,7 +577,7 @@ export default function ResenasPage() {
                       {v.status !== 'rechazado' && (
                         <button
                           type="button"
-                          onClick={() => moderarVideo(v, 'rechazada')}
+                          onClick={() => moderarVideo(v, 'rechazado')}
                           disabled={ocupado === `video:${v.id}`}
                           className={`${CLASE_BOTON} text-red-400`}
                         >
@@ -594,7 +594,7 @@ export default function ResenasPage() {
                             type="checkbox"
                             checked={v.publish_landing}
                             disabled={!v.use_permission || ocupado === `video:${v.id}`}
-                            onChange={(e) => moderarVideo(v, 'aprobada', e.target.checked)}
+                            onChange={(e) => moderarVideo(v, 'aprobado', e.target.checked)}
                             className="h-4 w-4 accent-brand-600"
                           />
                           Publicar en landing
@@ -613,7 +613,7 @@ export default function ResenasPage() {
               <Gift className="h-4 w-4 text-brand-400" /> Referidos del alumno
             </h2>
             <p className="mt-1 text-xs text-muted-foreground">
-              El código del alumno se resuelve con el mismo `?ref=` que los colaboradores. Si un código es de un
+              El código del alumno se resuelve con el mismo parámetro ?ref= que los colaboradores. Si un código es de un
               colaborador activo, gana el sistema de afiliados existente.
             </p>
             <div className="mt-4 flex flex-wrap gap-4">

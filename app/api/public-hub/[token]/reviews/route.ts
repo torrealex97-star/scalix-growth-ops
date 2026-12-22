@@ -55,7 +55,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
       )
     }
     const lista = (filas ?? []) as { id: string; status: string }[]
-    const abierta = lista.find((x) => x.status === 'solicitada' || x.status === 'recibida')
+    const abierta = lista.find((x) => x.status === 'solicitada')
     if (!abierta) {
       return NextResponse.json(
         {
@@ -83,13 +83,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
       .eq('id', abierta.id)
       .eq('tenant_id', f.tenant_id)
       .eq('formation_id', f.id)
+      .eq('status', 'solicitada')
       .select(CAMPOS)
-      .single()
+      .maybeSingle()
     if (error) {
       return NextResponse.json(
         { error: 'No se pudo guardar tu reseña. Inténtalo de nuevo.' },
         { status: 500, headers: SIN_CACHE }
       )
+    }
+    if (!data) {
+      return NextResponse.json({ error: 'Ya nos enviaste tu opinión. Gracias.' }, { status: 409, headers: SIN_CACHE })
     }
     return NextResponse.json({ ok: true, resena: data }, { headers: SIN_CACHE })
   } catch {
