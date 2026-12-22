@@ -15,6 +15,10 @@ const GESTORES = new Set(['admin', 'director', 'manager', ROL_MANAGER])
 
 export const esCaller = (auth: AuthColdCalling): boolean => auth.role === ROL_CALLER
 
+/** Cualquiera de los dos roles funcionales de cold calling (caller y manager). */
+export const esRolColdCalling = (role: string | null | undefined): boolean =>
+  role === ROL_CALLER || role === ROL_MANAGER
+
 export const puedeGestionarColdCalling = (auth: AuthColdCalling): boolean =>
   auth.administraTenant || GESTORES.has(auth.role ?? '')
 
