@@ -166,6 +166,13 @@ function Panel() {
     await cargar(true)
   }
 
+  const descartarCaptura = async (id: string) => {
+    const j = await mandar({ accion: 'captura_descartar', id }, `cap-desc:${id}`)
+    if (!j) return
+    toast.success('Captura pendiente quitada')
+    await cargar(true)
+  }
+
   // Sin datos previos, el error ocupa la pantalla. Con datos ya cargados, un fallo de recarga (cambio de pestaña, red
   // inestable, tras repartir) se muestra como aviso y NO borra el panel.
   if (error && !data) {
@@ -485,6 +492,17 @@ function Panel() {
                                 onClick={() => void verCaptura(ev.id)}
                               >
                                 Ver
+                              </Button>
+                            )}
+                            {ev.status === 'pendiente' && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className={BOTON_TACTIL}
+                                disabled={accion !== null}
+                                onClick={() => void descartarCaptura(ev.id)}
+                              >
+                                Quitar
                               </Button>
                             )}
                             {ev.status === 'subida' && (

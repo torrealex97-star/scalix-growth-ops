@@ -3,7 +3,7 @@ import { requirePantalla } from '@/lib/auth/requirePantalla'
 import { sincronizarComisionesColdCalling } from '@/lib/cold-calling/comisiones'
 import { leerAjustes } from '@/lib/cold-calling/config'
 import { ESTADOS } from '@/lib/cold-calling/estados'
-import { revisarEvidencia, urlEvidencia } from '@/lib/cold-calling/evidencias'
+import { descartarEvidencia, revisarEvidencia, urlEvidencia } from '@/lib/cold-calling/evidencias'
 import { reasignarLead } from '@/lib/cold-calling/operaciones'
 import { callersDelTenant, panelManager } from '@/lib/cold-calling/panel'
 import {
@@ -59,6 +59,7 @@ type Cuerpo = {
 //   { accion: 'reasignar', id, callerId, motivo }        → pasa un lead a otra, con motivo
 //   { accion: 'sincronizar' }                            → recalcula las comisiones en el ledger
 //   { accion: 'captura_revisar', id, decision }          → revisión manual: aprobada | rechazada
+//   { accion: 'captura_descartar', id }                  → quita una captura pendiente atascada
 //   { accion: 'captura_url', id }                        → enlace firmado de 60 s para ver la captura
 export async function POST(req: NextRequest, { params }: { params: Promise<{ tenant: string }> }) {
   const { tenant } = await params
@@ -85,6 +86,18 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
           actorId: auth.userId,
           decision: body.decision,
         }),
+      })
+    }
+
+    if (body.accion === 'captura_descartar') {
+      if (!esUuid(body.id)) throw new ErrorColdCalling('Falta la captura')
+      return NextResponse.json({
+        ok: true,
+        ...(await descartarEvidencia(sb, auth.tenantId, {
+          id: body.id,
+          actorId: auth.userId,
+          esGestor: true,
+        })),
       })
     }
 

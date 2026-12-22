@@ -71,15 +71,46 @@ export async function leerEvidencias(
   launchId: string,
   callerId: string | null
 ): Promise<EvidenciaLead[]> {
-  let q = sb
+  const seleccion = 'id, assignment_id, caller_id, file_name, mime_type, size_bytes, status, created_at, reviewed_at'
+  const consulta = () => {
+    let q = sb.from('cold_calling_evidences').select(seleccion).eq('tenant_id', tenantId).eq('launch_id', launchId)
+    if (callerId) q = q.eq('caller_id', callerId)
+    return q
+  }
+  // Las pendientes se leen SIEMPRE aparte del límite: si hubiera más de 200 capturas y una
+  // pendiente antigua quedara fuera, la interfaz no dejaría verla ni quitarla aunque el servidor
+  // sí bloquea el cambio de estado.
+  const [recientes, pendientes] = await Promise.all([
+    consulta().order('created_at', { ascending: false }).order('id', { ascending: false }).limit(200),
+    consulta().eq('status', 'pendiente'),
+  ])
+  if (recientes.error) throw new Error(`No se pudieron leer las capturas de llamada: ${recientes.error.message}`)
+  if (pendientes.error) throw new Error(`No se pudieron leer las capturas de llamada: ${pendientes.error.message}`)
+  const porId = new Map<string, FilaEvidencia>()
+  for (const f of [...((recientes.data ?? []) as FilaEvidencia[]), ...((pendientes.data ?? []) as FilaEvidencia[])]) {
+    porId.set(f.id, f)
+  }
+  return [...porId.values()]
+    .sort((a, b) =>
+      a.created_at === b.created_at ? b.id.localeCompare(a.id) : b.created_at.localeCompare(a.created_at)
+    )
+    .map(aPublica)
+}
+
+async function leerPendiente(
+  sb: SupabaseClient,
+  tenantId: string,
+  assignmentId: string
+): Promise<FilaEvidencia | null> {
+  const { data, error } = await sb
     .from('cold_calling_evidences')
-    .select('id, assignment_id, caller_id, file_name, mime_type, size_bytes, status, created_at, reviewed_at')
+    .select(COLUMNAS)
     .eq('tenant_id', tenantId)
-    .eq('launch_id', launchId)
-  if (callerId) q = q.eq('caller_id', callerId)
-  const { data, error } = await q.order('created_at', { ascending: false }).order('id', { ascending: false }).limit(200)
-  if (error) throw new Error(`No se pudieron leer las capturas de llamada: ${error.message}`)
-  return ((data ?? []) as FilaEvidencia[]).map(aPublica)
+    .eq('assignment_id', assignmentId)
+    .eq('status', 'pendiente')
+    .maybeSingle()
+  if (error) throw new Error(`No se pudo comprobar la captura pendiente: ${error.message}`)
+  return (data as FilaEvidencia | null) ?? null
 }
 
 async function firmarSubida(sb: SupabaseClient, path: string): Promise<{ token: string }> {
@@ -113,18 +144,7 @@ export async function prepararEvidencia(
   }
 
   const ahora = new Date().toISOString()
-  const { data: pendiente, error: errPend } = await sb
-    .from('cold_calling_evidences')
-    .select(COLUMNAS)
-    .eq('tenant_id', tenantId)
-    .eq('assignment_id', asign.id)
-    .eq('status', 'pendiente')
-    .maybeSingle()
-  if (errPend) throw new Error(`No se pudo comprobar la captura pendiente: ${errPend.message}`)
-
-  let fila: FilaEvidencia
-  if (pendiente) {
-    const previa = pendiente as FilaEvidencia
+  const actualizar = async (previa: FilaEvidencia): Promise<FilaEvidencia> => {
     const path = rutaEvidencia(tenantId, asign.id, previa.id, mimeType)
     const { data, error } = await sb
       .from('cold_calling_evidences')
@@ -143,7 +163,17 @@ export async function prepararEvidencia(
     if (error) throw new Error(`No se pudo preparar la captura: ${error.message}`)
     const actualizada = (data as FilaEvidencia[] | null)?.[0]
     if (!actualizada) throw new ErrorColdCalling('La captura cambió mientras se preparaba. Vuelve a intentarlo.', 409)
-    fila = actualizada
+    if (previa.storage_path !== path) {
+      // Si se vuelve a elegir otra imagen con otro formato, la ruta anterior deja de usarse.
+      await sb.storage.from(BUCKET_EVIDENCIAS).remove([previa.storage_path])
+    }
+    return actualizada
+  }
+
+  let fila: FilaEvidencia
+  const pendiente = await leerPendiente(sb, tenantId, asign.id)
+  if (pendiente) {
+    fila = await actualizar(pendiente)
   } else {
     const id = crypto.randomUUID()
     const path = rutaEvidencia(tenantId, asign.id, id, mimeType)
@@ -165,10 +195,17 @@ export async function prepararEvidencia(
         updated_at: ahora,
       })
       .select(COLUMNAS)
-    if (error) throw new Error(`No se pudo preparar la captura: ${error.message}`)
-    const creada = (data as FilaEvidencia[] | null)?.[0]
-    if (!creada) throw new Error('No se pudo preparar la captura')
-    fila = creada
+    if (error?.code === '23505') {
+      // Otra petición creó la captura pendiente a la vez (el índice único lo impide): se reutiliza.
+      const concurrente = await leerPendiente(sb, tenantId, asign.id)
+      if (!concurrente) throw new Error(`No se pudo preparar la captura: ${error.message}`)
+      fila = await actualizar(concurrente)
+    } else {
+      if (error) throw new Error(`No se pudo preparar la captura: ${error.message}`)
+      const creada = (data as FilaEvidencia[] | null)?.[0]
+      if (!creada) throw new Error('No se pudo preparar la captura')
+      fila = creada
+    }
   }
 
   const { token } = await firmarSubida(sb, fila.storage_path)

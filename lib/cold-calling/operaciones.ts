@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { BUCKET_EVIDENCIAS } from './evidencia-reglas'
 import { ESTADOS_CONFIRMA, ESTADOS_LLAMADA, esEstado, type EstadoLead } from './estados'
 import { ErrorColdCalling } from './policy'
 
@@ -137,7 +138,17 @@ export async function actualizarLead(
   q = q.eq('caller_id', actual.caller_id)
   if (e.esperado) q = q.eq('updated_at', e.esperado)
   const { data, error } = await q.select(COLUMNAS)
-  if (error) throw new Error(`No se pudo guardar el lead: ${error.message}`)
+  if (error) {
+    // El trigger de la BD también bloquea el cambio de estado con una captura pendiente (carrera
+    // entre dos pestañas o escritura directa): se responde el mismo 409 legible.
+    if (/captura de llamada pendiente/i.test(error.message)) {
+      throw new ErrorColdCalling(
+        'Hay una captura de llamada pendiente de subir. Complétala o quítala antes de cambiar el estado.',
+        409
+      )
+    }
+    throw new Error(`No se pudo guardar el lead: ${error.message}`)
+  }
   const fila = (data as Asignacion[] | null)?.[0]
   if (!fila) {
     throw new ErrorColdCalling(
@@ -207,6 +218,14 @@ export async function reasignarLead(
 
   // Una captura que aún no terminó de subirse es de la persona anterior y bloquearía a la nueva:
   // se descarta al reasignar (las ya subidas se conservan como evidencia).
+  const { data: pendientes, error: errPendSel } = await sb
+    .from('cold_calling_evidences')
+    .select('storage_path')
+    .eq('tenant_id', tenantId)
+    .eq('assignment_id', actual.id)
+    .eq('status', 'pendiente')
+  if (errPendSel)
+    throw new Error(`El lead se reasignó pero no se pudieron leer las capturas pendientes: ${errPendSel.message}`)
   const { error: errPend } = await sb
     .from('cold_calling_evidences')
     .delete()
@@ -215,6 +234,8 @@ export async function reasignarLead(
     .eq('status', 'pendiente')
   if (errPend)
     throw new Error(`El lead se reasignó pero no se pudieron limpiar las capturas pendientes: ${errPend.message}`)
+  const rutasPendientes = ((pendientes ?? []) as { storage_path: string }[]).map((x) => x.storage_path)
+  if (rutasPendientes.length) await sb.storage.from(BUCKET_EVIDENCIAS).remove(rutasPendientes)
 
   const { error: errEv } = await sb.from('cold_calling_events').insert({
     tenant_id: tenantId,

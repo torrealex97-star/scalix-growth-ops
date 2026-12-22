@@ -292,9 +292,10 @@ test('descartar una captura pendiente la borra (fila y objeto) y desbloquea el e
   assert.equal(cambio.status, 'whatsapp')
 })
 
-test('reasignar un lead descarta su captura pendiente (la evidencia del anterior no bloquea a la nueva)', async () => {
-  const { sb, datos } = montar()
+test('reasignar un lead descarta su captura pendiente y el objeto a medias', async () => {
+  const { sb, datos, st } = montar()
   const r = await prepararEvidencia(sb, T, captura(A1))
+  st.objetos.add(r.subida.path)
   await reasignarLead(sb, T, {
     assignmentId: A1,
     nuevoCallerId: LUIS,
@@ -304,7 +305,38 @@ test('reasignar un lead descarta su captura pendiente (la evidencia del anterior
   })
   assert.equal(datos.cold_calling_evidences.length, 0)
   assert.equal(datos.cold_calling_assignments.find((a) => a.id === A1).caller_id, LUIS)
-  void r
+  assert.equal(st.objetos.has(r.subida.path), false)
+  assert.ok(st.llamadas.removes.includes(r.subida.path))
+})
+
+test('un gestor puede quitar una captura pendiente atascada de otra cold caller', async () => {
+  const { sb, datos } = montar()
+  const r = await prepararEvidencia(sb, T, captura(A3, LUIS))
+  await descartarEvidencia(sb, T, { id: r.evidencia.id, actorId: 'gestor-1', esGestor: true })
+  assert.equal(datos.cold_calling_evidences.length, 0)
+})
+
+test('actualizarLead: si la BD bloquea por captura pendiente (carrera), responde 409 legible', async () => {
+  const m = sbMemoria(
+    {
+      cold_calling_assignments: [asignacion(A1)],
+      cold_calling_evidences: [],
+      cold_calling_events: [],
+    },
+    {
+      errores: {
+        cold_calling_assignments: {
+          update: {
+            message: 'Hay una captura de llamada pendiente de subir. Complétala o quítala antes de cambiar el estado.',
+          },
+        },
+      },
+    }
+  )
+  await assert.rejects(
+    () => actualizarLead(m.sb, T, { assignmentId: A1, actorId: ANA, esGestor: false, status: 'llamado' }),
+    (e) => e.status === 409 && /captura de llamada pendiente/.test(e.message)
+  )
 })
 
 // ── Revisión manual ─────────────────────────────────────────────────────────
@@ -432,6 +464,33 @@ test('leerEvidencias: filtra por subcuenta y lanzamiento, por caller, y ordena d
   assert.equal(deAna[0].sizeBytes, 1000)
 })
 
+test('leerEvidencias: las pendientes salen siempre, aunque haya más de 200 capturas recientes', async () => {
+  const filas = []
+  for (let i = 0; i < 205; i++) {
+    filas.push(
+      evidenciaFila({
+        id: `reciente-${String(i).padStart(3, '0')}`,
+        assignment_id: A1,
+        storage_path: `${T}/${A1}/reciente-${i}.png`,
+        created_at: `2026-12-21T10:${String(i % 60).padStart(2, '0')}:00.${String(i).padStart(3, '0')}Z`,
+      })
+    )
+  }
+  filas.push(
+    evidenciaFila({
+      id: 'pendiente-vieja',
+      assignment_id: A2,
+      status: 'pendiente',
+      storage_path: `${T}/${A2}/pendiente-vieja.png`,
+      created_at: '2026-12-01T10:00:00Z',
+    })
+  )
+  const { sb } = montar({ evidencias: filas })
+  const todas = await leerEvidencias(sb, T, 'L1', null)
+  assert.equal(todas.length, 201)
+  assert.ok(todas.some((x) => x.id === 'pendiente-vieja'))
+})
+
 // ── Migración y pantallas ───────────────────────────────────────────────────
 
 test('migración: tabla con tenant_id, ruta idempotente, bucket privado, RLS restrictiva y sin grants', () => {
@@ -470,6 +529,19 @@ test('migración: tabla con tenant_id, ruta idempotente, bucket privado, RLS res
   assert.equal(BUCKET_EVIDENCIAS, 'capturas-llamadas')
 })
 
+test('endurecimiento: bucket con límites, sin políticas de authenticated y trigger de bloqueo en BD', () => {
+  const sql = leer('supabase/migrations/20261222130000_cold_calling_evidencias_endurecimiento.sql')
+  assert.match(sql, /file_size_limit = 8388608/)
+  assert.match(sql, /allowed_mime_types = ARRAY\['image\/png', 'image\/jpeg', 'image\/webp', 'image\/heic'\]/)
+  assert.match(sql, /DROP POLICY IF EXISTS "capturas-llamadas_tenant_select" ON storage\.objects/)
+  assert.match(sql, /DROP POLICY IF EXISTS "capturas-llamadas_tenant_insert" ON storage\.objects/)
+  assert.match(sql, /DROP POLICY IF EXISTS "capturas-llamadas_tenant_delete" ON storage\.objects/)
+  assert.match(sql, /CREATE OR REPLACE FUNCTION public\.cold_calling_evidencia_pendiente_bloquea\(\)/)
+  assert.match(sql, /CREATE TRIGGER cold_calling_assignments_evidencia_pendiente/)
+  assert.match(sql, /WHEN \(NEW\.status IS DISTINCT FROM OLD\.status AND NEW\.caller_id = OLD\.caller_id\)/)
+  assert.doesNotMatch(sql, /CREATE POLICY|DROP TABLE|TRUNCATE|DELETE FROM/i)
+})
+
 test('pantallas: subida con enlace firmado, reintento, bloqueo de estado y revisión manual visibles', () => {
   const llamadas = leer('app/[tenant]/llamadas/page.tsx')
   assert.match(llamadas, /uploadToSignedUrl/)
@@ -485,8 +557,10 @@ test('pantallas: subida con enlace firmado, reintento, bloqueo de estado y revis
   const panel = leer('app/[tenant]/cold-calling/page.tsx')
   assert.match(panel, /Capturas de llamada/)
   assert.match(panel, /captura_revisar/)
+  assert.match(panel, /captura_descartar/)
   assert.match(panel, /captura_url/)
   assert.match(panel, /Aprobar/)
   assert.match(panel, /Rechazar/)
+  assert.match(panel, /Quitar/)
   assert.match(panel, /Se revisan a mano/)
 })

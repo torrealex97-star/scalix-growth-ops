@@ -57,10 +57,6 @@ export function nombreArchivoLimpio(v: unknown): string {
   return limpio || 'captura'
 }
 
-export function esEstadoEvidencia(v: unknown): v is EstadoEvidencia {
-  return v === 'pendiente' || v === 'subida' || v === 'aprobada' || v === 'rechazada'
-}
-
 export function validarEvidenciaEntrada(e: { mimeType: unknown; sizeBytes: unknown }): {
   mimeType: MimeEvidencia
   sizeBytes: number
