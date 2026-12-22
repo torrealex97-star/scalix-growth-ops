@@ -2,7 +2,7 @@
 
 **Cuándo cargarlo:** antes de tocar `lib/fathom/*`, `fathom_match_review`, el sync de Fathom o la cola de revisión.
 
-**Estado:** plan en ejecución. Evidencia medida en solo lectura el 2026-12-22. Fase 1 ejecutada en el PR #890, pendiente de CI y merge. Fases 2–5 pendientes.
+**Estado:** plan en ejecución. Evidencia medida en solo lectura el 2026-12-22. Fases 1 y 2 ejecutadas en el PR #890 (rama `fix/fathom-sync-closers`), pendientes de CI y merge. Fases 3–5 pendientes.
 
 **Objetivo:** marcar asistencia solo con evidencia fuerte, mandar las dudas a revisión humana, dejar el resto sin resolver sin marcar `no_show` y sacar de la cola el ruido que nunca se podrá atribuir.
 
@@ -75,13 +75,15 @@ La lógica está preparada en el PR #890 (rama `fix/fathom-sync-closers`); esta 
 
 ## Fase 2 — Cortar el ruido interno en la ingesta (P0)
 
-- [ ] Decidir la lista canónica de dominios internos (por usuarios del tenant, no escrita a mano).
-- [ ] Cambiar la extracción de invitado para no usar `invitees[0]` como sustituto de un invitado externo.
-- [ ] Si no hay invitado externo o el correo es interno, no crear una fila en `fathom_match_review`; registrar el resultado como omitido en los contadores del sync.
-- [ ] Añadir pruebas: reunión solo interna se omite, reunión con externo + interno elige al externo, reunión sin invitados no entra en la cola.
-- [ ] Verificar que el cambio no altera las citas ni la transcripción de reuniones ya importadas.
+- [x] Decidir la lista canónica de dominios internos (por usuarios del tenant, no escrita a mano).
+- [x] Cambiar la extracción de invitado para no usar `invitees[0]` como sustituto de un invitado externo.
+- [x] Si no hay invitado externo o el correo es interno, no crear una fila en `fathom_match_review`; registrar el resultado como omitido en los contadores del sync.
+- [x] Añadir pruebas: reunión solo interna se omite, reunión con externo + interno elige al externo, reunión sin invitados no entra en la cola.
+- [x] Verificar que el cambio no altera las citas ni la transcripción de reuniones ya importadas.
 
 **Cierre de fase:** un sync de prueba no añade filas internas a la cola y los contadores del sync explican cuántas se omitieron.
+
+**Avance del 2026-12-22:** sesiones 2.1–2.3 ejecutadas en el PR #890. Los dominios internos se cargan de los usuarios del tenant y se pasan una vez por sync; sin invitado externo la ingesta devuelve `omitida: true` antes de buscar candidatos o escribir. `omitidas` queda en el resumen del sync y en el historial del cron. Pruebas enfocadas: 83/83; métricas: 791/791; `lint`, `format:check`, `typecheck` y `build` en verde. `npm test`: 3578/3579; único fallo por deriva de tipos ajena. No hay cambio visual en esta fase.
 
 ## Fase 3 — Limpiar las 209 pendientes actuales (P1)
 
