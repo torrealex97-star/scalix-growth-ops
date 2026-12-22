@@ -225,7 +225,7 @@ export default function KpisCohortePage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-bold text-foreground">
-            <BarChart3 className="h-6 w-6 text-brand-400" aria-hidden="true" /> KPIs por cohorte
+            <BarChart3 className="h-6 w-6 shrink-0 text-brand-400" aria-hidden="true" /> KPIs por cohorte
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
             Resultado de cada programa y cohorte: activación, avance, éxito, riesgo, satisfacción, calidad, referidos e
@@ -293,7 +293,7 @@ export default function KpisCohortePage() {
                   <select
                     value={seleccion ?? ''}
                     onChange={(e) => setSeleccion(e.target.value)}
-                    className="mt-1 min-h-11 w-full rounded-md border border-border bg-card px-3 py-2 text-base text-foreground focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500 sm:min-h-9 sm:text-sm"
+                    className="mt-1 min-h-11 w-full truncate rounded-md border border-border bg-card px-3 py-2 text-base text-foreground focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500 sm:min-h-9 sm:text-sm"
                   >
                     {datos.filas.map((f) => (
                       <option key={f.clave} value={f.clave}>
@@ -329,7 +329,7 @@ export default function KpisCohortePage() {
                       id="kpi-participacion"
                       className="mb-3 flex items-center gap-2 text-sm font-semibold text-foreground"
                     >
-                      <Users className="h-4 w-4 text-brand-400" aria-hidden="true" />
+                      <Users className="h-4 w-4 shrink-0 text-brand-400" aria-hidden="true" />
                       Participación y resultado · {fila.programa} · {fila.cohorte ?? SIN_COHORTE}
                     </h2>
                     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
@@ -372,7 +372,7 @@ export default function KpisCohortePage() {
 
                   <section aria-labelledby="kpi-calidad">
                     <h2 id="kpi-calidad" className="mb-3 flex items-center gap-2 text-sm font-semibold text-foreground">
-                      <Star className="h-4 w-4 text-brand-400" aria-hidden="true" />
+                      <Star className="h-4 w-4 shrink-0 text-brand-400" aria-hidden="true" />
                       Satisfacción y calidad
                     </h2>
                     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -401,7 +401,7 @@ export default function KpisCohortePage() {
 
                   <section aria-labelledby="kpi-negocio">
                     <h2 id="kpi-negocio" className="mb-3 flex items-center gap-2 text-sm font-semibold text-foreground">
-                      <Wallet className="h-4 w-4 text-brand-400" aria-hidden="true" />
+                      <Wallet className="h-4 w-4 shrink-0 text-brand-400" aria-hidden="true" />
                       Referidos e ingresos
                     </h2>
                     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -436,13 +436,15 @@ export default function KpisCohortePage() {
                   <h2 id="tabla-cohortes" className="text-sm font-semibold text-foreground">
                     Todas las cohortes
                   </h2>
-                  <p className="text-xs text-muted-foreground">Pulsa una cohorte para ver sus tarjetas arriba.</p>
+                  <p className="text-xs text-muted-foreground">
+                    Pulsa una cohorte para ver sus tarjetas arriba. Referidos R/A/P: registrados / con venta / pagados.
+                  </p>
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[920px] text-sm">
                     <thead>
                       <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                        <th scope="col" className="px-4 py-3 font-medium">
+                        <th scope="col" className="min-w-[220px] px-4 py-3 font-medium">
                           Cohorte
                         </th>
                         <th scope="col" className="px-4 py-3 text-right font-medium">
@@ -498,7 +500,7 @@ export default function KpisCohortePage() {
                             f.clave === seleccion ? 'bg-brand-500/5' : ''
                           }`}
                         >
-                          <td className="px-4 py-2">
+                          <td className="min-w-[220px] px-4 py-2">
                             <button
                               type="button"
                               onClick={() => setSeleccion(f.clave)}
@@ -509,38 +511,38 @@ export default function KpisCohortePage() {
                               <span className="text-xs text-muted-foreground">{f.cohorte ?? SIN_COHORTE}</span>
                             </button>
                           </td>
-                          <td className="px-4 py-2 text-right tabular-nums">{f.alumnos}</td>
-                          <td className="px-4 py-2 text-right tabular-nums">
+                          <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums">{f.alumnos}</td>
+                          <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums">
                             {porcentaje(f.activacion) ?? <span className="text-muted-foreground">Sin datos</span>}
                           </td>
-                          <td className="px-4 py-2 text-right tabular-nums">
+                          <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums">
                             {porcentaje(f.avance) ?? <span className="text-muted-foreground">Sin datos</span>}
                           </td>
-                          <td className="px-4 py-2 text-right tabular-nums">
+                          <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums">
                             {porcentaje(f.exito) ?? <span className="text-muted-foreground">Sin datos</span>}
                           </td>
-                          <td className="px-4 py-2 text-right tabular-nums">
+                          <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums">
                             {porcentaje(f.riesgo) ?? <span className="text-muted-foreground">Sin datos</span>}
                           </td>
-                          <td className="px-4 py-2 text-right tabular-nums">
+                          <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums">
                             {porcentaje(f.recuperacion) ?? <span className="text-muted-foreground">Sin datos</span>}
                           </td>
-                          <td className="px-4 py-2 text-right tabular-nums">
+                          <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums">
                             {media(f.satisfaccion) ?? <span className="text-muted-foreground">Sin datos</span>}
                           </td>
-                          <td className="px-4 py-2 text-right tabular-nums">
+                          <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums">
                             {f.nps === null ? <span className="text-muted-foreground">Sin datos</span> : f.nps}
                           </td>
-                          <td className="px-4 py-2 text-right tabular-nums">
+                          <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums">
                             {media(f.calidad_clases) ?? <span className="text-muted-foreground">Sin datos</span>}
                           </td>
-                          <td className="px-4 py-2 text-right tabular-nums">
+                          <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums">
                             {media(f.calidad_profesores) ?? <span className="text-muted-foreground">Sin datos</span>}
                           </td>
-                          <td className="px-4 py-2 text-right tabular-nums">
+                          <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums">
                             {f.referidos_registrados} / {f.referidos_activos} / {f.referidos_pagados}
                           </td>
-                          <td className="px-4 py-2 text-right tabular-nums">
+                          <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums">
                             {f.ingresos === null ? (
                               <span className="text-muted-foreground">Sin datos</span>
                             ) : (
@@ -570,7 +572,7 @@ export default function KpisCohortePage() {
           <section aria-labelledby="conectores-origen" className="rounded-xl border border-border bg-card">
             <div className="border-b border-border p-4">
               <h2 id="conectores-origen" className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                <Plug className="h-4 w-4 text-brand-400" aria-hidden="true" />
+                <Plug className="h-4 w-4 shrink-0 text-brand-400" aria-hidden="true" />
                 Conectores de origen por prioridad
               </h2>
               <p className="mt-1 text-xs text-muted-foreground">
@@ -664,7 +666,7 @@ export default function KpisCohortePage() {
 
           <details className="rounded-xl border border-border bg-card p-4">
             <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 sm:min-h-9">
-              <Info className="h-4 w-4 text-brand-400" aria-hidden="true" />
+              <Info className="h-4 w-4 shrink-0 text-brand-400" aria-hidden="true" />
               Cómo se calcula cada KPI
             </summary>
             <ul className="mt-3 space-y-2 text-xs text-muted-foreground">
