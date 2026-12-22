@@ -1,4 +1,4 @@
-// GENERADO — no editar a mano. Fuente: OpenAPI de PostgREST (2026-12-20T12:39:24.873Z).
+// GENERADO — no editar a mano. Fuente: OpenAPI de PostgREST (2026-12-22T09:16:23.041Z).
 // Regenerar con: npm run tipos:bd  (y commitear). El test tests/esquema-tenant-invariante.test.mjs
 // comprueba que este artefacto sigue fresco respecto al esquema vivo.
 // Espejo exacto del esquema public de Supabase; los tipos de APP siguen en lib/types/database.ts.
@@ -1490,6 +1490,59 @@ export type EsquemaPublico = {
         status: string | undefined
         nota: string | undefined
         created_at: string | undefined
+      }
+    }
+    ColdCallingEvidences: {
+      Row: {
+        id: string
+        tenant_id: string
+        launch_id: string
+        assignment_id: string
+        caller_id: string
+        storage_path: string
+        file_name: string
+        mime_type: string
+        size_bytes: number | string
+        status: string
+        uploaded_by: string | null
+        reviewed_by: string | null
+        reviewed_at: string | null
+        created_at: string
+        updated_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        launch_id: string
+        assignment_id: string
+        caller_id: string
+        storage_path: string
+        file_name: string
+        mime_type: string
+        size_bytes: number | string
+        status: string | undefined
+        uploaded_by: string | null | undefined
+        reviewed_by: string | null | undefined
+        reviewed_at: string | null | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        launch_id: string | undefined
+        assignment_id: string | undefined
+        caller_id: string | undefined
+        storage_path: string | undefined
+        file_name: string | undefined
+        mime_type: string | undefined
+        size_bytes: number | string | undefined
+        status: string | undefined
+        uploaded_by: string | undefined
+        reviewed_by: string | undefined
+        reviewed_at: string | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
       }
     }
     ColdCallingSettings: {
@@ -5594,6 +5647,220 @@ export type EsquemaPublico = {
         bot_classification: string | undefined
         bot_reason: string | undefined
         correlation_id: string | undefined
+        created_at: string | undefined
+      }
+    }
+    RecoveryAgencies: {
+      Row: {
+        id: string
+        tenant_id: string
+        nombre: string
+        activa: boolean
+        canal: string
+        email_reporte: string | null
+        config: Json
+        created_by: string | null
+        created_at: string
+        updated_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        nombre: string
+        activa: boolean | undefined
+        canal: string | undefined
+        email_reporte: string | null | undefined
+        config: Json
+        created_by: string | null | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        nombre: string | undefined
+        activa: boolean | undefined
+        canal: string | undefined
+        email_reporte: string | undefined
+        config: Json | undefined
+        created_by: string | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+    }
+    RecoveryCaseItems: {
+      Row: {
+        id: string
+        tenant_id: string
+        case_id: string
+        installment_id: string | null
+        due_date: string | null
+        importe: number | string
+        created_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        case_id: string
+        installment_id: string | null | undefined
+        due_date: string | null | undefined
+        importe: number | string | undefined
+        created_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        case_id: string | undefined
+        installment_id: string | undefined
+        due_date: string | undefined
+        importe: number | string | undefined
+        created_at: string | undefined
+      }
+    }
+    RecoveryCases: {
+      Row: {
+        id: string
+        tenant_id: string
+        agency_id: string | null
+        sale_id: string
+        contact_id: string
+        estado: string
+        deuda_vencida: number | string
+        deuda_futura: number | string
+        moneda: string
+        external_id: string | null
+        external_estado: string | null
+        notas: string | null
+        version: number
+        enviado_at: string | null
+        cerrado_at: string | null
+        created_by: string | null
+        created_at: string
+        updated_at: string
+        importe_recuperado: number | string | null
+        fecha_recuperado: string | null
+        collection_id: string | null
+        agency_expense_id: string | null
+        access_paused_at: string | null
+        access_restored_at: string | null
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        agency_id: string | null | undefined
+        sale_id: string
+        contact_id: string
+        estado: string | undefined
+        deuda_vencida: number | string | undefined
+        deuda_futura: number | string | undefined
+        moneda: string | undefined
+        external_id: string | null | undefined
+        external_estado: string | null | undefined
+        notas: string | null | undefined
+        version: number | undefined
+        enviado_at: string | null | undefined
+        cerrado_at: string | null | undefined
+        created_by: string | null | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+        importe_recuperado: number | string | null | undefined
+        fecha_recuperado: string | null | undefined
+        collection_id: string | null | undefined
+        agency_expense_id: string | null | undefined
+        access_paused_at: string | null | undefined
+        access_restored_at: string | null | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        agency_id: string | undefined
+        sale_id: string | undefined
+        contact_id: string | undefined
+        estado: string | undefined
+        deuda_vencida: number | string | undefined
+        deuda_futura: number | string | undefined
+        moneda: string | undefined
+        external_id: string | undefined
+        external_estado: string | undefined
+        notas: string | undefined
+        version: number | undefined
+        enviado_at: string | undefined
+        cerrado_at: string | undefined
+        created_by: string | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+        importe_recuperado: number | string | undefined
+        fecha_recuperado: string | undefined
+        collection_id: string | undefined
+        agency_expense_id: string | undefined
+        access_paused_at: string | undefined
+        access_restored_at: string | undefined
+      }
+    }
+    RecoveryEvents: {
+      Row: {
+        id: string
+        tenant_id: string
+        case_id: string
+        tipo: string
+        estado: string | null
+        detalle: string | null
+        actor: string | null
+        created_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        case_id: string
+        tipo: string
+        estado: string | null | undefined
+        detalle: string | null | undefined
+        actor: string | null | undefined
+        created_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        case_id: string | undefined
+        tipo: string | undefined
+        estado: string | undefined
+        detalle: string | undefined
+        actor: string | undefined
+        created_at: string | undefined
+      }
+    }
+    RecoveryExports: {
+      Row: {
+        id: string
+        tenant_id: string
+        agency_id: string | null
+        tipo: string
+        filas: number
+        huella: string | null
+        detalle: Json
+        actor: string | null
+        created_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        agency_id: string | null | undefined
+        tipo: string
+        filas: number | undefined
+        huella: string | null | undefined
+        detalle: Json
+        actor: string | null | undefined
+        created_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        agency_id: string | undefined
+        tipo: string | undefined
+        filas: number | undefined
+        huella: string | undefined
+        detalle: Json | undefined
+        actor: string | undefined
         created_at: string | undefined
       }
     }
