@@ -527,9 +527,15 @@ function RankingGamificacion({
   g: GamificacionHubDatos
   onChanged: () => void
 }) {
-  const [alias, setAlias] = useState(g.optin?.alias ?? '')
+  const aliasGuardado = g.optin?.alias ?? ''
+  const [alias, setAlias] = useState(aliasGuardado)
   const [guardando, setGuardando] = useState(false)
   const [error, setError] = useState('')
+
+  // Mantiene el campo alineado con lo guardado (alias recortado tras guardar, vacío al salir).
+  useEffect(() => {
+    setAlias(aliasGuardado)
+  }, [aliasGuardado])
 
   const enviar = async (optIn: boolean) => {
     setError('')

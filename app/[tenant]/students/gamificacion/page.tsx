@@ -504,6 +504,11 @@ export default function GamificacionPage() {
             <h2 id="alumnos-gamif" className="text-sm font-semibold text-foreground">
               Progreso de alumnos
             </h2>
+            {datos.alumnos.length > 0 && misionesActivas.length > 0 && (
+              <p className="mt-1 text-xs text-muted-foreground">
+                Toca una misión para marcarla como hecha o deshacerla. Sus puntos se suman o restan al momento.
+              </p>
+            )}
             {datos.alumnos.length === 0 ? (
               <p className="mt-3 text-sm text-muted-foreground">Sin datos: aún no hay alumnos con formación y hub.</p>
             ) : (
