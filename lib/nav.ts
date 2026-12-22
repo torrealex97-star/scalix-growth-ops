@@ -448,6 +448,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: 'Calidad de clases', href: '/students/calidad', icon: Award, roles: [...LEAD, 'csm'] },
       { label: 'Gamificación', href: '/students/gamificacion', icon: Sparkles, roles: [...LEAD, 'csm'] },
       { label: 'Reseñas y referidos', href: '/students/resenas', icon: MessageSquare, roles: [...LEAD, 'csm'] },
+      { label: 'KPIs por cohorte', href: '/students/kpis', icon: BarChart3, roles: [...LEAD, 'csm'] },
       { label: 'Eventos CSM', href: '/csm-events', icon: CalendarCheck, roles: [...LEAD, 'csm'] },
       {
         label: 'Feedback',
