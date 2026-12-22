@@ -28,7 +28,7 @@ export default function AfiliadosLayout({ children }: { children: React.ReactNod
 
   return (
     <div className="p-6 space-y-6">
-      <div className="max-w-full overflow-x-auto pb-1">
+      <div className="max-w-full overflow-x-auto pb-1 [&>div]:flex-nowrap [&>div]:gap-0.5 [&_a]:px-2 [&_a]:text-xs sm:[&>div]:gap-1 sm:[&_a]:px-3 sm:[&_a]:text-sm">
         <RouteTabs tabs={tabs} relPathname={relPathname} />
       </div>
       {children}
