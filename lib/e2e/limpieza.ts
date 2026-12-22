@@ -41,6 +41,9 @@ export const ORDEN_BORRADO = [
   // Formación del alumno (20261222180000): FK hacia sales; sus recursos, hitos y contactos caen por
   // CASCADE al borrar la formación. Va antes de `sales` para no depender solo del CASCADE.
   'student_formations',
+  // Referidos del alumno (20261222230000): FK hacia sales (ON DELETE SET NULL). Va antes de
+  // `sales` para que el borrado no dependa solo del SET NULL y el recuento cuadre.
+  'student_referrals',
   'sales',
 ] as const
 

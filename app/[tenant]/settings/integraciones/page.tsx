@@ -48,6 +48,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { CATEGORY_LABELS, type IntegrationCategory } from '@/lib/integrations-catalog'
 import { ProviderWebhooks } from '@/components/integrations/WebhooksEntrantesPanel'
 import { ConversionesPanel } from '@/components/integrations/ConversionesPanel'
+import { FathomIntegracionesPanel } from '@/components/integrations/FathomIntegracionesPanel'
 import type { WebhookEntranteEstado } from '@/lib/webhooks/entrantes'
 import { formatNumber } from '@/lib/utils'
 
@@ -1513,6 +1514,8 @@ export default function IntegracionesPage() {
                         </SheetHeader>
 
                         <GuiaIntegracion grupo={g} />
+
+                        {g.id === 'fathom' ? <FathomIntegracionesPanel tenant={tenant} /> : null}
 
                         <ProviderWebhooks webhooks={webhooksEntrantes} tenant={tenant} groupId={g.id} />
 

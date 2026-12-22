@@ -57,8 +57,9 @@ test('el reintento de Fathom NO baja el listón del emparejamiento', () => {
 
 test('el reintento pide los datos en bloque, no una consulta por reunión', () => {
   const ruta = read('../../app/api/[tenant]/evergreen/fathom-revision/reintentar/route.ts')
-  // Con 177 filas en cola, una consulta por fila son 354 viajes y un timeout.
-  assert.match(ruta, /\.in\('email_normalized', emails\)/)
+  // Con 177 filas en cola, una consulta por fila son 354 viajes y un timeout. El lookup de
+  // contactos usa el helper por lotes canónico (una consulta, sin fusionados ni ambigüedad).
+  assert.match(ruta, /buscarContactosPorEmails\(sb, auth\.tenantId, emails\)/)
   assert.match(ruta, /\.in\('contact_id', contactIds\)/)
   // Y exige rol de gestión: cierra filas de la cola y escribe en citas.
   assert.match(ruta, /\['admin', 'director'\]\.includes/)

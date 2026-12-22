@@ -173,7 +173,11 @@ export default function KpisCohortePage() {
       enlace.click()
       enlace.remove()
       URL.revokeObjectURL(objectUrl)
-      toast.success('CSV descargado')
+      if (res.headers.get('X-Exportacion-Truncada') === '1') {
+        toast.warning('CSV descargado, pero la lectura se truncó: puede faltar alguna cohorte.')
+      } else {
+        toast.success('CSV descargado')
+      }
     } catch {
       toast.error('Error de conexión al exportar el CSV.')
     } finally {
@@ -210,7 +214,6 @@ export default function KpisCohortePage() {
             }
           : prev
       )
-      recargar()
     } catch {
       toast.error('Error de conexión al guardar la prioridad.')
     } finally {
@@ -247,7 +250,7 @@ export default function KpisCohortePage() {
             className={CLASE_BOTON_PRIMARIO}
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
-            {descargando === 'todas' ? 'Exportando…' : 'Exportar CSV'}
+            {descargando === 'todas' ? 'Exportando…' : 'Exportar todo (CSV)'}
           </button>
         </div>
       </div>
@@ -293,7 +296,7 @@ export default function KpisCohortePage() {
                   <select
                     value={seleccion ?? ''}
                     onChange={(e) => setSeleccion(e.target.value)}
-                    className="mt-1 min-h-11 w-full truncate rounded-md border border-border bg-card px-3 py-2 text-base text-foreground focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500 sm:min-h-9 sm:text-sm"
+                    className="mt-1 min-h-11 w-full truncate rounded-md border border-border bg-card px-2.5 py-2 text-base text-foreground focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500 sm:min-h-9 sm:text-sm"
                   >
                     {datos.filas.map((f) => (
                       <option key={f.clave} value={f.clave}>
@@ -439,55 +442,58 @@ export default function KpisCohortePage() {
                   <p className="text-xs text-muted-foreground">
                     Pulsa una cohorte para ver sus tarjetas arriba. Referidos R/A/P: registrados / con venta / pagados.
                   </p>
+                  <p className="w-full text-xs text-muted-foreground lg:hidden">
+                    Desliza la tabla en horizontal para ver todas las columnas.
+                  </p>
                 </div>
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[920px] text-sm">
+                  <table className="w-full min-w-[1000px] text-sm">
                     <thead>
                       <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                        <th scope="col" className="min-w-[220px] px-4 py-3 font-medium">
+                        <th scope="col" className="w-[220px] min-w-[220px] px-2.5 py-3 font-medium">
                           Cohorte
                         </th>
-                        <th scope="col" className="px-4 py-3 text-right font-medium">
+                        <th scope="col" className="whitespace-nowrap px-2.5 py-3 text-right font-medium">
                           Alumnos
                         </th>
-                        <th scope="col" className="px-4 py-3 text-right font-medium">
+                        <th scope="col" className="whitespace-nowrap px-2.5 py-3 text-right font-medium">
                           Activación
                         </th>
-                        <th scope="col" className="px-4 py-3 text-right font-medium">
+                        <th scope="col" className="whitespace-nowrap px-2.5 py-3 text-right font-medium">
                           Avance
                         </th>
-                        <th scope="col" className="px-4 py-3 text-right font-medium">
+                        <th scope="col" className="whitespace-nowrap px-2.5 py-3 text-right font-medium">
                           Éxito
                         </th>
-                        <th scope="col" className="px-4 py-3 text-right font-medium">
+                        <th scope="col" className="whitespace-nowrap px-2.5 py-3 text-right font-medium">
                           Riesgo
                         </th>
-                        <th scope="col" className="px-4 py-3 text-right font-medium">
+                        <th scope="col" className="whitespace-nowrap px-2.5 py-3 text-right font-medium">
                           Recuperación
                         </th>
-                        <th scope="col" className="px-4 py-3 text-right font-medium">
+                        <th scope="col" className="whitespace-nowrap px-2.5 py-3 text-right font-medium">
                           Satisfacción
                         </th>
-                        <th scope="col" className="px-4 py-3 text-right font-medium">
+                        <th scope="col" className="whitespace-nowrap px-2.5 py-3 text-right font-medium">
                           NPS
                         </th>
-                        <th scope="col" className="px-4 py-3 text-right font-medium">
+                        <th scope="col" className="whitespace-nowrap px-2.5 py-3 text-right font-medium">
                           Clases
                         </th>
-                        <th scope="col" className="px-4 py-3 text-right font-medium">
+                        <th scope="col" className="whitespace-nowrap px-2.5 py-3 text-right font-medium">
                           Profesores
                         </th>
                         <th
                           scope="col"
-                          className="px-4 py-3 text-right font-medium"
+                          className="whitespace-nowrap px-2.5 py-3 text-right font-medium"
                           title="Registrados / con venta / pagados"
                         >
                           Referidos R/A/P
                         </th>
-                        <th scope="col" className="px-4 py-3 text-right font-medium">
+                        <th scope="col" className="whitespace-nowrap px-2.5 py-3 text-right font-medium">
                           Ingresos
                         </th>
-                        <th scope="col" className="px-4 py-3 text-right font-medium">
+                        <th scope="col" className="whitespace-nowrap px-2.5 py-3 text-right font-medium">
                           CSV
                         </th>
                       </tr>
@@ -500,7 +506,7 @@ export default function KpisCohortePage() {
                             f.clave === seleccion ? 'bg-brand-500/5' : ''
                           }`}
                         >
-                          <td className="min-w-[220px] px-4 py-2">
+                          <td className="w-[220px] min-w-[220px] px-2.5 py-2 align-top">
                             <button
                               type="button"
                               onClick={() => setSeleccion(f.clave)}
@@ -511,45 +517,45 @@ export default function KpisCohortePage() {
                               <span className="text-xs text-muted-foreground">{f.cohorte ?? SIN_COHORTE}</span>
                             </button>
                           </td>
-                          <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums">{f.alumnos}</td>
-                          <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums">
+                          <td className="whitespace-nowrap px-2.5 py-2 text-right tabular-nums">{f.alumnos}</td>
+                          <td className="whitespace-nowrap px-2.5 py-2 text-right tabular-nums">
                             {porcentaje(f.activacion) ?? <span className="text-muted-foreground">Sin datos</span>}
                           </td>
-                          <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums">
+                          <td className="whitespace-nowrap px-2.5 py-2 text-right tabular-nums">
                             {porcentaje(f.avance) ?? <span className="text-muted-foreground">Sin datos</span>}
                           </td>
-                          <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums">
+                          <td className="whitespace-nowrap px-2.5 py-2 text-right tabular-nums">
                             {porcentaje(f.exito) ?? <span className="text-muted-foreground">Sin datos</span>}
                           </td>
-                          <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums">
+                          <td className="whitespace-nowrap px-2.5 py-2 text-right tabular-nums">
                             {porcentaje(f.riesgo) ?? <span className="text-muted-foreground">Sin datos</span>}
                           </td>
-                          <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums">
+                          <td className="whitespace-nowrap px-2.5 py-2 text-right tabular-nums">
                             {porcentaje(f.recuperacion) ?? <span className="text-muted-foreground">Sin datos</span>}
                           </td>
-                          <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums">
+                          <td className="whitespace-nowrap px-2.5 py-2 text-right tabular-nums">
                             {media(f.satisfaccion) ?? <span className="text-muted-foreground">Sin datos</span>}
                           </td>
-                          <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums">
+                          <td className="whitespace-nowrap px-2.5 py-2 text-right tabular-nums">
                             {f.nps === null ? <span className="text-muted-foreground">Sin datos</span> : f.nps}
                           </td>
-                          <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums">
+                          <td className="whitespace-nowrap px-2.5 py-2 text-right tabular-nums">
                             {media(f.calidad_clases) ?? <span className="text-muted-foreground">Sin datos</span>}
                           </td>
-                          <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums">
+                          <td className="whitespace-nowrap px-2.5 py-2 text-right tabular-nums">
                             {media(f.calidad_profesores) ?? <span className="text-muted-foreground">Sin datos</span>}
                           </td>
-                          <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums">
+                          <td className="whitespace-nowrap px-2.5 py-2 text-right tabular-nums">
                             {f.referidos_registrados} / {f.referidos_activos} / {f.referidos_pagados}
                           </td>
-                          <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums">
+                          <td className="whitespace-nowrap px-2.5 py-2 text-right tabular-nums">
                             {f.ingresos === null ? (
                               <span className="text-muted-foreground">Sin datos</span>
                             ) : (
                               `${numero(f.ingresos, 2)} €`
                             )}
                           </td>
-                          <td className="px-4 py-2 text-right">
+                          <td className="whitespace-nowrap px-2.5 py-2 text-right">
                             <button
                               type="button"
                               onClick={() => descargarCsv(f.clave)}
@@ -635,9 +641,11 @@ export default function KpisCohortePage() {
                       <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-2xs text-muted-foreground">
                         {c.formaciones} {c.formaciones === 1 ? 'formación' : 'formaciones'}
                       </span>
-                      <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-2xs text-muted-foreground">
-                        {c.con_contrato ? 'Con contrato' : c.modo === 'manual' ? 'Manual' : 'Sin contrato todavía'}
-                      </span>
+                      {(c.con_contrato || c.estado !== 'manual') && (
+                        <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-2xs text-muted-foreground">
+                          {c.con_contrato ? 'Con contrato' : 'Sin contrato todavía'}
+                        </span>
+                      )}
                     </div>
                     <p className="mt-1 text-xs text-muted-foreground">{c.descripcion}</p>
                     <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
@@ -651,11 +659,6 @@ export default function KpisCohortePage() {
                       )}
                       {c.webhook_listo !== null && (
                         <span>Webhook entrante: {c.webhook_listo ? 'configurado' : 'pendiente'}</span>
-                      )}
-                      {c.estado === 'conectado' && c.webhook_listo === false && (
-                        <span className="text-muted-foreground">
-                          La lectura funciona; el webhook entrante sigue pendiente.
-                        </span>
                       )}
                     </div>
                   </div>

@@ -15,7 +15,6 @@ import { evaluarSeguimientoAlumno, type FormacionSeguimiento, type HitoGuardado,
 
 export const PRIORIDAD_CONECTORES_DEFECTO: readonly Plataforma[] = ['ghl', 'skool', 'whop', 'propia', 'otra']
 
-export type ModoOrigen = 'api' | 'webhook' | 'manual'
 export type EstadoConectorOrigen = 'conectado' | 'credenciales' | 'incompleto' | 'sin_conexion' | 'manual'
 
 export const ETIQUETAS_ESTADO_CONECTOR: Record<EstadoConectorOrigen, string> = {
@@ -34,10 +33,8 @@ export type DefinicionConectorOrigen = {
   claves: readonly string[]
   /** Claves del webhook entrante, si el proveedor lo tiene. */
   clavesWebhook: readonly string[]
-  modo: ModoOrigen
   /** `true` = el proveedor ya está envuelto por el contrato de conectores (`lib/conectores`). */
   conContrato: boolean
-  webhookPath: string | null
 }
 
 export const CONECTORES_ORIGEN: Record<Plataforma, DefinicionConectorOrigen> = {
@@ -47,9 +44,7 @@ export const CONECTORES_ORIGEN: Record<Plataforma, DefinicionConectorOrigen> = {
     descripcion: 'GoHighLevel: contactos, citas y pipeline. Ya tiene conector con contrato y webhook entrante.',
     claves: ['GHL_API_TOKEN', 'GHL_LOCATION_ID'],
     clavesWebhook: ['GHL_WEBHOOK_SECRET'],
-    modo: 'api',
     conContrato: true,
-    webhookPath: '/api/{tenant}/evergreen/webhooks/ghl',
   },
   skool: {
     platform: 'skool',
@@ -58,9 +53,7 @@ export const CONECTORES_ORIGEN: Record<Plataforma, DefinicionConectorOrigen> = {
       'Skool: solo se guardan credenciales. No hay API pública estable ni ruta de webhook montada; se usan enlaces manuales y CSV.',
     claves: ['SKOOL_API_KEY'],
     clavesWebhook: [],
-    modo: 'api',
     conContrato: false,
-    webhookPath: null,
   },
   whop: {
     platform: 'whop',
@@ -69,9 +62,7 @@ export const CONECTORES_ORIGEN: Record<Plataforma, DefinicionConectorOrigen> = {
       'Whop: membresías y pagos con webhook entrante. La lectura de origen todavía no tiene conector con contrato.',
     claves: ['WHOP_API_KEY'],
     clavesWebhook: ['WHOP_WEBHOOK_SECRET'],
-    modo: 'webhook',
     conContrato: false,
-    webhookPath: '/api/{tenant}/evergreen/webhooks/whop',
   },
   propia: {
     platform: 'propia',
@@ -79,9 +70,7 @@ export const CONECTORES_ORIGEN: Record<Plataforma, DefinicionConectorOrigen> = {
     descripcion: 'Plataforma propia o enlaces manuales. Se gestiona con el hub del alumno y la importación CSV.',
     claves: [],
     clavesWebhook: [],
-    modo: 'manual',
     conContrato: false,
-    webhookPath: null,
   },
   otra: {
     platform: 'otra',
@@ -89,9 +78,7 @@ export const CONECTORES_ORIGEN: Record<Plataforma, DefinicionConectorOrigen> = {
     descripcion: 'Otra plataforma sin conector. Se gestiona con el hub del alumno y la importación CSV.',
     claves: [],
     clavesWebhook: [],
-    modo: 'manual',
     conContrato: false,
-    webhookPath: null,
   },
 }
 
@@ -101,12 +88,11 @@ export const CONECTORES_ORIGEN: Record<Plataforma, DefinicionConectorOrigen> = {
  */
 export function estadoConectorOrigen(
   platform: Plataforma,
-  clavesConfiguradas: ReadonlySet<string> | readonly string[]
+  clavesConfiguradas: ReadonlySet<string>
 ): EstadoConectorOrigen {
   const def = CONECTORES_ORIGEN[platform]
   if (def.claves.length === 0) return 'manual'
-  const presentes = new Set(clavesConfiguradas)
-  const hay = def.claves.filter((k) => presentes.has(k)).length
+  const hay = def.claves.filter((k) => clavesConfiguradas.has(k)).length
   if (hay === 0) return 'sin_conexion'
   if (hay < def.claves.length) return 'incompleto'
   return def.conContrato ? 'conectado' : 'credenciales'
@@ -119,43 +105,29 @@ export type ConectorOrigenPanel = {
   prioridad: number
   estado: EstadoConectorOrigen
   estado_etiqueta: string
-  claves_minimas: string[]
   claves_faltantes: string[]
   webhook_listo: boolean | null
-  modo: ModoOrigen
   con_contrato: boolean
-  webhook_path: string | null
   /** Formaciones de la subcuenta que declaran esta plataforma como origen. */
   formaciones: number
 }
 
 /** Valida una permutación exacta de las cinco plataformas (la prioridad 1 va primero). */
 export function validarPrioridadConectores(input: unknown): Resultado<Plataforma[]> {
-  const crudo = Array.isArray(input)
-    ? input
-    : input && typeof input === 'object' && Array.isArray((input as Record<string, unknown>).prioridad)
+  const error = 'La prioridad debe incluir exactamente ghl, skool, whop, propia y otra'
+  const crudo =
+    input && typeof input === 'object' && Array.isArray((input as Record<string, unknown>).prioridad)
       ? ((input as Record<string, unknown>).prioridad as unknown[])
       : null
   if (!crudo) return { ok: false, error: 'Indica la prioridad de los conectores' }
-  if (crudo.length !== PLATAFORMAS.length) {
-    return { ok: false, error: 'La prioridad debe incluir exactamente ghl, skool, whop, propia y otra' }
-  }
+  if (crudo.length !== PLATAFORMAS.length) return { ok: false, error }
   const orden: Plataforma[] = []
   for (const item of crudo) {
-    if (typeof item !== 'string') {
-      return { ok: false, error: 'La prioridad debe incluir exactamente ghl, skool, whop, propia y otra' }
-    }
-    const p = item.trim().toLowerCase()
-    if (!(PLATAFORMAS as readonly string[]).includes(p)) {
-      return { ok: false, error: 'La prioridad debe incluir exactamente ghl, skool, whop, propia y otra' }
-    }
-    if (orden.includes(p as Plataforma)) {
-      return { ok: false, error: 'La prioridad no puede repetir conectores' }
-    }
-    orden.push(p as Plataforma)
-  }
-  if (orden.length !== PLATAFORMAS.length) {
-    return { ok: false, error: 'La prioridad debe incluir exactamente ghl, skool, whop, propia y otra' }
+    if (typeof item !== 'string') return { ok: false, error }
+    const p = item.trim().toLowerCase() as Plataforma
+    if (!(PLATAFORMAS as readonly string[]).includes(p)) return { ok: false, error }
+    if (orden.includes(p)) return { ok: false, error: 'La prioridad no puede repetir conectores' }
+    orden.push(p)
   }
   return { ok: true, data: orden }
 }
@@ -180,17 +152,15 @@ export function ordenarConectores(filas: readonly { platform: string; priority: 
 /** Construye la lista ordenada de conectores con su estado real y uso en formaciones. */
 export function conectoresDePanel(
   prioridad: readonly Plataforma[],
-  clavesConfiguradas: ReadonlySet<string> | readonly string[],
+  clavesConfiguradas: ReadonlySet<string>,
   formacionesPorPlataforma: Readonly<Record<Plataforma, number>>
 ): ConectorOrigenPanel[] {
-  const presentes = new Set(clavesConfiguradas)
-  const orden = [...prioridad]
-  for (const p of PRIORIDAD_CONECTORES_DEFECTO) if (!orden.includes(p)) orden.push(p)
-  return orden.map((platform, idx) => {
+  return prioridad.map((platform, idx) => {
     const def = CONECTORES_ORIGEN[platform]
-    const estado = estadoConectorOrigen(platform, presentes)
-    const faltantes = def.claves.filter((k) => !presentes.has(k))
-    const webhookListo = def.clavesWebhook.length === 0 ? null : def.clavesWebhook.every((k) => presentes.has(k))
+    const estado = estadoConectorOrigen(platform, clavesConfiguradas)
+    const faltantes = def.claves.filter((k) => !clavesConfiguradas.has(k))
+    const webhookListo =
+      def.clavesWebhook.length === 0 ? null : def.clavesWebhook.every((k) => clavesConfiguradas.has(k))
     return {
       platform,
       etiqueta: def.etiqueta,
@@ -198,12 +168,9 @@ export function conectoresDePanel(
       prioridad: idx + 1,
       estado,
       estado_etiqueta: ETIQUETAS_ESTADO_CONECTOR[estado],
-      claves_minimas: [...def.claves],
       claves_faltantes: faltantes,
       webhook_listo: webhookListo,
-      modo: def.modo,
       con_contrato: def.conContrato,
-      webhook_path: def.webhookPath,
       formaciones: formacionesPorPlataforma[platform] ?? 0,
     }
   })
@@ -219,10 +186,8 @@ export function claveCohorte(programa: string, cohorte: string | null): string {
 
 export type AlumnoKpiEntrada = {
   formationId: string
-  saleId: string
   programa: string
   cohorte: string | null
-  sourcePlatform: Plataforma
   formacion: FormacionSeguimiento
   paso: PasoResumen
   progresoMovedAt: string | null
@@ -360,9 +325,10 @@ export function calcularKpisCohortes(entrada: EntradaKpisCohortes): FilaCohorteK
     for (const e of g.evaluaciones) {
       const hitos = new Set(e.alumno.hitos.map((h) => h.milestone))
       // Mismos hitos automáticos que evalúa P2: hub visitado o hito manual de primera conexión.
-      const acceso = !!e.alumno.formacion.access_url || hitos.has('acceso_entregado')
-      if (acceso) conAcceso += 1
       const activado = !!e.alumno.formacion.hub_first_view_at || hitos.has('primera_conexion')
+      // Si ya abrió el hub es que tuvo acceso, aunque luego se le retire el enlace.
+      const acceso = !!e.alumno.formacion.access_url || hitos.has('acceso_entregado') || activado
+      if (acceso) conAcceso += 1
       if (activado) activados += 1
       if (HITOS_AVANCE.some((h) => hitos.has(h))) conAvance += 1
       if (e.esExito) exitos += 1
