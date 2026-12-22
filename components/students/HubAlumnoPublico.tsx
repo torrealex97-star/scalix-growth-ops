@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
   ArrowUpRight,
+  Award,
   BookOpen,
   ExternalLink,
   FileText,
@@ -45,6 +46,26 @@ type ClaseHub = {
   miValoracion: MiValoracion | null
 }
 
+type InsigniaHub = { id: string; nombre: string; descripcion: string; ganada: boolean }
+
+type MisionHub = { id: string; title: string; description: string | null; points: number; completada: boolean }
+
+type GamificacionHubDatos = {
+  puntos: number
+  racha_actual: number
+  racha_maxima: number
+  insignias: InsigniaHub[]
+  misiones: MisionHub[]
+  optin: { alias: string } | null
+  ranking_disponible: boolean
+  ranking: {
+    grupo: string
+    posicion: number | null
+    total: number
+    filas: { alias: string; puntos: number; yo: boolean }[]
+  } | null
+}
+
 type DatosHub = {
   ok: true
   alumno: { nombre: string }
@@ -58,6 +79,120 @@ type DatosHub = {
   }
   etapas: EtapaHubPublica[]
   clases: ClaseHub[]
+  gamificacion: GamificacionHubDatos | null
+}
+
+function RankingGamificacion({
+  token,
+  g,
+  onChanged,
+}: {
+  token: string
+  g: GamificacionHubDatos
+  onChanged: () => void
+}) {
+  const [alias, setAlias] = useState(g.optin?.alias ?? '')
+  const [guardando, setGuardando] = useState(false)
+  const [error, setError] = useState('')
+
+  const enviar = async (optIn: boolean) => {
+    setError('')
+    if (optIn && !alias.trim()) {
+      setError('Escribe un alias para el ranking.')
+      return
+    }
+    setGuardando(true)
+    try {
+      const res = await fetch(`/api/public-hub/${encodeURIComponent(token)}/gamification`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ optIn, alias: optIn ? alias.trim() : null }),
+      })
+      const j = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setError(j.error || 'No se pudo guardar tu preferencia.')
+        return
+      }
+      onChanged()
+    } catch {
+      setError('Error de conexión. Inténtalo de nuevo.')
+    } finally {
+      setGuardando(false)
+    }
+  }
+
+  if (!g.ranking_disponible) return null
+
+  return (
+    <div className="mt-5 border-t border-border pt-5">
+      <h3 className="text-sm font-semibold text-foreground">Ranking de tu cohorte (opcional)</h3>
+      <p className="mt-1 text-xs text-muted-foreground">
+        Participar es voluntario. Si entras, los demás solo verán tu alias; nunca tu nombre ni tu correo.
+      </p>
+      {g.optin && g.ranking && (
+        <div className="mt-3">
+          <p className="text-xs text-muted-foreground">
+            {g.ranking.grupo}
+            {g.ranking.posicion !== null ? ` · puesto ${g.ranking.posicion} de ${g.ranking.total}` : ''}
+          </p>
+          <div className="mt-2 overflow-x-auto rounded-lg border border-border">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
+                  <th className="px-3 py-2 font-medium">#</th>
+                  <th className="px-3 py-2 font-medium">Alias</th>
+                  <th className="px-3 py-2 text-right font-medium">Puntos</th>
+                </tr>
+              </thead>
+              <tbody>
+                {g.ranking.filas.map((f, i) => (
+                  <tr key={`${f.alias}-${i}`} className={f.yo ? 'bg-brand-500/10' : ''}>
+                    <td className="px-3 py-2 tabular-nums text-muted-foreground">{i + 1}</td>
+                    <td className="px-3 py-2 text-foreground">
+                      {f.alias}
+                      {f.yo && <span className="ml-2 text-2xs text-brand-400">Tú</span>}
+                    </td>
+                    <td className="px-3 py-2 text-right tabular-nums text-foreground">{f.puntos}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+      <div className="mt-3 flex flex-wrap items-end gap-2">
+        <label className="block text-sm">
+          <span className="text-xs text-muted-foreground">Alias visible</span>
+          <input
+            value={alias}
+            onChange={(e) => setAlias(e.target.value)}
+            maxLength={40}
+            placeholder="Tu alias"
+            className="mt-1 min-h-11 w-full rounded-lg border border-border bg-card px-3 text-base text-foreground focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500 sm:w-56"
+          />
+        </label>
+        <button
+          type="button"
+          onClick={() => enviar(true)}
+          disabled={guardando}
+          className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 text-sm font-medium text-white transition-colors hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:opacity-50 sm:min-h-9"
+        >
+          {guardando ? 'Guardando…' : g.optin ? 'Actualizar alias' : 'Entrar en el ranking'}
+        </button>
+        {g.optin && (
+          <button
+            type="button"
+            onClick={() => enviar(false)}
+            disabled={guardando}
+            className="inline-flex min-h-11 items-center justify-center rounded-lg border border-border bg-card px-4 text-sm text-foreground sm:min-h-9"
+          >
+            Salir del ranking
+          </button>
+        )}
+      </div>
+      {error && <p className="mt-2 text-xs text-red-400">{error}</p>}
+    </div>
+  )
 }
 
 function ValorarClase({
@@ -454,6 +589,76 @@ export function HubAlumnoPublico({ token }: { token: string }) {
                     </li>
                   ))}
                 </ul>
+              </section>
+            )}
+
+            {datos.gamificacion && (
+              <section aria-labelledby="puntos-hub" className="rounded-2xl border border-border bg-card p-5 sm:p-7">
+                <h2 id="puntos-hub" className="flex items-center gap-2 text-base font-semibold text-foreground">
+                  <Award className="h-5 w-5 text-brand-400" aria-hidden="true" /> Tus puntos
+                </h2>
+                <div className="mt-4 grid grid-cols-3 gap-3">
+                  <div className="rounded-lg border border-border bg-background p-3">
+                    <p className="text-2xs text-muted-foreground">Puntos</p>
+                    <p className="mt-0.5 text-xl font-semibold tabular-nums text-foreground">
+                      {datos.gamificacion.puntos}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-border bg-background p-3">
+                    <p className="text-2xs text-muted-foreground">Racha actual</p>
+                    <p className="mt-0.5 text-xl font-semibold tabular-nums text-foreground">
+                      {datos.gamificacion.racha_actual} {datos.gamificacion.racha_actual === 1 ? 'día' : 'días'}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-border bg-background p-3">
+                    <p className="text-2xs text-muted-foreground">Mejor racha</p>
+                    <p className="mt-0.5 text-xl font-semibold tabular-nums text-foreground">
+                      {datos.gamificacion.racha_maxima} {datos.gamificacion.racha_maxima === 1 ? 'día' : 'días'}
+                    </p>
+                  </div>
+                </div>
+                <div className="mt-4 flex flex-wrap gap-2">
+                  {datos.gamificacion.insignias.map((i) => (
+                    <span
+                      key={i.id}
+                      title={i.descripcion}
+                      className={`rounded-full border px-2.5 py-1 text-xs ${
+                        i.ganada
+                          ? 'border-brand-500/40 bg-brand-500/10 text-brand-300'
+                          : 'border-border bg-muted text-muted-foreground'
+                      }`}
+                    >
+                      {i.nombre}
+                      {i.ganada ? '' : ' · pendiente'}
+                    </span>
+                  ))}
+                </div>
+                {datos.gamificacion.misiones.length > 0 && (
+                  <div className="mt-5">
+                    <h3 className="text-sm font-semibold text-foreground">Misiones</h3>
+                    <ul className="mt-2 space-y-2">
+                      {datos.gamificacion.misiones.map((m) => (
+                        <li
+                          key={m.id}
+                          className="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-border bg-background p-3"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium text-foreground">{m.title}</p>
+                            {m.description && <p className="mt-0.5 text-xs text-muted-foreground">{m.description}</p>}
+                          </div>
+                          <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                            +{m.points} pts · {m.completada ? 'Completada' : 'Pendiente'}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                <RankingGamificacion
+                  token={token}
+                  g={datos.gamificacion}
+                  onChanged={() => setReintento((n) => n + 1)}
+                />
               </section>
             )}
 

@@ -12,6 +12,7 @@ import {
   type TipoRecursoHub,
 } from '@/lib/students/formaciones'
 import { primero, servicioFormaciones, type Relacion } from '@/lib/students/formaciones-servidor'
+import { cargarGamificacionHub } from '@/lib/students/gamificacion-servidor'
 
 export const runtime = 'nodejs'
 
@@ -215,6 +216,21 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ toke
       console.error('[public-hub] no se pudo registrar la visita:', visitaError.message)
     }
 
+    // P4 — Puntos, racha, insignias, misiones y ranking (si la subcuenta lo activó y hay opt-in).
+    // Se lee DESPUÉS de registrar la visita para que el día de hoy cuente en la racha.
+    const gam = await cargarGamificacionHub(sb, {
+      id: f.id,
+      tenant_id: f.tenant_id,
+      program_name: f.program_name,
+      cohort: f.cohort,
+    })
+    if (!gam.ok) {
+      return NextResponse.json(
+        { error: 'No se pudo cargar el hub. Inténtalo de nuevo.' },
+        { status: 500, headers: { 'Cache-Control': 'no-store' } }
+      )
+    }
+
     return NextResponse.json(
       {
         ok: true,
@@ -241,6 +257,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ toke
           })),
         })),
         clases,
+        gamificacion: gam.gamificacion,
       },
       { headers: { 'Cache-Control': 'no-store' } }
     )
