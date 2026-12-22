@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { getTenantConfigWithFallback } from '@/lib/config'
-import { crearBusquedaColaborador, getColabApifyConfig, reconciliarBusquedasColab } from '@/lib/colaboraciones/apify'
+import { crearBusquedaColaborador, getColabApifyActores, reconciliarBusquedasColab } from '@/lib/colaboraciones/apify'
+import { listarCuentasApifyEjecutables, listarCuentasApifyPublicas } from '@/lib/colaboraciones/apify-cuentas'
 import {
   ESTADOS_PROSPECTO,
   LIMITES_COLAB,
@@ -83,14 +84,18 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
   if ('error' in auth) return auth.error
   const sb = svc()
   const cfgEnv = await getTenantConfigWithFallback(auth.tenantId, true)
-  const cfg = getColabApifyConfig(cfgEnv)
+  const actores = getColabApifyActores(cfgEnv)
+  const cuentasRes = await listarCuentasApifyPublicas(sb, auth.tenantId, cfgEnv)
+  if (!cuentasRes.ok) return NextResponse.json({ error: cuentasRes.error }, { status: 500 })
+  const cuentasApify = cuentasRes.cuentas
+  const configurado = cuentasApify.some((c) => c.estado === 'activa' && !c.indescifrable)
   const url = new URL(req.url)
 
   // Solo se consulta Apify cuando la pantalla lo pide (carga inicial, Actualizar o tras lanzar);
   // filtrar o teclear en la búsqueda no gasta llamadas al proveedor.
-  if (cfg && url.searchParams.get('reconciliar') === '1') {
+  if (configurado && url.searchParams.get('reconciliar') === '1') {
     try {
-      await reconciliarBusquedasColab(sb, cfg, auth.tenantId)
+      await reconciliarBusquedasColab(sb, cfgEnv, auth.tenantId)
     } catch (error) {
       console.warn(
         'No se pudieron reconciliar las búsquedas de colaboraciones:',
@@ -165,8 +170,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
   const total = Object.values(conteos).reduce((acc, n) => acc + n, 0)
 
   return NextResponse.json({
-    configurado: !!cfg,
-    plataformas: PLATAFORMAS_COLAB.map((p) => ({ id: p, actor: cfg?.actores[p] ?? null })),
+    configurado,
+    hayCuentasApify: cuentasApify.length > 0,
+    cuentasApify,
+    plataformas: PLATAFORMAS_COLAB.map((p) => ({ id: p, actor: actores[p] })),
     prospects: prospectsRes.data || [],
     metricas: filas,
     conteos,
@@ -326,19 +333,29 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
   const validacion = validarBusquedaColaborador(body)
   if (!validacion.ok) return NextResponse.json({ error: validacion.error }, { status: 400 })
 
+  const sb = svc()
   const cfgEnv = await getTenantConfigWithFallback(auth.tenantId, true)
-  const cfg = getColabApifyConfig(cfgEnv)
-  if (!cfg) {
+  const cuentasRes = await listarCuentasApifyEjecutables(sb, auth.tenantId, cfgEnv)
+  if (!cuentasRes.ok) return NextResponse.json({ error: cuentasRes.error }, { status: 500 })
+  if (cuentasRes.cuentas.length === 0) {
     return NextResponse.json(
       {
-        error: 'Apify no está configurado: añade el API Token en Configuración → Integraciones.',
+        error:
+          'Apify no está configurado: conecta una cuenta de Apify o añade el API Token en Configuración → Integraciones.',
         code: 'apify_no_configurado',
       },
       { status: 400 }
     )
   }
 
-  const result = await crearBusquedaColaborador(svc(), auth.tenantId, auth.userId, validacion.data, cfg)
+  const result = await crearBusquedaColaborador(
+    sb,
+    auth.tenantId,
+    auth.userId,
+    validacion.data,
+    getColabApifyActores(cfgEnv),
+    cuentasRes.cuentas
+  )
   if (!result.ok) {
     const status = result.codigo === 'limites' ? 429 : result.codigo === 'sin_configurar' ? 400 : 502
     return NextResponse.json({ error: result.error, code: result.codigo }, { status })

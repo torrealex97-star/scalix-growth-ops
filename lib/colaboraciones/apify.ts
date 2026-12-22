@@ -19,6 +19,7 @@ import {
   type ProspectoNormalizado,
   type TipoColaborador,
 } from './tipos'
+import { tokenDeJobApify, type CuentaApifyEjecutable } from './apify-cuentas'
 
 export const ACTORES_POR_DEFECTO: Record<PlataformaColab, string> = {
   youtube: 'influencer-data/influencer-search',
@@ -47,16 +48,23 @@ export type ColabApifyConfig = {
   actores: Record<PlataformaColab, string>
 }
 
+/** Actores configurables, siempre disponibles aunque el token viva en una cuenta conectada. */
+export function getColabApifyActores(
+  env: Record<string, string | undefined> | null | undefined
+): Record<PlataformaColab, string> {
+  const actores = {} as Record<PlataformaColab, string>
+  for (const plataforma of Object.keys(CLAVES_ACTOR) as PlataformaColab[]) {
+    actores[plataforma] = env?.[CLAVES_ACTOR[plataforma]]?.trim() || ACTORES_POR_DEFECTO[plataforma]
+  }
+  return actores
+}
+
 export function getColabApifyConfig(
   env: Record<string, string | undefined> | null | undefined
 ): ColabApifyConfig | null {
   const token = env?.APIFY_API_TOKEN?.trim()
   if (!token) return null
-  const actores = {} as Record<PlataformaColab, string>
-  for (const plataforma of Object.keys(CLAVES_ACTOR) as PlataformaColab[]) {
-    actores[plataforma] = env?.[CLAVES_ACTOR[plataforma]]?.trim() || ACTORES_POR_DEFECTO[plataforma]
-  }
-  return { token, actores }
+  return { token, actores: getColabApifyActores(env) }
 }
 
 function sinVacios(obj: Record<string, unknown>): Record<string, unknown> {
@@ -141,8 +149,12 @@ export async function crearBusquedaColaborador(
   tenantId: string,
   userId: string,
   busqueda: BusquedaColaborador,
-  cfg: ColabApifyConfig
+  actores: Record<PlataformaColab, string>,
+  cuentas: CuentaApifyEjecutable[]
 ): Promise<CrearBusquedaResultado> {
+  if (cuentas.length === 0) {
+    return { ok: false, error: 'No hay cuentas de Apify activas', codigo: 'sin_configurar' }
+  }
   const { count, error: countError } = await sb
     .from('colab_search_jobs')
     .select('id', { count: 'exact', head: true })
@@ -165,7 +177,7 @@ export async function crearBusquedaColaborador(
       proveedor: 'apify',
       plataforma: busqueda.plataforma,
       tipo: busqueda.tipo,
-      actor_id: cfg.actores[busqueda.plataforma],
+      actor_id: actores[busqueda.plataforma],
       estado: 'pendiente',
       input_json: busqueda,
       idempotency_key: idempotencyKey,
@@ -197,9 +209,12 @@ export async function crearBusquedaColaborador(
     return { ok: false, error: insertError?.message || 'No se pudo crear la búsqueda', codigo: 'proveedor_error' }
   }
 
-  let run: ApifyRun | null = null
-  const startedAt = new Date().toISOString()
-  const guardarRun = async (actorRun: ApifyRun) => {
+  const actorId = actores[busqueda.plataforma]
+  const input = construirInputApify(busqueda)
+  let ultimoError = 'Error del proveedor'
+
+  const guardarRun = async (actorRun: ApifyRun, cuenta: CuentaApifyEjecutable) => {
+    const startedAt = new Date().toISOString()
     const { data: guardado, error } = await sb
       .from('colab_search_jobs')
       .update({
@@ -208,6 +223,7 @@ export async function crearBusquedaColaborador(
         dataset_id: actorRun.defaultDatasetId || null,
         started_at: startedAt,
         error: null,
+        apify_account_id: cuenta.id,
       })
       .eq('id', job.id)
       .eq('tenant_id', tenantId)
@@ -216,24 +232,69 @@ export async function crearBusquedaColaborador(
     return !error && !!guardado
   }
 
-  try {
-    run = await ApifyService.runActor(cfg.actores[busqueda.plataforma], construirInputApify(busqueda), cfg.token)
-    if (!run?.id) throw new Error('Apify devolvió un run sin identificador')
-    if (!(await guardarRun(run))) throw new Error('No se pudo asociar el run de Apify a la búsqueda')
-    return { ok: true, jobId: job.id, runId: run.id, reutilizado: false }
-  } catch (e) {
-    if (run?.id && (await guardarRun(run))) {
-      return { ok: true, jobId: job.id, runId: run.id, reutilizado: false }
-    }
-    const mensaje = e instanceof Error ? e.message : 'Error del proveedor'
-    const { error: failError } = await sb
-      .from('colab_search_jobs')
-      .update({ estado: 'fallida', error: mensaje, completed_at: new Date().toISOString() })
-      .eq('id', job.id)
+  const marcarErrorCuenta = async (cuenta: CuentaApifyEjecutable, mensaje: string) => {
+    if (cuenta.legacy || !cuenta.id) return
+    const ahora = new Date().toISOString()
+    const { error } = await sb
+      .from('colab_apify_accounts')
+      .update({ ultimo_error: mensaje.slice(0, 500), ultimo_error_at: ahora, updated_at: ahora })
+      .eq('id', cuenta.id)
       .eq('tenant_id', tenantId)
-    if (failError) console.error('No se pudo guardar el fallo de la búsqueda de colaboraciones:', failError.message)
-    return { ok: false, error: mensaje, codigo: 'proveedor_error' }
+    if (error) console.error('No se pudo guardar el error de la cuenta de Apify:', error.message)
   }
+
+  const marcarUsoCuenta = async (cuenta: CuentaApifyEjecutable, actorRun: ApifyRun) => {
+    if (cuenta.legacy || !cuenta.id) return
+    const ahora = new Date().toISOString()
+    const { error } = await sb
+      .from('colab_apify_accounts')
+      .update({
+        ultimo_uso_at: actorRun.startedAt || ahora,
+        ultimo_error: null,
+        ultimo_error_at: null,
+        updated_at: ahora,
+      })
+      .eq('id', cuenta.id)
+      .eq('tenant_id', tenantId)
+    if (error) console.error('No se pudo guardar el uso de la cuenta de Apify:', error.message)
+  }
+
+  for (const cuenta of cuentas) {
+    let run: ApifyRun | null = null
+    try {
+      const actorRun = await ApifyService.runActor(actorId, input, cuenta.token)
+      run = actorRun
+      if (!actorRun?.id) throw new Error('Apify devolvió un run sin identificador')
+      if (!(await guardarRun(actorRun, cuenta))) throw new Error('No se pudo asociar el run de Apify a la búsqueda')
+      await marcarUsoCuenta(cuenta, actorRun)
+      return { ok: true, jobId: job.id, runId: actorRun.id, reutilizado: false }
+    } catch (e) {
+      // Si el run YA se creó, no se lanza otro en otra cuenta: se intenta asociar y se corta.
+      if (run?.id) {
+        if (await guardarRun(run, cuenta)) {
+          await marcarUsoCuenta(cuenta, run)
+          return { ok: true, jobId: job.id, runId: run.id, reutilizado: false }
+        }
+        ultimoError = 'El run se lanzó pero no se pudo asociar a la búsqueda'
+        break
+      }
+      const mensaje = e instanceof Error ? e.message : 'Error del proveedor'
+      ultimoError = mensaje
+      await marcarErrorCuenta(cuenta, mensaje)
+    }
+  }
+
+  const mensajeFinal =
+    cuentas.length > 1 && ultimoError
+      ? `Ninguna de las ${cuentas.length} cuentas de Apify pudo lanzar la búsqueda. Último error: ${ultimoError}`
+      : ultimoError
+  const { error: failError } = await sb
+    .from('colab_search_jobs')
+    .update({ estado: 'fallida', error: mensajeFinal.slice(0, 500), completed_at: new Date().toISOString() })
+    .eq('id', job.id)
+    .eq('tenant_id', tenantId)
+  if (failError) console.error('No se pudo guardar el fallo de la búsqueda de colaboraciones:', failError.message)
+  return { ok: false, error: mensajeFinal, codigo: 'proveedor_error' }
 }
 
 type JobColab = {
@@ -250,7 +311,7 @@ export type ProcesarBusquedaResultado = { ok: boolean; jobId?: string; registros
 
 export async function procesarResultadoColab(
   sb: SupabaseClient,
-  cfg: ColabApifyConfig,
+  token: string,
   runId: string,
   opts?: { finalStatus?: ApifyFinalStatus; errorMessage?: string }
 ): Promise<ProcesarBusquedaResultado> {
@@ -304,11 +365,11 @@ export async function procesarResultadoColab(
   try {
     let datasetId = job.dataset_id || undefined
     if (!datasetId) {
-      const run = await ApifyService.getRun(runId, cfg.token)
+      const run = await ApifyService.getRun(runId, token)
       datasetId = run.defaultDatasetId
       if (!datasetId) throw new Error('El run no tiene dataset')
     }
-    const items = await ApifyService.fetchDatasetItems(datasetId, cfg.token, 1000)
+    const items = await ApifyService.fetchDatasetItems(datasetId, token, 1000)
     const expandidos = expandirItemsApify(items)
     const contexto = { plataforma: job.plataforma, tipo: job.tipo }
     const porClave = new Map<string, ProspectoNormalizado>()
@@ -401,7 +462,7 @@ export type ReconciliarBusquedasResumen = {
 /** Red de seguridad para runs cuyo webhook no llegó. Reutiliza el mismo procesador idempotente. */
 export async function reconciliarBusquedasColab(
   sb: SupabaseClient,
-  cfg: ColabApifyConfig,
+  env: Record<string, string | undefined>,
   tenantId: string,
   maxJobs = 3
 ): Promise<ReconciliarBusquedasResumen> {
@@ -414,7 +475,7 @@ export async function reconciliarBusquedasColab(
   }
   const { data: jobs, error } = await sb
     .from('colab_search_jobs')
-    .select('id, run_id, created_at')
+    .select('id, run_id, created_at, apify_account_id')
     .eq('tenant_id', tenantId)
     .eq('proveedor', 'apify')
     .in('estado', ['pendiente', 'procesando'])
@@ -445,14 +506,30 @@ export async function reconciliarBusquedasColab(
       }
       continue
     }
+    const token = await tokenDeJobApify(sb, tenantId, (job.apify_account_id as string | null) ?? null, env)
+    if (!token) {
+      const { error: tokenError } = await sb
+        .from('colab_search_jobs')
+        .update({
+          estado: 'fallida',
+          error: 'La cuenta de Apify de esta búsqueda ya no está disponible',
+          completed_at: new Date().toISOString(),
+        })
+        .eq('id', job.id)
+        .eq('tenant_id', tenantId)
+        .in('estado', ['pendiente', 'procesando'])
+      if (tokenError) resumen.errores++
+      else resumen.fallidas++
+      continue
+    }
     try {
-      const run = await ApifyService.getRun(runId, cfg.token)
+      const run = await ApifyService.getRun(runId, token)
       const finalStatus = apifyFinalStatus(run.status)
       if (!finalStatus) {
         resumen.pendientes++
         continue
       }
-      const result = await procesarResultadoColab(sb, cfg, runId, {
+      const result = await procesarResultadoColab(sb, token, runId, {
         finalStatus,
         errorMessage: run.statusMessage || undefined,
       })

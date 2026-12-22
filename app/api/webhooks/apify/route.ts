@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { getApifyConfig, processRunResults } from '@/lib/social/apify'
-import { getColabApifyConfig, procesarResultadoColab } from '@/lib/colaboraciones/apify'
+import { procesarResultadoColab } from '@/lib/colaboraciones/apify'
+import { tokenDeJobApify } from '@/lib/colaboraciones/apify-cuentas'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -67,7 +68,7 @@ export async function POST(req: NextRequest) {
   if (!job) {
     const { data: colabJob, error: colabError } = await sb
       .from('colab_search_jobs')
-      .select('id, tenant_id')
+      .select('id, tenant_id, apify_account_id')
       .eq('proveedor', 'apify')
       .eq('run_id', runId)
       .maybeSingle()
@@ -89,22 +90,27 @@ export async function POST(req: NextRequest) {
     }
 
     const colabEnv = await getTenantConfigWithFallback(colabJob.tenant_id, true)
-    const colabCfg = getColabApifyConfig(colabEnv)
-    if (!colabCfg) {
+    const colabToken = await tokenDeJobApify(
+      sb,
+      colabJob.tenant_id,
+      (colabJob.apify_account_id as string | null) ?? null,
+      colabEnv
+    )
+    if (!colabToken) {
       const { error: stateError } = await sb
         .from('colab_search_jobs')
         .update({
           estado: 'fallida',
-          error: 'Apify no configurado en la subcuenta',
+          error: 'La cuenta de Apify de esta búsqueda ya no está disponible',
           completed_at: new Date().toISOString(),
         })
         .eq('id', colabJob.id)
         .eq('tenant_id', colabJob.tenant_id)
       if (stateError) return NextResponse.json({ error: 'No se pudo actualizar la búsqueda' }, { status: 500 })
-      return NextResponse.json({ ok: true, ignored: 'apify sin configurar' })
+      return NextResponse.json({ ok: true, ignored: 'cuenta de apify no disponible' })
     }
 
-    const colabResult = await procesarResultadoColab(sb, colabCfg, runId, {
+    const colabResult = await procesarResultadoColab(sb, colabToken, runId, {
       finalStatus,
       errorMessage: body.resource.statusMessage || undefined,
     }).catch((error: unknown) => ({

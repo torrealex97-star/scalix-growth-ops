@@ -3,7 +3,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { toast } from 'sonner'
-import { AlertTriangle, ExternalLink, Filter, Loader2, Mail, RefreshCw, Search, Users } from 'lucide-react'
+import {
+  AlertTriangle,
+  ChevronDown,
+  ExternalLink,
+  Filter,
+  KeyRound,
+  Loader2,
+  Mail,
+  Plus,
+  RefreshCw,
+  Search,
+  SlidersHorizontal,
+  Users,
+} from 'lucide-react'
 import { useSesion, useTenant } from '@/lib/tenant-context'
 import {
   CANALES_CONTACTO,
@@ -21,6 +34,8 @@ import {
   type TipoColaborador,
 } from '@/lib/colaboraciones/tipos'
 import { ProspectoDetalle, type ProspectoDetalleDatos } from '@/components/colaboraciones/ProspectoDetalle'
+import { CuentasApifyPanel } from '@/components/colaboraciones/CuentasApifyPanel'
+import type { CuentaApifyPublica } from '@/lib/colaboraciones/apify-cuentas'
 
 type FilaMetrica = {
   plataforma: PlataformaColab
@@ -47,6 +62,8 @@ type JobBusqueda = {
 
 type DatosListado = {
   configurado: boolean
+  hayCuentasApify: boolean
+  cuentasApify: CuentaApifyPublica[]
   plataformas: { id: PlataformaColab; actor: string | null }[]
   prospects: ProspectoDetalleDatos[]
   metricas: FilaMetrica[]
@@ -125,7 +142,9 @@ const inputClass =
   'w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-brand-500/50'
 
 const filtroClass =
-  'rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-brand-500/50'
+  'min-h-10 rounded-lg border border-border bg-background px-2.5 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-brand-500/50'
+
+const labelClass = 'flex flex-col gap-1.5'
 
 export default function BuscarColaboracionesPage() {
   const tenant = useTenant()
@@ -140,6 +159,10 @@ export default function BuscarColaboracionesPage() {
   const [busqueda, setBusqueda] = useState('')
   const [detalle, setDetalle] = useState<ProspectoDetalleDatos | null>(null)
   const [guardando, setGuardando] = useState(false)
+  const [cuentasAbierto, setCuentasAbierto] = useState(false)
+  const [formAbierto, setFormAbierto] = useState(true)
+  const [masFiltros, setMasFiltros] = useState(false)
+  const formAutoCerrado = useRef(false)
 
   const [form, setForm] = useState({
     tipo: 'influencer' as TipoColaborador,
@@ -182,6 +205,10 @@ export default function BuscarColaboracionesPage() {
         }
         setDatos(payload)
         setError(null)
+        if (!formAutoCerrado.current && (payload.total > 0 || payload.jobs.length > 0)) {
+          formAutoCerrado.current = true
+          setFormAbierto(false)
+        }
       } catch (e) {
         setError(e instanceof Error ? e.message : 'No se pudo leer la búsqueda de colaboraciones')
       } finally {
@@ -242,6 +269,7 @@ export default function BuscarColaboracionesPage() {
       const payload = (await res.json().catch(() => null)) as { error?: string; reutilizado?: boolean } | null
       if (!res.ok || payload?.error) throw new Error(payload?.error || `HTTP ${res.status}`)
       toast.success(payload?.reutilizado ? 'Búsqueda ya en marcha' : 'Búsqueda lanzada en Apify')
+      setFormAbierto(false)
       await cargar(true)
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'No se pudo lanzar la búsqueda')
@@ -423,6 +451,23 @@ export default function BuscarColaboracionesPage() {
 
   const conteos = useMemo(() => datos?.conteos ?? {}, [datos?.conteos])
   const total = datos?.total ?? 0
+  const cuentas = useMemo(() => datos?.cuentasApify ?? [], [datos?.cuentasApify])
+  const cuentasActivas = cuentas.filter((c) => c.estado === 'activa' && !c.indescifrable).length
+  const hayAvanzados = Boolean(
+    form.nicho.trim() ||
+    form.cargo.trim() ||
+    form.ciudad.trim() ||
+    form.seguidoresMin ||
+    form.seguidoresMax ||
+    form.idioma !== 'es'
+  )
+
+  const abrirNuevaBusqueda = () => {
+    setFormAbierto(true)
+    setTimeout(() => {
+      document.getElementById('busqueda-colab')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }, 50)
+  }
   const hayFiltrosActivos =
     filtros.estado !== 'todos' ||
     filtros.plataforma !== 'todas' ||
@@ -460,13 +505,19 @@ export default function BuscarColaboracionesPage() {
             entran en el pipeline de contacto de colaboradores.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <Link
-            href={`/${tenant}/settings/integraciones`}
-            className="text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setCuentasAbierto(true)}
+            disabled={!datos}
+            className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border px-3 py-2 text-xs font-medium text-foreground transition hover:bg-muted/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 disabled:opacity-50"
           >
-            Configurar Apify
-          </Link>
+            <KeyRound className="h-3.5 w-3.5 text-brand-400" aria-hidden="true" />
+            Cuentas de Apify
+            <span className="rounded-full border border-border bg-muted/40 px-1.5 py-0.5 font-mono text-2xs text-muted-foreground">
+              {cuentasActivas}
+            </span>
+          </button>
           <button
             type="button"
             onClick={() => void cargar(true)}
@@ -485,18 +536,32 @@ export default function BuscarColaboracionesPage() {
           className="flex items-start gap-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm text-amber-200"
         >
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <div>
-            <p className="font-medium text-foreground">Apify no está configurado en esta subcuenta.</p>
-            <p className="mt-1 text-muted-foreground">
-              Sin el API Token no se pueden lanzar búsquedas. El pipeline vacío no significa que no haya colaboradores:
-              significa que la fuente no está conectada.
+          <div className="min-w-0">
+            <p className="font-medium text-foreground">
+              {datos.hayCuentasApify
+                ? 'No hay ninguna cuenta de Apify activa en esta subcuenta.'
+                : 'Apify no está configurado en esta subcuenta.'}
             </p>
-            <Link
-              href={`/${tenant}/settings/integraciones`}
-              className="mt-2 inline-flex text-xs font-medium text-brand-300 underline underline-offset-4"
-            >
-              Ir a Configuración → Integraciones
-            </Link>
+            <p className="mt-1 text-muted-foreground">
+              Sin una cuenta activa no se pueden lanzar búsquedas. El pipeline vacío no significa que no haya
+              colaboradores: significa que la fuente no está conectada.
+            </p>
+            <div className="mt-2 flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setCuentasAbierto(true)}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-500"
+              >
+                <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                Conectar cuenta de Apify
+              </button>
+              <Link
+                href={`/${tenant}/settings/integraciones`}
+                className="text-xs font-medium text-brand-300 underline underline-offset-4"
+              >
+                Abrir Configuración → Integraciones
+              </Link>
+            </div>
           </div>
         </div>
       )}
@@ -520,178 +585,216 @@ export default function BuscarColaboracionesPage() {
         </div>
       )}
 
-      <section className="dashboard-card p-4 sm:p-5" aria-labelledby="busqueda-titulo">
-        <div className="mb-4">
-          <h2 id="busqueda-titulo" className="text-sm font-semibold text-foreground">
-            Nueva búsqueda
-          </h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Elige el tipo de colaborador y la plataforma. La búsqueda gasta créditos de Apify; empieza con pocos
-            resultados.
-          </p>
-        </div>
-        <form onSubmit={lanzarBusqueda} className="space-y-5">
-          <fieldset className="space-y-3">
-            <legend className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Qué buscar</legend>
-            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-              <label className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-foreground">Tipo de colaborador</span>
-                <select
-                  value={form.tipo}
-                  onChange={(e) => setForm((f) => ({ ...f, tipo: e.target.value as TipoColaborador }))}
-                  className={inputClass}
-                >
-                  {TIPOS_COLABORADOR.map((t) => (
-                    <option key={t} value={t}>
-                      {TIPO_LABEL[t]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-foreground">Plataforma</span>
-                <select
-                  value={form.plataforma}
-                  onChange={(e) => setForm((f) => ({ ...f, plataforma: e.target.value as PlataformaColab }))}
-                  className={inputClass}
-                >
-                  {PLATAFORMAS_COLAB.map((p) => (
-                    <option key={p} value={p}>
-                      {PLATAFORMA_LABEL[p]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex flex-col gap-1.5 md:col-span-2">
-                <span className="text-xs font-medium text-foreground">Tema o palabras clave</span>
-                <input
-                  value={form.palabrasClave}
-                  onChange={(e) => setForm((f) => ({ ...f, palabrasClave: e.target.value }))}
-                  placeholder="Ej.: bienestar femenino, nutrición, mentoría"
-                  className={inputClass}
-                  required
-                />
-                <span className="text-2xs text-muted-foreground">Obligatorio. Cuanto más concreto, mejor encaje.</span>
-              </label>
-              <label className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-foreground">Nicho</span>
-                <input
-                  value={form.nicho}
-                  onChange={(e) => setForm((f) => ({ ...f, nicho: e.target.value }))}
-                  placeholder="Ej.: salud, fitness, finanzas"
-                  className={inputClass}
-                />
-              </label>
-              <label className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-foreground">Cargo o rol</span>
-                <input
-                  value={form.cargo}
-                  onChange={(e) => setForm((f) => ({ ...f, cargo: e.target.value }))}
-                  placeholder="Ej.: fundadora, marketing manager"
-                  className={inputClass}
-                />
-              </label>
-            </div>
-          </fieldset>
-
-          <fieldset className="space-y-3">
-            <legend className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Dónde y a quién
-            </legend>
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <label className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-foreground">País</span>
-                <input
-                  value={form.pais}
-                  onChange={(e) => setForm((f) => ({ ...f, pais: e.target.value }))}
-                  placeholder="Ej.: España, México"
-                  className={inputClass}
-                />
-              </label>
-              <label className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-foreground">Ciudad</span>
-                <input
-                  value={form.ciudad}
-                  onChange={(e) => setForm((f) => ({ ...f, ciudad: e.target.value }))}
-                  placeholder="Ej.: Madrid"
-                  className={inputClass}
-                />
-              </label>
-              <label className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-foreground">Seguidores mínimos</span>
-                <input
-                  type="number"
-                  min={0}
-                  inputMode="numeric"
-                  value={form.seguidoresMin}
-                  onChange={(e) => setForm((f) => ({ ...f, seguidoresMin: e.target.value }))}
-                  placeholder="Ej.: 5000"
-                  className={inputClass}
-                />
-              </label>
-              <label className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-foreground">Seguidores máximos</span>
-                <input
-                  type="number"
-                  min={0}
-                  inputMode="numeric"
-                  value={form.seguidoresMax}
-                  onChange={(e) => setForm((f) => ({ ...f, seguidoresMax: e.target.value }))}
-                  placeholder="Ej.: 100000"
-                  className={inputClass}
-                />
-              </label>
-              <label className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-foreground">Idioma</span>
-                <input
-                  value={form.idioma}
-                  onChange={(e) => setForm((f) => ({ ...f, idioma: e.target.value }))}
-                  placeholder="es"
-                  className={inputClass}
-                />
-              </label>
-              <label className="flex flex-col gap-1.5">
-                <span className="text-xs font-medium text-foreground">Cuántos resultados quieres</span>
-                <input
-                  type="number"
-                  min={LIMITES_COLAB.resultadosMin}
-                  max={LIMITES_COLAB.resultadosMax}
-                  inputMode="numeric"
-                  value={form.limite}
-                  onChange={(e) => setForm((f) => ({ ...f, limite: e.target.value }))}
-                  className={inputClass}
-                />
-                <span className="text-2xs text-muted-foreground">
-                  Entre {LIMITES_COLAB.resultadosMin} y {LIMITES_COLAB.resultadosMax} por búsqueda.
-                </span>
-              </label>
-            </div>
-          </fieldset>
-
-          {formError && (
-            <p role="alert" className="text-sm text-rose-300">
-              {formError}
+      <section id="busqueda-colab" className="dashboard-card scroll-mt-4 p-4 sm:p-5" aria-labelledby="busqueda-titulo">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 id="busqueda-titulo" className="text-sm font-semibold text-foreground">
+              Nueva búsqueda
+            </h2>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Elige el tipo de colaborador y la plataforma. La búsqueda gasta créditos de Apify; empieza con pocos
+              resultados.
             </p>
-          )}
-
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="submit"
-              disabled={enviando || !datos?.configurado}
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-brand-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {enviando ? (
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-              ) : (
-                <Search className="h-4 w-4" aria-hidden="true" />
-              )}
-              Lanzar búsqueda
-            </button>
-            <span className="text-xs text-muted-foreground">
-              El resultado llega de forma asíncrona y se añade al pipeline de abajo.
-            </span>
           </div>
-        </form>
+          <button
+            type="button"
+            onClick={() => setFormAbierto((v) => !v)}
+            aria-expanded={formAbierto}
+            aria-controls="busqueda-form"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-foreground transition hover:bg-muted/40"
+          >
+            {formAbierto ? 'Ocultar' : 'Abrir búsqueda'}
+            <ChevronDown
+              className={`h-3.5 w-3.5 transition-transform ${formAbierto ? 'rotate-180' : ''}`}
+              aria-hidden="true"
+            />
+          </button>
+        </div>
+        {formAbierto && (
+          <form id="busqueda-form" onSubmit={lanzarBusqueda} className="mt-4 space-y-5">
+            <fieldset className="space-y-3">
+              <legend className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Qué buscar
+              </legend>
+              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-xs font-medium text-foreground">Tipo de colaborador</span>
+                  <select
+                    value={form.tipo}
+                    onChange={(e) => setForm((f) => ({ ...f, tipo: e.target.value as TipoColaborador }))}
+                    className={inputClass}
+                  >
+                    {TIPOS_COLABORADOR.map((t) => (
+                      <option key={t} value={t}>
+                        {TIPO_LABEL[t]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-xs font-medium text-foreground">Plataforma</span>
+                  <select
+                    value={form.plataforma}
+                    onChange={(e) => setForm((f) => ({ ...f, plataforma: e.target.value as PlataformaColab }))}
+                    className={inputClass}
+                  >
+                    {PLATAFORMAS_COLAB.map((p) => (
+                      <option key={p} value={p}>
+                        {PLATAFORMA_LABEL[p]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1.5 md:col-span-2">
+                  <span className="text-xs font-medium text-foreground">Tema o palabras clave</span>
+                  <input
+                    value={form.palabrasClave}
+                    onChange={(e) => setForm((f) => ({ ...f, palabrasClave: e.target.value }))}
+                    placeholder="Ej.: bienestar femenino, nutrición, mentoría"
+                    className={inputClass}
+                    required
+                  />
+                  <span className="text-2xs text-muted-foreground">
+                    Obligatorio. Cuanto más concreto, mejor encaje.
+                  </span>
+                </label>
+                <label className={masFiltros ? labelClass : 'hidden'}>
+                  <span className="text-xs font-medium text-foreground">Nicho</span>
+                  <input
+                    value={form.nicho}
+                    onChange={(e) => setForm((f) => ({ ...f, nicho: e.target.value }))}
+                    placeholder="Ej.: salud, fitness, finanzas"
+                    className={inputClass}
+                  />
+                </label>
+                <label className={masFiltros ? labelClass : 'hidden'}>
+                  <span className="text-xs font-medium text-foreground">Cargo o rol</span>
+                  <input
+                    value={form.cargo}
+                    onChange={(e) => setForm((f) => ({ ...f, cargo: e.target.value }))}
+                    placeholder="Ej.: fundadora, marketing manager"
+                    className={inputClass}
+                  />
+                </label>
+              </div>
+            </fieldset>
+
+            <fieldset className="space-y-3">
+              <legend className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Dónde y a quién
+              </legend>
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-xs font-medium text-foreground">País</span>
+                  <input
+                    value={form.pais}
+                    onChange={(e) => setForm((f) => ({ ...f, pais: e.target.value }))}
+                    placeholder="Ej.: España, México"
+                    className={inputClass}
+                  />
+                </label>
+                <label className={masFiltros ? labelClass : 'hidden'}>
+                  <span className="text-xs font-medium text-foreground">Ciudad</span>
+                  <input
+                    value={form.ciudad}
+                    onChange={(e) => setForm((f) => ({ ...f, ciudad: e.target.value }))}
+                    placeholder="Ej.: Madrid"
+                    className={inputClass}
+                  />
+                </label>
+                <label className={masFiltros ? labelClass : 'hidden'}>
+                  <span className="text-xs font-medium text-foreground">Seguidores mínimos</span>
+                  <input
+                    type="number"
+                    min={0}
+                    inputMode="numeric"
+                    value={form.seguidoresMin}
+                    onChange={(e) => setForm((f) => ({ ...f, seguidoresMin: e.target.value }))}
+                    placeholder="Ej.: 5000"
+                    className={inputClass}
+                  />
+                </label>
+                <label className={masFiltros ? labelClass : 'hidden'}>
+                  <span className="text-xs font-medium text-foreground">Seguidores máximos</span>
+                  <input
+                    type="number"
+                    min={0}
+                    inputMode="numeric"
+                    value={form.seguidoresMax}
+                    onChange={(e) => setForm((f) => ({ ...f, seguidoresMax: e.target.value }))}
+                    placeholder="Ej.: 100000"
+                    className={inputClass}
+                  />
+                </label>
+                <label className={masFiltros ? labelClass : 'hidden'}>
+                  <span className="text-xs font-medium text-foreground">Idioma</span>
+                  <input
+                    value={form.idioma}
+                    onChange={(e) => setForm((f) => ({ ...f, idioma: e.target.value }))}
+                    placeholder="es"
+                    className={inputClass}
+                  />
+                </label>
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-xs font-medium text-foreground">Cuántos resultados quieres</span>
+                  <input
+                    type="number"
+                    min={LIMITES_COLAB.resultadosMin}
+                    max={LIMITES_COLAB.resultadosMax}
+                    inputMode="numeric"
+                    value={form.limite}
+                    onChange={(e) => setForm((f) => ({ ...f, limite: e.target.value }))}
+                    className={inputClass}
+                  />
+                  <span className="text-2xs text-muted-foreground">
+                    Entre {LIMITES_COLAB.resultadosMin} y {LIMITES_COLAB.resultadosMax} por búsqueda.
+                  </span>
+                </label>
+              </div>
+            </fieldset>
+
+            <button
+              type="button"
+              onClick={() => setMasFiltros((v) => !v)}
+              aria-expanded={masFiltros}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground transition hover:text-foreground"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+              {masFiltros
+                ? 'Ocultar filtros avanzados'
+                : `Más filtros (nicho, cargo, ciudad, seguidores, idioma)${hayAvanzados ? ' ·' : ''}`}
+              {!masFiltros && hayAvanzados && (
+                <span className="h-1.5 w-1.5 rounded-full bg-brand-400" aria-hidden="true" />
+              )}
+            </button>
+
+            {formError && (
+              <p role="alert" className="text-sm text-rose-300">
+                {formError}
+              </p>
+            )}
+
+            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+              <button
+                type="submit"
+                disabled={enviando || !datos?.configurado}
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-brand-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {enviando ? (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Search className="h-4 w-4" aria-hidden="true" />
+                )}
+                Lanzar búsqueda
+              </button>
+              <span className="max-w-xl text-xs text-muted-foreground">
+                {cuentasActivas > 0
+                  ? `Se usará la cuenta activa con menos uso reciente (${cuentasActivas} disponible(s)). Si falla o agota créditos, se prueba con la siguiente. El resultado se añade al pipeline.`
+                  : 'El resultado llega de forma asíncrona y se añade al pipeline de abajo.'}
+              </span>
+            </div>
+          </form>
+        )}
       </section>
 
       {datos && !error && (
@@ -706,7 +809,7 @@ export default function BuscarColaboracionesPage() {
               </p>
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
             {[
               { label: 'Prospectos', value: totales.total, detail: 'en el pipeline' },
               {
@@ -854,7 +957,7 @@ export default function BuscarColaboracionesPage() {
             <button
               type="button"
               onClick={() => setFiltros((f) => ({ ...f, estado: 'todos' }))}
-              className={`rounded-full border px-2.5 py-1 text-2xs font-medium transition ${
+              className={`inline-flex min-h-9 items-center rounded-full border px-2.5 py-1 text-2xs font-medium transition ${
                 filtros.estado === 'todos'
                   ? 'border-brand-500/50 bg-brand-500/15 text-brand-200'
                   : 'border-border text-muted-foreground hover:text-foreground'
@@ -867,7 +970,7 @@ export default function BuscarColaboracionesPage() {
                 key={estado}
                 type="button"
                 onClick={() => setFiltros((f) => ({ ...f, estado: estado }))}
-                className={`rounded-full border px-2.5 py-1 text-2xs font-medium transition ${
+                className={`inline-flex min-h-9 items-center rounded-full border px-2.5 py-1 text-2xs font-medium transition ${
                   filtros.estado === estado
                     ? ESTADO_BADGE[estado]
                     : 'border-border text-muted-foreground hover:text-foreground'
@@ -889,7 +992,7 @@ export default function BuscarColaboracionesPage() {
                 onChange={(e) => setBusqueda(e.target.value)}
                 placeholder="Buscar nombre, handle, nicho o bio…"
                 aria-label="Buscar prospectos"
-                className="w-full rounded-lg border border-border bg-background py-1.5 pl-8 pr-3 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-brand-500/50"
+                className="min-h-10 w-full rounded-lg border border-border bg-background py-2 pl-8 pr-3 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-brand-500/50"
               />
             </div>
             <select
@@ -962,7 +1065,7 @@ export default function BuscarColaboracionesPage() {
                 <button
                   type="button"
                   onClick={limpiarFiltros}
-                  className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+                  className="inline-flex min-h-9 items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
                 >
                   <Filter className="h-3.5 w-3.5" aria-hidden="true" />
                   Limpiar filtros
@@ -976,12 +1079,33 @@ export default function BuscarColaboracionesPage() {
         {!datos && cargando ? (
           <div className="p-6 text-sm text-muted-foreground">Cargando pipeline…</div>
         ) : datos && datos.prospects.length === 0 ? (
-          <div className="p-8 text-center text-sm text-muted-foreground">
-            {datos.configurado
-              ? hayFiltrosActivos
-                ? 'No hay prospectos con estos filtros. Prueba a limpiarlos o lanza otra búsqueda.'
-                : 'Aún no hay prospectos. Lanza una búsqueda arriba para llenar el pipeline.'
-              : 'Sin Apify configurado no hay búsquedas ni prospectos que mostrar.'}
+          <div className="space-y-3 p-8 text-center text-sm text-muted-foreground">
+            <p>
+              {datos.configurado
+                ? hayFiltrosActivos
+                  ? 'No hay prospectos con estos filtros. Prueba a limpiarlos o lanza otra búsqueda.'
+                  : 'Aún no hay prospectos. Lanza una búsqueda para llenar el pipeline.'
+                : 'Sin una cuenta de Apify activa no hay búsquedas ni prospectos que mostrar.'}
+            </p>
+            {datos.configurado && hayFiltrosActivos && (
+              <button
+                type="button"
+                onClick={limpiarFiltros}
+                className="inline-flex min-h-10 items-center justify-center rounded-lg border border-border px-3 py-2 text-xs font-medium text-foreground hover:bg-muted/40"
+              >
+                Limpiar filtros
+              </button>
+            )}
+            {datos.configurado && !hayFiltrosActivos && (
+              <button
+                type="button"
+                onClick={abrirNuevaBusqueda}
+                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-brand-600 px-3 py-2 text-xs font-medium text-white hover:bg-brand-500"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Abrir nueva búsqueda
+              </button>
+            )}
           </div>
         ) : datos ? (
           <>
@@ -1176,6 +1300,14 @@ export default function BuscarColaboracionesPage() {
         onUpdate={(cambios) => (detalle ? actualizarProspecto(detalle.id, cambios, true) : Promise.resolve(false))}
         onAlCrm={() => (detalle ? enviarAlCrm(detalle) : Promise.resolve(false))}
         onAltaColaborador={(alta) => (detalle ? darDeAltaColaborador(detalle, alta) : Promise.resolve(false))}
+      />
+
+      <CuentasApifyPanel
+        tenant={tenant}
+        open={cuentasAbierto}
+        onOpenChange={setCuentasAbierto}
+        cuentas={cuentas}
+        onChanged={() => cargar(false)}
       />
     </div>
   )

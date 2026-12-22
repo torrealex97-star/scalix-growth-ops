@@ -15,7 +15,13 @@ import {
   parseSeguidores,
   validarBusquedaColaborador,
 } from '../lib/colaboraciones/tipos.ts'
-import { ACTORES_POR_DEFECTO, construirInputApify, getColabApifyConfig } from '../lib/colaboraciones/apify.ts'
+import {
+  ACTORES_POR_DEFECTO,
+  construirInputApify,
+  getColabApifyActores,
+  getColabApifyConfig,
+} from '../lib/colaboraciones/apify.ts'
+import { hashTokenApify, normalizarTokenApify } from '../lib/colaboraciones/apify-cuentas.ts'
 
 const leer = (p) => readFile(new URL(`../${p}`, import.meta.url), 'utf8')
 
@@ -289,4 +295,108 @@ test('búsqueda de colaboraciones: pipeline, métricas acumuladas, CRM y alta de
   assert.match(pagina, /divide-y divide-border lg:hidden/) // tarjetas en móvil
   assert.match(pagina, /sin base/) // no inventa tasas sin denominador
   assert.doesNotMatch(pagina, /dangerouslySetInnerHTML/)
+})
+
+test('colaboraciones: varias cuentas de Apify por subcuenta, rotación y token cifrado', async () => {
+  assert.equal(normalizarTokenApify('  apify_api_1234567890  '), 'apify_api_1234567890')
+  assert.equal(normalizarTokenApify('corto'), null)
+  assert.equal(normalizarTokenApify('token con espacios'), null)
+  assert.equal(normalizarTokenApify(123), null)
+  assert.equal(hashTokenApify(' apify_api_1234567890 ').length, 64)
+  assert.notEqual(hashTokenApify('token-a-123456'), hashTokenApify('token-b-123456'))
+
+  const actores = getColabApifyActores({ APIFY_COLAB_LINKEDIN_ACTOR_ID: 'x/y' })
+  assert.equal(actores.linkedin, 'x/y')
+  assert.equal(actores.instagram, ACTORES_POR_DEFECTO.instagram)
+
+  const sql = await leer('supabase/migrations/20261222120000_colaboraciones_apify_cuentas.sql')
+  assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.colab_apify_accounts/)
+  assert.match(sql, /token_encrypted   TEXT NOT NULL/)
+  assert.match(sql, /token_hash        TEXT NOT NULL CHECK \(char_length\(token_hash\) = 64\)/)
+  assert.match(sql, /UNIQUE \(tenant_id, token_hash\)/)
+  assert.match(sql, /estado            TEXT NOT NULL DEFAULT 'activa' CHECK \(estado IN \('activa', 'pausada'\)\)/)
+  assert.match(
+    sql,
+    /ADD COLUMN IF NOT EXISTS apify_account_id UUID REFERENCES public\.colab_apify_accounts\(id\) ON DELETE SET NULL/
+  )
+  assert.match(sql, /CREATE INDEX IF NOT EXISTS colab_search_jobs_apify_account_idx/)
+  assert.match(sql, /ENABLE ROW LEVEL SECURITY/)
+  assert.match(sql, /REVOKE ALL ON public\.colab_apify_accounts FROM anon, authenticated/)
+  assert.match(sql, /AS RESTRICTIVE FOR ALL/)
+  assert.match(sql, /NOTIFY pgrst, 'reload schema'/)
+
+  const lib = await leer('lib/colaboraciones/apify-cuentas.ts')
+  assert.match(lib, /inspectEncryptedSecret/)
+  assert.match(lib, /encryptSecret\(token\)/)
+  assert.match(lib, /hashTokenApify\(token\)/)
+  assert.match(lib, /ApifyService\.validateConnection\(token\)/)
+  assert.match(lib, /Ese token ya está conectado en esta subcuenta/)
+  assert.match(lib, /MAX_CUENTAS = 20/)
+  assert.match(lib, /No se pudieron leer las cuentas de Apify/)
+  assert.match(lib, /Hay búsquedas en curso con esta cuenta/)
+  assert.match(lib, /cuentas\.sort\(\(a, b\) =>/) // preferencia por cuentas sin error reciente
+  assert.match(lib, /tokenDeJobApify/)
+  assert.match(lib, /APIFY_API_TOKEN\?\.trim\(\)/) // fallback a la cuenta heredada
+  assert.doesNotMatch(lib, /console\.log/)
+
+  const ruta = await leer('app/api/[tenant]/evergreen/colaboraciones/buscar/route.ts')
+  assert.match(ruta, /listarCuentasApifyPublicas/)
+  assert.match(ruta, /listarCuentasApifyEjecutables/)
+  assert.match(ruta, /getColabApifyActores\(cfgEnv\)/)
+  assert.match(ruta, /reconciliarBusquedasColab\(sb, cfgEnv, auth\.tenantId\)/)
+  assert.match(ruta, /cuentasApify,/)
+  assert.match(ruta, /configurado = cuentasApify\.some/)
+  assert.match(ruta, /conecta una cuenta de Apify o añade el API Token/)
+  assert.match(ruta, /crearBusquedaColaborador\([\s\S]*?cuentasRes\.cuentas/)
+
+  const apify = await leer('lib/colaboraciones/apify.ts')
+  assert.match(apify, /for \(const cuenta of cuentas\)/)
+  assert.match(apify, /marcarErrorCuenta\(cuenta, mensaje\)/)
+  assert.match(apify, /marcarUsoCuenta\(cuenta, actorRun\)/)
+  assert.match(apify, /apify_account_id: cuenta\.id/)
+  assert.match(apify, /Ninguna de las \$\{cuentas\.length\} cuentas de Apify pudo lanzar la búsqueda/)
+  assert.match(apify, /tokenDeJobApify/)
+  assert.match(apify, /procesarResultadoColab\(sb, token, runId/) // el webhook procesa con el token de la cuenta que lanzó
+  assert.doesNotMatch(apify, /console\.log/)
+
+  const webhook = await leer('app/api/webhooks/apify/route.ts')
+  assert.match(webhook, /tokenDeJobApify/)
+  assert.match(webhook, /apify_account_id/)
+  assert.match(webhook, /La cuenta de Apify de esta búsqueda ya no está disponible/)
+
+  const rutaCuentas = await leer('app/api/[tenant]/evergreen/colaboraciones/apify-cuentas/route.ts')
+  assert.match(rutaCuentas, /requireTenant/)
+  assert.match(rutaCuentas, /ROLES_PERMITIDOS = \['admin', 'director', 'manager', 'marketing'\]/)
+  assert.match(rutaCuentas, /crearCuentaApify/)
+  assert.match(rutaCuentas, /actualizarCuentaApify/)
+  assert.match(rutaCuentas, /eliminarCuentaApify/)
+  assert.match(rutaCuentas, /export async function (GET|POST|PATCH|DELETE)/)
+  assert.doesNotMatch(rutaCuentas, /token_encrypted/) // el token cifrado no se expone en la ruta
+  assert.doesNotMatch(rutaCuentas, /select\('\*'\)/)
+
+  const panel = await leer('components/colaboraciones/CuentasApifyPanel.tsx')
+  assert.match(panel, /Cuentas de Apify/)
+  assert.match(panel, /Probar y conectar/)
+  assert.match(panel, /Probar/)
+  assert.match(panel, /Pausar/)
+  assert.match(panel, /Activar/)
+  assert.match(panel, /Quitar/)
+  assert.match(panel, /El token guardado no se puede descifrar/)
+  assert.match(panel, /type="password"/) // el token no se muestra al escribir
+  assert.match(panel, /SheetContent/)
+  assert.doesNotMatch(panel, /dangerouslySetInnerHTML/)
+
+  const pagina = await leer('app/[tenant]/marketing/afiliados/buscar/page.tsx')
+  assert.match(pagina, /CuentasApifyPanel/)
+  assert.match(pagina, /Cuentas de Apify/)
+  assert.match(pagina, /Conectar cuenta de Apify/)
+  assert.match(pagina, /Se usará la cuenta activa con menos uso reciente/)
+  assert.match(pagina, /masFiltros/)
+  assert.match(pagina, /Más filtros \(nicho, cargo, ciudad, seguidores, idioma\)/)
+  assert.match(pagina, /formAbierto/) // búsqueda plegable cuando ya hay pipeline
+  assert.match(pagina, /Ocultar/) // botón para plegar el formulario
+  assert.match(pagina, /Abrir nueva búsqueda/)
+  assert.match(pagina, /min-h-10/)
+  assert.match(pagina, /scroll-mt-4/)
+  assert.match(pagina, /No hay ninguna cuenta de Apify activa en esta subcuenta/)
 })

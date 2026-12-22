@@ -263,7 +263,7 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
     id: 'apify',
     title: 'Apify (investigación externa)',
     description:
-      'Datos públicos de terceros (perfiles, reels, competidores) vía proveedor externo. NO toca tu cuenta de Instagram: esa se gestiona solo con la API oficial de Meta.',
+      'Datos públicos de terceros (perfiles, reels, competidores) vía proveedor externo. NO toca tu cuenta de Instagram: esa se gestiona solo con la API oficial de Meta. Para búsqueda de colaboraciones puedes conectar varias cuentas de Apify por subcuenta en Marketing → Colaboraciones → Buscar colaboraciones → Cuentas de Apify; el token de aquí queda como reserva si no hay cuentas allí.',
     category: 'marketing',
     test: true,
     required: ['APIFY_API_TOKEN'],
@@ -272,7 +272,7 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
       {
         titulo: 'Crea el API Token en Apify',
         detalle:
-          'En console.apify.com, Settings → Integrations → API tokens. Copia el token personal. Ten en cuenta el consumo: cada investigación gasta créditos de tu cuenta de Apify.',
+          'En console.apify.com, Settings → Integrations → API tokens. Copia el token personal. Ten en cuenta el consumo: cada investigación gasta créditos de tu cuenta de Apify. Si varias personas del equipo tienen cuenta propia (gratis o de pago), conéctalas en Buscar colaboraciones → Cuentas de Apify para repartir las búsquedas.',
       },
       {
         titulo: 'Los IDs de actor ya vienen puestos',
