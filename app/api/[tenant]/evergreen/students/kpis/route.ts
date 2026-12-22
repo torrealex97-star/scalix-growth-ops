@@ -19,17 +19,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ ten
     }
     const carga = await cargarPanelKpis(sb, t.tenantId)
     if (!carga.ok) return NextResponse.json({ error: carga.error }, { status: 500 })
-    return NextResponse.json(
-      {
-        ok: true,
-        filas: carga.filas,
-        conectores: carga.conectores,
-        truncada: carga.truncada,
-        generado_en: carga.generado_en,
-        total_alumnos: carga.total_alumnos,
-      },
-      { headers: { 'Cache-Control': 'no-store' } }
-    )
+    return NextResponse.json(carga, { headers: { 'Cache-Control': 'no-store' } })
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : String(err) }, { status: 500 })
   }

@@ -31,10 +31,8 @@ const formacionBase = (extra = {}) => ({
 
 const alumnoBase = (extra = {}) => ({
   formationId: 'f1',
-  saleId: 's1',
   programa: 'Programa X',
   cohorte: 'Enero',
-  sourcePlatform: 'ghl',
   formacion: formacionBase(),
   paso: null,
   progresoMovedAt: null,
@@ -50,7 +48,6 @@ test('P6 KPIs por cohorte: agrupa, calcula con base real y usa null si no hay ba
   const alumnos = [
     alumnoBase({
       formationId: 'f1',
-      saleId: 's1',
       formacion: formacionBase({
         id: 'f1',
         hub_first_view_at: '2026-12-21T10:00:00.000Z',
@@ -66,7 +63,6 @@ test('P6 KPIs por cohorte: agrupa, calcula con base real y usa null si no hay ba
     }),
     alumnoBase({
       formationId: 'f2',
-      saleId: 's2',
       // Venta antigua sin avances ni hub: dispara la alerta de seguimiento de P2.
       formacion: formacionBase({
         id: 'f2',
@@ -83,7 +79,6 @@ test('P6 KPIs por cohorte: agrupa, calcula con base real y usa null si no hay ba
     // Otra cohorte sin acceso, sin riesgo, sin reseñas ni valoraciones ni NPS ni importe.
     alumnoBase({
       formationId: 'f3',
-      saleId: 's3',
       programa: 'Programa Y',
       cohorte: null,
       formacion: formacionBase({
@@ -165,19 +160,41 @@ test('P6 KPIs por cohorte: agrupa, calcula con base real y usa null si no hay ba
   assert.equal(y.ingresos, null, 'sin importe fiable no hay ingresos')
 })
 
+test('P6 KPIs: quien abrió el hub cuenta como acceso aunque luego se quite el enlace (activación nunca supera 100 %)', () => {
+  const filas = calcularKpisCohortes({
+    ahora: AHORA,
+    alumnos: [
+      alumnoBase({
+        formationId: 'h1',
+        formacion: formacionBase({
+          id: 'h1',
+          access_url: null,
+          access_active: false,
+          hub_first_view_at: '2026-12-21T10:00:00.000Z',
+          hub_last_view_at: '2026-12-21T10:00:00.000Z',
+        }),
+      }),
+    ],
+    resenas: [],
+    valoraciones: [],
+    referidos: [],
+  })
+  assert.equal(filas[0].con_acceso, 1)
+  assert.equal(filas[0].activados, 1)
+  assert.equal(filas[0].activacion, 100)
+})
+
 test('P6 KPIs: el éxito y el riesgo respetan las reglas de P2 (etapa terminal e impago)', () => {
   const filas = calcularKpisCohortes({
     ahora: AHORA,
     alumnos: [
       alumnoBase({
         formationId: 'e1',
-        saleId: 's1',
         paso: { id: 'p1', name: 'Graduado', category: null, is_terminal: true },
         impago: true,
       }),
       alumnoBase({
         formationId: 'e2',
-        saleId: 's2',
         hitos: [{ milestone: 'primer_resultado', achieved_at: '2026-12-21T10:00:00.000Z' }],
         impago: false,
       }),
@@ -220,7 +237,6 @@ test('P6 CSV: BOM, separador ;, cabecera, celdas vacías sin base y escape de f�
       }),
       alumnoBase({
         formationId: 'f2',
-        saleId: 's2',
         programa: 'Programa; "Especial"',
         cohorte: 'Enero',
         ingreso: 0,
@@ -261,6 +277,11 @@ test('P6 conectores: prioridad válida, orden por defecto y estados honestos', (
   assert.equal(validarPrioridadConectores({ prioridad: ['ghl', 'ghl', 'whop', 'propia', 'otra'] }).ok, false)
   assert.equal(validarPrioridadConectores({ prioridad: ['ghl', 'hotmart', 'whop', 'propia', 'otra'] }).ok, false)
   assert.equal(validarPrioridadConectores(null).ok, false)
+  assert.equal(
+    validarPrioridadConectores(['whop', 'ghl', 'skool', 'propia', 'otra']).ok,
+    false,
+    'solo acepta { prioridad }'
+  )
 
   assert.deepEqual(ordenarConectores([{ platform: 'whop', priority: 1 }]), ['whop', 'ghl', 'skool', 'propia', 'otra'])
   assert.deepEqual(
@@ -273,17 +294,17 @@ test('P6 conectores: prioridad válida, orden por defecto y estados honestos', (
     ['ghl', 'otra', 'skool', 'whop', 'propia']
   )
 
-  assert.equal(estadoConectorOrigen('ghl', ['GHL_API_TOKEN', 'GHL_LOCATION_ID']), 'conectado')
-  assert.equal(estadoConectorOrigen('ghl', ['GHL_API_TOKEN']), 'incompleto')
-  assert.equal(estadoConectorOrigen('ghl', []), 'sin_conexion')
-  assert.equal(estadoConectorOrigen('whop', ['WHOP_API_KEY']), 'credenciales')
-  assert.equal(estadoConectorOrigen('skool', ['SKOOL_API_KEY']), 'credenciales')
-  assert.equal(estadoConectorOrigen('propia', ['GHL_API_TOKEN']), 'manual')
-  assert.equal(estadoConectorOrigen('otra', []), 'manual')
+  assert.equal(estadoConectorOrigen('ghl', new Set(['GHL_API_TOKEN', 'GHL_LOCATION_ID'])), 'conectado')
+  assert.equal(estadoConectorOrigen('ghl', new Set(['GHL_API_TOKEN'])), 'incompleto')
+  assert.equal(estadoConectorOrigen('ghl', new Set()), 'sin_conexion')
+  assert.equal(estadoConectorOrigen('whop', new Set(['WHOP_API_KEY'])), 'credenciales')
+  assert.equal(estadoConectorOrigen('skool', new Set(['SKOOL_API_KEY'])), 'credenciales')
+  assert.equal(estadoConectorOrigen('propia', new Set(['GHL_API_TOKEN'])), 'manual')
+  assert.equal(estadoConectorOrigen('otra', new Set()), 'manual')
 
   const panel = conectoresDePanel(
     ['whop', 'ghl', 'skool', 'propia', 'otra'],
-    ['WHOP_API_KEY', 'WHOP_WEBHOOK_SECRET', 'GHL_API_TOKEN'],
+    new Set(['WHOP_API_KEY', 'WHOP_WEBHOOK_SECRET', 'GHL_API_TOKEN']),
     { ghl: 3, skool: 1, whop: 2, propia: 0, otra: 0 }
   )
   assert.equal(panel.length, 5)
@@ -293,6 +314,9 @@ test('P6 conectores: prioridad válida, orden por defecto y estados honestos', (
   assert.equal(panel[0].estado_etiqueta, ETIQUETAS_ESTADO_CONECTOR.credenciales)
   assert.equal(panel[0].webhook_listo, true)
   assert.equal(panel[0].formaciones, 2)
+  assert.equal('claves_minimas' in panel[0], false)
+  assert.equal('webhook_path' in panel[0], false)
+  assert.equal('modo' in panel[0], false)
   assert.equal(panel[1].platform, 'ghl')
   assert.equal(panel[1].estado, 'incompleto')
   assert.deepEqual(panel[1].claves_faltantes, ['GHL_LOCATION_ID'])
@@ -305,9 +329,7 @@ test('P6 conectores: prioridad válida, orden por defecto y estados honestos', (
   assert.equal(panel[3].estado, 'manual')
   assert.equal(panel[3].webhook_listo, null)
   assert.equal(CONECTORES_ORIGEN.ghl.conContrato, true)
-  assert.equal(CONECTORES_ORIGEN.ghl.webhookPath, '/api/{tenant}/evergreen/webhooks/ghl')
-  assert.equal(CONECTORES_ORIGEN.skool.webhookPath, null)
-  assert.equal(CONECTORES_ORIGEN.propia.webhookPath, null)
+  assert.equal(CONECTORES_ORIGEN.skool.conContrato, false)
 })
 
 test('P6 API y UI: autorización, sin caché, CSV, Skeleton compartido y sin PII', async () => {
@@ -337,6 +359,8 @@ test('P6 API y UI: autorización, sin caché, CSV, Skeleton compartido y sin PII
   assert.match(pagina, /Exportar todo \(CSV\)/)
   assert.match(pagina, /Conectores de origen por prioridad/)
   assert.match(pagina, /students\/kpis\/connectors/)
+  assert.match(pagina, /X-Exportacion-Truncada/)
+  assert.doesNotMatch(pagina, /c\.modo/)
   assert.doesNotMatch(pagina, /text-\[11px\]/)
   assert.doesNotMatch(pagina, /animate-pulse/)
   // La pantalla no recibe ni muestra valores de credenciales.

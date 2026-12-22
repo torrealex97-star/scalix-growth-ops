@@ -25,7 +25,6 @@ type FormacionKpiFila = FormacionSeguimiento & {
   tenant_id: string
   sale_id: string
   program_name: string
-  edition: string | null
   cohort: string | null
   source_platform: string
   sales?: Relacion<{
@@ -59,7 +58,7 @@ export type CargaPanelKpis =
   | { ok: false; error: string }
 
 const CAMPOS_FORMACION_KPI =
-  'id, tenant_id, sale_id, program_name, edition, cohort, start_date, source_platform, access_url, access_active, created_at, updated_at, hub_first_view_at, hub_last_view_at, hub_tracking_since, sales!inner(id, tenant_id, status, gross_amount, contacts!inner(id, tenant_id, nps))'
+  'id, tenant_id, sale_id, program_name, cohort, start_date, source_platform, access_url, access_active, created_at, updated_at, hub_first_view_at, hub_last_view_at, hub_tracking_since, sales!inner(id, tenant_id, status, gross_amount, contacts!inner(id, tenant_id, nps))'
 
 function normalizarPlataforma(valor: string | null | undefined): Plataforma {
   return (PLATAFORMAS as readonly string[]).includes(valor ?? '') ? (valor as Plataforma) : 'otra'
@@ -244,10 +243,8 @@ export async function cargarPanelKpis(
 
     alumnos.push({
       formationId: f.id,
-      saleId: f.sale_id,
       programa: f.program_name,
       cohorte: f.cohort,
-      sourcePlatform: plataforma,
       formacion,
       paso,
       progresoMovedAt: progreso?.moved_at ?? null,
