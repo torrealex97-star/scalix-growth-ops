@@ -12,6 +12,7 @@ import {
   ExternalLink,
   LayoutGrid,
   ListChecks,
+  MessageSquare,
   Settings2,
   Table2,
 } from 'lucide-react'
@@ -725,6 +726,12 @@ export default function StudentsPage() {
             className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-brand-500/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 sm:min-h-9"
           >
             <Award className="w-3.5 h-3.5" /> Gamificación
+          </Link>
+          <Link
+            href={`/${tenant}/students/resenas`}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-brand-500/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 sm:min-h-9"
+          >
+            <MessageSquare className="w-3.5 h-3.5" /> Reseñas
           </Link>
           <div className="flex items-center gap-1 rounded-lg border border-border bg-card p-1 shrink-0">
             <button

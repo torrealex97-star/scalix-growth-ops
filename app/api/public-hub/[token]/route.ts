@@ -13,6 +13,7 @@ import {
 } from '@/lib/students/formaciones'
 import { primero, servicioFormaciones, type Relacion } from '@/lib/students/formaciones-servidor'
 import { cargarGamificacionHub } from '@/lib/students/gamificacion-servidor'
+import { cargarResenasHub } from '@/lib/students/resenas-servidor'
 
 export const runtime = 'nodejs'
 
@@ -29,6 +30,7 @@ type FormacionHub = {
   hub_first_view_at: string | null
   hub_last_view_at: string | null
   hub_tracking_since: string | null
+  referral_code: string | null
   sales?: Relacion<{
     id: string
     tenant_id: string
@@ -72,7 +74,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ toke
     const { data: formacion, error: formacionError } = await sb
       .from('student_formations')
       .select(
-        'id, tenant_id, program_name, edition, cohort, start_date, source_platform, access_url, access_active, hub_first_view_at, hub_last_view_at, hub_tracking_since, sales!inner(id, tenant_id, status, course_access_granted_at, course_access_revoked_at, contacts!inner(full_name, tenant_id))'
+        'id, tenant_id, program_name, edition, cohort, start_date, source_platform, access_url, access_active, hub_first_view_at, hub_last_view_at, hub_tracking_since, referral_code, sales!inner(id, tenant_id, status, course_access_granted_at, course_access_revoked_at, contacts!inner(full_name, tenant_id))'
       )
       .eq('hub_token', token)
       .maybeSingle()
@@ -216,6 +218,19 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ toke
       console.error('[public-hub] no se pudo registrar la visita:', visitaError.message)
     }
 
+    // P5 — Reseña escrita, vídeo testimonio y enlace de referido del alumno.
+    const resenasHub = await cargarResenasHub(sb, {
+      id: f.id,
+      tenant_id: f.tenant_id,
+      referral_code: f.referral_code ?? null,
+    })
+    if (!resenasHub.ok) {
+      return NextResponse.json(
+        { error: 'No se pudo cargar el hub. Inténtalo de nuevo.' },
+        { status: 500, headers: { 'Cache-Control': 'no-store' } }
+      )
+    }
+
     // P4 — Puntos, racha, insignias, misiones y ranking (si la subcuenta lo activó y hay opt-in).
     // Se lee DESPUÉS de registrar la visita para que el día de hoy cuente en la racha.
     const gam = await cargarGamificacionHub(sb, {
@@ -258,6 +273,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ toke
         })),
         clases,
         gamificacion: gam.gamificacion,
+        resenas: { resena: resenasHub.resena, video: resenasHub.video },
+        referido: resenasHub.referido,
       },
       { headers: { 'Cache-Control': 'no-store' } }
     )

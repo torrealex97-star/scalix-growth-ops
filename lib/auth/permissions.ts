@@ -115,7 +115,16 @@ const DEPARTMENT_PREFIXES: Record<Department, string[]> = {
     // porque su núcleo es el embudo de captación. Sin prefijo, el menú lo escondería para todos los roles.
     '/parte',
   ],
-  producto: ['/students', '/students/atencion', '/students/calidad', '/students/gamificacion', '/csm-events', '/drops', '/contratos'],
+  producto: [
+    '/students',
+    '/students/atencion',
+    '/students/calidad',
+    '/students/gamificacion',
+    '/students/resenas',
+    '/csm-events',
+    '/drops',
+    '/contratos',
+  ],
   // '/dashboard' y '/unit-economics' viven aquí porque la sección "Dirección" se disolvió: sus
   // páginas (Cohortes, I&G) ya viven bajo /finanzas/analitica, y el resto de KPIs generales de
   // liderazgo (Dashboard, Unit Economics) se agrupan con Finanzas a efectos de permisos.
@@ -178,6 +187,7 @@ export const NAV_PAGES: { href: string; label: string; dept: Department }[] = [
   { href: '/students/formaciones', label: 'Formaciones y hubs', dept: 'producto' },
   { href: '/students/atencion', label: 'Atención de alumnos', dept: 'producto' },
   { href: '/students/calidad', label: 'Calidad de clases', dept: 'producto' },
+  { href: '/students/resenas', label: 'Reseñas y referidos', dept: 'producto' },
   { href: '/students/gamificacion', label: 'Gamificación', dept: 'producto' },
   { href: '/csm-events', label: 'Eventos CSM', dept: 'producto' },
   { href: '/students/feedback', label: 'Feedback de alumnos', dept: 'producto' },
@@ -357,7 +367,16 @@ const ROLE_ALLOWED_PREFIXES: Partial<Record<AppRole, string[]>> = {
   ],
   adscripcion: ['/marketing/adquisicion/campanas', '/marketing/adquisicion/atribucion', '/settings/data-health'],
   editor: ['/instagram', '/marketing/contenido', '/marketing/adquisicion/vsl', '/recursos/testimonios'],
-  csm: ['/students', '/students/atencion', '/students/calidad', '/students/gamificacion', '/csm-events', '/drops', '/recursos/testimonios'],
+  csm: [
+    '/students',
+    '/students/atencion',
+    '/students/calidad',
+    '/students/gamificacion',
+    '/students/resenas',
+    '/csm-events',
+    '/drops',
+    '/recursos/testimonios',
+  ],
   // cobros ganó acceso a la pestaña Conciliación (antes inexistente): cotejar SUS PROPIOS cobros
   // contra Stripe/seQura/transferencias es una extensión directa de gestionar Cobros, no un área
   // administrativa nueva — no gana Devoluciones, que siempre fue solo-liderazgo.

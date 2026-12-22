@@ -5,16 +5,23 @@ import {
   ArrowUpRight,
   Award,
   BookOpen,
+  Check,
+  Copy,
   ExternalLink,
   FileText,
+  Gift,
   LayoutTemplate,
   Library,
   Link2,
   LockKeyhole,
+  MessageSquare,
   MonitorPlay,
+  Star,
   Video,
   type LucideIcon,
 } from 'lucide-react'
+import { createClient } from '@/lib/supabase/client'
+import { BUCKET_CARRUSELES } from '@/lib/carruseles/almacen'
 
 type RecursoHubPublico = {
   id: string
@@ -80,6 +87,435 @@ type DatosHub = {
   etapas: EtapaHubPublica[]
   clases: ClaseHub[]
   gamificacion: GamificacionHubDatos | null
+  resenas: { resena: ResenaHubDatos | null; video: VideoHubDatos | null }
+  referido: ReferidoHubDatos | null
+}
+
+type ResenaHubDatos = {
+  id: string
+  status: string
+  rating: number | null
+  title: string | null
+  body: string | null
+  use_permission: boolean
+  publish_landing: boolean
+  submitted_at: string | null
+}
+
+type VideoHubDatos = {
+  status: string
+  video_url: string
+  use_permission: boolean
+  publish_landing: boolean
+}
+
+type ReferidoHubDatos = {
+  codigo: string
+  enlace: string | null
+  recompensa_momento: string
+  recompensa_descripcion: string | null
+}
+
+const MOMENTO_REFERIDO: Record<string, string> = {
+  registro: 'Cuando tu contacto se registra',
+  activo: 'Cuando tu contacto compra',
+  pagado: 'Cuando se entrega la recompensa',
+}
+
+const ETIQUETA_VIDEO: Record<string, string> = {
+  recibido: 'Recibido. Lo revisaremos antes de publicarlo.',
+  aprobado: 'Aprobado',
+  rechazado: 'No se publicará',
+}
+
+function TuOpinion({
+  token,
+  resena,
+  video,
+  onChanged,
+}: {
+  token: string
+  resena: ResenaHubDatos | null
+  video: VideoHubDatos | null
+  onChanged: () => void
+}) {
+  const [rating, setRating] = useState(0)
+  const [titulo, setTitulo] = useState('')
+  const [texto, setTexto] = useState('')
+  const [permiso, setPermiso] = useState(false)
+  const [publicar, setPublicar] = useState(false)
+  const [error, setError] = useState('')
+  const [guardando, setGuardando] = useState(false)
+  const [enlace, setEnlace] = useState('')
+  const [archivo, setArchivo] = useState<File | null>(null)
+  const [videoPermiso, setVideoPermiso] = useState(false)
+  const [videoPublicar, setVideoPublicar] = useState(false)
+  const [videoError, setVideoError] = useState('')
+  const [videoGuardando, setVideoGuardando] = useState(false)
+
+  const enviarResena = async () => {
+    setError('')
+    if (rating < 1) {
+      setError('Elige una nota de 1 a 5.')
+      return
+    }
+    if (texto.trim().length < 10) {
+      setError('Escribe al menos 10 caracteres en tu reseña.')
+      return
+    }
+    setGuardando(true)
+    try {
+      const res = await fetch(`/api/public-hub/${encodeURIComponent(token)}/reviews`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          rating,
+          title: titulo.trim() || null,
+          body: texto.trim(),
+          usePermission: permiso,
+          publishLanding: permiso && publicar,
+        }),
+      })
+      const j = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setError(j.error || 'No se pudo guardar tu reseña.')
+        return
+      }
+      onChanged()
+    } catch {
+      setError('Error de conexión. Inténtalo de nuevo.')
+    } finally {
+      setGuardando(false)
+    }
+  }
+
+  const enviarVideo = async () => {
+    setVideoError('')
+    if (!archivo && !enlace.trim()) {
+      setVideoError('Elige un vídeo o pega un enlace.')
+      return
+    }
+    if (!videoPermiso) {
+      setVideoError('Marca el permiso de uso para enviar tu vídeo.')
+      return
+    }
+    setVideoGuardando(true)
+    try {
+      let url = enlace.trim()
+      if (archivo) {
+        if (!['video/mp4', 'video/webm', 'video/quicktime'].includes(archivo.type)) {
+          setVideoError('Formato no soportado (vídeo MP4, WEBM o MOV).')
+          return
+        }
+        if (archivo.size > 50 * 1024 * 1024) {
+          setVideoError('El vídeo pesa más de 50 MB.')
+          return
+        }
+        const r1 = await fetch(`/api/public-hub/${encodeURIComponent(token)}/testimonial/upload-url`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mime: archivo.type, size: archivo.size }),
+        })
+        const j1 = await r1.json().catch(() => ({}))
+        if (!r1.ok) {
+          setVideoError(j1.error || 'No se pudo preparar la subida.')
+          return
+        }
+        const sb = createClient()
+        const { error: upErr } = await sb.storage
+          .from(BUCKET_CARRUSELES)
+          .uploadToSignedUrl(j1.path, j1.token, archivo, { contentType: archivo.type })
+        if (upErr) {
+          setVideoError('No se pudo subir el vídeo. Inténtalo de nuevo.')
+          return
+        }
+        url = j1.url
+      }
+      const res = await fetch(`/api/public-hub/${encodeURIComponent(token)}/testimonial`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          videoUrl: url,
+          usePermission: videoPermiso,
+          publishLanding: videoPermiso && videoPublicar,
+        }),
+      })
+      const j = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setVideoError(j.error || 'No se pudo guardar tu vídeo.')
+        return
+      }
+      setArchivo(null)
+      setEnlace('')
+      onChanged()
+    } catch {
+      setVideoError('Error de conexión. Inténtalo de nuevo.')
+    } finally {
+      setVideoGuardando(false)
+    }
+  }
+
+  const quitarVideo = async () => {
+    setVideoError('')
+    setVideoGuardando(true)
+    try {
+      const res = await fetch(`/api/public-hub/${encodeURIComponent(token)}/testimonial`, { method: 'DELETE' })
+      const j = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setVideoError(j.error || 'No se pudo quitar tu vídeo.')
+        return
+      }
+      onChanged()
+    } catch {
+      setVideoError('Error de conexión. Inténtalo de nuevo.')
+    } finally {
+      setVideoGuardando(false)
+    }
+  }
+
+  const puedeResponder = resena?.status === 'solicitada'
+  const respondida = resena && !puedeResponder ? resena : null
+
+  return (
+    <section aria-labelledby="opinion-hub" className="rounded-2xl border border-border bg-card p-5 sm:p-7">
+      <h2 id="opinion-hub" className="flex items-center gap-2 text-base font-semibold text-foreground">
+        <MessageSquare className="h-5 w-5 text-brand-400" aria-hidden="true" /> Tu opinión
+      </h2>
+      <p className="mt-1 text-xs text-muted-foreground">
+        Tu reseña escrita y tu vídeo testimonio se guardan por separado. Nada se publica sin tu permiso.
+      </p>
+
+      {puedeResponder && resena && (
+        <div className="mt-4 rounded-lg border border-border bg-background p-4">
+          <h3 className="text-sm font-semibold text-foreground">Cuéntanos cómo te fue</h3>
+          <div className="mt-3 flex items-center gap-1" role="group" aria-label="Nota de 1 a 5">
+            {[1, 2, 3, 4, 5].map((n) => (
+              <button
+                key={n}
+                type="button"
+                onClick={() => setRating(n)}
+                aria-label={`${n} de 5`}
+                aria-pressed={rating === n}
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 sm:min-h-9 sm:min-w-9"
+              >
+                <Star
+                  className={`h-5 w-5 ${n <= rating ? 'fill-brand-400 text-brand-400' : 'text-muted-foreground'}`}
+                  aria-hidden="true"
+                />
+              </button>
+            ))}
+          </div>
+          <label className="mt-3 block text-sm">
+            <span className="text-xs text-muted-foreground">Título (opcional)</span>
+            <input
+              value={titulo}
+              onChange={(e) => setTitulo(e.target.value)}
+              maxLength={120}
+              className="mt-1 min-h-11 w-full rounded-lg border border-border bg-card px-3 text-base text-foreground focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500 sm:text-sm"
+            />
+          </label>
+          <label className="mt-3 block text-sm">
+            <span className="text-xs text-muted-foreground">Tu reseña</span>
+            <textarea
+              value={texto}
+              onChange={(e) => setTexto(e.target.value)}
+              rows={4}
+              maxLength={1500}
+              className="mt-1 w-full rounded-lg border border-border bg-card px-3 py-2 text-base text-foreground focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500 sm:text-sm"
+            />
+          </label>
+          <label className="mt-3 flex items-start gap-2 text-sm text-foreground">
+            <input
+              type="checkbox"
+              checked={permiso}
+              onChange={(e) => {
+                setPermiso(e.target.checked)
+                if (!e.target.checked) setPublicar(false)
+              }}
+              className="mt-0.5 h-4 w-4 accent-brand-600"
+            />
+            Doy permiso para usar mi reseña.
+          </label>
+          <label
+            className={`mt-2 flex items-start gap-2 text-sm ${permiso ? 'text-foreground' : 'text-muted-foreground'}`}
+          >
+            <input
+              type="checkbox"
+              checked={publicar}
+              disabled={!permiso}
+              onChange={(e) => setPublicar(e.target.checked)}
+              className="mt-0.5 h-4 w-4 accent-brand-600"
+            />
+            Se puede publicar en la página de la formación.
+          </label>
+          {error && <p className="mt-2 text-xs text-red-400">{error}</p>}
+          <button
+            type="button"
+            onClick={enviarResena}
+            disabled={guardando}
+            className="mt-3 inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 text-sm font-medium text-white transition-colors hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:opacity-50"
+          >
+            {guardando ? 'Enviando…' : 'Enviar reseña'}
+          </button>
+        </div>
+      )}
+
+      {respondida && (
+        <div className="mt-4 rounded-lg border border-border bg-background p-4">
+          <p className="text-sm font-medium text-foreground">
+            {respondida.status === 'recibida' && 'Gracias. Tu reseña está recibida y la revisaremos.'}
+            {respondida.status === 'aprobada' && 'Tu reseña está aprobada.'}
+            {respondida.status === 'rechazada' && 'Tu reseña no se publicará.'}
+          </p>
+          {respondida.rating !== null && (
+            <p className="mt-1 text-xs text-muted-foreground">Nota: {respondida.rating} de 5</p>
+          )}
+          {respondida.body && (
+            <p className="mt-2 whitespace-pre-line text-sm text-muted-foreground">{respondida.body}</p>
+          )}
+        </div>
+      )}
+
+      <div className="mt-5 border-t border-border pt-5">
+        <h3 className="text-sm font-semibold text-foreground">Vídeo testimonio</h3>
+        {video ? (
+          <div className="mt-2 rounded-lg border border-border bg-background p-4">
+            <p className="text-sm font-medium text-foreground">{ETIQUETA_VIDEO[video.status] ?? video.status}</p>
+            <a
+              href={video.video_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-2 inline-flex min-h-11 items-center gap-1.5 text-sm text-brand-400 hover:underline"
+            >
+              Ver mi vídeo <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+            </a>
+            <div>
+              <button
+                type="button"
+                onClick={quitarVideo}
+                disabled={videoGuardando}
+                className="mt-1 inline-flex min-h-11 items-center rounded-lg border border-border bg-card px-3 text-xs text-foreground sm:min-h-9"
+              >
+                {videoGuardando ? 'Quitando…' : 'Quitar mi vídeo'}
+              </button>
+            </div>
+            {videoError && <p className="mt-2 text-xs text-red-400">{videoError}</p>}
+          </div>
+        ) : (
+          <div className="mt-2">
+            <label className="block text-sm">
+              <span className="text-xs text-muted-foreground">Sube un vídeo (MP4, WEBM o MOV · máx. 50 MB)</span>
+              <input
+                type="file"
+                accept="video/mp4,video/webm,video/quicktime"
+                onChange={(e) => setArchivo(e.target.files?.[0] ?? null)}
+                className="mt-1 block min-h-11 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground file:mr-3 file:rounded-md file:border-0 file:bg-brand-600 file:px-3 file:py-1.5 file:text-xs file:text-white"
+              />
+            </label>
+            <label className="mt-3 block text-sm">
+              <span className="text-xs text-muted-foreground">O pega un enlace https al vídeo</span>
+              <input
+                value={enlace}
+                onChange={(e) => setEnlace(e.target.value)}
+                placeholder="https://…"
+                className="mt-1 min-h-11 w-full rounded-lg border border-border bg-card px-3 text-base text-foreground focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500 sm:text-sm"
+              />
+            </label>
+            <label className="mt-3 flex items-start gap-2 text-sm text-foreground">
+              <input
+                type="checkbox"
+                checked={videoPermiso}
+                onChange={(e) => {
+                  setVideoPermiso(e.target.checked)
+                  if (!e.target.checked) setVideoPublicar(false)
+                }}
+                className="mt-0.5 h-4 w-4 accent-brand-600"
+              />
+              Doy permiso para usar mi vídeo.
+            </label>
+            <label
+              className={`mt-2 flex items-start gap-2 text-sm ${videoPermiso ? 'text-foreground' : 'text-muted-foreground'}`}
+            >
+              <input
+                type="checkbox"
+                checked={videoPublicar}
+                disabled={!videoPermiso}
+                onChange={(e) => setVideoPublicar(e.target.checked)}
+                className="mt-0.5 h-4 w-4 accent-brand-600"
+              />
+              Se puede publicar en la página de la formación.
+            </label>
+            {videoError && <p className="mt-2 text-xs text-red-400">{videoError}</p>}
+            <button
+              type="button"
+              onClick={enviarVideo}
+              disabled={videoGuardando}
+              className="mt-3 inline-flex min-h-11 items-center justify-center rounded-lg border border-border bg-card px-4 text-sm font-medium text-foreground hover:border-brand-500/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 disabled:opacity-50 sm:min-h-9"
+            >
+              {videoGuardando ? 'Enviando…' : 'Enviar vídeo'}
+            </button>
+          </div>
+        )}
+      </div>
+    </section>
+  )
+}
+
+function RecomiendaYGana({ referido }: { referido: ReferidoHubDatos }) {
+  const [copiado, setCopiado] = useState(false)
+  const copiar = async () => {
+    if (!referido.enlace) return
+    try {
+      await navigator.clipboard.writeText(referido.enlace)
+      setCopiado(true)
+      setTimeout(() => setCopiado(false), 2000)
+    } catch {
+      setCopiado(false)
+    }
+  }
+  return (
+    <section aria-labelledby="referido-hub" className="rounded-2xl border border-border bg-card p-5 sm:p-7">
+      <h2 id="referido-hub" className="flex items-center gap-2 text-base font-semibold text-foreground">
+        <Gift className="h-5 w-5 text-brand-400" aria-hidden="true" /> Recomienda y gana
+      </h2>
+      {referido.recompensa_descripcion && (
+        <p className="mt-1 text-sm text-muted-foreground">{referido.recompensa_descripcion}</p>
+      )}
+      <p className="mt-1 text-xs text-muted-foreground">
+        {MOMENTO_REFERIDO[referido.recompensa_momento] ?? 'Cuando tu contacto aprovecha la formación'}.
+      </p>
+      {referido.enlace ? (
+        <div className="mt-3 flex flex-wrap items-end gap-2">
+          <label className="min-w-0 flex-1 text-sm">
+            <span className="text-xs text-muted-foreground">Tu enlace</span>
+            <input
+              readOnly
+              value={referido.enlace}
+              onFocus={(e) => e.currentTarget.select()}
+              className="mt-1 min-h-11 w-full rounded-lg border border-border bg-card px-3 text-sm text-foreground"
+            />
+          </label>
+          <button
+            type="button"
+            onClick={copiar}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-brand-600 px-4 text-sm font-medium text-white transition-colors hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 sm:min-h-9"
+          >
+            {copiado ? (
+              <Check className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Copy className="h-4 w-4" aria-hidden="true" />
+            )}
+            {copiado ? 'Copiado' : 'Copiar enlace'}
+          </button>
+        </div>
+      ) : (
+        <p className="mt-3 text-xs text-muted-foreground">
+          Tu código de referido es <span className="font-mono text-foreground">{referido.codigo}</span>. El equipo aún
+          no ha configurado el enlace.
+        </p>
+      )}
+    </section>
+  )
 }
 
 function RankingGamificacion({
@@ -660,6 +1096,20 @@ export function HubAlumnoPublico({ token }: { token: string }) {
                   onChanged={() => setReintento((n) => n + 1)}
                 />
               </section>
+            )}
+
+            {(datos.resenas.resena || datos.resenas.video || datos.referido) && (
+              <div className="grid gap-4 lg:grid-cols-2">
+                {(datos.resenas.resena || datos.resenas.video) && (
+                  <TuOpinion
+                    token={token}
+                    resena={datos.resenas.resena}
+                    video={datos.resenas.video}
+                    onChanged={() => setReintento((n) => n + 1)}
+                  />
+                )}
+                {datos.referido && <RecomiendaYGana referido={datos.referido} />}
+              </div>
             )}
 
             <footer className="flex items-center gap-2 border-t border-border pt-5 text-xs text-muted-foreground">
