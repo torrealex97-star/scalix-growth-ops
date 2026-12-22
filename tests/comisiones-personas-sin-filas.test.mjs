@@ -25,3 +25,18 @@ test('la pantalla de comisiones solo las pasa a administración y respeta los fi
   const panel = leer('components/commissions/CommissionControlCenter.tsx')
   assert.match(panel, /restricted \? \[\] : personasSinFilas/)
 })
+
+test('el panel enseña el enlace personal de cada persona, o dice qué falta (código o destino)', () => {
+  const pagina = leer('app/[tenant]/comisiones/page.tsx')
+  // Un único cálculo de destinos para perfil y panel; la plantilla del rol va antes que las campañas.
+  assert.match(pagina, /const enlacesDe = \(/)
+  assert.ok(pagina.indexOf('template:${template.id}') < pagina.indexOf('campaign:${campaign.id}'))
+  assert.match(pagina, /const selectedMemberLinks = enlacesDe\(linkOwnerRole, linkOwnerCode\)/)
+  assert.match(pagina, /motivo: code \? 'sin_destino' : 'sin_codigo'/)
+  assert.match(pagina, /enlaces=\{enlacesPorPersona\}/)
+  const panel = leer('components/commissions/CommissionControlCenter.tsx')
+  assert.match(panel, /Copiar enlace/)
+  assert.match(panel, /Sin código de atribución/)
+  assert.match(panel, /Sin destino de enlace para este rol/)
+  assert.match(panel, /!restricted && enlaces\[person\.userId\]/)
+})

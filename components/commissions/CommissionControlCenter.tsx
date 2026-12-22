@@ -1,7 +1,8 @@
 'use client'
 
 import Link from 'next/link'
-import { ArrowRight, Banknote, Clock3, ReceiptText, Users } from 'lucide-react'
+import { ArrowRight, Banknote, Clock3, Copy, ReceiptText, Users } from 'lucide-react'
+import { toast } from 'sonner'
 import { formatCurrency } from '@/lib/utils'
 import {
   buildTeamCommissionSummary,
@@ -16,6 +17,19 @@ import type { FilaFutura } from '@/lib/commissions/future-response'
 import type { ParticipantType } from '@/lib/types/database'
 
 type FutureCommission = Pick<FilaFutura, 'dueDate' | 'amount'> & Partial<Pick<FilaFutura, 'exento' | 'estado'>>
+
+/** Enlace personal de una persona, ya resuelto por la pantalla; `motivo` dice qué falta cuando no hay `url`. */
+export type EnlacePanel = { url: string | null; nombre: string | null; motivo: 'sin_codigo' | 'sin_destino' | null }
+
+const copiarEnlace = async (enlace: EnlacePanel) => {
+  if (!enlace.url) return
+  try {
+    await navigator.clipboard.writeText(enlace.url)
+    toast.success('Enlace personal copiado', { description: enlace.nombre ?? undefined })
+  } catch {
+    toast.error('No se pudo copiar el enlace')
+  }
+}
 
 const ROLE_LABEL: Record<ParticipantType, string> = {
   setter: 'Setter',
@@ -48,6 +62,7 @@ export function CommissionControlCenter({
   restricted,
   tenant,
   personasSinFilas = [],
+  enlaces = {},
 }: {
   rows: CommissionDashboardRow[]
   future: FutureCommission[]
@@ -59,6 +74,8 @@ export function CommissionControlCenter({
   tenant: string
   /** Equipo comisionable (ya filtrado por persona/tipo/búsqueda): se muestra a 0 si aún no tiene comisiones. */
   personasSinFilas?: PersonaComisionable[]
+  /** Enlace personal por id de usuario (solo administración). */
+  enlaces?: Record<string, EnlacePanel>
 }) {
   const settlement = commissionSettlementSummary(rows)
   // Una cuota se paga el mes SIGUIENTE a su vencimiento (motor: getLiquidationMonth): la previsión del mes que
@@ -176,6 +193,34 @@ export function CommissionControlCenter({
                       )}
                     </div>
                     <p className="ml-7 mt-0.5 text-xs text-muted-foreground">{ROLE_LABEL[person.participantType]}</p>
+                    {!restricted && enlaces[person.userId] && (
+                      <div className="ml-7 mt-1 text-xs">
+                        {enlaces[person.userId].url ? (
+                          <button
+                            type="button"
+                            onClick={() => void copiarEnlace(enlaces[person.userId])}
+                            className="inline-flex items-center gap-1 text-brand-400 hover:text-brand-300"
+                            title={enlaces[person.userId].nombre ?? undefined}
+                          >
+                            <Copy className="h-3 w-3" aria-hidden="true" />
+                            Copiar enlace
+                          </button>
+                        ) : (
+                          <Link
+                            href={
+                              enlaces[person.userId].motivo === 'sin_codigo'
+                                ? `/${tenant}/settings/users`
+                                : `/${tenant}/recursos/enlaces`
+                            }
+                            className="text-amber-400 underline-offset-4 hover:underline"
+                          >
+                            {enlaces[person.userId].motivo === 'sin_codigo'
+                              ? 'Sin código de atribución · Generar'
+                              : 'Sin destino de enlace para este rol · Configurar'}
+                          </Link>
+                        )}
+                      </div>
+                    )}
                     <div className="ml-7 mt-2 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
                       <div
                         className="h-full rounded-full bg-brand-500"

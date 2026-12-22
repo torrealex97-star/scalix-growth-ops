@@ -9,7 +9,7 @@ import { createClient } from '@/lib/supabase/client'
 import { interpretarRespuestaFuturas, type FilaFutura } from '@/lib/commissions/future-response'
 import { CommissionsTable } from '@/components/commissions/CommissionsTable'
 import { CommissionInvoicePanel } from '@/components/commissions/CommissionInvoicePanel'
-import { CommissionControlCenter } from '@/components/commissions/CommissionControlCenter'
+import { CommissionControlCenter, type EnlacePanel } from '@/components/commissions/CommissionControlCenter'
 import { MonthRangeInputs } from '@/components/os/MonthRangeInputs'
 import { CommissionMonthlyStatement } from '@/components/commissions/CommissionMonthlyStatement'
 import { construirResumenMensual, impagosVencidos } from '@/lib/commissions/mensual'
@@ -584,25 +584,45 @@ export default function CommissionsPage() {
       : linkOwner.roles?.key
     : null
   const linkOwnerCode = linkOwner?.tracking_code || linkOwner?.affiliate_code || null
-  const selectedMemberLinks =
-    linkOwnerRole && linkOwnerCode
-      ? [
-          ...activeCampaigns.map((campaign) => ({
-            id: `campaign:${campaign.id}`,
-            name: campaign.name,
-            url: enlaceDeRol(campaign.base_url, linkOwnerRole, linkOwnerCode),
-          })),
-          ...linkTemplates
-            .filter((template) => template.applies_to?.includes(linkOwnerRole))
-            .map((template) => ({
-              id: `template:${template.id}`,
-              name: template.name,
-              url: enlaceDeRol(template.base_url, linkOwnerRole, linkOwnerCode),
-            })),
-        ].filter((link, index, links) => links.findIndex((candidate) => candidate.url === link.url) === index)
-      : []
+  // Destinos del enlace personal de una persona: primero las plantillas de SU rol (p. ej. la agenda de setters) y
+  // después las campañas activas. Un único cálculo para el perfil y para el panel por persona.
+  const enlacesDe = (roleKey: string | null | undefined, code: string | null | undefined) => {
+    if (!roleKey || !code) return []
+    return [
+      ...linkTemplates
+        .filter((template) => template.applies_to?.includes(roleKey))
+        .map((template) => ({
+          id: `template:${template.id}`,
+          name: template.name,
+          url: enlaceDeRol(template.base_url, roleKey, code),
+        })),
+      ...activeCampaigns.map((campaign) => ({
+        id: `campaign:${campaign.id}`,
+        name: campaign.name,
+        url: enlaceDeRol(campaign.base_url, roleKey, code),
+      })),
+    ].filter((link, index, links) => links.findIndex((candidate) => candidate.url === link.url) === index)
+  }
+  const selectedMemberLinks = enlacesDe(linkOwnerRole, linkOwnerCode)
   const activeMemberLink =
     selectedMemberLinks.find((link) => link.id === selectedLinkId) ?? selectedMemberLinks[0] ?? null
+
+  // Enlace personal de cada persona del equipo comisionable, para enseñarlo en el propio panel sin abrir el perfil.
+  // Si falta algo se dice qué (código de atribución o destino del enlace) en vez de dejar la fila muda.
+  const enlacesPorPersona = (() => {
+    const mapa: Record<string, EnlacePanel> = {}
+    if (!canApprove) return mapa
+    for (const m of commissionableMembers) {
+      const roleKey = Array.isArray(m.roles) ? m.roles[0]?.key : m.roles?.key
+      if (!roleKey || !['setter', 'closer', 'cold_caller', 'affiliate'].includes(roleKey)) continue
+      const code = m.tracking_code || m.affiliate_code || null
+      const primero = enlacesDe(roleKey, code)[0]
+      mapa[m.id] = primero
+        ? { url: primero.url, nombre: primero.name, motivo: null }
+        : { url: null, nombre: null, motivo: code ? 'sin_destino' : 'sin_codigo' }
+    }
+    return mapa
+  })()
 
   const copyMemberLink = async () => {
     if (!activeMemberLink) return
@@ -857,6 +877,7 @@ export default function CommissionsPage() {
         restricted={esColaborador}
         tenant={tenant}
         personasSinFilas={personasSinFilas}
+        enlaces={enlacesPorPersona}
       />
 
       {canApprove && filterMember !== 'all' && ['affiliate', 'collaborator', 'all'].includes(filterType) && (
