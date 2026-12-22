@@ -38,6 +38,13 @@ export type GhlDocument = {
 
 export type GhlResponse = { documents?: GhlDocument[]; total?: number | string | null }
 
+const ROLES_IMPORTAR_GHL = new Set(['admin', 'director', 'manager'])
+
+/** Permiso único para importar contratos de GHL: botón de la pantalla y API usan el mismo criterio. */
+export function puedeImportarContratosGhl(isSuperAdmin: boolean, role: string | null | undefined): boolean {
+  return isSuperAdmin || ROLES_IMPORTAR_GHL.has(role ?? '')
+}
+
 export type ContactoMin = { id: string; ghl_contact_id: string | null; email: string | null }
 export type ContratoExistenteMin = { signer_data: unknown }
 

@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { AttachSignedContractButton } from '@/components/contracts/AttachSignedContractButton'
 import { SignedContractPdfButton } from '@/components/contracts/SignedContractPdfButton'
 import { useSesion, useTenant, useTenantId } from '@/lib/tenant-context'
+import { puedeImportarContratosGhl } from '@/lib/contracts/ghl-import'
 
 const STATUSES = [
   { value: 'pendiente', label: 'Pendiente' },
@@ -55,7 +56,7 @@ export default function ContratosPage() {
   const [showNew, setShowNew] = useState(false)
   const [nc, setNc] = useState({ contact_id: '', title: '', url: '', status: 'pendiente' })
   const [importing, setImporting] = useState(false)
-  const puedeImportar = !!sesion && (sesion.isSuperAdmin || ['admin', 'director', 'manager'].includes(sesion.rol ?? ''))
+  const puedeImportar = !!sesion && puedeImportarContratosGhl(sesion.isSuperAdmin, sesion.rol)
 
   // Estable entre renders: el efecto lo recarga solo si cambia la subcuenta.
   const load = useCallback(async () => {

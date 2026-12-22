@@ -3,6 +3,7 @@ import { requireTenant } from '@/lib/auth/requireTenant'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import {
   prepararImportacionGhl,
+  puedeImportarContratosGhl,
   totalDocumentosGhl,
   type GhlDocument,
   type GhlResponse,
@@ -13,7 +14,6 @@ import { fetchAllRows } from '@/lib/supabase/paginate'
 export const runtime = 'nodejs'
 export const maxDuration = 60
 
-const ROLES = new Set(['admin', 'director', 'manager'])
 const GHL_BASE = 'https://services.leadconnectorhq.com'
 const PRESUPUESTO_MS = 45_000
 const LOTE = 100
@@ -58,7 +58,7 @@ export async function POST(_req: Request, { params }: { params: Promise<{ tenant
   const { tenant } = await params
   const t = await requireTenant(tenant)
   if ('error' in t) return t.error
-  if (!t.isSuperAdmin && (!t.role || !ROLES.has(t.role))) {
+  if (!puedeImportarContratosGhl(t.isSuperAdmin, t.role)) {
     return NextResponse.json({ error: 'No tienes permiso para importar contratos' }, { status: 403 })
   }
 

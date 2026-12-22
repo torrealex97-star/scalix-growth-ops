@@ -178,6 +178,10 @@ function estadoAlumno(
   return { onboarded, graduado }
 }
 
+function estaAgendado(r: StudentRow): boolean {
+  return !!r.onboarding_scheduled_at || !!r.onboarding_date
+}
+
 // Vistas rápidas del funnel de onboarding (filtros del pipeline).
 type OnbView = 'all' | 'sin_click' | 'click' | 'agendado' | 'onboarded'
 
@@ -195,13 +199,13 @@ function matchesOnbView(
       return (
         !!row.accesos_enviados_at &&
         !row.accesos_abiertos_at &&
-        !row.onboarding_scheduled_at &&
+        !estaAgendado(row) &&
         !estadoAlumno(row, pasoPorId, progreso).onboarded
       )
     case 'click':
       return !!row.accesos_abiertos_at
     case 'agendado':
-      return !!row.onboarding_scheduled_at || !!row.onboarding_date
+      return estaAgendado(row)
     case 'onboarded':
       return estadoAlumno(row, pasoPorId, progreso).onboarded
   }
@@ -597,7 +601,7 @@ export default function StudentsPage() {
   const funnel = useMemo(() => {
     const enviados = periodRows.filter((r) => r.accesos_enviados_at).length
     const clicks = periodRows.filter((r) => r.accesos_abiertos_at).length
-    const agendados = periodRows.filter((r) => r.onboarding_scheduled_at || r.onboarding_date).length
+    const agendados = periodRows.filter(estaAgendado).length
     const onboarded = periodRows.filter((r) => estadoAlumno(r, pasoPorId, progreso).onboarded).length
     const sinClick = periodRows.filter((r) => matchesOnbView(r, 'sin_click', pasoPorId, progreso)).length
     return {

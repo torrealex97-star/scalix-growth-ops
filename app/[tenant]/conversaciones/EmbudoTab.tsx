@@ -150,28 +150,29 @@ export default function EmbudoTab() {
                   </tr>
                 </thead>
                 <tbody>
-                  {datos.porSetter.map((s) => (
-                    <tr key={s.setterId ?? 'sin-setter'} className="border-b border-border/50 last:border-0">
-                      <td className="py-2.5 pr-3 font-medium text-foreground">{s.nombre}</td>
-                      <td className="py-2.5 pr-3 text-right tabular-nums text-foreground">
-                        {formatNumber(s.iniciadas)}
-                      </td>
-                      <td className="hidden py-2.5 pr-3 text-right tabular-nums text-foreground md-table-cell">
-                        {s.conEnlace === null ? '—' : formatNumber(s.conEnlace)}
-                      </td>
-                      <td className="py-2.5 pr-3 text-right tabular-nums text-foreground">
-                        {formatNumber(s.agendadas)}
-                      </td>
-                      <td className="hidden py-2.5 pr-3 text-right tabular-nums text-muted-foreground md-table-cell">
-                        {proporcion(s.agendadas, s.iniciadas) === null
-                          ? '—'
-                          : formatPercent(proporcion(s.agendadas, s.iniciadas), 0)}
-                      </td>
-                      <td className="hidden py-2.5 text-right tabular-nums text-foreground sm-table-cell">
-                        {formatNumber(s.ventas)}
-                      </td>
-                    </tr>
-                  ))}
+                  {datos.porSetter.map((s) => {
+                    const agendaPct = proporcion(s.agendadas, s.iniciadas)
+                    return (
+                      <tr key={s.setterId ?? 'sin-setter'} className="border-b border-border/50 last:border-0">
+                        <td className="py-2.5 pr-3 font-medium text-foreground">{s.nombre}</td>
+                        <td className="py-2.5 pr-3 text-right tabular-nums text-foreground">
+                          {formatNumber(s.iniciadas)}
+                        </td>
+                        <td className="hidden py-2.5 pr-3 text-right tabular-nums text-foreground md-table-cell">
+                          {s.conEnlace === null ? '—' : formatNumber(s.conEnlace)}
+                        </td>
+                        <td className="py-2.5 pr-3 text-right tabular-nums text-foreground">
+                          {formatNumber(s.agendadas)}
+                        </td>
+                        <td className="hidden py-2.5 pr-3 text-right tabular-nums text-muted-foreground md-table-cell">
+                          {agendaPct === null ? '—' : formatPercent(agendaPct, 0)}
+                        </td>
+                        <td className="hidden py-2.5 text-right tabular-nums text-foreground sm-table-cell">
+                          {formatNumber(s.ventas)}
+                        </td>
+                      </tr>
+                    )
+                  })}
                 </tbody>
               </table>
             )}

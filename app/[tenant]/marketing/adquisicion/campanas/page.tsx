@@ -716,60 +716,58 @@ export default function CampaignsPage() {
         </button>
       </div>
 
-      {(view === 'revenue' || view === 'meta' || view === 'campaigns' || view === 'ads') && (
-        <PeriodFilterBar
-          preset={periodPreset}
-          onPresetChange={setPeriodPreset}
-          customFrom={customFrom}
-          customTo={customTo}
-          onCustomFromChange={setCustomFrom}
-          onCustomToChange={setCustomTo}
-          onClear={() => {
-            setPeriodPreset('all')
-            setCustomFrom('')
-            setCustomTo('')
-            setAccountFilter('all')
-            setSelectedCampaignIds([])
-          }}
-          hasActiveFilters={periodPreset !== 'all' || accountFilter !== 'all' || selectedCampaignIds.length > 0}
-        >
-          {accounts.length > 1 && (
-            <div className="space-y-1.5">
-              <label htmlFor="campaign-account-filter" className="block text-xs text-muted-foreground">
-                Cuenta publicitaria
-              </label>
-              <select
-                id="campaign-account-filter"
-                value={accountFilter}
-                onChange={(e) => {
-                  setAccountFilter(e.target.value)
-                  setSelectedCampaignIds([])
-                }}
-                className="h-9 w-full rounded-lg border border-border bg-muted px-3 text-sm text-foreground focus:border-brand-500 focus:outline-none"
-              >
-                <option value="all">Todas ({accounts.length})</option>
-                {accounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-          <div className="min-w-0 space-y-1.5">
-            <span className="block text-xs text-muted-foreground">Campañas</span>
-            <MultiSelect
-              options={campaignOptions}
-              value={selectedCampaignIds}
-              onChange={setSelectedCampaignIds}
-              placeholder="Campañas"
-              allLabel={`Todas (${campaignOptions.length})`}
-              searchPlaceholder="Buscar campaña…"
-              className="h-9 w-full min-w-0"
-            />
+      <PeriodFilterBar
+        preset={periodPreset}
+        onPresetChange={setPeriodPreset}
+        customFrom={customFrom}
+        customTo={customTo}
+        onCustomFromChange={setCustomFrom}
+        onCustomToChange={setCustomTo}
+        onClear={() => {
+          setPeriodPreset('all')
+          setCustomFrom('')
+          setCustomTo('')
+          setAccountFilter('all')
+          setSelectedCampaignIds([])
+        }}
+        hasActiveFilters={periodPreset !== 'all' || accountFilter !== 'all' || selectedCampaignIds.length > 0}
+      >
+        {accounts.length > 1 && (
+          <div className="space-y-1.5">
+            <label htmlFor="campaign-account-filter" className="block text-xs text-muted-foreground">
+              Cuenta publicitaria
+            </label>
+            <select
+              id="campaign-account-filter"
+              value={accountFilter}
+              onChange={(e) => {
+                setAccountFilter(e.target.value)
+                setSelectedCampaignIds([])
+              }}
+              className="h-9 w-full rounded-lg border border-border bg-muted px-3 text-sm text-foreground focus:border-brand-500 focus:outline-none"
+            >
+              <option value="all">Todas ({accounts.length})</option>
+              {accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
           </div>
-        </PeriodFilterBar>
-      )}
+        )}
+        <div className="min-w-0 space-y-1.5">
+          <span className="block text-xs text-muted-foreground">Campañas</span>
+          <MultiSelect
+            options={campaignOptions}
+            value={selectedCampaignIds}
+            onChange={setSelectedCampaignIds}
+            placeholder="Campañas"
+            allLabel={`Todas (${campaignOptions.length})`}
+            searchPlaceholder="Buscar campaña…"
+            className="h-9 w-full min-w-0"
+          />
+        </div>
+      </PeriodFilterBar>
 
       {view === 'revenue' && (
         <RevenueAttributionView

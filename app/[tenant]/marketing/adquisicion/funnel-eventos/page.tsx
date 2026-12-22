@@ -127,8 +127,8 @@ export default function FunnelEventosPage() {
       )}
       {data?.truncated && (
         <div role="status" className="rounded-lg border border-border bg-muted p-4 text-sm text-foreground">
-          Hay más eventos de los que se pueden leer de una vez ({formatNumber(data.eventosLeidos)} leídos): las cifras
-          pueden quedarse cortas. Acota el periodo.
+          Hay más eventos o citas de los que se pueden leer de una vez ({formatNumber(data.eventosLeidos)} leídos): las
+          cifras pueden quedarse cortas. Acota el periodo.
         </div>
       )}
       {data && data.agendaCrm === false && (

@@ -8,6 +8,7 @@ import {
   firmaDocumentoGhl,
   idDocumentoGhl,
   prepararImportacionGhl,
+  puedeImportarContratosGhl,
   totalDocumentosGhl,
   urlDocumentoGhl,
 } from '../lib/contracts/ghl-import.ts'
@@ -138,7 +139,16 @@ test('importación idempotente: primera pasada crea, repetir omite y solo añade
   assert.equal(conNuevo.nuevas[0].ghlDocumentId, 'doc-3')
 })
 
-test('la API permite importar al superadmin igual que el botón de la pantalla', () => {
-  const src = readFileSync('app/api/[tenant]/evergreen/contracts/import-ghl/route.ts', 'utf8')
-  assert.match(src, /!t\.isSuperAdmin && \(!t\.role \|\| !ROLES\.has\(t\.role\)\)/)
+test('el permiso de importación es uno solo en API y pantalla: superadmin o liderazgo', () => {
+  for (const rol of ['admin', 'director', 'manager']) {
+    assert.equal(puedeImportarContratosGhl(false, rol), true, `debería permitir a ${rol}`)
+  }
+  assert.equal(puedeImportarContratosGhl(true, null), true, 'el superadmin puede sin rol funcional')
+  assert.equal(puedeImportarContratosGhl(false, 'setter'), false)
+  assert.equal(puedeImportarContratosGhl(false, null), false)
+
+  const route = readFileSync('app/api/[tenant]/evergreen/contracts/import-ghl/route.ts', 'utf8')
+  const page = readFileSync('app/[tenant]/contratos/page.tsx', 'utf8')
+  assert.match(route, /puedeImportarContratosGhl\(t\.isSuperAdmin, t\.role\)/)
+  assert.match(page, /puedeImportarContratosGhl\(sesion\.isSuperAdmin, sesion\.rol\)/)
 })
