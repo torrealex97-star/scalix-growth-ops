@@ -3,10 +3,36 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { AlertTriangle, Bell, Eye, Info, Loader2, Mail, Phone, PhoneCall, RefreshCw, Wallet } from 'lucide-react'
+import {
+  AlertTriangle,
+  Bell,
+  Camera,
+  Eye,
+  Info,
+  Loader2,
+  Mail,
+  Phone,
+  PhoneCall,
+  RefreshCw,
+  Wallet,
+} from 'lucide-react'
 import { toast } from 'sonner'
+import {
+  BUCKET_EVIDENCIAS,
+  ESTADO_EVIDENCIA_LABEL,
+  MAX_BYTES_EVIDENCIA,
+  validarEvidenciaEntrada,
+} from '@/lib/cold-calling/evidencia-reglas'
 import { ordenarLeadsDeLista } from '@/lib/cold-calling/orden'
-import { CLASE_TONO, textoTramos, type Estado, type Lead, type ListaResponse } from '@/components/cold-calling/tipos'
+import {
+  CLASE_TONO,
+  textoTramos,
+  type Estado,
+  type EvidenciaLead,
+  type Lead,
+  type ListaResponse,
+} from '@/components/cold-calling/tipos'
+import { createClient } from '@/lib/supabase/client'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -229,6 +255,11 @@ function Lista() {
     // `ahora` cambia en cada render; el orden solo debe recalcularse cuando cambian los datos o el filtro.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [leads, filtro, q])
+
+  const evidenciasAbierto = useMemo(
+    () => (abierto ? (data?.evidencias ?? []).filter((e) => e.assignmentId === abierto.id) : []),
+    [abierto, data?.evidencias]
+  )
 
   const cuenta = (f: Filtro) =>
     leads.filter((l) =>
@@ -702,6 +733,8 @@ function Lista() {
         estados={estados}
         soloLectura={soloLectura}
         guardando={guardando !== null}
+        evidencias={evidenciasAbierto}
+        onEvidenciasCambian={() => cargar(true)}
         onCerrar={() => setAbierto(null)}
         onGuardar={guardar}
       />
@@ -715,6 +748,8 @@ function FichaLead({
   estados,
   soloLectura,
   guardando,
+  evidencias,
+  onEvidenciasCambian,
   onCerrar,
   onGuardar,
 }: {
@@ -723,6 +758,8 @@ function FichaLead({
   estados: Estado[]
   soloLectura: boolean
   guardando: boolean
+  evidencias: EvidenciaLead[]
+  onEvidenciasCambian: () => Promise<void>
   onCerrar: () => void
   onGuardar: (
     lead: Lead,
@@ -732,8 +769,112 @@ function FichaLead({
   // El borrador local gana a la nota guardada: es lo que estaba escribiendo cuando se fue la página.
   const [nota, setNota] = useState(() => (lead ? (leerBorrador(tenant, lead.id) ?? lead.notes ?? '') : ''))
   const [cuando, setCuando] = useState(() => aLocal(lead?.recordatorioAt ?? null))
+  const [subiendoCaptura, setSubiendoCaptura] = useState(false)
+  const [capturaError, setCapturaError] = useState<string | null>(null)
+  // La imagen queda en memoria para reintentar la subida si falla la red (mismo id y misma ruta).
+  const [archivoReintento, setArchivoReintento] = useState<File | null>(null)
+  const inputCaptura = useRef<HTMLInputElement | null>(null)
   const estadoPulsado = useRef(false)
   if (!lead) return <Sheet open={false} />
+
+  const base = `/api/${tenant}/evergreen/cold-calling`
+  const pendiente = evidencias.find((e) => e.status === 'pendiente') ?? null
+  const bloqueaEstado = pendiente !== null || subiendoCaptura
+
+  const subirCaptura = async (file: File) => {
+    if (soloLectura) return
+    let entrada: { mimeType: string; sizeBytes: number }
+    try {
+      entrada = validarEvidenciaEntrada({ mimeType: file.type, sizeBytes: file.size })
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'Captura no válida'
+      setCapturaError(msg)
+      toast.error(msg)
+      return
+    }
+    setCapturaError(null)
+    setSubiendoCaptura(true)
+    try {
+      const r1 = await fetch(base, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          accion: 'captura_preparar',
+          id: lead.id,
+          fileName: file.name,
+          mimeType: entrada.mimeType,
+          sizeBytes: entrada.sizeBytes,
+        }),
+      })
+      const j1 = await r1.json().catch(() => ({}))
+      if (!r1.ok) throw new Error(j1.error || 'No se pudo preparar la subida de la captura')
+      const subida = j1.subida as { path?: string; token?: string } | undefined
+      const evidenciaId = j1.evidencia?.id as string | undefined
+      if (!subida?.path || !subida.token || !evidenciaId) throw new Error('La respuesta de subida no es válida')
+
+      const sb = createClient()
+      const { error: errSubida } = await sb.storage
+        .from(BUCKET_EVIDENCIAS)
+        .uploadToSignedUrl(subida.path, subida.token, file, { contentType: entrada.mimeType })
+      if (errSubida) throw new Error(`No se pudo subir la captura: ${errSubida.message}`)
+
+      const r2 = await fetch(base, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accion: 'captura_confirmar', id: evidenciaId }),
+      })
+      const j2 = await r2.json().catch(() => ({}))
+      if (!r2.ok) throw new Error(j2.error || 'No se pudo confirmar la captura')
+      setArchivoReintento(null)
+      toast.success('Captura subida. Queda pendiente de revisión.')
+      await onEvidenciasCambian()
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'Error de conexión'
+      setCapturaError(msg)
+      setArchivoReintento(file)
+      toast.error(`${msg}. Puedes reintentar la subida.`)
+      await onEvidenciasCambian()
+    } finally {
+      setSubiendoCaptura(false)
+    }
+  }
+
+  const descartarCaptura = async (id: string) => {
+    setSubiendoCaptura(true)
+    setCapturaError(null)
+    try {
+      const r = await fetch(base, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accion: 'captura_descartar', id }),
+      })
+      const j = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(j.error || 'No se pudo quitar la captura')
+      setArchivoReintento(null)
+      await onEvidenciasCambian()
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'Error de conexión'
+      setCapturaError(msg)
+      toast.error(msg)
+    } finally {
+      setSubiendoCaptura(false)
+    }
+  }
+
+  const verCaptura = async (id: string) => {
+    try {
+      const r = await fetch(base, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accion: 'captura_url', id }),
+      })
+      const j = await r.json().catch(() => ({}))
+      if (!r.ok || !j.url) throw new Error(j.error || 'No se pudo abrir la captura')
+      window.open(String(j.url), '_blank', 'noopener,noreferrer')
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'No se pudo abrir la captura')
+    }
+  }
 
   const notaSucia = nota.trim() !== (lead.notes ?? '')
   const guardarNota = async () => {
@@ -743,6 +884,7 @@ function FichaLead({
   // Al marcar un estado se guarda también la nota pendiente en la MISMA petición. Si se pulsa el
   // estado que ya tenía, solo se guarda la nota (si la hay): la petición repetida no suma intentos.
   const guardarConEstado = async (status: string) => {
+    if (bloqueaEstado) return
     const cambios: { status?: string; notes?: string | null } = {}
     if (lead.status !== status) cambios.status = status
     if (!soloLectura && notaSucia) cambios.notes = nota.trim() || null
@@ -794,8 +936,159 @@ function FichaLead({
           )}
         </div>
 
-        <fieldset className="mt-6" disabled={soloLectura || guardando}>
+        <div className="mt-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-foreground">Capturas de llamada</h3>
+            {!soloLectura && (
+              <>
+                <input
+                  ref={inputCaptura}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/heic"
+                  className="sr-only"
+                  aria-label="Elegir captura de llamada"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0]
+                    e.target.value = ''
+                    if (f) void subirCaptura(f)
+                  }}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className={BOTON_TACTIL}
+                  disabled={subiendoCaptura}
+                  onClick={() => inputCaptura.current?.click()}
+                >
+                  {subiendoCaptura ? (
+                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Camera className="mr-1.5 h-3.5 w-3.5" />
+                  )}
+                  {subiendoCaptura ? 'Subiendo…' : 'Subir captura'}
+                </Button>
+              </>
+            )}
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground">
+            PNG, JPG, WEBP o HEIC hasta {Math.round(MAX_BYTES_EVIDENCIA / (1024 * 1024))} MB. Las capturas se revisan a
+            mano; una pendiente de subir bloquea el cambio de estado.
+          </p>
+
+          {pendiente && (
+            <div
+              role="status"
+              className="mt-2 rounded-md border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-700 dark:text-amber-300"
+            >
+              <p>Hay una captura pendiente de subir. No puedes cambiar el estado hasta completarla o quitarla.</p>
+              {!soloLectura && !capturaError && archivoReintento && (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className={BOTON_TACTIL}
+                    disabled={subiendoCaptura}
+                    onClick={() => void subirCaptura(archivoReintento)}
+                  >
+                    Reintentar
+                  </Button>
+                </div>
+              )}
+              {!soloLectura && (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className={BOTON_TACTIL}
+                    disabled={subiendoCaptura}
+                    onClick={() => void descartarCaptura(pendiente.id)}
+                  >
+                    Quitar
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {capturaError && (
+            <div
+              role="alert"
+              className="mt-2 rounded-md border border-red-500/30 bg-red-500/10 p-2.5 text-xs text-red-600 dark:text-red-300"
+            >
+              <p>{capturaError}</p>
+              {!soloLectura && archivoReintento && (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className={BOTON_TACTIL}
+                    disabled={subiendoCaptura}
+                    onClick={() => void subirCaptura(archivoReintento)}
+                  >
+                    Reintentar
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {evidencias.length > 0 && (
+            <ul className="mt-3 space-y-1.5">
+              {evidencias.map((ev) => (
+                <li
+                  key={ev.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border px-2.5 py-2 text-xs"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate font-medium text-foreground">{ev.fileName}</p>
+                    <p className="mt-0.5 text-muted-foreground">
+                      {formatDateTime(ev.createdAt)}{' '}
+                      <span
+                        className={cn(
+                          'inline-block rounded border px-1.5 py-0.5 text-2xs',
+                          CLASE_TONO[
+                            ev.status === 'pendiente'
+                              ? 'aviso'
+                              : ev.status === 'subida'
+                                ? 'info'
+                                : ev.status === 'aprobada'
+                                  ? 'bien'
+                                  : 'mal'
+                          ]
+                        )}
+                      >
+                        {ESTADO_EVIDENCIA_LABEL[ev.status]}
+                      </span>
+                    </p>
+                  </div>
+                  {ev.status !== 'pendiente' && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className={BOTON_TACTIL}
+                      onClick={() => void verCaptura(ev.id)}
+                    >
+                      <Eye className="mr-1 h-3.5 w-3.5" /> Ver
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <fieldset className="mt-6" disabled={soloLectura || guardando || bloqueaEstado}>
           <legend className="text-sm font-semibold text-foreground">Estado</legend>
+          {bloqueaEstado && !soloLectura && (
+            <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
+              Termina o quita la captura pendiente para cambiar el estado.
+            </p>
+          )}
           <div className="mt-2 grid gap-1.5">
             {estados.map((e) => (
               <button

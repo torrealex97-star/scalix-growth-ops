@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requirePantalla } from '@/lib/auth/requirePantalla'
 import { leerAjustes } from '@/lib/cold-calling/config'
 import { ESTADOS } from '@/lib/cold-calling/estados'
+import { confirmarEvidencia, descartarEvidencia, prepararEvidencia, urlEvidencia } from '@/lib/cold-calling/evidencias'
 import { actualizarLead } from '@/lib/cold-calling/operaciones'
 import { callersDelTenant, panelCaller } from '@/lib/cold-calling/panel'
 import { ErrorColdCalling, esCaller, esUuid, puedeGestionarColdCalling } from '@/lib/cold-calling/policy'
@@ -72,11 +73,18 @@ type Cuerpo = {
   recordatorioAt?: unknown
   esperado?: unknown
   launch?: unknown
+  fileName?: unknown
+  mimeType?: unknown
+  sizeBytes?: unknown
 }
 
 // POST /api/[tenant]/evergreen/cold-calling
 //   { accion: 'lead', id, status?, notes?, recordatorioAt?, esperado? } → marca un lead propio
 //   { accion: 'pedir_mas', launch? }                                     → una tanda más de leads
+//   { accion: 'captura_preparar', id, fileName, mimeType, sizeBytes }     → prepara subida (fila pendiente)
+//   { accion: 'captura_confirmar', id }                                  → confirma la subida al bucket
+//   { accion: 'captura_descartar', id }                                  → quita una captura pendiente
+//   { accion: 'captura_url', id }                                        → enlace firmado de 60 s
 export async function POST(req: NextRequest, { params }: { params: Promise<{ tenant: string }> }) {
   const { tenant } = await params
   const auth = await requirePantalla(tenant, '/llamadas')
@@ -113,6 +121,44 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
           intentos: lead.intentos,
           updatedAt: lead.updated_at,
         },
+      })
+    }
+
+    if (body.accion === 'captura_preparar') {
+      if (!esUuid(body.id)) throw new ErrorColdCalling('Falta el lead')
+      const lim = limitar(`cold-calling:captura:${auth.tenantId}:${auth.userId}`, 30, 60_000)
+      if (!lim.ok) throw new ErrorColdCalling('Demasiadas capturas seguidas. Espera unos segundos.', 409)
+      const r = await prepararEvidencia(sb, auth.tenantId, {
+        assignmentId: body.id,
+        actorId: auth.userId,
+        fileName: body.fileName,
+        mimeType: body.mimeType,
+        sizeBytes: body.sizeBytes,
+      })
+      return NextResponse.json({ ok: true, ...r })
+    }
+
+    if (body.accion === 'captura_confirmar') {
+      if (!esUuid(body.id)) throw new ErrorColdCalling('Falta la captura')
+      return NextResponse.json({
+        ok: true,
+        evidencia: await confirmarEvidencia(sb, auth.tenantId, { id: body.id, actorId: auth.userId }),
+      })
+    }
+
+    if (body.accion === 'captura_descartar') {
+      if (!esUuid(body.id)) throw new ErrorColdCalling('Falta la captura')
+      return NextResponse.json({
+        ok: true,
+        ...(await descartarEvidencia(sb, auth.tenantId, { id: body.id, actorId: auth.userId, esGestor: gestor })),
+      })
+    }
+
+    if (body.accion === 'captura_url') {
+      if (!esUuid(body.id)) throw new ErrorColdCalling('Falta la captura')
+      return NextResponse.json({
+        ok: true,
+        ...(await urlEvidencia(sb, auth.tenantId, { id: body.id, actorId: auth.userId, esGestor: gestor })),
       })
     }
 

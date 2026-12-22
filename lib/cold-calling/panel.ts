@@ -4,6 +4,7 @@ import { leerPaginado, trozos } from '@/lib/launch/filas'
 import type { Lanzamiento } from '@/lib/launch/lanzamientos'
 import { leerVentasColdCalling, resumenDinero, type VentaDeCaller } from './comisiones'
 import type { AjustesColdCalling } from './config'
+import { leerEvidencias } from './evidencias'
 import { ESTADOS_CERRADOS, ESTADOS_CONTACTADO, type EstadoLead } from './estados'
 import { ROL_CALLER } from './policy'
 
@@ -197,12 +198,13 @@ export async function panelCaller(
   tenantId: string,
   e: { launch: Lanzamiento; callerId: string; ajustes: AjustesColdCalling }
 ) {
-  const [mios, equipo, callers, ventasTodas] = await Promise.all([
+  const [mios, equipo, callers, ventasTodas, evidencias] = await Promise.all([
     leerLeads(sb, tenantId, e.launch.id, e.callerId),
     // Para el ranking basta con los contadores de cada una: sin datos de contacto de leads ajenos.
     leerLeads(sb, tenantId, e.launch.id, null, PROYECCION_CONTADORES),
     callersDelTenant(sb, tenantId),
     leerVentasColdCalling(sb, tenantId, e.ajustes.tramos),
+    leerEvidencias(sb, tenantId, e.launch.id, e.callerId),
   ])
   const yo = callers.find((c) => c.id === e.callerId)
   const misVentas = ventasTodas.filter((v) => v.callerId === e.callerId && v.launchId === e.launch.id)
@@ -213,6 +215,7 @@ export async function panelCaller(
 
   return {
     leads: mios.filas.map((f) => aLead(f, conVenta)),
+    evidencias,
     leadsTruncados: mios.truncado,
     stats: mia,
     // Ranking del equipo: actividad y número de ventas. El dinero de las demás NO se enseña.
@@ -279,7 +282,7 @@ export async function panelManager(
   tenantId: string,
   e: { launch: Lanzamiento; ajustes: AjustesColdCalling }
 ) {
-  const [leido, callers, ventasTodas, eventosRes] = await Promise.all([
+  const [leido, callers, ventasTodas, eventosRes, evidencias] = await Promise.all([
     leerLeads(sb, tenantId, e.launch.id, null),
     callersDelTenant(sb, tenantId),
     leerVentasColdCalling(sb, tenantId, e.ajustes.tramos),
@@ -291,6 +294,7 @@ export async function panelManager(
       .neq('tipo', 'asignado')
       .order('created_at', { ascending: false })
       .limit(60),
+    leerEvidencias(sb, tenantId, e.launch.id, null),
   ])
   if (eventosRes.error) throw new Error(`No se pudo leer la actividad: ${eventosRes.error.message}`)
   const eventos = (eventosRes.data ?? []) as FilaEvento[]
@@ -337,6 +341,11 @@ export async function panelManager(
       truncado: leido.truncado,
     },
     atencion,
+    evidencias: evidencias.map((x) => ({
+      ...x,
+      lead: porId.get(x.assignmentId)?.contacts?.full_name || 'Lead',
+      caller: nombreDe.get(x.callerId) ?? '—',
+    })),
     diasInactivo: DIAS_INACTIVO,
     actividad: eventos.map((x) => ({
       id: x.id,

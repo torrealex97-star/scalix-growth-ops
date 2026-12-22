@@ -1,5 +1,8 @@
 // Tipos de las respuestas de /api/[tenant]/evergreen/cold-calling (lista) y …/manager (equipo).
+import type { EvidenciaLead } from '@/lib/cold-calling/evidencia-reglas'
 import type { EstadoLead, TonoEstado } from '@/lib/cold-calling/estados'
+
+export type { EvidenciaLead }
 
 export type Estado = { id: EstadoLead; label: string; ayuda: string; llamada: boolean; tono: TonoEstado }
 export type LanzamientoCC = { id: string; label: string; fecha: string; abierto: boolean; estado: string }
@@ -48,6 +51,7 @@ export type ListaResponse = {
   nombreVista: string | null
   estados?: Estado[]
   leads?: Lead[]
+  evidencias?: EvidenciaLead[]
   leadsTruncados?: boolean
   stats?: {
     asignados: number
@@ -101,6 +105,7 @@ export type ManagerResponse = {
   stats?: StatsCaller[]
   totales?: { asignados: number; porLlamar: number; confirmados: number; ventas: number; truncado: boolean }
   atencion?: (Lead & { caller: string; motivo: 'recordatorio_vencido' | 'sin_actividad' })[]
+  evidencias?: (EvidenciaLead & { lead: string; caller: string })[]
   diasInactivo?: number
   actividad?: {
     id: string

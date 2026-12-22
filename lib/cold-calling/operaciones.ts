@@ -81,6 +81,21 @@ export async function actualizarLead(
     // Repetir el mismo estado no es una llamada nueva: deja la petición idempotente para que un
     // reintento de red no sume otro intento ni otro evento.
     if (status !== actual.status) {
+      // CC-2: una captura pendiente de subir bloquea el cambio de estado del lead.
+      const { data: pendientes, error: errPend } = await sb
+        .from('cold_calling_evidences')
+        .select('id')
+        .eq('tenant_id', tenantId)
+        .eq('assignment_id', actual.id)
+        .eq('status', 'pendiente')
+        .limit(1)
+      if (errPend) throw new Error(`No se pudo comprobar si hay capturas pendientes: ${errPend.message}`)
+      if ((pendientes as { id: string }[] | null)?.length) {
+        throw new ErrorColdCalling(
+          'Hay una captura de llamada pendiente de subir. Complétala o quítala antes de cambiar el estado.',
+          409
+        )
+      }
       set.status = status
       if (esSuya && ESTADOS_LLAMADA.includes(status)) {
         // Cada vez que ELLA cambia a un estado de llamada es un intento, aunque repita "no contesta".
@@ -189,6 +204,17 @@ export async function reasignarLead(
   if (error) throw new Error(`No se pudo reasignar el lead: ${error.message}`)
   const fila = (data as Asignacion[] | null)?.[0]
   if (!fila) throw new ErrorColdCalling('El lead ha cambiado mientras lo reasignabas. Recarga la página.', 409)
+
+  // Una captura que aún no terminó de subirse es de la persona anterior y bloquearía a la nueva:
+  // se descarta al reasignar (las ya subidas se conservan como evidencia).
+  const { error: errPend } = await sb
+    .from('cold_calling_evidences')
+    .delete()
+    .eq('tenant_id', tenantId)
+    .eq('assignment_id', actual.id)
+    .eq('status', 'pendiente')
+  if (errPend)
+    throw new Error(`El lead se reasignó pero no se pudieron limpiar las capturas pendientes: ${errPend.message}`)
 
   const { error: errEv } = await sb.from('cold_calling_events').insert({
     tenant_id: tenantId,

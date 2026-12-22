@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Loader2, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
+import { ESTADO_EVIDENCIA_LABEL } from '@/lib/cold-calling/evidencia-reglas'
 import {
   CLASE_TONO,
   textoTramos,
@@ -148,6 +149,20 @@ function Panel() {
     const j = await mandar({ accion: 'sincronizar' }, 'sincronizar')
     if (!j) return
     toast.success('Comisiones recalculadas')
+    await cargar(true)
+  }
+
+  const verCaptura = async (id: string) => {
+    const j = await mandar({ accion: 'captura_url', id }, `cap-url:${id}`)
+    const url = typeof j?.url === 'string' ? j.url : null
+    if (!url) return
+    window.open(url, '_blank', 'noopener,noreferrer')
+  }
+
+  const revisarCaptura = async (id: string, decision: 'aprobada' | 'rechazada') => {
+    const j = await mandar({ accion: 'captura_revisar', id, decision }, `cap:${id}`)
+    if (!j) return
+    toast.success(decision === 'aprobada' ? 'Captura aprobada' : 'Captura rechazada')
     await cargar(true)
   }
 
@@ -404,6 +419,97 @@ function Panel() {
                           >
                             Reasignar
                           </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          <section className="dashboard-card p-5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="text-sm font-semibold text-foreground">Capturas de llamada</h2>
+              <p className="text-2xs text-muted-foreground">Se revisan a mano, sin IA</p>
+            </div>
+            {(data.evidencias ?? []).length === 0 ? (
+              <p className="mt-2 text-sm text-muted-foreground">No hay capturas de llamada en este lanzamiento.</p>
+            ) : (
+              <div className="mt-3 overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
+                      <th className="px-2 py-2 font-medium">Lead</th>
+                      <th className="px-2 py-2 font-medium">Cold caller</th>
+                      <th className="px-2 py-2 font-medium">Captura</th>
+                      <th className="px-2 py-2 font-medium">Estado</th>
+                      <th className="px-2 py-2" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(data.evidencias ?? []).map((ev) => (
+                      <tr key={ev.id} className="border-b border-border/60 last:border-0">
+                        <td className="px-2 py-2 text-foreground">{ev.lead}</td>
+                        <td className="px-2 py-2 text-muted-foreground">{ev.caller}</td>
+                        <td className="px-2 py-2">
+                          <span className="block max-w-[220px] truncate text-foreground">{ev.fileName}</span>
+                          <span className="text-2xs text-muted-foreground">{formatDateTime(ev.createdAt)}</span>
+                        </td>
+                        <td className="px-2 py-2">
+                          <span
+                            className={cn(
+                              'rounded border px-1.5 py-0.5 text-2xs',
+                              CLASE_TONO[
+                                ev.status === 'pendiente'
+                                  ? 'aviso'
+                                  : ev.status === 'subida'
+                                    ? 'info'
+                                    : ev.status === 'aprobada'
+                                      ? 'bien'
+                                      : 'mal'
+                              ]
+                            )}
+                          >
+                            {ESTADO_EVIDENCIA_LABEL[ev.status]}
+                          </span>
+                        </td>
+                        <td className="px-2 py-2 text-right">
+                          <div className="flex flex-wrap justify-end gap-1">
+                            {ev.status !== 'pendiente' && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className={BOTON_TACTIL}
+                                disabled={accion === `cap-url:${ev.id}`}
+                                onClick={() => void verCaptura(ev.id)}
+                              >
+                                Ver
+                              </Button>
+                            )}
+                            {ev.status === 'subida' && (
+                              <>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className={BOTON_TACTIL}
+                                  disabled={accion !== null}
+                                  onClick={() => void revisarCaptura(ev.id, 'aprobada')}
+                                >
+                                  Aprobar
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className={BOTON_TACTIL}
+                                  disabled={accion !== null}
+                                  onClick={() => void revisarCaptura(ev.id, 'rechazada')}
+                                >
+                                  Rechazar
+                                </Button>
+                              </>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))}
