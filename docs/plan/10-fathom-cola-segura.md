@@ -2,7 +2,7 @@
 
 **Cuándo cargarlo:** antes de tocar `lib/fathom/*`, `fathom_match_review`, el sync de Fathom o la cola de revisión.
 
-**Estado:** plan en ejecución. Evidencia medida en solo lectura el 2026-12-22. Fases 1 y 2 ejecutadas en el PR #890 (rama `fix/fathom-sync-closers`), pendientes de CI y merge. Fase 3.1 (dry-run) ejecutada en solo lectura el 2026-12-22; descartes pendientes de aprobación explícita. Fases 3.2–5 pendientes.
+**Estado:** plan en ejecución. Evidencia medida en solo lectura el 2026-12-22. Fases 1 y 2 ejecutadas en el PR #890 (rama `fix/fathom-sync-closers`), pendientes de CI y merge. Fase 3.1 (dry-run) y 3.2 (descarte de 204 filas) ejecutadas el 2026-12-22; quedan 5 filas externas lejanas para revisión manual. Fases 3.3–5 pendientes.
 
 **Objetivo:** marcar asistencia solo con evidencia fuerte, mandar las dudas a revisión humana, dejar el resto sin resolver sin marcar `no_show` y sacar de la cola el ruido que nunca se podrá atribuir.
 
@@ -38,7 +38,7 @@ Cada sesión se hace de una sentada: implementar, ejecutar pruebas, revisar el c
 | 2.2 | 2 | Invitado externo obligatorio, omisión y contadores del sync | Código + pruebas | Pruebas de reunión interna/externa en verde |
 | 2.3 | 2 | Verificación de no afectar citas ni transcripciones existentes | Código + datos | Cierre de Fase 2 documentado |
 | 3.1 | 3 | Dry-run de las 209 filas y clasificación por categoría — hecha 2026-12-22 | Datos | Conteos que cuadran con el baseline |
-| 3.2 | 3 | Descarte idempotente de 189 internas y 15 sin contacto | Datos + auditoría | `status = 'descartada'`, sin `DELETE`, 0 citas tocadas |
+| 3.2 | 3 | Descarte idempotente de 189 internas y 15 sin contacto — hecha 2026-12-22 | Datos + auditoría | `status = 'descartada'`, sin `DELETE`, 0 citas tocadas |
 | 3.3 | 3 | Revisión manual de las 5 externas lejanas | Datos + pantalla | Cada una justificada o descartada |
 | 3.4 | 3 | Verificación posterior de la cola | Datos | Pendientes esperados y 0 `no_show` |
 | 4.1 | 4 | Reintento actualiza candidatos y motivo cuando pasa a `ambigua` | Código + pruebas | Prueba de regresión en verde |
@@ -89,14 +89,16 @@ La lógica está preparada en el PR #890 (rama `fix/fathom-sync-closers`); esta 
 
 Orden propuesto, con dry-run y aprobación antes de escribir:
 
-- [ ] **Descartar 189 filas de dominio interno:** 64 con usuario exacto y 125 del mismo dominio sin usuario actual. Motivo de auditoría: reunión interna o sin invitado externo.
-- [ ] **Descartar 15 filas externas sin contacto:** no hay contacto en el CRM al que atribuir la reunión.
+- [x] **Descartar 189 filas de dominio interno:** 64 con usuario exacto y 125 del mismo dominio sin usuario actual. Motivo de auditoría: reunión interna o sin invitado externo.
+- [x] **Descartar 15 filas externas sin contacto:** no hay contacto en el CRM al que atribuir la reunión.
 - [ ] **Revisar a mano las 5 externas con contacto y cita lejana:** no emparejar automáticamente. Solo mantenerlas si una persona confirma que hubo reprogramación; si no, descartarlas.
-- [ ] Ejecutar la limpieza con una operación idempotente que use `status = 'descartada'`, `resolved_by` y `resolved_at`; nunca `DELETE`.
-- [ ] Verificar antes y después: pendientes 209 → 0 o solo las 5 en revisión manual; 0 citas modificadas; 0 `no_show` escritos.
-- [ ] Guardar el resumen de la ejecución (conteos por categoría, sin emails ni nombres).
+- [x] Ejecutar la limpieza con una operación idempotente que use `status = 'descartada'`, `resolved_by` y `resolved_at`; nunca `DELETE`.
+- [x] Verificar antes y después: pendientes 209 → 5 (solo las 5 en revisión manual); 0 citas modificadas; 0 `no_show` escritos.
+- [x] Guardar el resumen de la ejecución (conteos por categoría, sin emails ni nombres). El detalle por id y el responsable quedaron fuera del repo, en `/tmp/fathom-limpieza-3.2-auditoria.json`.
 
 **Avance del 2026-12-22 (sesión 3.1, solo lectura):** 209 pendientes, todas `sin_candidatos`. Clasificación: 64 correo exacto de usuario del equipo, 125 mismo dominio interno sin usuario actual, 15 externas sin contacto, 5 externas con contacto y una cita lejana (5,5–24,5 h). Emparejables por evidencia fuerte: 0. `fathom_meeting_id` ya estampado en citas: 0. Candidatos dentro de 90 min: 0. Filas con `candidate_appointment_ids`: 0. Tenants con pendientes: 1. Los conteos cuadran con el baseline. No se escribió nada en producción.
+
+**Avance del 2026-12-22 (sesiones 3.1–3.2):** dry-run de solo lectura con conteos que cuadran con el baseline (ver arriba). Descarte aprobado y ejecutado en una transacción: 204 filas (`status = 'descartada'`, `resolved_by`, `resolved_at`), repartidas en 64 internas exactas, 125 mismo dominio sin usuario y 15 externas sin contacto. Verificación antes/después: cola 209 pendientes → 204 descartadas + 5 pendientes; 0 filas `resuelta`; 0 `DELETE`; huella completa de `appointments` idéntica (1.035 citas, 112 `no_show`, 438 `show`, mismo md5); 204 descartadas con responsable y fecha, 0 con cita resuelta. Las 5 pendientes son externas con contacto y una cita a 5,5–24,5 h; quedan para revisión manual (sesión 3.3).
 
 **Cierre de fase:** cola sin filas que se puedan emparejar por evidencia fuerte y con cada fila descartada o justificada.
 
