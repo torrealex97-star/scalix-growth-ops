@@ -129,6 +129,8 @@ export type ManagerResponse = {
     importe: number | null
     fecha: string
     finDesistimiento: string | null
+    launchId: string
+    attributedLaunchId: string | null
   }[]
   dinero?: { firme: number; enVentana: number; ventas: number; sinImporte: number } | null
   hayTramos?: boolean

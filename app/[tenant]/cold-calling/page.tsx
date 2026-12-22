@@ -25,8 +25,9 @@ const BOTON_TACTIL = 'min-h-11 sm:min-h-0'
 // PANEL DEL EQUIPO DE COLD CALLING.
 //
 // Lo que necesita quien reparte y supervisa: cómo va cada cold caller, qué leads se están quedando
-// fríos, qué ha pasado últimamente y cuánto dinero hay en juego. Solo lectura salvo tres acciones:
-// repartir una tanda, reasignar un lead con motivo y recalcular comisiones.
+// fríos, qué ha pasado últimamente y cuánto dinero hay en juego. Solo lectura salvo cuatro acciones:
+// repartir una tanda, reasignar un lead con motivo, recalcular comisiones y atribuir una venta
+// al lanzamiento activo con motivo (CC-4).
 //
 // Se refresca al volver a la pestaña y con el botón, nunca con un temporizador: el panel no cambia
 // solo y un sondeo continuo no cabe en el plan gratuito de la base de datos.
@@ -69,6 +70,7 @@ function Panel() {
   const [error, setError] = useState<string | null>(null)
   const [accion, setAccion] = useState<string | null>(null)
   const [reasignar, setReasignar] = useState<{ lead: Lead; caller: string } | null>(null)
+  const [motivoAtribucion, setMotivoAtribucion] = useState('')
   const abort = useRef<AbortController | null>(null)
 
   const cargar = useCallback(
@@ -109,6 +111,7 @@ function Panel() {
   }, [cargar, reasignar])
 
   const estadoPorId = new Map<string, Estado>((data?.estados ?? []).map((e) => [e.id, e]))
+  const activo = (data?.lanzamientos ?? []).find((l) => l.abierto) ?? null
 
   const mandar = async (cuerpo: Record<string, unknown>, clave: string) => {
     setAccion(clave)
@@ -173,6 +176,20 @@ function Panel() {
     await cargar(true)
   }
 
+  const atribuirVenta = async (saleId: string) => {
+    if (!activo) return
+    const motivo = motivoAtribucion.trim()
+    if (!motivo) {
+      toast.info('Escribe el motivo antes de atribuir la venta')
+      return
+    }
+    const j = await mandar({ accion: 'atribuir_venta', saleId, launchId: activo.id, motivo }, `atribuir:${saleId}`)
+    if (!j) return
+    toast.success(`Venta atribuida a ${activo.label}`)
+    setMotivoAtribucion('')
+    await cargar(true)
+  }
+
   // Sin datos previos, el error ocupa la pantalla. Con datos ya cargados, un fallo de recarga (cambio de pestaña, red
   // inestable, tras repartir) se muestra como aviso y NO borra el panel.
   if (error && !data) {
@@ -191,6 +208,7 @@ function Panel() {
   if (!data) return null
 
   const { lanzamientos, launch, ajustes, stats, totales, atencion, actividad, ventas, dinero, hayTramos } = data
+  const ventasAtribuibles = (ventas ?? []).filter((v) => activo && (v.attributedLaunchId ?? v.launchId) !== activo.id)
 
   return (
     <div className="space-y-6">
@@ -567,33 +585,65 @@ function Panel() {
 
             <section className="dashboard-card p-5">
               <h2 className="text-sm font-semibold text-foreground">Ventas del lanzamiento</h2>
+              {activo && ventasAtribuibles.length > 0 && (
+                <div className="mt-3 space-y-1.5 rounded-lg border border-border bg-muted/40 p-3">
+                  <label className="block text-xs text-muted-foreground" htmlFor="motivo-atribucion-venta">
+                    Motivo de la reatribución (obligatorio para mover una venta)
+                    <input
+                      id="motivo-atribucion-venta"
+                      type="text"
+                      value={motivoAtribucion}
+                      onChange={(e) => setMotivoAtribucion(e.target.value)}
+                      maxLength={2000}
+                      placeholder="Ej.: la venta vino del seguimiento de la campaña actual"
+                      className="mt-1 block min-h-11 w-full rounded-lg border border-border bg-background px-3 text-base text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9 sm:text-sm"
+                    />
+                  </label>
+                  <p className="text-xs text-muted-foreground">
+                    Se atribuye a {activo.label}. Solo cambia el informe del lanzamiento: la fecha, el importe y la
+                    comisión no cambian.
+                  </p>
+                </div>
+              )}
               {(ventas ?? []).length === 0 ? (
                 <p className="mt-2 text-sm text-muted-foreground">Ninguna venta atribuida a este lanzamiento.</p>
               ) : (
-                <div className="mt-3 overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
-                        <th className="px-2 py-2 font-medium">Lead</th>
-                        <th className="px-2 py-2 font-medium">Cold caller</th>
-                        <th className="px-2 py-2 text-right font-medium">Importe</th>
-                        <th className="px-2 py-2 font-medium">Fecha</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {(ventas ?? []).map((v) => (
-                        <tr key={v.saleId} className="border-b border-border/60 last:border-0">
-                          <td className="px-2 py-2 text-foreground">{v.lead}</td>
-                          <td className="px-2 py-2 text-muted-foreground">{v.caller}</td>
-                          <td className="px-2 py-2 text-right tabular-nums text-foreground">
+                <ul className="mt-3 divide-y divide-border/60">
+                  {(ventas ?? []).map((v) => {
+                    const reatribuible = activo && (v.attributedLaunchId ?? v.launchId) !== activo.id
+                    const reatribuida = v.attributedLaunchId && v.attributedLaunchId !== v.launchId
+                    return (
+                      <li key={v.saleId} className="py-3 first:pt-0 last:pb-0">
+                        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                          <p className="text-sm font-medium text-foreground">{v.lead}</p>
+                          <p className="text-sm font-semibold tabular-nums text-foreground">
                             {formatCurrency(v.importe)}
-                          </td>
-                          <td className="px-2 py-2 text-muted-foreground">{v.fecha}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                          </p>
+                        </div>
+                        <p className="mt-0.5 text-xs text-muted-foreground">
+                          {v.caller} · {formatDateTime(v.fecha)}
+                        </p>
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                          {reatribuible && activo && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className={BOTON_TACTIL}
+                              disabled={accion !== null || !motivoAtribucion.trim()}
+                              title={motivoAtribucion.trim() ? '' : 'Escribe antes el motivo'}
+                              onClick={() => void atribuirVenta(v.saleId)}
+                            >
+                              {accion === `atribuir:${v.saleId}` ? 'Atribuyendo…' : `Atribuir a ${activo.label}`}
+                            </Button>
+                          )}
+                          {reatribuida && (
+                            <span className="text-2xs text-muted-foreground">Atribuida a este lanzamiento</span>
+                          )}
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ul>
               )}
             </section>
           </div>

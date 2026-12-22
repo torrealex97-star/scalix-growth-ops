@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { businessToday } from '@/lib/dates/business'
 import { leerPaginado, trozos } from '@/lib/launch/filas'
 import type { Lanzamiento } from '@/lib/launch/lanzamientos'
+import { lanzamientoEfectivoVenta } from './atribucion'
 import { leerVentasColdCalling, resumenDinero, type VentaDeCaller } from './comisiones'
 import type { AjustesColdCalling } from './config'
 import { leerEvidencias } from './evidencias'
@@ -151,7 +152,13 @@ export type StatsCaller = {
 
 const CONTACTADO = new Set<string>(ESTADOS_CONTACTADO)
 
-function statsDe(filas: FilaLead[], ventas: VentaDeCaller[], callers: Caller[], launchId: string): StatsCaller[] {
+function statsDe(
+  filas: FilaLead[],
+  ventas: VentaDeCaller[],
+  callers: Caller[],
+  launchId: string,
+  contarAtribuidas = false
+): StatsCaller[] {
   const porCaller = new Map<string, StatsCaller>()
   const base = (id: string): StatsCaller => {
     const c = callers.find((x) => x.id === id)
@@ -180,7 +187,8 @@ function statsDe(filas: FilaLead[], ventas: VentaDeCaller[], callers: Caller[], 
     porCaller.set(f.caller_id, s)
   }
   for (const v of ventas) {
-    if (v.launchId !== launchId) continue
+    const idLanzamiento = contarAtribuidas ? lanzamientoEfectivoVenta(v) : v.launchId
+    if (idLanzamiento !== launchId) continue
     const s = porCaller.get(v.callerId)
     if (s) s.ventas += 1
   }
@@ -307,11 +315,30 @@ export async function panelManager(
   if (eventosRes.error) throw new Error(`No se pudo leer la actividad: ${eventosRes.error.message}`)
   const eventos = (eventosRes.data ?? []) as FilaEvento[]
 
-  const ventas = ventasTodas.filter((v) => v.launchId === e.launch.id)
+  const ventas = ventasTodas.filter((v) => lanzamientoEfectivoVenta(v) === e.launch.id)
   const conVenta = new Set(ventas.map((v) => v.contactId))
+  // Para «Necesitan atención» basta con que el contacto tenga venta en este lanzamiento (aunque se
+  // haya atribuido a otro): mover una venta no devuelve a un cliente a la cola de llamadas.
+  const contactosConVenta = new Set(
+    ventasTodas
+      .filter((v) => v.launchId === e.launch.id || v.attributedLaunchId === e.launch.id)
+      .map((v) => v.contactId)
+  )
   const nombreDe = new Map(callers.map((c) => [c.id, c.nombre]))
   const filas = leido.filas
   const porId = new Map(filas.map((f) => [f.id, f]))
+
+  // Una venta atribuida puede venir de un contacto que no está apuntado a este lanzamiento:
+  // se resuelve su nombre aparte para no enseñar "Lead" en el informe.
+  const nombreContacto = new Map(filas.map((f) => [f.contact_id, f.contacts?.full_name || 'Lead'] as const))
+  const faltanContactos = [...new Set(ventas.map((v) => v.contactId).filter((id) => !nombreContacto.has(id)))]
+  for (const ids of trozos(faltanContactos, 100)) {
+    const { data, error } = await sb.from('contacts').select('id, full_name').eq('tenant_id', tenantId).in('id', ids)
+    if (error) throw new Error(`No se pudo leer el contacto de una venta atribuida: ${error.message}`)
+    for (const c of (data ?? []) as { id: string; full_name: string | null }[]) {
+      nombreContacto.set(c.id, c.full_name || 'Lead')
+    }
+  }
 
   // Nombres de quien actuó cuando no es una cold caller (un manager corrigiendo un estado).
   const otros = [...new Set(eventos.map((x) => x.actor_id).filter((id): id is string => !!id && !nombreDe.has(id)))]
@@ -326,7 +353,7 @@ export async function panelManager(
   const limite = ahora - DIAS_INACTIVO * 86_400_000
   const cerrados = new Set<string>(ESTADOS_CERRADOS)
   const atencion = filas
-    .filter((f) => !cerrados.has(f.status) && !conVenta.has(f.contact_id))
+    .filter((f) => !cerrados.has(f.status) && !contactosConVenta.has(f.contact_id))
     .map((f) => {
       const vencido = f.recordatorio_at !== null && Date.parse(f.recordatorio_at) < ahora
       const parado = Date.parse(f.updated_at) < limite
@@ -335,12 +362,16 @@ export async function panelManager(
     .filter((x) => x.motivo !== null)
     .sort((a, b) => Date.parse(a.f.updated_at) - Date.parse(b.f.updated_at) || a.f.id.localeCompare(b.f.id))
     .slice(0, 100)
-    .map((x) => ({ ...aLead(x.f, conVenta), caller: nombreDe.get(x.f.caller_id) ?? '—', motivo: x.motivo }))
+    .map((x) => ({
+      ...aLead(x.f, contactosConVenta),
+      caller: nombreDe.get(x.f.caller_id) ?? '—',
+      motivo: x.motivo,
+    }))
 
   const dinero = resumenDinero(ventas, businessToday())
   return {
     callers: callers.filter((c) => c.activa),
-    stats: statsDe(filas, ventasTodas, callers, e.launch.id),
+    stats: statsDe(filas, ventasTodas, callers, e.launch.id, true),
     totales: {
       asignados: filas.length,
       porLlamar: filas.filter((f) => f.status === 'pendiente').length,
@@ -369,11 +400,13 @@ export async function panelManager(
     ventas: ventas.map((v) => ({
       saleId: v.saleId,
       caller: nombreDe.get(v.callerId) ?? '—',
-      lead: filas.find((f) => f.contact_id === v.contactId)?.contacts?.full_name || 'Lead',
+      lead: nombreContacto.get(v.contactId) ?? 'Lead',
       numero: v.numero,
       importe: v.importe,
       fecha: v.fecha,
       finDesistimiento: v.finDesistimiento,
+      launchId: v.launchId,
+      attributedLaunchId: v.attributedLaunchId,
     })),
     dinero: e.ajustes.tramos.length === 0 ? null : dinero,
     hayTramos: e.ajustes.tramos.length > 0,

@@ -495,6 +495,8 @@ export type Sale = {
   course_access_revoked_at: string | null
   student_document_type: 'dni' | 'pasaporte' | 'nie' | 'otro' | null
   student_document_number: string | null
+  // CC-4 — lanzamiento al que se atribuye la venta para el informe (migración 20261222150000)
+  attributed_launch_id: string | null
   // Multi-tenant (esquema real)
   tenant_id: string
   created_at: string

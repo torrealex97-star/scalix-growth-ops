@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requirePantalla } from '@/lib/auth/requirePantalla'
+import { atribuirVentaLanzamiento } from '@/lib/cold-calling/atribucion'
 import { sincronizarComisionesColdCalling } from '@/lib/cold-calling/comisiones'
 import { leerAjustes } from '@/lib/cold-calling/config'
 import { ESTADOS } from '@/lib/cold-calling/estados'
@@ -51,12 +52,15 @@ type Cuerpo = {
   motivo?: unknown
   cantidad?: unknown
   launch?: unknown
+  launchId?: unknown
+  saleId?: unknown
   decision?: unknown
 }
 
 // POST /api/[tenant]/evergreen/cold-calling/manager
 //   { accion: 'repartir', callerId, cantidad?, launch? } → entrega una tanda a una cold caller
 //   { accion: 'reasignar', id, callerId, motivo }        → pasa un lead a otra, con motivo
+//   { accion: 'atribuir_venta', saleId, launchId, motivo } → atribuye una venta al lanzamiento activo
 //   { accion: 'sincronizar' }                            → recalcula las comisiones en el ledger
 //   { accion: 'captura_revisar', id, decision }          → revisión manual: aprobada | rechazada
 //   { accion: 'captura_descartar', id }                  → quita una captura pendiente atascada
@@ -71,6 +75,18 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
 
   const sb = servicio()
   try {
+    if (body.accion === 'atribuir_venta') {
+      return NextResponse.json({
+        ok: true,
+        ...(await atribuirVentaLanzamiento(sb, auth.tenantId, {
+          saleId: body.saleId,
+          launchId: body.launchId,
+          motivo: body.motivo,
+          actorId: auth.userId,
+        })),
+      })
+    }
+
     if (body.accion === 'sincronizar') {
       const lim = limitar(`cold-calling:sync:${auth.tenantId}`, 4, 60_000)
       if (!lim.ok) throw new ErrorColdCalling('Se acaba de sincronizar. Espera un momento.', 409)
