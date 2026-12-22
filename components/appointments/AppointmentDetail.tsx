@@ -109,6 +109,7 @@ interface AppointmentDetailProps {
       transcript?: string | null
       transcript_drive_url?: string | null
       result?: string | null
+      followup_stage?: AppointmentWithRelations['followup_stage']
     }
   ) => void
 }
@@ -485,6 +486,11 @@ export function AppointmentDetail({
         toast.success('Estado actualizado')
       }
       onStatusChange?.(appointment.id, newStatus as AppointmentStatus)
+      if (data && 'followup_stage' in data) {
+        onFieldsSaved?.(appointment.id, {
+          followup_stage: (data.followup_stage ?? null) as AppointmentWithRelations['followup_stage'],
+        })
+      }
     } catch (err) {
       toast.error('Error al actualizar el estado', { description: err instanceof Error ? err.message : undefined })
     } finally {

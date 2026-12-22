@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireTenant } from '@/lib/auth/requireTenant'
-import { derivarEtapaSeguimiento } from '@/lib/agenda/seguimiento-pipeline'
+import { derivarEtapaDeCita } from '@/lib/agenda/seguimiento-pipeline-server'
 
 export const runtime = 'nodejs'
 
@@ -31,7 +31,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
 
     const { data: appt } = await sb
       .from('appointments')
-      .select('id, setter_id, closer_id, status, result, needs_followup, followup_stage')
+      .select(
+        'id, contact_id, setter_id, closer_id, status, result, needs_followup, followup_stage, fathom_meeting_id, recording_url, contacts(lead_status)'
+      )
       .eq('id', appointmentId)
       .eq('tenant_id', t.tenantId)
       .single()
@@ -47,8 +49,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     const update: Record<string, unknown> = { needs_followup: needsFollowup }
     if (needsFollowup && !appt.followup_stage) {
       update.followup_stage =
-        derivarEtapaSeguimiento({ status: appt.status, result: appt.result, needs_followup: true }) ??
-        'en_seguimiento_pago'
+        (await derivarEtapaDeCita(sb, t.tenantId, {
+          id: appt.id,
+          contact_id: appt.contact_id,
+          status: appt.status,
+          result: appt.result,
+          needs_followup: true,
+          fathom_meeting_id: appt.fathom_meeting_id,
+          recording_url: appt.recording_url,
+          contacts: appt.contacts,
+        })) ?? 'en_seguimiento_pago'
     }
     const { error } = await sb.from('appointments').update(update).eq('id', appointmentId).eq('tenant_id', t.tenantId)
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
