@@ -52,16 +52,24 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
 
     // Y las citas de esos contactos, también en una. Sin esto sería una consulta por reunión.
     const contactIds = [...new Set(contactoPorEmail.values())]
-    const { data: citas } = contactIds.length
-      ? await sb
-          .from('appointments')
-          .select('id, contact_id, appointment_datetime, fathom_meeting_id')
-          .eq('tenant_id', auth.tenantId)
-          .in('contact_id', contactIds)
-          .limit(5000)
-      : { data: [] }
+    let citas: Array<{
+      id: string
+      contact_id: string
+      appointment_datetime: string
+      fathom_meeting_id: string | null
+    }> = []
+    if (contactIds.length) {
+      const { data, error: citasError } = await sb
+        .from('appointments')
+        .select('id, contact_id, appointment_datetime, fathom_meeting_id')
+        .eq('tenant_id', auth.tenantId)
+        .in('contact_id', contactIds)
+        .limit(5000)
+      if (citasError) return NextResponse.json({ error: citasError.message }, { status: 500 })
+      citas = (data ?? []) as typeof citas
+    }
     const citasPorContacto = new Map<string, Candidate[]>()
-    for (const c of citas ?? []) {
+    for (const c of citas) {
       const lista = citasPorContacto.get(c.contact_id as string) ?? []
       lista.push({
         id: c.id as string,
@@ -72,6 +80,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     }
 
     let emparejadas = 0
+    let actualizadas = 0
     const errores: string[] = []
     for (const fila of filas) {
       const email = (fila.invitee_email ?? '').trim().toLowerCase()
@@ -86,9 +95,31 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
         },
         candidatos
       )
-      // Solo se cierra la fila cuando la decisión es limpia. 'ambigua' y 'sin_candidatos' siguen
-      // esperando a una persona, que es justo lo que deben hacer.
-      if (decision.kind !== 'match' && decision.kind !== 'ya_importada') continue
+      // 'ambigua' y 'sin_candidatos' siguen esperando a una persona, pero con la foto de AHORA:
+      // si el reintento ya ve candidatos o un motivo distinto, se guardan para que el revisor no
+      // tenga que adivinar por qué la fila dice "sin candidatos" cuando ya los hay.
+      if (decision.kind !== 'match' && decision.kind !== 'ya_importada') {
+        const motivo = decision.kind === 'ambigua' ? 'ambigua' : 'sin_candidatos'
+        const candidateIds = decision.kind === 'ambigua' ? decision.candidateIds : []
+        const { data: refrescada, error: refrescoError } = await sb
+          .from('fathom_match_review')
+          .update({
+            candidate_appointment_ids: candidateIds,
+            reason_kind: motivo,
+            reason: decision.reason,
+          })
+          .eq('id', fila.id)
+          .eq('tenant_id', auth.tenantId)
+          .eq('status', 'pendiente')
+          .select('id')
+        if (refrescoError) {
+          errores.push(`${fila.fathom_meeting_id}: ${refrescoError.message}`)
+          continue
+        }
+        // 0 filas = otra persona la resolvió entre la lectura y esta escritura; no es un fallo.
+        if (refrescada && refrescada.length > 0) actualizadas++
+        continue
+      }
 
       const { data: citaActualizada, error: citaError } = await sb
         .from('appointments')
@@ -125,6 +156,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
         .update({
           status: 'resuelta',
           resolved_appointment_id: decision.appointmentId,
+          resolved_by: auth.userId,
           resolved_at: new Date().toISOString(),
         })
         .eq('id', fila.id)
@@ -146,6 +178,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       ok: true,
       revisadas: filas.length,
       emparejadas,
+      actualizadas,
       siguenEnCola: filas.length - emparejadas,
       ventanaMinutos: MATCH_WINDOW_MINUTES,
       ventanaEvidenciaFuerteMinutos: STRONG_MATCH_WINDOW_MINUTES,
