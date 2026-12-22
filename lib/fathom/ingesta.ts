@@ -37,6 +37,12 @@ export async function procesarMeetingFathom(
      * la grabación de personas ajenas a la subcuenta y ahogaría la cola real.
      */
     omitirSinCandidatos?: boolean
+    /**
+     * Solo para conexiones personales: limita los candidatos a las citas cuyo `closer_id` es el dueño
+     * de la conexión. Una reunión del Fathom personal de un closer nunca puede emparejarse con la cita
+     * de otro closer (aunque el contacto y la hora coincidan).
+     */
+    closerId?: string
   } = {}
 ): Promise<ResultadoIngesta> {
   const dryRun = opts.dryRun === true
@@ -70,13 +76,14 @@ export async function procesarMeetingFathom(
     const contact = await sb.from('contacts').select('id').eq('tenant_id', tenantId).eq('email', email).maybeSingle()
     if (contact.data) {
       const wide = 12 * 60 * 60 * 1000
-      const { data, error } = await sb
+      const query = sb
         .from('appointments')
         .select('id,appointment_datetime,fathom_meeting_id')
         .eq('tenant_id', tenantId)
         .eq('contact_id', (contact.data as { id: string }).id)
         .gte('appointment_datetime', new Date(new Date(startedAt).getTime() - wide).toISOString())
         .lte('appointment_datetime', new Date(new Date(startedAt).getTime() + wide).toISOString())
+      const { data, error } = opts.closerId ? await query.eq('closer_id', opts.closerId) : await query
       if (error) throw error
       candidates = (data ?? []).map((a) => {
         const row = a as { id: string; appointment_datetime: string; fathom_meeting_id: string | null }

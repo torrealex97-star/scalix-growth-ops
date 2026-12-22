@@ -2,6 +2,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 import { getTenantConfig } from '@/lib/config'
 import { esTablaInexistente, sincronizarConexionPersonal, type ConexionFathom } from '@/lib/fathom/conexion-personal'
+import type { FathomPacer } from '@/lib/fathom/meetings'
 import { sincronizarFathomSubcuenta, type ResumenSyncFathomSubcuenta } from '@/lib/fathom/sync-subcuenta'
 import { recordSyncRun, SyncBusyError } from '@/lib/integrations/sync-runs'
 
@@ -26,6 +27,9 @@ const TOPE_SUBCUENTA_MS = 40_000
 const PAGINAS_RECIENTES = 1
 const MAX_PAGINAS_ATRASO = 20
 const POR_PAGINA = 25
+// El atraso pide páginas más grandes para gastar menos llamadas heavy (Fathom limita 30/min y
+// puede bajar a 5/min): el presupuesto de tiempo sigue cortando a mitad de página sin perder cursor.
+const POR_PAGINA_ATRASO = 100
 
 type Subcuenta = { id: string; slug: string; key: string }
 type ResultadoSubcuenta = ResumenSyncFathomSubcuenta & { atrasoCompleto: boolean; cursorPendiente: boolean }
@@ -46,7 +50,12 @@ function sumar(
   // Si el atraso no llegó a arrancar (sin tiempo), se conserva el cursor guardado (o el siguiente
   // de la página reciente si no lo había) para que la próxima pasada siga por donde toca.
   const siguienteCursor = atraso ? atraso.siguienteCursor : (cursorGuardado ?? recientes.siguienteCursor)
-  const atrasoCompleto = alDiaPrevio || (atraso !== null && atraso.siguienteCursor === null)
+  const error = recientes.error ?? atraso?.error ?? null
+  const pausadoPorLimite = Boolean(recientes.pausadoPorLimite || atraso?.pausadoPorLimite)
+  const atrasoCompleto =
+    !recientes.error &&
+    !recientes.pausadoPorLimite &&
+    (alDiaPrevio || (atraso !== null && atraso.siguienteCursor === null && !atraso.error && !atraso.pausadoPorLimite))
   return {
     vistas: recientes.vistas + (atraso?.vistas ?? 0),
     pages: recientes.pages + (atraso?.pages ?? 0),
@@ -59,6 +68,8 @@ function sumar(
     sin_identificador: recientes.sin_identificador + (atraso?.sin_identificador ?? 0),
     fallidas: recientes.fallidas + (atraso?.fallidas ?? 0),
     cortado: Boolean(atraso?.cortado ?? recientes.cortado),
+    pausadoPorLimite,
+    error,
     siguienteCursor,
     muestra: recientes.muestra,
     atrasoCompleto,
@@ -76,17 +87,18 @@ async function leerEstadoAtraso(sb: SupabaseClient, tenantId: string) {
     .eq('job', 'fathom-citas')
     .in('status', ['ok', 'error', 'timeout'])
     .order('started_at', { ascending: false })
-    .limit(1)
-    .maybeSingle()
+    .limit(8)
   if (error) throw error
-  const detalle = (data?.detail ?? null) as { siguienteCursor?: unknown; atrasoCompleto?: unknown } | null
-  return {
-    cursorGuardado:
-      typeof detalle?.siguienteCursor === 'string' && detalle.siguienteCursor.length > 0
-        ? detalle.siguienteCursor
-        : null,
-    alDiaPrevio: detalle?.atrasoCompleto === true,
+  // Se salta una pasada antigua que falló sin `detail` (p. ej. un 429 de la versión anterior): el
+  // cursor bueno está en la última pasada que sí lo guardó, no se reinicia desde la página reciente.
+  for (const row of (data ?? []) as Array<{ detail?: unknown }>) {
+    const detalle = (row.detail ?? null) as { siguienteCursor?: unknown; atrasoCompleto?: unknown } | null
+    if (detalle?.atrasoCompleto === true) return { cursorGuardado: null, alDiaPrevio: true }
+    if (typeof detalle?.siguienteCursor === 'string' && detalle.siguienteCursor.length > 0) {
+      return { cursorGuardado: detalle.siguienteCursor, alDiaPrevio: false }
+    }
   }
+  return { cursorGuardado: null, alDiaPrevio: false }
 }
 
 async function trabajoSubcuenta(
@@ -100,30 +112,36 @@ async function trabajoSubcuenta(
     sb,
     { tenantId: tn.id, provider: 'fathom', job: 'fathom-citas', trigger: 'cron', secrets: [key] },
     async () => {
+      // El pacer se comparte entre la página reciente y el atraso para no pedir dos páginas seguidas
+      // por encima del límite de Fathom.
+      const pacer: FathomPacer = { nextAllowedAt: 0, intervaloMs: 0 }
       // 1) La página más reciente siempre: las llamadas nuevas entran aunque quede atraso.
       const recientes = await sincronizarFathomSubcuenta(sb, tn.id, key, {
         paginas: PAGINAS_RECIENTES,
         porPagina: POR_PAGINA,
         deadlineMs,
+        pacer,
       })
       // 2) Atraso: si queda presupuesto y no estaba al día, seguir desde el cursor guardado (o
       // desde la página siguiente a la reciente si aún no hay cursor). Si se agota el plazo, el
       // cursor queda anotado y la próxima pasada continúa.
       let atraso: ResumenSyncFathomSubcuenta | null = null
       const cursorAtraso = cursorGuardado ?? recientes.siguienteCursor
-      if (!alDiaPrevio && cursorAtraso && Date.now() < deadlineMs) {
+      if (!recientes.error && !recientes.pausadoPorLimite && !alDiaPrevio && cursorAtraso && Date.now() < deadlineMs) {
         atraso = await sincronizarFathomSubcuenta(sb, tn.id, key, {
           cursor: cursorAtraso,
           paginas: MAX_PAGINAS_ATRASO,
-          porPagina: POR_PAGINA,
+          porPagina: POR_PAGINA_ATRASO,
           deadlineMs,
+          pacer,
         })
       }
       return sumar(recientes, atraso, cursorGuardado, alDiaPrevio)
     },
     (r) => ({
       rowsWritten: r.emparejadas,
-      failures: r.fallidas > 0 ? [`${r.fallidas} reuniones no se pudieron procesar`] : [],
+      failures: r.fallidas > 0 ? [`${r.fallidas} reuniones no se pudieron procesar`] : r.error ? [r.error.message] : [],
+      errorCode: r.error?.code ?? undefined,
       detail: {
         paginas: r.pages,
         emparejadas: r.emparejadas,
@@ -133,6 +151,7 @@ async function trabajoSubcuenta(
         sinIdentificador: r.sin_identificador,
         fallidas: r.fallidas,
         cortado: r.cortado,
+        pausadoPorLimite: r.pausadoPorLimite,
         // Estado para la pasada siguiente: cursor opaco de Fathom y si el atraso ya terminó.
         siguienteCursor: r.siguienteCursor,
         atrasoCompleto: r.atrasoCompleto,
@@ -217,6 +236,8 @@ export async function GET(req: NextRequest) {
         sin_identificador: r.sin_identificador,
         fallidas: r.fallidas,
         cortado: r.cortado,
+        pausadoPorLimite: r.pausadoPorLimite,
+        error: r.error?.message ?? null,
         atrasoCompleto: r.atrasoCompleto,
         cursorPendiente: r.cursorPendiente,
       })
