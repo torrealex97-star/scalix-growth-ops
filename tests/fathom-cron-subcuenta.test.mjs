@@ -75,7 +75,10 @@ test('el presupuesto se reparte entre conexiones y subcuentas y se respeta el to
 // emparejar distinto.
 test('boton y cron comparten la misma sincronizacion de subcuenta', () => {
   const lib = sinComentarios(read(LIB))
-  assert.match(lib, /procesarMeetingFathom\(sb, tenantId, meeting, \{ dryRun, omitirSinCandidatos \}\)/)
+  assert.match(
+    lib,
+    /procesarMeetingFathom\(sb, tenantId, meeting, \{[\s\S]*omitirSinCandidatos,[\s\S]*closerId: opts\.closerId,[\s\S]*\}\)/
+  )
   assert.match(read(SYNC), /sincronizarFathomSubcuenta\(sb, tenantId, key, \{ dryRun \}\)/)
   const c = sinComentarios(read(CRON))
   assert.match(c, /paginas: PAGINAS_RECIENTES[\s\S]*porPagina: POR_PAGINA[\s\S]*deadlineMs/)
@@ -96,10 +99,10 @@ test('el cron guarda y reanuda el cursor del atraso, y lo borra al terminar', ()
   assert.match(c, /cursorAtraso = cursorGuardado \?\? recientes\.siguienteCursor/)
   assert.match(
     c,
-    /if \(!alDiaPrevio && cursorAtraso && Date\.now\(\) < deadlineMs\)/,
+    /!alDiaPrevio[\s\S]*cursorAtraso[\s\S]*Date\.now\(\) < deadlineMs/,
     'el atraso debe respetar el plazo'
   )
-  assert.match(c, /const atrasoCompleto = alDiaPrevio \|\| \(atraso !== null && atraso\.siguienteCursor === null\)/)
+  assert.match(c, /const atrasoCompleto =[\s\S]*alDiaPrevio[\s\S]*atraso\.siguienteCursor === null/)
   assert.match(c, /TOPE_SUBCUENTA_MS = 40_000/)
   assert.match(c, /MAX_PAGINAS_ATRASO = 20/)
 })
@@ -129,8 +132,9 @@ test('una reunion que falla se cuenta y la pasada sigue; nada de abortar todas',
   const lib = sinComentarios(read(LIB))
   assert.match(lib, /try \{[\s\S]*procesarMeetingFathom[\s\S]*\} catch \(e\) \{[\s\S]*fallidas\+\+/)
   const c = sinComentarios(read(CRON))
-  assert.match(c, /failures: r\.fallidas > 0 \? \[/, 'los fallos parciales deben quedar en el historial')
+  assert.match(c, /failures:[\s\S]*r\.fallidas > 0[\s\S]*\? \[/, 'los fallos parciales deben quedar en el historial')
   assert.match(c, /rowsWritten: r\.emparejadas/)
+  assert.match(c, /omitidas: r\.omitidas/, 'las omitidas (internas o personales) deben quedar en el historial')
 })
 
 // La conexión personal ya no tiene su propio bucle de Fathom: usa la misma sincronización con
@@ -148,6 +152,24 @@ test('la conexion personal delega en la misma sincronizacion y separa omitidas d
   assert.match(lib, /if \(resultado\.omitida\) \{[\s\S]*resumen\.omitidas\+\+/)
   const ingesta = sinComentarios(read('lib/fathom/ingesta.ts'))
   assert.match(ingesta, /candidateIds: \[\],[\s\S]*omitida: true/)
+})
+
+test('un 429 o un fallo de página no pierde el cursor y el error se registra sin duplicar páginas', () => {
+  const lib = sinComentarios(read(LIB))
+  assert.match(lib, /pausadoPorLimite: false/)
+  assert.match(lib, /resumen\.pausadoPorLimite = code === 'limite_de_uso'/)
+  assert.match(lib, /resumen\.error = \{ message, code \}/)
+  assert.match(lib, /siguienteCursor = cursorPagina \|\| null/)
+  assert.match(lib, /esperaPacer = pacer\.nextAllowedAt - Date\.now\(\)/)
+  const meetings = read('lib/fathom/meetings.ts')
+  assert.match(meetings, /retryAfterMs/)
+  assert.match(meetings, /ratelimit-limit/i)
+  assert.match(meetings, /opts\.pacer\.nextAllowedAt = Date\.now\(\) \+ opts\.pacer\.intervaloMs/)
+  assert.match(meetings, /status === 429 \? 'limite_de_uso' : 'red'/)
+  const cron = sinComentarios(read(CRON))
+  assert.match(cron, /const pacer: FathomPacer = \{ nextAllowedAt: 0, intervaloMs: 0 \}/)
+  assert.match(cron, /paso: POR_PAGINA_ATRASO|porPagina: POR_PAGINA_ATRASO/)
+  assert.match(cron, /errorCode: r\.error\?\.code \?\? undefined/)
 })
 
 test('el cron de Fathom queda declarado en el catalogo de salud como programado', () => {

@@ -62,6 +62,8 @@ export function redactSecrets(message: string, secrets: Array<string | undefined
 export type SyncOutcome = {
   rowsWritten?: number | null
   failures?: string[]
+  /** Código de error real (p. ej. limite_de_uso) cuando hay fallos parciales. */
+  errorCode?: string
   detail?: Record<string, unknown>
 }
 
@@ -227,7 +229,7 @@ export async function recordSyncRun<T>(
     await finish({
       status: failures.length > 0 ? 'error' : 'ok',
       rows_written: summary.rowsWritten ?? null,
-      error_code: failures.length > 0 ? 'escritura_parcial' : null,
+      error_code: failures.length > 0 ? (summary.errorCode ?? 'escritura_parcial') : null,
       error_message: failures.length > 0 ? scrub(failures[0]) : null,
       detail: { ...(summary.detail ?? {}), fallos: failures.length ? failures.slice(0, 20).map(scrub) : undefined },
     })

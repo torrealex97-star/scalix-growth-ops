@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { decideMatch, MATCH_WINDOW_MINUTES, TIE_MARGIN_MINUTES } from '../../lib/fathom/match.ts'
+import { decideMatch, MATCH_WINDOW_MINUTES, STRONG_MATCH_WINDOW_MINUTES } from '../../lib/fathom/match.ts'
 
 const T = (iso) => new Date(iso).toISOString()
 const base = '2026-09-10T10:00:00.000Z'
@@ -27,14 +27,13 @@ test('dos citas igual de cerca NO se emparejan: van a revisión', () => {
   assert.match(d.reason, /adivinar/)
 })
 
-test('un candidato claramente más cercano sí se empareja', () => {
+test('dos candidatos dentro de la ventana amplia van a revisión aunque uno esté más cerca', () => {
   const d = decideMatch(meeting(), [
     { id: 'cerca', appointmentDatetime: shift(+2) },
     { id: 'lejos', appointmentDatetime: shift(+80) },
   ])
-  assert.equal(d.kind, 'match')
-  assert.equal(d.appointmentId, 'cerca')
-  assert.equal(d.via, 'email_y_hora')
+  assert.equal(d.kind, 'ambigua')
+  assert.deepEqual(d.candidateIds.sort(), ['cerca', 'lejos'])
 })
 
 test('el identificador de Fathom manda sobre la proximidad', () => {
@@ -47,31 +46,46 @@ test('el identificador de Fathom manda sobre la proximidad', () => {
   assert.equal(d.appointmentId, 'estampada')
 })
 
+test('si el identificador ya está en varias citas, no se elige una: revisión', () => {
+  const d = decideMatch(meeting(), [
+    { id: 'a', appointmentDatetime: shift(+5), fathomMeetingId: 'https://fathom.video/share/abc' },
+    { id: 'b', appointmentDatetime: shift(+60), fathomMeetingId: 'https://fathom.video/share/abc' },
+  ])
+  assert.equal(d.kind, 'ambigua')
+  assert.deepEqual(d.candidateIds.sort(), ['a', 'b'])
+  assert.match(d.reason, /varias citas/i)
+})
+
 test('fuera de la ventana no hay emparejamiento, ni el más cercano vale', () => {
   const d = decideMatch(meeting(), [{ id: 'a', appointmentDatetime: shift(MATCH_WINDOW_MINUTES + 1) }])
   assert.equal(d.kind, 'sin_candidatos')
   assert.match(d.reason, new RegExp(String(MATCH_WINDOW_MINUTES)))
 })
 
-test('el borde de la ventana entra', () => {
-  const d = decideMatch(meeting(), [{ id: 'a', appointmentDatetime: shift(MATCH_WINDOW_MINUTES) }])
-  assert.equal(d.kind, 'match')
+test('la evidencia fuerte exige una única cita dentro de la ventana estricta', () => {
+  const borde = decideMatch(meeting(), [{ id: 'a', appointmentDatetime: shift(STRONG_MATCH_WINDOW_MINUTES) }])
+  assert.equal(borde.kind, 'match')
+  assert.equal(borde.appointmentId, 'a')
+
+  // A 16 min ya no es evidencia fuerte: va a revisión con su única candidata.
+  const debil = decideMatch(meeting(), [{ id: 'a', appointmentDatetime: shift(STRONG_MATCH_WINDOW_MINUTES + 1) }])
+  assert.equal(debil.kind, 'ambigua')
+  assert.deepEqual(debil.candidateIds, ['a'])
+  assert.match(debil.reason, /revisión humana/i)
+
+  // En el borde de la ventana amplia tampoco se empareja solo.
+  const amplia = decideMatch(meeting(), [{ id: 'a', appointmentDatetime: shift(MATCH_WINDOW_MINUTES) }])
+  assert.equal(amplia.kind, 'ambigua')
+  assert.deepEqual(amplia.candidateIds, ['a'])
 })
 
-test('el margen de empate se respeta justo por encima y por debajo', () => {
-  // Diferencia entre candidatos justo por debajo del margen => empate.
-  const empate = decideMatch(meeting(), [
-    { id: 'a', appointmentDatetime: shift(1) },
-    { id: 'b', appointmentDatetime: shift(1 + TIE_MARGIN_MINUTES - 1) },
+test('una cita que ya tiene otra llamada importada no se pisa: va a revisión', () => {
+  const d = decideMatch(meeting(), [
+    { id: 'ocupada', appointmentDatetime: shift(+2), fathomMeetingId: 'https://fathom.video/share/otra' },
   ])
-  assert.equal(empate.kind, 'ambigua')
-  // Justo por encima => hay un ganador claro.
-  const claro = decideMatch(meeting(), [
-    { id: 'a', appointmentDatetime: shift(1) },
-    { id: 'b', appointmentDatetime: shift(1 + TIE_MARGIN_MINUTES + 1) },
-  ])
-  assert.equal(claro.kind, 'match')
-  assert.equal(claro.appointmentId, 'a')
+  assert.equal(d.kind, 'ambigua')
+  assert.deepEqual(d.candidateIds, ['ocupada'])
+  assert.match(d.reason, /otra reunión importada/i)
 })
 
 test('tres candidatos empatados se listan todos para revisión, no se elige el primero', () => {
@@ -84,19 +98,17 @@ test('tres candidatos empatados se listan todos para revisión, no se elige el p
   assert.equal(d.candidateIds.length, 3)
 })
 
-test('sin hora, sin email o sin candidatos no se inventa nada', () => {
+test('sin hora, sin email, sin id o sin candidatos no se inventa nada', () => {
   assert.equal(
     decideMatch(meeting({ startedAt: null }), [{ id: 'a', appointmentDatetime: base }]).kind,
     'sin_candidatos'
   )
   assert.equal(decideMatch(meeting({ email: null }), [{ id: 'a', appointmentDatetime: base }]).kind, 'sin_candidatos')
+  assert.equal(
+    decideMatch(meeting({ fathomMeetingId: null }), [{ id: 'a', appointmentDatetime: shift(3) }]).kind,
+    'sin_candidatos'
+  )
   assert.equal(decideMatch(meeting(), []).kind, 'sin_candidatos')
-})
-
-test('sin identificador de Fathom todavía se puede emparejar por hora', () => {
-  const d = decideMatch(meeting({ fathomMeetingId: null }), [{ id: 'a', appointmentDatetime: shift(3) }])
-  assert.equal(d.kind, 'match')
-  assert.equal(d.via, 'email_y_hora')
 })
 
 test('la decisión nunca devuelve más de un appointmentId para escribir', () => {
