@@ -74,6 +74,8 @@ const KANBAN_STAGES = [
   'descualificado',
 ] as const
 type KanbanStage = (typeof KANBAN_STAGES)[number]
+// Las columnas crecen de 20 en 20: con 551 tarjetas no se montan todas en el DOM a la vez.
+const KANBAN_PAGE_SIZE = 20
 
 type VentasActivas = { porCita: Set<string>; porContacto: Set<string> }
 
@@ -179,6 +181,9 @@ export default function SeguimientoPage() {
   const [dragOverStage, setDragOverStage] = useState<KanbanStage | null>(null)
   const [notesDraft, setNotesDraft] = useState<Record<string, string>>({})
   const [savingNotesId, setSavingNotesId] = useState<string | null>(null)
+  const [visiblesPorEtapa, setVisiblesPorEtapa] = useState<Record<KanbanStage, number>>(
+    () => Object.fromEntries(KANBAN_STAGES.map((stage) => [stage, KANBAN_PAGE_SIZE])) as Record<KanbanStage, number>
+  )
 
   // Filters
   const [statusFilter, setStatusFilter] = useState<string>('all')
@@ -391,6 +396,27 @@ export default function SeguimientoPage() {
   const etapaLocalDe = (a: AppointmentWithRelations): AppointmentWithRelations['followup_stage'] =>
     derivarEtapaDeTarjeta(a, ventasActivas) as AppointmentWithRelations['followup_stage']
 
+  // Actualiza una cita en la lista. Si cambia de etapa, la sube al principio para que siga
+  // visible en su nueva columna aunque la columna tenga la carga progresiva activada.
+  const actualizarCitaEnLista = (id: string, cambiar: (a: AppointmentWithRelations) => AppointmentWithRelations) => {
+    setAppointments((prev) => {
+      const idx = prev.findIndex((a) => a.id === id)
+      if (idx === -1) return prev
+      const antes = prev[idx]
+      const despues = cambiar(antes)
+      if (etapaSeguimientoDe(antes, ventasActivas) === etapaSeguimientoDe(despues, ventasActivas)) {
+        const copia = prev.slice()
+        copia[idx] = despues
+        return copia
+      }
+      return [despues, ...prev.slice(0, idx), ...prev.slice(idx + 1)]
+    })
+  }
+
+  const mostrarMasEtapa = (stage: KanbanStage) => {
+    setVisiblesPorEtapa((prev) => ({ ...prev, [stage]: prev[stage] + KANBAN_PAGE_SIZE }))
+  }
+
   const handleFollowupStageChange = async (
     appointmentId: string,
     followupStage: AppointmentWithRelations['followup_stage']
@@ -409,18 +435,12 @@ export default function SeguimientoPage() {
     const prev = appointments.find((a) => a.id === appointmentId)
     const prevStage = prev?.followup_stage ?? null
     const prevNotes = prev?.notes ?? null
-    setAppointments((cur) =>
-      cur.map((a) =>
-        a.id === appointmentId
-          ? {
-              ...a,
-              followup_stage: followupStage,
-              last_contacted_at: new Date().toISOString(),
-              ...(reason ? { notes: anexarMotivoDescualificacion(prevNotes, reason) } : {}),
-            }
-          : a
-      )
-    )
+    actualizarCitaEnLista(appointmentId, (a) => ({
+      ...a,
+      followup_stage: followupStage,
+      last_contacted_at: new Date().toISOString(),
+      ...(reason ? { notes: anexarMotivoDescualificacion(prevNotes, reason) } : {}),
+    }))
     try {
       const res = await fetch(`/api/${tenant}/evergreen/appointments/followup-stage`, {
         method: 'PATCH',
@@ -500,7 +520,7 @@ export default function SeguimientoPage() {
       if ('followup_stage' in campos) return next
       return recalcular ? { ...next, followup_stage: etapaLocalDe(next) } : next
     }
-    setAppointments((prev) => prev.map(fusionar))
+    actualizarCitaEnLista(id, fusionar)
     if ('notes' in campos) limpiarBorrador(id)
     if (selectedAppointment?.id === id) {
       setSelectedAppointment((prev) => (prev ? { ...prev, ...campos } : prev))
@@ -516,7 +536,7 @@ export default function SeguimientoPage() {
       const next = { ...a, status }
       return { ...next, followup_stage: etapaLocalDe(next) }
     }
-    setAppointments((prev) => prev.map(cambiar))
+    actualizarCitaEnLista(id, cambiar)
     if (selectedAppointment?.id === id) {
       setSelectedAppointment((prev) => (prev ? cambiar(prev) : prev))
     }
@@ -544,7 +564,7 @@ export default function SeguimientoPage() {
         followup_stage: followupStage !== undefined ? followupStage : etapaLocalDe(next),
       }
     }
-    setAppointments((prev) => prev.map(cambiar))
+    actualizarCitaEnLista(id, cambiar)
     if (selectedAppointment?.id === id) {
       setSelectedAppointment((prev) => (prev ? cambiar(prev) : prev))
     }
@@ -586,9 +606,9 @@ export default function SeguimientoPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-display font-bold text-foreground flex items-center gap-2">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-display font-bold text-foreground flex items-center gap-2">
             <ClipboardList className="w-6 h-6 text-brand-400" />
             Pipeline de seguimiento
           </h1>
@@ -714,9 +734,11 @@ export default function SeguimientoPage() {
           ))}
         </div>
       ) : view === 'kanban' ? (
-        <div className="grid grid-cols-1 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+        <div className="flex gap-4 overflow-x-auto pb-2 snap-x snap-mandatory lg:snap-none">
           {KANBAN_STAGES.map((stage) => {
             const stageAppts = byStage[stage]
+            const visibles = visiblesPorEtapa[stage]
+            const restantes = Math.max(0, stageAppts.length - visibles)
             const label = stage === 'sin_clasificar' ? 'Sin clasificar' : FOLLOWUP_STAGE_LABELS[stage]
             const isDropTarget = dragOverStage === stage
             return (
@@ -737,7 +759,7 @@ export default function SeguimientoPage() {
                   event.preventDefault()
                   handleKanbanDrop(stage)
                 }}
-                className={`rounded-lg border bg-card/40 flex flex-col transition-colors ${
+                className={`w-[85vw] max-w-[320px] sm:w-[300px] lg:w-[280px] shrink-0 snap-start rounded-lg border bg-card/40 flex flex-col transition-colors ${
                   isDropTarget ? 'border-brand-500 bg-brand-500/5' : 'border-border'
                 }`}
               >
@@ -750,11 +772,11 @@ export default function SeguimientoPage() {
                     {stageAppts.length}
                   </span>
                 </div>
-                <div className="p-2.5 space-y-2.5 flex-1 overflow-y-auto max-h-[70vh]">
+                <div className="p-2.5 space-y-2.5 flex-1 overflow-y-auto max-h-[60vh] lg:max-h-[calc(100vh-430px)]">
                   {stageAppts.length === 0 ? (
                     <p className="text-xs text-muted-foreground text-center py-6">Sin agendas en esta etapa</p>
                   ) : (
-                    stageAppts.map((a) => {
+                    stageAppts.slice(0, visibles).map((a) => {
                       const leadScore = appointmentLeadScore(a)
                       return (
                         <article
@@ -854,6 +876,15 @@ export default function SeguimientoPage() {
                         </article>
                       )
                     })
+                  )}
+                  {restantes > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => mostrarMasEtapa(stage)}
+                      className="w-full rounded-md border border-border py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    >
+                      Mostrar {Math.min(KANBAN_PAGE_SIZE, restantes)} más ({restantes} restantes)
+                    </button>
                   )}
                 </div>
               </section>
