@@ -1,4 +1,4 @@
-// GENERADO — no editar a mano. Fuente: OpenAPI de PostgREST (2026-12-22T15:48:14.795Z).
+// GENERADO — no editar a mano. Fuente: OpenAPI de PostgREST (2026-12-22T16:54:25.131Z).
 // Regenerar con: npm run tipos:bd  (y commitear). El test tests/esquema-tenant-invariante.test.mjs
 // comprueba que este artefacto sigue fresco respecto al esquema vivo.
 // Espejo exacto del esquema public de Supabase; los tipos de APP siguen en lib/types/database.ts.
@@ -7627,6 +7627,29 @@ export type EsquemaPublico = {
         held_at: string | undefined
         url: string | undefined
         created_by: string | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+    }
+    StudentSourceConnectors: {
+      Row: {
+        tenant_id: string
+        platform: string
+        priority: number
+        created_at: string
+        updated_at: string
+      }
+      Insert: {
+        tenant_id: string
+        platform: string
+        priority: number
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        tenant_id: string | undefined
+        platform: string | undefined
+        priority: number | undefined
         created_at: string | undefined
         updated_at: string | undefined
       }
