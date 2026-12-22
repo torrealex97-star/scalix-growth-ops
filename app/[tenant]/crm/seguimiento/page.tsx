@@ -36,6 +36,7 @@ import { resolverScopeColaborador, contactIdsDeScope } from '@/lib/collaborators
 import { SearchBox, normalizeText, phoneMatches } from '@/components/ui/search-box'
 import { DateRangeCalendarPopover } from '@/components/ui/calendar-popover'
 import { getCustomDateRange, inPeriod } from '@/lib/filters/period'
+import { derivarEtapaSeguimiento } from '@/lib/agenda/seguimiento-pipeline'
 
 // Etapas del pipeline interno de seguimiento (independiente de `status` y del `pipeline_stage`
 // de las integraciones externas — ver migration-v58-followup-pipeline.sql).
@@ -72,6 +73,19 @@ const KANBAN_STAGES = [
   'descualificado',
 ] as const
 type KanbanStage = (typeof KANBAN_STAGES)[number]
+
+// Columna real de una tarjeta: la etapa guardada o, si nunca se movió a mano, la que le
+// corresponde por su estado/resultado real (venta, descartada, no-show, seguimiento...).
+function etapaSeguimientoDe(
+  a: Pick<AppointmentWithRelations, 'followup_stage' | 'status' | 'result' | 'needs_followup'>
+): KanbanStage | null {
+  const derivada = derivarEtapaSeguimiento({
+    status: a.status,
+    result: a.result,
+    needs_followup: a.needs_followup,
+  })
+  return (a.followup_stage ?? derivada ?? null) as KanbanStage | null
+}
 
 // Estados que suelen requerir seguimiento manual del equipo de ventas (además de las agendas
 // marcadas explícitamente con needs_followup).
@@ -233,9 +247,10 @@ export default function SeguimientoPage() {
     return appointments.filter((a) => {
       if (statusFilter !== 'all' && a.status !== statusFilter) return false
       if (followupStageFilter !== 'all') {
+        const stage = etapaSeguimientoDe(a)
         if (followupStageFilter === 'sin_clasificar') {
-          if (a.followup_stage) return false
-        } else if (a.followup_stage !== followupStageFilter) {
+          if (stage) return false
+        } else if (stage !== followupStageFilter) {
           return false
         }
       }
@@ -244,8 +259,11 @@ export default function SeguimientoPage() {
       if ((dateFrom || dateTo) && !inPeriod(a.appointment_datetime, dateRange)) return false
       if (search.trim()) {
         const q = normalizeText(search.trim())
-        const name = normalizeText(a.contacts?.full_name ?? '')
-        if (!name.includes(q) && !phoneMatches(a.contacts?.phone, search)) return false
+        const c = a.contacts
+        const texto = [c?.full_name, c?.email, c?.instagram, c?.phone, a.notes, a.result]
+          .map((v) => normalizeText(String(v ?? '')))
+          .join(' ')
+        if (!texto.includes(q) && !phoneMatches(c?.phone, search)) return false
       }
       return true
     })
@@ -270,7 +288,7 @@ export default function SeguimientoPage() {
       descualificado: [],
     }
     for (const a of filtered) {
-      const stage = (a.followup_stage ?? 'sin_clasificar') as KanbanStage
+      const stage = (etapaSeguimientoDe(a) ?? 'sin_clasificar') as KanbanStage
       map[stage].push(a)
     }
     return map
@@ -401,10 +419,32 @@ export default function SeguimientoPage() {
     }
   }
 
-  const handleFollowUpChange = (id: string, needsFollowup: boolean) => {
-    setAppointments((prev) => prev.map((a) => (a.id === id ? { ...a, needs_followup: needsFollowup } : a)))
+  const handleFollowUpChange = (
+    id: string,
+    needsFollowup: boolean,
+    followupStage?: AppointmentWithRelations['followup_stage']
+  ) => {
+    setAppointments((prev) =>
+      prev.map((a) =>
+        a.id === id
+          ? {
+              ...a,
+              needs_followup: needsFollowup,
+              ...(followupStage !== undefined ? { followup_stage: followupStage } : {}),
+            }
+          : a
+      )
+    )
     if (selectedAppointment?.id === id) {
-      setSelectedAppointment((prev) => (prev ? { ...prev, needs_followup: needsFollowup } : prev))
+      setSelectedAppointment((prev) =>
+        prev
+          ? {
+              ...prev,
+              needs_followup: needsFollowup,
+              ...(followupStage !== undefined ? { followup_stage: followupStage } : {}),
+            }
+          : prev
+      )
     }
   }
 
@@ -477,7 +517,7 @@ export default function SeguimientoPage() {
         <SearchBox
           value={search}
           onChange={setSearch}
-          placeholder="Buscar contacto o teléfono..."
+          placeholder="Buscar por nombre, email, teléfono o Instagram..."
           className="flex-1 min-w-[200px]"
         />
 
@@ -682,7 +722,7 @@ export default function SeguimientoPage() {
                           </p>
                           {canChangeStatus && (
                             <Select
-                              value={a.followup_stage ?? 'sin_clasificar'}
+                              value={etapaSeguimientoDe(a) ?? 'sin_clasificar'}
                               disabled={savingStageId === a.id}
                               onValueChange={(value) =>
                                 handleFollowupStageChange(
@@ -767,7 +807,7 @@ export default function SeguimientoPage() {
                       </TableCell>
                       <TableCell>
                         <Select
-                          value={a.followup_stage ?? 'sin_clasificar'}
+                          value={etapaSeguimientoDe(a) ?? 'sin_clasificar'}
                           disabled={savingStageId === a.id}
                           onValueChange={(v) =>
                             handleFollowupStageChange(

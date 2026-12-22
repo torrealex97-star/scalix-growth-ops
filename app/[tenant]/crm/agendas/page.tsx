@@ -1043,9 +1043,10 @@ export default function AppointmentsPage() {
       const attendance = summarizeAttendance(agendas)
       const shows = attendance.attended
       const noShows = attendance.noShows
-      const programadas = agendas.filter(
-        (a) => getAppointmentCategory(a.status, hasPurchased(a)) === 'programada'
-      ).length
+      const programadas = agendas.filter((a) => {
+        const category = getAppointmentCategory(a.status, hasPurchased(a))
+        return category === 'programada' || category === 'confirmada'
+      }).length
       const seguimientos = agendas.filter((a) => a.needs_followup).length
       const showRate = attendance.showRate
       return {
@@ -1064,9 +1065,10 @@ export default function AppointmentsPage() {
     closers.map((u) => {
       const asignadas = apptSource.filter((a) => a.closer_id === u.id)
       const showsAtendidos = summarizeAttendance(asignadas).attended
-      const programadas = asignadas.filter(
-        (a) => getAppointmentCategory(a.status, hasPurchased(a)) === 'programada'
-      ).length
+      const programadas = asignadas.filter((a) => {
+        const category = getAppointmentCategory(a.status, hasPurchased(a))
+        return category === 'programada' || category === 'confirmada'
+      }).length
       const seguimientos = asignadas.filter((a) => a.needs_followup).length
       const ventasCloser = salesSource.filter((s) => s.closer_id === u.id && s.status === 'active')
       const cierres = ventasCloser.length
@@ -1152,10 +1154,32 @@ export default function AppointmentsPage() {
     }
   }
 
-  const handleFollowUpChange = (id: string, needsFollowup: boolean) => {
-    setAppointments((prev) => prev.map((a) => (a.id === id ? { ...a, needs_followup: needsFollowup } : a)))
+  const handleFollowUpChange = (
+    id: string,
+    needsFollowup: boolean,
+    followupStage?: AppointmentWithRelations['followup_stage']
+  ) => {
+    setAppointments((prev) =>
+      prev.map((a) =>
+        a.id === id
+          ? {
+              ...a,
+              needs_followup: needsFollowup,
+              ...(followupStage !== undefined ? { followup_stage: followupStage } : {}),
+            }
+          : a
+      )
+    )
     if (selectedAppointment?.id === id) {
-      setSelectedAppointment((prev) => (prev ? { ...prev, needs_followup: needsFollowup } : prev))
+      setSelectedAppointment((prev) =>
+        prev
+          ? {
+              ...prev,
+              needs_followup: needsFollowup,
+              ...(followupStage !== undefined ? { followup_stage: followupStage } : {}),
+            }
+          : prev
+      )
     }
   }
 
