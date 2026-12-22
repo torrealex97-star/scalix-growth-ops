@@ -6151,3 +6151,12 @@ Configuración › Usuarios preselecciona las páginas del ROL al abrir a una pe
 guarda `page_overrides = null` si coincide (`overrideDesdeSeleccion`), así la persona sigue heredando
 los cambios del rol; solo se guarda lista explícita con el añadido o quitado del admin. Regresión:
 `tests/pantallas-por-rol.test.mjs`.
+
+Importación de contratos desde GHL ajustada al esquema oficial de `GET /proposals/document` (v3): el
+mapeo vive en `lib/contracts/ghl-import.ts` y usa `recipient.shareLink` para `url` (el documento no
+trae URL directa), elige al destinatario firmante (`role: 'signer'`, `isPrimary`) en vez del usuario
+remitente, toma `signedDate` para `signed_at` con respaldo en `updatedAt`, y acepta `total` numérico o
+texto. La idempotencia (`ghl_document_id`) y el enlace por `ghl_contact_id`/email se prueban en
+`tests/contracts-import-ghl.test.mjs`. La validación real contra la subcuenta `women-digital-closer`
+queda pendiente: su `GHL_API_TOKEN` está cifrado en `integration_settings` y la `CONFIG_ENC_KEY` local
+es el placeholder `[SENSITIVE]`; Vercel no devuelve el valor real por CLI/API.

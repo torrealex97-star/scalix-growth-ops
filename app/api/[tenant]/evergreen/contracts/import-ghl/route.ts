@@ -1,6 +1,12 @@
 import { NextResponse } from 'next/server'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { getTenantConfigWithFallback } from '@/lib/config'
+import {
+  prepararImportacionGhl,
+  totalDocumentosGhl,
+  type GhlDocument,
+  type GhlResponse,
+} from '@/lib/contracts/ghl-import'
 import { serviceClient } from '@/lib/integrations/citas-sync'
 import { fetchAllRows } from '@/lib/supabase/paginate'
 
@@ -12,40 +18,6 @@ const GHL_BASE = 'https://services.leadconnectorhq.com'
 const PRESUPUESTO_MS = 45_000
 const LOTE = 100
 const LOTE_INSERT = 200
-
-type GhlRecipient = {
-  id?: string | null
-  contactId?: string | null
-  email?: string | null
-  contactName?: string | null
-  firstName?: string | null
-  lastName?: string | null
-  hasCompleted?: boolean | null
-}
-
-type GhlDocument = {
-  _id?: string | null
-  documentId?: string | null
-  name?: string | null
-  status?: string | string[] | null
-  deleted?: boolean | null
-  createdAt?: string | null
-  updatedAt?: string | null
-  url?: string | null
-  recipients?: GhlRecipient[] | null
-}
-
-type GhlResponse = { documents?: GhlDocument[]; total?: number }
-
-const estados = (d: GhlDocument): string[] =>
-  (Array.isArray(d.status) ? d.status : d.status ? [d.status] : []).map((s) => String(s).toLowerCase())
-
-const estadoContrato = (d: GhlDocument): 'pendiente' | 'enviado' | 'firmado' => {
-  const s = estados(d)
-  if (s.some((x) => x === 'completed' || x === 'accepted')) return 'firmado'
-  if (s.some((x) => x === 'sent' || x === 'viewed')) return 'enviado'
-  return 'pendiente'
-}
 
 async function traerDocumentos(
   token: string,
@@ -68,7 +40,8 @@ async function traerDocumentos(
     const body = (await res.json()) as GhlResponse
     const lote = body.documents ?? []
     docs.push(...lote)
-    if (lote.length < LOTE || (typeof body.total === 'number' && docs.length >= body.total)) {
+    const total = totalDocumentosGhl(body)
+    if (lote.length < LOTE || (total !== null && docs.length >= total)) {
       return { docs, completo: true }
     }
   }
@@ -77,8 +50,9 @@ async function traerDocumentos(
 
 /**
  * Importa a la app los contratos/documentos que ya existen en GHL (Documents & Contracts API,
- * GET /proposals/document). Idempotente: si el documento ya se importó (por `ghl_document_id`)
- * no se duplica. Los completados/accepted entran como firmados para que el equipo trabaje desde aquí.
+ * GET /proposals/document, Version v3). Idempotente: si el documento ya se importó (por
+ * `signer_data.ghl_document_id`) no se duplica. El mapeo de campos y el enlace de contactos viven
+ * en `lib/contracts/ghl-import.ts` para probarlos sin red.
  */
 export async function POST(_req: Request, { params }: { params: Promise<{ tenant: string }> }) {
   const { tenant } = await params
@@ -108,7 +82,6 @@ export async function POST(_req: Request, { params }: { params: Promise<{ tenant
       { status: 502 }
     )
   }
-  const activos = lectura.docs.filter((d) => !d.deleted)
   const sb = serviceClient()
 
   const [contractsRes, contactsRes] = await Promise.all([
@@ -126,58 +99,21 @@ export async function POST(_req: Request, { params }: { params: Promise<{ tenant
     )
   }
 
-  const yaImportados = new Set<string>()
-  for (const c of contractsRes.rows) {
-    const gid = c.signer_data && typeof c.signer_data === 'object' ? c.signer_data.ghl_document_id : null
-    if (typeof gid === 'string' && gid) yaImportados.add(gid)
-  }
-  const porGhl = new Map<string, string>()
-  const porEmail = new Map<string, string>()
-  for (const c of contactsRes.rows) {
-    if (c.ghl_contact_id) porGhl.set(c.ghl_contact_id, c.id)
-    if (c.email) porEmail.set(c.email.toLowerCase(), c.id)
-  }
-
-  let omitidos = 0
-  let sinContacto = 0
-  const nuevos: Record<string, unknown>[] = []
-  for (const d of activos) {
-    const gid = String(d.documentId || d._id || '').trim()
-    if (!gid) continue
-    if (yaImportados.has(gid)) {
-      omitidos++
-      continue
-    }
-    const recips = d.recipients ?? []
-    const firma = recips.find((r) => r.hasCompleted) ?? recips[0]
-    const ghlContact = String(firma?.id ?? firma?.contactId ?? '').trim()
-    const email = firma?.email?.trim().toLowerCase() ?? ''
-    const contactId = (ghlContact && porGhl.get(ghlContact)) || (email && porEmail.get(email)) || null
-    if (!contactId) sinContacto++
-
-    const status = estadoContrato(d)
-    const firmado = status === 'firmado'
-    const nombre =
-      d.name?.trim() ||
-      [firma?.contactName, firma?.firstName, firma?.lastName].filter(Boolean).join(' ').trim() ||
-      `Contrato GHL ${gid}`
-    nuevos.push({
-      tenant_id: t.tenantId,
-      contact_id: contactId,
-      title: nombre,
-      url: typeof d.url === 'string' && d.url.trim() ? d.url.trim() : null,
-      status,
-      signed_at: firmado ? (d.updatedAt ?? d.createdAt ?? new Date().toISOString()) : null,
-      created_at: d.createdAt ?? new Date().toISOString(),
-      signer_data: {
-        source: 'ghl_import',
-        ghl_document_id: gid,
-        ghl_status: estados(d),
-        ghl_updated_at: d.updatedAt ?? null,
-      },
-    })
-    yaImportados.add(gid)
-  }
+  const plan = prepararImportacionGhl({
+    docs: lectura.docs,
+    existentes: contractsRes.rows,
+    contactos: contactsRes.rows,
+  })
+  const nuevos = plan.nuevas.map((n) => ({
+    tenant_id: t.tenantId,
+    contact_id: n.contactId,
+    title: n.title,
+    url: n.url,
+    status: n.status,
+    signed_at: n.signedAt,
+    created_at: n.createdAt,
+    signer_data: n.signerData,
+  }))
 
   let importados = 0
   let completo = lectura.completo
@@ -190,7 +126,13 @@ export async function POST(_req: Request, { params }: { params: Promise<{ tenant
     const { error } = await sb.from('contracts').insert(lote)
     if (error) {
       return NextResponse.json(
-        { error: `Error al guardar los contratos importados: ${error.message}`, importados, omitidos, sinContacto },
+        {
+          error: `Error al guardar los contratos importados: ${error.message}`,
+          importados,
+          omitidos: plan.omitidos,
+          sinContacto: plan.sinContacto,
+          completo: false,
+        },
         { status: 500 }
       )
     }
@@ -201,9 +143,9 @@ export async function POST(_req: Request, { params }: { params: Promise<{ tenant
   return NextResponse.json({
     ok: true,
     completo,
-    totalGhl: activos.length,
+    totalGhl: plan.totalActivos,
     importados,
-    omitidos,
-    sinContacto,
+    omitidos: plan.omitidos + (nuevos.length - importados),
+    sinContacto: plan.sinContacto,
   })
 }
