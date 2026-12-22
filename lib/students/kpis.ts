@@ -392,6 +392,8 @@ export function calcularKpisCohortes(entrada: EntradaKpisCohortes): FilaCohorteK
   return filas.sort(
     (a, b) =>
       a.programa.localeCompare(b.programa, 'es') ||
+      // Las cohortes con nombre van antes que «Sin cohorte»: el panel abre en una cohorte real.
+      Number(a.cohorte === null) - Number(b.cohorte === null) ||
       (a.cohorte ?? '').localeCompare(b.cohorte ?? '', 'es') ||
       a.clave.localeCompare(b.clave)
   )
@@ -500,7 +502,7 @@ export const DEFINICIONES_KPI = [
   {
     clave: 'nps',
     etiqueta: 'NPS',
-    detalle: 'NPS clásico calculado con el NPS de la ficha de cada alumno (0 a 10).',
+    detalle: 'NPS clásico (–100 a 100) calculado con el NPS de la ficha de cada alumno (0 a 10).',
   },
   {
     clave: 'calidad',
