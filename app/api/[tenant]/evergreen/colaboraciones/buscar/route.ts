@@ -104,7 +104,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
   const conEmail = url.searchParams.get('conEmail') === '1'
   const orden = url.searchParams.get('orden') || 'recientes'
 
-  let query = sb.from('colab_prospects').select(COLUMNAS_PROSPECTO).eq('tenant_id', auth.tenantId)
+  let query = sb.from('colab_prospects').select(COLUMNAS_PROSPECTO, { count: 'exact' }).eq('tenant_id', auth.tenantId)
   if (esEstadoProspecto(estado)) query = query.eq('estado', estado)
   if (esPlataformaColab(plataforma)) query = query.eq('plataforma', plataforma)
   if (esTipoColaborador(tipo)) query = query.eq('tipo', tipo)
@@ -164,6 +164,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     metricas: filas,
     conteos,
     total,
+    totalFiltrado: prospectsRes.count ?? prospectsRes.data?.length ?? 0,
     jobs: jobsRes.data || [],
     limiteListado: LIMITES_COLAB.maxProspectosListado,
   })

@@ -243,6 +243,8 @@ test('búsqueda de colaboraciones: pipeline, métricas acumuladas, CRM y alta de
   const ruta = await leer('app/api/[tenant]/evergreen/colaboraciones/buscar/route.ts')
   assert.match(ruta, /\.rpc\('colab_prospect_metricas', \{ p_tenant_id: auth\.tenantId \}\)/)
   assert.match(ruta, /conteos\[f\.estado\] \+= f\.total/)
+  assert.match(ruta, /select\(COLUMNAS_PROSPECTO, \{ count: 'exact' \}\)/) // total filtrado exacto aparte del global
+  assert.match(ruta, /totalFiltrado: prospectsRes\.count \?\?/)
   assert.match(ruta, /orden === 'seguidores'/) // validación del orden
   assert.match(ruta, /esEstadoProspecto\(estado\)/)
   assert.match(ruta, /esTipoColaborador\(tipo\)/)
@@ -412,4 +414,7 @@ test('colaboraciones: varias cuentas de Apify por subcuenta, rotación y token c
   assert.match(pagina, /min-w-0 truncate">\{p\.email\}/) // email con elipsis en la tabla
   assert.match(pagina, /max-w-full items-center gap-1 rounded-lg border border-border px-2\.5 py-1\.5 text-2xs/) // email largo sin desbordar en móvil
   assert.match(pagina, /No hay ninguna cuenta de Apify activa en esta subcuenta/)
+  assert.match(pagina, /totalFiltrado/) // distingue coincidencias filtradas del total global
+  assert.match(pagina, /con los filtros activos · \$\{total\} en total en la subcuenta/)
+  assert.match(pagina, /Los contadores por estado son totales generales de la subcuenta y no cambian con los filtros\./)
 })
