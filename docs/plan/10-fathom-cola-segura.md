@@ -2,7 +2,7 @@
 
 **Cuándo cargarlo:** antes de tocar `lib/fathom/*`, `fathom_match_review`, el sync de Fathom o la cola de revisión.
 
-**Estado:** plan ejecutado en código y datos; bloqueado el cierre por CI ajeno. Fases 1–2 y 4.1 en PR #890 (rama `fix/fathom-sync-closers`), sin fusionar. Fase 3 aplicada en producción el 2026-12-22: 204 filas descartadas, 5 externas lejanas justificadas y pendientes, 0 citas cambiadas. Fase 4.2–4.3 ejecutadas. Fase 5 con gate local verde salvo la deriva ajena de tipos y sin despliegue verificado.
+**Estado:** plan completo y desplegado. Fases 1–5 ejecutadas el 2026-12-22. PR #892 (tipos y registro RLS) fusionado; PR #890 (código Fathom, `874d651b`) fusionado y desplegado (`dpl_FwQEMwz3oYfFjmbjCaZ5EddgZG7K`, `READY`, alias `app.scalixsystems.com`, `/` 200); PR #891 (plan y relevo) cerrado. Datos de producción: 204 filas descartadas, 5 externas lejanas justificadas y pendientes, 0 citas cambiadas.
 
 **Objetivo:** marcar asistencia solo con evidencia fuerte, mandar las dudas a revisión humana, dejar el resto sin resolver sin marcar `no_show` y sacar de la cola el ruido que nunca se podrá atribuir.
 
@@ -44,8 +44,8 @@ Cada sesión se hace de una sentada: implementar, ejecutar pruebas, revisar el c
 | 4.1 | 4 | Reintento actualiza candidatos y motivo cuando pasa a `ambigua` — hecha 2026-12-22 | Código + pruebas | Prueba de regresión en verde |
 | 4.2 | 4 | Revisión visual de la pantalla de cola: motivo, candidatos y descartar — hecha 2026-12-22 | Visual + código | Captura revisada y sin preselección automática |
 | 4.3 | 4 | Medición de cobertura mensual antes/después — hecha 2026-12-22 | Datos | Cifras anotadas en el relevo |
-| 5.1 | 5 | Gate local final (`quality`, `build`, dead-code si aplica) — bloqueo ajeno reproducido 2026-12-22 | Código + gate | Verde o bloqueo ajeno reproducido |
-| 5.2 | 5 | Documentación, despliegue verificado y cierre de rama/PR — documentación hecha; cierre bloqueado por CI 2026-12-22 | Datos + despliegue | Relevo actualizado y cierre explícito |
+| 5.1 | 5 | Gate local final (`quality`, `build`, dead-code si aplica) — hecha 2026-12-22 | Código + gate | Verde o bloqueo ajeno reproducido |
+| 5.2 | 5 | Documentación, despliegue verificado y cierre de rama/PR — hecha 2026-12-22 | Datos + despliegue | Relevo actualizado y cierre explícito |
 
 ## Fase 0 — Línea base y salvaguardas (P0)
 
@@ -121,11 +121,11 @@ Orden propuesto, con dry-run y aprobación antes de escribir:
 ## Fase 5 — Verificación, documentación y cierre (P0)
 
 - [x] Ejecutar `npm run quality` y `npm run build` en la rama final; si `quality` falla por deriva de tipos ajena, registrar el fallo exacto y no ocultarlo.
-- [ ] Verificar en producción el deployment con `readyState: READY`, `readySubstate: PROMOTED` y el mismo SHA de `main` solo cuando el cambio se despliegue.
+- [x] Verificar en producción el deployment con `readyState: READY`, `readySubstate: PROMOTED` y el mismo SHA de `main` solo cuando el cambio se despliegue.
 - [x] Actualizar `docs/ACTIVE_HANDOFF.md`, `docs/decisions/log.md` y el ledger si aparece un hallazgo nuevo; sin duplicar estado entre documentos.
 - [x] Cerrar la rama y el PR; si no se puede fusionar, dejar la rama activa con commit, push y bloqueo escrito.
 
-**Avance del 2026-12-22 (sesión 5.1):** `build` en verde; `format:check`, `lint` y `typecheck` en verde (corridos antes de las pruebas); 791/791 métricas; `npm run quality` 3580/3581 y CI del PR #890 en rojo por el mismo fallo ajeno: el test 1515 detecta que `lib/types/database-generated.ts` no incluye `StudentFormationMilestones`, `StudentFormations`, `StudentHubResources` ni `StudentOutreachLog` del esquema vivo. No se oculta ni se arregla dentro de este plan. **Sesión 5.2:** relevo y log de decisiones actualizados; PR #890 y #891 siguen abiertos sin fusionar; no hay despliegue verificado. 
+**Avance del 2026-12-22 (sesión 5.1):** `build` en verde; `format:check`, `lint` y `typecheck` en verde; 791/791 métricas; `npm run quality` 3580/3581 y CI del PR #890 en rojo por el fallo ajeno del test 1515 (`lib/types/database-generated.ts` sin `StudentFormationMilestones`, `StudentFormations`, `StudentHubResources` ni `StudentOutreachLog`). Resuelto en el PR #892, que regeneró los tipos y registró las 4 tablas en `tests/fixtures/tablas-con-subcuenta.json` tras verificar en producción su RLS activa, `tenant_id` NOT NULL y política `*_tenant_isolation` RESTRICTIVE. **Sesión 5.2:** CI de #892 y #890 en verde; ambos fusionados a `main`; deployment de producción `dpl_FwQEMwz3oYfFjmbjCaZ5EddgZG7K` con `readyState: READY`, alias `app.scalixsystems.com`, SHA `874d651b` y `/` 200 (la herramienta MCP no expone `readySubstate`; el alias asignado confirma la promoción). Relevo y log de decisiones actualizados; #891 cerrado con este plan.
 
 **Cierre de fase:** gate local en verde o bloqueo ajeno documentado, despliegue verificado si aplica y relevo actualizado.
 
