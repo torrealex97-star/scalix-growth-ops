@@ -140,7 +140,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     const propio = sueldo
       ? null
       : await gastoExistente(sb, auth.tenantId, autoSourceFactura(auth.tenantId, auth.userId), periodo.ym)
-    if (propio?.status === 'pagado') {
+    // El gasto vinculado puede ser el de nómina (cuando existe, la ruta le adjunta la factura):
+    // si ya está pagado, tampoco se pisa (D4: lo pagado no se reescribe).
+    if (sueldo?.status === 'pagado' || propio?.status === 'pagado') {
       return NextResponse.json(
         { error: `El gasto de ${etiquetaMes(periodo.ym)} ya está pagado y no se puede sustituir` },
         { status: 409 }

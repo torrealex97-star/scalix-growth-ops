@@ -137,6 +137,25 @@ test('migración CC-5: columnas, RPC transaccional, auditoría, protección y si
   assert.match(sql, /status = 'pagada'/)
 })
 
+test('migración CC-5 (gasto de nómina): sincroniza la factura adjunta al gasto salary', () => {
+  const sql = leer('supabase/migrations/20261222170000_cold_calling_facturacion_gasto_nomina.sql')
+  assert.match(sql, /CREATE OR REPLACE FUNCTION public\.sincronizar_gasto_factura_comision/)
+  assert.match(sql, /auto_source LIKE 'commission_invoice:%'[\s\S]{0,140}split_part\(NEW\.auto_source, ':', 3\)::uuid/)
+  assert.match(sql, /auto_source LIKE 'salary:%'[\s\S]{0,140}split_part\(NEW\.auto_source, ':', 2\)::uuid/)
+  assert.match(sql, /status IN \('recibida', 'aprobada'\)/)
+  assert.match(sql, /status = CASE WHEN reviewed_by IS NOT NULL THEN 'aprobada' ELSE 'recibida' END/)
+  assert.match(
+    sql,
+    /REVOKE ALL ON FUNCTION public\.sincronizar_gasto_factura_comision\(\) FROM PUBLIC, anon, authenticated/
+  )
+  assert.match(sql, /app\.factura_comision_interna/)
+
+  const ruta = leer('app/api/[tenant]/evergreen/commissions/invoices/route.ts')
+  const guard = ruta.indexOf("sueldo?.status === 'pagado' || propio?.status === 'pagado'")
+  const ia = ruta.indexOf('await leerConIa(', guard)
+  assert.ok(guard > 0 && ia > guard, 'el gasto de nómina pagado debe rechazarse antes de llamar a la IA')
+})
+
 test('API y panel: revisión por servidor, informe y sin escritura directa de estados desde el navegador', () => {
   const ruta = leer('app/api/[tenant]/evergreen/commissions/invoices/route.ts')
   assert.match(ruta, /export async function PATCH/)
