@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { notifyCreatuagente, EVENTO_BY_STATUS } from '@/lib/creatuagente'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { getTenantConfigWithFallback } from '@/lib/config'
+import { derivarEtapaSeguimiento } from '@/lib/agenda/seguimiento-pipeline'
 
 export const runtime = 'nodejs'
 
@@ -50,7 +51,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
 
     const { data: appt, error: apptErr } = await sb
       .from('appointments')
-      .select('id, setter_id, closer_id, utm_content, calendly_event_uuid, calendar_name')
+      .select(
+        'id, setter_id, closer_id, status, result, needs_followup, followup_stage, utm_content, calendly_event_uuid, calendar_name'
+      )
       .eq('id', appointmentId)
       .eq('tenant_id', t.tenantId)
       .single()
@@ -64,11 +67,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       return NextResponse.json({ error: 'Solo puedes gestionar tus propias agendas' }, { status: 403 })
     }
 
-    const { error } = await sb
-      .from('appointments')
-      .update({ status })
-      .eq('id', appointmentId)
-      .eq('tenant_id', t.tenantId)
+    // La etapa del pipeline de seguimiento se mueve sola con el estado real de la cita: una
+    // no-show va a recontactar, una cancelada/descartada a descualificada, etc.
+    const update: Record<string, unknown> = { status }
+    const etapa = derivarEtapaSeguimiento({
+      status,
+      result: appt.result,
+      needs_followup: appt.needs_followup,
+    })
+    if (etapa) update.followup_stage = etapa
+    const { error } = await sb.from('appointments').update(update).eq('id', appointmentId).eq('tenant_id', t.tenantId)
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
     const evento = EVENTO_BY_STATUS[status]
     if (evento && appt.calendly_event_uuid) {
