@@ -1,4 +1,4 @@
-// GENERADO — no editar a mano. Fuente: OpenAPI de PostgREST (2026-12-22T16:46:45.665Z).
+// GENERADO — no editar a mano. Fuente: OpenAPI de PostgREST (2026-12-22T17:02:47.048Z).
 // Regenerar con: npm run tipos:bd  (y commitear). El test tests/esquema-tenant-invariante.test.mjs
 // comprueba que este artefacto sigue fresco respecto al esquema vivo.
 // Espejo exacto del esquema public de Supabase; los tipos de APP siguen en lib/types/database.ts.
@@ -1408,6 +1408,225 @@ export type EsquemaPublico = {
         aspect_ratio: string | undefined
         slides: Json | undefined
         created_at: string | undefined
+      }
+    }
+    ColabApifyAccounts: {
+      Row: {
+        id: string
+        tenant_id: string
+        etiqueta: string
+        titular: string | null
+        token_encrypted: string
+        token_fingerprint: string | null
+        token_hash: string
+        apify_username: string | null
+        estado: string
+        ultimo_error: string | null
+        ultimo_error_at: string | null
+        ultimo_uso_at: string | null
+        created_by: string | null
+        created_at: string
+        updated_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        etiqueta: string
+        titular: string | null | undefined
+        token_encrypted: string
+        token_fingerprint: string | null | undefined
+        token_hash: string
+        apify_username: string | null | undefined
+        estado: string | undefined
+        ultimo_error: string | null | undefined
+        ultimo_error_at: string | null | undefined
+        ultimo_uso_at: string | null | undefined
+        created_by: string | null | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        etiqueta: string | undefined
+        titular: string | undefined
+        token_encrypted: string | undefined
+        token_fingerprint: string | undefined
+        token_hash: string | undefined
+        apify_username: string | undefined
+        estado: string | undefined
+        ultimo_error: string | undefined
+        ultimo_error_at: string | undefined
+        ultimo_uso_at: string | undefined
+        created_by: string | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+    }
+    ColabProspects: {
+      Row: {
+        id: string
+        tenant_id: string
+        job_id: string | null
+        plataforma: string
+        tipo: string
+        nombre: string
+        handle: string | null
+        url_perfil: string | null
+        email: string | null
+        telefono: string | null
+        seguidores: number | string | null
+        nicho: string | null
+        pais: string | null
+        ciudad: string | null
+        bio: string | null
+        dedupe_key: string
+        estado: string
+        email_origen: string | null
+        fecha_contacto: string | null
+        notas: string | null
+        metadata_json: Json | null
+        created_at: string
+        updated_at: string
+        canal_contacto: string | null
+        respondido_at: string | null
+        reunion_at: string | null
+        alta_at: string | null
+        descartado_at: string | null
+        motivo_descarte: string | null
+        crm_contact_id: string | null
+        colaborador_id: string | null
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        job_id: string | null | undefined
+        plataforma: string
+        tipo: string
+        nombre: string
+        handle: string | null | undefined
+        url_perfil: string | null | undefined
+        email: string | null | undefined
+        telefono: string | null | undefined
+        seguidores: number | string | null | undefined
+        nicho: string | null | undefined
+        pais: string | null | undefined
+        ciudad: string | null | undefined
+        bio: string | null | undefined
+        dedupe_key: string
+        estado: string | undefined
+        email_origen: string | null | undefined
+        fecha_contacto: string | null | undefined
+        notas: string | null | undefined
+        metadata_json: Json | null | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+        canal_contacto: string | null | undefined
+        respondido_at: string | null | undefined
+        reunion_at: string | null | undefined
+        alta_at: string | null | undefined
+        descartado_at: string | null | undefined
+        motivo_descarte: string | null | undefined
+        crm_contact_id: string | null | undefined
+        colaborador_id: string | null | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        job_id: string | undefined
+        plataforma: string | undefined
+        tipo: string | undefined
+        nombre: string | undefined
+        handle: string | undefined
+        url_perfil: string | undefined
+        email: string | undefined
+        telefono: string | undefined
+        seguidores: number | string | undefined
+        nicho: string | undefined
+        pais: string | undefined
+        ciudad: string | undefined
+        bio: string | undefined
+        dedupe_key: string | undefined
+        estado: string | undefined
+        email_origen: string | undefined
+        fecha_contacto: string | undefined
+        notas: string | undefined
+        metadata_json: Json | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+        canal_contacto: string | undefined
+        respondido_at: string | undefined
+        reunion_at: string | undefined
+        alta_at: string | undefined
+        descartado_at: string | undefined
+        motivo_descarte: string | undefined
+        crm_contact_id: string | undefined
+        colaborador_id: string | undefined
+      }
+    }
+    ColabSearchJobs: {
+      Row: {
+        id: string
+        tenant_id: string
+        proveedor: string
+        plataforma: string
+        tipo: string
+        actor_id: string
+        estado: string
+        input_json: Json
+        run_id: string | null
+        dataset_id: string | null
+        idempotency_key: string
+        resultados: number
+        error: string | null
+        created_by: string | null
+        created_at: string
+        started_at: string | null
+        completed_at: string | null
+        apify_account_id: string | null
+        procesando_desde: string | null
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        proveedor: string | undefined
+        plataforma: string
+        tipo: string
+        actor_id: string
+        estado: string | undefined
+        input_json: Json
+        run_id: string | null | undefined
+        dataset_id: string | null | undefined
+        idempotency_key: string
+        resultados: number | undefined
+        error: string | null | undefined
+        created_by: string | null | undefined
+        created_at: string | undefined
+        started_at: string | null | undefined
+        completed_at: string | null | undefined
+        apify_account_id: string | null | undefined
+        procesando_desde: string | null | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        proveedor: string | undefined
+        plataforma: string | undefined
+        tipo: string | undefined
+        actor_id: string | undefined
+        estado: string | undefined
+        input_json: Json | undefined
+        run_id: string | undefined
+        dataset_id: string | undefined
+        idempotency_key: string | undefined
+        resultados: number | undefined
+        error: string | undefined
+        created_by: string | undefined
+        created_at: string | undefined
+        started_at: string | undefined
+        completed_at: string | undefined
+        apify_account_id: string | undefined
+        procesando_desde: string | undefined
       }
     }
     ColdCallingAssignments: {
