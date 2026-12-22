@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import {
   AlertTriangle,
   Bell,
+  CalendarClock,
   Camera,
   Eye,
   Info,
@@ -24,6 +25,7 @@ import {
   validarEvidenciaEntrada,
 } from '@/lib/cold-calling/evidencia-reglas'
 import { ordenarLeadsDeLista } from '@/lib/cold-calling/orden'
+import { ReagendarCita } from '@/components/cold-calling/ReagendarCita'
 import {
   CLASE_TONO,
   textoTramos,
@@ -67,6 +69,18 @@ const CONFIRMA = new Set(['confirmado', 'asiste'])
 // Móvil: botones de 44 px (se tocan con el pulgar) y campos de 16 px (iOS no hace zoom al
 // enfocar). En escritorio se queda la densidad habitual.
 const BOTON_TACTIL = 'min-h-11 sm:min-h-0'
+
+const CITA_ESTADO_LABEL: Record<string, string> = {
+  scheduled: 'Agendada',
+  confirmed: 'Confirmada',
+  show: 'Asistió',
+  no_show: 'No asistió',
+  cancelled: 'Cancelada',
+  cancelled_admin: 'Cancelada',
+  cancelled_lead: 'Cancelada por el lead',
+  completed: 'Completada',
+  rescheduled: 'Reagendada',
+}
 
 export default function LlamadasPage() {
   return (
@@ -145,7 +159,10 @@ function Lista() {
         const r = await fetch(p.size ? `${base}?${p}` : base, { signal: ac.signal })
         const j = await r.json()
         if (!r.ok) throw new Error(j.error || 'No se pudo cargar tu lista')
-        setData(j as ListaResponse)
+        const lista = j as ListaResponse
+        setData(lista)
+        // La ficha abierta se refresca con la versión nueva (cita reagendada, confirmación reiniciada…).
+        setAbierto((a) => (a ? (lista.leads?.find((l) => l.id === a.id) ?? a) : a))
       } catch (e) {
         if ((e as Error).name === 'AbortError') return
         setError(e instanceof Error ? e.message : 'Error de conexión')
@@ -619,6 +636,11 @@ function Lista() {
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5">
                           {l.compro && <Badge variant="success">Compró</Badge>}
+                          {l.cita && (
+                            <span className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-xs text-muted-foreground">
+                              <CalendarClock className="h-3 w-3" /> {formatDateTime(l.cita.at)}
+                            </span>
+                          )}
                           {l.recordatorioAt && (
                             <span
                               className={cn(
@@ -735,6 +757,7 @@ function Lista() {
         guardando={guardando !== null}
         evidencias={evidenciasAbierto}
         onEvidenciasCambian={() => cargar(true)}
+        onReagendada={() => cargar(true)}
         onCerrar={() => setAbierto(null)}
         onGuardar={guardar}
       />
@@ -750,6 +773,7 @@ function FichaLead({
   guardando,
   evidencias,
   onEvidenciasCambian,
+  onReagendada,
   onCerrar,
   onGuardar,
 }: {
@@ -760,6 +784,7 @@ function FichaLead({
   guardando: boolean
   evidencias: EvidenciaLead[]
   onEvidenciasCambian: () => Promise<void>
+  onReagendada: () => Promise<void>
   onCerrar: () => void
   onGuardar: (
     lead: Lead,
@@ -935,6 +960,22 @@ function FichaLead({
             </a>
           )}
         </div>
+
+        {lead.cita && (
+          <div className="mt-6">
+            <h3 className="text-sm font-semibold text-foreground">
+              Cita{lead.cita.closerName ? ` con ${lead.cita.closerName}` : ''}
+            </h3>
+            <p className="mt-1 text-sm text-foreground">{formatDateTime(lead.cita.at)}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {CITA_ESTADO_LABEL[lead.cita.status] ?? lead.cita.status} · {lead.cita.duracion} min
+              {lead.status === 'confirmado' ? ' · confirmaste que va; al reagendar se reinicia la confirmación.' : ''}
+            </p>
+            {!soloLectura && (
+              <ReagendarCita tenant={tenant} cita={lead.cita} onReagendada={onReagendada} disabled={guardando} />
+            )}
+          </div>
+        )}
 
         <div className="mt-6">
           <div className="flex flex-wrap items-center justify-between gap-2">

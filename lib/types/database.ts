@@ -238,6 +238,10 @@ export type Appointment = {
   // v61 — status que tenía la cita justo antes de reagendarla (para distinguir en el historial
   // si la reagenda viene de un no_show o de un show)
   rescheduled_from_status: string | null
+  // CC-3 — trazabilidad de la reagenda canónica (migración 20261222140000_cold_calling_reagenda.sql)
+  rescheduled_from_datetime: string | null
+  rescheduled_at: string | null
+  rescheduled_by: string | null
   // v3 — Citas
   result: string | null
   appointment_type: 'primera' | 'follow_up_1' | 'follow_up_2' | 'follow_up_3' | null

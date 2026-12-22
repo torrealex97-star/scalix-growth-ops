@@ -650,6 +650,9 @@ export type EsquemaPublico = {
         followup_stage: string | null
         last_contacted_at: string | null
         rescheduled_from_status: string | null
+        rescheduled_from_datetime: string | null
+        rescheduled_at: string | null
+        rescheduled_by: string | null
         library_shared: boolean
         tenant_id: string
         fathom_meeting_id: string | null
@@ -716,6 +719,9 @@ export type EsquemaPublico = {
         followup_stage: string | null | undefined
         last_contacted_at: string | null | undefined
         rescheduled_from_status: string | null | undefined
+        rescheduled_from_datetime: string | null | undefined
+        rescheduled_at: string | null | undefined
+        rescheduled_by: string | null | undefined
         library_shared: boolean | undefined
         tenant_id: string
         fathom_meeting_id: string | null | undefined
@@ -782,6 +788,9 @@ export type EsquemaPublico = {
         followup_stage: string | undefined
         last_contacted_at: string | undefined
         rescheduled_from_status: string | undefined
+        rescheduled_from_datetime: string | undefined
+        rescheduled_at: string | undefined
+        rescheduled_by: string | undefined
         library_shared: boolean | undefined
         tenant_id: string | undefined
         fathom_meeting_id: string | undefined

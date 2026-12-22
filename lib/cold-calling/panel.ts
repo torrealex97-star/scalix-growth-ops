@@ -7,6 +7,7 @@ import type { AjustesColdCalling } from './config'
 import { leerEvidencias } from './evidencias'
 import { ESTADOS_CERRADOS, ESTADOS_CONTACTADO, type EstadoLead } from './estados'
 import { ROL_CALLER } from './policy'
+import { leerCitasDeContactos, type CitaLead } from './reagenda'
 
 // LECTURAS de las dos pantallas de cold calling. Sin efectos: ningún GET escribe (en el origen el
 // panel repartía leads y reorganizaba el equipo en cada carga, y la pantalla se recargaba cada 10 s).
@@ -89,6 +90,7 @@ export type LeadCaller = {
   assignedAt: string
   updatedAt: string
   compro: boolean
+  cita: CitaLead | null
 }
 
 async function leerLeads(
@@ -111,7 +113,7 @@ async function leerLeads(
   )
 }
 
-const aLead = (f: FilaLead, conVenta: Set<string>): LeadCaller => ({
+const aLead = (f: FilaLead, conVenta: Set<string>, cita: CitaLead | null = null): LeadCaller => ({
   id: f.id,
   contactId: f.contact_id,
   callerId: f.caller_id,
@@ -126,6 +128,7 @@ const aLead = (f: FilaLead, conVenta: Set<string>): LeadCaller => ({
   assignedAt: f.assigned_at,
   updatedAt: f.updated_at,
   compro: conVenta.has(f.contact_id),
+  cita,
 })
 
 export type StatsCaller = {
@@ -212,9 +215,14 @@ export async function panelCaller(
   const stats = statsDe(equipo.filas, ventasTodas, callers, e.launch.id)
   const mia = stats.find((s) => s.callerId === e.callerId) ?? null
   const porLlamar = mios.filas.filter((f) => f.status === 'pendiente').length
+  const citas = await leerCitasDeContactos(
+    sb,
+    tenantId,
+    mios.filas.map((f) => f.contact_id)
+  )
 
   return {
-    leads: mios.filas.map((f) => aLead(f, conVenta)),
+    leads: mios.filas.map((f) => aLead(f, conVenta, citas.get(f.contact_id) ?? null)),
     evidencias,
     leadsTruncados: mios.truncado,
     stats: mia,

@@ -1,8 +1,9 @@
 // Tipos de las respuestas de /api/[tenant]/evergreen/cold-calling (lista) y …/manager (equipo).
 import type { EvidenciaLead } from '@/lib/cold-calling/evidencia-reglas'
 import type { EstadoLead, TonoEstado } from '@/lib/cold-calling/estados'
+import type { CitaLead } from '@/lib/cold-calling/reagenda'
 
-export type { EvidenciaLead }
+export type { CitaLead, EvidenciaLead }
 
 export type Estado = { id: EstadoLead; label: string; ayuda: string; llamada: boolean; tono: TonoEstado }
 export type LanzamientoCC = { id: string; label: string; fecha: string; abierto: boolean; estado: string }
@@ -23,6 +24,8 @@ export type Lead = {
   assignedAt: string
   updatedAt: string
   compro: boolean
+  /** CC-3: cita vigente con un closer, si el lead tiene alguna. */
+  cita?: CitaLead | null
 }
 
 export type Dinero =
