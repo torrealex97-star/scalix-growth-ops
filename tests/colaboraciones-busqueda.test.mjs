@@ -306,7 +306,7 @@ test('colaboraciones: varias cuentas de Apify por subcuenta, rotación y token c
   assert.equal(actores.linkedin, 'x/y')
   assert.equal(actores.instagram, ACTORES_POR_DEFECTO.instagram)
 
-  const sql = await leer('supabase/migrations/20261222120000_colaboraciones_apify_cuentas.sql')
+  const sql = await leer('supabase/migrations/20261223000000_colaboraciones_apify_cuentas.sql')
   assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.colab_apify_accounts/)
   assert.match(sql, /token_encrypted   TEXT NOT NULL/)
   assert.match(sql, /token_hash        TEXT NOT NULL CHECK \(char_length\(token_hash\) = 64\)/)

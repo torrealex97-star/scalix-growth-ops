@@ -24,13 +24,26 @@ export type Candidato = {
 /** Últimos 9 dígitos: el número nacional, para detectar al mismo teléfono con y sin prefijo. */
 export const tel9 = (phone: string | null | undefined): string => (phone ?? '').replace(/\D/g, '').slice(-9)
 
+/** Email normalizado para comparar personas. */
+export const emailClave = (email: string | null | undefined): string => (email ?? '').trim().toLowerCase()
+
+/** Últimos 9 dígitos del teléfono, o cadena vacía si no hay número suficiente para comparar. */
+export const telefonoClave = (phone: string | null | undefined): string => {
+  const t = tel9(phone)
+  return t.length >= 7 ? t : ''
+}
+
 /** Mejor nota primero; sin nota, al final; a igualdad, el más reciente (está más caliente). */
 export function ordenarBolsa(candidatos: Candidato[]): Candidato[] {
+  const cuando = (iso: string): number => {
+    const t = Date.parse(iso)
+    return Number.isFinite(t) ? t : 0
+  }
   return [...candidatos].sort(
     (a, b) =>
       (b.quality ?? -1) - (a.quality ?? -1) ||
-      Date.parse(b.joinedAt) - Date.parse(a.joinedAt) ||
-      (a.contactId < b.contactId ? -1 : 1)
+      cuando(b.joinedAt) - cuando(a.joinedAt) ||
+      a.contactId.localeCompare(b.contactId)
   )
 }
 
@@ -40,18 +53,27 @@ export function ordenarBolsa(candidatos: Candidato[]): Candidato[] {
  */
 export function sinRepetidos<T extends { email: string | null; phone: string | null }>(
   ordenados: T[],
-  max: number
+  max: number,
+  yaVistos?: { emails?: Iterable<string>; telefonos?: Iterable<string> }
 ): T[] {
   const emails = new Set<string>()
+  for (const e of yaVistos?.emails ?? []) {
+    const clave = emailClave(e)
+    if (clave) emails.add(clave)
+  }
   const telefonos = new Set<string>()
+  for (const t of yaVistos?.telefonos ?? []) {
+    const clave = telefonoClave(t)
+    if (clave) telefonos.add(clave)
+  }
   const out: T[] = []
   for (const c of ordenados) {
     if (out.length >= max) break
-    const email = (c.email ?? '').trim().toLowerCase()
-    const tel = tel9(c.phone)
-    if ((email && emails.has(email)) || (tel.length >= 7 && telefonos.has(tel))) continue
+    const email = emailClave(c.email)
+    const tel = telefonoClave(c.phone)
+    if ((email && emails.has(email)) || (tel && telefonos.has(tel))) continue
     if (email) emails.add(email)
-    if (tel.length >= 7) telefonos.add(tel)
+    if (tel) telefonos.add(tel)
     out.push(c)
   }
   return out
@@ -65,6 +87,15 @@ type FilaApuntado = {
   contact_id: string
   contacts: { email: string | null; phone: string | null; qualification: Record<string, unknown> | null } | null
 }
+type ContactoAsignado = { email: string | null; phone: string | null }
+type FilaAsignado = {
+  id: string
+  contact_id: string
+  contacts: ContactoAsignado | ContactoAsignado[] | null
+}
+
+const contactoDe = (f: FilaAsignado): ContactoAsignado | null =>
+  (Array.isArray(f.contacts) ? f.contacts[0] : f.contacts) ?? null
 
 /** Candidatos del lanzamiento, ya ordenados y sin repetidos. */
 export async function leerBolsa(sb: SupabaseClient, tenantId: string, launch: Lanzamiento): Promise<Candidato[]> {
@@ -81,20 +112,34 @@ export async function leerBolsa(sb: SupabaseClient, tenantId: string, launch: La
           .range(a, b) as unknown as Pagina<FilaApuntado>,
       { max: MAX_BOLSA }
     ),
-    leerPaginado<{ id: string; contact_id: string }>(
+    leerPaginado<FilaAsignado>(
       (a, b) =>
         sb
           .from('cold_calling_assignments')
-          .select('id, contact_id')
+          .select('id, contact_id, contacts!inner(email, phone)')
           .eq('tenant_id', tenantId)
           .eq('launch_id', launch.id)
           .order('id', { ascending: true })
-          .range(a, b) as unknown as Pagina<{ id: string; contact_id: string }>,
+          .range(a, b) as unknown as Pagina<FilaAsignado>,
       { max: MAX_BOLSA * 2 }
     ),
   ])
-  const yaAsignados = new Set(asignados.filas.map((f) => f.contact_id))
-  const libres = apuntados.filas.filter((f) => !yaAsignados.has(f.contact_id) && tel9(f.contacts?.phone).length >= 7)
+  const yaAsignados = new Set<string>()
+  const emailsAsignados = new Set<string>()
+  const telefonosAsignados = new Set<string>()
+  for (const f of asignados.filas) {
+    yaAsignados.add(f.contact_id)
+    const c = contactoDe(f)
+    const email = emailClave(c?.email)
+    if (email) emailsAsignados.add(email)
+    const tel = telefonoClave(c?.phone)
+    if (tel) telefonosAsignados.add(tel)
+  }
+  // Los contactos ya asignados se descartan aquí; las personas repetidas por email o teléfono
+  // (también frente a lo ya asignado) las quita `sinRepetidos` al final.
+  const libres = apuntados.filas.filter(
+    (f) => !yaAsignados.has(f.contact_id) && Boolean(telefonoClave(f.contacts?.phone))
+  )
   if (libres.length === 0) return []
 
   // Quien ya ha agendado o comprado desde que se abrió el lanzamiento no necesita la llamada.
@@ -113,7 +158,10 @@ export async function leerBolsa(sb: SupabaseClient, tenantId: string, launch: La
       quality: qualityScore(resolveFields((f.contacts?.qualification ?? null) as Qualification | null)),
       joinedAt: f.created_at,
     }))
-  return sinRepetidos(ordenarBolsa(candidatos), Number.POSITIVE_INFINITY)
+  return sinRepetidos(ordenarBolsa(candidatos), Number.POSITIVE_INFINITY, {
+    emails: emailsAsignados,
+    telefonos: telefonosAsignados,
+  })
 }
 
 /**

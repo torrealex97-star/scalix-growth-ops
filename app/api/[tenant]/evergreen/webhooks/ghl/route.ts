@@ -11,6 +11,7 @@ import {
   type ToqueAtribucion,
 } from '@/lib/contacts/atribucion'
 import { attributionDateBeforeCutoff, resolverRefColaborador } from '@/lib/collaborators/ref-signal'
+import { registrarReferidoAlumno } from '@/lib/students/resenas-servidor'
 import { firstMemberOf, resolveUserIdByTrackingCode } from '@/lib/tracking'
 import { isValidWebhookSecret, diagnosticoCabeceras } from '@/lib/webhooks/verifySecret'
 import { estadoAlSincronizar, mapearEstadoExterno } from '@/lib/appointments/status'
@@ -525,6 +526,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
         },
         { status: 500 }
       )
+    }
+    // P5 — Referido del ALUMNO: si el código no era de un colaborador activo y tiene forma de
+    // código de alumno (AL + 6), se registra el referido para su seguimiento. Un fallo aquí no
+    // tumba el webhook; el referido es seguimiento, no dinero.
+    if (!ref) {
+      await registrarReferidoAlumno(sb, tenantId, contact.id, payload)
     }
     if (!resolved.created) {
       // "Última vez visto" no es un dato de negocio: si falla, la entrega sigue siendo válida y

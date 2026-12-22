@@ -17,6 +17,9 @@ const PUBLIC_PATHS = [
   // leyendo el contrato por signing_token (índice UNIQUE global). El token es el mecanismo de
   // seguridad, no la subcuenta.
   '/api/public-contracts',
+  // Hub privado del alumno (P1): /hub/<token> y su API se abren por token aleatorio sin sesión.
+  '/hub',
+  '/api/public-hub',
   // Webhook de Resend (estados de entrega del módulo Emails): se autentica con la firma
   // svix de RESEND_WEBHOOK_SECRET — fail-closed en producción, como los demás webhooks.
   '/api/webhooks/resend',

@@ -1,15 +1,15 @@
-# Portabilidad de módulos de iawinners a multitenant
+# Portabilidad de módulos del app de origen a multitenant
 
-Plan y estado de la portación del código del app de origen (iawinners, Next.js + Postgres directo,
+Plan y estado de la portación del código del app de origen (Next.js + Postgres directo,
 una sola instalación) al app multitenant (Scalix: Supabase + RLS, subcuentas, service-role).
 Decisión del dueño (23-oct-2026): **empezar por Lanzamientos**, entregar en **una rama grande**
-(`feat/portabilidad-iawinners-modulos`) y las credenciales de las integraciones **en
+(rama de portabilidad de módulos) y las credenciales de las integraciones **en
 `integration_settings` por subcuenta** (ya es el patrón de Scalix: `getTenantConfigWithFallback`).
 
 Reglas transversales ya decidas y aplicadas en todo lo que se porte:
 
 - **Cero hardcode del negocio de origen.** Nada de ids, slugs, enlaces ni campañas fijados en código.
-  Lo que en iawinners era una constante (`lib/launch/config.ts`) aquí o es dato (tabla por subcuenta)
+  Lo que en el app de origen era una constante (`lib/launch/config.ts`) aquí o es dato (tabla por subcuenta)
   o configuración de la subcuenta (`integration_settings`, cifrada si es secreta).
 - **Settings por subcuenta.** `getTenantConfigWithFallback(tenantId, true)` es la única puerta de
   credenciales; el env de Vercel queda como fallback. Nada se vuelca a `process.env`.
@@ -27,7 +27,7 @@ Reglas transversales ya decidas y aplicadas en todo lo que se porte:
 
 Lo que había acoplado al negocio de origen y cómo se expone ahora:
 
-| En iawinners (hardcode) | En Scalix (por subcuenta) |
+| En el app de origen (hardcode) | En Scalix (por subcuenta) |
 | --- | --- |
 | Calendario de lanzamientos en `lib/launch/config.ts` + tabla `launches` sin tenant | Tabla `launches` con `tenant_id`; activo = el abierto con fecha más reciente; se abre/programa desde el panel `/lanzamiento` (solo admin/director) |
 | Webhook GHL con ruta fija `launch-2026` y lanzamiento por constante | `POST /api/[tenant]/evergreen/webhooks/lanzamiento?evento=…` con secreto por subcuenta |
@@ -57,7 +57,7 @@ sobre, panel con estados hueco/error/cargando y entrada en `lib/nav.ts`.
 
 ## Fase 3 — Código portado
 
-### L1 Lanzamientos — PORTADO (23-oct-2026, rama `feat/portabilidad-iawinners-modulos`)
+### L1 Lanzamientos — PORTADO (23-oct-2026, portabilidad inicial)
 
 - **Migración** `supabase/migrations/20261023100000_lanzamientos.sql`: `launches` y
   `contact_launches` con `tenant_id`, uniques por subcuenta (slug, fecha, contacto×lanzamiento),
@@ -97,7 +97,7 @@ migración en producción.
 
 - En Scalix ya existía `lib/launch/gates.ts` (gates de certificación SPEC-18, otro dominio: el
   "lanzamiento" de producto, no el evento de ventas). No se toca.
-- `contacts` de Scalix no tiene `launch_id` (iawinners sí): "por qué lanzamiento entró" se deriva del
+- `contacts` de Scalix no tiene `launch_id` (el app de origen sí lo tenía): "por qué lanzamiento entró" se deriva del
   apuntado más antiguo en `contact_launches`.
 - GHL no manda id de evento: los sobres de lanzamiento se deduplican por hash del cuerpo.
 - Los crons del origen (recordatorios de WhatsApp, cold callers) NO entran en esta fase: dependen de

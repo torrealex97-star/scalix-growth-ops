@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Loader2, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
+import { ESTADO_EVIDENCIA_LABEL } from '@/lib/cold-calling/evidencia-reglas'
 import {
   CLASE_TONO,
   textoTramos,
@@ -18,11 +19,15 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useTenant } from '@/lib/tenant-context'
 import { cn, formatCurrency, formatDateTime, formatNumber } from '@/lib/utils'
 
+// Móvil: botones de 44 px y campos de 16 px (iOS no hace zoom al enfocar).
+const BOTON_TACTIL = 'min-h-11 sm:min-h-0'
+
 // PANEL DEL EQUIPO DE COLD CALLING.
 //
 // Lo que necesita quien reparte y supervisa: cómo va cada cold caller, qué leads se están quedando
-// fríos, qué ha pasado últimamente y cuánto dinero hay en juego. Solo lectura salvo tres acciones:
-// repartir una tanda, reasignar un lead con motivo y recalcular comisiones.
+// fríos, qué ha pasado últimamente y cuánto dinero hay en juego. Solo lectura salvo cuatro acciones:
+// repartir una tanda, reasignar un lead con motivo, recalcular comisiones y atribuir una venta
+// al lanzamiento activo con motivo (CC-4).
 //
 // Se refresca al volver a la pestaña y con el botón, nunca con un temporizador: el panel no cambia
 // solo y un sondeo continuo no cabe en el plan gratuito de la base de datos.
@@ -65,6 +70,7 @@ function Panel() {
   const [error, setError] = useState<string | null>(null)
   const [accion, setAccion] = useState<string | null>(null)
   const [reasignar, setReasignar] = useState<{ lead: Lead; caller: string } | null>(null)
+  const [motivoAtribucion, setMotivoAtribucion] = useState('')
   const abort = useRef<AbortController | null>(null)
 
   const cargar = useCallback(
@@ -105,6 +111,7 @@ function Panel() {
   }, [cargar, reasignar])
 
   const estadoPorId = new Map<string, Estado>((data?.estados ?? []).map((e) => [e.id, e]))
+  const activo = (data?.lanzamientos ?? []).find((l) => l.abierto) ?? null
 
   const mandar = async (cuerpo: Record<string, unknown>, clave: string) => {
     setAccion(clave)
@@ -148,13 +155,48 @@ function Panel() {
     await cargar(true)
   }
 
+  const verCaptura = async (id: string) => {
+    const j = await mandar({ accion: 'captura_url', id }, `cap-url:${id}`)
+    const url = typeof j?.url === 'string' ? j.url : null
+    if (!url) return
+    window.open(url, '_blank', 'noopener,noreferrer')
+  }
+
+  const revisarCaptura = async (id: string, decision: 'aprobada' | 'rechazada') => {
+    const j = await mandar({ accion: 'captura_revisar', id, decision }, `cap:${id}`)
+    if (!j) return
+    toast.success(decision === 'aprobada' ? 'Captura aprobada' : 'Captura rechazada')
+    await cargar(true)
+  }
+
+  const descartarCaptura = async (id: string) => {
+    const j = await mandar({ accion: 'captura_descartar', id }, `cap-desc:${id}`)
+    if (!j) return
+    toast.success('Captura pendiente quitada')
+    await cargar(true)
+  }
+
+  const atribuirVenta = async (saleId: string) => {
+    if (!activo) return
+    const motivo = motivoAtribucion.trim()
+    if (!motivo) {
+      toast.info('Escribe el motivo antes de atribuir la venta')
+      return
+    }
+    const j = await mandar({ accion: 'atribuir_venta', saleId, launchId: activo.id, motivo }, `atribuir:${saleId}`)
+    if (!j) return
+    toast.success(`Venta atribuida a ${activo.label}`)
+    setMotivoAtribucion('')
+    await cargar(true)
+  }
+
   // Sin datos previos, el error ocupa la pantalla. Con datos ya cargados, un fallo de recarga (cambio de pestaña, red
   // inestable, tras repartir) se muestra como aviso y NO borra el panel.
   if (error && !data) {
     return (
       <div className="space-y-3">
         <p className="text-sm text-red-500">{error}</p>
-        <Button variant="outline" size="sm" onClick={() => void cargar()}>
+        <Button variant="outline" size="sm" className={BOTON_TACTIL} onClick={() => void cargar()}>
           Reintentar
         </Button>
       </div>
@@ -166,6 +208,7 @@ function Panel() {
   if (!data) return null
 
   const { lanzamientos, launch, ajustes, stats, totales, atencion, actividad, ventas, dinero, hayTramos } = data
+  const ventasAtribuibles = (ventas ?? []).filter((v) => activo && (v.attributedLaunchId ?? v.launchId) !== activo.id)
 
   return (
     <div className="space-y-6">
@@ -175,7 +218,7 @@ function Panel() {
           role="alert"
         >
           <span>No se pudo actualizar el panel: {error}. Lo que ves puede no ser lo último.</span>
-          <Button variant="outline" size="sm" onClick={() => void cargar(true)}>
+          <Button variant="outline" size="sm" className={BOTON_TACTIL} onClick={() => void cargar(true)}>
             Reintentar
           </Button>
         </div>
@@ -193,7 +236,7 @@ function Panel() {
               value={launch?.id ?? ''}
               onChange={(e) => router.replace(`/${tenant}/cold-calling?launch=${e.target.value}`)}
               aria-label="Lanzamiento"
-              className="rounded-md border border-border bg-card px-2 py-1.5 text-sm text-foreground"
+              className="min-h-11 rounded-md border border-border bg-card px-2 py-1.5 text-base text-foreground sm:min-h-0 sm:text-sm"
             >
               {lanzamientos.map((l) => (
                 <option key={l.id} value={l.id}>
@@ -203,7 +246,13 @@ function Panel() {
               ))}
             </select>
           )}
-          <Button variant="outline" size="sm" onClick={() => void cargar(true)} disabled={cargando}>
+          <Button
+            variant="outline"
+            size="sm"
+            className={BOTON_TACTIL}
+            onClick={() => void cargar(true)}
+            disabled={cargando}
+          >
             <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
             Actualizar
           </Button>
@@ -240,6 +289,7 @@ function Panel() {
                 <Button
                   variant="ghost"
                   size="sm"
+                  className={BOTON_TACTIL}
                   onClick={() => void sincronizar()}
                   disabled={accion === 'sincronizar'}
                 >
@@ -327,6 +377,7 @@ function Panel() {
                             <Button
                               variant="ghost"
                               size="sm"
+                              className={BOTON_TACTIL}
                               disabled={accion !== null}
                               onClick={() => void repartir(s)}
                             >
@@ -385,9 +436,116 @@ function Panel() {
                           </span>
                         </td>
                         <td className="px-2 py-2 text-right">
-                          <Button variant="ghost" size="sm" onClick={() => setReasignar({ lead: a, caller: a.caller })}>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className={BOTON_TACTIL}
+                            onClick={() => setReasignar({ lead: a, caller: a.caller })}
+                          >
                             Reasignar
                           </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          <section className="dashboard-card p-5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="text-sm font-semibold text-foreground">Capturas de llamada</h2>
+              <p className="text-2xs text-muted-foreground">Se revisan a mano, sin IA</p>
+            </div>
+            {(data.evidencias ?? []).length === 0 ? (
+              <p className="mt-2 text-sm text-muted-foreground">No hay capturas de llamada en este lanzamiento.</p>
+            ) : (
+              <div className="mt-3 overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
+                      <th className="px-2 py-2 font-medium">Lead</th>
+                      <th className="px-2 py-2 font-medium">Cold caller</th>
+                      <th className="px-2 py-2 font-medium">Captura</th>
+                      <th className="px-2 py-2 font-medium">Estado</th>
+                      <th className="px-2 py-2" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(data.evidencias ?? []).map((ev) => (
+                      <tr key={ev.id} className="border-b border-border/60 last:border-0">
+                        <td className="px-2 py-2 text-foreground">{ev.lead}</td>
+                        <td className="px-2 py-2 text-muted-foreground">{ev.caller}</td>
+                        <td className="px-2 py-2">
+                          <span className="block max-w-[220px] truncate text-foreground">{ev.fileName}</span>
+                          <span className="text-2xs text-muted-foreground">{formatDateTime(ev.createdAt)}</span>
+                        </td>
+                        <td className="px-2 py-2">
+                          <span
+                            className={cn(
+                              'rounded border px-1.5 py-0.5 text-2xs',
+                              CLASE_TONO[
+                                ev.status === 'pendiente'
+                                  ? 'aviso'
+                                  : ev.status === 'subida'
+                                    ? 'info'
+                                    : ev.status === 'aprobada'
+                                      ? 'bien'
+                                      : 'mal'
+                              ]
+                            )}
+                          >
+                            {ESTADO_EVIDENCIA_LABEL[ev.status]}
+                          </span>
+                        </td>
+                        <td className="px-2 py-2 text-right">
+                          <div className="flex flex-wrap justify-end gap-1">
+                            {ev.status !== 'pendiente' && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className={BOTON_TACTIL}
+                                disabled={accion === `cap-url:${ev.id}`}
+                                onClick={() => void verCaptura(ev.id)}
+                              >
+                                Ver
+                              </Button>
+                            )}
+                            {ev.status === 'pendiente' && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className={BOTON_TACTIL}
+                                disabled={accion !== null}
+                                onClick={() => void descartarCaptura(ev.id)}
+                              >
+                                Quitar
+                              </Button>
+                            )}
+                            {ev.status === 'subida' && (
+                              <>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className={BOTON_TACTIL}
+                                  disabled={accion !== null}
+                                  onClick={() => void revisarCaptura(ev.id, 'aprobada')}
+                                >
+                                  Aprobar
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className={BOTON_TACTIL}
+                                  disabled={accion !== null}
+                                  onClick={() => void revisarCaptura(ev.id, 'rechazada')}
+                                >
+                                  Rechazar
+                                </Button>
+                              </>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -427,33 +585,65 @@ function Panel() {
 
             <section className="dashboard-card p-5">
               <h2 className="text-sm font-semibold text-foreground">Ventas del lanzamiento</h2>
+              {activo && ventasAtribuibles.length > 0 && (
+                <div className="mt-3 space-y-1.5 rounded-lg border border-border bg-muted/40 p-3">
+                  <label className="block text-xs text-muted-foreground" htmlFor="motivo-atribucion-venta">
+                    Motivo de la reatribución (obligatorio para mover una venta)
+                    <input
+                      id="motivo-atribucion-venta"
+                      type="text"
+                      value={motivoAtribucion}
+                      onChange={(e) => setMotivoAtribucion(e.target.value)}
+                      maxLength={2000}
+                      placeholder="Ej.: la venta vino del seguimiento de la campaña actual"
+                      className="mt-1 block min-h-11 w-full rounded-lg border border-border bg-background px-3 text-base text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9 sm:text-sm"
+                    />
+                  </label>
+                  <p className="text-xs text-muted-foreground">
+                    Se atribuye a {activo.label}. Solo cambia el informe del lanzamiento: la fecha, el importe y la
+                    comisión no cambian.
+                  </p>
+                </div>
+              )}
               {(ventas ?? []).length === 0 ? (
                 <p className="mt-2 text-sm text-muted-foreground">Ninguna venta atribuida a este lanzamiento.</p>
               ) : (
-                <div className="mt-3 overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
-                        <th className="px-2 py-2 font-medium">Lead</th>
-                        <th className="px-2 py-2 font-medium">Cold caller</th>
-                        <th className="px-2 py-2 text-right font-medium">Importe</th>
-                        <th className="px-2 py-2 font-medium">Fecha</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {(ventas ?? []).map((v) => (
-                        <tr key={v.saleId} className="border-b border-border/60 last:border-0">
-                          <td className="px-2 py-2 text-foreground">{v.lead}</td>
-                          <td className="px-2 py-2 text-muted-foreground">{v.caller}</td>
-                          <td className="px-2 py-2 text-right tabular-nums text-foreground">
+                <ul className="mt-3 divide-y divide-border/60">
+                  {(ventas ?? []).map((v) => {
+                    const reatribuible = activo && (v.attributedLaunchId ?? v.launchId) !== activo.id
+                    const reatribuida = v.attributedLaunchId && v.attributedLaunchId !== v.launchId
+                    return (
+                      <li key={v.saleId} className="py-3 first:pt-0 last:pb-0">
+                        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                          <p className="text-sm font-medium text-foreground">{v.lead}</p>
+                          <p className="text-sm font-semibold tabular-nums text-foreground">
                             {formatCurrency(v.importe)}
-                          </td>
-                          <td className="px-2 py-2 text-muted-foreground">{v.fecha}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                          </p>
+                        </div>
+                        <p className="mt-0.5 text-xs text-muted-foreground">
+                          {v.caller} · {formatDateTime(v.fecha)}
+                        </p>
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                          {reatribuible && activo && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className={BOTON_TACTIL}
+                              disabled={accion !== null || !motivoAtribucion.trim()}
+                              title={motivoAtribucion.trim() ? '' : 'Escribe antes el motivo'}
+                              onClick={() => void atribuirVenta(v.saleId)}
+                            >
+                              {accion === `atribuir:${v.saleId}` ? 'Atribuyendo…' : `Atribuir a ${activo.label}`}
+                            </Button>
+                          )}
+                          {reatribuida && (
+                            <span className="text-2xs text-muted-foreground">Atribuida a este lanzamiento</span>
+                          )}
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ul>
               )}
             </section>
           </div>
@@ -541,7 +731,11 @@ function ReasignarLead({
             <h2 className="text-sm font-semibold text-foreground">Reasignar {lead.nombre}</h2>
             <p className="mt-0.5 text-2xs text-muted-foreground">Ahora lo lleva {caller}</p>
           </div>
-          <button type="button" onClick={onClose} className="text-xs text-muted-foreground hover:text-foreground">
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex min-h-11 items-center px-2 text-xs text-muted-foreground hover:text-foreground sm:min-h-0"
+          >
             Cerrar
           </button>
         </div>
@@ -552,7 +746,7 @@ function ReasignarLead({
           id="cc-reasignar-caller"
           value={callerId}
           onChange={(e) => setCallerId(e.target.value)}
-          className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1.5 text-sm text-foreground"
+          className="mt-1 min-h-11 w-full rounded-md border border-border bg-background px-2 py-1.5 text-base text-foreground sm:min-h-0 sm:text-sm"
         >
           {callers.map((c) => (
             <option key={c.id} value={c.id}>
@@ -570,14 +764,14 @@ function ReasignarLead({
           onChange={(e) => setMotivo(e.target.value)}
           rows={3}
           placeholder="No la ha llamado en una semana, está de baja…"
-          className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1.5 text-sm text-foreground"
+          className="mt-1 min-h-11 w-full rounded-md border border-border bg-background px-2 py-1.5 text-base text-foreground sm:min-h-0 sm:text-sm"
         />
         {error && <p className="mt-2 text-xs text-red-500">{error}</p>}
         <div className="mt-4 flex justify-end gap-2">
-          <Button variant="ghost" size="sm" onClick={onClose} disabled={guardando}>
+          <Button variant="ghost" size="sm" className={BOTON_TACTIL} onClick={onClose} disabled={guardando}>
             Cancelar
           </Button>
-          <Button size="sm" onClick={() => void enviar()} disabled={guardando}>
+          <Button size="sm" className={BOTON_TACTIL} onClick={() => void enviar()} disabled={guardando}>
             {guardando ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
             Reasignar
           </Button>

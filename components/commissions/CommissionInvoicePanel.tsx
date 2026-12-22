@@ -6,7 +6,21 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { FileText, Upload, Loader2, CheckCircle2, ExternalLink } from 'lucide-react'
+import { Skeleton } from '@/components/ui/skeleton'
+import {
+  AlertTriangle,
+  Check,
+  CheckCircle2,
+  CreditCard,
+  ExternalLink,
+  FileText,
+  Loader2,
+  MessageSquare,
+  Phone,
+  ShoppingBag,
+  Upload,
+  X,
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { useTenant, useTenantId } from '@/lib/tenant-context'
 import { formatCurrency } from '@/lib/utils'
@@ -20,8 +34,17 @@ import {
   type FilaLibro,
   type PresetMeses,
 } from '@/lib/commissions/facturas-meses'
+import { etiquetaEstadoFactura } from '@/lib/commissions/factura-revision'
 
 type SimpleMember = { id: string; full_name: string }
+
+type InformeCaller = {
+  periodo: string
+  llamadas: number
+  seguimientos: number
+  ventas: number
+  importeVentas: number
+}
 
 type CommissionInvoice = {
   id: string
@@ -31,7 +54,20 @@ type CommissionInvoice = {
   amount: number | null
   status: string
   created_at: string
+  caller_report?: Partial<InformeCaller> | null
+  reviewed_at?: string | null
+  review_note?: string | null
+  paid_at?: string | null
 }
+
+const claseEstadoFactura = (status: string) =>
+  status === 'pagada'
+    ? 'text-emerald-400'
+    : status === 'aprobada'
+      ? 'text-brand-400'
+      : status === 'rechazada'
+        ? 'text-red-400'
+        : 'text-amber-400'
 
 // Primer día del mes en formato YYYY-MM-DD.
 function monthStart(year: number, monthIdx0: number): string {
@@ -88,6 +124,7 @@ export function CommissionInvoicePanel({
   const tenant = useTenant()
   const tenantId = useTenantId()
   const isAdmin = ['admin', 'director'].includes(currentUserRole)
+  const esCaller = currentUserRole === 'cold_caller'
   const months = useMemo(() => recentMonths(), [])
   // Por defecto, el mes anterior (el que se cierra el día 15).
   const defaultMonth = months[1]?.value ?? months[0]?.value ?? ''
@@ -103,6 +140,12 @@ export function CommissionInvoicePanel({
   const [desdeYm, setDesdeYm] = useState(hoyYm)
   const [hastaYm, setHastaYm] = useState(hoyYm)
   const [uploading, setUploading] = useState(false)
+  const [reporteCaller, setReporteCaller] = useState<InformeCaller | null>(null)
+  const [reporteError, setReporteError] = useState<string | null>(null)
+  const [reporteCargando, setReporteCargando] = useState(false)
+  const [reporteIntento, setReporteIntento] = useState(0)
+  const [revisando, setRevisando] = useState<string | null>(null)
+  const [rechazo, setRechazo] = useState<{ id: string; motivo: string; enviando: boolean } | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
   const memberName = (id: string) => members.find((m) => m.id === id)?.full_name ?? '—'
@@ -129,6 +172,39 @@ export function CommissionInvoicePanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tenantId])
 
+  // CC-5: informe real del mes que la cold caller va a facturar. Si falla, se muestra el error
+  // con reintento; nunca se pintan ceros como si no hubiera actividad.
+  useEffect(() => {
+    if (!esCaller) {
+      setReporteCaller(null)
+      setReporteError(null)
+      setReporteCargando(false)
+      return
+    }
+    let vivo = true
+    setReporteCaller(null)
+    setReporteError(null)
+    setReporteCargando(true)
+    fetch(`/api/${tenant}/evergreen/commissions/invoices/reporte?period=${encodeURIComponent(period.slice(0, 7))}`)
+      .then(async (res) => {
+        const data = (await res.json().catch(() => ({}))) as { informe?: InformeCaller; error?: string }
+        if (!res.ok || !data.informe) throw new Error(data.error || 'No se pudo cargar el informe de tu actividad')
+        return data.informe
+      })
+      .then((informe) => {
+        if (vivo) setReporteCaller(informe)
+      })
+      .catch((e) => {
+        if (vivo) setReporteError(e instanceof Error ? e.message : 'No se pudo cargar el informe de tu actividad')
+      })
+      .finally(() => {
+        if (vivo) setReporteCargando(false)
+      })
+    return () => {
+      vivo = false
+    }
+  }, [esCaller, tenant, period, reporteIntento])
+
   const myInvoiceForPeriod = invoices.find(
     (inv) => inv.user_id === currentUserId && inv.period_month.slice(0, 7) === period.slice(0, 7)
   )
@@ -138,8 +214,8 @@ export function CommissionInvoicePanel({
     (invoice) =>
       (!focusUserId || invoice.user_id === focusUserId) && enRangoMeses(invoice.period_month.slice(0, 7), rango)
   )
-  const totalFacturas = (estado: 'pagada' | 'recibida') =>
-    visibleTeamInvoices.filter((i) => i.status === estado).reduce((t, i) => t + Number(i.amount || 0), 0)
+  const totalFacturas = (estados: string[]) =>
+    visibleTeamInvoices.filter((i) => estados.includes(i.status)).reduce((t, i) => t + Number(i.amount || 0), 0)
   const resumenPagos = resumenPagosPorMes(libro ?? []).filter((f) => enRangoMeses(f.mes, rango))
   const showOwnUploader = !isAdmin || !focusUserId || focusUserId === currentUserId
   const misFacturas = invoices.filter((inv) => inv.user_id === currentUserId)
@@ -192,9 +268,11 @@ export function CommissionInvoicePanel({
         return
       }
       toast.success('Factura enviada', {
-        description: data.analizadaConIa
-          ? `Leída con IA${data.importe != null ? ` (${formatCurrency(data.importe)})` : ''}. Finanzas ya la tiene en Gastos.`
-          : `Finanzas ya la tiene en Gastos${data.avisoIa ? ` (sin lectura automática: ${data.avisoIa})` : ''}.`,
+        description: `${
+          data.analizadaConIa
+            ? `Leída con IA${data.importe != null ? ` (${formatCurrency(data.importe)})` : ''}. Finanzas ya la tiene en Gastos.`
+            : `Finanzas ya la tiene en Gastos${data.avisoIa ? ` (sin lectura automática: ${data.avisoIa})` : ''}.`
+        }${esCaller ? ' Tu informe de llamadas, seguimientos y ventas queda guardado con la factura para dirección.' : ''}`,
       })
       setAmount('')
       if (fileRef.current) fileRef.current.value = ''
@@ -205,19 +283,68 @@ export function CommissionInvoicePanel({
     }
   }
 
-  const togglePaid = async (inv: CommissionInvoice) => {
-    const supabase = createClient()
-    const next = inv.status === 'pagada' ? 'recibida' : 'pagada'
-    const { error } = await supabase
-      .from('commission_invoices')
-      .update({ status: next })
-      .eq('id', inv.id)
-      .eq('tenant_id', tenantId)
-    if (error) {
-      toast.error('No se pudo actualizar', { description: error.message })
+  const revisarFactura = async (
+    inv: CommissionInvoice,
+    accion: 'aprobar' | 'rechazar' | 'pagar',
+    nota?: string
+  ): Promise<boolean> => {
+    setRevisando(inv.id)
+    try {
+      const res = await fetch(`/api/${tenant}/evergreen/commissions/invoices`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: inv.id, action: accion, ...(nota ? { note: nota } : {}) }),
+      })
+      const data = (await res.json().catch(() => ({}))) as { error?: string; changed?: boolean }
+      if (!res.ok) {
+        toast.error('No se pudo actualizar la factura', { description: data.error })
+        return false
+      }
+      const titulo =
+        data.changed === false
+          ? 'La factura ya estaba en ese estado'
+          : accion === 'aprobar'
+            ? 'Factura aprobada'
+            : accion === 'rechazar'
+              ? 'Factura rechazada'
+              : 'Factura marcada como pagada'
+      toast.success(titulo, {
+        description:
+          accion === 'pagar'
+            ? 'El gasto vinculado en Gastos también queda pagado.'
+            : accion === 'rechazar'
+              ? 'La persona verá el motivo y podrá corregir y volver a enviarla.'
+              : 'Podrás marcarla como pagada cuando se abone.',
+      })
+      await fetchInvoices()
+      onSubida?.()
+      return true
+    } catch (e) {
+      toast.error('No se pudo actualizar la factura', {
+        description: e instanceof Error ? e.message : 'Error de conexión',
+      })
+      return false
+    } finally {
+      setRevisando(null)
+    }
+  }
+
+  const confirmarRechazo = async () => {
+    if (!rechazo) return
+    const motivo = rechazo.motivo.trim()
+    if (!motivo) {
+      toast.error('Indica el motivo del rechazo')
       return
     }
-    fetchInvoices()
+    const inv = invoices.find((i) => i.id === rechazo.id)
+    if (!inv) {
+      setRechazo(null)
+      return
+    }
+    setRechazo({ ...rechazo, enviando: true })
+    const ok = await revisarFactura(inv, 'rechazar', motivo)
+    if (ok) setRechazo(null)
+    else setRechazo((prev) => (prev ? { ...prev, enviando: false } : null))
   }
 
   if (available === false) return null
@@ -235,6 +362,69 @@ export function CommissionInvoicePanel({
             Adjunta tu factura del mes cerrado. Se analiza con IA y llega directamente al departamento financiero
             (aparece en Gastos); el resto del equipo no la ve.
           </p>
+
+          {esCaller && (
+            <div className="space-y-2 rounded-lg border border-border bg-muted/30 p-3" aria-live="polite">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                <p className="text-xs font-medium text-foreground">
+                  Informe de tu actividad · {mayuscula(monthLabel(period))}
+                </p>
+                <span className="text-2xs text-muted-foreground">Se guarda con tu factura para dirección</span>
+              </div>
+              {reporteCargando ? (
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Cargando informe">
+                  {[0, 1, 2, 3].map((i) => (
+                    <Skeleton key={i} className="h-[58px] rounded-md border border-border/70 bg-card/50" />
+                  ))}
+                </div>
+              ) : reporteError ? (
+                <div className="flex flex-wrap items-center gap-2 text-xs text-red-400">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                  <span>{reporteError}</span>
+                  <button
+                    type="button"
+                    onClick={() => setReporteIntento((n) => n + 1)}
+                    className="text-brand-400 underline underline-offset-2 hover:text-brand-300"
+                  >
+                    Reintentar
+                  </button>
+                </div>
+              ) : reporteCaller ? (
+                <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  <div className="rounded-md border border-border/70 bg-card/60 px-2.5 py-2">
+                    <dt className="flex items-center gap-1 text-2xs text-muted-foreground">
+                      <Phone className="h-3 w-3 text-brand-400" aria-hidden /> Llamadas
+                    </dt>
+                    <dd className="mt-0.5 text-lg font-semibold tabular-nums text-foreground">
+                      {reporteCaller.llamadas}
+                    </dd>
+                  </div>
+                  <div className="rounded-md border border-border/70 bg-card/60 px-2.5 py-2">
+                    <dt className="flex items-center gap-1 text-2xs text-muted-foreground">
+                      <MessageSquare className="h-3 w-3 text-brand-400" aria-hidden /> Seguimientos
+                    </dt>
+                    <dd className="mt-0.5 text-lg font-semibold tabular-nums text-foreground">
+                      {reporteCaller.seguimientos}
+                    </dd>
+                  </div>
+                  <div className="rounded-md border border-border/70 bg-card/60 px-2.5 py-2">
+                    <dt className="flex items-center gap-1 text-2xs text-muted-foreground">
+                      <ShoppingBag className="h-3 w-3 text-brand-400" aria-hidden /> Ventas
+                    </dt>
+                    <dd className="mt-0.5 text-lg font-semibold tabular-nums text-foreground">
+                      {reporteCaller.ventas}
+                    </dd>
+                  </div>
+                  <div className="rounded-md border border-border/70 bg-card/60 px-2.5 py-2">
+                    <dt className="text-2xs text-muted-foreground">Comisión generada</dt>
+                    <dd className="mt-0.5 text-lg font-semibold tabular-nums text-foreground">
+                      {formatCurrency(reporteCaller.importeVentas)}
+                    </dd>
+                  </div>
+                </dl>
+              ) : null}
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="space-y-1">
@@ -326,18 +516,29 @@ export function CommissionInvoicePanel({
           </div>
 
           {myInvoiceForPeriod && (
-            <div className="flex items-center gap-2 text-sm text-emerald-400">
-              <CheckCircle2 className="w-4 h-4" />
-              Factura de {monthLabel(myInvoiceForPeriod.period_month)} enviada
-              {myInvoiceForPeriod.status === 'pagada' && ' · pagada'}
-              {myInvoiceForPeriod.invoice_url && (
-                <button
-                  type="button"
-                  onClick={() => void openInvoice(myInvoiceForPeriod.invoice_url!)}
-                  className="inline-flex items-center gap-1 text-brand-400 hover:text-brand-300 ml-2"
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2 text-sm text-emerald-400">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>Factura de {monthLabel(myInvoiceForPeriod.period_month)} enviada</span>
+                <span
+                  className={`inline-flex items-center rounded-full border border-border bg-card/60 px-2 py-0.5 text-2xs font-medium ${claseEstadoFactura(myInvoiceForPeriod.status)}`}
                 >
-                  Ver <ExternalLink className="w-3 h-3" />
-                </button>
+                  {etiquetaEstadoFactura(myInvoiceForPeriod.status)}
+                </span>
+                {myInvoiceForPeriod.invoice_url && (
+                  <button
+                    type="button"
+                    onClick={() => void openInvoice(myInvoiceForPeriod.invoice_url!)}
+                    className="inline-flex items-center gap-1 text-brand-400 hover:text-brand-300"
+                  >
+                    Ver <ExternalLink className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+              {myInvoiceForPeriod.status === 'rechazada' && myInvoiceForPeriod.review_note && (
+                <p className="text-xs text-red-400">
+                  Motivo del rechazo: {myInvoiceForPeriod.review_note}. Corrige y vuelve a adjuntar la factura.
+                </p>
               )}
             </div>
           )}
@@ -355,9 +556,7 @@ export function CommissionInvoicePanel({
                 <span className="text-foreground">{mayuscula(monthLabel(inv.period_month))}</span>
                 <span className="flex items-center gap-4">
                   <span className="tabular-nums text-foreground">{formatCurrency(inv.amount)}</span>
-                  <span className={inv.status === 'pagada' ? 'text-emerald-400' : 'text-amber-400'}>
-                    {inv.status === 'pagada' ? 'Pagada' : 'Recibida'}
-                  </span>
+                  <span className={claseEstadoFactura(inv.status)}>{etiquetaEstadoFactura(inv.status)}</span>
                   {inv.invoice_url && (
                     <button
                       type="button"
@@ -426,15 +625,15 @@ export function CommissionInvoicePanel({
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
             <div className="rounded-lg border border-border p-3">
-              <p className="text-xs text-muted-foreground">Facturas recibidas (sin pagar)</p>
+              <p className="text-xs text-muted-foreground">Facturas pendientes de pago</p>
               <p className="text-lg font-bold text-amber-400 tabular-nums">
-                {formatCurrency(totalFacturas('recibida'))}
+                {formatCurrency(totalFacturas(['recibida', 'aprobada']))}
               </p>
             </div>
             <div className="rounded-lg border border-border p-3">
               <p className="text-xs text-muted-foreground">Facturas pagadas</p>
               <p className="text-lg font-bold text-emerald-400 tabular-nums">
-                {formatCurrency(totalFacturas('pagada'))}
+                {formatCurrency(totalFacturas(['pagada']))}
               </p>
             </div>
             <div className="rounded-lg border border-border p-3">
@@ -467,6 +666,57 @@ export function CommissionInvoicePanel({
             </div>
           )}
 
+          {rechazo && (
+            <div className="space-y-2 rounded-lg border border-red-400/30 bg-red-400/5 p-3">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="text-sm font-medium text-foreground">
+                    Rechazar factura de {memberName(invoices.find((i) => i.id === rechazo.id)?.user_id ?? '')}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    El motivo queda visible para la persona, que podrá corregir y volver a enviarla.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setRechazo(null)}
+                  aria-label="Cancelar rechazo"
+                  className="rounded-md p-2 text-muted-foreground hover:text-foreground"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <Label htmlFor="motivo-rechazo" className="text-xs text-muted-foreground">
+                Motivo del rechazo
+              </Label>
+              <Input
+                id="motivo-rechazo"
+                value={rechazo.motivo}
+                onChange={(e) => setRechazo({ ...rechazo, motivo: e.target.value })}
+                placeholder="Ej.: el importe no coincide con las ventas del mes"
+                maxLength={2000}
+                disabled={rechazo.enviando}
+                autoFocus
+                className="bg-muted border-border"
+              />
+              <div className="flex justify-end gap-2">
+                <Button size="sm" variant="outline" onClick={() => setRechazo(null)} disabled={rechazo.enviando}>
+                  Cancelar
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void confirmarRechazo()}
+                  disabled={rechazo.enviando || !rechazo.motivo.trim()}
+                  className="border-red-400/40 text-red-400 hover:bg-red-400/10 hover:text-red-300"
+                >
+                  {rechazo.enviando ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                  Confirmar rechazo
+                </Button>
+              </div>
+            </div>
+          )}
+
           {visibleTeamInvoices.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               No hay facturas subidas en este rango de meses
@@ -492,17 +742,29 @@ export function CommissionInvoicePanel({
                     const recibida = inv.created_at.slice(0, 7)
                     return (
                       <tr key={inv.id} className="border-b border-border/60">
-                        <td className="py-2 pr-3 text-foreground">{memberName(inv.user_id)}</td>
+                        <td className="py-2 pr-3 align-top text-foreground">
+                          <div>{memberName(inv.user_id)}</div>
+                          {inv.caller_report && (
+                            <p
+                              className="mt-0.5 whitespace-nowrap text-2xs text-muted-foreground"
+                              title="Informe de la cold caller al enviar la factura"
+                            >
+                              {inv.caller_report.llamadas ?? 0} llam. · {inv.caller_report.seguimientos ?? 0} seguim. ·{' '}
+                              {inv.caller_report.ventas ?? 0} ventas
+                            </p>
+                          )}
+                        </td>
                         <td className="py-2 pr-3 text-foreground">{mayuscula(monthLabel(inv.period_month))}</td>
                         <td className="py-2 pr-3 text-foreground">{mayuscula(monthLabel(`${recibida}-01`))}</td>
                         <td className="py-2 pr-3 text-foreground">
                           {mayuscula(monthLabel(`${mesDePagoPrevisto(inv.period_month.slice(0, 7))}-01`))}
                         </td>
                         <td className="py-2 pr-3 text-foreground">{formatCurrency(inv.amount)}</td>
-                        <td className="py-2 pr-3">
-                          <span className={inv.status === 'pagada' ? 'text-emerald-400' : 'text-amber-400'}>
-                            {inv.status === 'pagada' ? 'Pagada' : 'Recibida'}
-                          </span>
+                        <td className="py-2 pr-3 align-top">
+                          <span className={claseEstadoFactura(inv.status)}>{etiquetaEstadoFactura(inv.status)}</span>
+                          {inv.status === 'rechazada' && inv.review_note && (
+                            <p className="mt-0.5 max-w-[14rem] break-words text-2xs text-red-400">{inv.review_note}</p>
+                          )}
                         </td>
                         <td className="py-2 pr-3">
                           {inv.invoice_url ? (
@@ -517,10 +779,61 @@ export function CommissionInvoicePanel({
                             '—'
                           )}
                         </td>
-                        <td className="py-2 text-right">
-                          <Button size="sm" variant="outline" onClick={() => togglePaid(inv)}>
-                            {inv.status === 'pagada' ? 'Marcar recibida' : 'Marcar pagada'}
-                          </Button>
+                        <td className="py-2 align-top text-right">
+                          <div className="flex flex-wrap justify-end gap-2">
+                            {inv.status === 'recibida' && (
+                              <>
+                                <Button
+                                  size="sm"
+                                  onClick={() => void revisarFactura(inv, 'aprobar')}
+                                  disabled={revisando === inv.id}
+                                >
+                                  {revisando === inv.id ? (
+                                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                                  ) : (
+                                    <Check className="mr-1.5 h-3.5 w-3.5" />
+                                  )}
+                                  Aprobar
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => setRechazo({ id: inv.id, motivo: '', enviando: false })}
+                                  disabled={revisando === inv.id}
+                                >
+                                  Rechazar
+                                </Button>
+                              </>
+                            )}
+                            {inv.status === 'aprobada' && (
+                              <>
+                                <Button
+                                  size="sm"
+                                  onClick={() => void revisarFactura(inv, 'pagar')}
+                                  disabled={revisando === inv.id}
+                                >
+                                  {revisando === inv.id ? (
+                                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                                  ) : (
+                                    <CreditCard className="mr-1.5 h-3.5 w-3.5" />
+                                  )}
+                                  Marcar pagada
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => setRechazo({ id: inv.id, motivo: '', enviando: false })}
+                                  disabled={revisando === inv.id}
+                                >
+                                  Rechazar
+                                </Button>
+                              </>
+                            )}
+                            {inv.status === 'pagada' && <span className="text-xs text-muted-foreground">Pagada</span>}
+                            {inv.status === 'rechazada' && (
+                              <span className="text-xs text-muted-foreground">Esperando reenvío</span>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     )

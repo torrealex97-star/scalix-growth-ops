@@ -95,7 +95,7 @@ alguien lo lanzara. No urge: el despliegue real lo hace la integración de Verce
 completan los secrets o se borra el workflow; tenerlo ahí sugiriendo una capacidad que no existe es
 lo peor de las dos opciones.
 
-Su comentario dice además que producción es `app.iawinners.com`. El dominio real de producción es
+Su comentario dice además que producción era el dominio del app anterior. El dominio real de producción es
 **`app.scalixsystems.com`** (verificado, `verified: true`).
 
 ### 2.6 El proyecto `go-prod` está vacío (P3)

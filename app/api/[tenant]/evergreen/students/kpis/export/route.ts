@@ -1,0 +1,42 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { requireTenant } from '@/lib/auth/requireTenant'
+import { autorizaAlumnos } from '@/lib/auth/tambien-csm'
+import { servicioFormaciones } from '@/lib/students/formaciones-servidor'
+import { cargarPanelKpis } from '@/lib/students/kpis-servidor'
+import { construirCsvKpis } from '@/lib/students/kpis'
+
+export const runtime = 'nodejs'
+
+// P6 — Exportación CSV de los KPIs por cohorte. Usa la misma carga y el mismo cálculo que el panel:
+// lo que se ve es lo que se descarga. Sin `cohorte`, exporta todas las cohortes.
+export async function GET(req: NextRequest, { params }: { params: Promise<{ tenant: string }> }) {
+  try {
+    const { tenant } = await params
+    const t = await requireTenant(tenant)
+    if ('error' in t) return t.error
+    const sb = servicioFormaciones()
+    if (!(await autorizaAlumnos(sb, t.role, t.userId))) {
+      return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
+    }
+    const cohorte = req.nextUrl.searchParams.get('cohorte')
+    const carga = await cargarPanelKpis(sb, t.tenantId)
+    if (!carga.ok) return NextResponse.json({ error: carga.error }, { status: 500 })
+    const filas = cohorte ? carga.filas.filter((f) => f.clave === cohorte) : carga.filas
+    if (cohorte && filas.length === 0) {
+      return NextResponse.json({ error: 'Cohorte no encontrada' }, { status: 404 })
+    }
+    const csv = construirCsvKpis(filas)
+    const dia = carga.generado_en.slice(0, 10)
+    return new NextResponse(csv, {
+      status: 200,
+      headers: {
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': `attachment; filename="kpis-cohortes-${dia}.csv"`,
+        'Cache-Control': 'no-store',
+        'X-Exportacion-Truncada': carga.truncada ? '1' : '0',
+      },
+    })
+  } catch (err) {
+    return NextResponse.json({ error: err instanceof Error ? err.message : String(err) }, { status: 500 })
+  }
+}
