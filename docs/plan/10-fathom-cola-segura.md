@@ -2,7 +2,7 @@
 
 **Cuándo cargarlo:** antes de tocar `lib/fathom/*`, `fathom_match_review`, el sync de Fathom o la cola de revisión.
 
-**Estado:** plan en ejecución. Evidencia medida en solo lectura el 2026-12-22. Fases 1 y 2 ejecutadas en el PR #890 (rama `fix/fathom-sync-closers`), pendientes de CI y merge. Fase 3 ejecutada el 2026-12-22: 204 filas descartadas y 5 externas lejanas justificadas y mantenidas pendientes para resolución manual. Fases 4–5 pendientes.
+**Estado:** plan ejecutado en código y datos; bloqueado el cierre por CI ajeno. Fases 1–2 y 4.1 en PR #890 (rama `fix/fathom-sync-closers`), sin fusionar. Fase 3 aplicada en producción el 2026-12-22: 204 filas descartadas, 5 externas lejanas justificadas y pendientes, 0 citas cambiadas. Fase 4.2–4.3 ejecutadas. Fase 5 con gate local verde salvo la deriva ajena de tipos y sin despliegue verificado.
 
 **Objetivo:** marcar asistencia solo con evidencia fuerte, mandar las dudas a revisión humana, dejar el resto sin resolver sin marcar `no_show` y sacar de la cola el ruido que nunca se podrá atribuir.
 
@@ -41,11 +41,11 @@ Cada sesión se hace de una sentada: implementar, ejecutar pruebas, revisar el c
 | 3.2 | 3 | Descarte idempotente de 189 internas y 15 sin contacto — hecha 2026-12-22 | Datos + auditoría | `status = 'descartada'`, sin `DELETE`, 0 citas tocadas |
 | 3.3 | 3 | Revisión manual de las 5 externas lejanas — hecha 2026-12-22 | Datos + pantalla | Cada una justificada o descartada |
 | 3.4 | 3 | Verificación posterior de la cola — hecha 2026-12-22 | Datos | Pendientes esperados y 0 `no_show` |
-| 4.1 | 4 | Reintento actualiza candidatos y motivo cuando pasa a `ambigua` | Código + pruebas | Prueba de regresión en verde |
-| 4.2 | 4 | Revisión visual de la pantalla de cola: motivo, candidatos y descartar | Visual + código | Captura revisada y sin preselección automática |
-| 4.3 | 4 | Medición de cobertura mensual antes/después | Datos | Cifras anotadas en el relevo |
-| 5.1 | 5 | Gate local final (`quality`, `build`, dead-code si aplica) | Código + gate | Verde o bloqueo ajeno reproducido |
-| 5.2 | 5 | Documentación, despliegue verificado y cierre de rama/PR | Datos + despliegue | Relevo actualizado y cierre explícito |
+| 4.1 | 4 | Reintento actualiza candidatos y motivo cuando pasa a `ambigua` — hecha 2026-12-22 | Código + pruebas | Prueba de regresión en verde |
+| 4.2 | 4 | Revisión visual de la pantalla de cola: motivo, candidatos y descartar — hecha 2026-12-22 | Visual + código | Captura revisada y sin preselección automática |
+| 4.3 | 4 | Medición de cobertura mensual antes/después — hecha 2026-12-22 | Datos | Cifras anotadas en el relevo |
+| 5.1 | 5 | Gate local final (`quality`, `build`, dead-code si aplica) — bloqueo ajeno reproducido 2026-12-22 | Código + gate | Verde o bloqueo ajeno reproducido |
+| 5.2 | 5 | Documentación, despliegue verificado y cierre de rama/PR — documentación hecha; cierre bloqueado por CI 2026-12-22 | Datos + despliegue | Relevo actualizado y cierre explícito |
 
 ## Fase 0 — Línea base y salvaguardas (P0)
 
@@ -107,21 +107,25 @@ Orden propuesto, con dry-run y aprobación antes de escribir:
 
 ## Fase 4 — Operación de la cola y reintentos (P1)
 
-- [ ] Revisar que `fathom-revision/reintentar` use exactamente el mismo matcher y solo cierre casos `match` o `ya_importada`.
-- [ ] Al reintentar, actualizar también `candidate_appointment_ids` y `reason` cuando el caso pase de `sin_candidatos` a `ambigua`; no dejar al revisor sin candidatos visibles.
-- [ ] Confirmar que el reintento marca `show` solo tras un `match` fuerte y solo sobre citas sin resolver.
-- [ ] Añadir una prueba de regresión para ese reintento y para el caso de cita ocupada.
-- [ ] Revisar visualmente la pantalla de revisión: motivo, candidatos y acción de descartar sin preselección automática.
-- [ ] Medir la cobertura mensual antes y después de la limpieza y documentar la cifra en el relevo.
+- [x] Revisar que `fathom-revision/reintentar` use exactamente el mismo matcher y solo cierre casos `match` o `ya_importada`.
+- [x] Al reintentar, actualizar también `candidate_appointment_ids` y `reason` cuando el caso pase de `sin_candidatos` a `ambigua`; no dejar al revisor sin candidatos visibles.
+- [x] Confirmar que el reintento marca `show` solo tras un `match` fuerte y solo sobre citas sin resolver.
+- [x] Añadir una prueba de regresión para ese reintento y para el caso de cita ocupada.
+- [x] Revisar visualmente la pantalla de revisión: motivo, candidatos y acción de descartar sin preselección automática.
+- [x] Medir la cobertura mensual antes y después de la limpieza y documentar la cifra en el relevo.
+
+**Avance del 2026-12-22 (sesiones 4.1–4.3):** el reintento actualiza `candidate_appointment_ids`, `reason_kind` y `reason` en los casos que siguen `ambigua` o `sin_candidatos`, comprueba el error de la lectura de citas, registra `resolved_by` al cerrar y solo marca `show` tras `match` fuerte (prueba de regresión en `tests/fathom-reintento.test.mjs`; 91/91 pruebas enfocadas, `typecheck`, `lint` y formato en verde). Revisión visual de la pantalla de cola con 5 pendientes reales y con una respuesta simulada de dos candidatos: sin preselección (0 radios marcados al abrir), botón de asignar deshabilitado hasta elegir, motivo visible, aviso de cita ocupada, descartar visible y sin desbordamiento horizontal. Cobertura mensual medida (solo lectura, últimos 12 meses): 201 de 984 citas pasadas con reunión de Fathom (20 %); por mes entre 10 % y 33 %; cobertura baja en todos los meses. Cola tras la limpieza: 5 pendientes justificadas, 204 descartadas, 0 resueltas.
 
 **Cierre de fase:** reintento y pantalla usan la misma regla; no hay caminos alternativos que puedan marcar asistencia con evidencia débil.
 
 ## Fase 5 — Verificación, documentación y cierre (P0)
 
-- [ ] Ejecutar `npm run quality` y `npm run build` en la rama final; si `quality` falla por deriva de tipos ajena, registrar el fallo exacto y no ocultarlo.
+- [x] Ejecutar `npm run quality` y `npm run build` en la rama final; si `quality` falla por deriva de tipos ajena, registrar el fallo exacto y no ocultarlo.
 - [ ] Verificar en producción el deployment con `readyState: READY`, `readySubstate: PROMOTED` y el mismo SHA de `main` solo cuando el cambio se despliegue.
-- [ ] Actualizar `docs/ACTIVE_HANDOFF.md`, `docs/decisions/log.md` y el ledger si aparece un hallazgo nuevo; sin duplicar estado entre documentos.
-- [ ] Cerrar la rama y el PR; si no se puede fusionar, dejar la rama activa con commit, push y bloqueo escrito.
+- [x] Actualizar `docs/ACTIVE_HANDOFF.md`, `docs/decisions/log.md` y el ledger si aparece un hallazgo nuevo; sin duplicar estado entre documentos.
+- [x] Cerrar la rama y el PR; si no se puede fusionar, dejar la rama activa con commit, push y bloqueo escrito.
+
+**Avance del 2026-12-22 (sesión 5.1):** `build` en verde; `format:check`, `lint` y `typecheck` en verde (corridos antes de las pruebas); 791/791 métricas; `npm run quality` 3580/3581 y CI del PR #890 en rojo por el mismo fallo ajeno: el test 1515 detecta que `lib/types/database-generated.ts` no incluye `StudentFormationMilestones`, `StudentFormations`, `StudentHubResources` ni `StudentOutreachLog` del esquema vivo. No se oculta ni se arregla dentro de este plan. **Sesión 5.2:** relevo y log de decisiones actualizados; PR #890 y #891 siguen abiertos sin fusionar; no hay despliegue verificado. 
 
 **Cierre de fase:** gate local en verde o bloqueo ajeno documentado, despliegue verificado si aplica y relevo actualizado.
 
