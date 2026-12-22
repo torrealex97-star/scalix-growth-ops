@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import {
   contactoFirmanteGhl,
@@ -135,4 +136,9 @@ test('importación idempotente: primera pasada crea, repetir omite y solo añade
   })
   assert.equal(conNuevo.nuevas.length, 1)
   assert.equal(conNuevo.nuevas[0].ghlDocumentId, 'doc-3')
+})
+
+test('la API permite importar al superadmin igual que el botón de la pantalla', () => {
+  const src = readFileSync('app/api/[tenant]/evergreen/contracts/import-ghl/route.ts', 'utf8')
+  assert.match(src, /!t\.isSuperAdmin && \(!t\.role \|\| !ROLES\.has\(t\.role\)\)/)
 })

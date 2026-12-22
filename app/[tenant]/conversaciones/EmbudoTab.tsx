@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTenant } from '@/lib/tenant-context'
 import { formatNumber, formatPercent } from '@/lib/utils'
-import type { FilaSetterEmbudo, PasosEmbudo } from '@/lib/conversaciones/embudo'
+import { proporcion, type FilaSetterEmbudo, type PasosEmbudo } from '@/lib/conversaciones/embudo'
 
 type Respuesta = {
   periodoDias: number
@@ -23,9 +23,6 @@ const PASOS: { clave: keyof PasosEmbudo; label: string; nota: string }[] = [
   { clave: 'agendadas', label: 'Agendadas en calendario', nota: 'Cita real creada después del primer mensaje' },
   { clave: 'ventas', label: 'Ventas', nota: 'Venta que cuenta después del primer mensaje' },
 ]
-
-const pct = (parte: number | null, base: number | null) =>
-  parte === null || base === null || base <= 0 ? null : (parte / base) * 100
 
 export default function EmbudoTab() {
   const tenant = useTenant()
@@ -111,7 +108,7 @@ export default function EmbudoTab() {
             {PASOS.map((paso, i) => {
               const valor = embudo[paso.clave]
               const anterior = i > 0 ? embudo[PASOS[i - 1].clave] : null
-              const conversion = pct(valor, anterior)
+              const conversion = proporcion(valor, anterior)
               const ancho =
                 valor === null || valor <= 0 || tope <= 0 ? 0 : Math.max(2, Math.min(100, (valor / tope) * 100))
               return (
@@ -166,7 +163,9 @@ export default function EmbudoTab() {
                         {formatNumber(s.agendadas)}
                       </td>
                       <td className="py-2.5 pr-3 text-right tabular-nums text-muted-foreground">
-                        {pct(s.agendadas, s.iniciadas) === null ? '—' : formatPercent(pct(s.agendadas, s.iniciadas), 0)}
+                        {proporcion(s.agendadas, s.iniciadas) === null
+                          ? '—'
+                          : formatPercent(proporcion(s.agendadas, s.iniciadas), 0)}
                       </td>
                       <td className="py-2.5 text-right tabular-nums text-foreground">{formatNumber(s.ventas)}</td>
                     </tr>

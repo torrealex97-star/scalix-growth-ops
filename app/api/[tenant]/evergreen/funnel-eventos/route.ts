@@ -164,7 +164,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
   return NextResponse.json(
     {
       ...resultado,
-      truncated,
+      truncated: truncated || consultasCitas.some((r) => r.truncated),
       agendaCrm,
       eventosLeidos: eventos.length,
       from,

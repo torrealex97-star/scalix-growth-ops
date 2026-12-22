@@ -193,12 +193,15 @@ function matchesOnbView(
     // Accesos enviados pero SIN abrir la landing y sin agendar → hay que perseguirlos.
     case 'sin_click':
       return (
-        !!row.accesos_enviados_at && !row.accesos_abiertos_at && !row.onboarding_scheduled_at && !row.onboarding_date
+        !!row.accesos_enviados_at &&
+        !row.accesos_abiertos_at &&
+        !row.onboarding_scheduled_at &&
+        !estadoAlumno(row, pasoPorId, progreso).onboarded
       )
     case 'click':
       return !!row.accesos_abiertos_at
     case 'agendado':
-      return !!row.onboarding_scheduled_at
+      return !!row.onboarding_scheduled_at || !!row.onboarding_date
     case 'onboarded':
       return estadoAlumno(row, pasoPorId, progreso).onboarded
   }

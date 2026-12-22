@@ -58,10 +58,25 @@ test('conversión = visitantes con lead/compra entre visitantes; un lead sin vis
 })
 
 test('sin datos no hay conversión inventada y rutaDe normaliza', () => {
-  assert.equal(calcularTraficoWeb([]).conversion, null)
+  const vacio = calcularTraficoWeb([])
+  assert.equal(vacio.conversion, null)
+  assert.equal(vacio.paginasPorSesion, null)
+  assert.equal(vacio.tasaRebote, null)
   assert.equal(rutaDe('https://x.com/oferta/?a=1'), '/oferta')
   assert.equal(rutaDe('https://x.com'), '/')
   assert.equal(rutaDe('no-url'), null)
+})
+
+test('páginas por sesión y rebote se calculan por sesión, no por fila', () => {
+  const r = calcularTraficoWeb([
+    ev('v1', 's1', 'page_view', 'https://x.com/', null, 0),
+    ev('v1', 's1', 'page_view', 'https://x.com/oferta', null, 1),
+    ev('v1', 's2', 'page_view', 'https://x.com/', null, 2),
+    ev('v2', 's3', 'page_view', 'https://x.com/', null, 3),
+  ])
+  assert.equal(r.sesiones, 3)
+  assert.equal(r.paginasPorSesion, 4 / 3)
+  assert.equal(r.tasaRebote, (2 / 3) * 100)
 })
 
 test('la API exige permiso de pantalla y filtra por tenant', async () => {

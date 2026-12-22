@@ -21,7 +21,7 @@ import { evaluarCualificacion, evaluarLeadScore } from '@/lib/metrics/cualificac
 import { guessContactTimezone, TIMEZONE_OPTIONS } from '@/lib/timezone'
 import { useTenant } from '@/lib/tenant-context'
 import { resolveAppointmentLeadOrigin, type AppointmentLeadOrigin } from '@/lib/appointments/lead-origin'
-import type { ResolvedMetaAttribution } from '@/lib/meta/ad-attribution'
+import { esSenalMeta, utmLegible, type ResolvedMetaAttribution } from '@/lib/meta/ad-attribution'
 
 // Campos IA (aún no están en el tipo Appointment global — se acceden vía cast local)
 type AiAnalysis = {
@@ -747,10 +747,8 @@ export function AppointmentDetail({
 
   const isCancelled = CANCELLED_STATUSES.includes(appointment.status)
 
-  const utmLegible = (v: string | null | undefined) => {
-    const t = (v ?? '').trim()
-    return t && !/^\d{10,30}$/.test(t) ? t : null
-  }
+  const senalMeta = esSenalMeta(appointment.utm_source)
+  const utmDeMeta = (v: string | null | undefined) => (senalMeta ? utmLegible(v) : null)
 
   const fields = [
     { label: 'Telefono', value: appointment.contacts?.phone },
@@ -761,7 +759,7 @@ export function AppointmentDetail({
       label: 'Campaña de Meta',
       value:
         metaAttribution?.campaign.name ??
-        utmLegible(appointment.utm_campaign) ??
+        utmDeMeta(appointment.utm_campaign) ??
         (metaAttribution?.campaign.externalId ? 'Campaña no identificada' : '—'),
     },
     { label: 'Campaign ID', value: metaAttribution?.campaign.externalId ?? '—' },
@@ -769,7 +767,7 @@ export function AppointmentDetail({
       label: 'Anuncio de Meta',
       value:
         metaAttribution?.ad.name ??
-        utmLegible(appointment.utm_content) ??
+        utmDeMeta(appointment.utm_content) ??
         (metaAttribution?.ad.externalId ? 'Anuncio sin nombre' : '—'),
     },
     { label: 'Ad ID', value: metaAttribution?.ad.externalId ?? '—' },
@@ -777,7 +775,7 @@ export function AppointmentDetail({
       label: 'Conjunto de anuncios',
       value:
         metaAttribution?.adSet.name ??
-        utmLegible(appointment.utm_term) ??
+        utmDeMeta(appointment.utm_term) ??
         (metaAttribution?.adSet.externalId ? 'Conjunto sin nombre' : '—'),
     },
     { label: 'Ad Set ID', value: metaAttribution?.adSet.externalId ?? '—' },

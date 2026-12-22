@@ -6160,3 +6160,13 @@ texto. La idempotencia (`ghl_document_id`) y el enlace por `ghl_contact_id`/emai
 `tests/contracts-import-ghl.test.mjs`. La validación real contra la subcuenta `women-digital-closer`
 queda pendiente: su `GHL_API_TOKEN` está cifrado en `integration_settings` y la `CONFIG_ENC_KEY` local
 es el placeholder `[SENSITIVE]`; Vercel no devuelve el valor real por CLI/API.
+
+Revisión de cierre del lote (22-dic): corregidas inconsistencias entre API, UI y tests. El superadmin
+puede importar contratos de GHL como en el botón de la pantalla; en Alumnos los filtros «Agendado» y
+«Sin abrir accesos» usan el mismo criterio que el funnel; en Campañas la pestaña `view` vive en la URL
+y responde al enlace del menú; los nombres de campaña/anuncio desde UTM comparten un helper único
+(`esSenalMeta`/`utmLegible`) que no convierte tráfico orgánico en Meta; Header usa el mismo nombre de
+marca que el sidebar y resetea el logo fallido; `ResumenEscalado` permite reintentar; `funnel-eventos`
+declara también las lecturas de citas recortadas. Checks: `npm run quality` (format, lint, typecheck,
+tests y test:metrics) y `npm run build` OK (`BUILD_EXIT:0`). La validación real contra GHL sigue
+pendiente de una credencial descifrable.

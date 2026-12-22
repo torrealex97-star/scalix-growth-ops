@@ -81,7 +81,9 @@ import { patronContiene } from '@/lib/search/like'
 import { useParamUrl } from '@/lib/hooks/useParamUrl'
 import {
   collectMetaAttributionSignals,
+  esSenalMeta,
   resolveMetaAttribution,
+  utmLegible,
   type MetaAttributionCatalog,
 } from '@/lib/meta/ad-attribution'
 import type { LeadScore } from '@/lib/metrics/cualificacion'
@@ -1505,20 +1507,10 @@ export default function AppointmentsPage() {
               </Badge>
             )
           }
+          const etiquetaUtm = utmLegible(a.utm_content) ?? utmLegible(a.utm_campaign) ?? utmLegible(a.utm_source)
           return utm ? (
             <Badge className="border text-xs bg-sky-500/20 text-sky-300 border-sky-500/30" title={fullTooltip}>
-              UTM
-              {meta.ad.name
-                ? `: ${meta.ad.name}`
-                : meta.campaign.name
-                  ? `: ${meta.campaign.name}`
-                  : a.utm_content && !/^\d{10,30}$/.test(a.utm_content)
-                    ? `: ${a.utm_content}`
-                    : a.utm_campaign && !/^\d{10,30}$/.test(a.utm_campaign)
-                      ? `: ${a.utm_campaign}`
-                      : a.utm_source && !/^\d{10,30}$/.test(a.utm_source)
-                        ? `: ${a.utm_source}`
-                        : ': sin resolver'}
+              UTM: {meta.ad.name ?? meta.campaign.name ?? etiquetaUtm ?? 'sin resolver'}
             </Badge>
           ) : (
             <Badge className="border text-xs bg-zinc-500/20 text-muted-foreground border-border/30">Sin UTM</Badge>
@@ -1530,16 +1522,15 @@ export default function AppointmentsPage() {
         header: 'Campaña / anuncio',
         cell: ({ row }) => {
           const meta = metaAttributionFor(row.original)
-          const crudo = (v: string | null | undefined) => {
-            const t = (v ?? '').trim()
-            return t && !/^\d{10,30}$/.test(t) ? t : null
-          }
+          const senalMeta = esSenalMeta(row.original.utm_source)
           const campaignLabel =
             meta.campaign.name ??
-            crudo(row.original.utm_campaign) ??
+            (senalMeta ? utmLegible(row.original.utm_campaign) : null) ??
             (meta.campaign.externalId ? 'Campaña no identificada' : null)
           const adLabel =
-            meta.ad.name ?? crudo(row.original.utm_content) ?? (meta.ad.externalId ? 'Anuncio sin nombre' : null)
+            meta.ad.name ??
+            (senalMeta ? utmLegible(row.original.utm_content) : null) ??
+            (meta.ad.externalId ? 'Anuncio sin nombre' : null)
           if (!campaignLabel && !adLabel) return <span className="text-muted-foreground text-sm">—</span>
           const audit = [
             meta.campaign.externalId && `Campaign ID: ${meta.campaign.externalId}`,

@@ -5,7 +5,7 @@ import { esOrigenDeRegistro, etiquetaDeCanal, SIN_CANAL } from '@/lib/contacts/c
 import { isAttended, isCancelled, isNoShow } from '@/lib/appointments/status'
 import { esReservaAbierta } from '@/lib/metrics/agregados'
 import { inPeriod, type PeriodRange } from '@/lib/filters/period'
-import { resolveMetaAttribution, type MetaAttributionCatalog } from '@/lib/meta/ad-attribution'
+import { esSenalMeta, resolveMetaAttribution, utmLegible, type MetaAttributionCatalog } from '@/lib/meta/ad-attribution'
 
 /**
  * FECHA REAL DE UN LEAD — para el filtro de periodo de cualquier métrica de leads.
@@ -553,24 +553,13 @@ export function funnelByCampaignAndAd(
     porContacto.set(a.contact_id, { r: resolveMetaAttribution(a, catalog), a })
   }
 
-  const NUMERICO = /^\d{10,30}$/
   // Nombre de campaña/anuncio que SÍ trae el UTM cuando el catálogo de Meta aún no lo resolvió.
   // Solo se usa con señal de Meta (ID de campaña en utm_source o canal Meta): un utm_campaign
   // 'organic' de tráfico directo no se convierte en nombre de campaña.
-  const senalMeta = (a: AttributionRow) => {
-    const src = (a.utm_source ?? '').trim().toLowerCase()
-    return (
-      NUMERICO.test(src) || src === 'meta' || src === 'facebook' || src === 'fb' || src === 'instagram' || src === 'ig'
-    )
-  }
-  const utmLegible = (v: string | null | undefined) => {
-    const t = (v ?? '').trim()
-    return t && !NUMERICO.test(t) ? t.replace(/\+/g, ' ') : null
-  }
   const nombreCampana = (r: ReturnType<typeof resolveMetaAttribution>, a: AttributionRow) =>
-    r.campaign.name ?? (senalMeta(a) ? utmLegible(a.utm_campaign) : null)
+    r.campaign.name ?? (esSenalMeta(a.utm_source) ? utmLegible(a.utm_campaign) : null)
   const nombreAnuncio = (r: ReturnType<typeof resolveMetaAttribution>, a: AttributionRow) =>
-    r.ad.name ?? (senalMeta(a) ? utmLegible(a.utm_content) : null)
+    r.ad.name ?? (esSenalMeta(a.utm_source) ? utmLegible(a.utm_content) : null)
 
   const SIN_CAMPANA = '__sin_campana__'
   const claveDe = (item: { r: ReturnType<typeof resolveMetaAttribution>; a: AttributionRow } | undefined) =>

@@ -150,9 +150,8 @@ export default function CampaignsPage() {
   const [syncing, setSyncing] = useState(false)
   const [syncingDaily, setSyncingDaily] = useState(false)
   const [migrating, setMigrating] = useState(false)
-  const [view, setView] = useState<'revenue' | 'meta' | 'campaigns' | 'ads'>(() =>
-    readEnum(urlFilters.get('view'), ['revenue', 'meta', 'campaigns', 'ads'] as const, 'revenue')
-  )
+  const view = readEnum(urlFilters.get('view'), ['revenue', 'meta', 'campaigns', 'ads'] as const, 'revenue')
+  const setView = (v: typeof view) => urlFilters.set({ view: v === 'revenue' ? null : v })
   const [syncingAds, setSyncingAds] = useState(false)
   const [adsVersion, setAdsVersion] = useState(0)
   const [targets, setTargets] = useState<CampaignTargets | null>(null)

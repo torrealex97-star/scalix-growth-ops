@@ -31,7 +31,7 @@ import { getInitials, cn, formatDateTime } from '@/lib/utils'
 import { FeedbackDialog } from '@/components/os/FeedbackDialog'
 import { GlobalSearch } from '@/components/os/GlobalSearch'
 import { useTenant, useTenantId } from '@/lib/tenant-context'
-import { DEFAULT_BRAND_NAME, type TenantBranding } from '@/lib/tenant-branding'
+import type { TenantBranding } from '@/lib/tenant-branding'
 import type { AppointmentStatus, User } from '@/lib/types/database'
 import type { Alerta } from '@/lib/metrics/alertas'
 import { esFalloVisible, pedir } from '@/lib/ui/pedir'
@@ -60,7 +60,8 @@ export function Header({ user, onMenuClick, menuOpen = false, title, isSuperAdmi
   const role = user.roles.key as AppRole
   const tenant = useTenant()
   const tenantId = useTenantId()
-  const tenantBrandName = branding.name && branding.name !== DEFAULT_BRAND_NAME ? branding.name : tenant
+  const tenantBrandName = branding.name
+  useEffect(() => setLogoFailed(false), [branding.logoUrl])
   const router = useRouter()
   const [paymentCount, setPaymentCount] = useState(0)
   const [missing, setMissing] = useState<MissingLinkAppt[]>([])

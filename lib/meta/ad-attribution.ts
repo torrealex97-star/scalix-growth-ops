@@ -96,6 +96,18 @@ const clean = (value: string | null | undefined): string | null => {
   return normalized ? normalized : null
 }
 
+/** Señal de Meta en el utm_source: ID numérico de campaña o nombre del canal. */
+export function esSenalMeta(source: string | null | undefined): boolean {
+  const src = (source ?? '').trim().toLowerCase()
+  return META_NUMERIC_ID.test(src) || ['meta', 'facebook', 'fb', 'instagram', 'ig'].includes(src)
+}
+
+/** Texto de UTM apto para pantalla: descarta IDs numéricos y deshace el `+` de query string. */
+export function utmLegible(value: string | null | undefined): string | null {
+  const t = (value ?? '').trim()
+  return t && !META_NUMERIC_ID.test(t) ? t.replace(/\+/g, ' ') : null
+}
+
 /**
  * Orden operativo: la evidencia capturada al reservar es la más cercana a la agenda; después
  * conservamos el último toque y, por último, el origen inicial. No se deduce nunca un anuncio a

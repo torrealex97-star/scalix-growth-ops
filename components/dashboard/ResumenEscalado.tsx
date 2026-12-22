@@ -89,6 +89,7 @@ export function ResumenEscalado({ tenant, desde, hasta }: { tenant: string; desd
   const [datos, setDatos] = useState<Respuesta | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [cargando, setCargando] = useState(true)
+  const [reintento, setReintento] = useState(0)
   // El parte admite como máximo 92 días: si el dashboard pide un periodo mayor, se muestra el
   // tramo final de 92 días y se dice en la cabecera, sin fallar ni fingir el total anual.
   const tope = addDaysYmd(hasta, -91)
@@ -114,7 +115,7 @@ export function ResumenEscalado({ tenant, desde, hasta }: { tenant: string; desd
         if (!cancelar.signal.aborted) setCargando(false)
       })
     return () => cancelar.abort()
-  }, [tenant, desdeEfectivo, hasta])
+  }, [tenant, desdeEfectivo, hasta, reintento])
 
   if (cargando && !datos) return <Skeleton className="h-64 w-full" />
   if (error && !datos) {
@@ -125,6 +126,13 @@ export function ResumenEscalado({ tenant, desde, hasta }: { tenant: string; desd
           <h3 className="text-sm font-semibold text-foreground">Resumen de escalado</h3>
         </div>
         <p className="mt-2 text-xs text-muted-foreground">No se pudo leer el resumen: {error}</p>
+        <button
+          type="button"
+          onClick={() => setReintento((n) => n + 1)}
+          className="mt-3 rounded-md border border-border px-2.5 py-1 text-xs text-foreground hover:border-brand-500/60"
+        >
+          Reintentar
+        </button>
       </div>
     )
   }

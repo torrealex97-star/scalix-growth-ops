@@ -58,7 +58,7 @@ export async function POST(_req: Request, { params }: { params: Promise<{ tenant
   const { tenant } = await params
   const t = await requireTenant(tenant)
   if ('error' in t) return t.error
-  if (!t.role || !ROLES.has(t.role)) {
+  if (!t.isSuperAdmin && (!t.role || !ROLES.has(t.role))) {
     return NextResponse.json({ error: 'No tienes permiso para importar contratos' }, { status: 403 })
   }
 
