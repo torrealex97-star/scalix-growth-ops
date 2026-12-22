@@ -13,6 +13,15 @@
 //     idempotente habiendo dejado N-1 filas con una llamada que no ocurrió ahí.
 // Atribuir una llamada a una cita donde no pasó no es más prudente que no atribuirla. Ante la duda,
 // esto NO decide: manda el caso a una cola para que lo resuelva una persona.
+//
+// EVIDENCIA FUERTE PARA MARCAR ASISTENCIA (citas pasadas):
+//   - identificador estable de la reunión de Fathom;
+//   - email externo que ya identifica a un contacto;
+//   - UNA sola cita candidata dentro de la ventana estricta de 15 minutos;
+//   - ninguna otra cita del contacto dentro de la ventana amplia de 90 minutos;
+//   - la cita candidata no tiene ya otra reunión importada.
+// Cualquier otro caso con candidatos va a revisión humana. Sin candidatos no se toca el estado de
+// ninguna cita (nunca se marca `no_show` por no encontrar una reunión).
 
 export type Candidate = {
   id: string
@@ -32,28 +41,26 @@ export type MeetingInput = {
 }
 
 export type MatchDecision =
-  /** Emparejamiento seguro: se puede escribir. */
+  /** Emparejamiento con evidencia fuerte: se puede escribir y marcar asistencia. */
   | { kind: 'match'; appointmentId: string; via: 'fathom_id' | 'email_y_hora' }
   /** Ya importada en un sync anterior. No es un fallo ni trabajo pendiente. */
   | { kind: 'ya_importada'; appointmentId: string }
-  /** Hay más de un candidato plausible: no se decide, va a revisión humana. */
+  /** Hay candidatos pero no evidencia fuerte: no se decide, va a revisión humana. */
   | { kind: 'ambigua'; candidateIds: string[]; reason: string }
   /** No hay a qué vincularla. Tampoco se inventa nada. */
   | { kind: 'sin_candidatos'; reason: string }
 
 /**
- * Ventana en la que una cita se considera candidata de una reunión, en minutos.
- * 12 h (la anterior) es demasiado: un contacto con una llamada por la mañana y otra por la tarde
- * caía en la misma ventana, y ahí es donde se producía la escritura múltiple. 90 minutos cubre el
- * caso real (la reunión empieza algo antes o después de la hora agendada) sin barrer el día entero.
+ * Ventana amplia para recoger candidatos de un contacto alrededor de la reunión. No es la ventana
+ * para emparejar automáticamente: solo sirve para saber si hay dudas que mandar a revisión.
  */
 export const MATCH_WINDOW_MINUTES = 90
 
 /**
- * Margen para considerar que dos candidatos están "igual de cerca". Si la diferencia entre el mejor
- * y el segundo es menor que esto, elegir uno sería tirar una moneda.
+ * Ventana estricta de evidencia fuerte. Una reunión que empieza más de 15 minutos antes o después
+ * de la hora agendada no basta para marcar asistencia sin que una persona lo confirme.
  */
-export const TIE_MARGIN_MINUTES = 15
+export const STRONG_MATCH_WINDOW_MINUTES = 15
 
 const minutesApart = (a: string, b: string) => Math.abs(new Date(a).getTime() - new Date(b).getTime()) / 60000
 
@@ -64,21 +71,29 @@ export function decideMatch(meeting: MeetingInput, candidates: Candidate[]): Mat
     if (already.length > 0) return { kind: 'ya_importada', appointmentId: already[0].id }
   }
 
+  // Sin identificador estable no se puede estampar de forma idempotente: no hay evidencia fuerte.
+  if (!meeting.fathomMeetingId) {
+    return { kind: 'sin_candidatos', reason: 'La reunión de Fathom no trae identificador estable.' }
+  }
   if (!meeting.startedAt) {
     return { kind: 'sin_candidatos', reason: 'La reunión de Fathom no trae hora de inicio.' }
   }
   if (!meeting.email) {
     return { kind: 'sin_candidatos', reason: 'La reunión de Fathom no trae email del invitado externo.' }
   }
+  const startedAtDate = new Date(meeting.startedAt)
+  if (Number.isNaN(startedAtDate.getTime())) {
+    return { kind: 'sin_candidatos', reason: 'La hora de inicio de la reunión no es válida.' }
+  }
   if (candidates.length === 0) {
     return { kind: 'sin_candidatos', reason: 'No hay ninguna cita de ese contacto cerca de esa hora.' }
   }
 
-  // 2) Por proximidad, pero solo si el ganador es claramente el más cercano.
-  const startedAt = meeting.startedAt
+  // 2) Candidatas dentro de la ventana amplia. La decisión de emparejar será estricta; esta lista
+  //    solo separa "no hay nada" de "hay algo que una persona debe revisar".
   const inWindow = candidates
-    .map((c) => ({ c, diff: minutesApart(c.appointmentDatetime, startedAt) }))
-    .filter((x) => x.diff <= MATCH_WINDOW_MINUTES)
+    .map((c) => ({ c, diff: minutesApart(c.appointmentDatetime, meeting.startedAt as string) }))
+    .filter((x) => Number.isFinite(x.diff) && x.diff <= MATCH_WINDOW_MINUTES)
     .sort((a, b) => a.diff - b.diff)
 
   if (inWindow.length === 0) {
@@ -87,20 +102,39 @@ export function decideMatch(meeting: MeetingInput, candidates: Candidate[]): Mat
       reason: `Hay citas de ese contacto, pero ninguna dentro de ${MATCH_WINDOW_MINUTES} minutos de la reunión.`,
     }
   }
-  if (inWindow.length === 1) {
-    return { kind: 'match', appointmentId: inWindow[0].c.id, via: 'email_y_hora' }
-  }
 
-  const [best, second] = inWindow
-  if (second.diff - best.diff < TIE_MARGIN_MINUTES) {
+  // 3) Cualquier conflicto o duda manda a revisión humana: nunca se elige "la más cercana" a ciegas.
+  if (inWindow.length > 1) {
     return {
       kind: 'ambigua',
       candidateIds: inWindow.map((x) => x.c.id),
       reason:
-        `Hay ${inWindow.length} citas de ese contacto a una distancia parecida de la reunión ` +
-        `(${best.diff.toFixed(0)} y ${second.diff.toFixed(0)} minutos). Elegir una sería adivinar.`,
+        `Hay ${inWindow.length} citas de ese contacto dentro de ${MATCH_WINDOW_MINUTES} minutos ` +
+        `(${inWindow[0].diff.toFixed(0)} y ${inWindow[1].diff.toFixed(0)} minutos). Elegir una sería adivinar: revisión humana.`,
     }
   }
-  // Un candidato destaca claramente sobre el resto: es un emparejamiento, no un empate.
-  return { kind: 'match', appointmentId: best.c.id, via: 'email_y_hora' }
+
+  const unica = inWindow[0]
+  // Si la única candidata ya tiene otra llamada importada, no se pisa: revisión humana.
+  if (unica.c.fathomMeetingId && unica.c.fathomMeetingId !== meeting.fathomMeetingId) {
+    return {
+      kind: 'ambigua',
+      candidateIds: [unica.c.id],
+      reason: `La única cita cercana ya tiene otra reunión importada. No se pisa: revisión humana.`,
+    }
+  }
+
+  // 4) Evidencia fuerte: única cita y dentro de la ventana estricta.
+  if (unica.diff <= STRONG_MATCH_WINDOW_MINUTES) {
+    return { kind: 'match', appointmentId: unica.c.id, via: 'email_y_hora' }
+  }
+
+  // 5) Única candidata pero fuera de la ventana fuerte: es dudosa, no se marca asistencia sola.
+  return {
+    kind: 'ambigua',
+    candidateIds: [unica.c.id],
+    reason:
+      `Hay una única cita de ese contacto, pero está a ${unica.diff.toFixed(0)} minutos de la reunión ` +
+      `(fuera de los ${STRONG_MATCH_WINDOW_MINUTES} minutos de evidencia fuerte). Revisión humana.`,
+  }
 }

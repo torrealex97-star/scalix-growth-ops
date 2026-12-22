@@ -49,6 +49,9 @@ test('los casos dudosos van a la cola de revisión, de forma idempotente', () =>
   assert.match(c, /ignoreDuplicates: true/)
   // Si ya está en la cola, manda la persona: no se reprocesa.
   assert.match(c, /'ya_en_revision'/)
+  // Las dudosas (ambigua y sin_candidatos) se encolan con su motivo; nunca se escribe no_show.
+  assert.match(c, /kind: decision\.kind === 'ambigua' \? 'ambigua' : 'sin_candidatos'/)
+  assert.doesNotMatch(c, /status: 'no_show'/, 'Fathom no puede marcar no_show por ausencia de reunión')
 })
 
 test('la escritura comprueba que afectó a alguna fila', () => {

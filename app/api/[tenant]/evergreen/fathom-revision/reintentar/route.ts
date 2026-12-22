@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
+import { ESTADOS_SIN_RESOLVER } from '@/lib/appointments/status'
 import { requireTenant } from '@/lib/auth/requireTenant'
-import { decideMatch, MATCH_WINDOW_MINUTES, type Candidate } from '@/lib/fathom/match'
+import { decideMatch, MATCH_WINDOW_MINUTES, STRONG_MATCH_WINDOW_MINUTES, type Candidate } from '@/lib/fathom/match'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -15,9 +16,10 @@ export const maxDuration = 60
 // avanzaba si alguien la abría y resolvía caso por caso.
 //
 // LO QUE ESTO NO HACE, a propósito: no baja el listón. Se vuelve a llamar a `decideMatch` con las
-// MISMAS reglas —email, ventana de 90 minutos, margen de desempate—, y solo se resuelven las que
-// ahora salen limpias. Las ambiguas siguen en la cola, porque elegir una de dos citas a la misma hora
-// es adivinar, y adivinar en atribución corrompe datos que luego nadie sabe de dónde salieron.
+// MISMAS reglas —email, ventana fuerte de 15 minutos y candidata única—, y solo se resuelven las que
+// ahora salen limpias. 'ambigua' y 'sin_candidatos' siguen esperando a una persona, porque elegir
+// una de dos citas a la misma hora es adivinar, y adivinar en atribución corrompe datos que luego
+// nadie sabe de dónde salieron.
 export async function POST(req: NextRequest, { params }: { params: Promise<{ tenant: string }> }) {
   try {
     const { tenant } = await params
@@ -105,6 +107,19 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
         errores.push(`${fila.fathom_meeting_id}: ${cita.error.message}`)
         continue
       }
+      // Solo con evidencia fuerte (decisión `match`): la grabación prueba que la llamada ocurrió y
+      // la cita pasa a asistió si seguía sin resolver. Nunca se marca no_show por no encontrar cita.
+      if (decision.kind === 'match') {
+        const { error: asistenciaError } = await sb
+          .from('appointments')
+          .update({ status: 'show' })
+          .eq('tenant_id', auth.tenantId)
+          .eq('id', decision.appointmentId)
+          .in('status', ESTADOS_SIN_RESOLVER)
+        if (asistenciaError) {
+          console.warn('[fathom-revision] no se pudo marcar la asistencia:', asistenciaError.message)
+        }
+      }
       const cerrada = await sb
         .from('fathom_match_review')
         .update({
@@ -128,6 +143,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       emparejadas,
       siguenEnCola: filas.length - emparejadas,
       ventanaMinutos: MATCH_WINDOW_MINUTES,
+      ventanaEvidenciaFuerteMinutos: STRONG_MATCH_WINDOW_MINUTES,
       errores,
     })
   } catch (err) {
