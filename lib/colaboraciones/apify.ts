@@ -177,15 +177,21 @@ export async function crearBusquedaColaborador(
   if (insertError?.code === '23505') {
     const { data: existente, error: readError } = await sb
       .from('colab_search_jobs')
-      .select('id, run_id')
+      .select('id, run_id, estado')
       .eq('tenant_id', tenantId)
       .eq('idempotency_key', idempotencyKey)
       .maybeSingle()
     if (readError) return { ok: false, error: 'No se pudo recuperar la búsqueda ya lanzada', codigo: 'proveedor_error' }
-    if (existente?.run_id) {
+    const reutilizable =
+      existente?.run_id && ['pendiente', 'procesando', 'completada'].includes(String(existente.estado))
+    if (reutilizable && existente?.run_id) {
       return { ok: true, jobId: existente.id, runId: existente.run_id, reutilizado: true }
     }
-    return { ok: false, error: 'La búsqueda ya se está preparando: reintenta en unos segundos', codigo: 'limites' }
+    return {
+      ok: false,
+      error: 'La misma búsqueda falló hace poco: cambia el tema o espera unos minutos',
+      codigo: 'limites',
+    }
   }
   if (insertError || !job) {
     return { ok: false, error: insertError?.message || 'No se pudo crear la búsqueda', codigo: 'proveedor_error' }

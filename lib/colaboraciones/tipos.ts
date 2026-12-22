@@ -70,6 +70,52 @@ export const ESTADO_PROSPECTO_LABEL: Record<EstadoProspecto, string> = {
   descartado: 'Descartado',
 }
 
+export const CANALES_CONTACTO = ['email', 'instagram', 'tiktok', 'linkedin', 'whatsapp', 'telefono', 'otro'] as const
+export type CanalContacto = (typeof CANALES_CONTACTO)[number]
+
+export const CANAL_CONTACTO_LABEL: Record<CanalContacto, string> = {
+  email: 'Email',
+  instagram: 'Instagram DM',
+  tiktok: 'TikTok DM',
+  linkedin: 'LinkedIn',
+  whatsapp: 'WhatsApp',
+  telefono: 'Teléfono',
+  otro: 'Otro',
+}
+
+export function esCanalContacto(v: unknown): v is CanalContacto {
+  return (CANALES_CONTACTO as readonly string[]).includes(String(v))
+}
+
+export function enlaceWhatsapp(telefono: string | null | undefined): string | null {
+  if (!telefono) return null
+  const digitos = telefono.replace(/[^0-9]/g, '').replace(/^00/, '')
+  if (digitos.length < 7) return null
+  return `https://wa.me/${digitos}`
+}
+
+/** Mensaje base editable para contactar por email o DM. No inventa oferta ni condiciones. */
+export function mensajeContactoColaborador(prospecto: {
+  nombre: string
+  nicho?: string | null
+  plataforma: string
+}): string {
+  const nombre = prospecto.nombre.trim().split(/\s+/)[0] || 'hola'
+  const plataforma = PLATAFORMA_LABEL[prospecto.plataforma as PlataformaColab] ?? prospecto.plataforma
+  const nicho = prospecto.nicho?.trim()
+  const interes = nicho ? `sobre ${nicho}` : 'sobre tu contenido'
+  return [
+    `Hola ${nombre}:`,
+    '',
+    `Vi tu perfil de ${plataforma} y me gustó tu enfoque ${interes}. Estamos buscando colaboradores para un proyecto y creo que puedes encajar.`,
+    '',
+    '¿Te abriría la puerta a hablar unos minutos esta semana?',
+    '',
+    'Un saludo,',
+    '[Tu nombre]',
+  ].join('\n')
+}
+
 export const LIMITES_COLAB = {
   resultadosMin: 5,
   resultadosMax: 100,
@@ -343,22 +389,12 @@ export function normalizarProspecto(raw: unknown, ctx: ContextoNormalizacion): P
     null
   if (!nombre) return null
 
+  const clavesUrl =
+    ctx.plataforma === 'empleo'
+      ? ['companyUrl', 'companyLink', 'organizationUrl', 'link', 'url', 'profileUrl', 'profile_url']
+      : ['profileUrl', 'profile_url', 'url', 'link', 'webUrl', 'profileLink', 'channelUrl', 'inputUrl', 'companyUrl']
   const urlPerfil =
-    urlValida(
-      primerValor(item, [
-        'profileUrl',
-        'profile_url',
-        'url',
-        'link',
-        'webUrl',
-        'profileLink',
-        'channelUrl',
-        'inputUrl',
-        'companyUrl',
-      ])
-    ) ||
-    urlValida(primerValor(item, ['website', 'canonicalUrl'])) ||
-    null
+    urlValida(primerValor(item, clavesUrl)) || urlValida(primerValor(item, ['website', 'canonicalUrl'])) || null
 
   const bio = primerTexto(item, ['biography', 'bio', 'description', 'about', 'headline', 'summary', 'snippet'], 2000)
   const emailExplicito = emailDeTexto(

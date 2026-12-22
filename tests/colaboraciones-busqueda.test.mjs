@@ -3,10 +3,14 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 
 import {
+  CANALES_CONTACTO,
   ESTADOS_PROSPECTO,
   PLATAFORMAS_COLAB,
   consultaDeBusqueda,
+  enlaceWhatsapp,
+  esCanalContacto,
   expandirItemsApify,
+  mensajeContactoColaborador,
   normalizarProspecto,
   parseSeguidores,
   validarBusquedaColaborador,
@@ -192,4 +196,97 @@ test('búsqueda de colaboraciones: rutas, webhook, pantalla y sin datos inventad
 
   const catalogo = await leer('lib/integrations-catalog.ts')
   assert.match(catalogo, /APIFY_COLAB_LINKEDIN_ACTOR_ID/)
+})
+
+test('búsqueda de colaboraciones: canales de contacto, WhatsApp y mensaje base', () => {
+  for (const c of CANALES_CONTACTO) assert.equal(esCanalContacto(c), true)
+  assert.equal(esCanalContacto('fax'), false)
+  assert.equal(esCanalContacto(null), false)
+
+  assert.equal(enlaceWhatsapp('+34 600 123 456'), 'https://wa.me/34600123456')
+  assert.equal(enlaceWhatsapp('0034 600123456'), 'https://wa.me/34600123456')
+  assert.equal(enlaceWhatsapp('123'), null)
+  assert.equal(enlaceWhatsapp(null), null)
+
+  const mensaje = mensajeContactoColaborador({ nombre: 'Ana Pérez', nicho: 'salud', plataforma: 'instagram' })
+  assert.match(mensaje, /^Hola Ana:/)
+  assert.match(mensaje, /Instagram/)
+  assert.match(mensaje, /sobre salud/)
+  assert.doesNotMatch(mensaje, /\[Nicho\]/)
+  assert.match(mensajeContactoColaborador({ nombre: 'Ana', plataforma: 'youtube' }), /tu contenido/)
+})
+
+test('búsqueda de colaboraciones: pipeline, métricas acumuladas, CRM y alta de colaborador', async () => {
+  const sql = await leer('supabase/migrations/20261222110000_colaboraciones_pipeline.sql')
+  for (const col of [
+    'canal_contacto',
+    'respondido_at',
+    'reunion_at',
+    'alta_at',
+    'descartado_at',
+    'motivo_descarte',
+    'crm_contact_id',
+    'colaborador_id',
+  ]) {
+    assert.match(sql, new RegExp(`ADD COLUMN IF NOT EXISTS ${col}`))
+  }
+  for (const c of CANALES_CONTACTO) assert.match(sql, new RegExp(`'${c}'`))
+  assert.match(sql, /CREATE OR REPLACE FUNCTION public\.colab_prospect_metricas\(p_tenant_id UUID\)/)
+  assert.match(sql, /FILTER \(WHERE p\.fecha_contacto IS NOT NULL\)/)
+  assert.match(sql, /FILTER \(WHERE p\.respondido_at IS NOT NULL\)/)
+  assert.match(sql, /FILTER \(WHERE p\.reunion_at IS NOT NULL\)/)
+  assert.match(sql, /FILTER \(WHERE p\.alta_at IS NOT NULL OR p\.colaborador_id IS NOT NULL\)/)
+  assert.match(sql, /FILTER \(WHERE p\.descartado_at IS NOT NULL OR p\.estado = 'descartado'\)/)
+  assert.match(sql, /GROUP BY p\.plataforma, p\.estado/)
+  assert.match(sql, /REVOKE ALL ON FUNCTION public\.colab_prospect_metricas\(UUID\) FROM PUBLIC, anon, authenticated/)
+  assert.match(sql, /GRANT EXECUTE ON FUNCTION public\.colab_prospect_metricas\(UUID\) TO service_role/)
+
+  const ruta = await leer('app/api/[tenant]/evergreen/colaboraciones/buscar/route.ts')
+  assert.match(ruta, /\.rpc\('colab_prospect_metricas', \{ p_tenant_id: auth\.tenantId \}\)/)
+  assert.match(ruta, /conteos\[f\.estado\] \+= f\.total/)
+  assert.match(ruta, /orden === 'seguidores'/) // validación del orden
+  assert.match(ruta, /esEstadoProspecto\(estado\)/)
+  assert.match(ruta, /esTipoColaborador\(tipo\)/)
+  assert.match(ruta, /esCanalContacto\(canal\)/)
+  assert.match(ruta, /url\.searchParams\.get\('conEmail'\) === '1'/)
+  assert.match(ruta, /seguidoresMin/)
+  assert.match(ruta, /ilike\('pais', patronPais\)/)
+  assert.match(ruta, /No se pudieron calcular las métricas del pipeline/)
+  assert.match(ruta, /accion === 'al_crm'/)
+  assert.match(ruta, /\.rpc\('contacts_get_or_create'/) // reutiliza el resolvedor atómico del CRM
+  assert.match(ruta, /entity_type: 'contact'/) // auditoría del alta en CRM
+  assert.match(ruta, /crm_contact_id: contactId/) // enlaza prospecto con contacto
+  assert.match(ruta, /Colaborador no encontrado en la subcuenta/)
+  assert.match(ruta, /\.eq\('tenant_id', auth\.tenantId\)\s*\.eq\('id', body\.id\)/)
+  assert.match(ruta, /if \(esContactadoOAvanzado && !actual\.fecha_contacto\) update\.fecha_contacto = ahora/)
+  assert.match(ruta, /estado === 'reunion' && !actual\.reunion_at/) // rellena la etapa de reunión
+  assert.match(ruta, /estado === 'ganado' && !actual\.alta_at/)
+  assert.match(ruta, /estado === 'descartado' && !actual\.descartado_at/)
+  assert.match(ruta, /update\.email_origen = email \? 'web' : null/)
+  assert.doesNotMatch(ruta, /select\('\*'\)/)
+
+  const detalle = await leer('components/colaboraciones/ProspectoDetalle.tsx')
+  assert.match(detalle, /Copiar mensaje/)
+  assert.match(detalle, /Abrir email/)
+  assert.match(detalle, /Enviar por WhatsApp/)
+  assert.match(detalle, /Marcar contactado/)
+  assert.match(detalle, /Reunión agendada/)
+  assert.match(detalle, /Crear contacto en CRM/)
+  assert.match(detalle, /Dar de alta como colaborador/)
+  assert.match(detalle, /Motivo de descarte/)
+  assert.match(detalle, /SheetContent/)
+  assert.doesNotMatch(detalle, /dangerouslySetInnerHTML/)
+
+  const pagina = await leer('app/[tenant]/marketing/afiliados/buscar/page.tsx')
+  assert.match(pagina, /Contabilidad del pipeline/)
+  assert.match(pagina, /Por plataforma/)
+  assert.match(pagina, /Solo con email/)
+  assert.match(pagina, /ProspectoDetalle/)
+  assert.match(pagina, /enviarAlCrm/)
+  assert.match(pagina, /darDeAltaColaborador/)
+  assert.match(pagina, /\/evergreen\/colaboradores`/)
+  assert.match(pagina, /hidden overflow-x-auto lg:block/) // tabla en escritorio
+  assert.match(pagina, /divide-y divide-border lg:hidden/) // tarjetas en móvil
+  assert.match(pagina, /sin base/) // no inventa tasas sin denominador
+  assert.doesNotMatch(pagina, /dangerouslySetInnerHTML/)
 })
