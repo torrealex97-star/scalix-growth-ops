@@ -173,7 +173,11 @@ export default function KpisCohortePage() {
       enlace.click()
       enlace.remove()
       URL.revokeObjectURL(objectUrl)
-      toast.success('CSV descargado')
+      if (res.headers.get('X-Exportacion-Truncada') === '1') {
+        toast.warning('CSV descargado, pero la lectura se truncó: puede faltar alguna cohorte.')
+      } else {
+        toast.success('CSV descargado')
+      }
     } catch {
       toast.error('Error de conexión al exportar el CSV.')
     } finally {
@@ -210,7 +214,6 @@ export default function KpisCohortePage() {
             }
           : prev
       )
-      recargar()
     } catch {
       toast.error('Error de conexión al guardar la prioridad.')
     } finally {
@@ -636,7 +639,7 @@ export default function KpisCohortePage() {
                       <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-2xs text-muted-foreground">
                         {c.formaciones} {c.formaciones === 1 ? 'formación' : 'formaciones'}
                       </span>
-                      {(c.con_contrato || c.modo !== 'manual') && (
+                      {(c.con_contrato || c.estado !== 'manual') && (
                         <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-2xs text-muted-foreground">
                           {c.con_contrato ? 'Con contrato' : 'Sin contrato todavía'}
                         </span>
@@ -654,11 +657,6 @@ export default function KpisCohortePage() {
                       )}
                       {c.webhook_listo !== null && (
                         <span>Webhook entrante: {c.webhook_listo ? 'configurado' : 'pendiente'}</span>
-                      )}
-                      {c.estado === 'conectado' && c.webhook_listo === false && (
-                        <span className="text-muted-foreground">
-                          La lectura funciona; el webhook entrante sigue pendiente.
-                        </span>
                       )}
                     </div>
                   </div>

@@ -21,10 +21,11 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     const cohorte = req.nextUrl.searchParams.get('cohorte')
     const carga = await cargarPanelKpis(sb, t.tenantId)
     if (!carga.ok) return NextResponse.json({ error: carga.error }, { status: 500 })
-    const filas = cohorte ? carga.filas.filter((f) => f.clave === cohorte) : carga.filas
-    if (cohorte && filas.length === 0) {
+    const fila = cohorte ? (carga.filas.find((f) => f.clave === cohorte) ?? null) : null
+    if (cohorte && !fila) {
       return NextResponse.json({ error: 'Cohorte no encontrada' }, { status: 404 })
     }
+    const filas = fila ? [fila] : carga.filas
     const csv = construirCsvKpis(filas)
     const dia = carga.generado_en.slice(0, 10)
     // El nombre distingue la exportación de una cohorte de la de todas: mismo día, ficheros distintos.
@@ -37,8 +38,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
         .replace(/^-+|-+$/g, '')
         .slice(0, 50)
     const nombreArchivo =
-      cohorte && filas[0]
-        ? `kpis-${trozo(filas[0].programa) || 'programa'}-${trozo(filas[0].cohorte ?? 'sin-cohorte') || 'sin-cohorte'}-${dia}.csv`
+      cohorte && fila
+        ? `kpis-${trozo(fila.programa) || 'programa'}-${trozo(fila.cohorte ?? 'sin-cohorte') || 'sin-cohorte'}-${dia}.csv`
         : `kpis-cohortes-${dia}.csv`
     return new NextResponse(csv, {
       status: 200,
