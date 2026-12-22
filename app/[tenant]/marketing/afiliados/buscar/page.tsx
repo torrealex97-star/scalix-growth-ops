@@ -67,6 +67,7 @@ type DatosListado = {
   metricas: FilaMetrica[]
   conteos: Record<string, number>
   total: number
+  totalFiltrado: number
   jobs: JobBusqueda[]
   limiteListado: number
 }
@@ -449,6 +450,7 @@ export default function BuscarColaboracionesPage() {
 
   const conteos = useMemo(() => datos?.conteos ?? {}, [datos?.conteos])
   const total = datos?.total ?? 0
+  const totalFiltrado = datos?.totalFiltrado ?? datos?.prospects.length ?? 0
   const cuentas = useMemo(() => datos?.cuentasApify ?? [], [datos?.cuentasApify])
   const cuentasActivas = cuentas.filter((c) => c.estado === 'activa' && !c.indescifrable).length
   const hayAvanzados = Boolean(
@@ -943,8 +945,12 @@ export default function BuscarColaboracionesPage() {
               Pipeline de contacto de colaboradores
             </h2>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              {datos ? `${total} prospecto(s) en total` : 'Cargando…'}
-              {datos && total > datos.limiteListado
+              {datos
+                ? hayFiltrosActivos
+                  ? `${totalFiltrado} prospecto(s) con los filtros activos · ${total} en total en la subcuenta`
+                  : `${total} prospecto(s) en total en la subcuenta`
+                : 'Cargando…'}
+              {datos && totalFiltrado > datos.limiteListado
                 ? ` · se muestran los ${LIMITES_COLAB.maxProspectosListado} más recientes; afina con los filtros`
                 : ''}
             </p>
@@ -952,10 +958,11 @@ export default function BuscarColaboracionesPage() {
         </div>
 
         <div className="space-y-3 border-b border-border px-4 py-3">
-          <div className="flex flex-wrap gap-1.5" aria-label="Filtrar por estado">
+          <div className="flex flex-wrap gap-1.5" aria-label="Filtrar por estado (totales generales de la subcuenta)">
             <button
               type="button"
               onClick={() => setFiltros((f) => ({ ...f, estado: 'todos' }))}
+              title={`Total general de la subcuenta: ${total} prospecto(s)`}
               className={`inline-flex min-h-9 items-center rounded-full border px-2.5 py-1 text-2xs font-medium transition ${
                 filtros.estado === 'todos'
                   ? 'border-brand-500/50 bg-brand-500/15 text-brand-200'
@@ -979,6 +986,9 @@ export default function BuscarColaboracionesPage() {
               </button>
             ))}
           </div>
+          <p className="text-2xs text-muted-foreground">
+            Los contadores por estado son totales generales de la subcuenta y no cambian con los filtros.
+          </p>
 
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
             <div className="relative sm:col-span-2 lg:col-span-2">
