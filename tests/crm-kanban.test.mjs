@@ -24,8 +24,9 @@ test('el Kanban no monta las 551 tarjetas a la vez y deja columnas legibles con 
   assert.match(page, /const KANBAN_PAGE_SIZE = 20/)
   assert.match(page, /stageAppts\.slice\(0, visibles\)\.map/)
   assert.match(page, /Mostrar \{Math\.min\(KANBAN_PAGE_SIZE, restantes\)\} más/)
-  assert.match(page, /overflow-x-auto[\s\S]{0,120}snap-x/)
-  assert.match(page, /lg:w-\[280px\] shrink-0 snap-start/)
+  assert.match(page, /overflow-x-auto pb-2" style=\{\{ scrollSnapType: 'x mandatory' \}\}/)
+  assert.match(page, /w-72 shrink-0 rounded-lg/)
+  assert.match(page, /style=\{\{ scrollSnapAlign: 'start' \}\}/)
   assert.match(page, /flex flex-wrap items-start justify-between gap-3/)
 })
 
