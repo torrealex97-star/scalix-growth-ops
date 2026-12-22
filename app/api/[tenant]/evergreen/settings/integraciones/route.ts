@@ -647,6 +647,14 @@ async function probeGroup(group: string, tenantId: string): Promise<ProbeResult>
         cfg.APIFY_INSTAGRAM_PROFILE_ACTOR_ID,
         cfg.APIFY_TIKTOK_ACTOR_ID,
         cfg.APIFY_YOUTUBE_ACTOR_ID,
+        cfg.APIFY_COLAB_YOUTUBE_ACTOR_ID,
+        cfg.APIFY_COLAB_INSTAGRAM_ACTOR_ID,
+        cfg.APIFY_COLAB_TIKTOK_ACTOR_ID,
+        cfg.APIFY_COLAB_LINKEDIN_ACTOR_ID,
+        cfg.APIFY_COLAB_GOOGLE_MAPS_ACTOR_ID,
+        cfg.APIFY_COLAB_PODCAST_ACTOR_ID,
+        cfg.APIFY_COLAB_EMPLEO_ACTOR_ID,
+        cfg.APIFY_COLAB_WEB_ACTOR_ID,
       ].filter((a) => a && String(a).trim())
       return {
         ok: true,

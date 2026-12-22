@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { getApifyConfig, processRunResults } from '@/lib/social/apify'
+import { getColabApifyConfig, procesarResultadoColab } from '@/lib/colaboraciones/apify'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -63,7 +64,56 @@ export async function POST(req: NextRequest) {
     .eq('provider_run_id', runId)
     .maybeSingle()
   if (jobError) return NextResponse.json({ error: 'No se pudo consultar el trabajo' }, { status: 500 })
-  if (!job) return NextResponse.json({ ok: true, ignored: 'run desconocido' }, { status: 200 })
+  if (!job) {
+    const { data: colabJob, error: colabError } = await sb
+      .from('colab_search_jobs')
+      .select('id, tenant_id')
+      .eq('proveedor', 'apify')
+      .eq('run_id', runId)
+      .maybeSingle()
+    if (colabError) {
+      return NextResponse.json({ error: 'No se pudo consultar la búsqueda de colaboraciones' }, { status: 500 })
+    }
+    if (!colabJob) return NextResponse.json({ ok: true, ignored: 'run desconocido' }, { status: 200 })
+
+    if (body.resource.defaultDatasetId) {
+      const { error: datasetError } = await sb
+        .from('colab_search_jobs')
+        .update({ dataset_id: body.resource.defaultDatasetId })
+        .eq('id', colabJob.id)
+        .eq('tenant_id', colabJob.tenant_id)
+        .is('dataset_id', null)
+      if (datasetError) {
+        return NextResponse.json({ error: 'No se pudo guardar el dataset de la búsqueda' }, { status: 500 })
+      }
+    }
+
+    const colabEnv = await getTenantConfigWithFallback(colabJob.tenant_id, true)
+    const colabCfg = getColabApifyConfig(colabEnv)
+    if (!colabCfg) {
+      const { error: stateError } = await sb
+        .from('colab_search_jobs')
+        .update({
+          estado: 'fallida',
+          error: 'Apify no configurado en la subcuenta',
+          completed_at: new Date().toISOString(),
+        })
+        .eq('id', colabJob.id)
+        .eq('tenant_id', colabJob.tenant_id)
+      if (stateError) return NextResponse.json({ error: 'No se pudo actualizar la búsqueda' }, { status: 500 })
+      return NextResponse.json({ ok: true, ignored: 'apify sin configurar' })
+    }
+
+    const colabResult = await procesarResultadoColab(sb, colabCfg, runId, {
+      finalStatus,
+      errorMessage: body.resource.statusMessage || undefined,
+    }).catch((error: unknown) => ({
+      ok: false as const,
+      error: error instanceof Error ? error.message : 'Error interno procesando la búsqueda',
+    }))
+    if (!colabResult.ok) return NextResponse.json({ error: colabResult.error }, { status: 500 })
+    return NextResponse.json({ ok: true, jobId: colabResult.jobId, records: colabResult.registros ?? 0 })
+  }
 
   // Si el webhook trae datasetId y el job aún no lo tiene, se estampa antes de procesar.
   if (body.resource.defaultDatasetId) {

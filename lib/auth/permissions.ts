@@ -194,6 +194,7 @@ export const NAV_PAGES: { href: string; label: string; dept: Department }[] = [
   { href: '/finanzas/morosidad', label: 'Morosidad', dept: 'finanzas' },
   { href: '/marketing/afiliados/afiliados', label: 'Colaboradores · Gestión', dept: 'marketing' },
   { href: '/marketing/afiliados/campanas', label: 'Colaboradores · Campañas', dept: 'marketing' },
+  { href: '/marketing/afiliados/buscar', label: 'Colaboradores · Búsqueda', dept: 'marketing' },
   { href: '/contratos/equipo', label: 'Contratos de equipo (confidencial)', dept: 'sistema' },
   { href: '/contratos/plantillas', label: 'Plantillas de contratos', dept: 'sistema' },
   { href: '/actividad', label: 'Actividad', dept: 'sistema' },

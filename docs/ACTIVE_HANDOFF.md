@@ -1,5 +1,7 @@
 # ✅ EN `main` desde el 29-nov (`6952fc9f`) — auditoría W0–W13 fusionada; debajo solo queda lo externo
 
+**Búsqueda de colaboraciones (22-dic, Buffy) — en rama `feat/busqueda-colaboraciones`, migración pendiente de aplicar.** Pestaña nueva en Colaboraciones (`/marketing/afiliados/buscar`): buscador de influencers, empresas B2B, podcasts, canales, empleo, Google Maps y web con actores de Apify (configurables por subcuenta en Integraciones, con defaults), pipeline de prospectos por estado con notas/email/fecha de contacto y reconciliación si el webhook no llega. Migración `20261222100000_colaboraciones_busqueda.sql` (tablas `colab_search_jobs` y `colab_prospects`, RLS RESTRICTIVE, sin grants a anon/authenticated): **falta aplicarla y registrarla en producción**. Sin `APIFY_API_TOKEN` la pantalla lo dice; no muestra ceros como si hubiera búsqueda. Verificado: tests locales; **no** se ha probado contra Apify real ni en navegador.
+
 **Reconciliación de migraciones recientes y ajustes de cualificación (20-dic, Buffy).** `npm run auditar:drift`
 quedó en **168 ficheros · 0 sin fila · 13 filas sin fichero** (las 13 históricas ya clasificadas). Se renumeraron en
 `schema_migrations` 8 filas que se habían aplicado con la marca de tiempo del momento (mismo SQL que el fichero:
