@@ -30,6 +30,15 @@ test('el Kanban no monta las 551 tarjetas a la vez y deja columnas legibles con 
   assert.match(page, /flex flex-wrap items-start justify-between gap-3/)
 })
 
+test('la vista Tabla no monta las 551 filas a la vez y crece de 20 en 20', () => {
+  assert.match(page, /const TABLE_PAGE_SIZE = 20/)
+  assert.match(page, /const \[visiblesTabla, setVisiblesTabla\] = useState\(TABLE_PAGE_SIZE\)/)
+  assert.match(page, /filtered\.slice\(0, visiblesTabla\)\.map\(\(a\) =>/)
+  assert.match(page, /const restantesTabla = Math\.max\(0, filtered\.length - visiblesTabla\)/)
+  assert.match(page, /onClick=\{mostrarMasTabla\}/)
+  assert.match(page, /Mostrar \{Math\.min\(TABLE_PAGE_SIZE, restantesTabla\)\} más/)
+})
+
 test('el endpoint impide mover una agenda de otra subcuenta o fuera del alcance del usuario', () => {
   assert.match(route, /\.eq\('tenant_id', t\.tenantId\)/)
   assert.match(route, /appt\.setter_id !== t\.userId && appt\.closer_id !== t\.userId/)

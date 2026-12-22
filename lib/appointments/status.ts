@@ -237,6 +237,12 @@ export function mapearEstadoExterno(raw: unknown): AppointmentStatus | null {
  */
 export const ESTADOS_SIN_RESOLVER = ['scheduled', 'confirmed', 'rescheduled'] as const
 
+/**
+ * Filtro PostgREST equivalente a `debeMarcarAsistencia`: incluye los estados sin resolver y el
+ * estado nulo. Se usa en los UPDATE de asistencia para no pisar decisiones humanas.
+ */
+export const FILTRO_ESTADOS_SIN_RESOLVER = `status.in.(${ESTADOS_SIN_RESOLVER.join(',')}),status.is.null`
+
 export function debeMarcarAsistencia(estadoActual: string | null | undefined): boolean {
   return !estadoActual || (ESTADOS_SIN_RESOLVER as readonly string[]).includes(estadoActual)
 }
