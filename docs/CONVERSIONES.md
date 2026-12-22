@@ -127,3 +127,25 @@ La app también puede **mantener listas de clientes** en Meta y Google Ads (alta
   lista de 20+ se bloquea; el estado (`audiencia_miembros`) solo se anota tras confirmar el envío.
 - Cron `cron/audiencias`, diario 22:30. Meta admite hasta 10.000 usuarios por petición; en Google, altas y bajas van
   en trabajos distintos. **TikTok no está implementado** (exige subir un fichero y un tamaño mínimo de audiencia).
+
+## Dónde se configura todo (pantalla única)
+
+Todo el tracking y la atribución se gestiona en **Integraciones → Tracking y atribución**
+(`/{tenant}/settings/integraciones/tracking`), con un semáforo arriba y cuatro bloques:
+
+1. **Píxel de tus páginas** (antes en Data Health): sitios, snippet `tracker.js` y eventos de las últimas 24 h.
+   Usa una clave **pública** del sitio (`data-site`); no necesita ningún secreto.
+2. **Meta, TikTok y Google Ads**: estado real, envío de prueba y barrido manual (`ConversionesPanel`). Cada
+   plataforma enlaza a su ficha con `/settings/integraciones?abrir=<meta|tiktok|google_ads|conversiones>`.
+3. **Audiencias**: interruptor `AUDIENCIAS_ACTIVAS` y el ID de la audiencia de cada segmento (`AUDIENCIAS_DESTINOS`,
+   JSON que escribe la pantalla y valida con las mismas reglas que el sincronizador). Estado por lista leído de
+   `audiencia_miembros` con conteos `head`, última sincronización y «Sincronizar ahora».
+   GET `/api/{tenant}/evergreen/settings/integraciones/audiencias` (solo lectura, admin/director).
+4. **Clave de servidor (`TRACKING_INGEST_KEY`) — opcional**: solo para herramientas externas (n8n, Make, un
+   servidor propio) que envían eventos con `POST /api/{tenant}/evergreen/tracking/events` y
+   `Authorization: Bearer <clave>`. Se genera en el navegador, se guarda cifrada y no se vuelve a mostrar.
+   El endpoint acepta la clave guardada **por subcuenta** o, como respaldo, la variable de entorno
+   (antes solo miraba el entorno: una clave guardada en la app nunca autenticaba nada).
+
+Coste: la pantalla hace una lectura de cada fuente al abrirse (sitios, conversiones, ajustes y audiencias), sin
+polling; las peticiones se cancelan al salir. Data Health conserva únicamente un enlace a esta pantalla.

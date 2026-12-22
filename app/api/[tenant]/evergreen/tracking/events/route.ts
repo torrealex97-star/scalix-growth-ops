@@ -1,6 +1,8 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
+import { getTenantConfig } from '@/lib/config'
+import { claveValida } from '@/lib/tracking/clave'
 
 export const runtime = 'nodejs'
 
@@ -35,12 +37,10 @@ const eventSchema = z.object({
 // tenant se resuelve aquí directamente a partir del slug de la ruta con el cliente
 // service-role, verificando que exista y esté activo.
 export async function POST(request: NextRequest, { params }: { params: Promise<{ tenant: string }> }) {
-  const secret = process.env.TRACKING_INGEST_KEY
-  if (!secret || request.headers.get('authorization') !== `Bearer ${secret}`) {
-    return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
-  }
-
   const { tenant: tenantSlug } = await params
+  const recibido = (request.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '')
+  // Sin cabecera no hay nada que comparar: se corta antes de tocar la BD.
+  if (!recibido) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
 
   let body: unknown
   try {
@@ -59,6 +59,14 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   })
 
   const { data: tenantRow } = await supabase.from('tenants').select('id, status').eq('slug', tenantSlug).maybeSingle()
+  // La clave válida es la que la persona guarda en Integraciones → Tracking y atribución (por subcuenta)
+  // o, como respaldo global, la variable de entorno. Antes solo se miraba el entorno: una clave guardada
+  // en la pantalla nunca autenticaba nada. Se responde 401 igual si la subcuenta no existe, para no
+  // revelar qué slugs existen a quien no tiene clave.
+  const claveSubcuenta = tenantRow ? ((await getTenantConfig(tenantRow.id)).TRACKING_INGEST_KEY ?? '') : ''
+  if (!claveValida(recibido, [claveSubcuenta, process.env.TRACKING_INGEST_KEY ?? ''])) {
+    return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
+  }
   if (!tenantRow || tenantRow.status !== 'active') {
     return NextResponse.json({ error: 'Subcuenta no encontrada' }, { status: 404 })
   }
