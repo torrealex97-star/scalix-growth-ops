@@ -135,13 +135,11 @@ export async function leerBolsa(sb: SupabaseClient, tenantId: string, launch: La
     const tel = telefonoClave(c?.phone)
     if (tel) telefonosAsignados.add(tel)
   }
-  const libres = apuntados.filas.filter((f) => {
-    if (yaAsignados.has(f.contact_id)) return false
-    const tel = telefonoClave(f.contacts?.phone)
-    if (!tel || telefonosAsignados.has(tel)) return false
-    const email = emailClave(f.contacts?.email)
-    return !(email && emailsAsignados.has(email))
-  })
+  // Los contactos ya asignados se descartan aquí; las personas repetidas por email o teléfono
+  // (también frente a lo ya asignado) las quita `sinRepetidos` al final.
+  const libres = apuntados.filas.filter(
+    (f) => !yaAsignados.has(f.contact_id) && Boolean(telefonoClave(f.contacts?.phone))
+  )
   if (libres.length === 0) return []
 
   // Quien ya ha agendado o comprado desde que se abrió el lanzamiento no necesita la llamada.

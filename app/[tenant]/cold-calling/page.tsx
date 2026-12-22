@@ -178,7 +178,7 @@ function Panel() {
           role="alert"
         >
           <span>No se pudo actualizar el panel: {error}. Lo que ves puede no ser lo último.</span>
-          <Button variant="outline" size="sm" onClick={() => void cargar(true)}>
+          <Button variant="outline" size="sm" className={BOTON_TACTIL} onClick={() => void cargar(true)}>
             Reintentar
           </Button>
         </div>

@@ -168,20 +168,8 @@ function Lista() {
         if (r.status === 409) void cargar(true)
         return false
       }
-      const devuelto = (j.lead ?? {}) as Partial<Lead>
-      const actualizado: Lead = {
-        ...lead,
-        status: (devuelto.status ?? cambios.status ?? lead.status) as Lead['status'],
-        notes: devuelto.notes !== undefined ? devuelto.notes : cambios.notes !== undefined ? cambios.notes : lead.notes,
-        recordatorioAt:
-          devuelto.recordatorioAt !== undefined
-            ? devuelto.recordatorioAt
-            : cambios.recordatorioAt !== undefined
-              ? cambios.recordatorioAt
-              : lead.recordatorioAt,
-        intentos: devuelto.intentos ?? lead.intentos,
-        updatedAt: devuelto.updatedAt ?? lead.updatedAt,
-      }
+      // La respuesta trae el lead guardado; si faltara algo, se queda lo que ya había en pantalla.
+      const actualizado: Lead = { ...lead, ...((j.lead ?? {}) as Partial<Lead>) }
       setData((d) => (d ? { ...d, leads: d.leads?.map((l) => (l.id === lead.id ? actualizado : l)) } : d))
       setAbierto((a) => (a?.id === lead.id ? actualizado : a))
       // Un cambio de estado mueve los contadores y el dinero: se refrescan por detrás.
@@ -389,7 +377,10 @@ function Lista() {
 
           <div className="grid gap-4 lg:grid-cols-3">
             {/* ── Números ───────────────────────────────────────────── */}
-            <section aria-label="Tus números" className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:col-span-2">
+            <section
+              aria-label="Tus números"
+              className="grid grid-cols-2 content-start gap-3 sm:grid-cols-4 lg:col-span-2"
+            >
               {[
                 {
                   label: 'Por llamar',
@@ -749,13 +740,22 @@ function FichaLead({
     if (!notaSucia) return guardarBorrador(tenant, lead.id, null)
     if (await onGuardar(lead, { notes: nota.trim() || null })) guardarBorrador(tenant, lead.id, null)
   }
-  // Al marcar un estado se guarda también la nota pendiente en la MISMA petición.
+  // Al marcar un estado se guarda también la nota pendiente en la MISMA petición. Si se pulsa el
+  // estado que ya tenía, solo se guarda la nota (si la hay): la petición repetida no suma intentos.
   const guardarConEstado = async (status: string) => {
-    if (lead.status === status) return
-    const cambios: { status: string; notes?: string | null } = { status }
+    const cambios: { status?: string; notes?: string | null } = {}
+    if (lead.status !== status) cambios.status = status
     if (!soloLectura && notaSucia) cambios.notes = nota.trim() || null
+    if (cambios.status === undefined && cambios.notes === undefined) return
     estadoPulsado.current = false
     if (await onGuardar(lead, cambios)) guardarBorrador(tenant, lead.id, null)
+  }
+  // El estado se marca al soltar el puntero; el reset va después del clic para que en táctil el
+  // blur del campo no dispare otra petición con la nota antes de que llegue `guardarConEstado`.
+  const soltarEstado = () => {
+    window.setTimeout(() => {
+      estadoPulsado.current = false
+    }, 0)
   }
   const guardarRecordatorio = (valor: string) => {
     setCuando(valor)
@@ -765,7 +765,7 @@ function FichaLead({
   return (
     <Sheet open onOpenChange={(o) => !o && onCerrar()}>
       <SheetContent className="w-full overflow-y-auto sm:max-w-md">
-        <SheetHeader>
+        <SheetHeader className="pr-11">
           <SheetTitle>{lead.nombre}</SheetTitle>
           <SheetDescription>
             En tu lista desde el {formatDate(lead.assignedAt)}
@@ -779,15 +779,15 @@ function FichaLead({
           {lead.phone && (
             <a
               href={`tel:${lead.phone}`}
-              className="inline-flex min-h-11 items-center gap-2 text-brand-500 underline-offset-2 hover:underline sm:min-h-0"
+              className="flex min-h-11 w-fit items-center gap-2 text-brand-500 underline-offset-2 hover:underline sm:min-h-0"
             >
-              <Phone className="h-4 w-4" /> {lead.phone}
+              <Phone className="h-4 w-4 shrink-0" /> {lead.phone}
             </a>
           )}
           {lead.email && (
             <a
               href={`mailto:${lead.email}`}
-              className="inline-flex min-h-11 items-center gap-2 break-all text-brand-500 underline-offset-2 hover:underline sm:min-h-0"
+              className="flex min-h-11 w-fit items-center gap-2 break-all text-brand-500 underline-offset-2 hover:underline sm:min-h-0"
             >
               <Mail className="h-4 w-4 shrink-0" /> {lead.email}
             </a>
@@ -806,9 +806,8 @@ function FichaLead({
                 onPointerDown={() => {
                   estadoPulsado.current = true
                 }}
-                onPointerLeave={() => {
-                  estadoPulsado.current = false
-                }}
+                onPointerUp={soltarEstado}
+                onPointerLeave={soltarEstado}
                 onPointerCancel={() => {
                   estadoPulsado.current = false
                 }}
