@@ -114,7 +114,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ toke
     )
     if (!visible) return NextResponse.json(NO_ENCONTRADO, { status: 404, headers: { 'Cache-Control': 'no-store' } })
 
-    const [recursosRes, pasosRes] = await Promise.all([
+    const [recursosRes, pasosRes, sesionesRes, valoracionesRes] = await Promise.all([
       sb
         .from('student_hub_resources')
         .select('id, step_id, kind, title, description, url, position')
@@ -127,13 +127,61 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ toke
         .select('id, name, category, position')
         .eq('tenant_id', f.tenant_id)
         .order('position', { ascending: true }),
+      sb
+        .from('student_sessions')
+        .select('id, title, kind, module, teacher, held_at, url')
+        .eq('tenant_id', f.tenant_id)
+        .eq('formation_id', f.id)
+        .order('held_at', { ascending: false })
+        .limit(200),
+      sb
+        .from('student_session_ratings')
+        .select('session_id, class_rating, teacher_rating, comment')
+        .eq('tenant_id', f.tenant_id)
+        .eq('formation_id', f.id),
     ])
-    if (recursosRes.error || pasosRes.error) {
+    if (recursosRes.error || pasosRes.error || sesionesRes.error || valoracionesRes.error) {
       return NextResponse.json(
         { error: 'No se pudo cargar el hub. Inténtalo de nuevo.' },
         { status: 500, headers: { 'Cache-Control': 'no-store' } }
       )
     }
+    const miValoracion = new Map(
+      (
+        (valoracionesRes.data ?? []) as unknown as {
+          session_id: string
+          class_rating: number
+          teacher_rating: number | null
+          comment: string | null
+        }[]
+      ).map((v) => [v.session_id, v])
+    )
+    const clases = (
+      (sesionesRes.data ?? []) as unknown as {
+        id: string
+        title: string
+        kind: string
+        module: string | null
+        teacher: string | null
+        held_at: string
+        url: string | null
+      }[]
+    ).map((s) => {
+      const mia = miValoracion.get(s.id)
+      return {
+        id: s.id,
+        titulo: s.title,
+        tipo: s.kind,
+        tipoEtiqueta: s.kind === 'grabada' ? 'Grabada' : 'En directo',
+        modulo: s.module,
+        profesor: s.teacher,
+        fecha: s.held_at,
+        url: s.url,
+        miValoracion: mia
+          ? { clase: mia.class_rating, profesor: mia.teacher_rating, comentario: mia.comment ?? null }
+          : null,
+      }
+    })
     const recursos: RecursoHub[] = ((recursosRes.data ?? []) as unknown as RecursoFila[]).map((r) => ({
       id: r.id,
       kind: r.kind as TipoRecursoHub,
@@ -192,6 +240,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ toke
             url: r.url,
           })),
         })),
+        clases,
       },
       { headers: { 'Cache-Control': 'no-store' } }
     )
