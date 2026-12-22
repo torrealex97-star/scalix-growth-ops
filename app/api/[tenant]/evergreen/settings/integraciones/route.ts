@@ -25,6 +25,7 @@ import { comprobarSaludMeta } from '@/lib/meta/salud'
 import { guardarComprobacion, HEALTH_KEY, parseLastChecks } from '@/lib/integrations/comprobaciones'
 import { oauthCredentialValidationError } from '@/lib/integrations/oauth-credentials'
 import { comprobarSaludInstagram } from '@/lib/instagram/salud'
+import { listarCuentasApifyEjecutables, listarCuentasApifyPublicas } from '@/lib/colaboraciones/apify-cuentas'
 import { stripeGet } from '@/lib/stripe/client'
 import { listarModelos, ModelosError, resolverModelo } from '@/lib/ai/modelos'
 import { DEEPSEEK_MODELOS_PREFERIDOS } from '@/lib/ai/provider'
@@ -188,7 +189,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ ten
   // sincronizaciones pueden funcionar. Es lo que decide la luz verde/gris/roja, en vez de pintar
   // "conectado" por el simple hecho de que exista un token escrito.
   const lastChecks = parseLastChecks(dbRows[HEALTH_KEY]?.value)
-  const [rowCounts, lastRuns, googleOauth] = await Promise.all([
+  const [rowCounts, lastRuns, googleOauth, cuentasApify] = await Promise.all([
     countSyncTables(svc(), auth.tenantId),
     // Última ejecución de cada sincronización: es lo que convierte "la tabla está vacía" en "la
     // última sincronización falló por esto". Sin esto el panel mandaba a "revisar el último error
@@ -199,6 +200,9 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ ten
       .select('provider,status')
       .eq('tenant_id', auth.tenantId)
       .in('provider', ['ga4', 'youtube', 'youtube_publish']),
+    // Cuentas de Apify conectadas desde la búsqueda de colaboraciones: si hay una activa, la
+    // integración está conectada aunque el token heredado de Integraciones esté vacío.
+    listarCuentasApifyPublicas(svc(), auth.tenantId, {}),
   ])
   const configuredKeys = new Set(
     Object.entries(state)
@@ -212,6 +216,12 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ ten
   ) {
     // Clave lógica para el motor de health: el secreto real nunca vuelve a integration_settings.
     configuredKeys.add('YOUTUBE_REFRESH_TOKEN')
+  }
+  if (
+    cuentasApify.ok &&
+    cuentasApify.cuentas.some((cuenta) => !cuenta.legacy && cuenta.estado === 'activa' && !cuenta.indescifrable)
+  ) {
+    configuredKeys.add('APIFY_API_TOKEN')
   }
   const facts = {
     configuredKeys,
@@ -627,9 +637,16 @@ async function probeGroup(group: string, tenantId: string): Promise<ProbeResult>
     }
     if (group === 'apify') {
       // §4/§12: comprobar conexión con /users/me (no gasta plataforma) y avisar si falta
-      // configurar algún Actor — sin token no hay investigación, sin Actor tampoco.
-      const token = cfg.APIFY_API_TOKEN
-      if (!token) return { ok: false, message: 'Falta el API Token de Apify.' }
+      // configurar algún Actor — sin token no hay investigación, sin Actor tampoco. Si no hay
+      // token heredado, se prueba con la primera cuenta conectada en Búsqueda de colaboraciones.
+      let token = cfg.APIFY_API_TOKEN
+      let cuentasColab = 0
+      const cuentasRes = await listarCuentasApifyEjecutables(svc(), tenantId, cfg)
+      if (cuentasRes.ok) {
+        cuentasColab = cuentasRes.cuentas.filter((cuenta) => !cuenta.legacy).length
+        if (!token && cuentasRes.cuentas[0]) token = cuentasRes.cuentas[0].token
+      }
+      if (!token) return { ok: false, message: 'Falta el API Token de Apify o una cuenta conectada.' }
       const r = await fetch('https://api.apify.com/v2/users/me', {
         headers: { Authorization: `Bearer ${token}` },
         signal: AbortSignal.timeout(10_000),
@@ -656,11 +673,12 @@ async function probeGroup(group: string, tenantId: string): Promise<ProbeResult>
         cfg.APIFY_COLAB_EMPLEO_ACTOR_ID,
         cfg.APIFY_COLAB_WEB_ACTOR_ID,
       ].filter((a) => a && String(a).trim())
+      const sufijoCuentas = cuentasColab > 0 ? ` · ${cuentasColab} cuenta(s) de Apify en Colaboraciones.` : ''
       return {
         ok: true,
         message: actors.length
-          ? `Conectado como ${j.data.username || 'OK'} · ${actors.length} Actor(es) configurado(s).`
-          : `Conectado como ${j.data.username || 'OK'}, pero falta configurar al menos un Actor en Opciones avanzadas.`,
+          ? `Conectado como ${j.data.username || 'OK'} · ${actors.length} Actor(es) configurado(s).${sufijoCuentas}`
+          : `Conectado como ${j.data.username || 'OK'}, pero falta configurar al menos un Actor en Opciones avanzadas.${sufijoCuentas}`,
       }
     }
     if (group === 'calendly') {

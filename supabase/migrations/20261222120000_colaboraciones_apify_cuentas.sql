@@ -6,11 +6,15 @@
 --
 -- `colab_search_jobs.apify_account_id` fija con qué cuenta se lanzó cada búsqueda para que el
 -- webhook y la reconciliación usen su token aunque la rotación haya cambiado después.
+-- `colab_search_jobs.procesando_desde` es el lease atómico de quien está descargando el dataset:
+-- `started_at` es la hora de inicio del run de Apify y no sirve para eso (un webhook que llega
+-- en menos de 5 minutos se rechazaba a sí mismo como «ya procesándose»).
 --
 -- Seguridad: RLS RESTRICTIVE por subcuenta, sin grants a anon/authenticated. Se accede solo por
 -- rutas de servidor con service-role y tenant_id explícito.
 --
 -- Aditiva e idempotente. Marcha atrás:
+--   ALTER TABLE public.colab_search_jobs DROP COLUMN IF EXISTS procesando_desde;
 --   ALTER TABLE public.colab_search_jobs DROP COLUMN IF EXISTS apify_account_id;
 --   DROP TABLE IF EXISTS public.colab_apify_accounts;
 
@@ -40,7 +44,8 @@ CREATE INDEX IF NOT EXISTS colab_apify_accounts_created_by_idx
   WHERE created_by IS NOT NULL;
 
 ALTER TABLE public.colab_search_jobs
-  ADD COLUMN IF NOT EXISTS apify_account_id UUID REFERENCES public.colab_apify_accounts(id) ON DELETE SET NULL;
+  ADD COLUMN IF NOT EXISTS apify_account_id UUID REFERENCES public.colab_apify_accounts(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS procesando_desde TIMESTAMPTZ;
 
 CREATE INDEX IF NOT EXISTS colab_search_jobs_apify_account_idx
   ON public.colab_search_jobs (apify_account_id)

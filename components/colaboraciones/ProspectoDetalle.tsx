@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { Check, ClipboardCopy, ExternalLink, Mail, MessageSquare, Phone, UserPlus, Users } from 'lucide-react'
 import { toast } from 'sonner'
@@ -104,31 +104,19 @@ export function ProspectoDetalle({
   onAlCrm,
   onAltaColaborador,
 }: Props) {
-  const [notas, setNotas] = useState('')
-  const [email, setEmail] = useState('')
-  const [telefono, setTelefono] = useState('')
-  const [canal, setCanal] = useState<CanalContacto | ''>('')
-  const [motivo, setMotivo] = useState('')
-  const [mensaje, setMensaje] = useState('')
+  // El padre monta este componente con `key={prospecto.id}`: al abrir otra ficha se inicializa
+  // con sus datos y, si cambia el estado, no se pisan las notas o el email que se están editando.
+  const [notas, setNotas] = useState(() => prospecto?.notas ?? '')
+  const [email, setEmail] = useState(() => prospecto?.email ?? '')
+  const [telefono, setTelefono] = useState(() => prospecto?.telefono ?? '')
+  const [canal, setCanal] = useState<CanalContacto | ''>(() => prospecto?.canal_contacto ?? '')
+  const [motivo, setMotivo] = useState(() => prospecto?.motivo_descarte ?? '')
+  const [mensaje, setMensaje] = useState(() => (prospecto ? mensajeContactoColaborador(prospecto) : ''))
   const [copiado, setCopiado] = useState(false)
-  const [altaEmail, setAltaEmail] = useState('')
+  const [altaEmail, setAltaEmail] = useState(() => prospecto?.email ?? '')
   const [altaPorcentaje, setAltaPorcentaje] = useState('')
   const [altaNotas, setAltaNotas] = useState('')
   const [abrirAlta, setAbrirAlta] = useState(false)
-
-  useEffect(() => {
-    if (!prospecto) return
-    setNotas(prospecto.notas ?? '')
-    setEmail(prospecto.email ?? '')
-    setTelefono(prospecto.telefono ?? '')
-    setCanal(prospecto.canal_contacto ?? '')
-    setMotivo(prospecto.motivo_descarte ?? '')
-    setMensaje(mensajeContactoColaborador(prospecto))
-    setCopiado(false)
-    setAltaEmail(prospecto.email ?? '')
-    setAltaNotas('')
-    setAbrirAlta(false)
-  }, [prospecto])
 
   const whatsapp = useMemo(() => enlaceWhatsapp(telefono || prospecto?.telefono), [telefono, prospecto?.telefono])
   const emailAsunto = prospecto ? encodeURIComponent(`Colaboración con ${prospecto.nombre}`) : ''
@@ -264,9 +252,11 @@ export function ProspectoDetalle({
                 <span className="text-2xs text-muted-foreground">
                   {prospecto.email_origen === 'bio'
                     ? 'Encontrado en la bio'
-                    : prospecto.email
-                      ? 'En el perfil'
-                      : 'Sin email'}
+                    : prospecto.email_origen === 'web'
+                      ? 'Añadido manualmente'
+                      : prospecto.email
+                        ? 'En el perfil'
+                        : 'Sin email'}
                 </span>
               </label>
               <label className="flex flex-col gap-1.5">
@@ -448,7 +438,12 @@ export function ProspectoDetalle({
               ) : puedeAltaColaborador ? (
                 <button
                   type="button"
-                  onClick={() => setAbrirAlta((v) => !v)}
+                  onClick={() => {
+                    setAbrirAlta((v) => {
+                      if (!v) setAltaEmail(email.trim() || prospecto.email || '')
+                      return !v
+                    })
+                  }}
                   className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20"
                 >
                   <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />

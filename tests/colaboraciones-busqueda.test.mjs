@@ -15,12 +15,7 @@ import {
   parseSeguidores,
   validarBusquedaColaborador,
 } from '../lib/colaboraciones/tipos.ts'
-import {
-  ACTORES_POR_DEFECTO,
-  construirInputApify,
-  getColabApifyActores,
-  getColabApifyConfig,
-} from '../lib/colaboraciones/apify.ts'
+import { ACTORES_POR_DEFECTO, construirInputApify, getColabApifyActores } from '../lib/colaboraciones/apify.ts'
 import { hashTokenApify, normalizarTokenApify } from '../lib/colaboraciones/apify-cuentas.ts'
 
 const leer = (p) => readFile(new URL(`../${p}`, import.meta.url), 'utf8')
@@ -65,11 +60,9 @@ test('búsqueda de colaboraciones: valida vocabulario, límites y coincide con l
 })
 
 test('búsqueda de colaboraciones: input por plataforma y actores configurables', () => {
-  const cfg = getColabApifyConfig({ APIFY_API_TOKEN: ' token ', APIFY_COLAB_LINKEDIN_ACTOR_ID: 'x/y' })
-  assert.ok(cfg)
-  assert.equal(cfg.actores.linkedin, 'x/y')
-  assert.equal(cfg.actores.instagram, ACTORES_POR_DEFECTO.instagram)
-  assert.equal(getColabApifyConfig({}), null)
+  const actores = getColabApifyActores({ APIFY_COLAB_LINKEDIN_ACTOR_ID: 'x/y' })
+  assert.equal(actores.linkedin, 'x/y')
+  assert.equal(actores.instagram, ACTORES_POR_DEFECTO.instagram)
 
   const ig = construirInputApify(BASE)
   assert.equal(ig.platform, 'instagram')
@@ -255,8 +248,8 @@ test('búsqueda de colaboraciones: pipeline, métricas acumuladas, CRM y alta de
   assert.match(ruta, /esTipoColaborador\(tipo\)/)
   assert.match(ruta, /esCanalContacto\(canal\)/)
   assert.match(ruta, /url\.searchParams\.get\('conEmail'\) === '1'/)
-  assert.match(ruta, /seguidoresMin/)
   assert.match(ruta, /ilike\('pais', patronPais\)/)
+  assert.doesNotMatch(ruta, /seguidoresMin|seguidoresMax/) // el rango de seguidores vive en la búsqueda, no en el filtro del listado
   assert.match(ruta, /No se pudieron calcular las métricas del pipeline/)
   assert.match(ruta, /accion === 'al_crm'/)
   assert.match(ruta, /\.rpc\('contacts_get_or_create'/) // reutiliza el resolvedor atómico del CRM
@@ -280,6 +273,8 @@ test('búsqueda de colaboraciones: pipeline, métricas acumuladas, CRM y alta de
   assert.match(detalle, /Crear contacto en CRM/)
   assert.match(detalle, /Dar de alta como colaborador/)
   assert.match(detalle, /Motivo de descarte/)
+  assert.match(detalle, /Añadido manualmente/) // email editado en la ficha
+  assert.match(detalle, /useState\(\(\) => prospecto\?\.notas/) // no se pisan notas al cambiar de estado
   assert.match(detalle, /SheetContent/)
   assert.doesNotMatch(detalle, /dangerouslySetInnerHTML/)
 
@@ -290,6 +285,8 @@ test('búsqueda de colaboraciones: pipeline, métricas acumuladas, CRM y alta de
   assert.match(pagina, /ProspectoDetalle/)
   assert.match(pagina, /enviarAlCrm/)
   assert.match(pagina, /darDeAltaColaborador/)
+  assert.match(pagina, /Seguidores mínimos/)
+  assert.match(pagina, /key=\{detalle\?\.id \?\? 'sin-detalle'\}/)
   assert.match(pagina, /\/evergreen\/colaboradores`/)
   assert.match(pagina, /hidden overflow-x-auto lg:block/) // tabla en escritorio
   assert.match(pagina, /divide-y divide-border lg:hidden/) // tarjetas en móvil
@@ -319,6 +316,7 @@ test('colaboraciones: varias cuentas de Apify por subcuenta, rotación y token c
     sql,
     /ADD COLUMN IF NOT EXISTS apify_account_id UUID REFERENCES public\.colab_apify_accounts\(id\) ON DELETE SET NULL/
   )
+  assert.match(sql, /ADD COLUMN IF NOT EXISTS procesando_desde TIMESTAMPTZ/)
   assert.match(sql, /CREATE INDEX IF NOT EXISTS colab_search_jobs_apify_account_idx/)
   assert.match(sql, /ENABLE ROW LEVEL SECURITY/)
   assert.match(sql, /REVOKE ALL ON public\.colab_apify_accounts FROM anon, authenticated/)
@@ -357,6 +355,11 @@ test('colaboraciones: varias cuentas de Apify por subcuenta, rotación y token c
   assert.match(apify, /Ninguna de las \$\{cuentas\.length\} cuentas de Apify pudo lanzar la búsqueda/)
   assert.match(apify, /tokenDeJobApify/)
   assert.match(apify, /procesarResultadoColab\(sb, token, runId/) // el webhook procesa con el token de la cuenta que lanzó
+  assert.match(apify, /job\.procesando_desde/) // lease propio, no started_at
+  assert.match(apify, /\.eq\('procesando_desde', claimedAt\)/)
+  assert.match(apify, /\.upsert\(filas, \{ onConflict: 'tenant_id,plataforma,dedupe_key' \}\)/) // un solo upsert, sin N+1
+  assert.doesNotMatch(apify, /started_at: claimedAt/) // no pisa la hora de inicio del run
+  assert.doesNotMatch(apify, /getColabApifyConfig/) // quedó sustituido por cuentas
   assert.doesNotMatch(apify, /console\.log/)
 
   const webhook = await leer('app/api/webhooks/apify/route.ts')
@@ -370,9 +373,17 @@ test('colaboraciones: varias cuentas de Apify por subcuenta, rotación y token c
   assert.match(rutaCuentas, /crearCuentaApify/)
   assert.match(rutaCuentas, /actualizarCuentaApify/)
   assert.match(rutaCuentas, /eliminarCuentaApify/)
-  assert.match(rutaCuentas, /export async function (GET|POST|PATCH|DELETE)/)
+  assert.match(rutaCuentas, /export async function POST/)
+  assert.match(rutaCuentas, /export async function PATCH/)
+  assert.match(rutaCuentas, /export async function DELETE/)
+  assert.doesNotMatch(rutaCuentas, /export async function GET/) // la lista vive en el GET de buscar
   assert.doesNotMatch(rutaCuentas, /token_encrypted/) // el token cifrado no se expone en la ruta
   assert.doesNotMatch(rutaCuentas, /select\('\*'\)/)
+
+  const settings = await leer('app/api/[tenant]/evergreen/settings/integraciones/route.ts')
+  assert.match(settings, /listarCuentasApifyPublicas/)
+  assert.match(settings, /configuredKeys\.add\('APIFY_API_TOKEN'\)/) // health ve las cuentas conectadas
+  assert.match(settings, /listarCuentasApifyEjecutables\(svc\(\), tenantId, cfg\)/) // prueba con una cuenta si no hay token heredado
 
   const panel = await leer('components/colaboraciones/CuentasApifyPanel.tsx')
   assert.match(panel, /Cuentas de Apify/)

@@ -7,7 +7,6 @@ import { listarCuentasApifyEjecutables, listarCuentasApifyPublicas } from '@/lib
 import {
   ESTADOS_PROSPECTO,
   LIMITES_COLAB,
-  PLATAFORMAS_COLAB,
   esCanalContacto,
   esEstadoProspecto,
   esPlataformaColab,
@@ -24,7 +23,7 @@ const ROLES_PERMITIDOS = ['admin', 'director', 'manager', 'marketing']
 
 const COLUMNAS_PROSPECTO =
   'id, job_id, plataforma, tipo, nombre, handle, url_perfil, email, telefono, seguidores, nicho, pais, ciudad, bio, estado, email_origen, fecha_contacto, notas, canal_contacto, respondido_at, reunion_at, alta_at, descartado_at, motivo_descarte, crm_contact_id, colaborador_id, metadata_json, created_at, updated_at'
-const COLUMNAS_JOB = 'id, plataforma, tipo, estado, resultados, error, input_json, run_id, created_at, completed_at'
+const COLUMNAS_JOB = 'id, plataforma, tipo, estado, resultados, error, input_json, created_at'
 
 type FilaMetrica = {
   plataforma: string
@@ -63,13 +62,6 @@ async function requireRole(tenantSlug: string) {
   return t
 }
 
-function numeroSeguro(v: unknown): number | null {
-  if (v === null || v === undefined || v === '') return null
-  const n = Number(v)
-  if (!Number.isFinite(n) || n < 0) return null
-  return Math.floor(n)
-}
-
 function textoOpcional(v: unknown, max: number): string | null | undefined {
   if (v === undefined) return undefined
   if (v === null) return null
@@ -84,7 +76,6 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
   if ('error' in auth) return auth.error
   const sb = svc()
   const cfgEnv = await getTenantConfigWithFallback(auth.tenantId, true)
-  const actores = getColabApifyActores(cfgEnv)
   const cuentasRes = await listarCuentasApifyPublicas(sb, auth.tenantId, cfgEnv)
   if (!cuentasRes.ok) return NextResponse.json({ error: cuentasRes.error }, { status: 500 })
   const cuentasApify = cuentasRes.cuentas
@@ -111,8 +102,6 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
   const patron = patronContiene(url.searchParams.get('q') || '')
   const patronPais = patronContiene(url.searchParams.get('pais') || '')
   const conEmail = url.searchParams.get('conEmail') === '1'
-  const seguidoresMin = numeroSeguro(url.searchParams.get('seguidoresMin'))
-  const seguidoresMax = numeroSeguro(url.searchParams.get('seguidoresMax'))
   const orden = url.searchParams.get('orden') || 'recientes'
 
   let query = sb.from('colab_prospects').select(COLUMNAS_PROSPECTO).eq('tenant_id', auth.tenantId)
@@ -122,8 +111,6 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
   if (esCanalContacto(canal)) query = query.eq('canal_contacto', canal)
   if (conEmail) query = query.not('email', 'is', null)
   if (patronPais) query = query.ilike('pais', patronPais)
-  if (seguidoresMin !== null) query = query.gte('seguidores', seguidoresMin)
-  if (seguidoresMax !== null) query = query.lte('seguidores', seguidoresMax)
   if (patron) {
     query = query.or(`nombre.ilike.${patron},handle.ilike.${patron},nicho.ilike.${patron},bio.ilike.${patron}`)
   }
@@ -173,7 +160,6 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     configurado,
     hayCuentasApify: cuentasApify.length > 0,
     cuentasApify,
-    plataformas: PLATAFORMAS_COLAB.map((p) => ({ id: p, actor: actores[p] })),
     prospects: prospectsRes.data || [],
     metricas: filas,
     conteos,

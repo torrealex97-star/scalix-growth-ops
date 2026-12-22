@@ -43,12 +43,6 @@ export const CLAVES_ACTOR: Record<PlataformaColab, string> = {
   web: 'APIFY_COLAB_WEB_ACTOR_ID',
 }
 
-export type ColabApifyConfig = {
-  token: string
-  actores: Record<PlataformaColab, string>
-}
-
-/** Actores configurables, siempre disponibles aunque el token viva en una cuenta conectada. */
 export function getColabApifyActores(
   env: Record<string, string | undefined> | null | undefined
 ): Record<PlataformaColab, string> {
@@ -57,14 +51,6 @@ export function getColabApifyActores(
     actores[plataforma] = env?.[CLAVES_ACTOR[plataforma]]?.trim() || ACTORES_POR_DEFECTO[plataforma]
   }
   return actores
-}
-
-export function getColabApifyConfig(
-  env: Record<string, string | undefined> | null | undefined
-): ColabApifyConfig | null {
-  const token = env?.APIFY_API_TOKEN?.trim()
-  if (!token) return null
-  return { token, actores: getColabApifyActores(env) }
 }
 
 function sinVacios(obj: Record<string, unknown>): Record<string, unknown> {
@@ -304,7 +290,7 @@ type JobColab = {
   tipo: TipoColaborador
   estado: string
   dataset_id: string | null
-  started_at: string | null
+  procesando_desde: string | null
 }
 
 export type ProcesarBusquedaResultado = { ok: boolean; jobId?: string; registros?: number; error?: string }
@@ -317,7 +303,7 @@ export async function procesarResultadoColab(
 ): Promise<ProcesarBusquedaResultado> {
   const { data: jobData, error: jobError } = await sb
     .from('colab_search_jobs')
-    .select('id, tenant_id, plataforma, tipo, estado, dataset_id, started_at')
+    .select('id, tenant_id, plataforma, tipo, estado, dataset_id, procesando_desde')
     .eq('proveedor', 'apify')
     .eq('run_id', runId)
     .maybeSingle()
@@ -334,6 +320,7 @@ export async function procesarResultadoColab(
         estado: final === 'aborted' ? 'abortada' : 'fallida',
         error: opts?.errorMessage || null,
         completed_at: new Date().toISOString(),
+        procesando_desde: null,
       })
       .eq('id', job.id)
       .eq('tenant_id', job.tenant_id)
@@ -341,10 +328,11 @@ export async function procesarResultadoColab(
     return { ok: true, jobId: job.id, registros: 0 }
   }
 
-  // Claim atómico con lease: un webhook duplicado no procesa el mismo dataset dos veces.
+  // Claim atómico con lease: un webhook duplicado no procesa el mismo dataset dos veces. El lease
+  // vive en `procesando_desde`; `started_at` es la hora del run en Apify y no se toca.
   const leaseMs = 5 * 60 * 1000
-  if (job.estado === 'procesando' && job.started_at) {
-    const edad = Date.now() - Date.parse(job.started_at)
+  if (job.estado === 'procesando' && job.procesando_desde) {
+    const edad = Date.now() - Date.parse(job.procesando_desde)
     if (Number.isFinite(edad) && edad < leaseMs) {
       return { ok: false, error: 'La búsqueda ya está siendo procesada', jobId: job.id }
     }
@@ -352,11 +340,11 @@ export async function procesarResultadoColab(
   const claimedAt = new Date().toISOString()
   let claim = sb
     .from('colab_search_jobs')
-    .update({ estado: 'procesando', started_at: claimedAt, completed_at: null, error: null })
+    .update({ estado: 'procesando', procesando_desde: claimedAt, completed_at: null, error: null })
     .eq('id', job.id)
     .eq('tenant_id', job.tenant_id)
     .eq('estado', job.estado)
-  claim = job.started_at ? claim.eq('started_at', job.started_at) : claim.is('started_at', null)
+  claim = job.procesando_desde ? claim.eq('procesando_desde', job.procesando_desde) : claim.is('procesando_desde', null)
   const { data: claimed, error: claimError } = await claim.select('id').maybeSingle()
   if (claimError || !claimed) {
     return { ok: false, error: 'La búsqueda fue reclamada por otro proceso', jobId: job.id }
@@ -389,8 +377,7 @@ export async function procesarResultadoColab(
     }
 
     const ahora = new Date().toISOString()
-    let guardados = 0
-    for (const p of porClave.values()) {
+    const filas = [...porClave.values()].map((p) => {
       const row: Record<string, unknown> = {
         tenant_id: job.tenant_id,
         job_id: job.id,
@@ -414,12 +401,15 @@ export async function procesarResultadoColab(
         row.email = p.email
         row.email_origen = p.emailOrigen
       }
+      return row
+    })
+    if (filas.length > 0) {
       const { error: upError } = await sb
         .from('colab_prospects')
-        .upsert(row, { onConflict: 'tenant_id,plataforma,dedupe_key' })
-      if (upError) throw new Error(`No se pudo guardar el prospecto ${p.nombre}`)
-      guardados++
+        .upsert(filas, { onConflict: 'tenant_id,plataforma,dedupe_key' })
+      if (upError) throw new Error('No se pudieron guardar los prospectos de la búsqueda')
     }
+    const guardados = filas.length
 
     const { data: completed, error: completionError } = await sb
       .from('colab_search_jobs')
@@ -428,11 +418,12 @@ export async function procesarResultadoColab(
         resultados: guardados,
         error: null,
         completed_at: new Date().toISOString(),
+        procesando_desde: null,
       })
       .eq('id', job.id)
       .eq('tenant_id', job.tenant_id)
       .eq('estado', 'procesando')
-      .eq('started_at', claimedAt)
+      .eq('procesando_desde', claimedAt)
       .select('id')
       .maybeSingle()
     if (completionError || !completed) throw new Error('No se pudo confirmar la búsqueda completada')
@@ -441,11 +432,11 @@ export async function procesarResultadoColab(
     const mensaje = e instanceof Error ? e.message : 'Error procesando el dataset'
     const { error } = await sb
       .from('colab_search_jobs')
-      .update({ estado: 'fallida', error: mensaje, completed_at: new Date().toISOString() })
+      .update({ estado: 'fallida', error: mensaje, completed_at: new Date().toISOString(), procesando_desde: null })
       .eq('id', job.id)
       .eq('tenant_id', job.tenant_id)
       .eq('estado', 'procesando')
-      .eq('started_at', claimedAt)
+      .eq('procesando_desde', claimedAt)
     if (error) console.error('No se pudo guardar el fallo de la búsqueda de colaboraciones:', error.message)
     return { ok: false, error: mensaje, jobId: job.id }
   }

@@ -1,13 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { requireTenant } from '@/lib/auth/requireTenant'
-import { getTenantConfigWithFallback } from '@/lib/config'
-import {
-  actualizarCuentaApify,
-  crearCuentaApify,
-  eliminarCuentaApify,
-  listarCuentasApifyPublicas,
-} from '@/lib/colaboraciones/apify-cuentas'
+import { actualizarCuentaApify, crearCuentaApify, eliminarCuentaApify } from '@/lib/colaboraciones/apify-cuentas'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -27,20 +21,6 @@ async function requireRole(tenantSlug: string) {
     return { error: NextResponse.json({ error: 'No autorizado' }, { status: 403 }) }
   }
   return t
-}
-
-export async function GET(_req: NextRequest, { params }: { params: Promise<{ tenant: string }> }) {
-  const { tenant } = await params
-  const auth = await requireRole(tenant)
-  if ('error' in auth) return auth.error
-  const sb = svc()
-  const env = await getTenantConfigWithFallback(auth.tenantId, true)
-  const res = await listarCuentasApifyPublicas(sb, auth.tenantId, env)
-  if (!res.ok) return NextResponse.json({ error: res.error }, { status: 500 })
-  return NextResponse.json({
-    cuentas: res.cuentas,
-    configurado: res.cuentas.some((c) => c.estado === 'activa' && !c.indescifrable),
-  })
 }
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ tenant: string }> }) {

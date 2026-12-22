@@ -64,7 +64,6 @@ type DatosListado = {
   configurado: boolean
   hayCuentasApify: boolean
   cuentasApify: CuentaApifyPublica[]
-  plataformas: { id: PlataformaColab; actor: string | null }[]
   prospects: ProspectoDetalleDatos[]
   metricas: FilaMetrica[]
   conteos: Record<string, number>
@@ -905,7 +904,8 @@ export default function BuscarColaboracionesPage() {
                 Búsquedas recientes
               </h2>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                Una búsqueda fallida se muestra como fallida, no como cero resultados.
+                Una búsqueda fallida se muestra como fallida, no como cero resultados. El resultado entra solo en el
+                pipeline; pulsa Actualizar para verlo en pantalla.
               </p>
             </div>
           </div>
@@ -1292,6 +1292,7 @@ export default function BuscarColaboracionesPage() {
       </section>
 
       <ProspectoDetalle
+        key={detalle?.id ?? 'sin-detalle'}
         tenant={tenant}
         prospecto={detalle}
         puedeAltaColaborador={puedeAlta}
