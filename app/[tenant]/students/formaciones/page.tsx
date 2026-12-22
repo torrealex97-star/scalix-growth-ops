@@ -88,6 +88,8 @@ type RespuestaListado = {
   alumnos: AlumnoFila[]
   pasos: Paso[]
   progreso: { sale_id: string; step_id: string | null }[]
+  muestra_completa?: boolean
+  ventas_truncadas?: boolean
 }
 
 type FormFormacion = {
@@ -620,6 +622,12 @@ export default function FormacionesPage() {
           </button>
         </div>
       </div>
+
+      {(datos.muestra_completa === false || datos.ventas_truncadas) && (
+        <div role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-400">
+          Muestra parcial: una lectura alcanzó el máximo de páginas. Los KPIs y el listado pueden estar incompletos.
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
         <div className="dashboard-card p-4">

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 
+import { fetchAllRows } from '../lib/supabase/paginate.ts'
 import {
   agruparRecursosPorEtapa,
   esUuid,
@@ -196,6 +197,27 @@ test('P1 hub: solo visible con acceso activo y venta no cancelada ni revocada', 
   )
 })
 
+test('P1 listado: pagina más allá de 500 filas y declara el corte si se agota el máximo', async () => {
+  const filas = Array.from({ length: 1200 }, (_, i) => ({ id: i }))
+  const paginar = (maxPaginas) =>
+    fetchAllRows(
+      () => ({
+        range: (from, to) => Promise.resolve({ data: filas.slice(from, to + 1), error: null }),
+      }),
+      { pageSize: 500, maxPages: maxPaginas }
+    )
+
+  const completa = await paginar(10)
+  assert.equal(completa.error, null)
+  assert.equal(completa.truncated, false)
+  assert.equal(completa.rows.length, 1200)
+
+  const cortada = await paginar(1)
+  assert.equal(cortada.error, null)
+  assert.equal(cortada.truncated, true)
+  assert.equal(cortada.rows.length, 500)
+})
+
 test('P1 migración: tablas, RLS restrictiva, FK compuesta y sin grants públicos', async () => {
   const sql = await leer('supabase/migrations/20261222180000_student_formations_hub.sql')
   assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.student_formations/)
@@ -218,6 +240,12 @@ test('P1 API, hub público y pantalla: permisos, aislamiento, token y sin datos 
   assert.match(ruta, /autorizaAlumnos\(sb, t\.role, t\.userId\)/)
   assert.match(ruta, /\.eq\('tenant_id', t\.tenantId\)/)
   assert.match(ruta, /validarFormacion/)
+  assert.match(ruta, /import \{ fetchAllRows \} from '@\/lib\/supabase\/paginate'/)
+  assert.match(ruta, /fetchAllRows<VentaFila>/)
+  assert.match(ruta, /\.order\('sale_date', \{ ascending: false \}\)\s*\.order\('id', \{ ascending: true \}\)/)
+  assert.doesNotMatch(ruta, /\.limit\(500\)/)
+  assert.match(ruta, /muestra_completa: !truncado/)
+  assert.match(ruta, /ventas_truncadas: ventasRes\.truncated/)
   assert.match(
     ruta,
     /contacts!inner\(id, full_name, email\)[\s\S]{0,160}products!inner\(name\)[\s\S]{0,160}payment_plans!inner\(method\)/
@@ -277,6 +305,8 @@ test('P1 API, hub público y pantalla: permisos, aislamiento, token y sin datos 
   assert.match(pagina, /Copiar enlace/)
   assert.match(pagina, /Regenerar enlace/)
   assert.match(pagina, /agruparRecursosPorEtapa/)
+  assert.match(pagina, /ventas_truncadas\?: boolean/)
+  assert.match(pagina, /Muestra parcial: una lectura alcanzó el máximo de páginas/)
 
   const hub = await leer('components/students/HubAlumnoPublico.tsx')
   assert.match(hub, /Este enlace no está activo/)

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { autorizaAlumnos } from '@/lib/auth/tambien-csm'
+import { fetchAllRows } from '@/lib/supabase/paginate'
 import { validarFormacion } from '@/lib/students/formaciones'
 import {
   CAMPOS_FORMACION,
@@ -27,6 +28,18 @@ type VentaFila = {
   payment_plans?: { method: string | null } | { method: string | null }[] | null
 }
 
+type PasoFila = {
+  id: string
+  journey: string
+  category: string | null
+  slug: string
+  name: string
+  position: number
+  is_terminal: boolean
+}
+
+type ProgresoFila = { sale_id: string; step_id: string | null }
+
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ tenant: string }> }) {
   try {
     const { tenant } = await params
@@ -38,39 +51,54 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ ten
     }
 
     const [formacionesRes, ventasRes, pasosRes, progresoRes] = await Promise.all([
-      sb
-        .from('student_formations')
-        .select(CAMPOS_FORMACION)
-        .eq('tenant_id', t.tenantId)
-        .eq('sales.tenant_id', t.tenantId)
-        .eq('sales.contacts.tenant_id', t.tenantId)
-        .eq('sales.products.tenant_id', t.tenantId)
-        .order('start_date', { ascending: false, nullsFirst: false }),
-      sb
-        .from('sales')
-        .select(
-          'id, sale_date, status, contacts!inner(id, full_name, email), products!inner(name), payment_plans!inner(method)'
-        )
-        .eq('tenant_id', t.tenantId)
-        .eq('contacts.tenant_id', t.tenantId)
-        .eq('products.tenant_id', t.tenantId)
-        .eq('payment_plans.tenant_id', t.tenantId)
-        .neq('status', 'cancelled')
-        .order('sale_date', { ascending: false })
-        .limit(500),
-      sb
-        .from('student_journey_steps')
-        .select('id, journey, category, slug, name, position, is_terminal')
-        .eq('tenant_id', t.tenantId)
-        .order('position', { ascending: true }),
-      sb.from('student_journey_progress').select('sale_id, step_id').eq('tenant_id', t.tenantId),
+      fetchAllRows<FormacionCruda>(() =>
+        sb
+          .from('student_formations')
+          .select(CAMPOS_FORMACION)
+          .eq('tenant_id', t.tenantId)
+          .eq('sales.tenant_id', t.tenantId)
+          .eq('sales.contacts.tenant_id', t.tenantId)
+          .eq('sales.products.tenant_id', t.tenantId)
+          .order('start_date', { ascending: false, nullsFirst: false })
+          .order('id', { ascending: true })
+      ),
+      fetchAllRows<VentaFila>(() =>
+        sb
+          .from('sales')
+          .select(
+            'id, sale_date, status, contacts!inner(id, full_name, email), products!inner(name), payment_plans!inner(method)'
+          )
+          .eq('tenant_id', t.tenantId)
+          .eq('contacts.tenant_id', t.tenantId)
+          .eq('products.tenant_id', t.tenantId)
+          .eq('payment_plans.tenant_id', t.tenantId)
+          .neq('status', 'cancelled')
+          .order('sale_date', { ascending: false })
+          .order('id', { ascending: true })
+      ),
+      fetchAllRows<PasoFila>(() =>
+        sb
+          .from('student_journey_steps')
+          .select('id, journey, category, slug, name, position, is_terminal')
+          .eq('tenant_id', t.tenantId)
+          .order('position', { ascending: true })
+          .order('id', { ascending: true })
+      ),
+      fetchAllRows<ProgresoFila>(() =>
+        sb
+          .from('student_journey_progress')
+          .select('sale_id, step_id')
+          .eq('tenant_id', t.tenantId)
+          .order('sale_id', { ascending: true })
+          .order('step_id', { ascending: true })
+      ),
     ])
-    const error = formacionesRes.error ?? ventasRes.error ?? pasosRes.error ?? progresoRes.error
-    if (error) {
-      return NextResponse.json({ error: `No se pudieron cargar las formaciones: ${error.message}` }, { status: 500 })
+    const errorLectura = formacionesRes.error ?? ventasRes.error ?? pasosRes.error ?? progresoRes.error ?? null
+    if (errorLectura) {
+      return NextResponse.json({ error: `No se pudieron cargar las formaciones: ${errorLectura}` }, { status: 500 })
     }
 
-    const alumnos = ((ventasRes.data ?? []) as unknown as VentaFila[])
+    const alumnos = (ventasRes.rows as unknown as VentaFila[])
       .filter((v) => primero(v.payment_plans)?.method !== 'reserva')
       .map((v) => {
         const contacto = primero(v.contacts)
@@ -84,13 +112,16 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ ten
           producto: primero(v.products)?.name ?? null,
         }
       })
+    const truncado = formacionesRes.truncated || ventasRes.truncated || pasosRes.truncated || progresoRes.truncated
 
     return NextResponse.json({
       ok: true,
-      formaciones: ((formacionesRes.data ?? []) as unknown as FormacionCruda[]).map(mapearFormacion),
+      formaciones: (formacionesRes.rows as unknown as FormacionCruda[]).map(mapearFormacion),
       alumnos,
-      pasos: pasosRes.data ?? [],
-      progreso: progresoRes.data ?? [],
+      pasos: pasosRes.rows,
+      progreso: progresoRes.rows,
+      muestra_completa: !truncado,
+      ventas_truncadas: ventasRes.truncated,
     })
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : String(err) }, { status: 500 })
