@@ -1,0 +1,186 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { ipDe, limitar } from '@/lib/security/rate-limit'
+import {
+  agruparRecursosPorEtapa,
+  esUuid,
+  ETIQUETAS_PLATAFORMA,
+  ETIQUETAS_RECURSO,
+  hubVisible,
+  type EtapaJourneyHub,
+  type Plataforma,
+  type RecursoHub,
+  type TipoRecursoHub,
+} from '@/lib/students/formaciones'
+import { primero, servicioFormaciones, type Relacion } from '@/lib/students/formaciones-servidor'
+
+export const runtime = 'nodejs'
+
+type FormacionHub = {
+  id: string
+  tenant_id: string
+  program_name: string
+  edition: string | null
+  cohort: string | null
+  start_date: string | null
+  source_platform: string
+  access_url: string | null
+  access_active: boolean
+  sales?: Relacion<{
+    id: string
+    tenant_id: string
+    status: string | null
+    course_access_granted_at: string | null
+    course_access_revoked_at: string | null
+    contacts?: Relacion<{ full_name: string | null; tenant_id: string }>
+  }>
+}
+
+type RecursoFila = {
+  id: string
+  step_id: string | null
+  kind: string
+  title: string
+  description: string | null
+  url: string
+  position: number
+}
+
+const NO_ENCONTRADO = { error: 'Este enlace no está activo' }
+
+// Hub privado del alumno (P1). Ruta pública SIN sesión: el token aleatorio del enlace es la
+// credencial. Solo devuelve lo necesario para pintar el hub (sin tenant, sin emails ni ids
+// internos de venta/contacto) y solo si el acceso está activo y la venta no está cancelada ni
+// revocada. No cachear: revocar el acceso debe surtir efecto en la siguiente petición.
+export async function GET(req: NextRequest, { params }: { params: Promise<{ token: string }> }) {
+  try {
+    const lim = limitar(`hub:${ipDe(req.headers)}`, 120, 10 * 60_000)
+    if (!lim.ok) {
+      return NextResponse.json(
+        { error: 'Demasiadas peticiones. Espera unos minutos.' },
+        { status: 429, headers: { 'Retry-After': String(lim.reintentarEnSeg), 'Cache-Control': 'no-store' } }
+      )
+    }
+    const { token } = await params
+    if (!esUuid(token))
+      return NextResponse.json(NO_ENCONTRADO, { status: 404, headers: { 'Cache-Control': 'no-store' } })
+    const sb = servicioFormaciones()
+
+    const { data: formacion, error: formacionError } = await sb
+      .from('student_formations')
+      .select(
+        'id, tenant_id, program_name, edition, cohort, start_date, source_platform, access_url, access_active, sales!inner(id, tenant_id, status, course_access_granted_at, course_access_revoked_at, contacts!inner(full_name, tenant_id))'
+      )
+      .eq('hub_token', token)
+      .maybeSingle()
+    if (formacionError) {
+      return NextResponse.json(
+        { error: 'No se pudo cargar el hub. Inténtalo de nuevo.' },
+        { status: 500, headers: { 'Cache-Control': 'no-store' } }
+      )
+    }
+    if (!formacion) return NextResponse.json(NO_ENCONTRADO, { status: 404, headers: { 'Cache-Control': 'no-store' } })
+    const f = formacion as unknown as FormacionHub
+    const venta = primero(f.sales)
+    const contacto = primero(venta?.contacts)
+    if (!venta || venta.tenant_id !== f.tenant_id || !contacto || contacto.tenant_id !== f.tenant_id) {
+      return NextResponse.json(NO_ENCONTRADO, { status: 404, headers: { 'Cache-Control': 'no-store' } })
+    }
+
+    const { data: tenant, error: tenantError } = await sb
+      .from('tenants')
+      .select('id, status')
+      .eq('id', f.tenant_id)
+      .maybeSingle()
+    if (tenantError) {
+      return NextResponse.json(
+        { error: 'No se pudo cargar el hub. Inténtalo de nuevo.' },
+        { status: 500, headers: { 'Cache-Control': 'no-store' } }
+      )
+    }
+    if (!tenant || (tenant as { status?: string }).status !== 'active') {
+      return NextResponse.json(NO_ENCONTRADO, { status: 404, headers: { 'Cache-Control': 'no-store' } })
+    }
+
+    const visible = hubVisible(
+      { accessActive: f.access_active },
+      {
+        status: venta.status,
+        courseAccessGrantedAt: venta.course_access_granted_at,
+        courseAccessRevokedAt: venta.course_access_revoked_at,
+      }
+    )
+    if (!visible) return NextResponse.json(NO_ENCONTRADO, { status: 404, headers: { 'Cache-Control': 'no-store' } })
+
+    const [recursosRes, pasosRes] = await Promise.all([
+      sb
+        .from('student_hub_resources')
+        .select('id, step_id, kind, title, description, url, position')
+        .eq('tenant_id', f.tenant_id)
+        .eq('formation_id', f.id)
+        .order('position', { ascending: true })
+        .order('created_at', { ascending: true }),
+      sb
+        .from('student_journey_steps')
+        .select('id, name, category, position')
+        .eq('tenant_id', f.tenant_id)
+        .order('position', { ascending: true }),
+    ])
+    if (recursosRes.error || pasosRes.error) {
+      return NextResponse.json(
+        { error: 'No se pudo cargar el hub. Inténtalo de nuevo.' },
+        { status: 500, headers: { 'Cache-Control': 'no-store' } }
+      )
+    }
+    const recursos: RecursoHub[] = ((recursosRes.data ?? []) as unknown as RecursoFila[]).map((r) => ({
+      id: r.id,
+      kind: r.kind as TipoRecursoHub,
+      title: r.title,
+      description: r.description,
+      url: r.url,
+      stepId: r.step_id,
+      position: r.position,
+    }))
+    const pasos = ((pasosRes.data ?? []) as unknown as EtapaJourneyHub[]).map((p) => ({
+      id: p.id,
+      name: p.name,
+      category: p.category,
+      position: p.position,
+    }))
+    const grupos = agruparRecursosPorEtapa(recursos, pasos)
+    const plataforma = ETIQUETAS_PLATAFORMA[f.source_platform as Plataforma] ?? ETIQUETAS_PLATAFORMA.otra
+
+    return NextResponse.json(
+      {
+        ok: true,
+        alumno: { nombre: contacto?.full_name?.trim() || 'Alumno' },
+        formacion: {
+          programa: f.program_name,
+          edicion: f.edition,
+          cohorte: f.cohort,
+          fechaInicio: f.start_date,
+          plataforma,
+          enlaceAcceso: f.access_url,
+        },
+        etapas: grupos.map((g) => ({
+          id: g.id,
+          nombre: g.nombre,
+          categoria: g.categoria,
+          recursos: g.recursos.map((r) => ({
+            id: r.id,
+            tipo: r.kind,
+            tipoEtiqueta: ETIQUETAS_RECURSO[r.kind] ?? 'Recurso',
+            titulo: r.title,
+            descripcion: r.description,
+            url: r.url,
+          })),
+        })),
+      },
+      { headers: { 'Cache-Control': 'no-store' } }
+    )
+  } catch {
+    return NextResponse.json(
+      { error: 'No se pudo cargar el hub. Inténtalo de nuevo.' },
+      { status: 500, headers: { 'Cache-Control': 'no-store' } }
+    )
+  }
+}

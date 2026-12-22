@@ -135,6 +135,8 @@
     "stripe_customers",
     "stripe_payments",
     "stripe_price_map",
+    "student_formations",
+    "student_hub_resources",
     "student_journey_progress",
     "student_journey_steps",
     "suggestions",

@@ -175,6 +175,7 @@ export const NAV_PAGES: { href: string; label: string; dept: Department }[] = [
   { href: '/setting-ai', label: 'Setting AI', dept: 'marketing' },
   { href: '/conversaciones', label: 'Conversaciones', dept: 'marketing' },
   { href: '/students', label: 'Alumnos', dept: 'producto' },
+  { href: '/students/formaciones', label: 'Formaciones y hubs', dept: 'producto' },
   { href: '/csm-events', label: 'Eventos CSM', dept: 'producto' },
   { href: '/students/feedback', label: 'Feedback de alumnos', dept: 'producto' },
   { href: '/students/feedback/profesores', label: 'Feedback · Profesores', dept: 'producto' },

@@ -1,4 +1,4 @@
--- Recobro de deuda con agencias (fase RC-1 / RC-2 del plan 2026-12, docs/PLAN_MEJORAS_IAWINNERS.md).
+-- Recobro de deuda con agencias (fase RC-1 / RC-2 del plan 2026-12).
 --
 -- Núcleo común para CUALQUIER empresa de recobro: el canal (CSV, correo o API) se elige por agencia
 -- y no ata el modelo a ningún proveedor. Una fila por caso (venta), con los importes congelados en el

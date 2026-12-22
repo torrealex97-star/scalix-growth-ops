@@ -1,4 +1,4 @@
-// GENERADO — no editar a mano. Fuente: OpenAPI de PostgREST (2026-12-20T12:39:24.873Z).
+// GENERADO — no editar a mano. Fuente: OpenAPI de PostgREST (2026-12-22T11:20:30.500Z).
 // Regenerar con: npm run tipos:bd  (y commitear). El test tests/esquema-tenant-invariante.test.mjs
 // comprueba que este artefacto sigue fresco respecto al esquema vivo.
 // Espejo exacto del esquema public de Supabase; los tipos de APP siguen en lib/types/database.ts.
@@ -650,9 +650,6 @@ export type EsquemaPublico = {
         followup_stage: string | null
         last_contacted_at: string | null
         rescheduled_from_status: string | null
-        rescheduled_from_datetime: string | null
-        rescheduled_at: string | null
-        rescheduled_by: string | null
         library_shared: boolean
         tenant_id: string
         fathom_meeting_id: string | null
@@ -664,6 +661,9 @@ export type EsquemaPublico = {
         attribution_last: Json | null
         attribution_booking: Json | null
         attribution_status: string
+        rescheduled_from_datetime: string | null
+        rescheduled_at: string | null
+        rescheduled_by: string | null
       }
       Insert: {
         id: string | undefined
@@ -719,9 +719,6 @@ export type EsquemaPublico = {
         followup_stage: string | null | undefined
         last_contacted_at: string | null | undefined
         rescheduled_from_status: string | null | undefined
-        rescheduled_from_datetime: string | null | undefined
-        rescheduled_at: string | null | undefined
-        rescheduled_by: string | null | undefined
         library_shared: boolean | undefined
         tenant_id: string
         fathom_meeting_id: string | null | undefined
@@ -733,6 +730,9 @@ export type EsquemaPublico = {
         attribution_last: Json | null | undefined
         attribution_booking: Json | null | undefined
         attribution_status: string | undefined
+        rescheduled_from_datetime: string | null | undefined
+        rescheduled_at: string | null | undefined
+        rescheduled_by: string | null | undefined
       }
       Update: {
         id: string | undefined
@@ -788,9 +788,6 @@ export type EsquemaPublico = {
         followup_stage: string | undefined
         last_contacted_at: string | undefined
         rescheduled_from_status: string | undefined
-        rescheduled_from_datetime: string | undefined
-        rescheduled_at: string | undefined
-        rescheduled_by: string | undefined
         library_shared: boolean | undefined
         tenant_id: string | undefined
         fathom_meeting_id: string | undefined
@@ -802,6 +799,9 @@ export type EsquemaPublico = {
         attribution_last: Json | undefined
         attribution_booking: Json | undefined
         attribution_status: string | undefined
+        rescheduled_from_datetime: string | undefined
+        rescheduled_at: string | undefined
+        rescheduled_by: string | undefined
       }
     }
     AudienciaMiembros: {
@@ -1501,6 +1501,59 @@ export type EsquemaPublico = {
         created_at: string | undefined
       }
     }
+    ColdCallingEvidences: {
+      Row: {
+        id: string
+        tenant_id: string
+        launch_id: string
+        assignment_id: string
+        caller_id: string
+        storage_path: string
+        file_name: string
+        mime_type: string
+        size_bytes: number | string
+        status: string
+        uploaded_by: string | null
+        reviewed_by: string | null
+        reviewed_at: string | null
+        created_at: string
+        updated_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        launch_id: string
+        assignment_id: string
+        caller_id: string
+        storage_path: string
+        file_name: string
+        mime_type: string
+        size_bytes: number | string
+        status: string | undefined
+        uploaded_by: string | null | undefined
+        reviewed_by: string | null | undefined
+        reviewed_at: string | null | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        launch_id: string | undefined
+        assignment_id: string | undefined
+        caller_id: string | undefined
+        storage_path: string | undefined
+        file_name: string | undefined
+        mime_type: string | undefined
+        size_bytes: number | string | undefined
+        status: string | undefined
+        uploaded_by: string | undefined
+        reviewed_by: string | undefined
+        reviewed_at: string | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+    }
     ColdCallingSettings: {
       Row: {
         tenant_id: string
@@ -1681,6 +1734,12 @@ export type EsquemaPublico = {
         created_at: string
         updated_at: string
         tenant_id: string
+        caller_report: Json | null
+        reviewed_by: string | null
+        reviewed_at: string | null
+        review_note: string | null
+        paid_by: string | null
+        paid_at: string | null
       }
       Insert: {
         id: string | undefined
@@ -1693,6 +1752,12 @@ export type EsquemaPublico = {
         created_at: string | undefined
         updated_at: string | undefined
         tenant_id: string
+        caller_report: Json | null | undefined
+        reviewed_by: string | null | undefined
+        reviewed_at: string | null | undefined
+        review_note: string | null | undefined
+        paid_by: string | null | undefined
+        paid_at: string | null | undefined
       }
       Update: {
         id: string | undefined
@@ -1705,6 +1770,12 @@ export type EsquemaPublico = {
         created_at: string | undefined
         updated_at: string | undefined
         tenant_id: string | undefined
+        caller_report: Json | undefined
+        reviewed_by: string | undefined
+        reviewed_at: string | undefined
+        review_note: string | undefined
+        paid_by: string | undefined
+        paid_at: string | undefined
       }
     }
     CommissionRules: {
@@ -5606,6 +5677,220 @@ export type EsquemaPublico = {
         created_at: string | undefined
       }
     }
+    RecoveryAgencies: {
+      Row: {
+        id: string
+        tenant_id: string
+        nombre: string
+        activa: boolean
+        canal: string
+        email_reporte: string | null
+        config: Json
+        created_by: string | null
+        created_at: string
+        updated_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        nombre: string
+        activa: boolean | undefined
+        canal: string | undefined
+        email_reporte: string | null | undefined
+        config: Json
+        created_by: string | null | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        nombre: string | undefined
+        activa: boolean | undefined
+        canal: string | undefined
+        email_reporte: string | undefined
+        config: Json | undefined
+        created_by: string | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+    }
+    RecoveryCaseItems: {
+      Row: {
+        id: string
+        tenant_id: string
+        case_id: string
+        installment_id: string | null
+        due_date: string | null
+        importe: number | string
+        created_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        case_id: string
+        installment_id: string | null | undefined
+        due_date: string | null | undefined
+        importe: number | string | undefined
+        created_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        case_id: string | undefined
+        installment_id: string | undefined
+        due_date: string | undefined
+        importe: number | string | undefined
+        created_at: string | undefined
+      }
+    }
+    RecoveryCases: {
+      Row: {
+        id: string
+        tenant_id: string
+        agency_id: string | null
+        sale_id: string
+        contact_id: string
+        estado: string
+        deuda_vencida: number | string
+        deuda_futura: number | string
+        moneda: string
+        external_id: string | null
+        external_estado: string | null
+        notas: string | null
+        version: number
+        enviado_at: string | null
+        cerrado_at: string | null
+        created_by: string | null
+        created_at: string
+        updated_at: string
+        importe_recuperado: number | string | null
+        fecha_recuperado: string | null
+        collection_id: string | null
+        agency_expense_id: string | null
+        access_paused_at: string | null
+        access_restored_at: string | null
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        agency_id: string | null | undefined
+        sale_id: string
+        contact_id: string
+        estado: string | undefined
+        deuda_vencida: number | string | undefined
+        deuda_futura: number | string | undefined
+        moneda: string | undefined
+        external_id: string | null | undefined
+        external_estado: string | null | undefined
+        notas: string | null | undefined
+        version: number | undefined
+        enviado_at: string | null | undefined
+        cerrado_at: string | null | undefined
+        created_by: string | null | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+        importe_recuperado: number | string | null | undefined
+        fecha_recuperado: string | null | undefined
+        collection_id: string | null | undefined
+        agency_expense_id: string | null | undefined
+        access_paused_at: string | null | undefined
+        access_restored_at: string | null | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        agency_id: string | undefined
+        sale_id: string | undefined
+        contact_id: string | undefined
+        estado: string | undefined
+        deuda_vencida: number | string | undefined
+        deuda_futura: number | string | undefined
+        moneda: string | undefined
+        external_id: string | undefined
+        external_estado: string | undefined
+        notas: string | undefined
+        version: number | undefined
+        enviado_at: string | undefined
+        cerrado_at: string | undefined
+        created_by: string | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+        importe_recuperado: number | string | undefined
+        fecha_recuperado: string | undefined
+        collection_id: string | undefined
+        agency_expense_id: string | undefined
+        access_paused_at: string | undefined
+        access_restored_at: string | undefined
+      }
+    }
+    RecoveryEvents: {
+      Row: {
+        id: string
+        tenant_id: string
+        case_id: string
+        tipo: string
+        estado: string | null
+        detalle: string | null
+        actor: string | null
+        created_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        case_id: string
+        tipo: string
+        estado: string | null | undefined
+        detalle: string | null | undefined
+        actor: string | null | undefined
+        created_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        case_id: string | undefined
+        tipo: string | undefined
+        estado: string | undefined
+        detalle: string | undefined
+        actor: string | undefined
+        created_at: string | undefined
+      }
+    }
+    RecoveryExports: {
+      Row: {
+        id: string
+        tenant_id: string
+        agency_id: string | null
+        tipo: string
+        filas: number
+        huella: string | null
+        detalle: Json
+        actor: string | null
+        created_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        agency_id: string | null | undefined
+        tipo: string
+        filas: number | undefined
+        huella: string | null | undefined
+        detalle: Json
+        actor: string | null | undefined
+        created_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        agency_id: string | undefined
+        tipo: string | undefined
+        filas: number | undefined
+        huella: string | undefined
+        detalle: Json | undefined
+        actor: string | undefined
+        created_at: string | undefined
+      }
+    }
     ReelDrafts: {
       Row: {
         id: string
@@ -6016,6 +6301,7 @@ export type EsquemaPublico = {
         student_document_number: string | null
         tenant_id: string
         payment_proof_path: string | null
+        attributed_launch_id: string | null
       }
       Insert: {
         id: string | undefined
@@ -6074,6 +6360,7 @@ export type EsquemaPublico = {
         student_document_number: string | null | undefined
         tenant_id: string
         payment_proof_path: string | null | undefined
+        attributed_launch_id: string | null | undefined
       }
       Update: {
         id: string | undefined
@@ -6132,6 +6419,7 @@ export type EsquemaPublico = {
         student_document_number: string | undefined
         tenant_id: string | undefined
         payment_proof_path: string | undefined
+        attributed_launch_id: string | undefined
       }
     }
     SalesTramos: {
@@ -6687,6 +6975,100 @@ export type EsquemaPublico = {
         payment_plan_id: string | undefined
         created_by: string | undefined
         created_at: string | undefined
+      }
+    }
+    StudentFormations: {
+      Row: {
+        id: string
+        tenant_id: string
+        sale_id: string
+        program_name: string
+        edition: string | null
+        cohort: string | null
+        start_date: string | null
+        source_platform: string
+        access_url: string | null
+        access_active: boolean
+        hub_token: string
+        created_by: string | null
+        created_at: string
+        updated_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        sale_id: string
+        program_name: string
+        edition: string | null | undefined
+        cohort: string | null | undefined
+        start_date: string | null | undefined
+        source_platform: string | undefined
+        access_url: string | null | undefined
+        access_active: boolean | undefined
+        hub_token: string | undefined
+        created_by: string | null | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        sale_id: string | undefined
+        program_name: string | undefined
+        edition: string | undefined
+        cohort: string | undefined
+        start_date: string | undefined
+        source_platform: string | undefined
+        access_url: string | undefined
+        access_active: boolean | undefined
+        hub_token: string | undefined
+        created_by: string | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+    }
+    StudentHubResources: {
+      Row: {
+        id: string
+        tenant_id: string
+        formation_id: string
+        step_id: string | null
+        kind: string
+        title: string
+        description: string | null
+        url: string
+        position: number
+        created_by: string | null
+        created_at: string
+        updated_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        formation_id: string
+        step_id: string | null | undefined
+        kind: string
+        title: string
+        description: string | null | undefined
+        url: string
+        position: number | undefined
+        created_by: string | null | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        formation_id: string | undefined
+        step_id: string | undefined
+        kind: string | undefined
+        title: string | undefined
+        description: string | undefined
+        url: string | undefined
+        position: number | undefined
+        created_by: string | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
       }
     }
     StudentJourneyProgress: {

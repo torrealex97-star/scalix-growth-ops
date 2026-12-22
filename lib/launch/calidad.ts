@@ -1,4 +1,4 @@
-// Calidad de lead del lanzamiento — puerto del scoring de iawinners (lib/launch/quality.ts).
+// Calidad de lead del lanzamiento — scoring heredado del app de origen (lib/launch/quality.ts).
 //
 // Diferencia con el origen: la fuente aquí también es `contacts.qualification` (JSON en Postgres),
 // pero este fichero es núcleo PURO: no toca base de datos, así que los tests lo ejercitan sin
