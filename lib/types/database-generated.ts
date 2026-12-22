@@ -1,4 +1,4 @@
-// GENERADO — no editar a mano. Fuente: OpenAPI de PostgREST (2026-12-22T15:18:25.245Z).
+// GENERADO — no editar a mano. Fuente: OpenAPI de PostgREST (2026-12-22T15:32:29.245Z).
 // Regenerar con: npm run tipos:bd  (y commitear). El test tests/esquema-tenant-invariante.test.mjs
 // comprueba que este artefacto sigue fresco respecto al esquema vivo.
 // Espejo exacto del esquema public de Supabase; los tipos de APP siguen en lib/types/database.ts.
@@ -7068,6 +7068,110 @@ export type EsquemaPublico = {
         hub_tracking_since: string | undefined
       }
     }
+    StudentGamificationConfig: {
+      Row: {
+        tenant_id: string
+        activa: boolean
+        ranking_activo: boolean
+        puntos_hito: Json
+        puntos_racha: number
+        racha_minima: number
+        created_at: string
+        updated_at: string
+      }
+      Insert: {
+        tenant_id: string
+        activa: boolean | undefined
+        ranking_activo: boolean | undefined
+        puntos_hito: Json
+        puntos_racha: number | undefined
+        racha_minima: number | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        tenant_id: string | undefined
+        activa: boolean | undefined
+        ranking_activo: boolean | undefined
+        puntos_hito: Json | undefined
+        puntos_racha: number | undefined
+        racha_minima: number | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+    }
+    StudentGamificationDays: {
+      Row: {
+        tenant_id: string
+        formation_id: string
+        day: string
+        created_at: string
+      }
+      Insert: {
+        tenant_id: string
+        formation_id: string
+        day: string
+        created_at: string | undefined
+      }
+      Update: {
+        tenant_id: string | undefined
+        formation_id: string | undefined
+        day: string | undefined
+        created_at: string | undefined
+      }
+    }
+    StudentGamificationOptin: {
+      Row: {
+        tenant_id: string
+        formation_id: string
+        alias: string
+        created_at: string
+        updated_at: string
+      }
+      Insert: {
+        tenant_id: string
+        formation_id: string
+        alias: string
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        tenant_id: string | undefined
+        formation_id: string | undefined
+        alias: string | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+    }
+    StudentGamificationPoints: {
+      Row: {
+        id: string
+        tenant_id: string
+        formation_id: string
+        source_key: string
+        points: number
+        reason: string
+        created_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        formation_id: string
+        source_key: string
+        points: number
+        reason: string
+        created_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        formation_id: string | undefined
+        source_key: string | undefined
+        points: number | undefined
+        reason: string | undefined
+        created_at: string | undefined
+      }
+    }
     StudentHubResources: {
       Row: {
         id: string
@@ -7169,6 +7273,64 @@ export type EsquemaPublico = {
         name: string | undefined
         position: number | undefined
         is_terminal: boolean | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+    }
+    StudentMissionCompletions: {
+      Row: {
+        tenant_id: string
+        mission_id: string
+        formation_id: string
+        completed_at: string
+        created_by: string | null
+      }
+      Insert: {
+        tenant_id: string
+        mission_id: string
+        formation_id: string
+        completed_at: string | undefined
+        created_by: string | null | undefined
+      }
+      Update: {
+        tenant_id: string | undefined
+        mission_id: string | undefined
+        formation_id: string | undefined
+        completed_at: string | undefined
+        created_by: string | undefined
+      }
+    }
+    StudentMissions: {
+      Row: {
+        id: string
+        tenant_id: string
+        title: string
+        description: string | null
+        points: number
+        active: boolean
+        created_by: string | null
+        created_at: string
+        updated_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        title: string
+        description: string | null | undefined
+        points: number
+        active: boolean | undefined
+        created_by: string | null | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        title: string | undefined
+        description: string | undefined
+        points: number | undefined
+        active: boolean | undefined
+        created_by: string | undefined
         created_at: string | undefined
         updated_at: string | undefined
       }
