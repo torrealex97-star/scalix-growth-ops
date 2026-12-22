@@ -71,7 +71,7 @@ test('la clave personal no encola reuniones sin cita candidata (PII ajena)', () 
   assert.match(leer('lib/fathom/sync-subcuenta.ts'), /omitirSinCandidatos\?: boolean/)
   assert.match(
     leer('lib/fathom/sync-subcuenta.ts'),
-    /procesarMeetingFathom\(sb, tenantId, meeting, \{ dryRun, omitirSinCandidatos \}\)/
+    /procesarMeetingFathom\(sb, tenantId, meeting, \{[\s\S]*omitirSinCandidatos,[\s\S]*closerId: opts\.closerId,[\s\S]*\}\)/
   )
   const i = leer('lib/fathom/ingesta.ts')
   assert.match(i, /opts\.omitirSinCandidatos && decision\.kind !== 'ambigua' && candidates\.length === 0/)
@@ -81,6 +81,31 @@ test('la clave personal no encola reuniones sin cita candidata (PII ajena)', () 
         'await anotarRevision(sb, tenantId, fathomMeetingId, meeting, email, startedAt, {\n      kind: decision.kind'
       )
   )
+})
+
+test('una conexión personal solo empareja con citas de su closer dueño', () => {
+  const p = leer('lib/fathom/conexion-personal.ts')
+  assert.match(p, /closerId: conexion\.user_id/)
+  const sync = leer('lib/fathom/sync-subcuenta.ts')
+  assert.match(sync, /closerId\?: string/)
+  assert.match(sync, /closerId: opts\.closerId/)
+  const ingesta = leer('lib/fathom/ingesta.ts')
+  assert.match(ingesta, /closerId\?: string/)
+  assert.match(ingesta, /query\.eq\('closer_id', opts\.closerId\)/)
+})
+
+test('Integraciones muestra todas las conexiones personales y la cobertura por mes', () => {
+  const page = leer('app/[tenant]/settings/integraciones/page.tsx')
+  assert.match(page, /<FathomIntegracionesPanel tenant=\{tenant\} \/>/)
+  const panel = leer('components/integrations/FathomIntegracionesPanel.tsx')
+  assert.match(panel, /Cuentas personales de Fathom/)
+  assert.match(panel, /Cobertura de reuniones por mes/)
+  assert.match(panel, /fathom-personal/)
+  const route = leer('app/api/[tenant]/evergreen/settings/integraciones/fathom-personal/route.ts')
+  assert.match(route, /listarConexionesPersonales/)
+  assert.match(route, /leerCoberturaFathom/)
+  assert.match(route, /requireAdmin/)
+  assert.doesNotMatch(route, /api_key:/, 'la API de administración nunca devuelve la clave')
 })
 
 test('la lectura de citas de Calendly va en trozos de 40 y los ajustes cachean el fallo', () => {
