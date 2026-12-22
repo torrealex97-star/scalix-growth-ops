@@ -1,4 +1,4 @@
-// GENERADO — no editar a mano. Fuente: OpenAPI de PostgREST (2026-12-22T11:56:43.173Z).
+// GENERADO — no editar a mano. Fuente: OpenAPI de PostgREST (2026-12-22T13:55:10.112Z).
 // Regenerar con: npm run tipos:bd  (y commitear). El test tests/esquema-tenant-invariante.test.mjs
 // comprueba que este artefacto sigue fresco respecto al esquema vivo.
 // Espejo exacto del esquema public de Supabase; los tipos de APP siguen en lib/types/database.ts.
@@ -6977,6 +6977,38 @@ export type EsquemaPublico = {
         created_at: string | undefined
       }
     }
+    StudentFormationMilestones: {
+      Row: {
+        id: string
+        tenant_id: string
+        formation_id: string
+        milestone: string
+        achieved_at: string
+        source: string
+        created_by: string | null
+        created_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        formation_id: string
+        milestone: string
+        achieved_at: string | undefined
+        source: string | undefined
+        created_by: string | null | undefined
+        created_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        formation_id: string | undefined
+        milestone: string | undefined
+        achieved_at: string | undefined
+        source: string | undefined
+        created_by: string | undefined
+        created_at: string | undefined
+      }
+    }
     StudentFormations: {
       Row: {
         id: string
@@ -6993,6 +7025,9 @@ export type EsquemaPublico = {
         created_by: string | null
         created_at: string
         updated_at: string
+        hub_first_view_at: string | null
+        hub_last_view_at: string | null
+        hub_tracking_since: string
       }
       Insert: {
         id: string | undefined
@@ -7009,6 +7044,9 @@ export type EsquemaPublico = {
         created_by: string | null | undefined
         created_at: string | undefined
         updated_at: string | undefined
+        hub_first_view_at: string | null | undefined
+        hub_last_view_at: string | null | undefined
+        hub_tracking_since: string | undefined
       }
       Update: {
         id: string | undefined
@@ -7025,6 +7063,9 @@ export type EsquemaPublico = {
         created_by: string | undefined
         created_at: string | undefined
         updated_at: string | undefined
+        hub_first_view_at: string | undefined
+        hub_last_view_at: string | undefined
+        hub_tracking_since: string | undefined
       }
     }
     StudentHubResources: {
@@ -7130,6 +7171,47 @@ export type EsquemaPublico = {
         is_terminal: boolean | undefined
         created_at: string | undefined
         updated_at: string | undefined
+      }
+    }
+    StudentOutreachLog: {
+      Row: {
+        id: string
+        tenant_id: string
+        formation_id: string
+        channel: string
+        template_key: string
+        message: string
+        outcome: string
+        notes: string | null
+        contacted_at: string
+        created_by: string | null
+        created_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        formation_id: string
+        channel: string
+        template_key: string
+        message: string
+        outcome: string
+        notes: string | null | undefined
+        contacted_at: string | undefined
+        created_by: string | null | undefined
+        created_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        formation_id: string | undefined
+        channel: string | undefined
+        template_key: string | undefined
+        message: string | undefined
+        outcome: string | undefined
+        notes: string | undefined
+        contacted_at: string | undefined
+        created_by: string | undefined
+        created_at: string | undefined
       }
     }
     Suggestions: {

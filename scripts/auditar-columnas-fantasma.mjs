@@ -308,10 +308,21 @@ export async function auditarColumnasFantasma({ raiz = raizPorDefecto, esquema =
         let col = m[2]
         let target = table
         if (col.includes('.')) {
-          const [rel, c] = col.split('.')
-          const relTable = tables.has(rel) ? rel : null
+          // Filtro sobre recurso embebido: `sales.contacts.tenant_id` recorre relaciones
+          // (`sales` → `contacts`) y la última parte es la columna. El parser anterior solo
+          // partía en dos y marcaba como fantasma la relación intermedia.
+          const partes = col.split('.')
+          let relTable = null
+          for (let i = 0; i < partes.length - 1; i++) {
+            const rel = partes[i]
+            if (!tables.has(rel)) {
+              relTable = null
+              break
+            }
+            relTable = rel
+          }
           if (!relTable) continue
-          col = c
+          col = partes[partes.length - 1]
           target = relTable
         }
         if (col.includes('>')) continue

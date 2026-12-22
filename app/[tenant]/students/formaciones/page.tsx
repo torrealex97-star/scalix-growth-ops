@@ -19,6 +19,7 @@ import {
   Users,
 } from 'lucide-react'
 import { SearchBox, normalizeText } from '@/components/ui/search-box'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
 import { useTenant } from '@/lib/tenant-context'
@@ -550,13 +551,13 @@ export default function FormacionesPage() {
   if (cargando && !datos) {
     return (
       <div className="p-6 space-y-6">
-        <div className="h-8 w-64 animate-pulse rounded bg-muted motion-reduce:animate-none" />
+        <Skeleton className="h-8 w-64 bg-muted" />
         <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
           {[1, 2, 3, 4].map((n) => (
-            <div key={n} className="dashboard-card h-24 animate-pulse motion-reduce:animate-none" />
+            <Skeleton key={n} className="dashboard-card h-24" />
           ))}
         </div>
-        <div className="dashboard-card h-40 animate-pulse motion-reduce:animate-none" />
+        <Skeleton className="dashboard-card h-40" />
       </div>
     )
   }
@@ -1129,8 +1130,8 @@ export default function FormacionesPage() {
 
               {recursosCargando ? (
                 <div className="space-y-2">
-                  <div className="h-16 animate-pulse rounded-lg border border-border bg-muted motion-reduce:animate-none" />
-                  <div className="h-16 animate-pulse rounded-lg border border-border bg-muted motion-reduce:animate-none" />
+                  <Skeleton className="h-16 rounded-lg border border-border bg-muted" />
+                  <Skeleton className="h-16 rounded-lg border border-border bg-muted" />
                 </div>
               ) : recursosError ? (
                 <div

@@ -1465,6 +1465,18 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
         help: 'Apagado por defecto. Al enviar casos a la agencia (CSV, correo o API) se pide a GHL revocar el acceso al curso; al marcarlos como recuperados se pide concederlo de nuevo. Necesita el webhook de onboarding/accesos de GHL configurado; sin él no se pausa nada y se avisa. Los botones manuales de cada caso funcionan aunque este interruptor esté apagado.',
       },
     ],
+    pasos: [
+      {
+        titulo: 'Decide los interruptores generales de recobro',
+        detalle:
+          'Estos dos interruptores son de toda la subcuenta y vienen apagados. Activa «Permitir el canal API» solo cuando tengas una agencia con API configurada y quieras que el cron diario sincronice estados; el CSV y el correo funcionan sin él. Activa «Pausar el acceso al curso» si quieres que al enviar un caso se revoque el acceso en GHL y se restaure al recuperarlo; sin el webhook de accesos de GHL no se pausa nada y la propia pantalla lo avisa. Los botones manuales de cada caso siguen disponibles aunque los interruptores estén apagados.',
+      },
+      {
+        titulo: 'Da de alta cada agencia en Finanzas › Morosidad › Recobro',
+        detalle:
+          'La URL, las rutas de exportación e importación y el token se guardan por agencia dentro de la pestaña Recobro de Morosidad, no en esta ficha. Crea primero la agencia con su canal (CSV, correo o API), pega las credenciales que te haya dado la agencia y prueba la exportación con un caso en borrador antes de enviar cartera real. El histórico de envíos y resultados queda en la misma pestaña.',
+      },
+    ],
   },
   {
     id: 'google',

@@ -392,9 +392,13 @@ export async function crearCaso(
   if (items.length > 0) {
     const { error: errItems } = await sb.from('recovery_case_items').insert(items)
     if (errItems) {
-      // Limpieza best-effort: no dejar un caso sin sus cuotas congeladas.
-      await sb.from('recovery_cases').delete().eq('id', caseId).eq('tenant_id', tenantId)
-      throw new Error(`No se pudieron guardar las cuotas del caso: ${errItems.message}`)
+      // Limpieza best-effort: no dejar un caso sin sus cuotas congeladas. Si la limpieza también
+      // falla, se declara en el error para no ocultar un caso huérfano.
+      const { error: errLimpieza } = await sb.from('recovery_cases').delete().eq('id', caseId).eq('tenant_id', tenantId)
+      throw new Error(
+        `No se pudieron guardar las cuotas del caso: ${errItems.message}` +
+          (errLimpieza ? `; tampoco se pudo limpiar el caso: ${errLimpieza.message}` : '')
+      )
     }
   }
   await registrarEvento(sb, tenantId, caseId, 'creado', 'borrador', notas || null, userId)

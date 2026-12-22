@@ -38,6 +38,9 @@ export const ORDEN_BORRADO = [
   // Journey del alumno: una fila de progreso por venta (20261207120000). Va antes de `sales` para que
   // el borrado no dependa solo del CASCADE y el recuento de la limpieza cuadre.
   'student_journey_progress',
+  // Formación del alumno (20261222180000): FK hacia sales; sus recursos, hitos y contactos caen por
+  // CASCADE al borrar la formación. Va antes de `sales` para no depender solo del CASCADE.
+  'student_formations',
   'sales',
 ] as const
 

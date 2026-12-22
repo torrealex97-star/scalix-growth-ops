@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Skeleton } from '@/components/ui/skeleton'
 import {
   AlertTriangle,
   Check,
@@ -368,12 +369,12 @@ export function CommissionInvoicePanel({
                 <p className="text-xs font-medium text-foreground">
                   Informe de tu actividad · {mayuscula(monthLabel(period))}
                 </p>
-                <span className="text-[11px] text-muted-foreground">Se guarda con tu factura para dirección</span>
+                <span className="text-2xs text-muted-foreground">Se guarda con tu factura para dirección</span>
               </div>
               {reporteCargando ? (
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Cargando informe">
                   {[0, 1, 2, 3].map((i) => (
-                    <div key={i} className="h-[58px] animate-pulse rounded-md border border-border/70 bg-card/50" />
+                    <Skeleton key={i} className="h-[58px] rounded-md border border-border/70 bg-card/50" />
                   ))}
                 </div>
               ) : reporteError ? (
@@ -391,7 +392,7 @@ export function CommissionInvoicePanel({
               ) : reporteCaller ? (
                 <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                   <div className="rounded-md border border-border/70 bg-card/60 px-2.5 py-2">
-                    <dt className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                    <dt className="flex items-center gap-1 text-2xs text-muted-foreground">
                       <Phone className="h-3 w-3 text-brand-400" aria-hidden /> Llamadas
                     </dt>
                     <dd className="mt-0.5 text-lg font-semibold tabular-nums text-foreground">
@@ -399,7 +400,7 @@ export function CommissionInvoicePanel({
                     </dd>
                   </div>
                   <div className="rounded-md border border-border/70 bg-card/60 px-2.5 py-2">
-                    <dt className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                    <dt className="flex items-center gap-1 text-2xs text-muted-foreground">
                       <MessageSquare className="h-3 w-3 text-brand-400" aria-hidden /> Seguimientos
                     </dt>
                     <dd className="mt-0.5 text-lg font-semibold tabular-nums text-foreground">
@@ -407,7 +408,7 @@ export function CommissionInvoicePanel({
                     </dd>
                   </div>
                   <div className="rounded-md border border-border/70 bg-card/60 px-2.5 py-2">
-                    <dt className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                    <dt className="flex items-center gap-1 text-2xs text-muted-foreground">
                       <ShoppingBag className="h-3 w-3 text-brand-400" aria-hidden /> Ventas
                     </dt>
                     <dd className="mt-0.5 text-lg font-semibold tabular-nums text-foreground">
@@ -415,7 +416,7 @@ export function CommissionInvoicePanel({
                     </dd>
                   </div>
                   <div className="rounded-md border border-border/70 bg-card/60 px-2.5 py-2">
-                    <dt className="text-[11px] text-muted-foreground">Comisión generada</dt>
+                    <dt className="text-2xs text-muted-foreground">Comisión generada</dt>
                     <dd className="mt-0.5 text-lg font-semibold tabular-nums text-foreground">
                       {formatCurrency(reporteCaller.importeVentas)}
                     </dd>
@@ -520,7 +521,7 @@ export function CommissionInvoicePanel({
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span>Factura de {monthLabel(myInvoiceForPeriod.period_month)} enviada</span>
                 <span
-                  className={`inline-flex items-center rounded-full border border-border bg-card/60 px-2 py-0.5 text-[11px] font-medium ${claseEstadoFactura(myInvoiceForPeriod.status)}`}
+                  className={`inline-flex items-center rounded-full border border-border bg-card/60 px-2 py-0.5 text-2xs font-medium ${claseEstadoFactura(myInvoiceForPeriod.status)}`}
                 >
                   {etiquetaEstadoFactura(myInvoiceForPeriod.status)}
                 </span>
@@ -745,7 +746,7 @@ export function CommissionInvoicePanel({
                           <div>{memberName(inv.user_id)}</div>
                           {inv.caller_report && (
                             <p
-                              className="mt-0.5 whitespace-nowrap text-[11px] text-muted-foreground"
+                              className="mt-0.5 whitespace-nowrap text-2xs text-muted-foreground"
                               title="Informe de la cold caller al enviar la factura"
                             >
                               {inv.caller_report.llamadas ?? 0} llam. · {inv.caller_report.seguimientos ?? 0} seguim. ·{' '}
@@ -762,9 +763,7 @@ export function CommissionInvoicePanel({
                         <td className="py-2 pr-3 align-top">
                           <span className={claseEstadoFactura(inv.status)}>{etiquetaEstadoFactura(inv.status)}</span>
                           {inv.status === 'rechazada' && inv.review_note && (
-                            <p className="mt-0.5 max-w-[14rem] break-words text-[11px] text-red-400">
-                              {inv.review_note}
-                            </p>
+                            <p className="mt-0.5 max-w-[14rem] break-words text-2xs text-red-400">{inv.review_note}</p>
                           )}
                         </td>
                         <td className="py-2 pr-3">

@@ -25,6 +25,9 @@ type FormacionHub = {
   source_platform: string
   access_url: string | null
   access_active: boolean
+  hub_first_view_at: string | null
+  hub_last_view_at: string | null
+  hub_tracking_since: string | null
   sales?: Relacion<{
     id: string
     tenant_id: string
@@ -68,7 +71,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ toke
     const { data: formacion, error: formacionError } = await sb
       .from('student_formations')
       .select(
-        'id, tenant_id, program_name, edition, cohort, start_date, source_platform, access_url, access_active, sales!inner(id, tenant_id, status, course_access_granted_at, course_access_revoked_at, contacts!inner(full_name, tenant_id))'
+        'id, tenant_id, program_name, edition, cohort, start_date, source_platform, access_url, access_active, hub_first_view_at, hub_last_view_at, hub_tracking_since, sales!inner(id, tenant_id, status, course_access_granted_at, course_access_revoked_at, contacts!inner(full_name, tenant_id))'
       )
       .eq('hub_token', token)
       .maybeSingle()
@@ -148,6 +151,21 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ toke
     }))
     const grupos = agruparRecursosPorEtapa(recursos, pasos)
     const plataforma = ETIQUETAS_PLATAFORMA[f.source_platform as Plataforma] ?? ETIQUETAS_PLATAFORMA.otra
+
+    // P2 — Marca real de visita al hub. La primera visita fija `hub_first_view_at` y el trigger de
+    // la migración crea el hito `primera_conexion`. Un fallo aquí no tumba el hub del alumno.
+    const ahora = new Date().toISOString()
+    const { error: visitaError } = await sb
+      .from('student_formations')
+      .update({
+        hub_last_view_at: ahora,
+        ...(f.hub_first_view_at ? {} : { hub_first_view_at: ahora }),
+      })
+      .eq('id', f.id)
+      .eq('tenant_id', f.tenant_id)
+    if (visitaError) {
+      console.error('[public-hub] no se pudo registrar la visita:', visitaError.message)
+    }
 
     return NextResponse.json(
       {
