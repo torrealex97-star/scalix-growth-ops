@@ -9,7 +9,12 @@ import { DEFAULT_PERIOD, getPeriodRange, toDateInputValue, type PeriodPreset } f
 import { formatNumber, formatPercent } from '@/lib/utils'
 import type { ResultadoFunnelEventos } from '@/lib/analytics/funnel-eventos'
 
-type Respuesta = ResultadoFunnelEventos & { truncated: boolean; eventosLeidos: number; ventanaHoras: number }
+type Respuesta = ResultadoFunnelEventos & {
+  truncated: boolean
+  eventosLeidos: number
+  ventanaHoras: number
+  agendaCrm?: boolean
+}
 
 const VENTANAS = [
   { horas: 24, label: '24 horas' },
@@ -71,9 +76,9 @@ export default function FunnelEventosPage() {
       <div>
         <h2 className="text-lg font-bold text-foreground">Funnel por eventos</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Personas que recorren los pasos en orden desde su primera visita, dentro de la ventana elegida. Solo cuenta lo
-          que llega por el tracking propio: una persona que salta un paso (p. ej. agenda sin visita registrada) no
-          aparece en los siguientes.
+          Personas que recorren los pasos en orden desde su primera visita, dentro de la ventana elegida. Las agendas y
+          asistencias se completan con las citas reales del CRM cuando el pixel no emite esos eventos; una persona que
+          salta un paso (p. ej. agenda sin visita registrada) no aparece en los siguientes.
         </p>
       </div>
 
@@ -124,6 +129,11 @@ export default function FunnelEventosPage() {
         <div role="status" className="rounded-lg border border-border bg-muted p-4 text-sm text-foreground">
           Hay más eventos de los que se pueden leer de una vez ({formatNumber(data.eventosLeidos)} leídos): las cifras
           pueden quedarse cortas. Acota el periodo.
+        </div>
+      )}
+      {data && data.agendaCrm === false && (
+        <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm text-amber-400">
+          No se pudieron leer las citas del CRM: la etapa «Agenda» solo cuenta eventos del pixel y puede quedar corta.
         </div>
       )}
 

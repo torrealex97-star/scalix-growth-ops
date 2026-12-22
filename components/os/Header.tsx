@@ -31,6 +31,7 @@ import { getInitials, cn, formatDateTime } from '@/lib/utils'
 import { FeedbackDialog } from '@/components/os/FeedbackDialog'
 import { GlobalSearch } from '@/components/os/GlobalSearch'
 import { useTenant, useTenantId } from '@/lib/tenant-context'
+import { DEFAULT_BRAND_NAME, type TenantBranding } from '@/lib/tenant-branding'
 import type { AppointmentStatus, User } from '@/lib/types/database'
 import type { Alerta } from '@/lib/metrics/alertas'
 import { esFalloVisible, pedir } from '@/lib/ui/pedir'
@@ -46,6 +47,7 @@ interface HeaderProps {
   menuOpen?: boolean
   title?: string
   isSuperAdmin?: boolean
+  branding: TenantBranding
 }
 
 type MissingLinkAppt = { id: string; appointment_datetime: string; contacts: { full_name: string | null } | null }
@@ -53,10 +55,12 @@ type PendingAttendance = MissingLinkAppt
 type TenantOption = { slug: string; name: string }
 const UNRESOLVED_STATUSES: AppointmentStatus[] = ['scheduled', 'confirmed', 'rescheduled']
 
-export function Header({ user, onMenuClick, menuOpen = false, title, isSuperAdmin }: HeaderProps) {
+export function Header({ user, onMenuClick, menuOpen = false, title, isSuperAdmin, branding }: HeaderProps) {
+  const [logoFailed, setLogoFailed] = useState(false)
   const role = user.roles.key as AppRole
   const tenant = useTenant()
   const tenantId = useTenantId()
+  const tenantBrandName = branding.name && branding.name !== DEFAULT_BRAND_NAME ? branding.name : tenant
   const router = useRouter()
   const [paymentCount, setPaymentCount] = useState(0)
   const [missing, setMissing] = useState<MissingLinkAppt[]>([])
@@ -482,6 +486,29 @@ export function Header({ user, onMenuClick, menuOpen = false, title, isSuperAdmi
             </button>
           </PopoverContent>
         </Popover>
+        <div className="hidden md:flex items-center gap-2 pl-3 ml-1 border-l border-border">
+          {branding.logoUrl && !logoFailed ? (
+            // URL del Storage configurable de cada instalación; next/image exigiría fijar todos los hosts.
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={branding.logoUrl}
+              alt=""
+              className="h-8 w-8 shrink-0 rounded-md object-contain bg-muted"
+              onError={() => setLogoFailed(true)}
+            />
+          ) : (
+            <span
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-brand-500/15 text-sm font-semibold text-brand-400"
+              aria-hidden="true"
+            >
+              {tenantBrandName.charAt(0).toUpperCase()}
+            </span>
+          )}
+          <div className="min-w-0 leading-tight text-right">
+            <p className="truncate max-w-[160px] text-sm font-semibold text-foreground">{tenantBrandName}</p>
+            <p className="text-2xs uppercase tracking-wide text-muted-foreground">Scalix Systems App</p>
+          </div>
+        </div>
       </div>
     </header>
   )

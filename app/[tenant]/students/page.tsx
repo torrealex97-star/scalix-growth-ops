@@ -160,10 +160,33 @@ function journeyStage(row: StudentRow): JourneyStage {
   return 'pendiente'
 }
 
+// Onboarding/graduación reales: además de las fechas de la venta, el paso del journey cuenta
+// (una alumna en Roleplay o Formación ya pasó el onboarding; Formación Finalizada es graduada).
+function estadoAlumno(
+  r: StudentRow,
+  pasoPorId: Map<string, PasoJourney>,
+  progreso: Record<string, string>
+): { onboarded: boolean; graduado: boolean } {
+  const paso = pasoPorId.get(progreso[r.id] ?? '')
+  const graduado = !!r.graduation_date || !!paso?.is_terminal
+  const categoriasPostOnboarding = ['Roleplay', 'Captación', 'Casos de éxito', 'Formación']
+  const onboarded =
+    !!r.onboarding_date ||
+    !!r.first_coaching_date ||
+    graduado ||
+    (!!paso && categoriasPostOnboarding.includes(paso.category))
+  return { onboarded, graduado }
+}
+
 // Vistas rápidas del funnel de onboarding (filtros del pipeline).
 type OnbView = 'all' | 'sin_click' | 'click' | 'agendado' | 'onboarded'
 
-function matchesOnbView(row: StudentRow, view: OnbView): boolean {
+function matchesOnbView(
+  row: StudentRow,
+  view: OnbView,
+  pasoPorId: Map<string, PasoJourney>,
+  progreso: Record<string, string>
+): boolean {
   switch (view) {
     case 'all':
       return true
@@ -177,7 +200,7 @@ function matchesOnbView(row: StudentRow, view: OnbView): boolean {
     case 'agendado':
       return !!row.onboarding_scheduled_at
     case 'onboarded':
-      return !!row.onboarding_date
+      return estadoAlumno(row, pasoPorId, progreso).onboarded
   }
 }
 
@@ -547,7 +570,7 @@ export default function StudentsPage() {
   // todas las demás opciones del selector y dejaría de verse dónde hay gente.
   const baseFiltrada = useMemo(() => {
     let base = filter === 'all' ? periodRows : periodRows.filter((r) => r.contacts?.engagement_score === filter)
-    if (onbView !== 'all') base = base.filter((r) => matchesOnbView(r, onbView))
+    if (onbView !== 'all') base = base.filter((r) => matchesOnbView(r, onbView, pasoPorId, progreso))
     const nq = normalizeText(q.trim())
     if (!nq) return base
     return base.filter(
@@ -556,7 +579,7 @@ export default function StudentsPage() {
         normalizeText(r.contacts?.email || '').includes(nq) ||
         normalizeText(r.products?.name || '').includes(nq)
     )
-  }, [periodRows, filter, onbView, q])
+  }, [periodRows, filter, onbView, q, pasoPorId, progreso])
 
   const filtered = useMemo(() => {
     if (!filtroJourney) return baseFiltrada
@@ -571,9 +594,9 @@ export default function StudentsPage() {
   const funnel = useMemo(() => {
     const enviados = periodRows.filter((r) => r.accesos_enviados_at).length
     const clicks = periodRows.filter((r) => r.accesos_abiertos_at).length
-    const agendados = periodRows.filter((r) => r.onboarding_scheduled_at).length
-    const onboarded = periodRows.filter((r) => r.onboarding_date).length
-    const sinClick = periodRows.filter((r) => matchesOnbView(r, 'sin_click')).length
+    const agendados = periodRows.filter((r) => r.onboarding_scheduled_at || r.onboarding_date).length
+    const onboarded = periodRows.filter((r) => estadoAlumno(r, pasoPorId, progreso).onboarded).length
+    const sinClick = periodRows.filter((r) => matchesOnbView(r, 'sin_click', pasoPorId, progreso)).length
     return {
       enviados,
       clicks,
@@ -583,9 +606,10 @@ export default function StudentsPage() {
       // Sin accesos enviados no hay % que calcular: «0 %» se leía como que nadie hizo click (F22).
       clickPct: razon(clicks, enviados),
       agendadoPct: razon(agendados, enviados),
-      onboardedPct: razon(onboarded, agendados),
+      // Onboarded puede venir de fecha o del journey: se mide sobre el total del periodo para no pasar del 100 %.
+      onboardedPct: razon(onboarded, periodRows.length),
     }
-  }, [periodRows])
+  }, [periodRows, pasoPorId, progreso])
 
   const progressById = useMemo(() => {
     const map = new Map<string, ProgramProgress>()
@@ -604,8 +628,13 @@ export default function StudentsPage() {
 
   const kpis = useMemo(() => {
     const total = periodRows.length
-    const onboarded = periodRows.filter((r) => r.onboarding_date).length
-    const graduados = periodRows.filter((r) => r.graduation_date).length
+    const onboarded = periodRows.filter((r) => estadoAlumno(r, pasoPorId, progreso).onboarded).length
+    const graduados = periodRows.filter((r) => estadoAlumno(r, pasoPorId, progreso).graduado).length
+    const enCoaching = periodRows.filter(
+      (r) => !!r.first_coaching_date && !estadoAlumno(r, pasoPorId, progreso).graduado
+    ).length
+    // Devoluciones = ventas devueltas/contracargo del periodo sobre las ventas reales (sin reservas ni canceladas).
+    const devueltas = periodRows.filter((r) => r.status === 'refunded' || r.status === 'chargeback').length
     const npsValues = periodRows.map((r) => r.contacts?.nps).filter((n): n is number => n !== null && n !== undefined)
     const npsAvg = npsValues.length ? npsValues.reduce((a, b) => a + b, 0) / npsValues.length : null
     const engagementCounts: Record<EngagementScore, number> = { bajo: 0, medio: 0, alto: 0 }
@@ -617,10 +646,12 @@ export default function StudentsPage() {
       total,
       onboardedPct: razon(onboarded, total),
       graduadosPct: razon(graduados, total),
+      enCoachingPct: razon(enCoaching, total),
+      devolucionesPct: razon(devueltas, total),
       npsAvg,
       engagementCounts,
     }
-  }, [periodRows])
+  }, [periodRows, pasoPorId, progreso])
 
   // Tarjetas del kanban: solo lo que la columna necesita (nombre, contacto, importe y paso), sin la fila entera.
   const tarjetas: EstudianteKanban[] = useMemo(
@@ -739,7 +770,7 @@ export default function StudentsPage() {
         }
       />
 
-      <div className="grid grid-cols-2 md:grid-cols-6 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-4">
         <div className="dashboard-card p-4">
           <p className="text-xs text-muted-foreground">Total alumnos</p>
           <p className="text-2xl font-bold text-foreground mt-1">{kpis.total}</p>
@@ -759,6 +790,18 @@ export default function StudentsPage() {
           <p className="text-3xs text-muted-foreground mt-1">{detalleMuestra(kpis.graduadosPct)}</p>
         </div>
         <div className="dashboard-card p-4">
+          <p className="text-xs text-muted-foreground">% En coaching</p>
+          <p className="text-2xl font-bold text-blue-400 mt-1">{formatPercent(kpis.enCoachingPct.valor, 0)}</p>
+          <p className="text-3xs text-muted-foreground mt-1">{detalleMuestra(kpis.enCoachingPct)}</p>
+        </div>
+        <div className="dashboard-card p-4">
+          <p className="text-xs text-muted-foreground">% Devoluciones</p>
+          <p className="text-2xl font-bold text-red-400 mt-1">{formatPercent(kpis.devolucionesPct.valor, 0)}</p>
+          <p className="text-3xs text-muted-foreground mt-1">
+            {detalleMuestra(kpis.devolucionesPct)} · ventas devueltas o con contracargo
+          </p>
+        </div>
+        <div className="dashboard-card p-4">
           <p className="text-xs text-muted-foreground">NPS medio</p>
           <p className="text-2xl font-bold text-foreground mt-1">
             {kpis.npsAvg !== null ? kpis.npsAvg.toFixed(1) : '—'}
@@ -766,11 +809,15 @@ export default function StudentsPage() {
         </div>
         <div className="dashboard-card p-4">
           <p className="text-xs text-muted-foreground mb-1">Engagement</p>
-          <div className="flex items-center gap-2 text-xs">
-            <span className="text-red-400">B {kpis.engagementCounts.bajo}</span>
-            <span className="text-amber-400">M {kpis.engagementCounts.medio}</span>
-            <span className="text-emerald-400">A {kpis.engagementCounts.alto}</span>
-          </div>
+          {Object.values(kpis.engagementCounts).some((n) => n > 0) ? (
+            <div className="flex items-center gap-2 text-xs">
+              <span className="text-red-400">B {kpis.engagementCounts.bajo}</span>
+              <span className="text-amber-400">M {kpis.engagementCounts.medio}</span>
+              <span className="text-emerald-400">A {kpis.engagementCounts.alto}</span>
+            </div>
+          ) : (
+            <p className="text-2xl font-bold text-foreground mt-1">—</p>
+          )}
         </div>
       </div>
 
@@ -804,10 +851,16 @@ export default function StudentsPage() {
           <FunnelStat
             label="Onboarded"
             value={funnel.onboarded}
-            sub={subRazon(funnel.onboardedPct, 'agendados')}
+            sub={subRazon(funnel.onboardedPct, 'alumnos')}
             tone="brand"
           />
         </div>
+        {funnel.onboarded > funnel.agendados && (
+          <p className="mt-3 text-2xs text-muted-foreground">
+            No todas las alumnas onboarded tienen cita de onboarding registrada: «Onboarded» se calcula con la fecha de
+            onboarding o el paso del journey.
+          </p>
+        )}
       </div>
 
       <SearchBox

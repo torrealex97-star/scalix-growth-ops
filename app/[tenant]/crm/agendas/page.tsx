@@ -757,9 +757,9 @@ export default function AppointmentsPage() {
         : meta.campaign.name
           ? `Campaña: ${meta.campaign.name}`
           : meta.ad.externalId
-            ? `Ad ID no identificado: ${meta.ad.externalId}`
+            ? `Ad ID sin nombre: ${meta.ad.externalId}`
             : meta.campaign.externalId
-              ? `Campaign ID no identificado: ${meta.campaign.externalId}`
+              ? `Campaign ID sin nombre: ${meta.campaign.externalId}`
               : null
       return metaDetail ? { ...origin, detail: `${origin.detail} · ${metaDetail}` } : origin
     },
@@ -1512,9 +1512,13 @@ export default function AppointmentsPage() {
                 ? `: ${meta.ad.name}`
                 : meta.campaign.name
                   ? `: ${meta.campaign.name}`
-                  : a.utm_source && !/^\d{10,30}$/.test(a.utm_source)
-                    ? `: ${a.utm_source}`
-                    : ': sin resolver'}
+                  : a.utm_content && !/^\d{10,30}$/.test(a.utm_content)
+                    ? `: ${a.utm_content}`
+                    : a.utm_campaign && !/^\d{10,30}$/.test(a.utm_campaign)
+                      ? `: ${a.utm_campaign}`
+                      : a.utm_source && !/^\d{10,30}$/.test(a.utm_source)
+                        ? `: ${a.utm_source}`
+                        : ': sin resolver'}
             </Badge>
           ) : (
             <Badge className="border text-xs bg-zinc-500/20 text-muted-foreground border-border/30">Sin UTM</Badge>
@@ -1526,8 +1530,16 @@ export default function AppointmentsPage() {
         header: 'Campaña / anuncio',
         cell: ({ row }) => {
           const meta = metaAttributionFor(row.original)
-          const campaignLabel = meta.campaign.name ?? (meta.campaign.externalId ? 'Campaña no identificada' : null)
-          const adLabel = meta.ad.name ?? (meta.ad.externalId ? 'Anuncio no identificado' : null)
+          const crudo = (v: string | null | undefined) => {
+            const t = (v ?? '').trim()
+            return t && !/^\d{10,30}$/.test(t) ? t : null
+          }
+          const campaignLabel =
+            meta.campaign.name ??
+            crudo(row.original.utm_campaign) ??
+            (meta.campaign.externalId ? 'Campaña no identificada' : null)
+          const adLabel =
+            meta.ad.name ?? crudo(row.original.utm_content) ?? (meta.ad.externalId ? 'Anuncio sin nombre' : null)
           if (!campaignLabel && !adLabel) return <span className="text-muted-foreground text-sm">—</span>
           const audit = [
             meta.campaign.externalId && `Campaign ID: ${meta.campaign.externalId}`,

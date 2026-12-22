@@ -5,7 +5,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
-import { FileText, Plus, ExternalLink, Send, Webhook } from 'lucide-react'
+import { FileText, Plus, ExternalLink, Send, Webhook, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { formatDate } from '@/lib/utils'
 import { SearchBox, normalizeText } from '@/components/ui/search-box'
@@ -54,6 +54,8 @@ export default function ContratosPage() {
   const [q, setQ] = useState('')
   const [showNew, setShowNew] = useState(false)
   const [nc, setNc] = useState({ contact_id: '', title: '', url: '', status: 'pendiente' })
+  const [importing, setImporting] = useState(false)
+  const puedeImportar = !!sesion && (sesion.isSuperAdmin || ['admin', 'director', 'manager'].includes(sesion.rol ?? ''))
 
   // Estable entre renders: el efecto lo recarga solo si cambia la subcuenta.
   const load = useCallback(async () => {
@@ -126,6 +128,30 @@ export default function ContratosPage() {
     load()
   }
 
+  const importFromGhl = async () => {
+    setImporting(true)
+    try {
+      const res = await fetch(`/api/${tenant}/evergreen/contracts/import-ghl`, { method: 'POST' })
+      const body = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        toast.error('No se pudo importar de GHL', { description: body?.error })
+        return
+      }
+      toast.success(`Contratos importados: ${body.importados}`, {
+        description: `${body.omitidos} ya estaban · ${body.sinContacto} sin contacto vinculado${
+          body.completo === false ? ' · lectura parcial de GHL' : ''
+        }`,
+      })
+      load()
+    } catch (e) {
+      toast.error('No se pudo importar de GHL', {
+        description: e instanceof Error ? e.message : undefined,
+      })
+    } finally {
+      setImporting(false)
+    }
+  }
+
   const total = contracts.length
   const firmados = contracts.filter((c) => c.status === 'firmado').length
   const pendientes = contracts.filter((c) => c.status === 'pendiente').length
@@ -151,6 +177,16 @@ export default function ContratosPage() {
         </div>
         <div className="flex items-center gap-3">
           <SearchBox value={q} onChange={setQ} placeholder="Buscar por alumno, título o estado..." />
+          {puedeImportar && (
+            <button
+              onClick={importFromGhl}
+              disabled={importing}
+              className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm border border-border bg-card text-foreground hover:border-brand-500/60 disabled:opacity-60 whitespace-nowrap"
+            >
+              <RefreshCw className={`w-4 h-4 ${importing ? 'animate-spin' : ''}`} />
+              {importing ? 'Importando…' : 'Importar de GHL'}
+            </button>
+          )}
           <button
             onClick={() => setShowNew(true)}
             className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm bg-brand-600 text-white hover:bg-brand-500 whitespace-nowrap"

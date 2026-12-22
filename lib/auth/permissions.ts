@@ -111,11 +111,8 @@ const DEPARTMENT_PREFIXES: Record<Department, string[]> = {
     // Panel de lanzamientos: el calendario/activo vive por subcuenta y el webhook de GHL apunta
     // leads al lanzamiento abierto. Sin prefijo, el filtro del menú lo escondería para todos.
     '/lanzamiento',
-    // Parte de escalado: el resumen diario/semanal/mensual cruza marketing y ventas; cuelga de marketing
-    // porque su núcleo es el embudo de captación. Sin prefijo, el menú lo escondería para todos los roles.
-    '/parte',
   ],
-  producto: ['/students', '/csm-events', '/drops', '/contratos'],
+  producto: ['/students', '/drops', '/contratos'],
   // '/dashboard' y '/unit-economics' viven aquí porque la sección "Dirección" se disolvió: sus
   // páginas (Cohortes, I&G) ya viven bajo /finanzas/analitica, y el resto de KPIs generales de
   // liderazgo (Dashboard, Unit Economics) se agrupan con Finanzas a efectos de permisos.
@@ -143,8 +140,8 @@ export const NAV_PAGES: { href: string; label: string; dept: Department }[] = [
   { href: '/analitica/ranking', label: 'Analítica · Ranking', dept: 'ventas' },
   { href: '/analitica/actividad', label: 'Analítica · Actividad (+ KPI diario)', dept: 'ventas' },
   { href: '/comisiones', label: 'Comisiones', dept: 'ventas' },
-  { href: '/llamadas', label: 'Cold calling · Mis llamadas', dept: 'ventas' },
-  { href: '/cold-calling', label: 'Cold calling · Equipo', dept: 'ventas' },
+  { href: '/llamadas', label: 'Llamadas', dept: 'ventas' },
+  { href: '/cold-calling', label: 'Llamadas · panel del equipo', dept: 'ventas' },
   { href: '/tasks', label: 'Tareas', dept: 'ventas' },
   { href: '/recursos/enlaces', label: 'Recursos de venta · Enlaces', dept: 'ventas' },
   { href: '/recursos/biblioteca', label: 'Recursos de venta · Biblioteca', dept: 'ventas' },
@@ -153,7 +150,6 @@ export const NAV_PAGES: { href: string; label: string; dept: Department }[] = [
   { href: '/recursos/contratos-producto', label: 'Recursos de venta · Contratos de producto', dept: 'ventas' },
   { href: '/funnels', label: 'Funnels', dept: 'marketing' },
   { href: '/lanzamiento', label: 'Lanzamientos', dept: 'marketing' },
-  { href: '/parte', label: 'Parte de escalado', dept: 'marketing' },
   { href: '/marketing/adquisicion/campanas', label: 'Adquisición · Campañas', dept: 'marketing' },
   { href: '/marketing/adquisicion/atribucion', label: 'Adquisición · Atribución', dept: 'marketing' },
   { href: '/marketing/adquisicion/vsl', label: 'Adquisición · VSL', dept: 'marketing' },
@@ -175,7 +171,6 @@ export const NAV_PAGES: { href: string; label: string; dept: Department }[] = [
   { href: '/setting-ai', label: 'Setting AI', dept: 'marketing' },
   { href: '/conversaciones', label: 'Conversaciones', dept: 'marketing' },
   { href: '/students', label: 'Alumnos', dept: 'producto' },
-  { href: '/csm-events', label: 'Eventos CSM', dept: 'producto' },
   { href: '/students/feedback', label: 'Feedback de alumnos', dept: 'producto' },
   { href: '/students/feedback/profesores', label: 'Feedback · Profesores', dept: 'producto' },
   { href: '/students/feedback/respuestas', label: 'Feedback · Respuestas', dept: 'producto' },
@@ -353,7 +348,7 @@ const ROLE_ALLOWED_PREFIXES: Partial<Record<AppRole, string[]>> = {
   ],
   adscripcion: ['/marketing/adquisicion/campanas', '/marketing/adquisicion/atribucion', '/settings/data-health'],
   editor: ['/instagram', '/marketing/contenido', '/marketing/adquisicion/vsl', '/recursos/testimonios'],
-  csm: ['/students', '/csm-events', '/drops', '/recursos/testimonios'],
+  csm: ['/students', '/drops', '/recursos/testimonios'],
   // cobros ganó acceso a la pestaña Conciliación (antes inexistente): cotejar SUS PROPIOS cobros
   // contra Stripe/seQura/transferencias es una extensión directa de gestionar Cobros, no un área
   // administrativa nueva — no gana Devoluciones, que siempre fue solo-liderazgo.

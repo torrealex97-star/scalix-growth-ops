@@ -747,6 +747,11 @@ export function AppointmentDetail({
 
   const isCancelled = CANCELLED_STATUSES.includes(appointment.status)
 
+  const utmLegible = (v: string | null | undefined) => {
+    const t = (v ?? '').trim()
+    return t && !/^\d{10,30}$/.test(t) ? t : null
+  }
+
   const fields = [
     { label: 'Telefono', value: appointment.contacts?.phone },
     { label: 'Instagram', value: appointment.contacts?.instagram },
@@ -754,15 +759,27 @@ export function AppointmentDetail({
     { label: 'Procedencia', value: displayedLeadOrigin.detail },
     {
       label: 'Campaña de Meta',
-      value: metaAttribution?.campaign.name ?? (metaAttribution?.campaign.externalId ? 'Campaña no identificada' : '—'),
+      value:
+        metaAttribution?.campaign.name ??
+        utmLegible(appointment.utm_campaign) ??
+        (metaAttribution?.campaign.externalId ? 'Campaña no identificada' : '—'),
     },
     { label: 'Campaign ID', value: metaAttribution?.campaign.externalId ?? '—' },
     {
       label: 'Anuncio de Meta',
-      value: metaAttribution?.ad.name ?? (metaAttribution?.ad.externalId ? 'Anuncio no identificado' : '—'),
+      value:
+        metaAttribution?.ad.name ??
+        utmLegible(appointment.utm_content) ??
+        (metaAttribution?.ad.externalId ? 'Anuncio sin nombre' : '—'),
     },
     { label: 'Ad ID', value: metaAttribution?.ad.externalId ?? '—' },
-    { label: 'Conjunto de anuncios', value: metaAttribution?.adSet.name ?? '—' },
+    {
+      label: 'Conjunto de anuncios',
+      value:
+        metaAttribution?.adSet.name ??
+        utmLegible(appointment.utm_term) ??
+        (metaAttribution?.adSet.externalId ? 'Conjunto sin nombre' : '—'),
+    },
     { label: 'Ad Set ID', value: metaAttribution?.adSet.externalId ?? '—' },
     { label: 'Fuente', value: appointment.source ?? '—' },
     { label: 'Pipeline', value: appointment.pipeline_name ?? '—' },

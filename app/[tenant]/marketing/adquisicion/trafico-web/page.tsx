@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { Users, Activity, FileText, Target } from 'lucide-react'
+import { Users, Activity, FileText, Target, MousePointerClick, LogOut, Globe2, MonitorSmartphone } from 'lucide-react'
 import { useTenant } from '@/lib/tenant-context'
 import { addDaysYmd, businessToday } from '@/lib/dates/business'
 import { KPICard } from '@/components/os/DashboardKPICard'
@@ -18,25 +18,50 @@ type Respuesta = {
   periodo: { from: string; to: string; prevFrom: string; prevTo: string }
 }
 
-function deltaProps(curr: number | null, prev: number | null) {
+function deltaProps(curr: number | null, prev: number | null, invertir = false) {
   if (curr === null || prev === null) return {}
   const d = pctDelta(curr, prev)
   if (d === null) return {}
+  const delta = Math.round(d * 10) / 10
+  const sube = delta > 0
+  const baja = delta < 0
   return {
-    delta: Math.abs(d),
-    deltaType: d > 0 ? ('up' as const) : d < 0 ? ('down' as const) : ('neutral' as const),
-    deltaSentiment: d > 0 ? ('positive' as const) : d < 0 ? ('negative' as const) : ('neutral' as const),
+    delta,
+    deltaType: sube ? ('up' as const) : baja ? ('down' as const) : ('neutral' as const),
+    deltaSentiment: invertir
+      ? sube
+        ? ('negative' as const)
+        : baja
+          ? ('positive' as const)
+          : ('neutral' as const)
+      : sube
+        ? ('positive' as const)
+        : baja
+          ? ('negative' as const)
+          : ('neutral' as const),
   }
 }
 
-function TopLista({ titulo, filas, vacio }: { titulo: string; filas: FilaConteo[]; vacio: string }) {
+function TopLista({
+  titulo,
+  filas,
+  vacio,
+  icono: Icono,
+}: {
+  titulo: string
+  filas: FilaConteo[]
+  vacio: string
+  icono: React.ElementType
+}) {
   return (
     <div className="dashboard-card p-5">
-      <h3 className="mb-3 text-sm font-semibold text-foreground">{titulo}</h3>
+      <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-foreground">
+        <Icono className="h-4 w-4 text-brand-400" aria-hidden /> {titulo}
+      </h3>
       {filas.length === 0 ? (
         <p className="py-6 text-center text-sm text-muted-foreground">{vacio}</p>
       ) : (
-        <ul className="space-y-2">
+        <ul className="space-y-3">
           {filas.map((f) => (
             <li key={f.clave} className="text-sm">
               <div className="flex items-center justify-between gap-3">
@@ -44,13 +69,13 @@ function TopLista({ titulo, filas, vacio }: { titulo: string; filas: FilaConteo[
                   {f.clave}
                 </span>
                 <span className="tabular-nums text-muted-foreground">
-                  {formatNumber(f.visitantes)} · {formatPercent(f.porcentaje, 0)}
+                  {formatNumber(f.visitantes)} <span className="text-xs">· {formatPercent(f.porcentaje, 0)}</span>
                 </span>
               </div>
-              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
+              <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-muted" aria-hidden>
                 <div
-                  className="h-full rounded-full"
-                  style={{ width: `${Math.min(100, f.porcentaje)}%`, background: 'hsl(var(--brand-500) / 0.7)' }}
+                  className="h-full rounded-full bg-brand-500/80"
+                  style={{ width: `${Math.max(2, Math.min(100, f.porcentaje))}%` }}
                 />
               </div>
             </li>
@@ -71,8 +96,6 @@ export default function TraficoWebPage() {
   const [error, setError] = useState<string | null>(null)
 
   const range = useMemo(() => getPeriodRange(preset, customFrom, customTo), [preset, customFrom, customTo])
-  // «Todo el periodo» no tiene fechas: las APIs aceptan como máximo 12 meses, así que se pide ese rango
-  // explícito y se avisa en pantalla (antes caía en silencio a los últimos 30 días del servidor).
   const hoy = businessToday()
   const todoElPeriodo = preset === 'all'
   const desde = todoElPeriodo ? addDaysYmd(hoy, -364) : range.from ? toDateInputValue(range.from) : ''
@@ -108,13 +131,21 @@ export default function TraficoWebPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-lg font-bold text-foreground">Tráfico web</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Visitas del tracking propio, sin cookies de terceros. Se cuentan personas y sesiones distintas, no recargas.
-          La fuente de cada persona es la de su primera visita del periodo. Los bots detectados se excluyen de las
-          cifras y se cuentan aparte.
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="flex items-center gap-2 text-lg font-bold text-foreground">
+            <Globe2 className="h-5 w-5 text-brand-400" /> Tráfico web
+          </h2>
+          <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
+            Analítica propia sin cookies de terceros: visitantes, sesiones, fuentes, páginas y conversión. La fuente de
+            cada persona es la de su primera visita del periodo; los bots se excluyen y se cuentan aparte.
+          </p>
+        </div>
+        {data && (
+          <p className="text-xs text-muted-foreground">
+            Periodo: {data.periodo.from} → {data.periodo.to}
+          </p>
+        )}
       </div>
 
       <PeriodFilterBar
@@ -139,19 +170,19 @@ export default function TraficoWebPage() {
       )}
 
       {error && (
-        <div role="alert" className="rounded-lg border border-border bg-muted p-4 text-sm text-foreground">
+        <div role="alert" className="rounded-lg border border-red-500/30 bg-red-500/5 p-4 text-sm text-red-400">
           {error}
         </div>
       )}
       {data?.truncated && (
-        <div role="status" className="rounded-lg border border-border bg-muted p-4 text-sm text-foreground">
+        <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-4 text-sm text-amber-400">
           Hay más eventos de los que se pueden leer de una vez: las cifras pueden quedarse cortas. Acota el periodo.
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
         <KPICard
-          title="Visitantes"
+          title="Visitantes únicos"
           value={a ? formatNumber(a.visitantes) : '—'}
           icon={Users}
           loading={loading}
@@ -175,11 +206,27 @@ export default function TraficoWebPage() {
           {...deltaProps(a?.paginasVistas ?? null, p?.paginasVistas ?? null)}
         />
         <KPICard
+          title="Páginas por sesión"
+          value={a?.paginasPorSesion == null ? '—' : formatNumber(a.paginasPorSesion, { maximumFractionDigits: 2 })}
+          icon={MousePointerClick}
+          loading={loading}
+          description="Media de páginas vistas dentro de cada sesión"
+          {...deltaProps(a?.paginasPorSesion ?? null, p?.paginasPorSesion ?? null)}
+        />
+        <KPICard
+          title="Rebote"
+          value={a?.tasaRebote == null ? '—' : formatPercent(a.tasaRebote, 1)}
+          icon={LogOut}
+          loading={loading}
+          description="Sesiones con una sola página vista"
+          {...deltaProps(a?.tasaRebote ?? null, p?.tasaRebote ?? null, true)}
+        />
+        <KPICard
           title="Conversión a lead"
           value={a?.conversion == null ? '—' : formatPercent(a.conversion, 1)}
           icon={Target}
           loading={loading}
-          compareLabel={comparar}
+          description="Leads / visitantes únicos del periodo"
           {...deltaProps(a?.conversion ?? null, p?.conversion ?? null)}
         />
       </div>
@@ -192,31 +239,74 @@ export default function TraficoWebPage() {
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <TopLista
-            titulo="Fuentes de tráfico"
-            filas={a?.topFuentes ?? []}
-            vacio={loading ? 'Cargando…' : 'Sin fuentes todavía.'}
-          />
-          <TopLista
-            titulo="Dispositivos"
-            filas={a?.topDispositivos ?? []}
-            vacio={loading ? 'Cargando…' : 'Sin datos de dispositivo todavía (solo eventos nuevos).'}
-          />
-          <TopLista
-            titulo="Países"
-            filas={a?.topPaises ?? []}
-            vacio={loading ? 'Cargando…' : 'Sin datos de país todavía (solo eventos nuevos).'}
-          />
-          <TopLista
-            titulo="Páginas más vistas"
-            filas={(a?.topPaginas ?? []).map((f) => ({
-              ...f,
-              clave: `${f.clave} · ${formatNumber(f.leads)} leads · ${formatNumber(f.formularios)} formularios`,
-            }))}
-            vacio={loading ? 'Cargando…' : 'Sin páginas todavía.'}
-          />
-        </div>
+        <>
+          <div className="dashboard-card overflow-x-auto p-5">
+            <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-foreground">
+              <FileText className="h-4 w-4 text-brand-400" aria-hidden /> Páginas más visitadas
+            </h3>
+            {(a?.topPaginas?.length ?? 0) === 0 ? (
+              <p className="py-6 text-center text-sm text-muted-foreground">
+                {loading ? 'Cargando…' : 'Sin páginas todavía.'}
+              </p>
+            ) : (
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-border text-left text-xs uppercase tracking-wider text-muted-foreground">
+                    <th className="py-2 pr-3 font-medium">Página</th>
+                    <th className="py-2 pr-3 text-right font-medium">Visitantes</th>
+                    <th className="py-2 pr-3 text-right font-medium">% del total</th>
+                    <th className="py-2 pr-3 text-right font-medium">Leads</th>
+                    <th className="py-2 text-right font-medium">Formularios</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {a?.topPaginas.map((fila) => (
+                    <tr key={fila.clave} className="border-b border-border/50 last:border-0">
+                      <td className="py-2.5 pr-3 text-foreground">
+                        <span className="block max-w-[420px] truncate" title={fila.clave}>
+                          {fila.clave}
+                        </span>
+                      </td>
+                      <td className="py-2.5 pr-3 text-right tabular-nums text-foreground">
+                        {formatNumber(fila.visitantes)}
+                      </td>
+                      <td className="py-2.5 pr-3 text-right tabular-nums text-muted-foreground">
+                        {formatPercent(fila.porcentaje, 0)}
+                      </td>
+                      <td className="py-2.5 pr-3 text-right tabular-nums text-foreground">
+                        {formatNumber(fila.leads)}
+                      </td>
+                      <td className="py-2.5 text-right tabular-nums text-foreground">
+                        {formatNumber(fila.formularios)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+            <TopLista
+              titulo="Fuentes de tráfico"
+              icono={Globe2}
+              filas={a?.topFuentes ?? []}
+              vacio={loading ? 'Cargando…' : 'Sin fuentes todavía.'}
+            />
+            <TopLista
+              titulo="Dispositivos"
+              icono={MonitorSmartphone}
+              filas={a?.topDispositivos ?? []}
+              vacio={loading ? 'Cargando…' : 'Sin datos de dispositivo todavía (solo eventos nuevos).'}
+            />
+            <TopLista
+              titulo="Países"
+              icono={Globe2}
+              filas={a?.topPaises ?? []}
+              vacio={loading ? 'Cargando…' : 'Sin datos de país todavía (solo eventos nuevos).'}
+            />
+          </div>
+        </>
       )}
       {!loading && !error && a && a.bots > 0 && (
         <p className="text-xs text-muted-foreground">

@@ -26,12 +26,21 @@ export type FilaConversacionE = {
   created_at: string
   /** Etiquetas de la conversación; «cualificada» (puesta en GHL o en la bandeja) marca ese paso. */
   labels?: string[] | null
+  /** Persona asignada a la conversación en la bandeja (si existe). */
+  assignee_id?: string | null
+  assignee_name?: string | null
 }
 export type FilaMensajeE = { conversation_id: string; direction: string; author: string; sent_at: string }
 /** Mensaje SALIENTE que contiene el enlace de agenda (lo filtra la consulta; aquí solo se cuenta). */
 export type FilaEnlaceE = { conversation_id: string; sent_at: string }
 export type FilaOrigenE = { conversation_id: string; tipo: unknown; publicacion?: unknown }
-export type FilaCitaE = { contact_id: string | null; created_at: string; status: string | null }
+export type FilaCitaE = {
+  contact_id: string | null
+  created_at: string
+  status: string | null
+  /** Setter que tiene asignada la cita en el CRM (para el embudo por setter). */
+  setter_id?: string | null
+}
 export type FilaVentaE = {
   contact_id: string | null
   sale_date: string | null
@@ -52,6 +61,8 @@ export type EntradaEmbudo = {
   /** Periodo en días, contando hasta `ahora`. */
   dias: number
   ahora: Date
+  /** Nombres legibles de setter por id (opcional; si falta se usa el id). */
+  nombresSetter?: Record<string, string>
 }
 
 export type DiaEmbudo = {
@@ -89,10 +100,20 @@ export type PasosEmbudo = {
 
 export type FilaOrigenEmbudo = { origen: Origen } & PasosEmbudo
 
+export type FilaSetterEmbudo = {
+  setterId: string | null
+  nombre: string
+  iniciadas: number
+  conEnlace: number | null
+  agendadas: number
+  ventas: number
+}
+
 export type ResultadoEmbudo = {
   dias: DiaEmbudo[]
   embudo: PasosEmbudo
   porOrigen: FilaOrigenEmbudo[]
+  porSetter: FilaSetterEmbudo[]
 }
 
 // ─── Utilidades ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -204,6 +225,8 @@ export function calcularEmbudo(e: EntradaEmbudo): ResultadoEmbudo {
     inicio: string // primer mensaje de cualquiera de sus conversaciones
     conversaciones: string[]
     origen: Origen
+    setterId: string | null
+    setterNombre: string | null
   }
   const personas = new Map<string, Persona>()
   const cualificadas = new Set(e.conversaciones.filter((c) => c.labels?.includes('cualificada')).map((c) => c.id))
@@ -218,9 +241,24 @@ export function calcularEmbudo(e: EntradaEmbudo): ResultadoEmbudo {
     const origen: Origen = origenDeclarado.get(c.id) ?? (primero?.direction === 'saliente' ? 'apertura' : 'privado')
     const clave = c.contact_id ?? `conv:${c.id}`
     const previa = personas.get(clave)
-    if (!previa) personas.set(clave, { clave, contacto: c.contact_id, inicio, conversaciones: [c.id], origen })
+    const setterId = c.assignee_id ?? null
+    const setterNombre = c.assignee_name?.trim() || null
+    if (!previa)
+      personas.set(clave, {
+        clave,
+        contacto: c.contact_id,
+        inicio,
+        conversaciones: [c.id],
+        origen,
+        setterId,
+        setterNombre,
+      })
     else {
       previa.conversaciones.push(c.id)
+      if (!previa.setterId && setterId) {
+        previa.setterId = setterId
+        previa.setterNombre = setterNombre
+      }
       if (inicio < previa.inicio) {
         previa.inicio = inicio
         previa.origen = origen
@@ -240,6 +278,7 @@ export function calcularEmbudo(e: EntradaEmbudo): ResultadoEmbudo {
 
   // Primera cita y primera venta de cada contacto, DESPUÉS del primer mensaje de la persona.
   const primeraCita = new Map<string, string>()
+  const setterDeCita = new Map<string, string | null>()
   const primeraVenta = new Map<string, string>()
   const inicioDeContacto = new Map<string, string>()
   for (const p of personas.values()) if (p.contacto) inicioDeContacto.set(p.contacto, p.inicio)
@@ -247,7 +286,10 @@ export function calcularEmbudo(e: EntradaEmbudo): ResultadoEmbudo {
     const ini = c.contact_id ? inicioDeContacto.get(c.contact_id) : undefined
     if (!ini || !c.contact_id || isCancelled(c.status) || isRescheduled(c.status) || c.created_at < ini) continue
     const previa = primeraCita.get(c.contact_id)
-    if (!previa || c.created_at < previa) primeraCita.set(c.contact_id, c.created_at)
+    if (!previa || c.created_at < previa) {
+      primeraCita.set(c.contact_id, c.created_at)
+      setterDeCita.set(c.contact_id, c.setter_id ?? null)
+    }
   }
   for (const v of e.ventas ?? []) {
     const ini = v.contact_id ? inicioDeContacto.get(v.contact_id) : undefined
@@ -270,6 +312,7 @@ export function calcularEmbudo(e: EntradaEmbudo): ResultadoEmbudo {
 
   // ── Embudo por origen y total ──
   const filas = new Map<Origen, PasosEmbudo>(ORIGENES.map((o) => [o, pasosVacios(conEnlace, conCitas, conVentas)]))
+  const setters = new Map<string, FilaSetterEmbudo>()
   for (const p of personas.values()) {
     const ms = p.conversaciones
       .flatMap((id) => porConv.get(id) ?? [])
@@ -278,14 +321,36 @@ export function calcularEmbudo(e: EntradaEmbudo): ResultadoEmbudo {
     const primerEntrante = entrantes[0]
     const atendida = !!primerEntrante && ms.some((m) => esRespuesta(m) && m.sent_at >= primerEntrante.sent_at)
     const f = filas.get(p.origen)!
+    const tieneEnlace = p.conversaciones.some((id) => enlacesPorConv.has(id))
+    const tieneCita = !!(p.contacto && primeraCita.has(p.contacto))
+    const tieneVenta = !!(p.contacto && primeraVenta.has(p.contacto))
     f.iniciadas++
     if (entrantes.length >= 1) f.leadEscribio++
     if (atendida) f.atendidas++
     if (entrantes.length >= 2) f.continuaron++
     if (p.conversaciones.some((id) => cualificadas.has(id))) f.cualificadas++
-    if (f.conEnlace !== null && p.conversaciones.some((id) => enlacesPorConv.has(id))) f.conEnlace++
-    if (f.agendadas !== null && p.contacto && primeraCita.has(p.contacto)) f.agendadas++
-    if (f.ventas !== null && p.contacto && primeraVenta.has(p.contacto)) f.ventas++
+    if (f.conEnlace !== null && tieneEnlace) f.conEnlace++
+    if (f.agendadas !== null && tieneCita) f.agendadas++
+    if (f.ventas !== null && tieneVenta) f.ventas++
+
+    const setterCita = p.contacto ? (setterDeCita.get(p.contacto) ?? null) : null
+    const setterId = setterCita ?? p.setterId
+    const claveSetter = setterId ?? '__sin__'
+    const filaSetter =
+      setters.get(claveSetter) ??
+      ({
+        setterId,
+        nombre: setterId ? (e.nombresSetter?.[setterId] ?? p.setterNombre ?? setterId) : 'Sin setter',
+        iniciadas: 0,
+        conEnlace: conEnlace ? 0 : null,
+        agendadas: 0,
+        ventas: 0,
+      } satisfies FilaSetterEmbudo)
+    filaSetter.iniciadas++
+    if (tieneEnlace && filaSetter.conEnlace !== null) filaSetter.conEnlace++
+    if (tieneCita) filaSetter.agendadas++
+    if (tieneVenta) filaSetter.ventas++
+    setters.set(claveSetter, filaSetter)
   }
   const total = pasosVacios(conEnlace, conCitas, conVentas)
   for (const f of filas.values()) {
@@ -303,6 +368,9 @@ export function calcularEmbudo(e: EntradaEmbudo): ResultadoEmbudo {
     dias: [...dias.values()],
     embudo: total,
     porOrigen: ORIGENES.map((origen) => ({ origen, ...(filas.get(origen) as PasosEmbudo) })),
+    porSetter: [...setters.values()].sort(
+      (a, b) => b.agendadas - a.agendadas || (b.conEnlace ?? 0) - (a.conEnlace ?? 0) || a.nombre.localeCompare(b.nombre)
+    ),
   }
 }
 
