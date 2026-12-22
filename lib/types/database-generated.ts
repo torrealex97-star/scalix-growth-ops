@@ -1,4 +1,4 @@
-// GENERADO — no editar a mano. Fuente: OpenAPI de PostgREST (2026-12-22T15:32:29.245Z).
+// GENERADO — no editar a mano. Fuente: OpenAPI de PostgREST (2026-12-22T15:48:14.795Z).
 // Regenerar con: npm run tipos:bd  (y commitear). El test tests/esquema-tenant-invariante.test.mjs
 // comprueba que este artefacto sigue fresco respecto al esquema vivo.
 // Espejo exacto del esquema public de Supabase; los tipos de APP siguen en lib/types/database.ts.
@@ -7028,6 +7028,7 @@ export type EsquemaPublico = {
         hub_first_view_at: string | null
         hub_last_view_at: string | null
         hub_tracking_since: string
+        referral_code: string | null
       }
       Insert: {
         id: string | undefined
@@ -7047,6 +7048,7 @@ export type EsquemaPublico = {
         hub_first_view_at: string | null | undefined
         hub_last_view_at: string | null | undefined
         hub_tracking_since: string | undefined
+        referral_code: string | null | undefined
       }
       Update: {
         id: string | undefined
@@ -7066,6 +7068,7 @@ export type EsquemaPublico = {
         hub_first_view_at: string | undefined
         hub_last_view_at: string | undefined
         hub_tracking_since: string | undefined
+        referral_code: string | undefined
       }
     }
     StudentGamificationConfig: {
@@ -7376,6 +7379,135 @@ export type EsquemaPublico = {
         created_at: string | undefined
       }
     }
+    StudentReferralConfig: {
+      Row: {
+        tenant_id: string
+        activa: boolean
+        enlace_base: string | null
+        recompensa_momento: string
+        recompensa_descripcion: string | null
+        created_at: string
+        updated_at: string
+      }
+      Insert: {
+        tenant_id: string
+        activa: boolean | undefined
+        enlace_base: string | null | undefined
+        recompensa_momento: string | undefined
+        recompensa_descripcion: string | null | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        tenant_id: string | undefined
+        activa: boolean | undefined
+        enlace_base: string | undefined
+        recompensa_momento: string | undefined
+        recompensa_descripcion: string | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+    }
+    StudentReferrals: {
+      Row: {
+        id: string
+        tenant_id: string
+        formation_id: string
+        code: string
+        contact_id: string
+        sale_id: string | null
+        status: string
+        reward_paid_at: string | null
+        reward_note: string | null
+        created_at: string
+        updated_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        formation_id: string
+        code: string
+        contact_id: string
+        sale_id: string | null | undefined
+        status: string | undefined
+        reward_paid_at: string | null | undefined
+        reward_note: string | null | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        formation_id: string | undefined
+        code: string | undefined
+        contact_id: string | undefined
+        sale_id: string | undefined
+        status: string | undefined
+        reward_paid_at: string | undefined
+        reward_note: string | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+    }
+    StudentReviews: {
+      Row: {
+        id: string
+        tenant_id: string
+        formation_id: string
+        milestone: string
+        status: string
+        rating: number | null
+        title: string | null
+        body: string | null
+        use_permission: boolean
+        publish_landing: boolean
+        requested_at: string
+        submitted_at: string | null
+        reviewed_at: string | null
+        reviewed_by: string | null
+        created_by: string | null
+        created_at: string
+        updated_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        formation_id: string
+        milestone: string | undefined
+        status: string | undefined
+        rating: number | null | undefined
+        title: string | null | undefined
+        body: string | null | undefined
+        use_permission: boolean | undefined
+        publish_landing: boolean | undefined
+        requested_at: string | undefined
+        submitted_at: string | null | undefined
+        reviewed_at: string | null | undefined
+        reviewed_by: string | null | undefined
+        created_by: string | null | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        formation_id: string | undefined
+        milestone: string | undefined
+        status: string | undefined
+        rating: number | undefined
+        title: string | undefined
+        body: string | undefined
+        use_permission: boolean | undefined
+        publish_landing: boolean | undefined
+        requested_at: string | undefined
+        submitted_at: string | undefined
+        reviewed_at: string | undefined
+        reviewed_by: string | undefined
+        created_by: string | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+    }
     StudentSessionQuality: {
       Row: {
         tenant_id: string
@@ -7495,6 +7627,50 @@ export type EsquemaPublico = {
         held_at: string | undefined
         url: string | undefined
         created_by: string | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+    }
+    StudentVideoTestimonials: {
+      Row: {
+        id: string
+        tenant_id: string
+        formation_id: string
+        video_url: string
+        use_permission: boolean
+        publish_landing: boolean
+        status: string
+        submitted_at: string
+        reviewed_at: string | null
+        reviewed_by: string | null
+        created_at: string
+        updated_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        formation_id: string
+        video_url: string
+        use_permission: boolean | undefined
+        publish_landing: boolean | undefined
+        status: string | undefined
+        submitted_at: string | undefined
+        reviewed_at: string | null | undefined
+        reviewed_by: string | null | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        formation_id: string | undefined
+        video_url: string | undefined
+        use_permission: boolean | undefined
+        publish_landing: boolean | undefined
+        status: string | undefined
+        submitted_at: string | undefined
+        reviewed_at: string | undefined
+        reviewed_by: string | undefined
         created_at: string | undefined
         updated_at: string | undefined
       }
