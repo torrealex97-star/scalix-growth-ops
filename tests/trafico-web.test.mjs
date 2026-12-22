@@ -36,6 +36,17 @@ test('la fuente es utm_source, luego referrer, y cada visitante cuenta una vez (
   assert.deepEqual(f, { meta: 1, instagram: 1, direct: 2 })
 })
 
+test('normaliza abreviaturas de UTM y el ID numérico de Meta como «meta»', () => {
+  const r = calcularTraficoWeb([
+    ev('v1', 's1', 'page_view', 'https://x.com/?utm_source=120252786405750750', null, 0),
+    ev('v2', 's2', 'page_view', 'https://x.com/?utm_source=ig', null, 1),
+    ev('v3', 's3', 'page_view', 'https://x.com/?utm_source=tk', null, 2),
+    ev('v4', 's4', 'page_view', 'https://x.com/?utm_source=fb', null, 3),
+  ])
+  const f = Object.fromEntries(r.topFuentes.map((x) => [x.clave, x.visitantes]))
+  assert.deepEqual(f, { meta: 1, instagram: 1, tiktok: 1, facebook: 1 })
+})
+
 test('la primera fuente no depende del orden de lectura', () => {
   const r = calcularTraficoWeb([
     ev('v1', 's2', 'page_view', 'https://x.com/', 'https://www.google.com/', 9),

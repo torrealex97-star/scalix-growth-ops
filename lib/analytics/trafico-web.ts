@@ -44,6 +44,22 @@ export type ResumenTrafico = {
 const EVENTOS_VISTA = new Set(['page_view', 'landing_view'])
 const EVENTOS_CONVERSION = new Set(['lead', 'form_submit', 'appointment_booked', 'purchase'])
 
+const ALIAS_FUENTE: Record<string, string> = {
+  ig: 'instagram',
+  instagram: 'instagram',
+  tk: 'tiktok',
+  tiktok: 'tiktok',
+  fb: 'facebook',
+  facebook: 'facebook',
+}
+
+/** Unifica abreviaturas de UTM y trata el ID numérico de campaña de Meta como «meta». */
+export function normalizarFuente(fuente: string): string {
+  const f = fuente.trim().toLowerCase()
+  if (/^\d{10,30}$/.test(f)) return 'meta'
+  return ALIAS_FUENTE[f] ?? f
+}
+
 /** Ruta sin dominio ni query ('/oferta?x=1' → '/oferta'). Si la URL no se puede leer, null. */
 export function rutaDe(url: string | null | undefined): string | null {
   if (!url) return null
@@ -69,7 +85,7 @@ function fuenteDe(url: string | null, referrer: string | null): string {
   } catch {
     ref = null
   }
-  return deriveChannel(utm, ref)
+  return normalizarFuente(deriveChannel(utm, ref))
 }
 
 function top(mapa: Map<string, Set<string>>, totalVisitantes: number, n: number): FilaConteo[] {

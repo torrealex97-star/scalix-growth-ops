@@ -252,18 +252,18 @@ export default function TraficoWebPage() {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-border text-left text-xs uppercase tracking-wider text-muted-foreground">
-                    <th className="py-2 pr-3 font-medium">Página</th>
+                    <th className="table-truncate-col py-2 pr-3 font-medium">Página</th>
                     <th className="py-2 pr-3 text-right font-medium">Visitantes</th>
                     <th className="py-2 pr-3 text-right font-medium">% del total</th>
-                    <th className="py-2 pr-3 text-right font-medium">Leads</th>
-                    <th className="py-2 text-right font-medium">Formularios</th>
+                    <th className="hidden py-2 pr-3 text-right font-medium sm-table-cell">Leads</th>
+                    <th className="hidden py-2 text-right font-medium sm-table-cell">Formularios</th>
                   </tr>
                 </thead>
                 <tbody>
                   {a?.topPaginas.map((fila) => (
                     <tr key={fila.clave} className="border-b border-border/50 last:border-0">
-                      <td className="py-2.5 pr-3 text-foreground">
-                        <span className="block max-w-[420px] truncate" title={fila.clave}>
+                      <td className="table-truncate-col py-2.5 pr-3 text-foreground">
+                        <span className="block truncate" title={fila.clave}>
                           {fila.clave}
                         </span>
                       </td>
@@ -273,10 +273,10 @@ export default function TraficoWebPage() {
                       <td className="py-2.5 pr-3 text-right tabular-nums text-muted-foreground">
                         {formatPercent(fila.porcentaje, 0)}
                       </td>
-                      <td className="py-2.5 pr-3 text-right tabular-nums text-foreground">
+                      <td className="hidden py-2.5 pr-3 text-right tabular-nums text-foreground sm-table-cell">
                         {formatNumber(fila.leads)}
                       </td>
-                      <td className="py-2.5 text-right tabular-nums text-foreground">
+                      <td className="hidden py-2.5 text-right tabular-nums text-foreground sm-table-cell">
                         {formatNumber(fila.formularios)}
                       </td>
                     </tr>

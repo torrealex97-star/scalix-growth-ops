@@ -143,10 +143,10 @@ export default function EmbudoTab() {
                   <tr className="border-b border-border text-left text-xs uppercase tracking-wider text-muted-foreground">
                     <th className="py-2 pr-3 font-medium">Setter</th>
                     <th className="py-2 pr-3 text-right font-medium">Conversaciones</th>
-                    <th className="py-2 pr-3 text-right font-medium">Solicitudes de agendar</th>
+                    <th className="hidden py-2 pr-3 text-right font-medium md-table-cell">Solicitudes de agendar</th>
                     <th className="py-2 pr-3 text-right font-medium">Agendadas</th>
-                    <th className="py-2 pr-3 text-right font-medium">Agenda / conversación</th>
-                    <th className="py-2 text-right font-medium">Ventas</th>
+                    <th className="hidden py-2 pr-3 text-right font-medium md-table-cell">Agenda / conversación</th>
+                    <th className="hidden py-2 text-right font-medium sm-table-cell">Ventas</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -156,18 +156,20 @@ export default function EmbudoTab() {
                       <td className="py-2.5 pr-3 text-right tabular-nums text-foreground">
                         {formatNumber(s.iniciadas)}
                       </td>
-                      <td className="py-2.5 pr-3 text-right tabular-nums text-foreground">
+                      <td className="hidden py-2.5 pr-3 text-right tabular-nums text-foreground md-table-cell">
                         {s.conEnlace === null ? '—' : formatNumber(s.conEnlace)}
                       </td>
                       <td className="py-2.5 pr-3 text-right tabular-nums text-foreground">
                         {formatNumber(s.agendadas)}
                       </td>
-                      <td className="py-2.5 pr-3 text-right tabular-nums text-muted-foreground">
+                      <td className="hidden py-2.5 pr-3 text-right tabular-nums text-muted-foreground md-table-cell">
                         {proporcion(s.agendadas, s.iniciadas) === null
                           ? '—'
                           : formatPercent(proporcion(s.agendadas, s.iniciadas), 0)}
                       </td>
-                      <td className="py-2.5 text-right tabular-nums text-foreground">{formatNumber(s.ventas)}</td>
+                      <td className="hidden py-2.5 text-right tabular-nums text-foreground sm-table-cell">
+                        {formatNumber(s.ventas)}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

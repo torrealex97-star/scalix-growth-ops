@@ -866,12 +866,7 @@ export default function StudentsPage() {
         )}
       </div>
 
-      <SearchBox
-        value={q}
-        onChange={setQ}
-        placeholder="Buscar alumno por nombre, email o programa..."
-        className="w-full sm:w-96"
-      />
+      <SearchBox value={q} onChange={setQ} placeholder="Buscar alumno, email o programa" className="w-full sm:w-96" />
 
       {/* Pipeline del journey: jornada, categoría y paso. El kanban pinta una columna por paso visible. */}
       <div className="dashboard-card p-3">

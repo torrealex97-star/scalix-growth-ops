@@ -689,7 +689,7 @@ export default function CampaignsPage() {
         </div>
       </div>
 
-      <div className="flex w-full overflow-x-auto rounded-lg border border-border bg-card p-1 text-sm sm:inline-flex sm:w-auto">
+      <div className="flex w-full flex-wrap rounded-lg border border-border bg-card p-1 text-sm sm:inline-flex sm:w-auto sm:flex-nowrap">
         <button
           onClick={() => setView('revenue')}
           className={`shrink-0 px-4 py-1.5 rounded-md transition ${view === 'revenue' ? 'bg-brand-600 text-white' : 'text-muted-foreground hover:text-foreground'}`}

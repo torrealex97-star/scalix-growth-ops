@@ -175,13 +175,18 @@ export default function ContratosPage() {
           </h1>
           <p className="text-muted-foreground text-sm mt-1">Biblioteca de contratos de alumnos</p>
         </div>
-        <div className="flex items-center gap-3">
-          <SearchBox value={q} onChange={setQ} placeholder="Buscar por alumno, título o estado..." />
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap sm:gap-3">
+          <SearchBox
+            value={q}
+            onChange={setQ}
+            placeholder="Buscar por alumno, título o estado..."
+            className="w-full sm:w-64"
+          />
           {puedeImportar && (
             <button
               onClick={importFromGhl}
               disabled={importing}
-              className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm border border-border bg-card text-foreground hover:border-brand-500/60 disabled:opacity-60 whitespace-nowrap"
+              className="flex flex-1 items-center justify-center gap-2 px-3 py-2 rounded-lg text-sm border border-border bg-card text-foreground hover:border-brand-500/60 disabled:opacity-60 whitespace-nowrap sm:flex-none"
             >
               <RefreshCw className={`w-4 h-4 ${importing ? 'animate-spin' : ''}`} />
               {importing ? 'Importando…' : 'Importar de GHL'}
@@ -189,7 +194,7 @@ export default function ContratosPage() {
           )}
           <button
             onClick={() => setShowNew(true)}
-            className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm bg-brand-600 text-white hover:bg-brand-500 whitespace-nowrap"
+            className="flex flex-1 items-center justify-center gap-2 px-3 py-2 rounded-lg text-sm bg-brand-600 text-white hover:bg-brand-500 whitespace-nowrap sm:flex-none"
           >
             <Plus className="w-4 h-4" /> Añadir contrato
           </button>
@@ -245,8 +250,8 @@ export default function ContratosPage() {
           </p>
         </div>
       ) : (
-        <div className="dashboard-card overflow-hidden">
-          <table className="w-full text-sm">
+        <div className="dashboard-card overflow-x-auto">
+          <table className="w-full contracts-table text-sm">
             <thead>
               <tr className="border-b border-border text-left text-muted-foreground text-xs uppercase tracking-wide">
                 <th className="px-4 py-3">Alumno</th>
@@ -286,7 +291,7 @@ export default function ContratosPage() {
                           href={c.url!}
                           target="_blank"
                           rel="noreferrer"
-                          className="text-brand-400 hover:text-brand-300 inline-flex items-center gap-1"
+                          className="text-brand-400 hover:text-brand-300 inline-flex items-center gap-1 whitespace-nowrap"
                         >
                           Ver contrato firmado <ExternalLink className="w-3 h-3" />
                         </a>
@@ -296,7 +301,7 @@ export default function ContratosPage() {
                         href={c.url}
                         target="_blank"
                         rel="noreferrer"
-                        className="text-brand-400 hover:text-brand-300 inline-flex items-center gap-1"
+                        className="text-brand-400 hover:text-brand-300 inline-flex items-center gap-1 whitespace-nowrap"
                       >
                         Ver <ExternalLink className="w-3 h-3" />
                       </a>
@@ -308,7 +313,7 @@ export default function ContratosPage() {
                     {c.sale_id ? (
                       <Link
                         href={`/${tenant}/ventas/registro/${c.sale_id}`}
-                        className="text-brand-400 hover:text-brand-300 text-xs"
+                        className="text-brand-400 hover:text-brand-300 text-xs whitespace-nowrap"
                       >
                         Ver venta
                       </Link>
@@ -321,7 +326,7 @@ export default function ContratosPage() {
                       {c.status === 'pendiente' && (
                         <button
                           onClick={() => sendContract(c.id)}
-                          className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs bg-sky-600/20 text-sky-300 border border-sky-600/30 hover:bg-sky-600/30"
+                          className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs bg-sky-600/20 text-sky-300 border border-sky-600/30 hover:bg-sky-600/30 whitespace-nowrap"
                         >
                           <Send className="w-3.5 h-3.5" /> Enviar
                         </button>
