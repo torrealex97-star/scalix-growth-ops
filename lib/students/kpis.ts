@@ -41,7 +41,7 @@ export const CONECTORES_ORIGEN: Record<Plataforma, DefinicionConectorOrigen> = {
   ghl: {
     platform: 'ghl',
     etiqueta: ETIQUETAS_PLATAFORMA.ghl,
-    descripcion: 'GoHighLevel: contactos, citas y pipeline. Ya tiene conector con contrato y webhook entrante.',
+    descripcion: 'GoHighLevel: contactos, citas y pipeline. Ya tiene conector con contrato.',
     claves: ['GHL_API_TOKEN', 'GHL_LOCATION_ID'],
     clavesWebhook: ['GHL_WEBHOOK_SECRET'],
     conContrato: true,
@@ -58,8 +58,7 @@ export const CONECTORES_ORIGEN: Record<Plataforma, DefinicionConectorOrigen> = {
   whop: {
     platform: 'whop',
     etiqueta: ETIQUETAS_PLATAFORMA.whop,
-    descripcion:
-      'Whop: membresías y pagos con webhook entrante. La lectura de origen todavía no tiene conector con contrato.',
+    descripcion: 'Whop: membresías y pagos. La lectura de origen todavía no tiene conector con contrato.',
     claves: ['WHOP_API_KEY'],
     clavesWebhook: ['WHOP_WEBHOOK_SECRET'],
     conContrato: false,

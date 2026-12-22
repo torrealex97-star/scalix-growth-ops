@@ -442,7 +442,7 @@ export default function KpisCohortePage() {
                   <p className="text-xs text-muted-foreground">
                     Pulsa una cohorte para ver sus tarjetas arriba. Referidos R/A/P: registrados / con venta / pagados.
                   </p>
-                  <p className="w-full text-xs text-muted-foreground lg:hidden">
+                  <p className="w-full text-xs text-muted-foreground">
                     Desliza la tabla en horizontal para ver todas las columnas.
                   </p>
                 </div>
@@ -589,7 +589,7 @@ export default function KpisCohortePage() {
             </div>
             <ul className="divide-y divide-border">
               {datos.conectores.map((c, i) => (
-                <li key={c.platform} className="flex flex-wrap items-start gap-4 p-4">
+                <li key={c.platform} className="flex flex-wrap items-start gap-x-4 gap-y-3 p-4">
                   <div className="flex items-center gap-2">
                     <span
                       className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-muted text-xs font-bold tabular-nums text-foreground"
@@ -597,7 +597,7 @@ export default function KpisCohortePage() {
                     >
                       {c.prioridad}
                     </span>
-                    <div className="flex flex-col gap-1">
+                    <div className="flex items-center gap-1">
                       <button
                         type="button"
                         onClick={() => moverConector(i, -1)}
@@ -621,7 +621,7 @@ export default function KpisCohortePage() {
                     </div>
                   </div>
 
-                  <div className="min-w-0 flex-1">
+                  <div className="w-full min-w-0 sm:w-auto sm:flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="text-sm font-semibold text-foreground">{c.etiqueta}</h3>
                       <span className={`rounded-full border px-2 py-0.5 text-2xs ${CLASE_ESTADO[c.estado]}`}>
