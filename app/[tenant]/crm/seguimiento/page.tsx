@@ -734,7 +734,7 @@ export default function SeguimientoPage() {
           ))}
         </div>
       ) : view === 'kanban' ? (
-        <div className="flex gap-4 overflow-x-auto pb-2 snap-x snap-mandatory lg:snap-none">
+        <div className="flex gap-4 overflow-x-auto pb-2" style={{ scrollSnapType: 'x mandatory' }}>
           {KANBAN_STAGES.map((stage) => {
             const stageAppts = byStage[stage]
             const visibles = visiblesPorEtapa[stage]
@@ -759,7 +759,8 @@ export default function SeguimientoPage() {
                   event.preventDefault()
                   handleKanbanDrop(stage)
                 }}
-                className={`w-[85vw] max-w-[320px] sm:w-[300px] lg:w-[280px] shrink-0 snap-start rounded-lg border bg-card/40 flex flex-col transition-colors ${
+                style={{ scrollSnapAlign: 'start' }}
+                className={`w-72 shrink-0 rounded-lg border bg-card/40 flex flex-col transition-colors ${
                   isDropTarget ? 'border-brand-500 bg-brand-500/5' : 'border-border'
                 }`}
               >
@@ -772,7 +773,10 @@ export default function SeguimientoPage() {
                     {stageAppts.length}
                   </span>
                 </div>
-                <div className="p-2.5 space-y-2.5 flex-1 overflow-y-auto max-h-[60vh] lg:max-h-[calc(100vh-430px)]">
+                <div
+                  className="p-2.5 space-y-2.5 flex-1 overflow-y-auto"
+                  style={{ maxHeight: 'clamp(300px, calc(100vh - 430px), 70vh)' }}
+                >
                   {stageAppts.length === 0 ? (
                     <p className="text-xs text-muted-foreground text-center py-6">Sin agendas en esta etapa</p>
                   ) : (
