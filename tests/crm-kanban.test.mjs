@@ -20,6 +20,15 @@ test('el movimiento reutiliza la persistencia optimista y revierte ante un fallo
   assert.match(page, /toast\.error\('Error al actualizar la etapa'/)
 })
 
+test('el Kanban no monta las 551 tarjetas a la vez y deja columnas legibles con scroll horizontal', () => {
+  assert.match(page, /const KANBAN_PAGE_SIZE = 20/)
+  assert.match(page, /stageAppts\.slice\(0, visibles\)\.map/)
+  assert.match(page, /Mostrar \{Math\.min\(KANBAN_PAGE_SIZE, restantes\)\} más/)
+  assert.match(page, /overflow-x-auto[\s\S]{0,120}snap-x/)
+  assert.match(page, /lg:w-\[280px\] shrink-0 snap-start/)
+  assert.match(page, /flex flex-wrap items-start justify-between gap-3/)
+})
+
 test('el endpoint impide mover una agenda de otra subcuenta o fuera del alcance del usuario', () => {
   assert.match(route, /\.eq\('tenant_id', t\.tenantId\)/)
   assert.match(route, /appt\.setter_id !== t\.userId && appt\.closer_id !== t\.userId/)
