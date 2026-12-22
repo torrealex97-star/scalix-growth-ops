@@ -427,7 +427,7 @@ test('enviarMensajeGhl: POST al canal del contacto con el texto exacto; error HT
   }
   const out = await enviarMensajeGhl(
     CFG,
-    { conversacionId: 'conv-1', contactId: 'ct-9', canal: 'instagram', texto: '  ¡Hola! Te escribo de IA Winners  ' },
+    { conversacionId: 'conv-1', contactId: 'ct-9', canal: 'instagram', texto: '  ¡Hola! Te escribo de Acme Demo  ' },
     fetchFalso
   )
   assert.equal(out.messageId, 'msg-1')
@@ -440,7 +440,7 @@ test('enviarMensajeGhl: POST al canal del contacto con el texto exacto; error HT
   const body = JSON.parse(llamadas[0].init.body)
   assert.equal(body.type, 'IG')
   assert.equal(body.contactId, 'ct-9')
-  assert.equal(body.message, '¡Hola! Te escribo de IA Winners') // recortado, sin texto inventado
+  assert.equal(body.message, '¡Hola! Te escribo de Acme Demo') // recortado, sin texto inventado
   assert.equal(body.status, 'delivered')
 
   // Error de GHL se propaga con su mensaje real (para la UI y el reintento del usuario).

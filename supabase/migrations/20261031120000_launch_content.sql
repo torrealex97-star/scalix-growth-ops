@@ -1,6 +1,6 @@
 -- Contenido del lanzamiento — calendario de nutrición multicanal y descargables (31-oct-2026). Idempotente.
 --
--- Puerto de `launch_content` (v94) de iawinners a multitenant. Cada pieza se fecha RELATIVA al evento
+-- Puerto de `launch_content` (v94) del app de origen a multitenant. Cada pieza se fecha RELATIVA al evento
 -- (dia = -3 → tres días antes) para que «Copiar del anterior» traiga la secuencia tal cual al
 -- lanzamiento nuevo. El acceso va por service-role con tenant_id explícito; RLS RESTRICTIVE como red
 -- de seguridad (mismo patrón que `launches`, 20261023100000).

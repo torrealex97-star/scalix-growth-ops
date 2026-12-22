@@ -71,7 +71,7 @@ El cold caller aún no tiene dashboard personal (`PERSONAL_HOME_ROLES`) — su i
 
 ## 4. Decisión de dinero a documentar: D11 (en `docs/MONEY.md`)
 Texto propuesto: *Comisión fija de cold caller.* Una venta paga un importe fijo, por tramos configurados por subcuenta, a la cold caller que registró una llamada **antes** de la venta (se mira el historial, no el estado). Condiciones: venta activa, no upsell, reserva completada (D8), persona no exenta (D9). El cambio de estado de un gestor no cuenta como llamada de ella. Si el lead pasó por varias personas, la venta es de una sola (la asignación más reciente anterior a la venta con llamada). No hay tramos por defecto: sin configurar no se calcula. La sincronización es idempotente; **no reescribe nada liquidado (D4)**; la reversión de lo ya pagado sigue abierta (D7). Importe fijo ⇒ `percent=0`, `base_amount=0` en el ledger.
-Actualizar también `PROJECT_CONTEXT.md` y `docs/PORTABILIDAD_IAWINNERS.md` (marcar cold calling base como portado; resto = hoja de ruta, §7).
+Actualizar también `PROJECT_CONTEXT.md` y `docs/PORTABILIDAD_MODULOS.md` (marcar cold calling base como portado; resto = hoja de ruta, §7).
 
 ## 5. Riesgos y decisiones abiertas (léelos antes de aplicar migraciones)
 1. **Ledger**: la migración amplía el CHECK de `commissions.participant_type` y crea el índice único parcial `commissions_cold_caller_sale_key`. Toca la tabla de dinero → dry-run + `get_advisors` antes de producción (regla del repo).

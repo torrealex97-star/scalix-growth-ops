@@ -26,7 +26,7 @@ test('detectarEnlaceAgendaEnTexto: detecta enlaces típicos de Calendly/Cal.com/
     true
   )
   assert.equal(
-    detectarEnlaceAgendaEnTexto(conv('2', 'x', [{ from: 'agente', text: 'Resérvalo en cal.com/ia-winners' }])),
+    detectarEnlaceAgendaEnTexto(conv('2', 'x', [{ from: 'agente', text: 'Resérvalo en cal.com/demo' }])),
     true
   )
   assert.equal(

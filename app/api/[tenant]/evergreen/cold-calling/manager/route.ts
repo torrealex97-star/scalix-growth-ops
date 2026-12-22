@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requirePantalla } from '@/lib/auth/requirePantalla'
+import { atribuirVentaLanzamiento } from '@/lib/cold-calling/atribucion'
 import { sincronizarComisionesColdCalling } from '@/lib/cold-calling/comisiones'
 import { leerAjustes } from '@/lib/cold-calling/config'
 import { ESTADOS } from '@/lib/cold-calling/estados'
+import { descartarEvidencia, revisarEvidencia, urlEvidencia } from '@/lib/cold-calling/evidencias'
 import { reasignarLead } from '@/lib/cold-calling/operaciones'
 import { callersDelTenant, panelManager } from '@/lib/cold-calling/panel'
 import {
@@ -50,12 +52,19 @@ type Cuerpo = {
   motivo?: unknown
   cantidad?: unknown
   launch?: unknown
+  launchId?: unknown
+  saleId?: unknown
+  decision?: unknown
 }
 
 // POST /api/[tenant]/evergreen/cold-calling/manager
 //   { accion: 'repartir', callerId, cantidad?, launch? } → entrega una tanda a una cold caller
 //   { accion: 'reasignar', id, callerId, motivo }        → pasa un lead a otra, con motivo
+//   { accion: 'atribuir_venta', saleId, launchId, motivo } → atribuye una venta al lanzamiento activo
 //   { accion: 'sincronizar' }                            → recalcula las comisiones en el ledger
+//   { accion: 'captura_revisar', id, decision }          → revisión manual: aprobada | rechazada
+//   { accion: 'captura_descartar', id }                  → quita una captura pendiente atascada
+//   { accion: 'captura_url', id }                        → enlace firmado de 60 s para ver la captura
 export async function POST(req: NextRequest, { params }: { params: Promise<{ tenant: string }> }) {
   const { tenant } = await params
   const auth = await requirePantalla(tenant, '/cold-calling')
@@ -66,10 +75,54 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
 
   const sb = servicio()
   try {
+    if (body.accion === 'atribuir_venta') {
+      return NextResponse.json({
+        ok: true,
+        ...(await atribuirVentaLanzamiento(sb, auth.tenantId, {
+          saleId: body.saleId,
+          launchId: body.launchId,
+          motivo: body.motivo,
+          actorId: auth.userId,
+        })),
+      })
+    }
+
     if (body.accion === 'sincronizar') {
       const lim = limitar(`cold-calling:sync:${auth.tenantId}`, 4, 60_000)
       if (!lim.ok) throw new ErrorColdCalling('Se acaba de sincronizar. Espera un momento.', 409)
       return NextResponse.json({ ok: true, ...(await sincronizarComisionesColdCalling(sb, auth.tenantId)) })
+    }
+
+    if (body.accion === 'captura_revisar') {
+      if (!esUuid(body.id)) throw new ErrorColdCalling('Falta la captura')
+      return NextResponse.json({
+        ok: true,
+        evidencia: await revisarEvidencia(sb, auth.tenantId, {
+          id: body.id,
+          actorId: auth.userId,
+          decision: body.decision,
+        }),
+      })
+    }
+
+    if (body.accion === 'captura_descartar') {
+      if (!esUuid(body.id)) throw new ErrorColdCalling('Falta la captura')
+      return NextResponse.json({
+        ok: true,
+        ...(await descartarEvidencia(sb, auth.tenantId, {
+          id: body.id,
+          actorId: auth.userId,
+          esGestor: true,
+        })),
+      })
+    }
+
+    if (body.accion === 'captura_url') {
+      if (!esUuid(body.id)) throw new ErrorColdCalling('Falta la captura')
+      return NextResponse.json({
+        ok: true,
+        ...(await urlEvidencia(sb, auth.tenantId, { id: body.id, actorId: auth.userId, esGestor: true })),
+      })
     }
 
     if (!esUuid(body.callerId)) throw new ErrorColdCalling('Elige una cold caller')

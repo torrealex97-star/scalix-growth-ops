@@ -199,8 +199,25 @@ export function RegistroMeses({
                 {f.factura ? (
                   <>
                     <FileText className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
-                    <span className={f.factura.status === 'pagada' ? 'text-emerald-400' : 'text-amber-400'}>
-                      Factura {f.factura.status === 'pagada' ? 'pagada' : 'recibida'}
+                    <span
+                      className={
+                        f.factura.status === 'pagada'
+                          ? 'text-emerald-400'
+                          : f.factura.status === 'aprobada'
+                            ? 'text-brand-400'
+                            : f.factura.status === 'rechazada'
+                              ? 'text-red-400'
+                              : 'text-amber-400'
+                      }
+                    >
+                      Factura{' '}
+                      {f.factura.status === 'pagada'
+                        ? 'pagada'
+                        : f.factura.status === 'aprobada'
+                          ? 'aprobada'
+                          : f.factura.status === 'rechazada'
+                            ? 'rechazada'
+                            : 'recibida'}
                       {f.factura.amount != null ? ` · ${eur(Number(f.factura.amount))}` : ''}
                     </span>
                     {f.factura.invoice_url && (

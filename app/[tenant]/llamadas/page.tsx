@@ -3,9 +3,38 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { AlertTriangle, Bell, Eye, Info, Loader2, Mail, Phone, PhoneCall, RefreshCw, Wallet } from 'lucide-react'
+import {
+  AlertTriangle,
+  Bell,
+  CalendarClock,
+  Camera,
+  Eye,
+  Info,
+  Loader2,
+  Mail,
+  Phone,
+  PhoneCall,
+  RefreshCw,
+  Wallet,
+} from 'lucide-react'
 import { toast } from 'sonner'
-import { CLASE_TONO, textoTramos, type Estado, type Lead, type ListaResponse } from '@/components/cold-calling/tipos'
+import {
+  BUCKET_EVIDENCIAS,
+  ESTADO_EVIDENCIA_LABEL,
+  MAX_BYTES_EVIDENCIA,
+  validarEvidenciaEntrada,
+} from '@/lib/cold-calling/evidencia-reglas'
+import { ordenarLeadsDeLista } from '@/lib/cold-calling/orden'
+import { ReagendarCita } from '@/components/cold-calling/ReagendarCita'
+import {
+  CLASE_TONO,
+  textoTramos,
+  type Estado,
+  type EvidenciaLead,
+  type Lead,
+  type ListaResponse,
+} from '@/components/cold-calling/tipos'
+import { createClient } from '@/lib/supabase/client'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -37,6 +66,22 @@ type Filtro = (typeof FILTROS)[number]['id']
 
 const CERRADOS = new Set(['no_interesado', 'no_existe', 'asiste', 'no_asiste'])
 const CONFIRMA = new Set(['confirmado', 'asiste'])
+
+// Móvil: botones de 44 px (se tocan con el pulgar) y campos de 16 px (iOS no hace zoom al
+// enfocar). En escritorio se queda la densidad habitual.
+const BOTON_TACTIL = 'min-h-11 sm:min-h-0'
+
+const CITA_ESTADO_LABEL: Record<string, string> = {
+  scheduled: 'Agendada',
+  confirmed: 'Confirmada',
+  show: 'Asistió',
+  no_show: 'No asistió',
+  cancelled: 'Cancelada',
+  cancelled_admin: 'Cancelada',
+  cancelled_lead: 'Cancelada por el lead',
+  completed: 'Completada',
+  rescheduled: 'Reagendada',
+}
 
 export default function LlamadasPage() {
   return (
@@ -115,7 +160,10 @@ function Lista() {
         const r = await fetch(p.size ? `${base}?${p}` : base, { signal: ac.signal })
         const j = await r.json()
         if (!r.ok) throw new Error(j.error || 'No se pudo cargar tu lista')
-        setData(j as ListaResponse)
+        const lista = j as ListaResponse
+        setData(lista)
+        // La ficha abierta se refresca con la versión nueva (cita reagendada, confirmación reiniciada…).
+        setAbierto((a) => (a ? (lista.leads?.find((l) => l.id === a.id) ?? a) : a))
       } catch (e) {
         if ((e as Error).name === 'AbortError') return
         setError(e instanceof Error ? e.message : 'Error de conexión')
@@ -164,13 +212,8 @@ function Lista() {
         if (r.status === 409) void cargar(true)
         return false
       }
-      const actualizado: Lead = {
-        ...lead,
-        ...(cambios.status ? { status: cambios.status as Lead['status'] } : {}),
-        ...(cambios.notes !== undefined ? { notes: cambios.notes } : {}),
-        ...(cambios.recordatorioAt !== undefined ? { recordatorioAt: cambios.recordatorioAt } : {}),
-        updatedAt: j.lead?.updatedAt ?? lead.updatedAt,
-      }
+      // La respuesta trae el lead guardado; si faltara algo, se queda lo que ya había en pantalla.
+      const actualizado: Lead = { ...lead, ...((j.lead ?? {}) as Partial<Lead>) }
       setData((d) => (d ? { ...d, leads: d.leads?.map((l) => (l.id === lead.id ? actualizado : l)) } : d))
       setAbierto((a) => (a?.id === lead.id ? actualizado : a))
       // Un cambio de estado mueve los contadores y el dinero: se refrescan por detrás.
@@ -212,7 +255,7 @@ function Lista() {
   )
   const visibles = useMemo(() => {
     const texto = normalizeText(q.trim())
-    return leads
+    const filtrados = leads
       .filter((l) => {
         if (filtro === 'trabajar') return !CERRADOS.has(l.status) && !CONFIRMA.has(l.status)
         if (filtro === 'recordatorio') return Boolean(l.recordatorioAt)
@@ -226,15 +269,15 @@ function Lista() {
           normalizeText(l.email ?? '').includes(texto) ||
           phoneMatches(l.phone, q)
       )
-      .sort((a, b) => {
-        // Arriba lo que toca ya: recordatorio vencido, luego sin llamar, luego el resto por nota.
-        const va = a.recordatorioAt && Date.parse(a.recordatorioAt) <= ahora ? 0 : a.status === 'pendiente' ? 1 : 2
-        const vb = b.recordatorioAt && Date.parse(b.recordatorioAt) <= ahora ? 0 : b.status === 'pendiente' ? 1 : 2
-        return va - vb || (b.quality ?? -1) - (a.quality ?? -1)
-      })
+    return ordenarLeadsDeLista(filtrados, ahora)
     // `ahora` cambia en cada render; el orden solo debe recalcularse cuando cambian los datos o el filtro.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [leads, filtro, q])
+
+  const evidenciasAbierto = useMemo(
+    () => (abierto ? (data?.evidencias ?? []).filter((e) => e.assignmentId === abierto.id) : []),
+    [abierto, data?.evidencias]
+  )
 
   const cuenta = (f: Filtro) =>
     leads.filter((l) =>
@@ -286,7 +329,7 @@ function Lista() {
                 id="cc-lanzamiento"
                 value={data?.launch?.id ?? ''}
                 onChange={(e) => cambiarLanzamiento(e.target.value)}
-                className="h-9 rounded-md border border-border bg-background px-2 text-sm"
+                className="h-11 rounded-md border border-border bg-background px-2 text-base sm:h-9 sm:text-sm"
               >
                 {data?.lanzamientos.map((l) => (
                   <option key={l.id} value={l.id}>
@@ -297,7 +340,13 @@ function Lista() {
               </select>
             </>
           )}
-          <Button variant="outline" size="sm" onClick={() => void cargar()} disabled={cargando}>
+          <Button
+            variant="outline"
+            size="sm"
+            className={BOTON_TACTIL}
+            onClick={() => void cargar()}
+            disabled={cargando}
+          >
             <RefreshCw className={cn('mr-1.5 h-4 w-4', cargando && 'animate-spin')} /> Actualizar
           </Button>
         </div>
@@ -324,7 +373,7 @@ function Lista() {
             <AlertTriangle className="h-4 w-4" />
             {data ? 'No se pudo actualizar; ves lo último que se leyó' : 'No se puede mostrar tu lista'}: {error}
           </p>
-          <Button variant="outline" size="sm" className="mt-3" onClick={() => void cargar()}>
+          <Button variant="outline" size="sm" className={cn('mt-3', BOTON_TACTIL)} onClick={() => void cargar()}>
             <RefreshCw className="mr-1.5 h-3.5 w-3.5" /> Reintentar
           </Button>
         </div>
@@ -347,7 +396,7 @@ function Lista() {
             <button
               type="button"
               onClick={() => setFiltro('recordatorio')}
-              className="flex w-full items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-left text-sm text-amber-700 dark:text-amber-300"
+              className="flex min-h-11 w-full items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-left text-sm text-amber-700 dark:text-amber-300"
             >
               <Bell className="h-4 w-4 shrink-0" />
               <span>
@@ -368,7 +417,10 @@ function Lista() {
 
           <div className="grid gap-4 lg:grid-cols-3">
             {/* ── Números ───────────────────────────────────────────── */}
-            <section aria-label="Tus números" className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:col-span-2">
+            <section
+              aria-label="Tus números"
+              className="grid grid-cols-2 content-start gap-3 sm:grid-cols-4 lg:col-span-2"
+            >
               {[
                 {
                   label: 'Por llamar',
@@ -468,7 +520,7 @@ function Lista() {
                     aria-selected={filtro === f.id}
                     onClick={() => setFiltro(f.id)}
                     className={cn(
-                      'rounded-full border px-3 py-1 text-sm transition-colors',
+                      'min-h-11 rounded-full border px-3 py-1 text-base transition-colors sm:min-h-0 sm:text-sm',
                       filtro === f.id
                         ? 'border-brand-500 bg-brand-500/10 text-foreground'
                         : 'border-border text-muted-foreground hover:text-foreground'
@@ -493,7 +545,12 @@ function Lista() {
                     ? `Te quedan ${formatNumber(data.pedirMas.porLlamar)} por llamar. Puedes pedir ${formatNumber(data.pedirMas.tanda)} más.`
                     : data.pedirMas.motivo}
                 </p>
-                <Button size="sm" onClick={() => void pedirMas()} disabled={!data.pedirMas.disponible || pidiendo}>
+                <Button
+                  size="sm"
+                  className={BOTON_TACTIL}
+                  onClick={() => void pedirMas()}
+                  disabled={!data.pedirMas.disponible || pidiendo}
+                >
                   {pidiendo ? (
                     <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
                   ) : (
@@ -544,7 +601,7 @@ function Lista() {
                           <button
                             type="button"
                             onClick={() => setAbierto(l)}
-                            className="text-left font-medium text-foreground underline-offset-2 hover:underline focus-visible:underline"
+                            className="inline-flex min-h-11 items-center text-left font-medium text-foreground underline-offset-2 hover:underline focus-visible:underline sm:min-h-0"
                           >
                             {l.nombre}
                           </button>
@@ -552,7 +609,7 @@ function Lista() {
                             {l.phone ? (
                               <a
                                 href={`tel:${l.phone}`}
-                                className="inline-flex items-center gap-1 text-brand-500 underline-offset-2 hover:underline"
+                                className="inline-flex min-h-11 items-center gap-1 text-brand-500 underline-offset-2 hover:underline sm:min-h-0"
                               >
                                 <Phone className="h-3.5 w-3.5" /> {l.phone}
                               </a>
@@ -571,6 +628,11 @@ function Lista() {
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5">
                           {l.compro && <Badge variant="success">Compró</Badge>}
+                          {l.cita && (
+                            <span className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-xs text-muted-foreground">
+                              <CalendarClock className="h-3 w-3" /> {formatDateTime(l.cita.at)}
+                            </span>
+                          )}
                           {l.recordatorioAt && (
                             <span
                               className={cn(
@@ -606,6 +668,7 @@ function Lista() {
                                 key={e.id}
                                 variant="outline"
                                 size="sm"
+                                className={BOTON_TACTIL}
                                 title={e.ayuda}
                                 disabled={guardando === l.id}
                                 onClick={() => void guardar(l, { status: e.id })}
@@ -613,7 +676,7 @@ function Lista() {
                                 {e.label}
                               </Button>
                             ))}
-                          <Button variant="ghost" size="sm" onClick={() => setAbierto(l)}>
+                          <Button variant="ghost" size="sm" className={BOTON_TACTIL} onClick={() => setAbierto(l)}>
                             Más…
                           </Button>
                         </div>
@@ -684,6 +747,9 @@ function Lista() {
         estados={estados}
         soloLectura={soloLectura}
         guardando={guardando !== null}
+        evidencias={evidenciasAbierto}
+        onEvidenciasCambian={() => cargar(true)}
+        onReagendada={() => cargar(true)}
         onCerrar={() => setAbierto(null)}
         onGuardar={guardar}
       />
@@ -697,6 +763,9 @@ function FichaLead({
   estados,
   soloLectura,
   guardando,
+  evidencias,
+  onEvidenciasCambian,
+  onReagendada,
   onCerrar,
   onGuardar,
 }: {
@@ -705,6 +774,9 @@ function FichaLead({
   estados: Estado[]
   soloLectura: boolean
   guardando: boolean
+  evidencias: EvidenciaLead[]
+  onEvidenciasCambian: () => Promise<void>
+  onReagendada: () => Promise<void>
   onCerrar: () => void
   onGuardar: (
     lead: Lead,
@@ -714,12 +786,135 @@ function FichaLead({
   // El borrador local gana a la nota guardada: es lo que estaba escribiendo cuando se fue la página.
   const [nota, setNota] = useState(() => (lead ? (leerBorrador(tenant, lead.id) ?? lead.notes ?? '') : ''))
   const [cuando, setCuando] = useState(() => aLocal(lead?.recordatorioAt ?? null))
+  const [subiendoCaptura, setSubiendoCaptura] = useState(false)
+  const [capturaError, setCapturaError] = useState<string | null>(null)
+  // La imagen queda en memoria para reintentar la subida si falla la red (mismo id y misma ruta).
+  const [archivoReintento, setArchivoReintento] = useState<File | null>(null)
+  const inputCaptura = useRef<HTMLInputElement | null>(null)
+  const estadoPulsado = useRef(false)
   if (!lead) return <Sheet open={false} />
+
+  const base = `/api/${tenant}/evergreen/cold-calling`
+  const pendiente = evidencias.find((e) => e.status === 'pendiente') ?? null
+  const bloqueaEstado = pendiente !== null || subiendoCaptura
+
+  const subirCaptura = async (file: File) => {
+    if (soloLectura) return
+    let entrada: { mimeType: string; sizeBytes: number }
+    try {
+      entrada = validarEvidenciaEntrada({ mimeType: file.type, sizeBytes: file.size })
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'Captura no válida'
+      setCapturaError(msg)
+      toast.error(msg)
+      return
+    }
+    setCapturaError(null)
+    setSubiendoCaptura(true)
+    try {
+      const r1 = await fetch(base, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          accion: 'captura_preparar',
+          id: lead.id,
+          fileName: file.name,
+          mimeType: entrada.mimeType,
+          sizeBytes: entrada.sizeBytes,
+        }),
+      })
+      const j1 = await r1.json().catch(() => ({}))
+      if (!r1.ok) throw new Error(j1.error || 'No se pudo preparar la subida de la captura')
+      const subida = j1.subida as { path?: string; token?: string } | undefined
+      const evidenciaId = j1.evidencia?.id as string | undefined
+      if (!subida?.path || !subida.token || !evidenciaId) throw new Error('La respuesta de subida no es válida')
+
+      const sb = createClient()
+      const { error: errSubida } = await sb.storage
+        .from(BUCKET_EVIDENCIAS)
+        .uploadToSignedUrl(subida.path, subida.token, file, { contentType: entrada.mimeType })
+      if (errSubida) throw new Error(`No se pudo subir la captura: ${errSubida.message}`)
+
+      const r2 = await fetch(base, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accion: 'captura_confirmar', id: evidenciaId }),
+      })
+      const j2 = await r2.json().catch(() => ({}))
+      if (!r2.ok) throw new Error(j2.error || 'No se pudo confirmar la captura')
+      setArchivoReintento(null)
+      toast.success('Captura subida. Queda pendiente de revisión.')
+      await onEvidenciasCambian()
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'Error de conexión'
+      setCapturaError(msg)
+      setArchivoReintento(file)
+      toast.error(`${msg}. Puedes reintentar la subida.`)
+      await onEvidenciasCambian()
+    } finally {
+      setSubiendoCaptura(false)
+    }
+  }
+
+  const descartarCaptura = async (id: string) => {
+    setSubiendoCaptura(true)
+    setCapturaError(null)
+    try {
+      const r = await fetch(base, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accion: 'captura_descartar', id }),
+      })
+      const j = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(j.error || 'No se pudo quitar la captura')
+      setArchivoReintento(null)
+      await onEvidenciasCambian()
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'Error de conexión'
+      setCapturaError(msg)
+      toast.error(msg)
+    } finally {
+      setSubiendoCaptura(false)
+    }
+  }
+
+  const verCaptura = async (id: string) => {
+    try {
+      const r = await fetch(base, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accion: 'captura_url', id }),
+      })
+      const j = await r.json().catch(() => ({}))
+      if (!r.ok || !j.url) throw new Error(j.error || 'No se pudo abrir la captura')
+      window.open(String(j.url), '_blank', 'noopener,noreferrer')
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'No se pudo abrir la captura')
+    }
+  }
 
   const notaSucia = nota.trim() !== (lead.notes ?? '')
   const guardarNota = async () => {
     if (!notaSucia) return guardarBorrador(tenant, lead.id, null)
     if (await onGuardar(lead, { notes: nota.trim() || null })) guardarBorrador(tenant, lead.id, null)
+  }
+  // Al marcar un estado se guarda también la nota pendiente en la MISMA petición. Si se pulsa el
+  // estado que ya tenía, solo se guarda la nota (si la hay): la petición repetida no suma intentos.
+  const guardarConEstado = async (status: string) => {
+    if (bloqueaEstado) return
+    const cambios: { status?: string; notes?: string | null } = {}
+    if (lead.status !== status) cambios.status = status
+    if (!soloLectura && notaSucia) cambios.notes = nota.trim() || null
+    if (cambios.status === undefined && cambios.notes === undefined) return
+    estadoPulsado.current = false
+    if (await onGuardar(lead, cambios)) guardarBorrador(tenant, lead.id, null)
+  }
+  // El estado se marca al soltar el puntero; el reset va después del clic para que en táctil el
+  // blur del campo no dispare otra petición con la nota antes de que llegue `guardarConEstado`.
+  const soltarEstado = () => {
+    window.setTimeout(() => {
+      estadoPulsado.current = false
+    }, 0)
   }
   const guardarRecordatorio = (valor: string) => {
     setCuando(valor)
@@ -729,7 +924,7 @@ function FichaLead({
   return (
     <Sheet open onOpenChange={(o) => !o && onCerrar()}>
       <SheetContent className="w-full overflow-y-auto sm:max-w-md">
-        <SheetHeader>
+        <SheetHeader className="pr-11">
           <SheetTitle>{lead.nombre}</SheetTitle>
           <SheetDescription>
             En tu lista desde el {formatDate(lead.assignedAt)}
@@ -743,32 +938,208 @@ function FichaLead({
           {lead.phone && (
             <a
               href={`tel:${lead.phone}`}
-              className="flex items-center gap-2 text-brand-500 underline-offset-2 hover:underline"
+              className="flex min-h-11 w-fit items-center gap-2 text-brand-500 underline-offset-2 hover:underline sm:min-h-0"
             >
-              <Phone className="h-4 w-4" /> {lead.phone}
+              <Phone className="h-4 w-4 shrink-0" /> {lead.phone}
             </a>
           )}
           {lead.email && (
             <a
               href={`mailto:${lead.email}`}
-              className="flex items-center gap-2 break-all text-brand-500 underline-offset-2 hover:underline"
+              className="flex min-h-11 w-fit items-center gap-2 break-all text-brand-500 underline-offset-2 hover:underline sm:min-h-0"
             >
               <Mail className="h-4 w-4 shrink-0" /> {lead.email}
             </a>
           )}
         </div>
 
-        <fieldset className="mt-6" disabled={soloLectura || guardando}>
+        {lead.cita && (
+          <div className="mt-6">
+            <h3 className="text-sm font-semibold text-foreground">
+              Cita{lead.cita.closerName ? ` con ${lead.cita.closerName}` : ''}
+            </h3>
+            <p className="mt-1 text-sm text-foreground">{formatDateTime(lead.cita.at)}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {CITA_ESTADO_LABEL[lead.cita.status] ?? lead.cita.status} · {lead.cita.duracion} min
+              {lead.status === 'confirmado' ? ' · confirmaste que va; al reagendar se reinicia la confirmación.' : ''}
+            </p>
+            {!soloLectura && (
+              <ReagendarCita tenant={tenant} cita={lead.cita} onReagendada={onReagendada} disabled={guardando} />
+            )}
+          </div>
+        )}
+
+        <div className="mt-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-foreground">Capturas de llamada</h3>
+            {!soloLectura && (
+              <>
+                <input
+                  ref={inputCaptura}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/heic"
+                  className="sr-only"
+                  aria-label="Elegir captura de llamada"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0]
+                    e.target.value = ''
+                    if (f) void subirCaptura(f)
+                  }}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className={BOTON_TACTIL}
+                  disabled={subiendoCaptura}
+                  onClick={() => inputCaptura.current?.click()}
+                >
+                  {subiendoCaptura ? (
+                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Camera className="mr-1.5 h-3.5 w-3.5" />
+                  )}
+                  {subiendoCaptura ? 'Subiendo…' : 'Subir captura'}
+                </Button>
+              </>
+            )}
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground">
+            PNG, JPG, WEBP o HEIC hasta {Math.round(MAX_BYTES_EVIDENCIA / (1024 * 1024))} MB. Las capturas se revisan a
+            mano; una pendiente de subir bloquea el cambio de estado.
+          </p>
+
+          {pendiente && (
+            <div
+              role="status"
+              className="mt-2 rounded-md border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-700 dark:text-amber-300"
+            >
+              <p>Hay una captura pendiente de subir. No puedes cambiar el estado hasta completarla o quitarla.</p>
+              {!soloLectura && !capturaError && archivoReintento && (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className={BOTON_TACTIL}
+                    disabled={subiendoCaptura}
+                    onClick={() => void subirCaptura(archivoReintento)}
+                  >
+                    Reintentar
+                  </Button>
+                </div>
+              )}
+              {!soloLectura && (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className={BOTON_TACTIL}
+                    disabled={subiendoCaptura}
+                    onClick={() => void descartarCaptura(pendiente.id)}
+                  >
+                    Quitar
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {capturaError && (
+            <div
+              role="alert"
+              className="mt-2 rounded-md border border-red-500/30 bg-red-500/10 p-2.5 text-xs text-red-600 dark:text-red-300"
+            >
+              <p>{capturaError}</p>
+              {!soloLectura && archivoReintento && (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className={BOTON_TACTIL}
+                    disabled={subiendoCaptura}
+                    onClick={() => void subirCaptura(archivoReintento)}
+                  >
+                    Reintentar
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {evidencias.length > 0 && (
+            <ul className="mt-3 space-y-1.5">
+              {evidencias.map((ev) => (
+                <li
+                  key={ev.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border px-2.5 py-2 text-xs"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate font-medium text-foreground">{ev.fileName}</p>
+                    <p className="mt-0.5 text-muted-foreground">
+                      {formatDateTime(ev.createdAt)}{' '}
+                      <span
+                        className={cn(
+                          'inline-block rounded border px-1.5 py-0.5 text-2xs',
+                          CLASE_TONO[
+                            ev.status === 'pendiente'
+                              ? 'aviso'
+                              : ev.status === 'subida'
+                                ? 'info'
+                                : ev.status === 'aprobada'
+                                  ? 'bien'
+                                  : 'mal'
+                          ]
+                        )}
+                      >
+                        {ESTADO_EVIDENCIA_LABEL[ev.status]}
+                      </span>
+                    </p>
+                  </div>
+                  {ev.status !== 'pendiente' && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className={BOTON_TACTIL}
+                      onClick={() => void verCaptura(ev.id)}
+                    >
+                      <Eye className="mr-1 h-3.5 w-3.5" /> Ver
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <fieldset className="mt-6" disabled={soloLectura || guardando || bloqueaEstado}>
           <legend className="text-sm font-semibold text-foreground">Estado</legend>
+          {bloqueaEstado && !soloLectura && (
+            <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
+              Termina o quita la captura pendiente para cambiar el estado.
+            </p>
+          )}
           <div className="mt-2 grid gap-1.5">
             {estados.map((e) => (
               <button
                 key={e.id}
                 type="button"
+                data-cc-estado="true"
                 aria-pressed={lead.status === e.id}
-                onClick={() => lead.status !== e.id && void onGuardar(lead, { status: e.id })}
+                onPointerDown={() => {
+                  estadoPulsado.current = true
+                }}
+                onPointerUp={soltarEstado}
+                onPointerLeave={soltarEstado}
+                onPointerCancel={() => {
+                  estadoPulsado.current = false
+                }}
+                onClick={() => void guardarConEstado(e.id)}
                 className={cn(
-                  'rounded-md border px-3 py-2 text-left text-sm transition-colors disabled:opacity-60',
+                  'min-h-11 rounded-md border px-3 py-2 text-left text-sm transition-colors disabled:opacity-60 sm:min-h-0',
                   lead.status === e.id ? CLASE_TONO[e.tono] : 'border-border hover:bg-muted'
                 )}
               >
@@ -785,7 +1156,7 @@ function FichaLead({
           </label>
           <Textarea
             id="cc-nota"
-            className="mt-2 min-h-[110px]"
+            className="mt-2 min-h-[110px] text-base sm:text-sm"
             value={nota}
             maxLength={4000}
             disabled={soloLectura}
@@ -794,7 +1165,11 @@ function FichaLead({
               setNota(e.target.value)
               guardarBorrador(tenant, lead.id, e.target.value)
             }}
-            onBlur={() => void guardarNota()}
+            onBlur={(e) => {
+              const destino = e.relatedTarget as HTMLElement | null
+              if (estadoPulsado.current || destino?.dataset?.ccEstado === 'true') return
+              void guardarNota()
+            }}
           />
           {!soloLectura && (
             <p className="mt-1 text-xs text-muted-foreground" aria-live="polite">
@@ -814,10 +1189,16 @@ function FichaLead({
               value={cuando}
               disabled={soloLectura || guardando}
               onChange={(e) => guardarRecordatorio(e.target.value)}
-              className="h-9 flex-1 rounded-md border border-border bg-background px-2 text-sm"
+              className="h-11 flex-1 rounded-md border border-border bg-background px-2 text-base sm:h-9 sm:text-sm"
             />
             {cuando && !soloLectura && (
-              <Button variant="ghost" size="sm" onClick={() => guardarRecordatorio('')} disabled={guardando}>
+              <Button
+                variant="ghost"
+                size="sm"
+                className={BOTON_TACTIL}
+                onClick={() => guardarRecordatorio('')}
+                disabled={guardando}
+              >
                 Quitar
               </Button>
             )}

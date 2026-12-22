@@ -9,7 +9,7 @@ import { normalizePhoneE164 } from '@/lib/phone'
 import type { Qualification } from './calidad'
 import { lanzamientoActivo } from './lanzamientos'
 
-// MOTOR DEL WEBHOOK DEL LANZAMIENTO (puerto de los tres webhooks de iawinners a uno solo).
+// MOTOR DEL WEBHOOK DEL LANZAMIENTO (un solo flujo para alta, encuesta y confirmación).
 //
 // Mismo esqueleto que el webhook de Typeform: subcuenta por el slug, secreto POR subcuenta (guardado
 // en Integraciones), sobre en `raw_events` ANTES de procesar (el reintento reprocessa la misma fila y

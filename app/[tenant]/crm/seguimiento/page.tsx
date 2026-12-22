@@ -74,8 +74,9 @@ const KANBAN_STAGES = [
   'descualificado',
 ] as const
 type KanbanStage = (typeof KANBAN_STAGES)[number]
-// Las columnas crecen de 20 en 20: con 551 tarjetas no se montan todas en el DOM a la vez.
+// Las columnas y la tabla crecen de 20 en 20: con 551 filas no se montan todas en el DOM a la vez.
 const KANBAN_PAGE_SIZE = 20
+const TABLE_PAGE_SIZE = 20
 
 type VentasActivas = { porCita: Set<string>; porContacto: Set<string> }
 
@@ -184,6 +185,7 @@ export default function SeguimientoPage() {
   const [visiblesPorEtapa, setVisiblesPorEtapa] = useState<Record<KanbanStage, number>>(
     () => Object.fromEntries(KANBAN_STAGES.map((stage) => [stage, KANBAN_PAGE_SIZE])) as Record<KanbanStage, number>
   )
+  const [visiblesTabla, setVisiblesTabla] = useState(TABLE_PAGE_SIZE)
 
   // Filters
   const [statusFilter, setStatusFilter] = useState<string>('all')
@@ -416,6 +418,12 @@ export default function SeguimientoPage() {
   const mostrarMasEtapa = (stage: KanbanStage) => {
     setVisiblesPorEtapa((prev) => ({ ...prev, [stage]: prev[stage] + KANBAN_PAGE_SIZE }))
   }
+
+  const mostrarMasTabla = () => {
+    setVisiblesTabla((prev) => prev + TABLE_PAGE_SIZE)
+  }
+
+  const restantesTabla = Math.max(0, filtered.length - visiblesTabla)
 
   const handleFollowupStageChange = async (
     appointmentId: string,
@@ -919,7 +927,7 @@ export default function SeguimientoPage() {
                   </TableCell>
                 </TableRow>
               ) : (
-                filtered.map((a) => {
+                filtered.slice(0, visiblesTabla).map((a) => {
                   const qualificationEntries = getQualificationEntries(a.qualification as Qualification | null)
                   const leadScore = appointmentLeadScore(a)
                   const notesValue = notesDraft[a.id] ?? a.notes ?? ''
@@ -1024,6 +1032,17 @@ export default function SeguimientoPage() {
               )}
             </TableBody>
           </Table>
+          {restantesTabla > 0 && (
+            <div className="border-t border-border p-3">
+              <button
+                type="button"
+                onClick={mostrarMasTabla}
+                className="w-full rounded-md border border-border py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              >
+                Mostrar {Math.min(TABLE_PAGE_SIZE, restantesTabla)} más ({restantesTabla} restantes)
+              </button>
+            </div>
+          )}
         </div>
       )}
 
