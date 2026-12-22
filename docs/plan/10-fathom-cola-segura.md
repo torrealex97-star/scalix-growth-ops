@@ -2,7 +2,7 @@
 
 **Cuándo cargarlo:** antes de tocar `lib/fathom/*`, `fathom_match_review`, el sync de Fathom o la cola de revisión.
 
-**Estado:** plan propuesto. Evidencia medida en solo lectura el 2026-12-22.
+**Estado:** plan en ejecución. Evidencia medida en solo lectura el 2026-12-22. Fase 1 ejecutada en el PR #890, pendiente de CI y merge. Fases 2–5 pendientes.
 
 **Objetivo:** marcar asistencia solo con evidencia fuerte, mandar las dudas a revisión humana, dejar el resto sin resolver sin marcar `no_show` y sacar de la cola el ruido que nunca se podrá atribuir.
 
@@ -24,6 +24,29 @@
 - **P1:** necesario para dejar la cola vacía o con casos realmente revisables.
 - **P2:** mejora operativa y de seguimiento; no bloquea el cierre.
 
+## División en sesiones pequeñas
+
+Cada sesión se hace de una sentada: implementar, ejecutar pruebas, revisar el código, revisar visualmente si hay UI, corregir y dejar el criterio de avance cumplido.
+
+| Sesión | Fase | Parte | Revisión | Criterio para avanzar |
+| ------ | ----- | ----- | -------- | --------------------- |
+| 0.1 | 0 | Foto de la cola, criterio de evidencia y registro de auditoría | Datos (solo lectura) | Baseline y reglas aceptadas |
+| 1.1 | 1 | Matcher puro: ventanas, evidencia fuerte y dudas | Código + pruebas | Pruebas del matcher en verde |
+| 1.2 | 1 | Ingesta y reintento: contacto canónico, `show` solo fuerte, `status` nulo y comprobación de 0 filas | Código + pruebas | Pruebas de Fathom y métricas en verde |
+| 1.3 | 1 | Revisión final de la fase, regresión y gate local | Código + gate | Sin escrituras de `no_show` y gate en verde o bloqueo documentado |
+| 2.1 | 2 | Dominios internos canónicos por usuarios del tenant | Código | Lista derivada de datos, sin hardcode |
+| 2.2 | 2 | Invitado externo obligatorio, omisión y contadores del sync | Código + pruebas | Pruebas de reunión interna/externa en verde |
+| 2.3 | 2 | Verificación de no afectar citas ni transcripciones existentes | Código + datos | Cierre de Fase 2 documentado |
+| 3.1 | 3 | Dry-run de las 209 filas y clasificación por categoría | Datos | Conteos que cuadran con el baseline |
+| 3.2 | 3 | Descarte idempotente de 189 internas y 15 sin contacto | Datos + auditoría | `status = 'descartada'`, sin `DELETE`, 0 citas tocadas |
+| 3.3 | 3 | Revisión manual de las 5 externas lejanas | Datos + pantalla | Cada una justificada o descartada |
+| 3.4 | 3 | Verificación posterior de la cola | Datos | Pendientes esperados y 0 `no_show` |
+| 4.1 | 4 | Reintento actualiza candidatos y motivo cuando pasa a `ambigua` | Código + pruebas | Prueba de regresión en verde |
+| 4.2 | 4 | Revisión visual de la pantalla de cola: motivo, candidatos y descartar | Visual + código | Captura revisada y sin preselección automática |
+| 4.3 | 4 | Medición de cobertura mensual antes/después | Datos | Cifras anotadas en el relevo |
+| 5.1 | 5 | Gate local final (`quality`, `build`, dead-code si aplica) | Código + gate | Verde o bloqueo ajeno reproducido |
+| 5.2 | 5 | Documentación, despliegue verificado y cierre de rama/PR | Datos + despliegue | Relevo actualizado y cierre explícito |
+
 ## Fase 0 — Línea base y salvaguardas (P0)
 
 - [ ] Repetir la foto de la cola y guardar los agregados (pendientes por motivo, dominio interno/externo, contactos y citas cercanas) sin copiar correos ni nombres.
@@ -38,14 +61,17 @@
 La lógica está preparada en el PR #890 (rama `fix/fathom-sync-closers`); esta rama solo documenta el plan.
 
 - [ ] Fusionar o portar el matcher con ventana fuerte de 15 minutos y ventana de candidatos de 90 minutos.
-- [ ] Mantener `ya_importada` como primera comprobación y rechazar reuniones sin identificador, hora o email.
-- [ ] Enviar a `ambigua` los casos con varias citas, candidata única fuera de 15 minutos o cita ya ocupada, conservando todos los `candidateIds` y un motivo legible.
-- [ ] Devolver `sin_candidatos` cuando no haya a qué vincular; no tocar el estado de ninguna cita.
-- [ ] Verificar que la ingesta solo escribe `status = 'show'` en emparejamientos fuertes y solo sobre estados sin resolver; nunca escribe `no_show`.
-- [ ] Añadir o ajustar pruebas de regresión para borde de 15 minutos, 16 minutos, 90 minutos, múltiples candidatos, cita ocupada y ausencia de `no_show`.
+- [x] Mantener `ya_importada` como primera comprobación y rechazar reuniones sin identificador, hora o email; si el identificador ya está en varias citas, mandar a revisión.
+- [x] Enviar a `ambigua` los casos con varias citas, candidata única fuera de 15 minutos o cita ya ocupada, conservando todos los `candidateIds` y un motivo legible.
+- [x] Devolver `sin_candidatos` cuando no haya a qué vincular; no tocar el estado de ninguna cita.
+- [x] Verificar que la ingesta solo escribe `status = 'show'` en emparejamientos fuertes y solo sobre estados sin resolver, incluido `status` nulo; nunca escribe `no_show`.
+- [x] Usar el helper canónico de contacto por correo en todos los caminos de emparejamiento y comprobar que la cita se actualizó antes de marcar asistencia o cerrar la cola.
+- [x] Añadir o ajustar pruebas de regresión para borde de 15 minutos, 16 minutos, 90 minutos, múltiples candidatos, cita ocupada, identificador duplicado y ausencia de `no_show`.
 - [ ] Pasar por alto las reuniones de dominio interno antes de encolarlas (se implementa en Fase 2); no confundir reunión interna con cita de cliente.
 
-**Cierre de fase:** pruebas de Fathom y métricas en verde, sin escrituras de `no_show` y con la regla aplicada en todos los caminos de emparejamiento.
+**Cierre de fase:** pruebas de Fathom y métricas en verde, sin escrituras de `no_show` y con la regla aplicada en todos los caminos de emparejamiento. No hay cambio visual en esta fase.
+
+**Avance del 2026-12-22:** sesiones 1.1–1.3 ejecutadas en el PR #890. Comprobado: 76/76 pruebas enfocadas, 791/791 métricas, `lint`, `format:check`, `typecheck` y `build` en verde. `npm test`: 3571/3572; el único fallo es la deriva de tipos ajena del esquema vivo. Queda fusionar el PR #890 con CI verde y verificar el despliegue si aplica; la revisión visual no aplica porque esta fase no cambia UI.
 
 ## Fase 2 — Cortar el ruido interno en la ingesta (P0)
 
@@ -76,7 +102,7 @@ Orden propuesto, con dry-run y aprobación antes de escribir:
 - [ ] Al reintentar, actualizar también `candidate_appointment_ids` y `reason` cuando el caso pase de `sin_candidatos` a `ambigua`; no dejar al revisor sin candidatos visibles.
 - [ ] Confirmar que el reintento marca `show` solo tras un `match` fuerte y solo sobre citas sin resolver.
 - [ ] Añadir una prueba de regresión para ese reintento y para el caso de cita ocupada.
-- [ ] Revisar en la pantalla de revisión que el revisor ve el motivo, los candidatos y la acción de descartar sin preselección automática.
+- [ ] Revisar visualmente la pantalla de revisión: motivo, candidatos y acción de descartar sin preselección automática.
 - [ ] Medir la cobertura mensual antes y después de la limpieza y documentar la cifra en el relevo.
 
 **Cierre de fase:** reintento y pantalla usan la misma regla; no hay caminos alternativos que puedan marcar asistencia con evidencia débil.
