@@ -27,11 +27,24 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     }
     const csv = construirCsvKpis(filas)
     const dia = carga.generado_en.slice(0, 10)
+    // El nombre distingue la exportación de una cohorte de la de todas: mismo día, ficheros distintos.
+    const trozo = (valor: string) =>
+      valor
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 50)
+    const nombreArchivo =
+      cohorte && filas[0]
+        ? `kpis-${trozo(filas[0].programa) || 'programa'}-${trozo(filas[0].cohorte ?? 'sin-cohorte') || 'sin-cohorte'}-${dia}.csv`
+        : `kpis-cohortes-${dia}.csv`
     return new NextResponse(csv, {
       status: 200,
       headers: {
         'Content-Type': 'text/csv; charset=utf-8',
-        'Content-Disposition': `attachment; filename="kpis-cohortes-${dia}.csv"`,
+        'Content-Disposition': `attachment; filename="${nombreArchivo}"`,
         'Cache-Control': 'no-store',
         'X-Exportacion-Truncada': carga.truncada ? '1' : '0',
       },

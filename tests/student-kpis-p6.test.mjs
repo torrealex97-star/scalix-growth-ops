@@ -321,7 +321,8 @@ test('P6 API y UI: autorización, sin caché, CSV, Skeleton compartido y sin PII
   }
   assert.match(rutaPanel, /Cache-Control': 'no-store'/)
   assert.match(rutaCsv, /'Content-Type': 'text\/csv; charset=utf-8'/)
-  assert.match(rutaCsv, /'Content-Disposition': `attachment; filename="kpis-cohortes-\$\{dia\}\.csv"`/)
+  assert.match(rutaCsv, /'Content-Disposition': `attachment; filename="\$\{nombreArchivo\}"`/)
+  assert.match(rutaCsv, /kpis-cohortes-\$\{dia\}\.csv/)
   assert.match(rutaCsv, /construirCsvKpis\(filas\)/)
   assert.match(rutaCsv, /cargarPanelKpis\(sb, t\.tenantId\)/)
   assert.match(rutaConectores, /validarPrioridadConectores\(body\)/)
@@ -333,7 +334,7 @@ test('P6 API y UI: autorización, sin caché, CSV, Skeleton compartido y sin PII
   assert.match(pagina, /Sin datos/)
   assert.match(pagina, /min-h-11/)
   assert.match(pagina, /brand-/)
-  assert.match(pagina, /Exportar CSV/)
+  assert.match(pagina, /Exportar todo \(CSV\)/)
   assert.match(pagina, /Conectores de origen por prioridad/)
   assert.match(pagina, /students\/kpis\/connectors/)
   assert.doesNotMatch(pagina, /text-\[11px\]/)
