@@ -204,6 +204,23 @@ test('P5 migración: 4 tablas con RLS RESTRICTIVE, sin grants, código de referi
   assert.match(sql, /handle_updated_at/)
 })
 
+test('P5 corrección: el trigger automático no duplica una reseña ya pedida a mano', async () => {
+  const sql = await leer('supabase/migrations/20261222233000_student_reviews_p5_una_solicitud.sql')
+  assert.match(sql, /CREATE OR REPLACE FUNCTION public\.student_reviews_solicitud_hito\(\)/)
+  assert.match(sql, /WHERE NOT EXISTS \(/)
+  assert.match(sql, /WHERE tenant_id = NEW\.tenant_id/)
+  assert.match(sql, /AND formation_id = NEW\.formation_id/)
+  assert.match(sql, /ON CONFLICT \(tenant_id, formation_id, milestone\) DO NOTHING/)
+  assert.match(
+    sql,
+    /REVOKE ALL ON FUNCTION public\.student_reviews_solicitud_hito\(\) FROM PUBLIC, anon, authenticated/
+  )
+
+  const servidor = await leer('lib/students/resenas-servidor.ts')
+  assert.match(servidor, /\.from\('sales'\)/)
+  assert.match(servidor, /status: saleId \? 'activo' : 'registrado'/)
+})
+
 test('P5 APIs admin y pública: permisos, aislamiento, moderación y webhook de referidos', async () => {
   const reviews = await leer('app/api/[tenant]/evergreen/students/reviews/route.ts')
   assert.match(reviews, /requireTenant/)

@@ -214,7 +214,7 @@ export default function ResenasPage() {
         toast.error(j.error || 'No se pudo pedir la reseña.')
         return
       }
-      toast.success(j.ya_existia ? 'Ya existe una solicitud de reseña para este alumno' : 'Reseña solicitada')
+      toast.success(j.ya_existia ? 'Este alumno ya tiene una reseña' : 'Reseña solicitada')
       recargar()
     } catch {
       toast.error('Error de conexión. Inténtalo de nuevo.')

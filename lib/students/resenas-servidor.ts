@@ -537,12 +537,32 @@ export async function registrarReferidoAlumno(
     }
     if (cfg && (cfg as { activa?: boolean }).activa === false) return { registrado: false }
 
-    const { error: insertError } = await sb
-      .from('student_referrals')
-      .upsert(
-        { tenant_id: tenantId, formation_id: f.id, code, contact_id: contactId },
-        { onConflict: 'tenant_id,contact_id', ignoreDuplicates: true }
-      )
+    // Si el contacto ya tenía una venta antes de llegar con el enlace, el referido nace activo;
+    // el trigger de `sales` solo actúa en ventas nuevas. Un fallo de lectura no tumba el webhook.
+    const { data: ventaPrevia, error: ventaError } = await sb
+      .from('sales')
+      .select('id')
+      .eq('tenant_id', tenantId)
+      .eq('contact_id', contactId)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+    if (ventaError) {
+      console.warn('[referidos] no se pudo comprobar una venta previa:', ventaError.message)
+    }
+    const saleId = (ventaPrevia as { id?: string } | null)?.id ?? null
+
+    const { error: insertError } = await sb.from('student_referrals').upsert(
+      {
+        tenant_id: tenantId,
+        formation_id: f.id,
+        code,
+        contact_id: contactId,
+        sale_id: saleId,
+        status: saleId ? 'activo' : 'registrado',
+      },
+      { onConflict: 'tenant_id,contact_id', ignoreDuplicates: true }
+    )
     if (insertError) {
       console.warn('[referidos] no se pudo registrar el referido:', insertError.message)
       return { registrado: false }
