@@ -207,10 +207,11 @@ export function ProspectoDetalle({
             {prospecto.email && (
               <a
                 href={`mailto:${prospecto.email}`}
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-xs font-medium text-foreground hover:bg-muted/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50"
+                title={prospecto.email}
+                className="inline-flex min-h-10 max-w-full items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-xs font-medium text-foreground hover:bg-muted/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50"
               >
-                <Mail className="h-3.5 w-3.5" aria-hidden="true" />
-                {prospecto.email}
+                <Mail className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 break-all">{prospecto.email}</span>
               </a>
             )}
             {prospecto.telefono && (

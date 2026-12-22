@@ -408,6 +408,8 @@ test('colaboraciones: varias cuentas de Apify por subcuenta, rotación y token c
   assert.match(pagina, /Ocultar/) // botón para plegar el formulario
   assert.match(pagina, /Abrir nueva búsqueda/)
   assert.match(pagina, /min-h-10/)
-  assert.match(pagina, /scroll-mt-4/)
+  assert.match(pagina, /scroll-mt-24/) // el salto a Nueva búsqueda no queda bajo la cabecera fija
+  assert.match(pagina, /min-w-0 truncate">\{p\.email\}/) // email con elipsis en la tabla
+  assert.match(pagina, /max-w-full items-center gap-1 rounded-lg border border-border px-2\.5 py-1\.5 text-2xs/) // email largo sin desbordar en móvil
   assert.match(pagina, /No hay ninguna cuenta de Apify activa en esta subcuenta/)
 })

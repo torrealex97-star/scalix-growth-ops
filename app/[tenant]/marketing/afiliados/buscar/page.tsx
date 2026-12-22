@@ -57,7 +57,6 @@ type JobBusqueda = {
   error: string | null
   input_json: { palabrasClave?: string; nicho?: string; pais?: string } | null
   created_at: string
-  completed_at: string | null
 }
 
 type DatosListado = {
@@ -584,7 +583,7 @@ export default function BuscarColaboracionesPage() {
         </div>
       )}
 
-      <section id="busqueda-colab" className="dashboard-card scroll-mt-4 p-4 sm:p-5" aria-labelledby="busqueda-titulo">
+      <section id="busqueda-colab" className="dashboard-card scroll-mt-24 p-4 sm:p-5" aria-labelledby="busqueda-titulo">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 id="busqueda-titulo" className="text-sm font-semibold text-foreground">
@@ -657,7 +656,7 @@ export default function BuscarColaboracionesPage() {
                     Obligatorio. Cuanto más concreto, mejor encaje.
                   </span>
                 </label>
-                <label className={masFiltros ? labelClass : 'hidden'}>
+                <label className={masFiltros ? 'flex flex-col gap-1.5 md:col-span-1 xl:col-span-2' : 'hidden'}>
                   <span className="text-xs font-medium text-foreground">Nicho</span>
                   <input
                     value={form.nicho}
@@ -666,7 +665,7 @@ export default function BuscarColaboracionesPage() {
                     className={inputClass}
                   />
                 </label>
-                <label className={masFiltros ? labelClass : 'hidden'}>
+                <label className={masFiltros ? 'flex flex-col gap-1.5 md:col-span-1 xl:col-span-2' : 'hidden'}>
                   <span className="text-xs font-medium text-foreground">Cargo o rol</span>
                   <input
                     value={form.cargo}
@@ -683,7 +682,7 @@ export default function BuscarColaboracionesPage() {
                 Dónde y a quién
               </legend>
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                <label className="flex flex-col gap-1.5">
+                <label className="flex flex-col gap-1.5 xl:col-span-2">
                   <span className="text-xs font-medium text-foreground">País</span>
                   <input
                     value={form.pais}
@@ -734,7 +733,7 @@ export default function BuscarColaboracionesPage() {
                     className={inputClass}
                   />
                 </label>
-                <label className="flex flex-col gap-1.5">
+                <label className="flex flex-col gap-1.5 xl:col-span-2">
                   <span className="text-xs font-medium text-foreground">Cuántos resultados quieres</span>
                   <input
                     type="number"
@@ -1154,10 +1153,11 @@ export default function BuscarColaboracionesPage() {
                         {p.email ? (
                           <a
                             href={`mailto:${p.email}`}
-                            className="inline-flex max-w-[190px] items-center gap-1 truncate text-brand-300 underline-offset-4 hover:underline"
+                            title={p.email}
+                            className="inline-flex max-w-[190px] items-center gap-1 text-brand-300 underline-offset-4 hover:underline"
                           >
                             <Mail className="h-3 w-3 shrink-0" aria-hidden="true" />
-                            {p.email}
+                            <span className="min-w-0 truncate">{p.email}</span>
                           </a>
                         ) : (
                           <span className="text-muted-foreground">Sin email</span>
@@ -1259,10 +1259,10 @@ export default function BuscarColaboracionesPage() {
                     {p.email && (
                       <a
                         href={`mailto:${p.email}`}
-                        className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-2xs text-brand-300"
+                        className="inline-flex min-h-9 max-w-full items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-2xs text-brand-300"
                       >
-                        <Mail className="h-3 w-3" aria-hidden="true" />
-                        {p.email}
+                        <Mail className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        <span className="min-w-0 break-all">{p.email}</span>
                       </a>
                     )}
                     {p.url_perfil && (
