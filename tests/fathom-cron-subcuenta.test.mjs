@@ -134,6 +134,7 @@ test('una reunion que falla se cuenta y la pasada sigue; nada de abortar todas',
   const c = sinComentarios(read(CRON))
   assert.match(c, /failures:[\s\S]*r\.fallidas > 0[\s\S]*\? \[/, 'los fallos parciales deben quedar en el historial')
   assert.match(c, /rowsWritten: r\.emparejadas/)
+  assert.match(c, /omitidas: r\.omitidas/, 'las omitidas (internas o personales) deben quedar en el historial')
 })
 
 // La conexión personal ya no tiene su propio bucle de Fathom: usa la misma sincronización con

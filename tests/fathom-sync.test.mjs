@@ -62,6 +62,27 @@ test('la escritura comprueba que afectó a alguna fila', () => {
   assert.match(c, /updated\.length === 0/)
 })
 
+test('la ingesta omite reuniones sin invitado externo antes de mirar candidatos o encolar', () => {
+  const c = code(INGESTA)
+  assert.match(c, /elegirInvitadoExterno\(meeting, dominiosInternos\)/)
+  assert.match(c, /cargarDominiosInternos\(sb, tenantId\)/)
+  assert.match(c, /omitida: true/)
+  assert.doesNotMatch(c, /\|\| invitees\[0\]/, 'no se usa el primer invitado como sustituto de un externo')
+  assert.match(c, /MOTIVO_OMISION_INVITADO\[invitado\.motivo\]/)
+  // La omisión va antes de buscar candidatos y antes de anotar en la cola.
+  const omision = c.indexOf('if (invitado.email === null)')
+  assert.ok(omision > 0)
+  assert.ok(omision < c.indexOf('buscarContactoPorEmail(sb, tenantId, email)'))
+  assert.ok(omision < c.indexOf('await anotarRevision('))
+})
+
+test('el sync carga los dominios internos una vez y los pasa a la ingesta', () => {
+  const c = code(LIB_SYNC)
+  assert.match(c, /cargarDominiosInternos\(sb, tenantId\)/)
+  assert.match(c, /dominiosInternos,\s*\}\)/)
+  assert.match(c, /omitidas\+\+/)
+})
+
 test('la ingesta busca el contacto con el helper canónico, no con un email crudo', () => {
   const c = code(INGESTA)
   assert.match(c, /buscarContactoPorEmail\(sb, tenantId, email\)/)

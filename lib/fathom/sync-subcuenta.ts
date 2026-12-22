@@ -12,6 +12,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { procesarMeetingFathom } from '@/lib/fathom/ingesta'
+import { cargarDominiosInternos } from '@/lib/fathom/invitados'
 import { fetchMeetingsPage, meetingId, type FathomPacer, type FathomRateLimit } from '@/lib/fathom/meetings'
 
 export type ResumenSyncFathomSubcuenta = {
@@ -22,7 +23,8 @@ export type ResumenSyncFathomSubcuenta = {
   ya_importadas: number
   a_revision_ambiguas: number
   a_revision_sin_candidatos: number
-  // Reuniones sin cita candidata que la clave personal omite sin encolar (no son del negocio).
+  // Reuniones omitidas sin encolar: sin cita candidata en clave personal, o sin invitado externo
+  // (reunión interna o sin invitados).
   omitidas: number
   // Ya estaban en la cola de una pasada anterior: ni se reprocesan ni se vuelven a anotar.
   ya_en_revision: number
@@ -97,6 +99,19 @@ export async function sincronizarFathomSubcuenta(
     muestra: [],
   }
 
+  // Los dominios internos se cargan UNA vez por pasada. Si falla la lectura no se asume lista vacía:
+  // se devuelve error y el cursor queda donde estaba, sin encolar ruido interno.
+  let dominiosInternos: ReadonlySet<string>
+  try {
+    dominiosInternos = await cargarDominiosInternos(sb, tenantId)
+  } catch (e) {
+    resumen.error = {
+      message: e instanceof Error ? e.message : 'No se pudieron leer los usuarios de la subcuenta',
+      code: 'usuarios',
+    }
+    return resumen
+  }
+
   while (pages < maxPaginas) {
     if (opts.deadlineMs && Date.now() >= opts.deadlineMs) {
       cortado = true
@@ -158,6 +173,7 @@ export async function sincronizarFathomSubcuenta(
           dryRun,
           omitirSinCandidatos,
           closerId: opts.closerId,
+          dominiosInternos,
         })
         // Los contadores y las escrituras los lleva la ingesta por reunión (misma lógica que usa el
         // webhook entrante): aquí solo se anotan, con el porqué en la muestra cuando el caso acaba

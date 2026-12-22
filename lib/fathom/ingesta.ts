@@ -3,6 +3,7 @@ import { FILTRO_ESTADOS_SIN_RESOLVER } from '@/lib/appointments/status'
 import { buscarContactoPorEmail } from '@/lib/contacts/buscar'
 import { decideMatch } from '@/lib/fathom/match'
 import { meetingId, meetingSummary, meetingTranscript, type FathomMeeting } from '@/lib/fathom/meetings'
+import { cargarDominiosInternos, elegirInvitadoExterno, MOTIVO_OMISION_INVITADO } from '@/lib/fathom/invitados'
 
 // Ingesta de UNA reunión de Fathom: la ÚNICA implementación, usada por
 //   · el botón de histórico (settings/integraciones/history-sync → syncFathom), que pagina la API,
@@ -11,8 +12,6 @@ import { meetingId, meetingSummary, meetingTranscript, type FathomMeeting } from
 // divergen — exactamente la deriva que dejó la ingesta de agendas muerta durante días sin que nadie
 // la viera. La regla de fondo es la misma que en el resto de ingestas: ante la duda, no se decide,
 // se encola (fathom_match_review); nunca una escritura a ciegas.
-
-type Json = Record<string, unknown>
 
 const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : null)
 
@@ -43,6 +42,8 @@ export async function procesarMeetingFathom(
      * de otro closer (aunque el contacto y la hora coincidan).
      */
     closerId?: string
+    /** Dominios internos de la subcuenta, precargados por el sync para no consultar por reunión. */
+    dominiosInternos?: ReadonlySet<string>
   } = {}
 ): Promise<ResultadoIngesta> {
   const dryRun = opts.dryRun === true
@@ -63,9 +64,19 @@ export async function procesarMeetingFathom(
     .maybeSingle()
   if (enRevision.data) return { kind: 'ya_en_revision' }
 
-  const invitees = Array.isArray(meeting.calendar_invitees) ? (meeting.calendar_invitees as Json[]) : []
-  const external = invitees.find((i) => i.is_external === true) || invitees[0]
-  const email = text(external?.email)?.toLowerCase() ?? null
+  // Sin invitado con dominio externo no hay nada que emparejar: es reunión interna o ruido. Se omite
+  // sin escribir en la cola y sin tocar citas. Los dominios internos salen de los usuarios del tenant.
+  const dominiosInternos = opts.dominiosInternos ?? (await cargarDominiosInternos(sb, tenantId))
+  const invitado = elegirInvitadoExterno(meeting, dominiosInternos)
+  if (invitado.email === null) {
+    return {
+      kind: 'a_revision_sin_candidatos',
+      razon: `omitida: ${MOTIVO_OMISION_INVITADO[invitado.motivo]}`,
+      candidateIds: [],
+      omitida: true,
+    }
+  }
+  const email = invitado.email
   const startedAt = text(meeting.scheduled_start_time) || text(meeting.recording_start_time)
 
   // Candidatas: las citas de ese contacto alrededor de la hora de la reunión. Se consulta una
