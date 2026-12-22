@@ -37,6 +37,7 @@ import { SearchBox, normalizeText, phoneMatches } from '@/components/ui/search-b
 import { DateRangeCalendarPopover } from '@/components/ui/calendar-popover'
 import { getCustomDateRange, inPeriod } from '@/lib/filters/period'
 import { derivarEtapaSeguimiento } from '@/lib/agenda/seguimiento-pipeline'
+import { ACTIVE_SALE_STATUSES } from '@/lib/analytics'
 
 // Etapas del pipeline interno de seguimiento (independiente de `status` y del `pipeline_stage`
 // de las integraciones externas — ver migration-v58-followup-pipeline.sql).
@@ -74,22 +75,44 @@ const KANBAN_STAGES = [
 ] as const
 type KanbanStage = (typeof KANBAN_STAGES)[number]
 
-// Columna real de una tarjeta: la etapa guardada o, si nunca se movió a mano, la que le
-// corresponde por su estado/resultado real (venta, descartada, no-show, seguimiento...).
-function etapaSeguimientoDe(
-  a: Pick<AppointmentWithRelations, 'followup_stage' | 'status' | 'result' | 'needs_followup'>
-): KanbanStage | null {
-  const derivada = derivarEtapaSeguimiento({
+type VentasActivas = { porCita: Set<string>; porContacto: Set<string> }
+
+// Señales completas de una tarjeta para clasificarla: estado/resultado, venta activa, estado
+// del contacto y evidencia de grabación en Fathom (prueba de que la llamada ocurrió).
+type CitaParaEtapa = Pick<
+  AppointmentWithRelations,
+  | 'id'
+  | 'contact_id'
+  | 'followup_stage'
+  | 'status'
+  | 'result'
+  | 'needs_followup'
+  | 'fathom_meeting_id'
+  | 'recording_url'
+  | 'contacts'
+>
+
+function derivarEtapaDeTarjeta(a: CitaParaEtapa, ventas: VentasActivas) {
+  return derivarEtapaSeguimiento({
     status: a.status,
     result: a.result,
     needs_followup: a.needs_followup,
+    hasSale: ventas.porCita.has(a.id) || (a.contact_id != null && ventas.porContacto.has(a.contact_id)),
+    contactLeadStatus: a.contacts?.lead_status ?? null,
+    hasFathomEvidence: Boolean(a.fathom_meeting_id || a.recording_url),
   })
-  return (a.followup_stage ?? derivada ?? null) as KanbanStage | null
+}
+
+// Columna real de una tarjeta: la etapa guardada o, si nunca se movió a mano, la que le
+// corresponde por su estado/resultado real (venta, descartada, no-show, asistida...).
+function etapaSeguimientoDe(a: CitaParaEtapa, ventas: VentasActivas): KanbanStage | null {
+  return (a.followup_stage ?? derivarEtapaDeTarjeta(a, ventas) ?? null) as KanbanStage | null
 }
 
 // Estados que suelen requerir seguimiento manual del equipo de ventas (además de las agendas
-// marcadas explícitamente con needs_followup).
-const RELEVANT_STATUSES: AppointmentStatus[] = ['no_show', 'seguimiento', 'rescheduled']
+// marcadas explícitamente con needs_followup). Incluye las asistidas: una llamada celebrada sin
+// venta ni descarte sigue en el pipeline hasta que el equipo la cierre o la descualifique.
+const RELEVANT_STATUSES: AppointmentStatus[] = ['no_show', 'seguimiento', 'rescheduled', 'show', 'completed']
 
 const STATUS_LABELS_LOCAL: Record<string, string> = {
   scheduled: 'Agendada',
@@ -142,6 +165,9 @@ export default function SeguimientoPage() {
     readEnum(searchParams.get('view'), ['tabla', 'kanban'] as const, 'tabla')
   )
   const [appointments, setAppointments] = useState<AppointmentWithRelations[]>([])
+  const [ventas, setVentas] = useState<{ appointment_id: string | null; contact_id: string | null; status: string }[]>(
+    []
+  )
   const [users, setUsers] = useState<{ id: string; full_name: string; roles?: { key?: string } }[]>([])
   const [loading, setLoading] = useState(true)
   const [selectedAppointment, setSelectedAppointment] = useState<AppointmentWithRelations | null>(null)
@@ -178,15 +204,48 @@ export default function SeguimientoPage() {
       setCurrentUserName(userData.full_name ?? '')
     }
 
+    // COLABORADORA: solo los seguimientos/pipeline de los contactos atribuidos a ella (fail-closed, por lotes).
+    const scopeColab = userId ? await resolverScopeColaborador(supabase, userId, tenantId) : null
+    const contactIds = scopeColab ? await contactIdsDeScope(supabase, tenantId, scopeColab) : null
+
+    // Ventas activas: una tarjeta con venta activa va a «Cerrado» aunque su resultado no se haya
+    // marcado como venta. Para un colaborador, solo las de sus contactos atribuidos.
+    const leerVentas = async () => {
+      if (contactIds && contactIds.length === 0) return { data: [], error: null }
+      let q = supabase
+        .from('sales')
+        .select('appointment_id, contact_id, status')
+        .eq('tenant_id', tenantId)
+        .in('status', ACTIVE_SALE_STATUSES)
+      if (contactIds) q = q.in('contact_id', contactIds)
+      return q
+    }
+    const salesRes = await leerVentas()
+    const ventasData = (salesRes.data ?? []) as {
+      appointment_id: string | null
+      contact_id: string | null
+      status: string
+    }[]
+    const citasConVenta = Array.from(
+      new Set(ventasData.map((v) => v.appointment_id).filter((id): id is string => Boolean(id)))
+    )
+
     // Los filtros de Supabase se ACUMULAN sobre el mismo objeto: la consulta se construye de nuevo en cada lote
     // (reutilizarla encadenaría varios `.in()` con AND y devolvería vacío a partir del segundo lote).
+    const condicionesBase = () => {
+      const condiciones = [`needs_followup.eq.true`, `status.in.(${RELEVANT_STATUSES.join(',')})`]
+      // Una venta activa ligada a una cita siempre debe estar visible en «Cerrado».
+      if (citasConVenta.length > 0) condiciones.push(`id.in.(${citasConVenta.join(',')})`)
+      return condiciones.join(',')
+    }
     const armar = (lote?: string[]) => {
       let q = supabase
         .from('appointments')
         .select('*, contacts(*), setter:setter_id(id, full_name), closer:closer_id(id, full_name)')
         .eq('tenant_id', tenantId)
-        .or(`needs_followup.eq.true,status.in.(${RELEVANT_STATUSES.join(',')})`)
+        .or(condicionesBase())
         .order('appointment_datetime', { ascending: false })
+        .order('id', { ascending: false })
       // Mismo criterio de scoping que /${tenant}/crm/agendas: liderazgo y quien tiene visibilidad
       // de equipo (data_scope='team') ven todo; el resto solo lo suyo.
       if (userId && role && !isLeadership(role as AppRole) && scope !== 'team') {
@@ -196,21 +255,26 @@ export default function SeguimientoPage() {
       return lote ? q.in('contact_id', lote) : q
     }
 
-    // COLABORADORA: solo los seguimientos/pipeline de los contactos atribuidos a ella (fail-closed, por lotes).
-    const scopeColab = userId ? await resolverScopeColaborador(supabase, userId, tenantId) : null
-    const contactIds = scopeColab ? await contactIdsDeScope(supabase, tenantId, scopeColab) : null
+    const PAGE_SIZE = 500
     const leerCitas = async () => {
-      if (!contactIds) return armar()
-      const filas: unknown[] = []
-      for (let i = 0; i < contactIds.length; i += 60) {
-        const { data, error } = await armar(contactIds.slice(i, i + 60))
-        if (error) return { data: null, error }
-        filas.push(...(data ?? []))
+      const filas: AppointmentWithRelations[] = []
+      const lotes: Array<string[] | undefined> = contactIds
+        ? Array.from({ length: Math.ceil(contactIds.length / 60) }, (_, i) => contactIds.slice(i * 60, i * 60 + 60))
+        : [undefined]
+      if (contactIds && contactIds.length === 0) return { data: [], error: null }
+      for (const lote of lotes) {
+        for (let from = 0; ; from += PAGE_SIZE) {
+          const { data, error } = await armar(lote).range(from, from + PAGE_SIZE - 1)
+          if (error) return { data: null, error }
+          const batch = (data ?? []) as AppointmentWithRelations[]
+          filas.push(...batch)
+          if (batch.length < PAGE_SIZE) break
+        }
       }
-      filas.sort((x, y) =>
-        String((y as { appointment_datetime?: string }).appointment_datetime ?? '').localeCompare(
-          String((x as { appointment_datetime?: string }).appointment_datetime ?? '')
-        )
+      filas.sort(
+        (x, y) =>
+          String(y.appointment_datetime ?? '').localeCompare(String(x.appointment_datetime ?? '')) ||
+          String(y.id).localeCompare(String(x.id))
       )
       return { data: filas, error: null }
     }
@@ -220,6 +284,12 @@ export default function SeguimientoPage() {
       tenantUsersQuery(supabase, tenantId, 'id, full_name, roles(key)').eq('is_active', true),
     ])
 
+    if (salesRes.error) {
+      toast.error('Error al cargar ventas', { description: salesRes.error.message })
+      setVentas([])
+    } else {
+      setVentas(ventasData)
+    }
     if (appRes.error) {
       toast.error('Error al cargar agendas de seguimiento', { description: appRes.error.message })
     } else {
@@ -243,11 +313,22 @@ export default function SeguimientoPage() {
   const isAdmin = currentUserRole === 'admin'
   const dateRange = useMemo(() => getCustomDateRange(dateFrom, dateTo), [dateFrom, dateTo])
 
+  const ventasActivas = useMemo<VentasActivas>(() => {
+    const porCita = new Set<string>()
+    const porContacto = new Set<string>()
+    for (const venta of ventas) {
+      if (!ACTIVE_SALE_STATUSES.includes(venta.status)) continue
+      if (venta.appointment_id) porCita.add(venta.appointment_id)
+      if (venta.contact_id) porContacto.add(venta.contact_id)
+    }
+    return { porCita, porContacto }
+  }, [ventas])
+
   const filtered = useMemo(() => {
     return appointments.filter((a) => {
       if (statusFilter !== 'all' && a.status !== statusFilter) return false
       if (followupStageFilter !== 'all') {
-        const stage = etapaSeguimientoDe(a)
+        const stage = etapaSeguimientoDe(a, ventasActivas)
         if (followupStageFilter === 'sin_clasificar') {
           if (stage) return false
         } else if (stage !== followupStageFilter) {
@@ -267,7 +348,18 @@ export default function SeguimientoPage() {
       }
       return true
     })
-  }, [appointments, statusFilter, followupStageFilter, setterFilter, closerFilter, dateFrom, dateTo, dateRange, search])
+  }, [
+    appointments,
+    ventasActivas,
+    statusFilter,
+    followupStageFilter,
+    setterFilter,
+    closerFilter,
+    dateFrom,
+    dateTo,
+    dateRange,
+    search,
+  ])
 
   const hasFilters =
     search.trim() !== '' ||
@@ -288,11 +380,16 @@ export default function SeguimientoPage() {
       descualificado: [],
     }
     for (const a of filtered) {
-      const stage = (etapaSeguimientoDe(a) ?? 'sin_clasificar') as KanbanStage
+      const stage = (etapaSeguimientoDe(a, ventasActivas) ?? 'sin_clasificar') as KanbanStage
       map[stage].push(a)
     }
     return map
-  }, [filtered])
+  }, [filtered, ventasActivas])
+
+  // Al marcar estado/resultado/seguimiento, la tarjeta se recoloca en vivo igual que en el
+  // servidor (sin esperar a recargar).
+  const etapaLocalDe = (a: AppointmentWithRelations): AppointmentWithRelations['followup_stage'] =>
+    derivarEtapaDeTarjeta(a, ventasActivas) as AppointmentWithRelations['followup_stage']
 
   const handleFollowupStageChange = async (
     appointmentId: string,
@@ -396,17 +493,32 @@ export default function SeguimientoPage() {
 
   // Notas, enlace y transcripción ya guardados: se reflejan en la lista y en la agenda abierta.
   const handleFieldsSaved = (id: string, campos: Partial<AppointmentWithRelations>) => {
-    setAppointments((prev) => prev.map((a) => (a.id === id ? { ...a, ...campos } : a)))
+    const recalcular = 'status' in campos || 'result' in campos || 'needs_followup' in campos
+    const fusionar = (a: AppointmentWithRelations): AppointmentWithRelations => {
+      if (a.id !== id) return a
+      const next = { ...a, ...campos }
+      if ('followup_stage' in campos) return next
+      return recalcular ? { ...next, followup_stage: etapaLocalDe(next) } : next
+    }
+    setAppointments((prev) => prev.map(fusionar))
     if ('notes' in campos) limpiarBorrador(id)
     if (selectedAppointment?.id === id) {
       setSelectedAppointment((prev) => (prev ? { ...prev, ...campos } : prev))
+      if (recalcular && !('followup_stage' in campos)) {
+        setSelectedAppointment((prev) => (prev ? { ...prev, followup_stage: etapaLocalDe(prev) } : prev))
+      }
     }
   }
 
   const handleStatusChange = (id: string, status: AppointmentStatus) => {
-    setAppointments((prev) => prev.map((a) => (a.id === id ? { ...a, status } : a)))
+    const cambiar = (a: AppointmentWithRelations): AppointmentWithRelations => {
+      if (a.id !== id) return a
+      const next = { ...a, status }
+      return { ...next, followup_stage: etapaLocalDe(next) }
+    }
+    setAppointments((prev) => prev.map(cambiar))
     if (selectedAppointment?.id === id) {
-      setSelectedAppointment((prev) => (prev ? { ...prev, status } : prev))
+      setSelectedAppointment((prev) => (prev ? cambiar(prev) : prev))
     }
   }
 
@@ -424,27 +536,17 @@ export default function SeguimientoPage() {
     needsFollowup: boolean,
     followupStage?: AppointmentWithRelations['followup_stage']
   ) => {
-    setAppointments((prev) =>
-      prev.map((a) =>
-        a.id === id
-          ? {
-              ...a,
-              needs_followup: needsFollowup,
-              ...(followupStage !== undefined ? { followup_stage: followupStage } : {}),
-            }
-          : a
-      )
-    )
+    const cambiar = (a: AppointmentWithRelations): AppointmentWithRelations => {
+      if (a.id !== id) return a
+      const next = { ...a, needs_followup: needsFollowup }
+      return {
+        ...next,
+        followup_stage: followupStage !== undefined ? followupStage : etapaLocalDe(next),
+      }
+    }
+    setAppointments((prev) => prev.map(cambiar))
     if (selectedAppointment?.id === id) {
-      setSelectedAppointment((prev) =>
-        prev
-          ? {
-              ...prev,
-              needs_followup: needsFollowup,
-              ...(followupStage !== undefined ? { followup_stage: followupStage } : {}),
-            }
-          : prev
-      )
+      setSelectedAppointment((prev) => (prev ? cambiar(prev) : prev))
     }
   }
 
@@ -722,7 +824,7 @@ export default function SeguimientoPage() {
                           </p>
                           {canChangeStatus && (
                             <Select
-                              value={etapaSeguimientoDe(a) ?? 'sin_clasificar'}
+                              value={etapaSeguimientoDe(a, ventasActivas) ?? 'sin_clasificar'}
                               disabled={savingStageId === a.id}
                               onValueChange={(value) =>
                                 handleFollowupStageChange(
@@ -786,6 +888,7 @@ export default function SeguimientoPage() {
                   const qualificationEntries = getQualificationEntries(a.qualification as Qualification | null)
                   const leadScore = appointmentLeadScore(a)
                   const notesValue = notesDraft[a.id] ?? a.notes ?? ''
+                  const stage = etapaSeguimientoDe(a, ventasActivas)
                   return (
                     <TableRow key={a.id} className="border-border hover:bg-card/50">
                       <TableCell>
@@ -807,7 +910,7 @@ export default function SeguimientoPage() {
                       </TableCell>
                       <TableCell>
                         <Select
-                          value={etapaSeguimientoDe(a) ?? 'sin_clasificar'}
+                          value={stage ?? 'sin_clasificar'}
                           disabled={savingStageId === a.id}
                           onValueChange={(v) =>
                             handleFollowupStageChange(
@@ -817,7 +920,7 @@ export default function SeguimientoPage() {
                           }
                         >
                           <SelectTrigger
-                            className={`w-52 border text-xs ${a.followup_stage ? FOLLOWUP_STAGE_COLORS[a.followup_stage] : 'bg-card border-border text-muted-foreground'}`}
+                            className={`w-52 border text-xs ${stage ? FOLLOWUP_STAGE_COLORS[stage] : 'bg-card border-border text-muted-foreground'}`}
                           >
                             <SelectValue />
                           </SelectTrigger>

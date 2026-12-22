@@ -4,7 +4,7 @@ import { notifyCreatuagente, EVENTO_BY_STATUS } from '@/lib/creatuagente'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { construirParche, type Marcado } from '@/lib/agenda/marcado'
-import { derivarEtapaSeguimiento } from '@/lib/agenda/seguimiento-pipeline'
+import { derivarEtapaDeCita } from '@/lib/agenda/seguimiento-pipeline-server'
 
 export const runtime = 'nodejs'
 
@@ -50,7 +50,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     const { data: appt, error: apptErr } = await sb
       .from('appointments')
       .select(
-        'id, setter_id, closer_id, status, offered, result, needs_followup, followup_stage, utm_content, calendly_event_uuid, calendar_name, updated_at, notes, recording_url'
+        'id, contact_id, setter_id, closer_id, status, offered, result, needs_followup, followup_stage, fathom_meeting_id, utm_content, calendly_event_uuid, calendar_name, updated_at, notes, recording_url, contacts(lead_status)'
       )
       .eq('id', appointmentId)
       .eq('tenant_id', t.tenantId)
@@ -104,11 +104,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     // El marcado (venta, no-show, no interesado, seguimiento…) también mueve la tarjeta sola
     // a su columna del pipeline de seguimiento.
     if (patch.marcado && typeof patch.marcado === 'object') {
-      const etapa = derivarEtapaSeguimiento({
+      const etapa = await derivarEtapaDeCita(sb, t.tenantId, {
+        id: appt.id,
+        contact_id: appt.contact_id,
         status: typeof desdeMarcado.status === 'string' ? desdeMarcado.status : appt.status,
         result: typeof desdeMarcado.result === 'string' ? desdeMarcado.result : appt.result,
         needs_followup:
           typeof desdeMarcado.needs_followup === 'boolean' ? desdeMarcado.needs_followup : appt.needs_followup,
+        fathom_meeting_id: appt.fathom_meeting_id,
+        recording_url: appt.recording_url,
+        contacts: appt.contacts,
       })
       if (etapa) clean.followup_stage = etapa
     }

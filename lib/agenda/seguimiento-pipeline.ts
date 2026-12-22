@@ -15,20 +15,33 @@ export type SenalesEtapaSeguimiento = {
   needs_followup?: boolean | null
   /** Hay una venta activa enlazada a la agenda o a su contacto. */
   hasSale?: boolean
+  /** contacts.lead_status del contacto de la agenda. */
+  contactLeadStatus?: string | null
+  /**
+   * La agenda tiene grabación de Fathom: prueba que la llamada ocurrió. Si la asistencia
+   * seguía sin marcar, se infiere «asistió» sin pisar una decisión humana ya tomada.
+   */
+  hasFathomEvidence?: boolean | null
 }
 
 const ESTADOS_CANCELADOS = ['cancelled', 'cancelled_admin', 'cancelled_lead', 'canceled', 'cancelada', 'no_show_cancel']
+const ESTADOS_ATENDIDOS = ['show', 'completed']
+const ESTADOS_SIN_RESOLVER = ['scheduled', 'confirmed', '']
+const LEAD_STATUS_VENTA = ['venta', 'cliente']
+const RESULTADOS_DESCARTADOS = ['no_interesado', 'no_cualificado', 'descartado']
 
 export function derivarEtapaSeguimiento(s: SenalesEtapaSeguimiento): FollowupStage | null {
   const status = (s.status ?? '').trim().toLowerCase()
   const result = (s.result ?? '').trim().toLowerCase()
+  const leadStatus = (s.contactLeadStatus ?? '').trim().toLowerCase()
 
-  // Venta cerrada: es el final del pipeline aunque la cita se haya marcado como show.
-  if (s.hasSale || result === 'venta') return 'cerrado'
+  // Venta cerrada: es el final del pipeline aunque la cita se haya marcado como show o no-show.
+  if (s.hasSale || LEAD_STATUS_VENTA.includes(leadStatus) || result === 'venta') return 'cerrado'
 
   // Descartada / cancelada / lead que no interesa o no cualifica.
   if (
     ESTADOS_CANCELADOS.includes(status) ||
+    leadStatus === 'descartado' ||
     result === 'no_interesado' ||
     result === 'no_cualificado' ||
     result === 'descartado'
@@ -36,14 +49,28 @@ export function derivarEtapaSeguimiento(s: SenalesEtapaSeguimiento): FollowupSta
     return 'descualificado'
   }
 
-  // No se presentó: hay que recontactar para agendar otra llamada.
-  if (status === 'no_show' || result === 'no_show') return 'pendiente_recontacto'
+  // No se presentó: hay que recontactar para agendar otra llamada. Si el status ya dice que
+  // asistió (show/completed, p. ej. por la grabación de Fathom), ese hecho manda sobre un
+  // resultado antiguo de no-show.
+  if (status === 'no_show' || (result === 'no_show' && !ESTADOS_ATENDIDOS.includes(status))) {
+    return 'pendiente_recontacto'
+  }
 
   // Quedó pendiente de una nueva fecha.
   if (status === 'rescheduled') return 'reagendado_pendiente'
 
-  // Seguimiento activo (asistió y sigue negociando o alguien lo marcó a mano).
-  if (status === 'seguimiento' || result === 'seguimiento' || s.needs_followup) return 'en_seguimiento_pago'
+  // Asistió (marcado a mano o inferido por la grabación de Fathom) sin venta ni descarte:
+  // sigue en seguimiento de pago aunque no se haya marcado resultado o «seguimiento».
+  const asistioInferido = ESTADOS_SIN_RESOLVER.includes(status) && s.hasFathomEvidence === true
+  if (
+    ESTADOS_ATENDIDOS.includes(status) ||
+    asistioInferido ||
+    status === 'seguimiento' ||
+    result === 'seguimiento' ||
+    s.needs_followup
+  ) {
+    return 'en_seguimiento_pago'
+  }
 
   return null
 }
