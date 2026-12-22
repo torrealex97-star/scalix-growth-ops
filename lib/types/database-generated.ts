@@ -1,4 +1,4 @@
-// GENERADO — no editar a mano. Fuente: OpenAPI de PostgREST (2026-12-22T09:16:23.041Z).
+// GENERADO — no editar a mano. Fuente: OpenAPI de PostgREST (2026-12-22T14:23:55.627Z).
 // Regenerar con: npm run tipos:bd  (y commitear). El test tests/esquema-tenant-invariante.test.mjs
 // comprueba que este artefacto sigue fresco respecto al esquema vivo.
 // Espejo exacto del esquema public de Supabase; los tipos de APP siguen en lib/types/database.ts.
@@ -661,6 +661,9 @@ export type EsquemaPublico = {
         attribution_last: Json | null
         attribution_booking: Json | null
         attribution_status: string
+        rescheduled_from_datetime: string | null
+        rescheduled_at: string | null
+        rescheduled_by: string | null
       }
       Insert: {
         id: string | undefined
@@ -727,6 +730,9 @@ export type EsquemaPublico = {
         attribution_last: Json | null | undefined
         attribution_booking: Json | null | undefined
         attribution_status: string | undefined
+        rescheduled_from_datetime: string | null | undefined
+        rescheduled_at: string | null | undefined
+        rescheduled_by: string | null | undefined
       }
       Update: {
         id: string | undefined
@@ -793,6 +799,9 @@ export type EsquemaPublico = {
         attribution_last: Json | undefined
         attribution_booking: Json | undefined
         attribution_status: string | undefined
+        rescheduled_from_datetime: string | undefined
+        rescheduled_at: string | undefined
+        rescheduled_by: string | undefined
       }
     }
     AudienciaMiembros: {
@@ -1725,6 +1734,12 @@ export type EsquemaPublico = {
         created_at: string
         updated_at: string
         tenant_id: string
+        caller_report: Json | null
+        reviewed_by: string | null
+        reviewed_at: string | null
+        review_note: string | null
+        paid_by: string | null
+        paid_at: string | null
       }
       Insert: {
         id: string | undefined
@@ -1737,6 +1752,12 @@ export type EsquemaPublico = {
         created_at: string | undefined
         updated_at: string | undefined
         tenant_id: string
+        caller_report: Json | null | undefined
+        reviewed_by: string | null | undefined
+        reviewed_at: string | null | undefined
+        review_note: string | null | undefined
+        paid_by: string | null | undefined
+        paid_at: string | null | undefined
       }
       Update: {
         id: string | undefined
@@ -1749,6 +1770,12 @@ export type EsquemaPublico = {
         created_at: string | undefined
         updated_at: string | undefined
         tenant_id: string | undefined
+        caller_report: Json | undefined
+        reviewed_by: string | undefined
+        reviewed_at: string | undefined
+        review_note: string | undefined
+        paid_by: string | undefined
+        paid_at: string | undefined
       }
     }
     CommissionRules: {
@@ -6274,6 +6301,7 @@ export type EsquemaPublico = {
         student_document_number: string | null
         tenant_id: string
         payment_proof_path: string | null
+        attributed_launch_id: string | null
       }
       Insert: {
         id: string | undefined
@@ -6332,6 +6360,7 @@ export type EsquemaPublico = {
         student_document_number: string | null | undefined
         tenant_id: string
         payment_proof_path: string | null | undefined
+        attributed_launch_id: string | null | undefined
       }
       Update: {
         id: string | undefined
@@ -6390,6 +6419,7 @@ export type EsquemaPublico = {
         student_document_number: string | undefined
         tenant_id: string | undefined
         payment_proof_path: string | undefined
+        attributed_launch_id: string | undefined
       }
     }
     SalesTramos: {
@@ -6947,6 +6977,141 @@ export type EsquemaPublico = {
         created_at: string | undefined
       }
     }
+    StudentFormationMilestones: {
+      Row: {
+        id: string
+        tenant_id: string
+        formation_id: string
+        milestone: string
+        achieved_at: string
+        source: string
+        created_by: string | null
+        created_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        formation_id: string
+        milestone: string
+        achieved_at: string | undefined
+        source: string | undefined
+        created_by: string | null | undefined
+        created_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        formation_id: string | undefined
+        milestone: string | undefined
+        achieved_at: string | undefined
+        source: string | undefined
+        created_by: string | undefined
+        created_at: string | undefined
+      }
+    }
+    StudentFormations: {
+      Row: {
+        id: string
+        tenant_id: string
+        sale_id: string
+        program_name: string
+        edition: string | null
+        cohort: string | null
+        start_date: string | null
+        source_platform: string
+        access_url: string | null
+        access_active: boolean
+        hub_token: string
+        created_by: string | null
+        created_at: string
+        updated_at: string
+        hub_first_view_at: string | null
+        hub_last_view_at: string | null
+        hub_tracking_since: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        sale_id: string
+        program_name: string
+        edition: string | null | undefined
+        cohort: string | null | undefined
+        start_date: string | null | undefined
+        source_platform: string | undefined
+        access_url: string | null | undefined
+        access_active: boolean | undefined
+        hub_token: string | undefined
+        created_by: string | null | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+        hub_first_view_at: string | null | undefined
+        hub_last_view_at: string | null | undefined
+        hub_tracking_since: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        sale_id: string | undefined
+        program_name: string | undefined
+        edition: string | undefined
+        cohort: string | undefined
+        start_date: string | undefined
+        source_platform: string | undefined
+        access_url: string | undefined
+        access_active: boolean | undefined
+        hub_token: string | undefined
+        created_by: string | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+        hub_first_view_at: string | undefined
+        hub_last_view_at: string | undefined
+        hub_tracking_since: string | undefined
+      }
+    }
+    StudentHubResources: {
+      Row: {
+        id: string
+        tenant_id: string
+        formation_id: string
+        step_id: string | null
+        kind: string
+        title: string
+        description: string | null
+        url: string
+        position: number
+        created_by: string | null
+        created_at: string
+        updated_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        formation_id: string
+        step_id: string | null | undefined
+        kind: string
+        title: string
+        description: string | null | undefined
+        url: string
+        position: number | undefined
+        created_by: string | null | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        formation_id: string | undefined
+        step_id: string | undefined
+        kind: string | undefined
+        title: string | undefined
+        description: string | undefined
+        url: string | undefined
+        position: number | undefined
+        created_by: string | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+    }
     StudentJourneyProgress: {
       Row: {
         tenant_id: string
@@ -7006,6 +7171,47 @@ export type EsquemaPublico = {
         is_terminal: boolean | undefined
         created_at: string | undefined
         updated_at: string | undefined
+      }
+    }
+    StudentOutreachLog: {
+      Row: {
+        id: string
+        tenant_id: string
+        formation_id: string
+        channel: string
+        template_key: string
+        message: string
+        outcome: string
+        notes: string | null
+        contacted_at: string
+        created_by: string | null
+        created_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        formation_id: string
+        channel: string
+        template_key: string
+        message: string
+        outcome: string
+        notes: string | null | undefined
+        contacted_at: string | undefined
+        created_by: string | null | undefined
+        created_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        formation_id: string | undefined
+        channel: string | undefined
+        template_key: string | undefined
+        message: string | undefined
+        outcome: string | undefined
+        notes: string | undefined
+        contacted_at: string | undefined
+        created_by: string | undefined
+        created_at: string | undefined
       }
     }
     Suggestions: {

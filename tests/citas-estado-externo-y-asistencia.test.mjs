@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { debeMarcarAsistencia, mapearEstadoExterno } from '../lib/appointments/status.ts'
+import { debeMarcarAsistencia, FILTRO_ESTADOS_SIN_RESOLVER, mapearEstadoExterno } from '../lib/appointments/status.ts'
 
 // DOS FALLOS VIVOS DE LA AGENDA (22-sep), con GHL ya en uso:
 //
@@ -74,12 +74,22 @@ test('una decisión ya tomada no se pisa', () => {
   }
 })
 
+test('el filtro de estados sin resolver incluye el estado nulo y excluye los resueltos', () => {
+  assert.match(FILTRO_ESTADOS_SIN_RESOLVER, /status\.is\.null/)
+  for (const estado of ['scheduled', 'confirmed', 'rescheduled']) {
+    assert.match(FILTRO_ESTADOS_SIN_RESOLVER, new RegExp(estado))
+  }
+  for (const estado of ['show', 'completed', 'no_show', 'cancelled']) {
+    assert.doesNotMatch(FILTRO_ESTADOS_SIN_RESOLVER, new RegExp(estado))
+  }
+})
+
 test('al emparejar la grabación, la asistencia se escribe aparte y solo sobre lo no resuelto', () => {
   // La ingesta canónica (histórico + webhook) vive en lib/fathom/ingesta.ts.
   const ruta = leer('lib/fathom/ingesta.ts')
   const bloque = ruta.slice(ruta.indexOf('LA GRABACIÓN PRUEBA'))
   assert.match(bloque, /update\(\{ status: 'show' \}\)/)
-  assert.match(bloque, /\.in\('status', ESTADOS_SIN_RESOLVER\)/, 'sin este filtro se pisarían decisiones humanas')
+  assert.match(bloque, /\.or\(FILTRO_ESTADOS_SIN_RESOLVER\)/, 'sin este filtro se pisarían decisiones humanas')
   assert.match(bloque, /\.eq\('tenant_id', tenantId\)/, 'acotado a la subcuenta')
   // Va DESPUÉS de guardar grabación y transcripción: si falla, el dato principal ya está.
   assert.ok(ruta.indexOf('recording_url: fathomMeetingId') < ruta.indexOf("update({ status: 'show' })"))
