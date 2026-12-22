@@ -428,6 +428,12 @@ export const NAV_SECTIONS: NavSection[] = [
             roles: [...LEAD, 'affiliate'],
           },
           { label: 'Campañas', href: '/marketing/afiliados/campanas', icon: Megaphone, roles: LEAD },
+          {
+            label: 'Búsqueda',
+            href: '/marketing/afiliados/buscar',
+            icon: Radar,
+            roles: [...LEAD, 'marketing'],
+          },
         ],
       },
       {
