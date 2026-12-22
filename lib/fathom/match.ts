@@ -66,9 +66,17 @@ const minutesApart = (a: string, b: string) => Math.abs(new Date(a).getTime() - 
 
 export function decideMatch(meeting: MeetingInput, candidates: Candidate[]): MatchDecision {
   // 1) Determinista: si esta reunión ya está estampada en una cita, es esa y no hay nada que hacer.
+  //    Si aparece en varias (dato legado o escritura manual), no se elige una al azar: revisión.
   if (meeting.fathomMeetingId) {
     const already = candidates.filter((c) => c.fathomMeetingId === meeting.fathomMeetingId)
-    if (already.length > 0) return { kind: 'ya_importada', appointmentId: already[0].id }
+    if (already.length === 1) return { kind: 'ya_importada', appointmentId: already[0].id }
+    if (already.length > 1) {
+      return {
+        kind: 'ambigua',
+        candidateIds: already.map((c) => c.id),
+        reason: 'El identificador de Fathom ya está estampado en varias citas. Revisión humana.',
+      }
+    }
   }
 
   // Sin identificador estable no se puede estampar de forma idempotente: no hay evidencia fuerte.

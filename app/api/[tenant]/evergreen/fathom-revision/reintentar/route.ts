@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
-import { ESTADOS_SIN_RESOLVER } from '@/lib/appointments/status'
+import { FILTRO_ESTADOS_SIN_RESOLVER } from '@/lib/appointments/status'
 import { requireTenant } from '@/lib/auth/requireTenant'
+import { buscarContactosPorEmails } from '@/lib/contacts/buscar'
 import { decideMatch, MATCH_WINDOW_MINUTES, STRONG_MATCH_WINDOW_MINUTES, type Candidate } from '@/lib/fathom/match'
 
 export const runtime = 'nodejs'
@@ -44,15 +45,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     const filas = pendientes ?? []
     if (filas.length === 0) return NextResponse.json({ ok: true, revisadas: 0, emparejadas: 0, siguenEnCola: 0 })
 
-    // Los contactos de todos los emails de la cola, en UNA consulta. El email se compara normalizado,
-    // que es como lo guarda `contacts.email_normalized`.
+    // Los contactos de todos los emails de la cola, en UNA consulta, con el helper canónico:
+    // normaliza, excluye contactos fusionados y no vincula si un correo es ambiguo.
     const emails = [...new Set(filas.map((f) => (f.invitee_email ?? '').trim().toLowerCase()).filter(Boolean))]
-    const { data: contactos } = await sb
-      .from('contacts')
-      .select('id, email_normalized')
-      .eq('tenant_id', auth.tenantId)
-      .in('email_normalized', emails)
-    const contactoPorEmail = new Map((contactos ?? []).map((c) => [c.email_normalized as string, c.id as string]))
+    const contactoPorEmail = await buscarContactosPorEmails(sb, auth.tenantId, emails)
 
     // Y las citas de esos contactos, también en una. Sin esto sería una consulta por reunión.
     const contactIds = [...new Set(contactoPorEmail.values())]
@@ -94,7 +90,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       // esperando a una persona, que es justo lo que deben hacer.
       if (decision.kind !== 'match' && decision.kind !== 'ya_importada') continue
 
-      const cita = await sb
+      const { data: citaActualizada, error: citaError } = await sb
         .from('appointments')
         .update({
           fathom_meeting_id: fila.fathom_meeting_id,
@@ -103,8 +99,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
         .eq('id', decision.appointmentId)
         .eq('tenant_id', auth.tenantId)
         .select('id')
-      if (cita.error) {
-        errores.push(`${fila.fathom_meeting_id}: ${cita.error.message}`)
+      if (citaError) {
+        errores.push(`${fila.fathom_meeting_id}: ${citaError.message}`)
+        continue
+      }
+      if (!citaActualizada || citaActualizada.length === 0) {
+        errores.push(`${fila.fathom_meeting_id}: la cita no se pudo actualizar (0 filas afectadas).`)
         continue
       }
       // Solo con evidencia fuerte (decisión `match`): la grabación prueba que la llamada ocurrió y
@@ -115,12 +115,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
           .update({ status: 'show' })
           .eq('tenant_id', auth.tenantId)
           .eq('id', decision.appointmentId)
-          .in('status', ESTADOS_SIN_RESOLVER)
+          .or(FILTRO_ESTADOS_SIN_RESOLVER)
         if (asistenciaError) {
           console.warn('[fathom-revision] no se pudo marcar la asistencia:', asistenciaError.message)
         }
       }
-      const cerrada = await sb
+      const { data: cerradaActualizada, error: cerradaError } = await sb
         .from('fathom_match_review')
         .update({
           status: 'resuelta',
@@ -129,9 +129,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
         })
         .eq('id', fila.id)
         .eq('tenant_id', auth.tenantId)
+        .eq('status', 'pendiente')
         .select('id')
-      if (cerrada.error) {
-        errores.push(`${fila.fathom_meeting_id}: ${cerrada.error.message}`)
+      if (cerradaError) {
+        errores.push(`${fila.fathom_meeting_id}: ${cerradaError.message}`)
+        continue
+      }
+      if (!cerradaActualizada || cerradaActualizada.length === 0) {
+        errores.push(`${fila.fathom_meeting_id}: el caso ya no estaba pendiente (0 filas afectadas).`)
         continue
       }
       emparejadas++

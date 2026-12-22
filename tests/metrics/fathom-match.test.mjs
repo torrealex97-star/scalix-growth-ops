@@ -46,6 +46,16 @@ test('el identificador de Fathom manda sobre la proximidad', () => {
   assert.equal(d.appointmentId, 'estampada')
 })
 
+test('si el identificador ya está en varias citas, no se elige una: revisión', () => {
+  const d = decideMatch(meeting(), [
+    { id: 'a', appointmentDatetime: shift(+5), fathomMeetingId: 'https://fathom.video/share/abc' },
+    { id: 'b', appointmentDatetime: shift(+60), fathomMeetingId: 'https://fathom.video/share/abc' },
+  ])
+  assert.equal(d.kind, 'ambigua')
+  assert.deepEqual(d.candidateIds.sort(), ['a', 'b'])
+  assert.match(d.reason, /varias citas/i)
+})
+
 test('fuera de la ventana no hay emparejamiento, ni el más cercano vale', () => {
   const d = decideMatch(meeting(), [{ id: 'a', appointmentDatetime: shift(MATCH_WINDOW_MINUTES + 1) }])
   assert.equal(d.kind, 'sin_candidatos')

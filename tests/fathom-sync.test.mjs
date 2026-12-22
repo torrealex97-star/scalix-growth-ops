@@ -62,6 +62,22 @@ test('la escritura comprueba que afectó a alguna fila', () => {
   assert.match(c, /updated\.length === 0/)
 })
 
+test('la ingesta busca el contacto con el helper canónico, no con un email crudo', () => {
+  const c = code(INGESTA)
+  assert.match(c, /buscarContactoPorEmail\(sb, tenantId, email\)/)
+  assert.doesNotMatch(c, /\.eq\('email', email\)/)
+})
+
+test('el reintento usa el lookup canónico y comprueba que las escrituras afectaron a una fila', () => {
+  const r = code('app/api/[tenant]/evergreen/fathom-revision/reintentar/route.ts')
+  assert.match(r, /buscarContactosPorEmails\(sb, auth\.tenantId, emails\)/)
+  assert.doesNotMatch(r, /from\('contacts'\)/)
+  assert.match(r, /citaActualizada\.length === 0/)
+  assert.match(r, /cerradaActualizada\.length === 0/)
+  assert.match(r, /\.or\(FILTRO_ESTADOS_SIN_RESOLVER\)/)
+  assert.doesNotMatch(r, /status: 'no_show'/)
+})
+
 test('hay dry-run y no escribe nada', () => {
   const ingesta = code(INGESTA)
   assert.match(ingesta, /dryRun\?: boolean/)
