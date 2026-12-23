@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 import { analizarFactura } from '@/lib/ai/invoice-analysis'
+import { lecturaDeExtraido, validarFactura } from '@/lib/ai/invoice-validate'
 import { requireTenant } from '@/lib/auth/requireTenant'
 
 export const runtime = 'nodejs'
@@ -28,7 +29,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
 
     // La extracción es una SUGERENCIA: el gasto que nazca de ella va siempre needs_review
     // y debe pasar por revisión humana antes de considerarse un dato confirmado.
-    return NextResponse.json({ ok: true, extracted: result, needs_review: true })
+    // La validación señala en rojo lo que falta o no cuadra (IBAN, NIF, nº, importe).
+    const validacion = validarFactura({
+      factura: {
+        numero: result.invoice_number ?? null,
+        importe: typeof result.amount === 'number' && Number.isFinite(result.amount) ? result.amount : null,
+        tienePdf: true,
+      },
+      lectura: lecturaDeExtraido(result),
+    })
+    return NextResponse.json({ ok: true, extracted: result, needs_review: true, validacion })
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : String(err) }, { status: 500 })
   }

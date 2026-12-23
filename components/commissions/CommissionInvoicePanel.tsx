@@ -262,18 +262,26 @@ export function CommissionInvoicePanel({
         importe?: number
         analizadaConIa?: boolean
         avisoIa?: string | null
+        validacion?: { ok: boolean; checks: { ok: boolean; texto: string }[] }
       }
       if (!res.ok) {
         toast.error('No se pudo registrar la factura', { description: data.error })
         return
       }
-      toast.success('Factura enviada', {
-        description: `${
-          data.analizadaConIa
-            ? `Leída con IA${data.importe != null ? ` (${formatCurrency(data.importe)})` : ''}. Finanzas ya la tiene en Gastos.`
-            : `Finanzas ya la tiene en Gastos${data.avisoIa ? ` (sin lectura automática: ${data.avisoIa})` : ''}.`
-        }${esCaller ? ' Tu informe de llamadas, seguimientos y ventas queda guardado con la factura para dirección.' : ''}`,
-      })
+      const fallos = (data.validacion?.checks ?? []).filter((c) => !c.ok).map((c) => c.texto)
+      if (fallos.length > 0) {
+        toast.warning('Factura enviada, pero tiene revisiones pendientes', {
+          description: fallos.slice(0, 4).join(' · '),
+        })
+      } else {
+        toast.success('Factura enviada', {
+          description: `${
+            data.analizadaConIa
+              ? `Leída con IA${data.importe != null ? ` (${formatCurrency(data.importe)})` : ''}. Finanzas ya la tiene en Gastos.`
+              : `Finanzas ya la tiene en Gastos${data.avisoIa ? ` (sin lectura automática: ${data.avisoIa})` : ''}.`
+          }${esCaller ? ' Tu informe de llamadas, seguimientos y ventas queda guardado con la factura para dirección.' : ''}`,
+        })
+      }
       setAmount('')
       if (fileRef.current) fileRef.current.value = ''
       fetchInvoices()
