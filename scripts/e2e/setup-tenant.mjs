@@ -10,6 +10,8 @@
 //   · custom_field_defs 'E2E Campo Texto' (text) y 'E2E Campo Booleano' (boolean)
 //   · colaborador 'colaborador@<slug>.test' con perfil 'E2E-COLAB' en 'pending_contract'
 //     + contrato de equipo 'E2E Contrato Colaborador' en 'enviado' (spec de contratos)
+//   · cohorte KPI 'E2E Mentoría · E2E Cohort' con una venta real y NPS 2 (NPS -100) para
+//     /students/kpis, y sin secretos de webhook entrante guardados (aviso pendiente)
 //
 // SIEMPRE limpia antes la actividad transaccional del tenant (ventas, cobros, comisiones,
 // contratos… FK-safe, ver lib/e2e/limpieza.ts): los specs parten de un tenant sin métricas.
@@ -397,6 +399,77 @@ let appointmentId
   appointmentId = appointment.id
 }
 
+// ── 11. FIXTURE P6 (panel de KPIs por cohorte, conectores y CSV) ─────────────
+// Va DESPUÉS del reset (que borra ventas y formaciones): cada corrida deja una cohorte
+// mínima con NPS -100 y sin secretos de webhook entrante guardados. El teardown la
+// elimina al terminar la suite (`student_formations` y `sales` están en ORDEN_BORRADO).
+const KPI_PROGRAMA = 'E2E Mentoría'
+const KPI_COHORTE = 'E2E Cohort'
+let kpiContactId
+let kpiSaleId
+let kpiFormationId
+{
+  const { data: contactoExistente, error: contactoErr } = await sb
+    .from('contacts')
+    .select('id')
+    .eq('tenant_id', tenantId)
+    .eq('email', 'e2e-kpis@test.local')
+    .maybeSingle()
+  if (contactoErr) throw contactoErr
+  if (contactoExistente) {
+    kpiContactId = contactoExistente.id
+    // NPS 2 = detractor: con un único alumno en la cohorte el NPS clásico queda en -100.
+    const { error } = await sb.from('contacts').update({ nps: 2 }).eq('id', kpiContactId).eq('tenant_id', tenantId)
+    if (error) throw error
+  } else {
+    const { data: creado, error } = await sb
+      .from('contacts')
+      .insert({ tenant_id: tenantId, full_name: 'E2E KPIs', email: 'e2e-kpis@test.local', nps: 2 })
+      .select('id')
+      .single()
+    if (error) throw error
+    kpiContactId = creado.id
+  }
+
+  kpiSaleId = randomUUID()
+  const { error: ventaErr } = await sb.from('sales').insert({
+    id: kpiSaleId,
+    tenant_id: tenantId,
+    contact_id: kpiContactId,
+    product_id: productId,
+    payment_plan_id: completoPlanId,
+    sale_date: '2026-12-01',
+    refund_deadline_at: '2026-12-01',
+    gross_amount: 3000,
+    status: 'active',
+    created_by: userId,
+  })
+  if (ventaErr) throw ventaErr
+
+  kpiFormationId = randomUUID()
+  const { error: formacionErr } = await sb.from('student_formations').insert({
+    id: kpiFormationId,
+    tenant_id: tenantId,
+    sale_id: kpiSaleId,
+    program_name: KPI_PROGRAMA,
+    cohort: KPI_COHORTE,
+    start_date: '2026-12-01',
+    source_platform: 'propia',
+    access_active: true,
+    created_by: userId,
+  })
+  if (formacionErr) throw formacionErr
+
+  // Sin secretos de webhook entrante guardados: el panel debe mostrar «pendiente» una sola vez.
+  // Solo se borran esas dos claves del tenant QA; el resto de la configuración no se toca.
+  const { error: webhookErr } = await sb
+    .from('integration_settings')
+    .delete()
+    .eq('tenant_id', tenantId)
+    .in('key', ['GHL_WEBHOOK_SECRET', 'WHOP_WEBHOOK_SECRET'])
+  if (webhookErr) throw webhookErr
+}
+
 // ── SALIDA para Playwright (JSON en stdout, nada más) ────────────────────────
 process.stdout.write(
   JSON.stringify({
@@ -410,6 +483,11 @@ process.stdout.write(
     colaboradorPerfilId,
     contratoEquipoId,
     appointmentId,
+    kpiContactId,
+    kpiSaleId,
+    kpiFormationId,
+    kpiPrograma: KPI_PROGRAMA,
+    kpiCohorte: KPI_COHORTE,
     email: EMAIL,
     slug: SLUG,
   })

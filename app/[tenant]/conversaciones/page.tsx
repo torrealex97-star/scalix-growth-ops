@@ -1,7 +1,7 @@
 'use client'
 
 import { type ComponentType } from 'react'
-import { Bot, Inbox, LineChart, Target, Workflow } from 'lucide-react'
+import { Bot, Filter, Inbox, LineChart, Target, Workflow } from 'lucide-react'
 import { useParamUrl } from '@/lib/hooks/useParamUrl'
 import { useSesion } from '@/lib/tenant-context'
 import { ROLES_IA } from '@/lib/conversaciones/acciones'
@@ -10,6 +10,7 @@ import AgenteTab from './AgenteTab'
 import PildoraAgente from '@/components/conversaciones/agente/PildoraAgente'
 import AnalisisTab from './AnalisisTab'
 import MetricasTab from './MetricasTab'
+import EmbudoTab from './EmbudoTab'
 import AutomatizacionesTab from './AutomatizacionesTab'
 
 // UNA SOLA PANTALLA para todo lo de conversaciones (antes repartido entre /conversaciones y /setting-ai):
@@ -22,7 +23,7 @@ import AutomatizacionesTab from './AutomatizacionesTab'
 // La antigua pestaña «Plataformas» se retiró: duplicaba la bandeja con un snapshot aparte.
 // La pestaña vive en la URL (?tab=): se puede compartir el enlace y las rutas antiguas redirigen aquí.
 
-const PESTANAS = ['conversaciones', 'agente', 'automatizaciones', 'analisis', 'metricas'] as const
+const PESTANAS = ['conversaciones', 'agente', 'automatizaciones', 'analisis', 'embudo', 'metricas'] as const
 type Pestana = (typeof PESTANAS)[number]
 
 const DEFINICION: Record<
@@ -33,6 +34,7 @@ const DEFINICION: Record<
   agente: { etiqueta: 'Agente de IA', icono: Bot, Vista: AgenteTab },
   automatizaciones: { etiqueta: 'Automatizaciones', icono: Workflow, Vista: AutomatizacionesTab },
   analisis: { etiqueta: 'Análisis', icono: Target, Vista: AnalisisTab },
+  embudo: { etiqueta: 'Embudo', icono: Filter, Vista: EmbudoTab },
   metricas: { etiqueta: 'Métricas', icono: LineChart, Vista: MetricasTab },
 }
 

@@ -39,7 +39,7 @@ export function SignedContractPdfButton({
       type="button"
       onClick={() => void open()}
       disabled={busy}
-      className="inline-flex items-center gap-1 text-emerald-400 hover:underline disabled:opacity-60"
+      className="inline-flex items-center gap-1 text-emerald-400 hover:underline disabled:opacity-60 whitespace-nowrap"
     >
       {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <ExternalLink className="w-3 h-3" />}
       {busy ? 'Abriendo…' : label}

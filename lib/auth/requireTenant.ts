@@ -5,6 +5,7 @@ import { CABECERA_REQUEST_ID, CABECERA_RUTA } from '@/lib/observability/peticion
 import { tagRequestScope } from '@/lib/observability/sentry'
 import { leerRolMembresia, resolverRol } from './rol-efectivo'
 import { evaluarLecturaAcceso, MENSAJE_FALLO_DE_LECTURA } from './lectura-acceso'
+import { MENSAJE_SESION_NO_DISPONIBLE, esperarSesion } from './sesion-plazo'
 import type { AppRole } from './permissions'
 
 /**
@@ -48,9 +49,18 @@ export async function requireTenant(tenantSlug: string): Promise<
       setAll() {},
     },
   })
-  const {
-    data: { user },
-  } = await authed.auth.getUser()
+  // La sesión se valida con un plazo total de 5 s. Si Auth no responde a tiempo (o devuelve un error
+  // temporal), NO es «sin sesión»: 503 con reintento para no mandar a la persona al login.
+  const { estado, resultado } = await esperarSesion(authed.auth.getUser())
+  if (estado === 'no_disponible') {
+    return {
+      error: NextResponse.json(
+        { error: MENSAJE_SESION_NO_DISPONIBLE, code: 'AUTH_TEMPORARILY_UNAVAILABLE' },
+        { status: 503, headers: { 'Retry-After': '5', 'Cache-Control': 'private, no-store, max-age=0' } }
+      ),
+    }
+  }
+  const user = resultado?.data.user ?? null
   if (!user) {
     return { error: NextResponse.json({ error: 'No autenticado' }, { status: 401 }) }
   }

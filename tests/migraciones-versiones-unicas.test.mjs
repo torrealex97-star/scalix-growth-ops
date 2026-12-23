@@ -67,6 +67,7 @@ test('nadie referencia el nombre viejo de una migración renombrada', () => {
     '.cloud-attachments',
     'test-results',
     'verificacion-visual-778',
+    '.worktrees',
   ])
   const esteFichero = 'tests/migraciones-versiones-unicas.test.mjs'
   const encontrados = []

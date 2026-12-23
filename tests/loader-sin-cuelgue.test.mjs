@@ -46,7 +46,7 @@ test('hay techo de tiempo: una consulta que no responde no cuelga la pantalla', 
 
 test('el timeout cancela o descarta TODAS las operaciones del arranque', () => {
   const codigo = sinComentarios(leer(LAYOUT))
-  assert.match(codigo, /esperarConAbort\(supabase\.auth\.getUser\(\), cancelar\.signal\)/)
+  assert.match(codigo, /esperarConAbort\(\s*esperarSesion\(supabase\.auth\.getUser\(\)\),\s*cancelar\.signal\s*\)/)
   assert.equal(
     (codigo.match(/\.abortSignal\(cancelar\.signal\)/g) || []).length >= 3,
     true,
