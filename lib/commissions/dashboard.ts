@@ -91,6 +91,36 @@ export function buildTeamCommissionSummary(rows: CommissionDashboardRow[]): Team
     .sort((a, b) => b.collected - a.collected || b.generated - a.generated || a.name.localeCompare(b.name))
 }
 
+export type PersonaComisionable = { userId: string; name: string; participantType: ParticipantType }
+
+/**
+ * El resumen por persona sale de las filas de comisión, así que alguien dado de alta que aún no tiene
+ * ventas (un setter recién creado) no aparecía y no se podía abrir su perfil ni su enlace. Esto añade al
+ * final, a cero, a las personas comisionables que no tienen ninguna fila. No altera a quien ya está.
+ */
+export function completarConPersonasSinComisiones(
+  team: TeamCommissionSummary[],
+  personas: PersonaComisionable[]
+): TeamCommissionSummary[] {
+  const yaEstan = new Set(team.map((row) => row.userId))
+  const sinFilas = personas
+    .filter((p) => !yaEstan.has(p.userId))
+    .map<TeamCommissionSummary>((p) => ({
+      userId: p.userId,
+      name: p.name || 'Sin nombre',
+      participantType: p.participantType,
+      booked: 0,
+      collected: 0,
+      generated: 0,
+      outstanding: 0,
+      paid: 0,
+      sales: 0,
+      collections: 0,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+  return [...team, ...sinFilas]
+}
+
 export function buildCollaboratorSaleReviews(rows: CommissionDashboardRow[]): CollaboratorSaleReview[] {
   const sales = new Map<string, CollaboratorSaleReview & { collections: Set<string> }>()
   for (const row of rows) {

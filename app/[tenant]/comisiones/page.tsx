@@ -9,7 +9,7 @@ import { createClient } from '@/lib/supabase/client'
 import { interpretarRespuestaFuturas, type FilaFutura } from '@/lib/commissions/future-response'
 import { CommissionsTable } from '@/components/commissions/CommissionsTable'
 import { CommissionInvoicePanel } from '@/components/commissions/CommissionInvoicePanel'
-import { CommissionControlCenter } from '@/components/commissions/CommissionControlCenter'
+import { CommissionControlCenter, type EnlacePanel } from '@/components/commissions/CommissionControlCenter'
 import { MonthRangeInputs } from '@/components/os/MonthRangeInputs'
 import { CommissionMonthlyStatement } from '@/components/commissions/CommissionMonthlyStatement'
 import { construirResumenMensual, impagosVencidos } from '@/lib/commissions/mensual'
@@ -29,7 +29,7 @@ import { DEFAULT_PERIOD } from '@/lib/filters/period'
 import { getPeriodRange, PERIOD_LABELS, PERIOD_PRESETS_MESES, type PeriodPreset } from '@/lib/filters/period'
 import { DateRangeCalendarPopover } from '@/components/ui/calendar-popover'
 import { tenantActiveUsers } from '@/lib/users'
-import type { CommissionDashboardRow } from '@/lib/commissions/dashboard'
+import type { CommissionDashboardRow, PersonaComisionable } from '@/lib/commissions/dashboard'
 import { enlaceDeRol } from '@/lib/tracking/enlaces'
 
 type SimpleMember = { id: string; full_name: string }
@@ -555,6 +555,22 @@ export default function CommissionsPage() {
   const handleApprove = (ids: string[]) => handleBatchStatus('approve', ids)
   const handleLiquidate = (ids: string[]) => handleBatchStatus('liquidate', ids)
 
+  // Equipo comisionable sin ninguna comisión todavía: el panel «Rendimiento por persona» los enseña a 0 para poder
+  // abrir su perfil y su enlace. Solo administración, y respetando los filtros de persona, tipo y búsqueda.
+  const personasSinFilas = useMemo<PersonaComisionable[]>(() => {
+    if (!canApprove) return []
+    const nq = normalizeText(q.trim())
+    return commissionableMembers.flatMap((m) => {
+      const roleKey = Array.isArray(m.roles) ? m.roles[0]?.key : m.roles?.key
+      if (!roleKey || !['setter', 'closer', 'cold_caller', 'affiliate'].includes(roleKey)) return []
+      if ((m as { is_active?: boolean | null }).is_active === false) return []
+      if (filterMember !== 'all' && m.id !== filterMember) return []
+      if (filterType !== 'all' && filterType !== roleKey) return []
+      if (nq && !normalizeText(m.full_name || '').includes(nq)) return []
+      return [{ userId: m.id, name: m.full_name, participantType: roleKey as ParticipantType }]
+    })
+  }, [canApprove, commissionableMembers, filterMember, filterType, q])
+
   const selectedMember = filterMember === 'all' ? null : (members.find((member) => member.id === filterMember) ?? null)
   const selectedCommissionableMember =
     filterMember === 'all' ? null : (commissionableMembers.find((member) => member.id === filterMember) ?? null)
@@ -568,25 +584,45 @@ export default function CommissionsPage() {
       : linkOwner.roles?.key
     : null
   const linkOwnerCode = linkOwner?.tracking_code || linkOwner?.affiliate_code || null
-  const selectedMemberLinks =
-    linkOwnerRole && linkOwnerCode
-      ? [
-          ...activeCampaigns.map((campaign) => ({
-            id: `campaign:${campaign.id}`,
-            name: campaign.name,
-            url: enlaceDeRol(campaign.base_url, linkOwnerRole, linkOwnerCode),
-          })),
-          ...linkTemplates
-            .filter((template) => template.applies_to?.includes(linkOwnerRole))
-            .map((template) => ({
-              id: `template:${template.id}`,
-              name: template.name,
-              url: enlaceDeRol(template.base_url, linkOwnerRole, linkOwnerCode),
-            })),
-        ].filter((link, index, links) => links.findIndex((candidate) => candidate.url === link.url) === index)
-      : []
+  // Destinos del enlace personal de una persona: primero las plantillas de SU rol (p. ej. la agenda de setters) y
+  // después las campañas activas. Un único cálculo para el perfil y para el panel por persona.
+  const enlacesDe = (roleKey: string | null | undefined, code: string | null | undefined) => {
+    if (!roleKey || !code) return []
+    return [
+      ...linkTemplates
+        .filter((template) => template.applies_to?.includes(roleKey))
+        .map((template) => ({
+          id: `template:${template.id}`,
+          name: template.name,
+          url: enlaceDeRol(template.base_url, roleKey, code),
+        })),
+      ...activeCampaigns.map((campaign) => ({
+        id: `campaign:${campaign.id}`,
+        name: campaign.name,
+        url: enlaceDeRol(campaign.base_url, roleKey, code),
+      })),
+    ].filter((link, index, links) => links.findIndex((candidate) => candidate.url === link.url) === index)
+  }
+  const selectedMemberLinks = enlacesDe(linkOwnerRole, linkOwnerCode)
   const activeMemberLink =
     selectedMemberLinks.find((link) => link.id === selectedLinkId) ?? selectedMemberLinks[0] ?? null
+
+  // Enlace personal de cada persona del equipo comisionable, para enseñarlo en el propio panel sin abrir el perfil.
+  // Si falta algo se dice qué (código de atribución o destino del enlace) en vez de dejar la fila muda.
+  const enlacesPorPersona = (() => {
+    const mapa: Record<string, EnlacePanel> = {}
+    if (!canApprove) return mapa
+    for (const m of commissionableMembers) {
+      const roleKey = Array.isArray(m.roles) ? m.roles[0]?.key : m.roles?.key
+      if (!roleKey || !['setter', 'closer', 'cold_caller', 'affiliate'].includes(roleKey)) continue
+      const code = m.tracking_code || m.affiliate_code || null
+      const primero = enlacesDe(roleKey, code)[0]
+      mapa[m.id] = primero
+        ? { url: primero.url, nombre: primero.name, motivo: null }
+        : { url: null, nombre: null, motivo: code ? 'sin_destino' : 'sin_codigo' }
+    }
+    return mapa
+  })()
 
   const copyMemberLink = async () => {
     if (!activeMemberLink) return
@@ -840,6 +876,8 @@ export default function CommissionsPage() {
         loading={loading}
         restricted={esColaborador}
         tenant={tenant}
+        personasSinFilas={personasSinFilas}
+        enlaces={enlacesPorPersona}
       />
 
       {canApprove && filterMember !== 'all' && ['affiliate', 'collaborator', 'all'].includes(filterType) && (
