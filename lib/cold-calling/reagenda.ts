@@ -55,7 +55,8 @@ export function elegirCita(filas: FilaCitaLead[], ahora: number = Date.now()): F
 export async function leerCitasDeContactos(
   sb: SupabaseClient,
   tenantId: string,
-  contactIds: string[]
+  contactIds: string[],
+  ahora: number = Date.now()
 ): Promise<Map<string, CitaLead>> {
   const ids = [...new Set(contactIds.filter(Boolean))]
   if (ids.length === 0) return new Map()
@@ -100,7 +101,7 @@ export async function leerCitasDeContactos(
   }
   const resultado = new Map<string, CitaLead>()
   for (const [contactId, lista] of porContacto) {
-    const elegida = elegirCita(lista)
+    const elegida = elegirCita(lista, ahora)
     if (!elegida) continue
     resultado.set(contactId, {
       id: elegida.id,
