@@ -8,6 +8,9 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { interpretarRespuestaFuturas, type FilaFutura } from '@/lib/commissions/future-response'
 import { CommissionsTable } from '@/components/commissions/CommissionsTable'
+import { CommissionsPorPersona } from '@/components/commissions/CommissionsPorPersona'
+import { indexarFacturas, type FacturaMes } from '@/lib/commissions/agrupar-persona-mes'
+import { openSignedStorageFile } from '@/lib/storage/signed-url'
 import { CommissionInvoicePanel } from '@/components/commissions/CommissionInvoicePanel'
 import { CommissionControlCenter, type EnlacePanel } from '@/components/commissions/CommissionControlCenter'
 import { MonthRangeInputs } from '@/components/os/MonthRangeInputs'
@@ -90,6 +93,8 @@ export default function CommissionsPage() {
   // el hueco VISIBLE con el detalle y reintentar; cantidad falsa nunca (S1 §6.8 P1, mitad de UI).
   const [futureError, setFutureError] = useState<string | null>(null)
   const [future, setFuture] = useState<FilaFutura[]>([])
+  // Facturas mensuales de comisiones (persona + mes generado): van junto a cada fila de la lista por persona.
+  const [facturasMes, setFacturasMes] = useState<Map<string, FacturaMes>>(new Map())
   const [members, setMembers] = useState<SimpleMember[]>([])
   const [commissionableMembers, setCommissionableMembers] = useState<CommissionableMember[]>([])
   const [linkTemplates, setLinkTemplates] = useState<LinkTemplate[]>([])
@@ -280,9 +285,22 @@ export default function CommissionsPage() {
       .catch(() => setFutureError('no se pudo contactar con el servidor'))
   }
 
+  // Registro de facturas (RLS: el comercial solo recibe las suyas; admin/director las de todos). Si la tabla aún no
+  // existe, la lista simplemente no muestra factura: no es un error de la pantalla.
+  const fetchFacturas = async () => {
+    const supabase = createClient()
+    const { data, error } = await supabase
+      .from('commission_invoices')
+      .select('user_id, period_month, status, amount, invoice_url, created_at')
+      .eq('tenant_id', tenantId)
+      .order('period_month', { ascending: false })
+    if (!error) setFacturasMes(indexarFacturas(data ?? []))
+  }
+
   useEffect(() => {
     fetchCommissions()
     fetchFuture()
+    void fetchFacturas()
     // `sesion` está memorizada en el layout: esto no entra en bucle, solo recarga si cambia de verdad.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sesion])
@@ -553,6 +571,10 @@ export default function CommissionsPage() {
     }
   }
 
+  const abrirFactura = (path: string) =>
+    openSignedStorageFile('facturas', path, (message) =>
+      toast.error('No se pudo abrir la factura', { description: message })
+    )
   const handleApprove = (ids: string[]) => handleBatchStatus('approve', ids)
   const handleLiquidate = (ids: string[]) => handleBatchStatus('liquidate', ids)
 
@@ -956,23 +978,34 @@ export default function CommissionsPage() {
           {loading ? (
             <Skeleton className="h-48" />
           ) : (
-            <CommissionsTable commissions={pending} canApprove={canApprove} onApprove={handleApprove} />
+            <CommissionsPorPersona
+              commissions={pending}
+              facturas={facturasMes}
+              canApprove={canApprove}
+              onApprove={handleApprove}
+              onOpenInvoice={abrirFactura}
+            />
           )}
         </TabsContent>
         <TabsContent value="approved" className="mt-4">
           {loading ? (
             <Skeleton className="h-48" />
           ) : (
-            <CommissionsTable
+            <CommissionsPorPersona
               commissions={approved}
-              canApprove={false}
+              facturas={facturasMes}
               canLiquidate={canApprove}
               onLiquidate={handleLiquidate}
+              onOpenInvoice={abrirFactura}
             />
           )}
         </TabsContent>
         <TabsContent value="liquidated" className="mt-4">
-          {loading ? <Skeleton className="h-48" /> : <CommissionsTable commissions={liquidated} canApprove={false} />}
+          {loading ? (
+            <Skeleton className="h-48" />
+          ) : (
+            <CommissionsPorPersona commissions={liquidated} facturas={facturasMes} onOpenInvoice={abrirFactura} />
+          )}
         </TabsContent>
         <TabsContent value="future" className="mt-4">
           <p className="text-xs text-muted-foreground mb-2">
