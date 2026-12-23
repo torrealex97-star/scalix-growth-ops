@@ -474,6 +474,7 @@ export default function TenantLayout({ children }: { children: React.ReactNode }
                 menuOpen={sidebarOpen}
                 onMenuClick={() => setSidebarOpen(true)}
                 isSuperAdmin={isSuperAdmin}
+                branding={branding}
               />
               {contractReminder && (
                 <div

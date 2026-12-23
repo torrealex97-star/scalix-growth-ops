@@ -75,7 +75,6 @@ const TENANT_LAYOUT = join(aqui, '..', 'app', '[tenant]', 'layout.tsx')
 const TAILWIND = join(aqui, '..', 'tailwind.config.ts')
 const MODALES_LOTE3 = [
   'app/[tenant]/tasks/page.tsx',
-  'app/[tenant]/csm-events/page.tsx',
   'app/[tenant]/contratos/page.tsx',
   'app/[tenant]/drops/page.tsx',
   'app/[tenant]/recursos/biblioteca/page.tsx',

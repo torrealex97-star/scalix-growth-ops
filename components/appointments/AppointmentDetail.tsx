@@ -21,7 +21,7 @@ import { evaluarCualificacion, evaluarLeadScore } from '@/lib/metrics/cualificac
 import { guessContactTimezone, TIMEZONE_OPTIONS } from '@/lib/timezone'
 import { useTenant } from '@/lib/tenant-context'
 import { resolveAppointmentLeadOrigin, type AppointmentLeadOrigin } from '@/lib/appointments/lead-origin'
-import type { ResolvedMetaAttribution } from '@/lib/meta/ad-attribution'
+import { esSenalMeta, utmLegible, type ResolvedMetaAttribution } from '@/lib/meta/ad-attribution'
 
 // Campos IA (aún no están en el tipo Appointment global — se acceden vía cast local)
 type AiAnalysis = {
@@ -747,6 +747,9 @@ export function AppointmentDetail({
 
   const isCancelled = CANCELLED_STATUSES.includes(appointment.status)
 
+  const senalMeta = esSenalMeta(appointment.utm_source)
+  const utmDeMeta = (v: string | null | undefined) => (senalMeta ? utmLegible(v) : null)
+
   const fields = [
     { label: 'Telefono', value: appointment.contacts?.phone },
     { label: 'Instagram', value: appointment.contacts?.instagram },
@@ -754,15 +757,27 @@ export function AppointmentDetail({
     { label: 'Procedencia', value: displayedLeadOrigin.detail },
     {
       label: 'Campaña de Meta',
-      value: metaAttribution?.campaign.name ?? (metaAttribution?.campaign.externalId ? 'Campaña no identificada' : '—'),
+      value:
+        metaAttribution?.campaign.name ??
+        utmDeMeta(appointment.utm_campaign) ??
+        (metaAttribution?.campaign.externalId ? 'Campaña no identificada' : '—'),
     },
     { label: 'Campaign ID', value: metaAttribution?.campaign.externalId ?? '—' },
     {
       label: 'Anuncio de Meta',
-      value: metaAttribution?.ad.name ?? (metaAttribution?.ad.externalId ? 'Anuncio no identificado' : '—'),
+      value:
+        metaAttribution?.ad.name ??
+        utmDeMeta(appointment.utm_content) ??
+        (metaAttribution?.ad.externalId ? 'Anuncio sin nombre' : '—'),
     },
     { label: 'Ad ID', value: metaAttribution?.ad.externalId ?? '—' },
-    { label: 'Conjunto de anuncios', value: metaAttribution?.adSet.name ?? '—' },
+    {
+      label: 'Conjunto de anuncios',
+      value:
+        metaAttribution?.adSet.name ??
+        utmDeMeta(appointment.utm_term) ??
+        (metaAttribution?.adSet.externalId ? 'Conjunto sin nombre' : '—'),
+    },
     { label: 'Ad Set ID', value: metaAttribution?.adSet.externalId ?? '—' },
     { label: 'Fuente', value: appointment.source ?? '—' },
     { label: 'Pipeline', value: appointment.pipeline_name ?? '—' },

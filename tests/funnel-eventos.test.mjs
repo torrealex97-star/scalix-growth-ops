@@ -101,3 +101,11 @@ test('la API exige permiso de pantalla, filtra por tenant y no lee properties', 
   assert.match(r, /select\('visitor_id,contact_id,event_name,occurred_at'\)/)
   assert.doesNotMatch(r, /select\('\*'\)/)
 })
+
+test('la API declara recorte también si se recortan las citas del CRM y la pantalla lo explica', async () => {
+  const { readFileSync } = await import('node:fs')
+  const route = readFileSync('app/api/[tenant]/evergreen/funnel-eventos/route.ts', 'utf8')
+  assert.match(route, /truncated \|\| consultasCitas\.some\(\(r\) => r\.truncated\)/)
+  const page = readFileSync('app/[tenant]/marketing/adquisicion/funnel-eventos/page.tsx', 'utf8')
+  assert.match(page, /eventos o citas/)
+})

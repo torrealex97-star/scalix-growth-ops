@@ -6,7 +6,7 @@
 //
 // · La forma la da el ANCHO de cada barra, centrada: eso es lo que hace legible la caída de un
 //   vistazo. No hay polígono 3D ni infografía: una etapa con la mitad de volumen ocupa la mitad.
-// · El color sale de `--primary`, el token que `app/[tenant]/layout.tsx` reescribe según
+// · El color sale de `--brand-500`, el token que `app/[tenant]/layout.tsx` reescribe según
 //   `data-accent`. Así el funnel es rosa en Women Digital Closer y azul en Evergreen sin una sola
 //   línea de color por subcuenta. Un solo tono con opacidad creciente hacia la conversión final:
 //   ni arcoíris ni un hue por etapa (el ancho ya codifica la magnitud, el color no la duplica).
@@ -180,7 +180,7 @@ export function FunnelChart({ result, state = 'ok', message, onStageClick, tabla
                         width: `${ws[i]}%`,
                         // Un solo tono, más presencia al acercarse a la conversión final.
                         background: usable
-                          ? `hsl(var(--primary) / ${(0.18 + (i / Math.max(1, stages.length - 1)) * 0.34).toFixed(3)})`
+                          ? `hsl(var(--brand-500) / ${(0.3 + (i / Math.max(1, stages.length - 1)) * 0.38).toFixed(3)})`
                           : undefined,
                         ['--fila' as string]: String(i),
                       }}

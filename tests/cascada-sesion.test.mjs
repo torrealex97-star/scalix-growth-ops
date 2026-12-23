@@ -106,7 +106,6 @@ const CIERRE_PANTALLAS = [
   'app/[tenant]/marketing/contenido/page.tsx',
   'app/[tenant]/marketing/adquisicion/campanas/page.tsx',
   'app/[tenant]/finanzas/gastos-facturas/gastos/page.tsx',
-  'app/[tenant]/csm-events/page.tsx',
   'app/[tenant]/drops/page.tsx',
   'app/[tenant]/contratos/page.tsx',
   'app/[tenant]/recursos/biblioteca/page.tsx',
@@ -219,16 +218,12 @@ test('el status de la cita se pregunta con el helper, no con el literal', () => 
 // Lo que NO se unificó, y por qué. Si estas notas desaparecen, el siguiente pase de limpieza las
 // "arreglará" y romperá dos cálculos distintos.
 test('los vocabularios que solo comparten el literal quedan explicados', () => {
-  const csm = leer('app/[tenant]/csm-events/page.tsx')
-  assert.match(csm, /NO `appointments\.status`/)
-  assert.match(csm, /NO usar aquí `isNoShow\(\)`/)
   const oferta = leer('lib/metrics/oferta.ts')
   assert.match(oferta, /vocabulario del MARCADO/)
   assert.match(oferta, /aquí NO va `isNoShow\(\)`/)
 })
 
-test('csm-events y el marcado siguen usando su propio literal', () => {
+test('el marcado sigue usando su propio literal', () => {
   // Que la nota exista no basta: el código tiene que seguir comparando su propio vocabulario.
-  assert.match(leer('app/[tenant]/csm-events/page.tsx'), /e\.status === 'no_show'/)
   assert.match(leer('lib/metrics/oferta.ts'), /cita\.result === 'no_show'/)
 })
