@@ -161,6 +161,7 @@ export function CommissionMonthlyStatement({
   personal = false,
   impagos = 0,
   base = 'pago',
+  pagoPasadoCuentaComoPagado = false,
   mesElegido,
   onMesChange,
   soloDetalle = false,
@@ -190,6 +191,8 @@ export function CommissionMonthlyStatement({
    * ACTIVIDAD — lo que sus clientes pagan en octubre es «octubre» y se le paga en noviembre.
    */
   base?: BaseMes
+  /** Vista del que paga: los meses cuyo pago ya llegó (se paga a principios de mes) salen pagados. */
+  pagoPasadoCuentaComoPagado?: boolean
   /** Mes elegido en el selector ÚNICO de arriba. Si se pasa, el resumen está controlado desde fuera. */
   mesElegido?: string
   onMesChange?: (ym: string) => void
@@ -201,9 +204,10 @@ export function CommissionMonthlyStatement({
     () =>
       construirResumenMensual(rows, future, basis, new Date(), {
         base,
+        pagoPasadoCuentaComoPagado,
         incluir: controlado ? [mesElegido as string, claveMes(), mesVencido()] : [],
       }),
-    [rows, future, basis, base, controlado, mesElegido]
+    [rows, future, basis, base, pagoPasadoCuentaComoPagado, controlado, mesElegido]
   )
   const actual = claveMes()
   const futuros = meses.filter((m) => m.month >= actual)
@@ -227,6 +231,8 @@ export function CommissionMonthlyStatement({
   // Vista de equipo = lo que HAY QUE PAGAR; vista de una persona = lo que ELLA tiene por cobrar.
   const porX = esEquipo ? 'Por pagar' : 'Por cobrar'
   const porx = porX.toLowerCase()
+  // Vista del que paga: «por pagar» es solo lo ya generado de un cobro real; la previsión se enseña aparte.
+  const pendienteDe = (m: MesComision) => (pagoPasadoCuentaComoPagado ? m.confirmado : m.porCobrar)
   // Meses futuros: el en curso + 5 más; el resto bajo demanda para no empujar el detalle fuera de pantalla.
   const LIMITE_FUTUROS = 6
   const futurosVisibles = verMasFuturos ? futuros : futuros.slice(0, LIMITE_FUTUROS)
@@ -246,12 +252,15 @@ export function CommissionMonthlyStatement({
             )}
           </p>
           <p className="mt-1 font-display text-3xl font-semibold tabular-nums text-foreground">
-            {formatCurrency(m.porCobrar)}
+            {formatCurrency(pendienteDe(m))}
             <span className="ml-2 text-sm font-normal text-muted-foreground">{porx}</span>
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
             Total {formatCurrency(m.total)} · ya pagado {formatCurrency(m.pagado)}
-            {m.prevista > 0 && ` · ${formatCurrency(m.prevista)} dependen de que el cliente pague su cuota`}
+            {m.prevista > 0 &&
+              (pagoPasadoCuentaComoPagado
+                ? ` · ${formatCurrency(m.prevista)} de previsión: no se paga hasta que el cliente pague su cuota`
+                : ` · ${formatCurrency(m.prevista)} dependen de que el cliente pague su cuota`)}
           </p>
           {porCobro && (
             <p className="mt-1 text-xs text-brand-300">
@@ -267,7 +276,8 @@ export function CommissionMonthlyStatement({
             variant="outline"
             size="sm"
             className="h-8 text-xs"
-            onClick={() => onFilterMonth(m.month)}
+            // El listado de abajo filtra por MES DE PAGO: con base «cobro» la fila es el mes de actividad, uno antes.
+            onClick={() => onFilterMonth(porCobro ? mesDePagoDe(m.month) : m.month)}
           >
             <Filter className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
             Ver estas comisiones abajo
@@ -352,7 +362,15 @@ export function CommissionMonthlyStatement({
             )}
           </span>
           <span className="text-right text-sm font-semibold sm:order-last sm:text-base">
-            <Importe value={m.porCobrar} className={m.porCobrar > 0 ? 'text-amber-400' : 'text-muted-foreground'} />
+            <Importe
+              value={pendienteDe(m)}
+              className={pendienteDe(m) > 0 ? 'text-amber-400' : 'text-muted-foreground'}
+            />
+            {pagoPasadoCuentaComoPagado && m.prevista > 0 && (
+              <span className="block text-xs font-normal text-muted-foreground">
+                + {formatCurrency(m.prevista)} previstos
+              </span>
+            )}
           </span>
           <span className="col-span-2 grid grid-cols-3 gap-2 pl-6 text-xs sm:hidden">
             <span>
@@ -385,7 +403,7 @@ export function CommissionMonthlyStatement({
 
   const cabecera = (
     <div className="hidden grid-cols-[minmax(190px,1.6fr)_repeat(4,minmax(90px,1fr))] gap-x-4 border-b border-border bg-muted/20 px-4 py-2 text-xs font-medium text-muted-foreground sm:grid">
-      <span>{porCobro ? 'Mes' : 'Mes de pago'}</span>
+      <span>{porCobro ? 'Mes generado' : 'Mes de pago'}</span>
       <span className="text-right">Venta nueva</span>
       <span className="text-right">Recurrencia</span>
       <span className="text-right">Ya pagado</span>
@@ -421,6 +439,18 @@ export function CommissionMonthlyStatement({
                 <span className="text-emerald-400">venta nueva</span> (su primer pago) o{' '}
                 <span className="text-sky-400">recurrencia</span> (sus pagos siguientes). Cada mes es cuando se paga: lo
                 que tu cliente abona en octubre lo cobras en noviembre.
+              </>
+            ) : porCobro ? (
+              <>
+                Pulsa un mes para ver de dónde viene: <span className="text-emerald-400">venta nueva</span> (primer
+                cobro de una venta) o <span className="text-sky-400">recurrencia</span> (cuotas posteriores), y quién la
+                genera. Cada mes es el que se genera:{' '}
+                <strong className="font-medium text-foreground">
+                  lo que los clientes pagan en diciembre se paga en enero
+                </strong>
+                . Se paga a principios de cada mes: los meses cuyo pago ya pasó salen como pagados, y «Por pagar» queda
+                solo para los que tocan. Lo que el cliente aún no ha pagado es{' '}
+                <span className="text-amber-400">previsión</span>: no se paga hasta que se cobre.
               </>
             ) : (
               <>

@@ -8,6 +8,9 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { interpretarRespuestaFuturas, type FilaFutura } from '@/lib/commissions/future-response'
 import { CommissionsTable } from '@/components/commissions/CommissionsTable'
+import { CommissionsPorPersona } from '@/components/commissions/CommissionsPorPersona'
+import { agruparPorPersonaYMes, indexarFacturas, type FacturaMes } from '@/lib/commissions/agrupar-persona-mes'
+import { openSignedStorageFile } from '@/lib/storage/signed-url'
 import { CommissionInvoicePanel } from '@/components/commissions/CommissionInvoicePanel'
 import { CommissionControlCenter, type EnlacePanel } from '@/components/commissions/CommissionControlCenter'
 import { MonthRangeInputs } from '@/components/os/MonthRangeInputs'
@@ -90,6 +93,8 @@ export default function CommissionsPage() {
   // el hueco VISIBLE con el detalle y reintentar; cantidad falsa nunca (S1 §6.8 P1, mitad de UI).
   const [futureError, setFutureError] = useState<string | null>(null)
   const [future, setFuture] = useState<FilaFutura[]>([])
+  // Facturas mensuales de comisiones (persona + mes generado): van junto a cada fila de la lista por persona.
+  const [facturasMes, setFacturasMes] = useState<Map<string, FacturaMes>>(new Map())
   const [members, setMembers] = useState<SimpleMember[]>([])
   const [commissionableMembers, setCommissionableMembers] = useState<CommissionableMember[]>([])
   const [linkTemplates, setLinkTemplates] = useState<LinkTemplate[]>([])
@@ -280,9 +285,22 @@ export default function CommissionsPage() {
       .catch(() => setFutureError('no se pudo contactar con el servidor'))
   }
 
+  // Registro de facturas (RLS: el comercial solo recibe las suyas; admin/director las de todos). Si la tabla aún no
+  // existe, la lista simplemente no muestra factura: no es un error de la pantalla.
+  const fetchFacturas = async () => {
+    const supabase = createClient()
+    const { data, error } = await supabase
+      .from('commission_invoices')
+      .select('user_id, period_month, status, amount, invoice_url, created_at')
+      .eq('tenant_id', tenantId)
+      .order('period_month', { ascending: false })
+    if (!error) setFacturasMes(indexarFacturas(data ?? []))
+  }
+
   useEffect(() => {
     fetchCommissions()
     fetchFuture()
+    void fetchFacturas()
     // `sesion` está memorizada en el layout: esto no entra en bucle, solo recarga si cambia de verdad.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sesion])
@@ -553,6 +571,19 @@ export default function CommissionsPage() {
     }
   }
 
+  // Nombre por id para quien tiene factura pero no sale en la lista de miembros activos (antes salía «—»).
+  const nombresPersonas = useMemo(() => {
+    const out: Record<string, string> = {}
+    for (const c of commissions) if (c.user_id && c.users?.full_name) out[c.user_id] = c.users.full_name
+    return out
+  }, [commissions])
+  const abrirFactura = (path: string) =>
+    openSignedStorageFile('facturas', path, (message) =>
+      toast.error('No se pudo abrir la factura', { description: message })
+    )
+  // El contador de cada pestaña cuenta lo que se ve (una fila por persona y mes), no comisiones sueltas.
+  const filasPersonaMes = (rows: typeof commissions) => agruparPorPersonaYMes(rows).length
+  const ventaHref = (saleId: string) => `/${tenant}/ventas/registro/${saleId}`
   const handleApprove = (ids: string[]) => handleBatchStatus('approve', ids)
   const handleLiquidate = (ids: string[]) => handleBatchStatus('liquidate', ids)
 
@@ -690,6 +721,10 @@ export default function CommissionsPage() {
         esEquipo={canApprove && filterMember === 'all'}
         personal={!canApprove}
         impagos={impagosVencidos(filteredFuture)}
+        // El que paga ve cada mes por lo que se GENERA (diciembre = lo cobrado en diciembre, se paga en enero) y los
+        // meses cuyo pago ya pasó salen pagados. Cada persona sigue viendo lo suyo como hasta ahora.
+        base={canApprove ? 'cobro' : 'pago'}
+        pagoPasadoCuentaComoPagado={canApprove}
         onSelectMember={setMemberFilter}
         onFilterMonth={filtrarPorMes}
         onRetryFuture={fetchFuture}
@@ -904,6 +939,7 @@ export default function CommissionsPage() {
           members={members}
           focusUserId={canApprove && filterMember !== 'all' ? filterMember : undefined}
           sugerencias={sugerenciasFactura}
+          nombres={nombresPersonas}
           libro={
             canApprove
               ? filterMember !== 'all'
@@ -919,19 +955,19 @@ export default function CommissionsPage() {
           <TabsTrigger value="pending">
             Pendientes
             {pending.length > 0 && (
-              <span className="ml-1.5 text-xs bg-muted px-1.5 rounded-full">{pending.length}</span>
+              <span className="ml-1.5 text-xs bg-muted px-1.5 rounded-full">{filasPersonaMes(pending)}</span>
             )}
           </TabsTrigger>
           <TabsTrigger value="approved">
             Aprobadas
             {approved.length > 0 && (
-              <span className="ml-1.5 text-xs bg-muted px-1.5 rounded-full">{approved.length}</span>
+              <span className="ml-1.5 text-xs bg-muted px-1.5 rounded-full">{filasPersonaMes(approved)}</span>
             )}
           </TabsTrigger>
           <TabsTrigger value="liquidated">
             Liquidadas
             {liquidated.length > 0 && (
-              <span className="ml-1.5 text-xs bg-muted px-1.5 rounded-full">{liquidated.length}</span>
+              <span className="ml-1.5 text-xs bg-muted px-1.5 rounded-full">{filasPersonaMes(liquidated)}</span>
             )}
           </TabsTrigger>
           <TabsTrigger value="future">
@@ -952,23 +988,41 @@ export default function CommissionsPage() {
           {loading ? (
             <Skeleton className="h-48" />
           ) : (
-            <CommissionsTable commissions={pending} canApprove={canApprove} onApprove={handleApprove} />
+            <CommissionsPorPersona
+              commissions={pending}
+              facturas={facturasMes}
+              canApprove={canApprove}
+              onApprove={handleApprove}
+              onOpenInvoice={abrirFactura}
+              ventaHref={ventaHref}
+            />
           )}
         </TabsContent>
         <TabsContent value="approved" className="mt-4">
           {loading ? (
             <Skeleton className="h-48" />
           ) : (
-            <CommissionsTable
+            <CommissionsPorPersona
               commissions={approved}
-              canApprove={false}
+              facturas={facturasMes}
               canLiquidate={canApprove}
               onLiquidate={handleLiquidate}
+              onOpenInvoice={abrirFactura}
+              ventaHref={ventaHref}
             />
           )}
         </TabsContent>
         <TabsContent value="liquidated" className="mt-4">
-          {loading ? <Skeleton className="h-48" /> : <CommissionsTable commissions={liquidated} canApprove={false} />}
+          {loading ? (
+            <Skeleton className="h-48" />
+          ) : (
+            <CommissionsPorPersona
+              commissions={liquidated}
+              facturas={facturasMes}
+              onOpenInvoice={abrirFactura}
+              ventaHref={ventaHref}
+            />
+          )}
         </TabsContent>
         <TabsContent value="future" className="mt-4">
           <p className="text-xs text-muted-foreground mb-2">
@@ -1112,56 +1166,6 @@ export default function CommissionsPage() {
           {loading ? <Skeleton className="h-48" /> : <CommissionsTable commissions={negative} canApprove={false} />}
         </TabsContent>
       </Tabs>
-
-      {/* Detalle plano con enlace directo a la venta, para dejar clara la trazabilidad comision -> venta */}
-      <div className="rounded-lg border border-border overflow-hidden">
-        <div className="px-4 py-3 border-b border-border bg-card/50">
-          <h2 className="text-sm font-medium text-foreground">Detalle: comision y venta asociada</h2>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Cada comision proviene de una venta concreta. Haz clic para verla.
-          </p>
-        </div>
-        <div className="divide-y divide-border max-h-[420px] overflow-y-auto">
-          {loading ? (
-            <div className="p-4 text-sm text-muted-foreground">Cargando...</div>
-          ) : filteredCommissions.length === 0 ? (
-            <div className="p-6 text-center text-sm text-muted-foreground">
-              No hay comisiones para los filtros seleccionados
-            </div>
-          ) : (
-            filteredCommissions.map((c) => (
-              <div key={c.id} className="px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-card/40">
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="text-sm text-foreground truncate">{c.users?.full_name || '—'}</span>
-                  <span className="text-xs px-2 py-0.5 rounded-full bg-muted text-muted-foreground capitalize shrink-0">
-                    {PARTICIPANT_LABELS[c.participant_type] ?? c.participant_type}
-                  </span>
-                  <span className="text-xs text-muted-foreground shrink-0">{c.status}</span>
-                </div>
-                <div className="flex items-center gap-4 shrink-0">
-                  <span
-                    className={`text-sm font-medium ${c.direction === 'negative' ? 'text-red-400' : 'text-emerald-400'}`}
-                  >
-                    {c.direction === 'negative' ? '-' : ''}
-                    {formatCurrency(c.commission_amount)}
-                  </span>
-                  {c.sale_id ? (
-                    <Link
-                      href={`/${tenant}/ventas/registro/${c.sale_id}`}
-                      className="inline-flex items-center gap-1 text-xs text-blue-400 hover:text-blue-300"
-                    >
-                      Venta
-                      <ExternalLink className="w-3 h-3" />
-                    </Link>
-                  ) : (
-                    <span className="text-xs text-muted-foreground">Sin venta</span>
-                  )}
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-      </div>
     </div>
   )
 }
