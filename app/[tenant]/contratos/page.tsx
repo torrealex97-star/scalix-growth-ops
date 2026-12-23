@@ -5,7 +5,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
-import { FileText, Plus, ExternalLink, Send, Webhook } from 'lucide-react'
+import { FileText, Plus, ExternalLink, Send, Webhook, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { formatDate } from '@/lib/utils'
 import { SearchBox, normalizeText } from '@/components/ui/search-box'
@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { AttachSignedContractButton } from '@/components/contracts/AttachSignedContractButton'
 import { SignedContractPdfButton } from '@/components/contracts/SignedContractPdfButton'
 import { useSesion, useTenant, useTenantId } from '@/lib/tenant-context'
+import { puedeImportarContratosGhl } from '@/lib/contracts/ghl-import'
 
 const STATUSES = [
   { value: 'pendiente', label: 'Pendiente' },
@@ -54,6 +55,8 @@ export default function ContratosPage() {
   const [q, setQ] = useState('')
   const [showNew, setShowNew] = useState(false)
   const [nc, setNc] = useState({ contact_id: '', title: '', url: '', status: 'pendiente' })
+  const [importing, setImporting] = useState(false)
+  const puedeImportar = !!sesion && puedeImportarContratosGhl(sesion.isSuperAdmin, sesion.rol)
 
   // Estable entre renders: el efecto lo recarga solo si cambia la subcuenta.
   const load = useCallback(async () => {
@@ -126,6 +129,30 @@ export default function ContratosPage() {
     load()
   }
 
+  const importFromGhl = async () => {
+    setImporting(true)
+    try {
+      const res = await fetch(`/api/${tenant}/evergreen/contracts/import-ghl`, { method: 'POST' })
+      const body = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        toast.error('No se pudo importar de GHL', { description: body?.error })
+        return
+      }
+      toast.success(`Contratos importados: ${body.importados}`, {
+        description: `${body.omitidos} ya estaban · ${body.sinContacto} sin contacto vinculado${
+          body.completo === false ? ' · lectura parcial de GHL' : ''
+        }`,
+      })
+      load()
+    } catch (e) {
+      toast.error('No se pudo importar de GHL', {
+        description: e instanceof Error ? e.message : undefined,
+      })
+    } finally {
+      setImporting(false)
+    }
+  }
+
   const total = contracts.length
   const firmados = contracts.filter((c) => c.status === 'firmado').length
   const pendientes = contracts.filter((c) => c.status === 'pendiente').length
@@ -149,11 +176,26 @@ export default function ContratosPage() {
           </h1>
           <p className="text-muted-foreground text-sm mt-1">Biblioteca de contratos de alumnos</p>
         </div>
-        <div className="flex items-center gap-3">
-          <SearchBox value={q} onChange={setQ} placeholder="Buscar por alumno, título o estado..." />
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap sm:gap-3">
+          <SearchBox
+            value={q}
+            onChange={setQ}
+            placeholder="Buscar por alumno, título o estado..."
+            className="w-full sm:w-64"
+          />
+          {puedeImportar && (
+            <button
+              onClick={importFromGhl}
+              disabled={importing}
+              className="flex flex-1 items-center justify-center gap-2 px-3 py-2 rounded-lg text-sm border border-border bg-card text-foreground hover:border-brand-500/60 disabled:opacity-60 whitespace-nowrap sm:flex-none"
+            >
+              <RefreshCw className={`w-4 h-4 ${importing ? 'animate-spin' : ''}`} />
+              {importing ? 'Importando…' : 'Importar de GHL'}
+            </button>
+          )}
           <button
             onClick={() => setShowNew(true)}
-            className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm bg-brand-600 text-white hover:bg-brand-500 whitespace-nowrap"
+            className="flex flex-1 items-center justify-center gap-2 px-3 py-2 rounded-lg text-sm bg-brand-600 text-white hover:bg-brand-500 whitespace-nowrap sm:flex-none"
           >
             <Plus className="w-4 h-4" /> Añadir contrato
           </button>
@@ -209,8 +251,8 @@ export default function ContratosPage() {
           </p>
         </div>
       ) : (
-        <div className="dashboard-card overflow-hidden">
-          <table className="w-full text-sm">
+        <div className="dashboard-card overflow-x-auto">
+          <table className="w-full contracts-table text-sm">
             <thead>
               <tr className="border-b border-border text-left text-muted-foreground text-xs uppercase tracking-wide">
                 <th className="px-4 py-3">Alumno</th>
@@ -250,7 +292,7 @@ export default function ContratosPage() {
                           href={c.url!}
                           target="_blank"
                           rel="noreferrer"
-                          className="text-brand-400 hover:text-brand-300 inline-flex items-center gap-1"
+                          className="text-brand-400 hover:text-brand-300 inline-flex items-center gap-1 whitespace-nowrap"
                         >
                           Ver contrato firmado <ExternalLink className="w-3 h-3" />
                         </a>
@@ -260,7 +302,7 @@ export default function ContratosPage() {
                         href={c.url}
                         target="_blank"
                         rel="noreferrer"
-                        className="text-brand-400 hover:text-brand-300 inline-flex items-center gap-1"
+                        className="text-brand-400 hover:text-brand-300 inline-flex items-center gap-1 whitespace-nowrap"
                       >
                         Ver <ExternalLink className="w-3 h-3" />
                       </a>
@@ -272,7 +314,7 @@ export default function ContratosPage() {
                     {c.sale_id ? (
                       <Link
                         href={`/${tenant}/ventas/registro/${c.sale_id}`}
-                        className="text-brand-400 hover:text-brand-300 text-xs"
+                        className="text-brand-400 hover:text-brand-300 text-xs whitespace-nowrap"
                       >
                         Ver venta
                       </Link>
@@ -285,7 +327,7 @@ export default function ContratosPage() {
                       {c.status === 'pendiente' && (
                         <button
                           onClick={() => sendContract(c.id)}
-                          className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs bg-sky-600/20 text-sky-300 border border-sky-600/30 hover:bg-sky-600/30"
+                          className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs bg-sky-600/20 text-sky-300 border border-sky-600/30 hover:bg-sky-600/30 whitespace-nowrap"
                         >
                           <Send className="w-3.5 h-3.5" /> Enviar
                         </button>

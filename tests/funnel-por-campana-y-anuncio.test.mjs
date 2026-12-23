@@ -65,6 +65,18 @@ test('sin ninguna señal de Meta, el lead cae en la fila "sin campaña" (hueco h
   assert.equal(rows[0].leads, 1)
 })
 
+test('con señal de Meta sin catálogo resuelto, usa el nombre legible del UTM', () => {
+  const rows = funnelByCampaignAndAd(
+    ['x'],
+    [atr('x', { utm_source: 'meta', utm_campaign: 'Campaña+Diciembre', utm_content: 'Anuncio+A' })],
+    [],
+    [],
+    catalog
+  )
+  assert.equal(rows[0].campaignName, 'Campaña Diciembre')
+  assert.equal(rows[0].adName, 'Anuncio A')
+})
+
 test('ordena por facturación y después por leads, igual que el resto de desgloses del dashboard', () => {
   const atribuciones = [
     atr('a', { utm_source: '120252786405750750', utm_content: 'AD 10' }),

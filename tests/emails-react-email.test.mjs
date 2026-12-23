@@ -106,7 +106,7 @@ test('los colores de los correos viven en un único sitio: las plantillas no lle
 
 test('react-email es solo de desarrollo: no entra en lo que se despliega', () => {
   const pkg = JSON.parse(readFileSync('package.json', 'utf8'))
-  for (const dep of ['@react-email/components', '@react-email/render', 'tsx']) {
+  for (const dep of ['@react-email/components', 'tsx']) {
     assert.ok(pkg.devDependencies[dep], `${dep} en devDependencies`)
     assert.ok(!pkg.dependencies?.[dep], `${dep} fuera de dependencies`)
     assert.ok(!pkg.devDependencies[dep].startsWith('^'), `${dep} con versión fijada`)

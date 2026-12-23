@@ -35,7 +35,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { execSync } from 'node:child_process'
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -300,10 +300,14 @@ function ficherosRastreados(raiz, directorios) {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
     })
-    return salida
-      .split('\0')
-      .filter((f) => /\.(ts|tsx)$/.test(f) && !/\.test\./.test(f) && !/database-generated/.test(f))
-      .map((f) => join(raiz, f))
+    return (
+      salida
+        .split('\0')
+        .filter((f) => /\.(ts|tsx)$/.test(f) && !/\.test\./.test(f) && !/database-generated/.test(f))
+        // `git ls-files` sigue listando ficheros borrados sin stagear: no se pueden leer.
+        .map((f) => join(raiz, f))
+        .filter((f) => existsSync(f))
+    )
   } catch {
     // Sin git (tarball, CI raro): se cae al árbol real, aceptando ruido de copias.
     const out = []
