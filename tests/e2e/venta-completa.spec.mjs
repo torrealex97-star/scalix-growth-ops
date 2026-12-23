@@ -111,9 +111,14 @@ test.describe('Venta completa — pago completo con cobro y contrato', () => {
 
     // 6. El cobro genera la comisión del closer y mantiene el enlace a la venta.
     await page.goto(`/${tenant}/comisiones`)
-    const detalleComision = page.getByText('E2E Colaborador').last().locator('../..')
-    await expect(detalleComision).toBeVisible({ timeout: 20_000 })
-    await expect(detalleComision).toContainText('300,00 €')
-    await expect(detalleComision.getByRole('link', { name: 'Venta' })).toBeVisible()
+    // La lista junta las comisiones por persona y mes: una fila con el total y el desglose desplegable.
+    const filaComision = page.getByRole('row', { name: /E2E Colaborador/ }).first()
+    await expect(filaComision).toBeVisible({ timeout: 20_000 })
+    await expect(filaComision).toContainText('300,00 €')
+    await page
+      .getByRole('button', { name: /desglose de E2E Colaborador/ })
+      .first()
+      .click()
+    await expect(page.getByRole('link', { name: /Ver venta/ }).first()).toBeVisible()
   })
 })
