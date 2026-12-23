@@ -49,6 +49,9 @@ test('los casos dudosos van a la cola de revisión, de forma idempotente', () =>
   assert.match(c, /ignoreDuplicates: true/)
   // Si ya está en la cola, manda la persona: no se reprocesa.
   assert.match(c, /'ya_en_revision'/)
+  // Las dudosas (ambigua y sin_candidatos) se encolan con su motivo; nunca se escribe no_show.
+  assert.match(c, /kind: decision\.kind === 'ambigua' \? 'ambigua' : 'sin_candidatos'/)
+  assert.doesNotMatch(c, /status: 'no_show'/, 'Fathom no puede marcar no_show por ausencia de reunión')
 })
 
 test('la escritura comprueba que afectó a alguna fila', () => {
@@ -57,6 +60,43 @@ test('la escritura comprueba que afectó a alguna fila', () => {
   // cola avanzando sin que nada cambie en la base.
   assert.match(c, /\.select\('id'\)/)
   assert.match(c, /updated\.length === 0/)
+})
+
+test('la ingesta omite reuniones sin invitado externo antes de mirar candidatos o encolar', () => {
+  const c = code(INGESTA)
+  assert.match(c, /elegirInvitadoExterno\(meeting, dominiosInternos\)/)
+  assert.match(c, /cargarDominiosInternos\(sb, tenantId\)/)
+  assert.match(c, /omitida: true/)
+  assert.doesNotMatch(c, /\|\| invitees\[0\]/, 'no se usa el primer invitado como sustituto de un externo')
+  assert.match(c, /MOTIVO_OMISION_INVITADO\[invitado\.motivo\]/)
+  // La omisión va antes de buscar candidatos y antes de anotar en la cola.
+  const omision = c.indexOf('if (invitado.email === null)')
+  assert.ok(omision > 0)
+  assert.ok(omision < c.indexOf('buscarContactoPorEmail(sb, tenantId, email)'))
+  assert.ok(omision < c.indexOf('await anotarRevision('))
+})
+
+test('el sync carga los dominios internos una vez y los pasa a la ingesta', () => {
+  const c = code(LIB_SYNC)
+  assert.match(c, /cargarDominiosInternos\(sb, tenantId\)/)
+  assert.match(c, /dominiosInternos,\s*\}\)/)
+  assert.match(c, /omitidas\+\+/)
+})
+
+test('la ingesta busca el contacto con el helper canónico, no con un email crudo', () => {
+  const c = code(INGESTA)
+  assert.match(c, /buscarContactoPorEmail\(sb, tenantId, email\)/)
+  assert.doesNotMatch(c, /\.eq\('email', email\)/)
+})
+
+test('el reintento usa el lookup canónico y comprueba que las escrituras afectaron a una fila', () => {
+  const r = code('app/api/[tenant]/evergreen/fathom-revision/reintentar/route.ts')
+  assert.match(r, /buscarContactosPorEmails\(sb, auth\.tenantId, emails\)/)
+  assert.doesNotMatch(r, /from\('contacts'\)/)
+  assert.match(r, /citaActualizada\.length === 0/)
+  assert.match(r, /cerradaActualizada\.length === 0/)
+  assert.match(r, /\.or\(FILTRO_ESTADOS_SIN_RESOLVER\)/)
+  assert.doesNotMatch(r, /status: 'no_show'/)
 })
 
 test('hay dry-run y no escribe nada', () => {

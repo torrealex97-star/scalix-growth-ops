@@ -2,10 +2,13 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { businessToday } from '@/lib/dates/business'
 import { leerPaginado, trozos } from '@/lib/launch/filas'
 import type { Lanzamiento } from '@/lib/launch/lanzamientos'
+import { lanzamientoEfectivoVenta } from './atribucion'
 import { leerVentasColdCalling, resumenDinero, type VentaDeCaller } from './comisiones'
 import type { AjustesColdCalling } from './config'
+import { leerEvidencias } from './evidencias'
 import { ESTADOS_CERRADOS, ESTADOS_CONTACTADO, type EstadoLead } from './estados'
 import { ROL_CALLER } from './policy'
+import { leerCitasDeContactos, type CitaLead } from './reagenda'
 
 // LECTURAS de las dos pantallas de cold calling. Sin efectos: ningún GET escribe (en el origen el
 // panel repartía leads y reorganizaba el equipo en cada carga, y la pantalla se recargaba cada 10 s).
@@ -47,7 +50,7 @@ export async function callersDelTenant(sb: SupabaseClient, tenantId: string): Pr
       activa: f.users?.is_active !== false,
       comisiona: f.users?.pays_commissions !== false,
     }))
-    .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es') || a.id.localeCompare(b.id))
 }
 
 type FilaLead = {
@@ -88,6 +91,7 @@ export type LeadCaller = {
   assignedAt: string
   updatedAt: string
   compro: boolean
+  cita: CitaLead | null
 }
 
 async function leerLeads(
@@ -110,7 +114,7 @@ async function leerLeads(
   )
 }
 
-const aLead = (f: FilaLead, conVenta: Set<string>): LeadCaller => ({
+const aLead = (f: FilaLead, conVenta: Set<string>, cita: CitaLead | null = null): LeadCaller => ({
   id: f.id,
   contactId: f.contact_id,
   callerId: f.caller_id,
@@ -125,6 +129,7 @@ const aLead = (f: FilaLead, conVenta: Set<string>): LeadCaller => ({
   assignedAt: f.assigned_at,
   updatedAt: f.updated_at,
   compro: conVenta.has(f.contact_id),
+  cita,
 })
 
 export type StatsCaller = {
@@ -147,7 +152,13 @@ export type StatsCaller = {
 
 const CONTACTADO = new Set<string>(ESTADOS_CONTACTADO)
 
-function statsDe(filas: FilaLead[], ventas: VentaDeCaller[], callers: Caller[], launchId: string): StatsCaller[] {
+function statsDe(
+  filas: FilaLead[],
+  ventas: VentaDeCaller[],
+  callers: Caller[],
+  launchId: string,
+  contarAtribuidas = false
+): StatsCaller[] {
   const porCaller = new Map<string, StatsCaller>()
   const base = (id: string): StatsCaller => {
     const c = callers.find((x) => x.id === id)
@@ -176,7 +187,8 @@ function statsDe(filas: FilaLead[], ventas: VentaDeCaller[], callers: Caller[], 
     porCaller.set(f.caller_id, s)
   }
   for (const v of ventas) {
-    if (v.launchId !== launchId) continue
+    const idLanzamiento = contarAtribuidas ? lanzamientoEfectivoVenta(v) : v.launchId
+    if (idLanzamiento !== launchId) continue
     const s = porCaller.get(v.callerId)
     if (s) s.ventas += 1
   }
@@ -185,7 +197,8 @@ function statsDe(filas: FilaLead[], ventas: VentaDeCaller[], callers: Caller[], 
       b.ventas - a.ventas ||
       b.confirmados - a.confirmados ||
       b.llamados - a.llamados ||
-      a.nombre.localeCompare(b.nombre, 'es')
+      a.nombre.localeCompare(b.nombre, 'es') ||
+      a.callerId.localeCompare(b.callerId)
   )
 }
 
@@ -196,12 +209,13 @@ export async function panelCaller(
   tenantId: string,
   e: { launch: Lanzamiento; callerId: string; ajustes: AjustesColdCalling }
 ) {
-  const [mios, equipo, callers, ventasTodas] = await Promise.all([
+  const [mios, equipo, callers, ventasTodas, evidencias] = await Promise.all([
     leerLeads(sb, tenantId, e.launch.id, e.callerId),
     // Para el ranking basta con los contadores de cada una: sin datos de contacto de leads ajenos.
     leerLeads(sb, tenantId, e.launch.id, null, PROYECCION_CONTADORES),
     callersDelTenant(sb, tenantId),
     leerVentasColdCalling(sb, tenantId, e.ajustes.tramos),
+    leerEvidencias(sb, tenantId, e.launch.id, e.callerId),
   ])
   const yo = callers.find((c) => c.id === e.callerId)
   const misVentas = ventasTodas.filter((v) => v.callerId === e.callerId && v.launchId === e.launch.id)
@@ -209,9 +223,15 @@ export async function panelCaller(
   const stats = statsDe(equipo.filas, ventasTodas, callers, e.launch.id)
   const mia = stats.find((s) => s.callerId === e.callerId) ?? null
   const porLlamar = mios.filas.filter((f) => f.status === 'pendiente').length
+  const citas = await leerCitasDeContactos(
+    sb,
+    tenantId,
+    mios.filas.map((f) => f.contact_id)
+  )
 
   return {
-    leads: mios.filas.map((f) => aLead(f, conVenta)),
+    leads: mios.filas.map((f) => aLead(f, conVenta, citas.get(f.contact_id) ?? null)),
+    evidencias,
     leadsTruncados: mios.truncado,
     stats: mia,
     // Ranking del equipo: actividad y número de ventas. El dinero de las demás NO se enseña.
@@ -278,7 +298,7 @@ export async function panelManager(
   tenantId: string,
   e: { launch: Lanzamiento; ajustes: AjustesColdCalling }
 ) {
-  const [leido, callers, ventasTodas, eventosRes] = await Promise.all([
+  const [leido, callers, ventasTodas, eventosRes, evidencias] = await Promise.all([
     leerLeads(sb, tenantId, e.launch.id, null),
     callersDelTenant(sb, tenantId),
     leerVentasColdCalling(sb, tenantId, e.ajustes.tramos),
@@ -290,15 +310,35 @@ export async function panelManager(
       .neq('tipo', 'asignado')
       .order('created_at', { ascending: false })
       .limit(60),
+    leerEvidencias(sb, tenantId, e.launch.id, null),
   ])
   if (eventosRes.error) throw new Error(`No se pudo leer la actividad: ${eventosRes.error.message}`)
   const eventos = (eventosRes.data ?? []) as FilaEvento[]
 
-  const ventas = ventasTodas.filter((v) => v.launchId === e.launch.id)
+  const ventas = ventasTodas.filter((v) => lanzamientoEfectivoVenta(v) === e.launch.id)
   const conVenta = new Set(ventas.map((v) => v.contactId))
+  // Para «Necesitan atención» basta con que el contacto tenga venta en este lanzamiento (aunque se
+  // haya atribuido a otro): mover una venta no devuelve a un cliente a la cola de llamadas.
+  const contactosConVenta = new Set(
+    ventasTodas
+      .filter((v) => v.launchId === e.launch.id || v.attributedLaunchId === e.launch.id)
+      .map((v) => v.contactId)
+  )
   const nombreDe = new Map(callers.map((c) => [c.id, c.nombre]))
   const filas = leido.filas
   const porId = new Map(filas.map((f) => [f.id, f]))
+
+  // Una venta atribuida puede venir de un contacto que no está apuntado a este lanzamiento:
+  // se resuelve su nombre aparte para no enseñar "Lead" en el informe.
+  const nombreContacto = new Map(filas.map((f) => [f.contact_id, f.contacts?.full_name || 'Lead'] as const))
+  const faltanContactos = [...new Set(ventas.map((v) => v.contactId).filter((id) => !nombreContacto.has(id)))]
+  for (const ids of trozos(faltanContactos, 100)) {
+    const { data, error } = await sb.from('contacts').select('id, full_name').eq('tenant_id', tenantId).in('id', ids)
+    if (error) throw new Error(`No se pudo leer el contacto de una venta atribuida: ${error.message}`)
+    for (const c of (data ?? []) as { id: string; full_name: string | null }[]) {
+      nombreContacto.set(c.id, c.full_name || 'Lead')
+    }
+  }
 
   // Nombres de quien actuó cuando no es una cold caller (un manager corrigiendo un estado).
   const otros = [...new Set(eventos.map((x) => x.actor_id).filter((id): id is string => !!id && !nombreDe.has(id)))]
@@ -313,21 +353,25 @@ export async function panelManager(
   const limite = ahora - DIAS_INACTIVO * 86_400_000
   const cerrados = new Set<string>(ESTADOS_CERRADOS)
   const atencion = filas
-    .filter((f) => !cerrados.has(f.status) && !conVenta.has(f.contact_id))
+    .filter((f) => !cerrados.has(f.status) && !contactosConVenta.has(f.contact_id))
     .map((f) => {
       const vencido = f.recordatorio_at !== null && Date.parse(f.recordatorio_at) < ahora
       const parado = Date.parse(f.updated_at) < limite
       return { f, motivo: vencido ? ('recordatorio_vencido' as const) : parado ? ('sin_actividad' as const) : null }
     })
     .filter((x) => x.motivo !== null)
-    .sort((a, b) => Date.parse(a.f.updated_at) - Date.parse(b.f.updated_at))
+    .sort((a, b) => Date.parse(a.f.updated_at) - Date.parse(b.f.updated_at) || a.f.id.localeCompare(b.f.id))
     .slice(0, 100)
-    .map((x) => ({ ...aLead(x.f, conVenta), caller: nombreDe.get(x.f.caller_id) ?? '—', motivo: x.motivo }))
+    .map((x) => ({
+      ...aLead(x.f, contactosConVenta),
+      caller: nombreDe.get(x.f.caller_id) ?? '—',
+      motivo: x.motivo,
+    }))
 
   const dinero = resumenDinero(ventas, businessToday())
   return {
     callers: callers.filter((c) => c.activa),
-    stats: statsDe(filas, ventasTodas, callers, e.launch.id),
+    stats: statsDe(filas, ventasTodas, callers, e.launch.id, true),
     totales: {
       asignados: filas.length,
       porLlamar: filas.filter((f) => f.status === 'pendiente').length,
@@ -336,6 +380,11 @@ export async function panelManager(
       truncado: leido.truncado,
     },
     atencion,
+    evidencias: evidencias.map((x) => ({
+      ...x,
+      lead: porId.get(x.assignmentId)?.contacts?.full_name || 'Lead',
+      caller: nombreDe.get(x.callerId) ?? '—',
+    })),
     diasInactivo: DIAS_INACTIVO,
     actividad: eventos.map((x) => ({
       id: x.id,
@@ -351,11 +400,13 @@ export async function panelManager(
     ventas: ventas.map((v) => ({
       saleId: v.saleId,
       caller: nombreDe.get(v.callerId) ?? '—',
-      lead: filas.find((f) => f.contact_id === v.contactId)?.contacts?.full_name || 'Lead',
+      lead: nombreContacto.get(v.contactId) ?? 'Lead',
       numero: v.numero,
       importe: v.importe,
       fecha: v.fecha,
       finDesistimiento: v.finDesistimiento,
+      launchId: v.launchId,
+      attributedLaunchId: v.attributedLaunchId,
     })),
     dinero: e.ajustes.tramos.length === 0 ? null : dinero,
     hayTramos: e.ajustes.tramos.length > 0,

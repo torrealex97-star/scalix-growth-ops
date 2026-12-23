@@ -143,16 +143,16 @@ test('E3 · Webhook-IDs-coincidentes (Fathom) — determinista con prueba, cola 
 
   // 2) Dos candidatas igual de cercanas: NO se elige — el «escribir en todas» que corrompía la
   //    cola con la misma llamada en N citas volvió a pasar, y no vuelve a pasar.
-  const ambigua = decideMatch({ fathomMeetingId: null, startedAt: ahora, email: 'p@example.test' }, [
+  const ambigua = decideMatch({ fathomMeetingId: 'frm_2', startedAt: ahora, email: 'p@example.test' }, [
     { id: 'c1', appointmentDatetime: '2026-10-13T10:10:00Z' },
     { id: 'c2', appointmentDatetime: '2026-10-13T10:20:00Z' },
   ])
   assert.equal(ambigua.kind, 'ambigua')
   assert.deepEqual(ambigua.candidateIds, ['c1', 'c2'])
 
-  // 3) Un solo candidato claramente el más cercano: emparejamiento determinista por email_y_hora.
-  const unica = decideMatch({ fathomMeetingId: null, startedAt: ahora, email: 'p@example.test' }, [
-    { id: 'c3', appointmentDatetime: '2026-10-13T10:30:00Z' },
+  // 3) Un solo candidato dentro de la ventana fuerte: emparejamiento determinista por email_y_hora.
+  const unica = decideMatch({ fathomMeetingId: 'frm_2', startedAt: ahora, email: 'p@example.test' }, [
+    { id: 'c3', appointmentDatetime: '2026-10-13T10:10:00Z' },
   ])
   assert.equal(unica.kind, 'match')
   assert.equal(unica.appointmentId, 'c3')

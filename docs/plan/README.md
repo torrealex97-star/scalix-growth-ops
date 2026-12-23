@@ -27,6 +27,7 @@ Antes de arrancar F1 completa los marcadores `[definir]` de la etapa A en `00-co
 | 07-prompts-base         | Protocolo P0 y prompts especializados                                                                                    | Partes 4 y 5 (P0)            |
 | 08-fases-s0-f4          | Prompts S0, A0, F-1, F0, F1, F2, F3, F4                                                                                  | Parte 5                      |
 | 09-fases-f5-f9          | Prompts F5 a F9 y reglas de merge                                                                                        | Parte 5                      |
+| 10-fathom-cola-segura   | Plan operativo Fathom: emparejador seguro, limpieza de la cola y criterios de cierre                                  | Evidencia 2026-12-22         |
 | 99-cambios-aplicados    | Registro de los cambios de fondo aplicados y lo que queda por definir                                                    | —                            |
 
 ## Matriz de carga por fase (además de 00 y 07)

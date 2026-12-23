@@ -1,8 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { ESTADOS_SIN_RESOLVER } from '@/lib/appointments/status'
+import { FILTRO_ESTADOS_SIN_RESOLVER } from '@/lib/appointments/status'
 import { buscarContactoPorEmail } from '@/lib/contacts/buscar'
 import { decideMatch } from '@/lib/fathom/match'
 import { meetingId, meetingSummary, meetingTranscript, type FathomMeeting } from '@/lib/fathom/meetings'
+import { cargarDominiosInternos, elegirInvitadoExterno, MOTIVO_OMISION_INVITADO } from '@/lib/fathom/invitados'
 
 // Ingesta de UNA reunión de Fathom: la ÚNICA implementación, usada por
 //   · el botón de histórico (settings/integraciones/history-sync → syncFathom), que pagina la API,
@@ -11,8 +12,6 @@ import { meetingId, meetingSummary, meetingTranscript, type FathomMeeting } from
 // divergen — exactamente la deriva que dejó la ingesta de agendas muerta durante días sin que nadie
 // la viera. La regla de fondo es la misma que en el resto de ingestas: ante la duda, no se decide,
 // se encola (fathom_match_review); nunca una escritura a ciegas.
-
-type Json = Record<string, unknown>
 
 const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : null)
 
@@ -37,6 +36,14 @@ export async function procesarMeetingFathom(
      * la grabación de personas ajenas a la subcuenta y ahogaría la cola real.
      */
     omitirSinCandidatos?: boolean
+    /**
+     * Solo para conexiones personales: limita los candidatos a las citas cuyo `closer_id` es el dueño
+     * de la conexión. Una reunión del Fathom personal de un closer nunca puede emparejarse con la cita
+     * de otro closer (aunque el contacto y la hora coincidan).
+     */
+    closerId?: string
+    /** Dominios internos de la subcuenta, precargados por el sync para no consultar por reunión. */
+    dominiosInternos?: ReadonlySet<string>
   } = {}
 ): Promise<ResultadoIngesta> {
   const dryRun = opts.dryRun === true
@@ -57,9 +64,19 @@ export async function procesarMeetingFathom(
     .maybeSingle()
   if (enRevision.data) return { kind: 'ya_en_revision' }
 
-  const invitees = Array.isArray(meeting.calendar_invitees) ? (meeting.calendar_invitees as Json[]) : []
-  const external = invitees.find((i) => i.is_external === true) || invitees[0]
-  const email = text(external?.email)?.toLowerCase() ?? null
+  // Sin invitado con dominio externo no hay nada que emparejar: es reunión interna o ruido. Se omite
+  // sin escribir en la cola y sin tocar citas. Los dominios internos salen de los usuarios del tenant.
+  const dominiosInternos = opts.dominiosInternos ?? (await cargarDominiosInternos(sb, tenantId))
+  const invitado = elegirInvitadoExterno(meeting, dominiosInternos)
+  if (invitado.email === null) {
+    return {
+      kind: 'a_revision_sin_candidatos',
+      razon: `omitida: ${MOTIVO_OMISION_INVITADO[invitado.motivo]}`,
+      candidateIds: [],
+      omitida: true,
+    }
+  }
+  const email = invitado.email
   const startedAt = text(meeting.scheduled_start_time) || text(meeting.recording_start_time)
 
   // Candidatas: las citas de ese contacto alrededor de la hora de la reunión. Se consulta una
@@ -67,16 +84,17 @@ export async function procesarMeetingFathom(
   // solo sitio y se puede probar sin base de datos.
   let candidates: Array<{ id: string; appointmentDatetime: string; fathomMeetingId?: string | null }> = []
   if (email && startedAt) {
-    const contact = await sb.from('contacts').select('id').eq('tenant_id', tenantId).eq('email', email).maybeSingle()
-    if (contact.data) {
+    const contactId = await buscarContactoPorEmail(sb, tenantId, email)
+    if (contactId) {
       const wide = 12 * 60 * 60 * 1000
-      const { data, error } = await sb
+      const query = sb
         .from('appointments')
         .select('id,appointment_datetime,fathom_meeting_id')
         .eq('tenant_id', tenantId)
-        .eq('contact_id', (contact.data as { id: string }).id)
+        .eq('contact_id', contactId)
         .gte('appointment_datetime', new Date(new Date(startedAt).getTime() - wide).toISOString())
         .lte('appointment_datetime', new Date(new Date(startedAt).getTime() + wide).toISOString())
+      const { data, error } = opts.closerId ? await query.eq('closer_id', opts.closerId) : await query
       if (error) throw error
       candidates = (data ?? []).map((a) => {
         const row = a as { id: string; appointment_datetime: string; fathom_meeting_id: string | null }
@@ -111,6 +129,17 @@ export async function procesarMeetingFathom(
       .eq('id', decision.appointmentId)
       .select('id')
     if (error) throw error
+    if (!updated || updated.length === 0) {
+      // La cita existía al consultar y no se pudo escribir: no se cuenta como emparejada ni se
+      // intenta marcar asistencia sobre una escritura que no quedó guardada.
+      const razon = 'La cita elegida no se pudo actualizar (0 filas afectadas).'
+      await anotarRevision(sb, tenantId, fathomMeetingId, meeting, email, startedAt, {
+        kind: 'sin_candidatos',
+        reason: razon,
+        candidateIds: [decision.appointmentId],
+      })
+      return { kind: 'a_revision_sin_candidatos', razon, candidateIds: [decision.appointmentId] }
+    }
 
     // LA GRABACIÓN PRUEBA QUE LA LLAMADA OCURRIÓ: la cita pasa a "asistió".
     //
@@ -122,20 +151,10 @@ export async function procesarMeetingFathom(
       .update({ status: 'show' })
       .eq('tenant_id', tenantId)
       .eq('id', decision.appointmentId)
-      .in('status', ESTADOS_SIN_RESOLVER)
+      .or(FILTRO_ESTADOS_SIN_RESOLVER)
     if (errorAsistencia) {
       // No se interrumpe la ingesta por esto: el dato principal ya entró.
       console.warn('[fathom] no se pudo marcar la asistencia:', errorAsistencia.message)
-    }
-    if (!updated || updated.length === 0) {
-      // La cita existía al consultar y no se pudo escribir: no se cuenta como emparejada.
-      const razon = 'La cita elegida no se pudo actualizar (0 filas afectadas).'
-      await anotarRevision(sb, tenantId, fathomMeetingId, meeting, email, startedAt, {
-        kind: 'sin_candidatos',
-        reason: razon,
-        candidateIds: [decision.appointmentId],
-      })
-      return { kind: 'a_revision_sin_candidatos', razon, candidateIds: [decision.appointmentId] }
     }
     return { kind: 'emparejadas', via: decision.via }
   }

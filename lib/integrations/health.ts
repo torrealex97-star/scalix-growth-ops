@@ -65,6 +65,7 @@ export const SYNCS_BY_GROUP: Record<string, string[]> = {
   ghl: ['ghl-citas'],
   fathom: ['fathom-citas'],
   apify: ['social-radar'],
+  recobro: ['recobros-email', 'recobros-api'],
 }
 
 export function isStale(checkedAt: string | null | undefined, now: number): boolean {

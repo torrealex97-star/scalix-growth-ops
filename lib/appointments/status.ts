@@ -37,8 +37,8 @@ export const STATUS_LABELS: Record<AppointmentStatus, string> = {
 
 export const STATUS_COLORS: Record<AppointmentStatus, string> = {
   scheduled: 'bg-blue-500/20 text-blue-400 border-blue-500/30',
-  // Verde queda reservado a "venta cerrada" (categoría compra); confirmada usa cian para no confundirse.
-  confirmed: 'bg-sky-500/20 text-sky-400 border-sky-500/30',
+  // Verde queda reservado a "venta cerrada" (categoría compra); confirmada usa rosa.
+  confirmed: 'bg-pink-500/20 text-pink-400 border-pink-500/30',
   show: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30',
   no_show: 'bg-red-500/20 text-red-400 border-red-500/30',
   cancelled: 'bg-zinc-500/20 text-muted-foreground border-border/30',
@@ -59,7 +59,7 @@ export const STATUS_COLORS: Record<AppointmentStatus, string> = {
 // todavía no se ha resuelto es "programada" (falta por hacerse). El status "seguimiento"
 // también tiene su propio color (igual que el flag needs_followup), en vez de caer en programada.
 export type AppointmentDisplayCategory =
-  'compra' | 'reserva' | 'programada' | 'seguimiento' | 'se_presenta' | 'no_show' | 'cancelada'
+  'compra' | 'reserva' | 'confirmada' | 'programada' | 'seguimiento' | 'se_presenta' | 'no_show' | 'cancelada'
 
 const CANCELLED_STATUSES = [
   'cancelled',
@@ -137,6 +137,7 @@ export function getAppointmentCategory(status: AppointmentStatus, purchased: boo
   if (isNoShow(status)) return 'no_show'
   if (isAttended(status)) return 'se_presenta'
   if (status === 'reserva') return 'reserva'
+  if (status === 'confirmed') return 'confirmada'
   if (status === 'seguimiento') return 'seguimiento'
   return 'programada'
 }
@@ -144,6 +145,7 @@ export function getAppointmentCategory(status: AppointmentStatus, purchased: boo
 export const CATEGORY_LABELS: Record<AppointmentDisplayCategory, string> = {
   compra: 'Comprado',
   reserva: 'Reserva',
+  confirmada: 'Confirmada',
   programada: 'Programada',
   seguimiento: 'Seguimiento',
   se_presenta: 'Se presentó',
@@ -155,6 +157,7 @@ export const CATEGORY_LABELS: Record<AppointmentDisplayCategory, string> = {
 export const CATEGORY_BLOCK_CLASSES: Record<AppointmentDisplayCategory, string> = {
   compra: 'bg-green-600/25 hover:bg-green-600/35 border-green-500/60',
   reserva: 'bg-orange-500/20 hover:bg-orange-500/30 border-orange-500/50',
+  confirmada: 'bg-pink-500/25 hover:bg-pink-500/35 border-pink-500/60',
   programada: 'bg-blue-500/20 hover:bg-blue-500/30 border-blue-500/50',
   seguimiento: 'bg-indigo-500/20 hover:bg-indigo-500/30 border-indigo-500/50',
   se_presenta: 'bg-yellow-500/20 hover:bg-yellow-500/30 border-yellow-500/50',
@@ -166,6 +169,7 @@ export const CATEGORY_BLOCK_CLASSES: Record<AppointmentDisplayCategory, string> 
 export const CATEGORY_BADGE_CLASSES: Record<AppointmentDisplayCategory, string> = {
   compra: 'bg-green-600 text-white border-green-500',
   reserva: 'bg-orange-500/20 text-orange-400 border-orange-500/30',
+  confirmada: 'bg-pink-500/20 text-pink-400 border-pink-500/30',
   programada: 'bg-blue-500/20 text-blue-400 border-blue-500/30',
   seguimiento: 'bg-indigo-500/20 text-indigo-300 border-indigo-500/30',
   se_presenta: 'bg-yellow-500/20 text-yellow-400 border-yellow-500/30',
@@ -232,6 +236,12 @@ export function mapearEstadoExterno(raw: unknown): AppointmentStatus | null {
  * reunión grabada puede ser otra cosa) y quien la puso sabe más que este automatismo.
  */
 export const ESTADOS_SIN_RESOLVER = ['scheduled', 'confirmed', 'rescheduled'] as const
+
+/**
+ * Filtro PostgREST equivalente a `debeMarcarAsistencia`: incluye los estados sin resolver y el
+ * estado nulo. Se usa en los UPDATE de asistencia para no pisar decisiones humanas.
+ */
+export const FILTRO_ESTADOS_SIN_RESOLVER = `status.in.(${ESTADOS_SIN_RESOLVER.join(',')}),status.is.null`
 
 export function debeMarcarAsistencia(estadoActual: string | null | undefined): boolean {
   return !estadoActual || (ESTADOS_SIN_RESOLVER as readonly string[]).includes(estadoActual)
