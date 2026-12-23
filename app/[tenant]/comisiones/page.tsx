@@ -690,6 +690,10 @@ export default function CommissionsPage() {
         esEquipo={canApprove && filterMember === 'all'}
         personal={!canApprove}
         impagos={impagosVencidos(filteredFuture)}
+        // El que paga ve cada mes por lo que se GENERA (diciembre = lo cobrado en diciembre, se paga en enero) y los
+        // meses cuyo pago ya pasó salen pagados. Cada persona sigue viendo lo suyo como hasta ahora.
+        base={canApprove ? 'cobro' : 'pago'}
+        pagoPasadoCuentaComoPagado={canApprove}
         onSelectMember={setMemberFilter}
         onFilterMonth={filtrarPorMes}
         onRetryFuture={fetchFuture}

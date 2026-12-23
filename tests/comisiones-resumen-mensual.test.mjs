@@ -190,3 +190,58 @@ test('«previsión del mes que viene» = cuotas que vencen ESTE mes (se pagan el
   assert.equal(previsionQueSePagaEn(futuras, '2027-01'), 40)
   assert.equal(previsionQueSePagaEn(futuras, '2026-11'), 0, 'las de octubre vencidas son impagos, no previsión')
 })
+
+// ── Vista del que PAGA: se paga a principios de cada mes ───────────────────────────────────────────────────────────
+// Hoy = 23-dic-2026. Lo cobrado en noviembre se pagó a principios de diciembre; lo cobrado en diciembre se paga en enero.
+const FIN_DIC = new Date(2026, 11, 23)
+const VISTA_PAGA = { base: 'cobro', pagoPasadoCuentaComoPagado: true }
+
+test('vista de pago: el mes cuyo pago ya llegó sale PAGADO aunque el libro lo tenga pendiente', () => {
+  const rows = [
+    // Cobrado en noviembre → liquidación diciembre (ya pagada a principios de mes) pero la fila sigue `pending`.
+    fila({ id: 'n1', amount: 100, mes: '2026-12', cobro: '2026-11-10T10:00:00Z', status: 'pending' }),
+    fila({ id: 'n2', sale: 's2', amount: 50, mes: '2026-12', cobro: '2026-11-20T10:00:00Z', status: 'approved' }),
+  ]
+  const nov = construirResumenMensual(rows, [], rows, FIN_DIC, VISTA_PAGA).find((m) => m.month === '2026-11')
+  assert.equal(nov.total, 150)
+  assert.equal(nov.pagado, 150)
+  assert.equal(nov.porCobrar, 0)
+  assert.equal(nov.confirmado, 0)
+})
+
+test('vista de pago: diciembre es lo que se genera en diciembre y se paga en enero (sigue por pagar)', () => {
+  const rows = [fila({ id: 'd1', amount: 80, mes: '2027-01', cobro: '2026-12-05T10:00:00Z', status: 'pending' })]
+  const dic = construirResumenMensual(rows, [], rows, FIN_DIC, VISTA_PAGA).find((m) => m.month === '2026-12')
+  assert.equal(dic.total, 80)
+  assert.equal(dic.pagado, 0)
+  assert.equal(dic.confirmado, 80)
+})
+
+test('vista de pago: lo no cobrado por el cliente es PREVISIÓN, no «por pagar», y no se da por pagado', () => {
+  const futuras = [futura({ id: 'f1', fecha: '2027-01-10', amount: 60, tipo: 'recurrente' })]
+  const meses = construirResumenMensual([], futuras, [], FIN_DIC, VISTA_PAGA)
+  const ene = meses.find((m) => m.month === '2027-01')
+  assert.equal(ene.total, 60)
+  assert.equal(ene.prevista, 60)
+  assert.equal(ene.confirmado, 0, 'sin cobro del cliente no hay nada confirmado que pagar')
+  assert.equal(ene.porCobrar, 60, 'porCobrar conserva el total pendiente para el resto de pantallas')
+  // Un mes de pago pasado nunca convierte previsión en pagado.
+  const pasada = [futura({ id: 'f2', fecha: '2026-10-10', amount: 25 })]
+  const oct = construirResumenMensual([], pasada, [], FIN_DIC, VISTA_PAGA).find((m) => m.month === '2026-10')
+  assert.equal(oct.pagado, 0)
+  assert.equal(oct.prevista, 25)
+})
+
+test('sin la opción, las demás vistas no cambian (pagado = liquidado)', () => {
+  const rows = [fila({ id: 'n1', amount: 100, mes: '2026-12', status: 'pending' })]
+  const dic = construirResumenMensual(rows, [], rows, FIN_DIC).find((m) => m.month === '2026-12')
+  assert.equal(dic.pagado, 0)
+  assert.equal(dic.porCobrar, 100)
+})
+
+test('la pantalla de comisiones da la vista de pago solo a quien administra', async () => {
+  const { readFileSync } = await import('node:fs')
+  const page = readFileSync('app/[tenant]/comisiones/page.tsx', 'utf8')
+  assert.match(page, /base=\{canApprove \? 'cobro' : 'pago'\}/)
+  assert.match(page, /pagoPasadoCuentaComoPagado=\{canApprove\}/)
+})

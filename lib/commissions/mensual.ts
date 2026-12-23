@@ -51,8 +51,10 @@ export type MesComision = {
   total: number
   /** Ya liquidado (pagado). */
   pagado: number
-  /** total − pagado: lo que falta por cobrar la gente. */
+  /** total − pagado: lo que falta por cobrar la gente (incluye previsión). */
   porCobrar: number
+  /** porCobrar − prevista: lo pendiente que YA nace de un cobro real y se pagará cuando toque. */
+  confirmado: number
   /** Parte del total que todavía es previsión sujeta a cobro. */
   prevista: number
 }
@@ -104,6 +106,7 @@ const mesVacio = (month: string): MesComision => ({
   total: 0,
   pagado: 0,
   porCobrar: 0,
+  confirmado: 0,
   prevista: 0,
 })
 
@@ -143,6 +146,9 @@ function sumar(
  *                      clientes pagaron en octubre es «octubre» y se le paga en noviembre. Una cuota futura cae en el
  *                      mes en que vence (cuando el cliente paga).
  * @param opts.incluir meses que deben existir aunque estén vacíos (p. ej. el elegido en el selector).
+ * @param opts.pagoPasadoCuentaComoPagado la empresa paga a principios de cada mes, así que un mes cuyo MES DE PAGO ya
+ *                    llegó (el actual o uno anterior) está pagado: «por pagar» queda solo para los meses de pago
+ *                    futuros. Lo que aún es previsión (el cliente no ha pagado la cuota) NUNCA cuenta como pagado.
  */
 export type BaseMes = 'pago' | 'cobro'
 
@@ -151,7 +157,7 @@ export function construirResumenMensual(
   future: FilaFutura[],
   basis: CommissionDashboardRow[] = rows,
   now = new Date(),
-  opts: { base?: BaseMes; incluir?: string[] } = {}
+  opts: { base?: BaseMes; incluir?: string[]; pagoPasadoCuentaComoPagado?: boolean } = {}
 ): MesComision[] {
   const base: BaseMes = opts.base ?? 'pago'
   const meses = new Map<string, MesComision>()
@@ -215,7 +221,13 @@ export function construirResumenMensual(
   for (const m of out) {
     m.total = m.nuevo.amount + m.recurrente.amount + m.ajuste.amount
     m.prevista = m.nuevo.prevista + m.recurrente.prevista + m.ajuste.prevista
+    // Mes de pago ya llegado ⇒ pagado. Solo lo ya generado a partir de un cobro real: la previsión sigue pendiente.
+    const mesDePagoDelMes = base === 'cobro' ? sumarMeses(m.month, 1) : m.month
+    if (opts.pagoPasadoCuentaComoPagado && mesDePagoDelMes <= claveMes(now)) m.pagado = m.total - m.prevista
     m.porCobrar = m.total - m.pagado
+    // Por pagar CONFIRMADO: ya generado a partir de un cobro real. Una comisión sin cobro del cliente (previsión) no se
+    // paga hasta que se cobre: va aparte en `prevista`, no dentro de lo que hay que pagar.
+    m.confirmado = m.porCobrar - m.prevista
     for (const g of [m.nuevo, m.recurrente, m.ajuste]) {
       g.personas.sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name))
       for (const p of g.personas) p.clientes.sort((a, b) => b.amount - a.amount || a.contact.localeCompare(b.contact))

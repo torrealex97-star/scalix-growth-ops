@@ -278,6 +278,20 @@ cuota de un cliente que luego dejaba de pagar quedaba lista para liquidar.
   y no cambia nada). La retención por atraso solo corre en el cron: la aprobación manual de un admin sigue siendo
   una decisión explícita.
 
+## 11d. Qué es «por pagar» en el panel de comisiones del equipo — D13
+
+- **Se paga a principios de cada mes** lo generado el mes anterior (cobrado en noviembre → se paga a principios de
+  diciembre; cobrado en diciembre → enero).
+- El panel del que paga muestra cada mes por **lo que se genera** («Diciembre = lo cobrado en diciembre, se paga en
+  enero»). Un mes cuyo mes de pago **ya llegó** sale como **pagado**, aunque el libro lo tenga `pending`/`approved`.
+  «Por pagar» queda solo para los meses de pago futuros.
+- **Una comisión sin cobro real del cliente es previsión, no «por pagar»**: no se paga hasta que se cobre (D7/D12) y
+  nunca se da por pagada. Se enseña aparte («+ X previstos»).
+- Solo cambia la vista del que paga (`pagoPasadoCuentaComoPagado`); el estado del libro (`status`) no se toca y cada
+  persona ve lo suyo como antes.
+
+---
+
 ## 12. Decisiones abiertas (requieren a Alex)
 
 | Id | Decisión | Qué bloquea | Riesgo de decidir mal |
@@ -318,6 +332,8 @@ cuota de un cliente que luego dejaba de pagar quedaba lista para liquidar.
 
 ## Changelog
 
+- **v1.5.0 (2026-12-23)** — D13 (panel de comisiones del equipo: mes por actividad, meses con el pago ya llegado
+  = pagados, previsión aparte).
 - **v1.4.1 (2026-12-21)** — D12 ampliada: guarda de pagables (venta no activa, cobro no cobrado o comisión ya
   liquidada) en el cron y en la aprobación/liquidación manual.
 - **v1.4.0 (2026-12-21)** — D12 (la comisión de un colaborador queda retenida —`pending`— mientras su venta tenga
