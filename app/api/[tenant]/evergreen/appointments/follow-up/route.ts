@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireTenant } from '@/lib/auth/requireTenant'
+import { derivarEtapaDeCita } from '@/lib/agenda/seguimiento-pipeline-server'
 
 export const runtime = 'nodejs'
 
@@ -30,7 +31,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
 
     const { data: appt } = await sb
       .from('appointments')
-      .select('id, setter_id, closer_id')
+      .select(
+        'id, contact_id, setter_id, closer_id, status, result, needs_followup, followup_stage, fathom_meeting_id, recording_url, contacts(lead_status)'
+      )
       .eq('id', appointmentId)
       .eq('tenant_id', t.tenantId)
       .single()
@@ -40,13 +43,29 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       return NextResponse.json({ error: 'Solo puedes gestionar tus propias agendas' }, { status: 403 })
     }
 
-    const { error } = await sb
-      .from('appointments')
-      .update({ needs_followup: needsFollowup })
-      .eq('id', appointmentId)
-      .eq('tenant_id', t.tenantId)
+    // Al marcar seguimiento, la agenda entra directamente en la columna de seguimiento del
+    // pipeline (nunca en «Sin clasificar») según el estado real que ya tiene. Si ya tenía una
+    // etapa puesta a mano, se respeta.
+    const update: Record<string, unknown> = { needs_followup: needsFollowup }
+    if (needsFollowup && !appt.followup_stage) {
+      update.followup_stage =
+        (await derivarEtapaDeCita(sb, t.tenantId, {
+          id: appt.id,
+          contact_id: appt.contact_id,
+          status: appt.status,
+          result: appt.result,
+          needs_followup: true,
+          fathom_meeting_id: appt.fathom_meeting_id,
+          recording_url: appt.recording_url,
+          contacts: appt.contacts,
+        })) ?? 'en_seguimiento_pago'
+    }
+    const { error } = await sb.from('appointments').update(update).eq('id', appointmentId).eq('tenant_id', t.tenantId)
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-    return NextResponse.json({ ok: true })
+    return NextResponse.json({
+      ok: true,
+      followup_stage: (update.followup_stage ?? appt.followup_stage) as string | null,
+    })
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : String(err) }, { status: 500 })
   }

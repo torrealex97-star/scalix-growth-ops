@@ -2,6 +2,8 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 import { analizarFactura, type FacturaAnalizada } from '@/lib/ai/invoice-analysis'
 import { requireTenant } from '@/lib/auth/requireTenant'
+import { accionRevisionValida, esUuid, notaRevisionValida } from '@/lib/commissions/factura-revision'
+import { leerInformeCaller } from '@/lib/cold-calling/facturacion'
 import {
   autoSourceFactura,
   autoSourceSueldo,
@@ -89,7 +91,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     // D9 (docs/MONEY.md): quien no comisiona no factura comisiones.
     const { data: persona, error: personaErr } = await sb
       .from('users')
-      .select('full_name, pays_commissions')
+      .select('full_name, pays_commissions, roles(key)')
       .eq('id', auth.userId)
       .maybeSingle()
     if (personaErr)
@@ -99,6 +101,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       return NextResponse.json({ error: 'Tu perfil no genera comisiones' }, { status: 403 })
     }
     const nombre = String((persona as { full_name?: string | null }).full_name ?? '')
+    const rolCrudo = (persona as { roles?: { key?: string } | { key?: string }[] | null }).roles
+    const rolClave = (Array.isArray(rolCrudo) ? rolCrudo[0]?.key : rolCrudo?.key) ?? null
 
     // El archivo tiene que existir de verdad en la carpeta de esa persona.
     const carpeta = `${auth.tenantId}/${CARPETA_FACTURAS}/${auth.userId}`
@@ -136,11 +140,27 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     const propio = sueldo
       ? null
       : await gastoExistente(sb, auth.tenantId, autoSourceFactura(auth.tenantId, auth.userId), periodo.ym)
-    if (propio?.status === 'pagado') {
+    // El gasto vinculado puede ser el de nómina (cuando existe, la ruta le adjunta la factura):
+    // si ya está pagado, tampoco se pisa (D4: lo pagado no se reescribe).
+    if (sueldo?.status === 'pagado' || propio?.status === 'pagado') {
       return NextResponse.json(
         { error: `El gasto de ${etiquetaMes(periodo.ym)} ya está pagado y no se puede sustituir` },
         { status: 409 }
       )
+    }
+
+    // CC-5: la cold caller adjunta su informe real del periodo a la factura. Si no se puede leer,
+    // no se registra una factura con cifras inventadas (mejor reintentar que aprobar a ciegas).
+    let callerReport = null
+    if (rolClave === 'cold_caller') {
+      try {
+        callerReport = await leerInformeCaller(sb, auth.tenantId, auth.userId, periodo.ym)
+      } catch (e) {
+        return NextResponse.json(
+          { error: e instanceof Error ? e.message : 'No se pudo calcular el informe de facturación' },
+          { status: 500 }
+        )
+      }
     }
 
     // LECTURA CON IA (igual que en Gastos). Si falla, se sigue con el importe declarado.
@@ -168,6 +188,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
           invoice_url: path,
           amount: importe.amount,
           status: 'recibida',
+          caller_report: callerReport,
+          reviewed_by: null,
+          reviewed_at: null,
+          review_note: null,
+          paid_by: null,
+          paid_at: null,
         },
         { onConflict: 'user_id,period_month' }
       )
@@ -245,6 +271,55 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       analizadaConIa: !!extraido,
       avisoIa: extraido ? null : motivoIa,
     })
+  } catch (error) {
+    return NextResponse.json({ error: error instanceof Error ? error.message : 'Error interno' }, { status: 500 })
+  }
+}
+
+// CC-5 — REVISIÓN Y PAGO DE LA FACTURA DE COMISIONES (solo admin/director de la subcuenta).
+// La transición real, el gasto vinculado y la auditoría viven en la RPC transaccional
+// `revisar_factura_comision`; aquí solo se valida la entrada y se devuelve el resultado.
+export async function PATCH(req: NextRequest, { params }: { params: Promise<{ tenant: string }> }) {
+  try {
+    const { tenant } = await params
+    const auth = await requireTenant(tenant)
+    if ('error' in auth) return auth.error
+    if (!(auth.role === 'admin' || auth.role === 'director' || auth.isSuperAdmin)) {
+      return NextResponse.json({ error: 'Solo dirección puede revisar o pagar facturas' }, { status: 403 })
+    }
+
+    const body = (await req.json().catch(() => null)) as { id?: unknown; action?: unknown; note?: unknown } | null
+    if (!esUuid(body?.id)) {
+      return NextResponse.json({ error: 'Factura no válida' }, { status: 400 })
+    }
+    const accion = accionRevisionValida(body?.action)
+    if (!accion) return NextResponse.json({ error: 'Acción de revisión no válida' }, { status: 400 })
+    const nota = notaRevisionValida(accion, body?.note)
+    if (!nota.ok) return NextResponse.json({ error: nota.error }, { status: 400 })
+
+    const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
+    const { data, error } = await sb.rpc('revisar_factura_comision', {
+      p_tenant_id: auth.tenantId,
+      p_invoice_id: body.id,
+      p_action: accion,
+      p_actor_id: auth.userId,
+      p_note: nota.nota,
+    })
+    if (error) {
+      return NextResponse.json({ error: `No se pudo revisar la factura: ${error.message}` }, { status: 500 })
+    }
+    const resultado = (data ?? null) as {
+      ok?: boolean
+      status?: number
+      error?: string
+      changed?: boolean
+      invoice?: Record<string, unknown>
+    } | null
+    if (!resultado?.ok) {
+      const status = [400, 403, 404, 409].includes(Number(resultado?.status)) ? Number(resultado?.status) : 409
+      return NextResponse.json({ error: resultado?.error ?? 'No se pudo revisar la factura' }, { status })
+    }
+    return NextResponse.json({ ok: true, changed: !!resultado.changed, invoice: resultado.invoice })
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : 'Error interno' }, { status: 500 })
   }

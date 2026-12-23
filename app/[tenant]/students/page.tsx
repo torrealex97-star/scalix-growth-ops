@@ -3,7 +3,20 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
-import { GraduationCap, ChevronDown, ChevronUp, ExternalLink, LayoutGrid, Settings2, Table2 } from 'lucide-react'
+import {
+  Award,
+  BarChart3,
+  GraduationCap,
+  BookOpen,
+  ChevronDown,
+  ChevronUp,
+  ExternalLink,
+  LayoutGrid,
+  ListChecks,
+  MessageSquare,
+  Settings2,
+  Table2,
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { formatCurrency, formatDate, formatPercent } from '@/lib/utils'
 import { detalleMuestra, razon, type Razon } from '@/lib/metrics/razon'
@@ -690,23 +703,61 @@ export default function StudentsPage() {
             Journey del alumno — pipeline de formación, onboarding, coaching y engagement
           </p>
         </div>
-        <div className="flex items-center gap-1 rounded-lg border border-border bg-card p-1 shrink-0">
-          <button
-            type="button"
-            onClick={() => setView('listado')}
-            aria-pressed={view === 'listado'}
-            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${view === 'listado' ? 'bg-brand-600 text-white' : 'text-muted-foreground hover:text-foreground'}`}
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href={`/${tenant}/students/formaciones`}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-brand-500/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 sm:min-h-9"
           >
-            <Table2 className="w-3.5 h-3.5" /> Listado
-          </button>
-          <button
-            type="button"
-            onClick={() => setView('kanban')}
-            aria-pressed={view === 'kanban'}
-            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${view === 'kanban' ? 'bg-brand-600 text-white' : 'text-muted-foreground hover:text-foreground'}`}
+            <BookOpen className="w-3.5 h-3.5" /> Formaciones y hubs
+          </Link>
+          <Link
+            href={`/${tenant}/students/atencion`}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-brand-500/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 sm:min-h-9"
           >
-            <LayoutGrid className="w-3.5 h-3.5" /> Kanban
-          </button>
+            <ListChecks className="w-3.5 h-3.5" /> Atención
+          </Link>
+          <Link
+            href={`/${tenant}/students/calidad`}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-brand-500/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 sm:min-h-9"
+          >
+            <Award className="w-3.5 h-3.5" /> Calidad
+          </Link>
+          <Link
+            href={`/${tenant}/students/gamificacion`}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-brand-500/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 sm:min-h-9"
+          >
+            <Award className="w-3.5 h-3.5" /> Gamificación
+          </Link>
+          <Link
+            href={`/${tenant}/students/resenas`}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-brand-500/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 sm:min-h-9"
+          >
+            <MessageSquare className="w-3.5 h-3.5" /> Reseñas
+          </Link>
+          <Link
+            href={`/${tenant}/students/kpis`}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-brand-500/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 sm:min-h-9"
+          >
+            <BarChart3 className="w-3.5 h-3.5" /> KPIs
+          </Link>
+          <div className="flex items-center gap-1 rounded-lg border border-border bg-card p-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => setView('listado')}
+              aria-pressed={view === 'listado'}
+              className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${view === 'listado' ? 'bg-brand-600 text-white' : 'text-muted-foreground hover:text-foreground'}`}
+            >
+              <Table2 className="w-3.5 h-3.5" /> Listado
+            </button>
+            <button
+              type="button"
+              onClick={() => setView('kanban')}
+              aria-pressed={view === 'kanban'}
+              className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${view === 'kanban' ? 'bg-brand-600 text-white' : 'text-muted-foreground hover:text-foreground'}`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" /> Kanban
+            </button>
+          </div>
         </div>
       </div>
 

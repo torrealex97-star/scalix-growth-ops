@@ -43,6 +43,7 @@ async function syncFathom(
   // La paginación y la ingesta por reunión viven en lib/fathom/sync-subcuenta: la usan el botón
   // (recorrido completo) y el cron (solo lo reciente, con presupuesto).
   const resumen = await sincronizarFathomSubcuenta(sb, tenantId, key, { dryRun })
+  if (resumen.error) throw new Error(resumen.error.message)
   return { provider: 'fathom', dryRun, ...resumen }
 }
 

@@ -27,14 +27,54 @@ type FilaVenta = {
   id: string
   contact_id: string
   reservation_completed_at: string | null
+  attributed_launch_id?: string | null
   payment_plans: { method: string | null } | { method: string | null }[] | null
+}
+
+function esVentaEfectiva(v: FilaVenta): boolean {
+  const plan = Array.isArray(v.payment_plans) ? v.payment_plans[0] : v.payment_plans
+  return !esReservaAbierta({
+    payment_plan_method: plan?.method ?? null,
+    reservation_completed_at: v.reservation_completed_at,
+  })
+}
+
+/** Suma las ventas atribuidas explícitamente al lanzamiento, aunque su contacto no esté apuntado. */
+async function sumarVentasAtribuidas(
+  out: Conversiones,
+  sb: SupabaseClient,
+  tenantId: string,
+  launchId: string
+): Promise<void> {
+  try {
+    const { filas, truncado } = await leerPaginado<FilaVenta>(
+      (a, b) =>
+        sb
+          .from('sales')
+          .select('id, contact_id, reservation_completed_at, payment_plans(method)')
+          .eq('tenant_id', tenantId)
+          .eq('status', 'active')
+          .eq('attributed_launch_id', launchId)
+          .order('id', { ascending: true })
+          .range(a, b) as unknown as PromiseLike<{ data: FilaVenta[] | null; error: { message: string } | null }>,
+      { max: MAX_POR_TROZO }
+    )
+    if (truncado) out.ventasLeidas = false
+    for (const v of filas) {
+      if (!esVentaEfectiva(v)) continue
+      out.conVenta.add(v.contact_id)
+    }
+  } catch {
+    out.ventasLeidas = false
+  }
 }
 
 export async function leerConversiones(
   sb: SupabaseClient,
   tenantId: string,
   contactIds: string[],
-  desde: string | null
+  desde: string | null,
+  launchId?: string | null
 ): Promise<Conversiones> {
   const out: Conversiones = {
     conCita: new Set(),
@@ -43,7 +83,10 @@ export async function leerConversiones(
     agendasLeidas: true,
     ventasLeidas: true,
   }
-  if (!desde || contactIds.length === 0) return out
+  if (!desde || contactIds.length === 0) {
+    if (launchId) await sumarVentasAtribuidas(out, sb, tenantId, launchId)
+    return out
+  }
 
   for (const ids of trozos(contactIds, TROZO)) {
     try {
@@ -77,7 +120,7 @@ export async function leerConversiones(
         (a, b) =>
           sb
             .from('sales')
-            .select('id, contact_id, reservation_completed_at, payment_plans(method)')
+            .select('id, contact_id, reservation_completed_at, attributed_launch_id, payment_plans(method)')
             .eq('tenant_id', tenantId)
             .eq('status', 'active')
             .in('contact_id', ids)
@@ -88,14 +131,9 @@ export async function leerConversiones(
       )
       if (truncado) out.ventasLeidas = false
       for (const v of filas) {
-        const plan = Array.isArray(v.payment_plans) ? v.payment_plans[0] : v.payment_plans
-        if (
-          esReservaAbierta({
-            payment_plan_method: plan?.method ?? null,
-            reservation_completed_at: v.reservation_completed_at,
-          })
-        )
-          continue
+        if (!esVentaEfectiva(v)) continue
+        // Si la venta se atribuyó a otro lanzamiento, ya no cuenta en este.
+        if (launchId && v.attributed_launch_id && v.attributed_launch_id !== launchId) continue
         out.conVenta.add(v.contact_id)
       }
     } catch {
@@ -103,5 +141,6 @@ export async function leerConversiones(
       break
     }
   }
+  if (launchId) await sumarVentasAtribuidas(out, sb, tenantId, launchId)
   return out
 }

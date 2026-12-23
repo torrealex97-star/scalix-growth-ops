@@ -44,7 +44,9 @@ export type IntegrationGroup = {
   // conexión que probar ni sincronización): son datos de la propia empresa y se editan en
   // Configuración → Datos de empresa. Sigue en este catálogo porque su persistencia es la misma
   // (integration_settings vía el endpoint genérico, que solo acepta claves conocidas).
-  surface?: 'integraciones' | 'empresa'
+  // 'tracking' = no tiene tarjeta propia en la rejilla: se edita dentro de la pantalla completa
+  // Integraciones → Tracking y atribución (mismo motivo de persistencia).
+  surface?: 'integraciones' | 'empresa' | 'tracking'
   // Guía de puesta en marcha. Existe porque las credenciales no se "rellenan": se van a buscar a
   // otro producto, y saber DÓNDE es la mitad del trabajo. Sin esto, configurar una integración
   // exige que alguien técnico esté delante.
@@ -261,7 +263,7 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
     id: 'apify',
     title: 'Apify (investigación externa)',
     description:
-      'Datos públicos de terceros (perfiles, reels, competidores) vía proveedor externo. NO toca tu cuenta de Instagram: esa se gestiona solo con la API oficial de Meta.',
+      'Datos públicos de terceros (perfiles, reels, competidores) vía proveedor externo. NO toca tu cuenta de Instagram: esa se gestiona solo con la API oficial de Meta. Para búsqueda de colaboraciones puedes conectar varias cuentas de Apify por subcuenta en Marketing → Colaboraciones → Buscar colaboraciones → Cuentas de Apify; el token de aquí queda como reserva si no hay cuentas allí.',
     category: 'marketing',
     test: true,
     required: ['APIFY_API_TOKEN'],
@@ -270,7 +272,7 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
       {
         titulo: 'Crea el API Token en Apify',
         detalle:
-          'En console.apify.com, Settings → Integrations → API tokens. Copia el token personal. Ten en cuenta el consumo: cada investigación gasta créditos de tu cuenta de Apify.',
+          'En console.apify.com, Settings → Integrations → API tokens. Copia el token personal. Ten en cuenta el consumo: cada investigación gasta créditos de tu cuenta de Apify. Si varias personas del equipo tienen cuenta propia (gratis o de pago), conéctalas en Buscar colaboraciones → Cuentas de Apify para repartir las búsquedas.',
       },
       {
         titulo: 'Los IDs de actor ya vienen puestos',
@@ -322,6 +324,71 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
         type: 'text',
         secret: false,
         placeholder: 'streamers/youtube-scraper',
+        advanced: true,
+      },
+      {
+        key: 'APIFY_COLAB_YOUTUBE_ACTOR_ID',
+        label: 'Actor: búsqueda de colaboradores en YouTube',
+        type: 'text',
+        secret: false,
+        placeholder: 'influencer-data/influencer-search',
+        advanced: true,
+        help: 'Buscador de colaboraciones: creadoras y canales de YouTube. Por defecto usa el actor de búsqueda de influencers por palabras clave y país.',
+      },
+      {
+        key: 'APIFY_COLAB_INSTAGRAM_ACTOR_ID',
+        label: 'Actor: búsqueda de colaboradores en Instagram',
+        type: 'text',
+        secret: false,
+        placeholder: 'influencer-data/influencer-search',
+        advanced: true,
+      },
+      {
+        key: 'APIFY_COLAB_TIKTOK_ACTOR_ID',
+        label: 'Actor: búsqueda de colaboradores en TikTok',
+        type: 'text',
+        secret: false,
+        placeholder: 'influencer-data/influencer-search',
+        advanced: true,
+      },
+      {
+        key: 'APIFY_COLAB_LINKEDIN_ACTOR_ID',
+        label: 'Actor: búsqueda en LinkedIn (personas)',
+        type: 'text',
+        secret: false,
+        placeholder: 'bebity/linkedin-premium-actor',
+        advanced: true,
+      },
+      {
+        key: 'APIFY_COLAB_GOOGLE_MAPS_ACTOR_ID',
+        label: 'Actor: búsqueda en Google Maps',
+        type: 'text',
+        secret: false,
+        placeholder: 'compass/crawler-google-places',
+        advanced: true,
+      },
+      {
+        key: 'APIFY_COLAB_PODCAST_ACTOR_ID',
+        label: 'Actor: búsqueda de podcasts',
+        type: 'text',
+        secret: false,
+        placeholder: 'apify/google-search-scraper',
+        advanced: true,
+      },
+      {
+        key: 'APIFY_COLAB_EMPLEO_ACTOR_ID',
+        label: 'Actor: búsqueda de empleo',
+        type: 'text',
+        secret: false,
+        placeholder: 'automatic/linkedin-jobs-scraper',
+        advanced: true,
+      },
+      {
+        key: 'APIFY_COLAB_WEB_ACTOR_ID',
+        label: 'Actor: búsqueda web / directorios',
+        type: 'text',
+        secret: false,
+        placeholder: 'apify/google-search-scraper',
         advanced: true,
       },
       {
@@ -1126,33 +1193,76 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
   {
     id: 'tracking',
     title: 'Tracking y atribución',
-    description: 'Protege la entrada de eventos del píxel, VSL y atribución del funnel.',
+    description:
+      'Todo el tracking en una sola pantalla: el píxel de tus páginas, Meta, TikTok y Google Ads, las audiencias y la clave de servidor.',
     category: 'seguridad',
-    required: ['TRACKING_INGEST_KEY'],
     pasos: [
+      {
+        titulo: 'Esta ficha solo guarda la clave de servidor (Ingest Key)',
+        detalle:
+          'Es OPCIONAL. Solo la necesita otra herramienta (n8n, Make, tu propio servidor) que vaya a ENVIAR eventos a la app. El píxel de tus páginas NO la usa: lleva su propia clave pública del sitio.',
+      },
       {
         titulo: 'La clave la eliges tú',
         detalle:
-          'No viene de ningún proveedor: es una contraseña que protege la entrada de eventos para que nadie pueda inyectar visitas falsas. Usa algo largo y aleatorio.',
+          'No viene de ningún proveedor. En Integraciones → Tracking y atribución → «Clave de servidor» hay un botón que genera una larga y aleatoria. Pégala aquí y en la herramienta que envía los eventos, idéntica en los dos sitios.',
       },
       {
-        titulo: 'Instala el píxel en tus páginas',
+        titulo: 'Para el píxel, las plataformas y las audiencias',
         detalle:
-          'En Configuración → Data Health tienes el fragmento de código con la clave PÚBLICA de tu sitio, listo para pegar antes de cerrar la etiqueta body. Es distinto de esta clave: el píxel es público y esta es privada del servidor.',
-      },
-      {
-        titulo: 'Comprueba que llegan visitas',
-        detalle:
-          'Abre una página tuya y mira el panel de tracking. Si no aparece nada, lo más común es que el dominio no esté dado de alta como sitio permitido.',
+          'Todo eso se ve y se configura en la pantalla completa de Tracking y atribución (botón «Abrir pantalla completa» de la tarjeta), no aquí.',
       },
     ],
     fields: [
       {
         key: 'TRACKING_INGEST_KEY',
-        label: 'Ingest Key',
+        label: 'Clave de servidor (Ingest Key) — opcional',
         type: 'password',
         secret: true,
-        help: 'Secreto compartido por las fuentes que envían eventos al endpoint de tracking.',
+        help: 'Contraseña que protege la entrada de eventos que envía OTRA herramienta a la app. El píxel de la web no la usa. Déjala vacía si ninguna herramienta externa envía eventos.',
+      },
+    ],
+  },
+  {
+    id: 'audiencias',
+    title: 'Audiencias personalizadas (Meta y Google Ads)',
+    description:
+      'La app mantiene listas de contactos en tus audiencias de Meta y Google Ads (compradoras, asistieron sin comprar, leads sin agenda, no-show). Se configura en Tracking y atribución.',
+    category: 'marketing',
+    surface: 'tracking',
+    pasos: [
+      {
+        titulo: 'Crea la audiencia vacía en la plataforma',
+        detalle:
+          'La app NUNCA crea ni toca una audiencia por su cuenta: solo escribe en las que le indiques con su ID. En Meta: Administrador de anuncios › Audiencias › Crear › Audiencia personalizada › Lista de clientes. En Google Ads: Herramientas › Administrador de públicos › Segmentos › Lista de clientes.',
+      },
+      {
+        titulo: 'Pega su ID en cada segmento',
+        detalle:
+          'El ID de Meta son 8-20 cifras (aparece bajo el nombre de la audiencia). El de Google Ads es el ID de la lista de usuarios. Se guardan en la pantalla de Tracking y atribución.',
+      },
+      {
+        titulo: 'Enciende y prueba',
+        detalle:
+          'Con el interruptor general apagado no se sube nada. Al encenderlo, «Sincronizar ahora» sube las altas y retira las bajas; la política de consentimiento es la misma que la de las conversiones.',
+      },
+    ],
+    fields: [
+      {
+        key: 'AUDIENCIAS_ACTIVAS',
+        label: 'La app mantiene las audiencias (interruptor general)',
+        type: 'boolean',
+        secret: false,
+        help: 'Apagado por defecto. Mientras esté apagado no se sube ni se retira nadie de ninguna audiencia.',
+      },
+      {
+        key: 'AUDIENCIAS_DESTINOS',
+        label: 'IDs de las audiencias por segmento',
+        type: 'textarea',
+        secret: false,
+        advanced: true,
+        placeholder: '{"compradoras":{"meta":"123456789012","google_ads":"987654321"}}',
+        help: 'Lista JSON {segmento: {meta, google_ads}}. Lo edita la pantalla de Tracking y atribución; solo escribe a mano si sabes lo que haces.',
       },
     ],
   },
@@ -1399,6 +1509,41 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
     ],
   },
   {
+    id: 'recobro',
+    title: 'Recobro con agencias',
+    description:
+      'Interruptores generales de recobro. La URL, las rutas y el token de cada agencia se guardan por agencia en Finanzas › Morosidad › Recobro.',
+    category: 'pagos',
+    fields: [
+      {
+        key: 'RECOBROS_API_ACTIVA',
+        label: 'Permitir el canal API de recobro',
+        type: 'boolean',
+        secret: false,
+        help: 'Apagado por defecto. Mientras esté apagado no se llama a la API de ninguna agencia: ni la exportación manual ni el cron diario de estado. El CSV y el correo no dependen de este interruptor.',
+      },
+      {
+        key: 'RECOBROS_PAUSA_ACCESO',
+        label: 'Pausar el acceso al curso al enviar a recobro y restaurarlo al recuperar',
+        type: 'boolean',
+        secret: false,
+        help: 'Apagado por defecto. Al enviar casos a la agencia (CSV, correo o API) se pide a GHL revocar el acceso al curso; al marcarlos como recuperados se pide concederlo de nuevo. Necesita el webhook de onboarding/accesos de GHL configurado; sin él no se pausa nada y se avisa. Los botones manuales de cada caso funcionan aunque este interruptor esté apagado.',
+      },
+    ],
+    pasos: [
+      {
+        titulo: 'Decide los interruptores generales de recobro',
+        detalle:
+          'Estos dos interruptores son de toda la subcuenta y vienen apagados. Activa «Permitir el canal API» solo cuando tengas una agencia con API configurada y quieras que el cron diario sincronice estados; el CSV y el correo funcionan sin él. Activa «Pausar el acceso al curso» si quieres que al enviar un caso se revoque el acceso en GHL y se restaure al recuperarlo; sin el webhook de accesos de GHL no se pausa nada y la propia pantalla lo avisa. Los botones manuales de cada caso siguen disponibles aunque los interruptores estén apagados.',
+      },
+      {
+        titulo: 'Da de alta cada agencia en Finanzas › Morosidad › Recobro',
+        detalle:
+          'La URL, las rutas de exportación e importación y el token se guardan por agencia dentro de la pestaña Recobro de Morosidad, no en esta ficha. Crea primero la agencia con su canal (CSV, correo o API), pega las credenciales que te haya dado la agencia y prueba la exportación con un caso en borrador antes de enviar cartera real. El histórico de envíos y resultados queda en la misma pestaña.',
+      },
+    ],
+  },
+  {
     id: 'google',
     title: 'Google Analytics',
     description: 'Conecta GA4 con una cuenta que tenga acceso de lectura a la propiedad.',
@@ -1446,7 +1591,9 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
 export const ALL_FIELDS: IntegrationField[] = INTEGRATION_GROUPS.flatMap((g) => g.fields)
 
 // Grupos que se pintan en Configuración → Integraciones: todo menos lo que no es una integración.
-export const INTEGRATION_ONLY_GROUPS: IntegrationGroup[] = INTEGRATION_GROUPS.filter((g) => g.surface !== 'empresa')
+export const INTEGRATION_ONLY_GROUPS: IntegrationGroup[] = INTEGRATION_GROUPS.filter(
+  (g) => g.surface !== 'empresa' && g.surface !== 'tracking'
+)
 export const SECRET_KEYS = new Set(ALL_FIELDS.filter((f) => f.secret).map((f) => f.key))
 export function isKnownKey(k: string): boolean {
   return ALL_FIELDS.some((f) => f.key === k)

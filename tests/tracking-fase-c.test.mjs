@@ -102,9 +102,12 @@ test('el snippet nunca habilita tracking solo: arranca apagado en la alta', () =
   assert.match(route, /tracking_enabled: false/)
 })
 
-test('Data Health monta el panel del pixel', () => {
+test('la pantalla Tracking y atribución monta el panel del pixel (y Data Health solo enlaza)', () => {
+  const pantalla = read('components/tracking/TrackingAtribucion.tsx')
+  assert.match(pantalla, /TrackingSitesPanel/)
   const panel = read('components/settings/DataHealthPanel.tsx')
-  assert.match(panel, /TrackingSitesPanel/)
+  assert.doesNotMatch(panel, /<TrackingSitesPanel/, 'el pixel ya no vive en Data Health')
+  assert.match(panel, /settings\/integraciones\/tracking/)
   const section = read('components/settings/TrackingSitesPanel.tsx')
   // El estado del pixel usa datos REALES: eventos 24h, errores y último evento (§10 del brief).
   for (const campo of ['events24h', 'errors24h', 'lastEventAt', 'tracking_enabled']) {

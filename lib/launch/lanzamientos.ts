@@ -9,7 +9,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 //   2. quien se apuntó al anterior DESPUÉS de su evento se mueve al nuevo, porque se apuntó a un
 //      directo que ya había pasado y en realidad viene al próximo.
 //
-// Diferencias con el origen (iawinners): aquí todo va por Supabase con `tenant_id` explícito en cada
+// Diferencias con el origen: aquí todo va por Supabase con `tenant_id` explícito en cada
 // consulta (nunca por un cliente con RLS ajena ni por caché global de proceso — el caché por proceso
 // del origen filtraba entre subcuentas), y los módulos de WhatsApp y cold callers del origen aún no
 // están portados, así que la apertura solo mueve `contact_launches`.
@@ -239,8 +239,8 @@ async function moverApuntados(
   if (porMover.length === 0) return 0
 
   // Nota: en el origen esto actualizaba también `contacts.launch_id`; Scalix no copia esa columna
-  // (a diferencia de iawinners, no existe). "Por qué lanzamiento entró" se deriva del apuntado más
-  // antiguo del contacto en `contact_launches`.
+  // (no existe). "Por qué lanzamiento entró" se deriva del apuntado más antiguo del contacto en
+  // `contact_launches`.
   const { error: errMove } = await sb
     .from('contact_launches')
     .update({ launch_id: nuevoId })

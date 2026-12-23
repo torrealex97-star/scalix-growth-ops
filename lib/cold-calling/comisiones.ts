@@ -49,13 +49,17 @@ export type VentaComision = {
   is_upsell: boolean | null
   reservation_completed_at: string | null
   payment_plan_method: string | null
+  attributed_launch_id?: string | null
 }
 
 export type VentaDeCaller = {
   saleId: string
   contactId: string
   callerId: string
+  /** Lanzamiento de la asignación de cold calling (el de origen; no cambia al atribuir). */
   launchId: string
+  /** CC-4 — lanzamiento al que se atribuyó la venta, o null si cuenta en el de origen. */
+  attributedLaunchId: string | null
   assignmentId: string
   /** Instante de la venta (para ordenar y numerar). */
   fecha: string
@@ -117,6 +121,7 @@ export function ventasQueCuentan(e: {
       contactId: v.contact_id,
       callerId: duena.caller_id,
       launchId: duena.launch_id,
+      attributedLaunchId: v.attributed_launch_id ?? null,
       assignmentId: duena.id,
       fecha: new Date(instante).toISOString(),
       finDesistimiento: v.refund_deadline_at,
@@ -206,7 +211,7 @@ export async function leerVentasColdCalling(
     const { data, error } = await sb
       .from('sales')
       .select(
-        'id, contact_id, created_at, sale_date, refund_deadline_at, status, is_upsell, reservation_completed_at, payment_plans(method)'
+        'id, contact_id, created_at, sale_date, refund_deadline_at, status, is_upsell, reservation_completed_at, attributed_launch_id, payment_plans(method)'
       )
       .eq('tenant_id', tenantId)
       .eq('status', 'active')

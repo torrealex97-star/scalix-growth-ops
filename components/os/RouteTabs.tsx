@@ -21,9 +21,26 @@ export interface RouteTab {
 // components/ui/tabs.tsx (Radix) pero usando <Link> en vez de estado de cliente, para que cada
 // pestaña sea una ruta de verdad: se puede compartir, recargar, abrir en pestaña nueva y el
 // buscador ⌘K puede llevar directo a ella.
-export function RouteTabs({ tabs, relPathname }: { tabs: RouteTab[]; relPathname: string }) {
+export function RouteTabs({
+  tabs,
+  relPathname,
+  className,
+  itemClassName,
+}: {
+  tabs: RouteTab[]
+  relPathname: string
+  /** Clases extra para el contenedor (se combinan con tailwind-merge). */
+  className?: string
+  /** Clases extra para cada pestaña (se combinan con tailwind-merge). */
+  itemClassName?: string
+}) {
   return (
-    <div className="flex flex-wrap items-center gap-1 rounded-lg bg-muted p-1 text-muted-foreground w-fit max-w-full">
+    <div
+      className={cn(
+        'flex flex-wrap items-center gap-1 rounded-lg bg-muted p-1 text-muted-foreground w-fit max-w-full',
+        className
+      )}
+    >
       {tabs.map((t) => {
         const active = t.exact
           ? relPathname === t.match
@@ -35,7 +52,8 @@ export function RouteTabs({ tabs, relPathname }: { tabs: RouteTab[]; relPathname
             aria-current={active ? 'page' : undefined}
             className={cn(
               'inline-flex items-center justify-center whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium transition-all',
-              active ? 'bg-card text-foreground shadow' : 'hover:text-foreground'
+              active ? 'bg-card text-foreground shadow' : 'hover:text-foreground',
+              itemClassName
             )}
           >
             {t.label}

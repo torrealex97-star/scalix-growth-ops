@@ -96,7 +96,8 @@ export async function leerInforme(
     sb,
     tenantId,
     contactIds,
-    desde
+    desde,
+    launchId
   )
 
   const leads: LeadForQuality[] = []
