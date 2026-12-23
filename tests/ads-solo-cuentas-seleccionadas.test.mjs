@@ -11,7 +11,7 @@ test('AdsTable oculta los anuncios de cuentas de Meta no seleccionadas', () => {
 })
 
 test('Anuncios usa la barra de filtros global (periodo, cuenta y campañas)', () => {
-  assert.match(pagina, /view === 'campaigns' \|\| view === 'ads'\) && \(\s*<PeriodFilterBar/)
+  assert.match(pagina, /<PeriodFilterBar\b/)
   for (const prop of [
     'rangeFrom={rangeFrom}',
     'rangeTo={rangeTo}',

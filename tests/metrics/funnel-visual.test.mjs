@@ -54,12 +54,13 @@ test('distingue los cinco estados de pantalla del brief (§45)', () => {
 })
 
 test('el color sale del token de marca, no hardcodeado por subcuenta', () => {
-  // app/[tenant]/layout.tsx reescribe --primary según data-accent, así que el mismo componente sale
-  // rosa en WDC y azul en Evergreen sin una línea de color por subcuenta.
-  assert.match(chart, /hsl\(var\(--primary\) \/ \$\{/)
+  // app/[tenant]/layout.tsx reescribe --brand-500 según data-accent, así que el mismo componente sale
+  // rosa en WDC y azul en Evergreen sin una línea de color por subcuenta. No se usa --primary porque
+  // en tema oscuro vale blanco y el embudo salía gris.
+  assert.match(chart, /hsl\(var\(--brand-500\) \/ \$\{/)
   assert.ok(!/#[0-9a-fA-F]{6}/.test(chart), 'no debe haber colores hardcodeados')
   // Un solo tono (el ancho ya codifica la magnitud): ni arcoíris ni un hue por etapa.
-  assert.equal((chart.match(/var\(--primary\)/g) ?? []).length, 1)
+  assert.equal((chart.match(/var\(--brand-500\)/g) ?? []).length, 1)
 })
 
 test('el texto usa tokens de texto, nunca el color de la serie', () => {

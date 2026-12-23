@@ -31,6 +31,8 @@ import { isLeadership, type AppRole } from '@/lib/auth/permissions'
 import ColaboradorDashboard from '@/components/collaborators/ColaboradorDashboard'
 import MiDia from '@/components/dashboard/MiDia'
 import { SaludTracking } from '@/components/dashboard/SaludTracking'
+import { ResumenEscalado } from '@/components/dashboard/ResumenEscalado'
+import { addDaysYmd, businessToday } from '@/lib/dates/business'
 import { EmpiezaAqui } from '@/components/formacion/EmpiezaAqui'
 import { promedioPrimerPago } from '@/lib/finance/nuevo-vs-recurrente'
 import { canonicalCash, serieCanonicaCash, type StripePaymentRow } from '@/lib/canonical/cash'
@@ -1150,7 +1152,13 @@ function DashboardEquipo() {
         </div>
       )}
 
-      {leadershipView && <SaludTracking tenant={tenant} />}
+      {leadershipView && (
+        <ResumenEscalado
+          tenant={tenant}
+          desde={range.from ? toDateInputValue(range.from) : addDaysYmd(businessToday(), -29)}
+          hasta={range.to ? toDateInputValue(range.to) : businessToday()}
+        />
+      )}
 
       <div>
         <h2 className="text-xs uppercase tracking-wider text-muted-foreground mb-3">
@@ -1344,6 +1352,8 @@ function DashboardEquipo() {
         <DailyQuoteWidget />
         {userId && <KaizenWidget userId={userId} />}
       </div>
+
+      {leadershipView && <SaludTracking tenant={tenant} />}
     </div>
   )
 }

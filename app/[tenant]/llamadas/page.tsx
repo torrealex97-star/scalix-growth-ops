@@ -43,6 +43,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import { useTenant } from '@/lib/tenant-context'
+import ColdCallingPanelPage from '../cold-calling/page'
 import { cn, formatCurrency, formatDate, formatDateTime, formatNumber, normalizeText, phoneMatches } from '@/lib/utils'
 
 // MIS LLAMADAS — la pantalla de cada día de una cold caller.
@@ -296,18 +297,9 @@ function Lista() {
   }
 
   if (data?.sinLista) {
-    return (
-      <EmptyState
-        icon={PhoneCall}
-        title="Esta es la pantalla de las cold callers"
-        description="Tú gestionas el equipo: desde el panel de cold calling puedes repartir leads y abrir la lista de cada persona."
-        action={
-          <Button asChild>
-            <Link href={`/${tenant}/cold-calling`}>Ir al panel del equipo</Link>
-          </Button>
-        }
-      />
-    )
+    // Misma entrada «Llamadas» para todos: quien supervisa ve el panel del equipo aquí,
+    // sin tener que saltar a otra sección aparte.
+    return <ColdCallingPanelPage />
   }
 
   const stats = data?.stats

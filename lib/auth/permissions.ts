@@ -111,9 +111,6 @@ const DEPARTMENT_PREFIXES: Record<Department, string[]> = {
     // Panel de lanzamientos: el calendario/activo vive por subcuenta y el webhook de GHL apunta
     // leads al lanzamiento abierto. Sin prefijo, el filtro del menú lo escondería para todos.
     '/lanzamiento',
-    // Parte de escalado: el resumen diario/semanal/mensual cruza marketing y ventas; cuelga de marketing
-    // porque su núcleo es el embudo de captación. Sin prefijo, el menú lo escondería para todos los roles.
-    '/parte',
   ],
   producto: [
     '/students',
@@ -122,7 +119,6 @@ const DEPARTMENT_PREFIXES: Record<Department, string[]> = {
     '/students/gamificacion',
     '/students/resenas',
     '/students/kpis',
-    '/csm-events',
     '/drops',
     '/contratos',
   ],
@@ -153,8 +149,8 @@ export const NAV_PAGES: { href: string; label: string; dept: Department }[] = [
   { href: '/analitica/ranking', label: 'Analítica · Ranking', dept: 'ventas' },
   { href: '/analitica/actividad', label: 'Analítica · Actividad (+ KPI diario)', dept: 'ventas' },
   { href: '/comisiones', label: 'Comisiones', dept: 'ventas' },
-  { href: '/llamadas', label: 'Cold calling · Mis llamadas', dept: 'ventas' },
-  { href: '/cold-calling', label: 'Cold calling · Equipo', dept: 'ventas' },
+  { href: '/llamadas', label: 'Llamadas', dept: 'ventas' },
+  { href: '/cold-calling', label: 'Llamadas · panel del equipo', dept: 'ventas' },
   { href: '/tasks', label: 'Tareas', dept: 'ventas' },
   { href: '/recursos/enlaces', label: 'Recursos de venta · Enlaces', dept: 'ventas' },
   { href: '/recursos/biblioteca', label: 'Recursos de venta · Biblioteca', dept: 'ventas' },
@@ -163,7 +159,6 @@ export const NAV_PAGES: { href: string; label: string; dept: Department }[] = [
   { href: '/recursos/contratos-producto', label: 'Recursos de venta · Contratos de producto', dept: 'ventas' },
   { href: '/funnels', label: 'Funnels', dept: 'marketing' },
   { href: '/lanzamiento', label: 'Lanzamientos', dept: 'marketing' },
-  { href: '/parte', label: 'Parte de escalado', dept: 'marketing' },
   { href: '/marketing/adquisicion/campanas', label: 'Adquisición · Campañas', dept: 'marketing' },
   { href: '/marketing/adquisicion/atribucion', label: 'Adquisición · Atribución', dept: 'marketing' },
   { href: '/marketing/adquisicion/vsl', label: 'Adquisición · VSL', dept: 'marketing' },
@@ -191,7 +186,6 @@ export const NAV_PAGES: { href: string; label: string; dept: Department }[] = [
   { href: '/students/resenas', label: 'Reseñas y referidos', dept: 'producto' },
   { href: '/students/gamificacion', label: 'Gamificación', dept: 'producto' },
   { href: '/students/kpis', label: 'KPIs por cohorte', dept: 'producto' },
-  { href: '/csm-events', label: 'Eventos CSM', dept: 'producto' },
   { href: '/students/feedback', label: 'Feedback de alumnos', dept: 'producto' },
   { href: '/students/feedback/profesores', label: 'Feedback · Profesores', dept: 'producto' },
   { href: '/students/feedback/respuestas', label: 'Feedback · Respuestas', dept: 'producto' },
@@ -377,7 +371,6 @@ const ROLE_ALLOWED_PREFIXES: Partial<Record<AppRole, string[]>> = {
     '/students/gamificacion',
     '/students/resenas',
     '/students/kpis',
-    '/csm-events',
     '/drops',
     '/recursos/testimonios',
   ],
