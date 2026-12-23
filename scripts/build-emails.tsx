@@ -6,7 +6,7 @@
 // El HTML generado se COMMITEA: en tiempo de ejecución no se renderiza React ni se empaqueta
 // @react-email (son dependencias de desarrollo); el sistema de plantillas sigue siendo cadenas con
 // {{variables}}, síncrono y puro, como antes.
-import { render } from '@react-email/render'
+import { render } from '@react-email/components'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PLANTILLAS } from '../emails/plantillas'

@@ -23,7 +23,7 @@ import {
   Clapperboard,
   Radio,
   GraduationCap,
-  CalendarCheck,
+  BookOpen,
   UserMinus,
   Wallet,
   PieChart,
@@ -55,7 +55,6 @@ import {
   Globe,
   MessageSquare,
   Rocket,
-  Headphones,
   Smartphone,
   MonitorPlay,
   Sparkles,
@@ -107,14 +106,13 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     dept: 'ventas',
     items: [
-      // Cold calling va arriba del todo en Ventas: para quien llama es SU pantalla de cada día, y
-      // para quien supervisa, el panel del equipo. Solo aparecen a esos roles y al liderazgo.
-      { label: 'Mis llamadas', href: '/llamadas', icon: PhoneCall, roles: ['cold_caller'] },
+      // Llamadas es UNA pantalla: para quien llama es su lista del día y para quien supervisa,
+      // el panel del equipo (misma entrada, sin dos secciones separadas).
       {
-        label: 'Cold calling',
-        href: '/cold-calling',
-        icon: Headphones,
-        roles: [...LEAD, 'cold_calling_manager'],
+        label: 'Llamadas',
+        href: '/llamadas',
+        icon: PhoneCall,
+        roles: [...LEAD, 'cold_calling_manager', 'cold_caller'],
       },
       {
         // La agenda es la pantalla de cada mañana, así que es el destino por defecto del CRM y el
@@ -283,10 +281,10 @@ export const NAV_SECTIONS: NavSection[] = [
     dept: 'marketing',
     items: [
       {
-        // Campañas es la portada operativa de Marketing; Atribución queda como lectura analítica
-        // secundaria con URL propia.
+        // El hub entra directo al Análisis Meta (la vista que decide inversión); Campañas y
+        // Atribución quedan como pestañas hijas.
         label: 'Métricas y KPIs',
-        href: '/marketing/adquisicion/campanas',
+        href: '/marketing/adquisicion/campanas?view=meta',
         icon: BarChart3,
         roles: [...LEAD, 'marketing', 'adscripcion', 'editor'],
         children: [
@@ -326,24 +324,35 @@ export const NAV_SECTIONS: NavSection[] = [
         roles: [...LEAD, 'marketing'],
       },
       {
-        // Parte de escalado: inversión, embudo de DMs y de pago, visitas por página, origen por UTM y salud
-        // del tracking en una pantalla, para no pedir el parte por fuera de la app.
-        label: 'Parte de escalado',
-        href: '/parte',
-        icon: ClipboardList,
-        roles: [...LEAD, 'marketing'],
-      },
-      {
-        label: 'Instagram',
-        href: '/instagram',
-        icon: Camera,
+        // Contenido es el único hub de creación: contenido corto, largo, rendimiento, carruseles,
+        // flyers y radar viven aquí dentro y no como secciones sueltas por red social.
+        label: 'Contenido',
+        href: '/marketing/contenido',
+        icon: Clapperboard,
         roles: [...LEAD, 'marketing', 'editor'],
         children: [
-          { label: 'Rendimiento', href: '/instagram', icon: Camera, roles: [...LEAD, 'marketing', 'editor'] },
+          {
+            label: 'Contenido',
+            href: '/marketing/contenido',
+            icon: Clapperboard,
+            roles: [...LEAD, 'marketing', 'editor'],
+          },
+          {
+            label: 'Rendimiento (Instagram)',
+            href: '/instagram',
+            icon: Camera,
+            roles: [...LEAD, 'marketing', 'editor'],
+          },
           {
             label: 'Radar de contenido',
             href: '/instagram/radar',
             icon: Radar,
+            roles: [...LEAD, 'marketing', 'editor'],
+          },
+          {
+            label: 'Analizar reel',
+            href: '/instagram/investigacion',
+            icon: Sparkles,
             roles: [...LEAD, 'marketing', 'editor'],
           },
           {
@@ -352,19 +361,14 @@ export const NAV_SECTIONS: NavSection[] = [
             icon: Images,
             roles: [...LEAD, 'marketing', 'editor'],
           },
-        ],
-      },
-      // Vídeos cortos y Long form siguen el MISMO patrón que Instagram (pestañas + cabecera + KPIs):
-      // un sitio por formato, no por red social. Detalle en docs/CONTENIDO_ESTILO_REELS_YOUTUBE.md §7.
-      {
-        label: 'Vídeos cortos',
-        href: '/videos-cortos',
-        icon: Smartphone,
-        roles: [...LEAD, 'marketing'],
-        children: [
-          { label: 'Rendimiento', href: '/videos-cortos', icon: Smartphone, roles: [...LEAD, 'marketing'] },
           {
-            label: 'Mi estilo',
+            label: 'Vídeos cortos',
+            href: '/videos-cortos',
+            icon: Smartphone,
+            roles: [...LEAD, 'marketing'],
+          },
+          {
+            label: 'Mi estilo (vídeos cortos)',
             href: '/videos-cortos/estilo',
             icon: Sparkles,
             roles: [...LEAD, 'marketing'],
@@ -375,26 +379,32 @@ export const NAV_SECTIONS: NavSection[] = [
             icon: MonitorPlay,
             roles: [...LEAD, 'marketing'],
           },
-          { label: 'Probar hooks', href: '/videos-cortos/hooks', icon: Type, roles: [...LEAD, 'marketing'] },
-        ],
-      },
-      {
-        label: 'Long form',
-        href: '/long-form',
-        icon: MonitorPlay,
-        roles: [...LEAD, 'marketing'],
-        children: [
-          { label: 'Rendimiento', href: '/long-form', icon: MonitorPlay, roles: [...LEAD, 'marketing'] },
+          {
+            label: 'Probar hooks (vídeos cortos)',
+            href: '/videos-cortos/hooks',
+            icon: Type,
+            roles: [...LEAD, 'marketing'],
+          },
+          {
+            label: 'Long form',
+            href: '/long-form',
+            icon: MonitorPlay,
+            roles: [...LEAD, 'marketing'],
+          },
           {
             label: 'Título y miniatura',
             href: '/long-form/titulos',
             icon: Type,
             roles: [...LEAD, 'marketing'],
           },
-          { label: 'Probar hooks', href: '/long-form/hooks', icon: Sparkles, roles: [...LEAD, 'marketing'] },
+          {
+            label: 'Probar hooks (long form)',
+            href: '/long-form/hooks',
+            icon: Sparkles,
+            roles: [...LEAD, 'marketing'],
+          },
         ],
       },
-      { label: 'Contenido', href: '/marketing/contenido', icon: Clapperboard, roles: [...LEAD, 'marketing', 'editor'] },
       {
         label: 'Formularios',
         href: '/marketing/formularios',
@@ -428,6 +438,12 @@ export const NAV_SECTIONS: NavSection[] = [
             roles: [...LEAD, 'affiliate'],
           },
           { label: 'Campañas', href: '/marketing/afiliados/campanas', icon: Megaphone, roles: LEAD },
+          {
+            label: 'Búsqueda',
+            href: '/marketing/afiliados/buscar',
+            icon: Radar,
+            roles: [...LEAD, 'marketing'],
+          },
         ],
       },
       {
@@ -442,7 +458,12 @@ export const NAV_SECTIONS: NavSection[] = [
     dept: 'producto',
     items: [
       { label: 'Alumnos', href: '/students', icon: GraduationCap, roles: [...LEAD, 'csm'] },
-      { label: 'Eventos CSM', href: '/csm-events', icon: CalendarCheck, roles: [...LEAD, 'csm'] },
+      { label: 'Formaciones y hubs', href: '/students/formaciones', icon: BookOpen, roles: [...LEAD, 'csm'] },
+      { label: 'Atención', href: '/students/atencion', icon: ListChecks, roles: [...LEAD, 'csm'] },
+      { label: 'Calidad de clases', href: '/students/calidad', icon: Award, roles: [...LEAD, 'csm'] },
+      { label: 'Gamificación', href: '/students/gamificacion', icon: Sparkles, roles: [...LEAD, 'csm'] },
+      { label: 'Reseñas y referidos', href: '/students/resenas', icon: MessageSquare, roles: [...LEAD, 'csm'] },
+      { label: 'KPIs por cohorte', href: '/students/kpis', icon: BarChart3, roles: [...LEAD, 'csm'] },
       {
         label: 'Feedback',
         href: '/students/feedback',
@@ -506,7 +527,13 @@ export const NAV_SECTIONS: NavSection[] = [
           { label: 'Conciliación', href: '/finanzas/cobros/conciliacion', icon: Scale, roles: [...LEAD, 'cobros'] },
         ],
       },
-      { label: 'Morosidad', href: '/finanzas/morosidad', icon: AlertTriangle, roles: [...LEAD, 'cobros'] },
+      {
+        label: 'Morosidad',
+        href: '/finanzas/morosidad',
+        icon: AlertTriangle,
+        roles: [...LEAD, 'cobros'],
+        children: [{ label: 'Recobro', href: '/finanzas/morosidad/recobro', icon: Scale, roles: [...LEAD, 'cobros'] }],
+      },
       // Ganancias REALES de los socios (% sobre Pre-Tax Profit, no comisión de venta — ver
       // lib/finance/socios.ts y docs/MONEY.md D9). Visible por rol para dirección; un socio sin
       // rol de dirección llega vía su propio page_overrides (Configuración > Usuarios), y el

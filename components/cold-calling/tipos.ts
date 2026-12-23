@@ -1,5 +1,9 @@
 // Tipos de las respuestas de /api/[tenant]/evergreen/cold-calling (lista) y …/manager (equipo).
+import type { EvidenciaLead } from '@/lib/cold-calling/evidencia-reglas'
 import type { EstadoLead, TonoEstado } from '@/lib/cold-calling/estados'
+import type { CitaLead } from '@/lib/cold-calling/reagenda'
+
+export type { CitaLead, EvidenciaLead }
 
 export type Estado = { id: EstadoLead; label: string; ayuda: string; llamada: boolean; tono: TonoEstado }
 export type LanzamientoCC = { id: string; label: string; fecha: string; abierto: boolean; estado: string }
@@ -20,6 +24,8 @@ export type Lead = {
   assignedAt: string
   updatedAt: string
   compro: boolean
+  /** CC-3: cita vigente con un closer, si el lead tiene alguna. */
+  cita?: CitaLead | null
 }
 
 export type Dinero =
@@ -48,6 +54,7 @@ export type ListaResponse = {
   nombreVista: string | null
   estados?: Estado[]
   leads?: Lead[]
+  evidencias?: EvidenciaLead[]
   leadsTruncados?: boolean
   stats?: {
     asignados: number
@@ -101,6 +108,7 @@ export type ManagerResponse = {
   stats?: StatsCaller[]
   totales?: { asignados: number; porLlamar: number; confirmados: number; ventas: number; truncado: boolean }
   atencion?: (Lead & { caller: string; motivo: 'recordatorio_vencido' | 'sin_actividad' })[]
+  evidencias?: (EvidenciaLead & { lead: string; caller: string })[]
   diasInactivo?: number
   actividad?: {
     id: string
@@ -121,6 +129,8 @@ export type ManagerResponse = {
     importe: number | null
     fecha: string
     finDesistimiento: string | null
+    launchId: string
+    attributedLaunchId: string | null
   }[]
   dinero?: { firme: number; enVentana: number; ventas: number; sinImporte: number } | null
   hayTramos?: boolean

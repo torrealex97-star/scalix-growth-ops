@@ -18,6 +18,7 @@ import { isAllowedLocation, permissionLocationFor } from '@/lib/marketing-naviga
 import { AppLoading } from '@/components/ui/carga/AppLoading'
 import { esperarConAbort, pedir } from '@/lib/ui/pedir'
 import { loadPublicTenantBranding } from '@/lib/public-tenant-branding-client'
+import { MENSAJE_SESION_CONSERVADA, SesionNoDisponibleError, esperarSesion } from '@/lib/auth/sesion-plazo'
 
 // Rutas confidenciales SOLO para liderazgo (admin/director/manager), aunque el admin
 // haya concedido por error un override de departamento/página que las abriría por prefijo.
@@ -161,11 +162,17 @@ export default function TenantLayout({ children }: { children: React.ReactNode }
 
     const fetchUser = async () => {
       const supabase = createClient()
-      const {
-        data: { user: authUser },
-      } = await esperarConAbort(supabase.auth.getUser(), cancelar.signal)
+      // La validación de sesión tiene su propio plazo total de 5 s (renovación y reintentos del SDK
+      // incluidos). Si Auth tarda o falla de forma temporal NO es «sin sesión»: no se borra nada y
+      // se ofrece reintentar.
+      const { estado: estadoSesion, resultado: sesionAuth } = await esperarConAbort(
+        esperarSesion(supabase.auth.getUser()),
+        cancelar.signal
+      )
 
       if (!mounted || cancelar.signal.aborted) return
+      if (estadoSesion === 'no_disponible') throw new SesionNoDisponibleError()
+      const authUser = sesionAuth?.data.user ?? null
       if (!authUser) {
         router.push(`/${tenant}/login`)
         // EL BUG DE LA PANTALLA NEGRA, en una línea. Este `return` salía SIN apagar `loading`, apostando
@@ -265,6 +272,10 @@ export default function TenantLayout({ children }: { children: React.ReactNode }
         if (!mounted || cancelar.signal.aborted) return
         const nombre = e instanceof Error ? e.name : ''
         if (nombre === 'AbortError') return // lo gestiona el timeout o el desmontaje
+        if (e instanceof SesionNoDisponibleError || nombre === 'SesionNoDisponibleError') {
+          setFallo(MENSAJE_SESION_CONSERVADA)
+          return
+        }
         setFallo(e instanceof Error ? e.message : 'No se ha podido cargar tu espacio.')
       })
       .finally(() => {
@@ -474,6 +485,7 @@ export default function TenantLayout({ children }: { children: React.ReactNode }
                 menuOpen={sidebarOpen}
                 onMenuClick={() => setSidebarOpen(true)}
                 isSuperAdmin={isSuperAdmin}
+                branding={branding}
               />
               {contractReminder && (
                 <div

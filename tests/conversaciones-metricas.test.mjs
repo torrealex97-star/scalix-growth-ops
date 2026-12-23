@@ -147,10 +147,11 @@ test('la ruta de métricas exige rol de gestión, acota la lectura y declara cua
   assert.match(readFileSync('lib/conversaciones/formato-metricas.ts', 'utf8'), /Sin datos/)
 })
 
-test('la pantalla de Conversaciones tiene cinco pestañas (Automatizaciones y Análisis en lugar de Entrenamiento), sin Plataformas', () => {
+test('la pantalla de Conversaciones tiene seis pestañas (Automatizaciones, Embudo y Análisis en lugar de Entrenamiento), sin Plataformas', () => {
   const page = readFileSync('app/[tenant]/conversaciones/page.tsx', 'utf8')
-  assert.match(page, /PESTANAS = \['conversaciones', 'agente', 'automatizaciones', 'analisis', 'metricas'\]/)
+  assert.match(page, /PESTANAS = \['conversaciones', 'agente', 'automatizaciones', 'analisis', 'embudo', 'metricas'\]/)
   assert.match(page, /automatizaciones: \{ etiqueta: 'Automatizaciones'/)
+  assert.match(page, /embudo: \{ etiqueta: 'Embudo'/)
   assert.match(page, /analisis: \{ etiqueta: 'Análisis'/)
   assert.match(page, /conversaciones: \{ etiqueta: 'Conversaciones'/)
   assert.doesNotMatch(page, /PlataformasTab|plataformas/)

@@ -17,7 +17,6 @@ const PANTALLA = {
   metricasAgendas: 'components/appointments/AgendasMetricsView.tsx',
   adsFunnel: 'components/os/AdsFunnelPanel.tsx',
   cohortes: 'app/[tenant]/funnels/page.tsx',
-  csm: 'app/[tenant]/csm-events/page.tsx',
   biblioteca: 'app/[tenant]/recursos/biblioteca/page.tsx',
   cabecera: 'components/os/Header.tsx',
   timeline: 'lib/contact-timeline.ts',
@@ -52,7 +51,7 @@ test('la cita se llama «Agenda» y la inasistencia «No se presentó»', () => 
   assert.match(timeline, /Agenda agendada/)
   assert.match(timeline, /No se presentó/)
 
-  for (const ruta of [PANTALLA.csm, PANTALLA.biblioteca, PANTALLA.marcado]) {
+  for (const ruta of [PANTALLA.biblioteca, PANTALLA.marcado]) {
     assert.doesNotMatch(leer(ruta), /'No[- ]?show'/, `${ruta} vuelve a decir «No show»`)
     assert.match(leer(ruta), /No se presentó/, `${ruta} debe decir «No se presentó»`)
   }

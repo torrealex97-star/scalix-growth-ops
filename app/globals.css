@@ -1,6 +1,25 @@
 @import 'tailwindcss';
 @config '../tailwind.config.ts';
 
+/* Clases usadas en pantallas de app/[tenant]/: el glob con corchetes no las detecta Tailwind. */
+@media (min-width: 640px) {
+  .sm-table-cell {
+    display: table-cell;
+  }
+}
+@media (min-width: 768px) {
+  .md-table-cell {
+    display: table-cell;
+  }
+}
+.table-truncate-col {
+  width: 100%;
+  max-width: 0;
+}
+.contracts-table {
+  min-width: 980px;
+}
+
 :root {
   --pink-primary: #c9477a;
   --pink-light: #e8729a;

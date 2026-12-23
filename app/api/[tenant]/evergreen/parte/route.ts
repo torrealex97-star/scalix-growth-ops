@@ -63,7 +63,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
   // Un error de lectura es un hueco declarado, nunca un cero; una lectura recortada se avisa igual.
   const leer = <T>(r: { rows: T[]; error: string | null; truncated: boolean }, fuente: string): T[] | null => {
     if (r.error) {
-      huecos.push({ fuente, motivo: r.error })
+      huecos.push({ fuente, motivo: 'No se pudo leer el dato; puede faltar información.' })
       return null
     }
     if (r.truncated)
@@ -83,7 +83,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
       { status: 500 }
     )
   }
-  for (const f of consulta.fuentesConError) huecos.push({ fuente: f.fuente, motivo: f.error })
+  for (const f of consulta.fuentesConError)
+    huecos.push({ fuente: f.fuente, motivo: 'No se pudo leer el dato; puede faltar información.' })
   for (const f of consulta.fuentesRecortadas)
     huecos.push({ fuente: f, motivo: 'Leída recortada por el tope de páginas.' })
 
@@ -206,7 +207,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
         .limit(5000)
       if (error) {
         atribOk = false
-        huecos.push({ fuente: 'atribución de los formularios', motivo: `No se pudo leer: ${error.message}` })
+        huecos.push({
+          fuente: 'atribución de los formularios',
+          motivo: 'No se pudo leer el dato; el desglose por origen puede faltar.',
+        })
       } else {
         for (const r of data ?? []) {
           atribuciones.push({

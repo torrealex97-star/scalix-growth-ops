@@ -1,6 +1,6 @@
 -- Lanzamientos — calendario de lanzamientos y apuntados por lanzamiento (23-oct-2026). Idempotente.
 --
--- Puerto del módulo L1 de iawinners a multitenant. En el origen el calendario era una constante de
+-- Puerto del módulo L1 del app de origen a multitenant. En el origen el calendario era una constante de
 -- lib/launch/config.ts y las tablas no tenían tenant_id; aquí el lanzamiento ACTIVO es dato, por
 -- subcuenta, y se abre desde el panel /lanzamiento con el botón "Abrir siguiente".
 --

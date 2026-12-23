@@ -56,7 +56,7 @@ export function AttachSignedContractButton({
         type="button"
         disabled={busy}
         onClick={() => inputRef.current?.click()}
-        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs bg-amber-600/20 text-amber-300 border border-amber-600/30 hover:bg-amber-600/30 disabled:opacity-60"
+        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs bg-amber-600/20 text-amber-300 border border-amber-600/30 hover:bg-amber-600/30 disabled:opacity-60 whitespace-nowrap"
         title="Adjuntar un contrato firmado fuera de la app"
       >
         {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}

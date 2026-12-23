@@ -7,7 +7,7 @@ import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
 import { CalendarPopover } from '@/components/ui/calendar-popover'
-import { Loader2, Trash2, Phone, Pencil } from 'lucide-react'
+import { Loader2, Trash2, Phone, Pencil, Check } from 'lucide-react'
 import { formatDateTime, formatDate } from '@/lib/utils'
 import { fireConfetti, cheerMessage } from '@/lib/confetti'
 import { toast } from 'sonner'
@@ -21,7 +21,7 @@ import { evaluarCualificacion, evaluarLeadScore } from '@/lib/metrics/cualificac
 import { guessContactTimezone, TIMEZONE_OPTIONS } from '@/lib/timezone'
 import { useTenant } from '@/lib/tenant-context'
 import { resolveAppointmentLeadOrigin, type AppointmentLeadOrigin } from '@/lib/appointments/lead-origin'
-import type { ResolvedMetaAttribution } from '@/lib/meta/ad-attribution'
+import { esSenalMeta, utmLegible, type ResolvedMetaAttribution } from '@/lib/meta/ad-attribution'
 
 // Campos IA (aún no están en el tipo Appointment global — se acceden vía cast local)
 type AiAnalysis = {
@@ -89,7 +89,11 @@ interface AppointmentDetailProps {
   onCancelled?: (id: string) => void
   onDeleted?: (id: string) => void
   onRescheduled?: (id: string, patch: { appointment_datetime: string; duration_minutes: number }) => void
-  onFollowUpChange?: (id: string, needsFollowup: boolean) => void
+  onFollowUpChange?: (
+    id: string,
+    needsFollowup: boolean,
+    followupStage?: AppointmentWithRelations['followup_stage']
+  ) => void
   onCloserChanged?: (id: string, closer: { id: string; full_name: string } | null) => void
   onSetterChanged?: (id: string, setter: { id: string; full_name: string } | null) => void
   /**
@@ -104,6 +108,8 @@ interface AppointmentDetailProps {
       recording_url?: string | null
       transcript?: string | null
       transcript_drive_url?: string | null
+      result?: string | null
+      followup_stage?: AppointmentWithRelations['followup_stage']
     }
   ) => void
 }
@@ -328,7 +334,7 @@ export function AppointmentDetail({
       return
     }
     setRescheduling(true)
-    try {
+    const postReschedule = async (manualOnly: boolean) => {
       const res = await fetch(`/api/${tenant}/evergreen/appointments/reschedule`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -337,18 +343,40 @@ export function AppointmentDetail({
           startTime: startTimeToSend,
           durationMinutes: appointment.duration_minutes || undefined,
           timezone: rsContactTimezone,
-          manualOnly: usesManualDatetime,
+          manualOnly,
         }),
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok || data?.error) throw new Error(data?.error || 'No se pudo reprogramar')
-      if (data?.calendlyCanceled === false) {
-        toast.warning('Agenda reprogramada, pero el evento antiguo sigue en Calendly/Google Calendar', {
-          description:
-            'No se pudo cancelar el evento anterior automáticamente. Bórralo a mano para evitar un duplicado.',
+      return data
+    }
+    // Si el closer tiene Calendly, SIEMPRE se intenta mover allí también (una hora manual
+    // permite solapar con otra agenda; Calendly decide si ese hueco se puede crear y, si lo
+    // crea, el evento se mueve también en Google Calendar). Solo si Calendly lo rechaza se
+    // cae a «solo plataforma» y se avisa.
+    const manualOnlyInicial = !appointment.closer_id || rsHasCalendly === false
+    try {
+      let data
+      let soloPlataforma = manualOnlyInicial
+      try {
+        data = await postReschedule(manualOnlyInicial)
+      } catch (calendlyErr) {
+        if (manualOnlyInicial) throw calendlyErr
+        data = await postReschedule(true)
+        soloPlataforma = true
+        toast.warning('Agenda movida solo en la plataforma', {
+          description: `Calendly rechazó el cambio (${calendlyErr instanceof Error ? calendlyErr.message : 'motivo desconocido'}). Muévela también a mano en Google Calendar si hace falta.`,
         })
-      } else {
-        toast.success('Agenda reprogramada')
+      }
+      if (!soloPlataforma) {
+        if (data?.calendlyCanceled === false) {
+          toast.warning('Agenda reprogramada, pero el evento antiguo sigue en Calendly/Google Calendar', {
+            description:
+              'No se pudo cancelar el evento anterior automáticamente. Bórralo a mano para evitar un duplicado.',
+          })
+        } else {
+          toast.success('Agenda reprogramada')
+        }
       }
       onRescheduled?.(appointment.id, {
         appointment_datetime: startTimeToSend,
@@ -458,6 +486,11 @@ export function AppointmentDetail({
         toast.success('Estado actualizado')
       }
       onStatusChange?.(appointment.id, newStatus as AppointmentStatus)
+      if (data && 'followup_stage' in data) {
+        onFieldsSaved?.(appointment.id, {
+          followup_stage: (data.followup_stage ?? null) as AppointmentWithRelations['followup_stage'],
+        })
+      }
     } catch (err) {
       toast.error('Error al actualizar el estado', { description: err instanceof Error ? err.message : undefined })
     } finally {
@@ -531,7 +564,11 @@ export function AppointmentDetail({
       const data = await res.json()
       if (!res.ok || data?.error) throw new Error(data?.error || 'No se pudo actualizar')
       toast.success(next ? 'Marcada en seguimiento' : 'Seguimiento quitado')
-      onFollowUpChange?.(appointment.id, next)
+      onFollowUpChange?.(
+        appointment.id,
+        next,
+        (data?.followup_stage ?? appointment.followup_stage ?? null) as AppointmentWithRelations['followup_stage']
+      )
     } catch (err) {
       toast.error('Error al actualizar seguimiento', { description: err instanceof Error ? err.message : undefined })
     } finally {
@@ -710,6 +747,9 @@ export function AppointmentDetail({
 
   const isCancelled = CANCELLED_STATUSES.includes(appointment.status)
 
+  const senalMeta = esSenalMeta(appointment.utm_source)
+  const utmDeMeta = (v: string | null | undefined) => (senalMeta ? utmLegible(v) : null)
+
   const fields = [
     { label: 'Telefono', value: appointment.contacts?.phone },
     { label: 'Instagram', value: appointment.contacts?.instagram },
@@ -717,15 +757,27 @@ export function AppointmentDetail({
     { label: 'Procedencia', value: displayedLeadOrigin.detail },
     {
       label: 'Campaña de Meta',
-      value: metaAttribution?.campaign.name ?? (metaAttribution?.campaign.externalId ? 'Campaña no identificada' : '—'),
+      value:
+        metaAttribution?.campaign.name ??
+        utmDeMeta(appointment.utm_campaign) ??
+        (metaAttribution?.campaign.externalId ? 'Campaña no identificada' : '—'),
     },
     { label: 'Campaign ID', value: metaAttribution?.campaign.externalId ?? '—' },
     {
       label: 'Anuncio de Meta',
-      value: metaAttribution?.ad.name ?? (metaAttribution?.ad.externalId ? 'Anuncio no identificado' : '—'),
+      value:
+        metaAttribution?.ad.name ??
+        utmDeMeta(appointment.utm_content) ??
+        (metaAttribution?.ad.externalId ? 'Anuncio sin nombre' : '—'),
     },
     { label: 'Ad ID', value: metaAttribution?.ad.externalId ?? '—' },
-    { label: 'Conjunto de anuncios', value: metaAttribution?.adSet.name ?? '—' },
+    {
+      label: 'Conjunto de anuncios',
+      value:
+        metaAttribution?.adSet.name ??
+        utmDeMeta(appointment.utm_term) ??
+        (metaAttribution?.adSet.externalId ? 'Conjunto sin nombre' : '—'),
+    },
     { label: 'Ad Set ID', value: metaAttribution?.adSet.externalId ?? '—' },
     { label: 'Fuente', value: appointment.source ?? '—' },
     { label: 'Pipeline', value: appointment.pipeline_name ?? '—' },
@@ -762,6 +814,25 @@ export function AppointmentDetail({
         >
           {displayedLeadOrigin.shortLabel} · {displayedLeadOrigin.label}
         </Badge>
+
+        {canChangeStatus && (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              if (appointment.status !== 'confirmed') void handleStatusChange('confirmed')
+            }}
+            disabled={updating || appointment.status === 'confirmed' || isCancelled}
+            aria-pressed={appointment.status === 'confirmed'}
+            className={
+              appointment.status === 'confirmed'
+                ? 'h-8 text-xs bg-pink-500/20 text-pink-300 border-pink-500/40'
+                : 'h-8 text-xs border-pink-500/40 text-pink-300 hover:bg-pink-500/10'
+            }
+          >
+            <Check className="h-3.5 w-3.5 mr-1" /> Confirmada
+          </Button>
+        )}
 
         {canChangeStatus && (
           <Select defaultValue={appointment.status} onValueChange={handleStatusChange} disabled={updating}>
@@ -821,6 +892,8 @@ export function AppointmentDetail({
             // vez de obligarle a recargar la lista entera.
             if (cambios.status) onStatusChange?.(id, cambios.status as AppointmentStatus)
             if (typeof cambios.needs_followup === 'boolean') onFollowUpChange?.(id, cambios.needs_followup)
+            if ('result' in cambios)
+              onFieldsSaved?.(id, { result: (cambios.result as string | null | undefined) ?? null })
           }}
         />
       )}
@@ -920,7 +993,7 @@ export function AppointmentDetail({
                 }}
                 className="accent-brand-500"
               />
-              Reprogramar solo en la plataforma (sin crear evento en Calendly)
+              Elegir otra hora manualmente (permite solapar con otra agenda)
             </label>
           )}
 
@@ -928,8 +1001,8 @@ export function AppointmentDetail({
             <div className="space-y-2">
               <p className="text-xs text-amber-400 bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-2">
                 {rsManualMode
-                  ? 'Modo manual: solo cambia la fecha aquí, en la plataforma. NO se crea ni mueve el evento en Google Calendar, y el lead NO recibirá el email de confirmación/enlace de Meet ni el recordatorio (eso lo manda Calendly y aquí no se le avisa). Avísale tú manualmente si hace falta.'
-                  : 'Sin closer asignado: elige la nueva fecha y hora manualmente. Al no haber Calendly de por medio, tampoco se creará evento en Google Calendar ni se avisará al lead por email — avísale tú manualmente si hace falta.'}
+                  ? 'Elige la nueva hora aunque coincida con otra agenda. Si el closer tiene Calendly, se intentará mover también allí (y en Google Calendar); si Calendly no permite ese hueco, se moverá solo en la plataforma y se te avisará. En ese caso avisa al lead tú manualmente.'
+                  : 'Sin closer asignado: elige la nueva fecha y hora manualmente. No hay Calendly ni Google Calendar que actualizar; avísale tú manualmente si hace falta.'}
               </p>
               <input
                 type="datetime-local"

@@ -5,6 +5,9 @@ Sustituye al plan del 4–5-nov. La app creció desde entonces (149 migraciones,
 Este documento es el plan y su registro de ejecución; los hallazgos viven en
 [AUDIT_LEDGER.md](AUDIT_LEDGER.md) y la coordinación en [ACTIVE_HANDOFF.md](ACTIVE_HANDOFF.md).
 
+> **Seguimiento vigente: [§Seguimiento medido — 23-dic-2026](#seguimiento-medido--23-dic-2026)**, al final.
+> Las columnas y secciones anteriores conservan la foto de su fecha.
+
 ## Criterio de «hecho»
 
 Ningún hallazgo queda en «pendiente»: o corregido con test de regresión, o en `AUDIT_LEDGER.md`
@@ -594,3 +597,39 @@ Es la diferencia entre «el guard está escrito» y «el guard funciona».
   devolver «no existe»; «sin fila» sigue siendo `null`.
 - **Asistente** (6 tools + `runAgent` con un endpoint Anthropic falso): la tool lanza y el gateway
   entrega al modelo `is_error: true`, sin cifras inventadas.
+
+---
+
+## Seguimiento medido — 23-dic-2026
+
+Revisión del plan contra el árbol de `main` (merges de diciembre), `gh run list`, advisors de
+Supabase en solo lectura y `integration_sync_runs`. Las olas no se reabren: se anota su estado
+real y lo que sigue abierto.
+
+| Ola | Estado 23-dic | Evidencia medida | Abierto |
+| --- | --- | --- | --- |
+| W0  | Cerrada salvo Sentry | CI corre en cada PR (runs de diciembre en verde); `npm run build` y `npm run dead-code` en uso diario | `OBS-01`: no re-verificado (el conector de Sentry pide iniciar sesión) |
+| W1  | Cerrada | Sin cambios desde el 27-nov; sin hallazgos abiertos | Nada |
+| W2  | Cerrada salvo `W2-06` | Advisor security hoy: `auth_leaked_password_protection` (1) sigue activo. `SEG-09` resuelto: `anon` 3→1 (`public_tenant_branding`) y `authenticated` 21→19 tras revocar `EXECUTE` a las dos funciones trigger del journey (`20261223010000`) | `W2-06` (panel de Alex) |
+| W3  | Cerrada salvo residual de `REF-01` | #667 (`96c0bd57`) corrige el tope acumulado y el clawback; test `tests/devoluciones-parciales-comisiones.test.mjs`. La ruta no tiene clave de idempotencia | `REF-01` residual: dos envíos simultáneos pueden pasar el tope |
+| W4  | Cerrada | Sin hallazgos abiertos nuevos | Nada |
+| W5  | Cerrada | Sin hallazgos abiertos nuevos | Nada |
+| W6  | Cerrada | Sin hallazgos abiertos nuevos | Nada |
+| W7  | Revisada sin defectos nuevos | Queda un comentario obsoleto en `app/api/mcp/management/route.ts`: dice que llama `requireTenant` y no lo llama; la autorización real es `owner_user_id` en `lib/mcp/store.ts` | Comentario menor |
+| W8  | Revisada sin defectos nuevos | `integration_sync_runs` (14 días): `meta` 88 ok, `meta-daily` 14 ok (1 error el 14-dic), `meta-ads` 14 ok, `instagram` 8 ok. `INT-01` re-chequeado y resuelto | `INT-01` cerrado; fuera del plan: `social-radar` 11 errores (último 23-dic), `stripe-payments` 6 (último 17-dic), `fathom-citas` 4 (último 21-dic) |
+| W9  | Cerrada | `W9-02` probado en Chromium (`npm run audit:ui`): 4,70:1 claro, 6,76:1 oscuro, anillo de 4 px; `tests/ui-contraste-subcuentas.test.mjs` en el runner | Nada |
+| W10 | Cerrada salvo operación | `CRON-01`: el cron de Instagram ya usa `crearPresupuestoCron(45_000)`. 16 workflows. El backup nocturno falla cada noche (20–22-dic) porque faltan `BACKUP_DATABASE_URL` y `BACKUP_PASSPHRASE` (`OPS-04`) | `OPS-04` (secretos de Alex); `RUN-01` sin re-chequear |
+| W11 | Cerrada | `any` real = 0 (2 comentarios), `@ts-ignore` = 0. E2E corre en CI con el tenant `qa-e2e-ci` (`npm run test:e2e`, 8 specs) y los PRs de diciembre pasan `Smoke E2E` | Nada |
+
+### Pendiente de Alex o de re-chequeo (23-dic)
+
+| ID | Qué falta | Evidencia |
+| --- | --- | --- |
+| `OBS-01` | Verificar DSN de Sentry y provocar un error controlado | Sin re-chequear: el conector de Sentry devolvió error de inicio de sesión |
+| `W2-06` | Activar «Leaked password protection» en Supabase Auth | `TESTED` 23-dic: advisor `auth_leaked_password_protection`, 1 finding |
+| `REF-01` | Decidir si se añade clave de idempotencia a `refunds/create` | `INSPECTED` 23-dic: tope y acumulado corregidos (#667); sin clave de idempotencia |
+| `DEP-01` | Migrar `@anthropic-ai/sdk` a 1.x | `INSPECTED` 23-dic: `package.json` sigue en `^0.137.0` |
+| `OPS-04` | Añadir `BACKUP_DATABASE_URL` y `BACKUP_PASSPHRASE` en GitHub Actions | `VERIFIED` 23-dic (`gh run view 51036238534`): «Faltan BACKUP_DATABASE_URL / BACKUP_PASSPHRASE»; falla cada noche desde el 20-dic |
+| `RUN-01` | Re-verificar si un timeout deja fila en `integration_sync_runs` | `no re-chequeado` |
+| `TRK-01` | Pegar `loader.js` y `tracker.js` en la landing de GHL | Externo, sin cambio |
+| `PERF-01` | Rediseñar el acceso a `appointments` cuando la tabla crezca | Sin cambio; no urgente |

@@ -43,13 +43,11 @@ export function CampaignAdAttributionTable({ rows }: { rows: CampaignAdFunnelRow
                   className="border-b border-border/50 last:border-0"
                 >
                   <td className="py-2.5 text-foreground max-w-[220px] truncate">
-                    {r.campaignName ?? <span className="text-muted-foreground italic">Sin campaña identificada</span>}
+                    {r.campaignName ?? <span className="text-muted-foreground italic">Sin campaña</span>}
                   </td>
                   <td className="py-2.5 text-foreground max-w-[220px] truncate">
                     {r.adName ?? (
-                      <span className="text-muted-foreground italic">
-                        {r.campaignName ? 'Anuncio no identificado' : '—'}
-                      </span>
+                      <span className="text-muted-foreground italic">{r.campaignName ? 'Sin anuncio' : '—'}</span>
                     )}
                   </td>
                   <td className="py-2.5 text-right text-foreground">{formatNumber(r.leads)}</td>

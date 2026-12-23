@@ -81,7 +81,9 @@ import { patronContiene } from '@/lib/search/like'
 import { useParamUrl } from '@/lib/hooks/useParamUrl'
 import {
   collectMetaAttributionSignals,
+  esSenalMeta,
   resolveMetaAttribution,
+  utmLegible,
   type MetaAttributionCatalog,
 } from '@/lib/meta/ad-attribution'
 import type { LeadScore } from '@/lib/metrics/cualificacion'
@@ -757,9 +759,9 @@ export default function AppointmentsPage() {
         : meta.campaign.name
           ? `Campaña: ${meta.campaign.name}`
           : meta.ad.externalId
-            ? `Ad ID no identificado: ${meta.ad.externalId}`
+            ? `Ad ID sin nombre: ${meta.ad.externalId}`
             : meta.campaign.externalId
-              ? `Campaign ID no identificado: ${meta.campaign.externalId}`
+              ? `Campaign ID sin nombre: ${meta.campaign.externalId}`
               : null
       return metaDetail ? { ...origin, detail: `${origin.detail} · ${metaDetail}` } : origin
     },
@@ -1043,9 +1045,10 @@ export default function AppointmentsPage() {
       const attendance = summarizeAttendance(agendas)
       const shows = attendance.attended
       const noShows = attendance.noShows
-      const programadas = agendas.filter(
-        (a) => getAppointmentCategory(a.status, hasPurchased(a)) === 'programada'
-      ).length
+      const programadas = agendas.filter((a) => {
+        const category = getAppointmentCategory(a.status, hasPurchased(a))
+        return category === 'programada' || category === 'confirmada'
+      }).length
       const seguimientos = agendas.filter((a) => a.needs_followup).length
       const showRate = attendance.showRate
       return {
@@ -1064,9 +1067,10 @@ export default function AppointmentsPage() {
     closers.map((u) => {
       const asignadas = apptSource.filter((a) => a.closer_id === u.id)
       const showsAtendidos = summarizeAttendance(asignadas).attended
-      const programadas = asignadas.filter(
-        (a) => getAppointmentCategory(a.status, hasPurchased(a)) === 'programada'
-      ).length
+      const programadas = asignadas.filter((a) => {
+        const category = getAppointmentCategory(a.status, hasPurchased(a))
+        return category === 'programada' || category === 'confirmada'
+      }).length
       const seguimientos = asignadas.filter((a) => a.needs_followup).length
       const ventasCloser = salesSource.filter((s) => s.closer_id === u.id && s.status === 'active')
       const cierres = ventasCloser.length
@@ -1152,10 +1156,32 @@ export default function AppointmentsPage() {
     }
   }
 
-  const handleFollowUpChange = (id: string, needsFollowup: boolean) => {
-    setAppointments((prev) => prev.map((a) => (a.id === id ? { ...a, needs_followup: needsFollowup } : a)))
+  const handleFollowUpChange = (
+    id: string,
+    needsFollowup: boolean,
+    followupStage?: AppointmentWithRelations['followup_stage']
+  ) => {
+    setAppointments((prev) =>
+      prev.map((a) =>
+        a.id === id
+          ? {
+              ...a,
+              needs_followup: needsFollowup,
+              ...(followupStage !== undefined ? { followup_stage: followupStage } : {}),
+            }
+          : a
+      )
+    )
     if (selectedAppointment?.id === id) {
-      setSelectedAppointment((prev) => (prev ? { ...prev, needs_followup: needsFollowup } : prev))
+      setSelectedAppointment((prev) =>
+        prev
+          ? {
+              ...prev,
+              needs_followup: needsFollowup,
+              ...(followupStage !== undefined ? { followup_stage: followupStage } : {}),
+            }
+          : prev
+      )
     }
   }
 
@@ -1481,16 +1507,10 @@ export default function AppointmentsPage() {
               </Badge>
             )
           }
+          const etiquetaUtm = utmLegible(a.utm_content) ?? utmLegible(a.utm_campaign) ?? utmLegible(a.utm_source)
           return utm ? (
             <Badge className="border text-xs bg-sky-500/20 text-sky-300 border-sky-500/30" title={fullTooltip}>
-              UTM
-              {meta.ad.name
-                ? `: ${meta.ad.name}`
-                : meta.campaign.name
-                  ? `: ${meta.campaign.name}`
-                  : a.utm_source && !/^\d{10,30}$/.test(a.utm_source)
-                    ? `: ${a.utm_source}`
-                    : ': sin resolver'}
+              UTM: {meta.ad.name ?? meta.campaign.name ?? etiquetaUtm ?? 'sin resolver'}
             </Badge>
           ) : (
             <Badge className="border text-xs bg-zinc-500/20 text-muted-foreground border-border/30">Sin UTM</Badge>
@@ -1502,8 +1522,15 @@ export default function AppointmentsPage() {
         header: 'Campaña / anuncio',
         cell: ({ row }) => {
           const meta = metaAttributionFor(row.original)
-          const campaignLabel = meta.campaign.name ?? (meta.campaign.externalId ? 'Campaña no identificada' : null)
-          const adLabel = meta.ad.name ?? (meta.ad.externalId ? 'Anuncio no identificado' : null)
+          const senalMeta = esSenalMeta(row.original.utm_source)
+          const campaignLabel =
+            meta.campaign.name ??
+            (senalMeta ? utmLegible(row.original.utm_campaign) : null) ??
+            (meta.campaign.externalId ? 'Campaña no identificada' : null)
+          const adLabel =
+            meta.ad.name ??
+            (senalMeta ? utmLegible(row.original.utm_content) : null) ??
+            (meta.ad.externalId ? 'Anuncio sin nombre' : null)
           if (!campaignLabel && !adLabel) return <span className="text-muted-foreground text-sm">—</span>
           const audit = [
             meta.campaign.externalId && `Campaign ID: ${meta.campaign.externalId}`,

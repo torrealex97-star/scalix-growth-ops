@@ -1,4 +1,4 @@
-// GENERADO — no editar a mano. Fuente: OpenAPI de PostgREST (2026-12-20T12:39:24.873Z).
+// GENERADO — no editar a mano. Fuente: OpenAPI de PostgREST (2026-12-22T17:02:47.048Z).
 // Regenerar con: npm run tipos:bd  (y commitear). El test tests/esquema-tenant-invariante.test.mjs
 // comprueba que este artefacto sigue fresco respecto al esquema vivo.
 // Espejo exacto del esquema public de Supabase; los tipos de APP siguen en lib/types/database.ts.
@@ -661,6 +661,9 @@ export type EsquemaPublico = {
         attribution_last: Json | null
         attribution_booking: Json | null
         attribution_status: string
+        rescheduled_from_datetime: string | null
+        rescheduled_at: string | null
+        rescheduled_by: string | null
       }
       Insert: {
         id: string | undefined
@@ -727,6 +730,9 @@ export type EsquemaPublico = {
         attribution_last: Json | null | undefined
         attribution_booking: Json | null | undefined
         attribution_status: string | undefined
+        rescheduled_from_datetime: string | null | undefined
+        rescheduled_at: string | null | undefined
+        rescheduled_by: string | null | undefined
       }
       Update: {
         id: string | undefined
@@ -793,6 +799,9 @@ export type EsquemaPublico = {
         attribution_last: Json | undefined
         attribution_booking: Json | undefined
         attribution_status: string | undefined
+        rescheduled_from_datetime: string | undefined
+        rescheduled_at: string | undefined
+        rescheduled_by: string | undefined
       }
     }
     AudienciaMiembros: {
@@ -1401,6 +1410,225 @@ export type EsquemaPublico = {
         created_at: string | undefined
       }
     }
+    ColabApifyAccounts: {
+      Row: {
+        id: string
+        tenant_id: string
+        etiqueta: string
+        titular: string | null
+        token_encrypted: string
+        token_fingerprint: string | null
+        token_hash: string
+        apify_username: string | null
+        estado: string
+        ultimo_error: string | null
+        ultimo_error_at: string | null
+        ultimo_uso_at: string | null
+        created_by: string | null
+        created_at: string
+        updated_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        etiqueta: string
+        titular: string | null | undefined
+        token_encrypted: string
+        token_fingerprint: string | null | undefined
+        token_hash: string
+        apify_username: string | null | undefined
+        estado: string | undefined
+        ultimo_error: string | null | undefined
+        ultimo_error_at: string | null | undefined
+        ultimo_uso_at: string | null | undefined
+        created_by: string | null | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        etiqueta: string | undefined
+        titular: string | undefined
+        token_encrypted: string | undefined
+        token_fingerprint: string | undefined
+        token_hash: string | undefined
+        apify_username: string | undefined
+        estado: string | undefined
+        ultimo_error: string | undefined
+        ultimo_error_at: string | undefined
+        ultimo_uso_at: string | undefined
+        created_by: string | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+    }
+    ColabProspects: {
+      Row: {
+        id: string
+        tenant_id: string
+        job_id: string | null
+        plataforma: string
+        tipo: string
+        nombre: string
+        handle: string | null
+        url_perfil: string | null
+        email: string | null
+        telefono: string | null
+        seguidores: number | string | null
+        nicho: string | null
+        pais: string | null
+        ciudad: string | null
+        bio: string | null
+        dedupe_key: string
+        estado: string
+        email_origen: string | null
+        fecha_contacto: string | null
+        notas: string | null
+        metadata_json: Json | null
+        created_at: string
+        updated_at: string
+        canal_contacto: string | null
+        respondido_at: string | null
+        reunion_at: string | null
+        alta_at: string | null
+        descartado_at: string | null
+        motivo_descarte: string | null
+        crm_contact_id: string | null
+        colaborador_id: string | null
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        job_id: string | null | undefined
+        plataforma: string
+        tipo: string
+        nombre: string
+        handle: string | null | undefined
+        url_perfil: string | null | undefined
+        email: string | null | undefined
+        telefono: string | null | undefined
+        seguidores: number | string | null | undefined
+        nicho: string | null | undefined
+        pais: string | null | undefined
+        ciudad: string | null | undefined
+        bio: string | null | undefined
+        dedupe_key: string
+        estado: string | undefined
+        email_origen: string | null | undefined
+        fecha_contacto: string | null | undefined
+        notas: string | null | undefined
+        metadata_json: Json | null | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+        canal_contacto: string | null | undefined
+        respondido_at: string | null | undefined
+        reunion_at: string | null | undefined
+        alta_at: string | null | undefined
+        descartado_at: string | null | undefined
+        motivo_descarte: string | null | undefined
+        crm_contact_id: string | null | undefined
+        colaborador_id: string | null | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        job_id: string | undefined
+        plataforma: string | undefined
+        tipo: string | undefined
+        nombre: string | undefined
+        handle: string | undefined
+        url_perfil: string | undefined
+        email: string | undefined
+        telefono: string | undefined
+        seguidores: number | string | undefined
+        nicho: string | undefined
+        pais: string | undefined
+        ciudad: string | undefined
+        bio: string | undefined
+        dedupe_key: string | undefined
+        estado: string | undefined
+        email_origen: string | undefined
+        fecha_contacto: string | undefined
+        notas: string | undefined
+        metadata_json: Json | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+        canal_contacto: string | undefined
+        respondido_at: string | undefined
+        reunion_at: string | undefined
+        alta_at: string | undefined
+        descartado_at: string | undefined
+        motivo_descarte: string | undefined
+        crm_contact_id: string | undefined
+        colaborador_id: string | undefined
+      }
+    }
+    ColabSearchJobs: {
+      Row: {
+        id: string
+        tenant_id: string
+        proveedor: string
+        plataforma: string
+        tipo: string
+        actor_id: string
+        estado: string
+        input_json: Json
+        run_id: string | null
+        dataset_id: string | null
+        idempotency_key: string
+        resultados: number
+        error: string | null
+        created_by: string | null
+        created_at: string
+        started_at: string | null
+        completed_at: string | null
+        apify_account_id: string | null
+        procesando_desde: string | null
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        proveedor: string | undefined
+        plataforma: string
+        tipo: string
+        actor_id: string
+        estado: string | undefined
+        input_json: Json
+        run_id: string | null | undefined
+        dataset_id: string | null | undefined
+        idempotency_key: string
+        resultados: number | undefined
+        error: string | null | undefined
+        created_by: string | null | undefined
+        created_at: string | undefined
+        started_at: string | null | undefined
+        completed_at: string | null | undefined
+        apify_account_id: string | null | undefined
+        procesando_desde: string | null | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        proveedor: string | undefined
+        plataforma: string | undefined
+        tipo: string | undefined
+        actor_id: string | undefined
+        estado: string | undefined
+        input_json: Json | undefined
+        run_id: string | undefined
+        dataset_id: string | undefined
+        idempotency_key: string | undefined
+        resultados: number | undefined
+        error: string | undefined
+        created_by: string | undefined
+        created_at: string | undefined
+        started_at: string | undefined
+        completed_at: string | undefined
+        apify_account_id: string | undefined
+        procesando_desde: string | undefined
+      }
+    }
     ColdCallingAssignments: {
       Row: {
         id: string
@@ -1490,6 +1718,59 @@ export type EsquemaPublico = {
         status: string | undefined
         nota: string | undefined
         created_at: string | undefined
+      }
+    }
+    ColdCallingEvidences: {
+      Row: {
+        id: string
+        tenant_id: string
+        launch_id: string
+        assignment_id: string
+        caller_id: string
+        storage_path: string
+        file_name: string
+        mime_type: string
+        size_bytes: number | string
+        status: string
+        uploaded_by: string | null
+        reviewed_by: string | null
+        reviewed_at: string | null
+        created_at: string
+        updated_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        launch_id: string
+        assignment_id: string
+        caller_id: string
+        storage_path: string
+        file_name: string
+        mime_type: string
+        size_bytes: number | string
+        status: string | undefined
+        uploaded_by: string | null | undefined
+        reviewed_by: string | null | undefined
+        reviewed_at: string | null | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        launch_id: string | undefined
+        assignment_id: string | undefined
+        caller_id: string | undefined
+        storage_path: string | undefined
+        file_name: string | undefined
+        mime_type: string | undefined
+        size_bytes: number | string | undefined
+        status: string | undefined
+        uploaded_by: string | undefined
+        reviewed_by: string | undefined
+        reviewed_at: string | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
       }
     }
     ColdCallingSettings: {
@@ -1672,6 +1953,12 @@ export type EsquemaPublico = {
         created_at: string
         updated_at: string
         tenant_id: string
+        caller_report: Json | null
+        reviewed_by: string | null
+        reviewed_at: string | null
+        review_note: string | null
+        paid_by: string | null
+        paid_at: string | null
       }
       Insert: {
         id: string | undefined
@@ -1684,6 +1971,12 @@ export type EsquemaPublico = {
         created_at: string | undefined
         updated_at: string | undefined
         tenant_id: string
+        caller_report: Json | null | undefined
+        reviewed_by: string | null | undefined
+        reviewed_at: string | null | undefined
+        review_note: string | null | undefined
+        paid_by: string | null | undefined
+        paid_at: string | null | undefined
       }
       Update: {
         id: string | undefined
@@ -1696,6 +1989,12 @@ export type EsquemaPublico = {
         created_at: string | undefined
         updated_at: string | undefined
         tenant_id: string | undefined
+        caller_report: Json | undefined
+        reviewed_by: string | undefined
+        reviewed_at: string | undefined
+        review_note: string | undefined
+        paid_by: string | undefined
+        paid_at: string | undefined
       }
     }
     CommissionRules: {
@@ -5597,6 +5896,220 @@ export type EsquemaPublico = {
         created_at: string | undefined
       }
     }
+    RecoveryAgencies: {
+      Row: {
+        id: string
+        tenant_id: string
+        nombre: string
+        activa: boolean
+        canal: string
+        email_reporte: string | null
+        config: Json
+        created_by: string | null
+        created_at: string
+        updated_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        nombre: string
+        activa: boolean | undefined
+        canal: string | undefined
+        email_reporte: string | null | undefined
+        config: Json
+        created_by: string | null | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        nombre: string | undefined
+        activa: boolean | undefined
+        canal: string | undefined
+        email_reporte: string | undefined
+        config: Json | undefined
+        created_by: string | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+    }
+    RecoveryCaseItems: {
+      Row: {
+        id: string
+        tenant_id: string
+        case_id: string
+        installment_id: string | null
+        due_date: string | null
+        importe: number | string
+        created_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        case_id: string
+        installment_id: string | null | undefined
+        due_date: string | null | undefined
+        importe: number | string | undefined
+        created_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        case_id: string | undefined
+        installment_id: string | undefined
+        due_date: string | undefined
+        importe: number | string | undefined
+        created_at: string | undefined
+      }
+    }
+    RecoveryCases: {
+      Row: {
+        id: string
+        tenant_id: string
+        agency_id: string | null
+        sale_id: string
+        contact_id: string
+        estado: string
+        deuda_vencida: number | string
+        deuda_futura: number | string
+        moneda: string
+        external_id: string | null
+        external_estado: string | null
+        notas: string | null
+        version: number
+        enviado_at: string | null
+        cerrado_at: string | null
+        created_by: string | null
+        created_at: string
+        updated_at: string
+        importe_recuperado: number | string | null
+        fecha_recuperado: string | null
+        collection_id: string | null
+        agency_expense_id: string | null
+        access_paused_at: string | null
+        access_restored_at: string | null
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        agency_id: string | null | undefined
+        sale_id: string
+        contact_id: string
+        estado: string | undefined
+        deuda_vencida: number | string | undefined
+        deuda_futura: number | string | undefined
+        moneda: string | undefined
+        external_id: string | null | undefined
+        external_estado: string | null | undefined
+        notas: string | null | undefined
+        version: number | undefined
+        enviado_at: string | null | undefined
+        cerrado_at: string | null | undefined
+        created_by: string | null | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+        importe_recuperado: number | string | null | undefined
+        fecha_recuperado: string | null | undefined
+        collection_id: string | null | undefined
+        agency_expense_id: string | null | undefined
+        access_paused_at: string | null | undefined
+        access_restored_at: string | null | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        agency_id: string | undefined
+        sale_id: string | undefined
+        contact_id: string | undefined
+        estado: string | undefined
+        deuda_vencida: number | string | undefined
+        deuda_futura: number | string | undefined
+        moneda: string | undefined
+        external_id: string | undefined
+        external_estado: string | undefined
+        notas: string | undefined
+        version: number | undefined
+        enviado_at: string | undefined
+        cerrado_at: string | undefined
+        created_by: string | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+        importe_recuperado: number | string | undefined
+        fecha_recuperado: string | undefined
+        collection_id: string | undefined
+        agency_expense_id: string | undefined
+        access_paused_at: string | undefined
+        access_restored_at: string | undefined
+      }
+    }
+    RecoveryEvents: {
+      Row: {
+        id: string
+        tenant_id: string
+        case_id: string
+        tipo: string
+        estado: string | null
+        detalle: string | null
+        actor: string | null
+        created_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        case_id: string
+        tipo: string
+        estado: string | null | undefined
+        detalle: string | null | undefined
+        actor: string | null | undefined
+        created_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        case_id: string | undefined
+        tipo: string | undefined
+        estado: string | undefined
+        detalle: string | undefined
+        actor: string | undefined
+        created_at: string | undefined
+      }
+    }
+    RecoveryExports: {
+      Row: {
+        id: string
+        tenant_id: string
+        agency_id: string | null
+        tipo: string
+        filas: number
+        huella: string | null
+        detalle: Json
+        actor: string | null
+        created_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        agency_id: string | null | undefined
+        tipo: string
+        filas: number | undefined
+        huella: string | null | undefined
+        detalle: Json
+        actor: string | null | undefined
+        created_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        agency_id: string | undefined
+        tipo: string | undefined
+        filas: number | undefined
+        huella: string | undefined
+        detalle: Json | undefined
+        actor: string | undefined
+        created_at: string | undefined
+      }
+    }
     ReelDrafts: {
       Row: {
         id: string
@@ -6007,6 +6520,7 @@ export type EsquemaPublico = {
         student_document_number: string | null
         tenant_id: string
         payment_proof_path: string | null
+        attributed_launch_id: string | null
       }
       Insert: {
         id: string | undefined
@@ -6065,6 +6579,7 @@ export type EsquemaPublico = {
         student_document_number: string | null | undefined
         tenant_id: string
         payment_proof_path: string | null | undefined
+        attributed_launch_id: string | null | undefined
       }
       Update: {
         id: string | undefined
@@ -6123,6 +6638,7 @@ export type EsquemaPublico = {
         student_document_number: string | undefined
         tenant_id: string | undefined
         payment_proof_path: string | undefined
+        attributed_launch_id: string | undefined
       }
     }
     SalesTramos: {
@@ -6680,6 +7196,248 @@ export type EsquemaPublico = {
         created_at: string | undefined
       }
     }
+    StudentFormationMilestones: {
+      Row: {
+        id: string
+        tenant_id: string
+        formation_id: string
+        milestone: string
+        achieved_at: string
+        source: string
+        created_by: string | null
+        created_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        formation_id: string
+        milestone: string
+        achieved_at: string | undefined
+        source: string | undefined
+        created_by: string | null | undefined
+        created_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        formation_id: string | undefined
+        milestone: string | undefined
+        achieved_at: string | undefined
+        source: string | undefined
+        created_by: string | undefined
+        created_at: string | undefined
+      }
+    }
+    StudentFormations: {
+      Row: {
+        id: string
+        tenant_id: string
+        sale_id: string
+        program_name: string
+        edition: string | null
+        cohort: string | null
+        start_date: string | null
+        source_platform: string
+        access_url: string | null
+        access_active: boolean
+        hub_token: string
+        created_by: string | null
+        created_at: string
+        updated_at: string
+        hub_first_view_at: string | null
+        hub_last_view_at: string | null
+        hub_tracking_since: string
+        referral_code: string | null
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        sale_id: string
+        program_name: string
+        edition: string | null | undefined
+        cohort: string | null | undefined
+        start_date: string | null | undefined
+        source_platform: string | undefined
+        access_url: string | null | undefined
+        access_active: boolean | undefined
+        hub_token: string | undefined
+        created_by: string | null | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+        hub_first_view_at: string | null | undefined
+        hub_last_view_at: string | null | undefined
+        hub_tracking_since: string | undefined
+        referral_code: string | null | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        sale_id: string | undefined
+        program_name: string | undefined
+        edition: string | undefined
+        cohort: string | undefined
+        start_date: string | undefined
+        source_platform: string | undefined
+        access_url: string | undefined
+        access_active: boolean | undefined
+        hub_token: string | undefined
+        created_by: string | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+        hub_first_view_at: string | undefined
+        hub_last_view_at: string | undefined
+        hub_tracking_since: string | undefined
+        referral_code: string | undefined
+      }
+    }
+    StudentGamificationConfig: {
+      Row: {
+        tenant_id: string
+        activa: boolean
+        ranking_activo: boolean
+        puntos_hito: Json
+        puntos_racha: number
+        racha_minima: number
+        created_at: string
+        updated_at: string
+      }
+      Insert: {
+        tenant_id: string
+        activa: boolean | undefined
+        ranking_activo: boolean | undefined
+        puntos_hito: Json
+        puntos_racha: number | undefined
+        racha_minima: number | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        tenant_id: string | undefined
+        activa: boolean | undefined
+        ranking_activo: boolean | undefined
+        puntos_hito: Json | undefined
+        puntos_racha: number | undefined
+        racha_minima: number | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+    }
+    StudentGamificationDays: {
+      Row: {
+        tenant_id: string
+        formation_id: string
+        day: string
+        created_at: string
+      }
+      Insert: {
+        tenant_id: string
+        formation_id: string
+        day: string
+        created_at: string | undefined
+      }
+      Update: {
+        tenant_id: string | undefined
+        formation_id: string | undefined
+        day: string | undefined
+        created_at: string | undefined
+      }
+    }
+    StudentGamificationOptin: {
+      Row: {
+        tenant_id: string
+        formation_id: string
+        alias: string
+        created_at: string
+        updated_at: string
+      }
+      Insert: {
+        tenant_id: string
+        formation_id: string
+        alias: string
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        tenant_id: string | undefined
+        formation_id: string | undefined
+        alias: string | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+    }
+    StudentGamificationPoints: {
+      Row: {
+        id: string
+        tenant_id: string
+        formation_id: string
+        source_key: string
+        points: number
+        reason: string
+        created_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        formation_id: string
+        source_key: string
+        points: number
+        reason: string
+        created_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        formation_id: string | undefined
+        source_key: string | undefined
+        points: number | undefined
+        reason: string | undefined
+        created_at: string | undefined
+      }
+    }
+    StudentHubResources: {
+      Row: {
+        id: string
+        tenant_id: string
+        formation_id: string
+        step_id: string | null
+        kind: string
+        title: string
+        description: string | null
+        url: string
+        position: number
+        created_by: string | null
+        created_at: string
+        updated_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        formation_id: string
+        step_id: string | null | undefined
+        kind: string
+        title: string
+        description: string | null | undefined
+        url: string
+        position: number | undefined
+        created_by: string | null | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        formation_id: string | undefined
+        step_id: string | undefined
+        kind: string | undefined
+        title: string | undefined
+        description: string | undefined
+        url: string | undefined
+        position: number | undefined
+        created_by: string | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+    }
     StudentJourneyProgress: {
       Row: {
         tenant_id: string
@@ -6737,6 +7495,424 @@ export type EsquemaPublico = {
         name: string | undefined
         position: number | undefined
         is_terminal: boolean | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+    }
+    StudentMissionCompletions: {
+      Row: {
+        tenant_id: string
+        mission_id: string
+        formation_id: string
+        completed_at: string
+        created_by: string | null
+      }
+      Insert: {
+        tenant_id: string
+        mission_id: string
+        formation_id: string
+        completed_at: string | undefined
+        created_by: string | null | undefined
+      }
+      Update: {
+        tenant_id: string | undefined
+        mission_id: string | undefined
+        formation_id: string | undefined
+        completed_at: string | undefined
+        created_by: string | undefined
+      }
+    }
+    StudentMissions: {
+      Row: {
+        id: string
+        tenant_id: string
+        title: string
+        description: string | null
+        points: number
+        active: boolean
+        created_by: string | null
+        created_at: string
+        updated_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        title: string
+        description: string | null | undefined
+        points: number
+        active: boolean | undefined
+        created_by: string | null | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        title: string | undefined
+        description: string | undefined
+        points: number | undefined
+        active: boolean | undefined
+        created_by: string | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+    }
+    StudentOutreachLog: {
+      Row: {
+        id: string
+        tenant_id: string
+        formation_id: string
+        channel: string
+        template_key: string
+        message: string
+        outcome: string
+        notes: string | null
+        contacted_at: string
+        created_by: string | null
+        created_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        formation_id: string
+        channel: string
+        template_key: string
+        message: string
+        outcome: string
+        notes: string | null | undefined
+        contacted_at: string | undefined
+        created_by: string | null | undefined
+        created_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        formation_id: string | undefined
+        channel: string | undefined
+        template_key: string | undefined
+        message: string | undefined
+        outcome: string | undefined
+        notes: string | undefined
+        contacted_at: string | undefined
+        created_by: string | undefined
+        created_at: string | undefined
+      }
+    }
+    StudentReferralConfig: {
+      Row: {
+        tenant_id: string
+        activa: boolean
+        enlace_base: string | null
+        recompensa_momento: string
+        recompensa_descripcion: string | null
+        created_at: string
+        updated_at: string
+      }
+      Insert: {
+        tenant_id: string
+        activa: boolean | undefined
+        enlace_base: string | null | undefined
+        recompensa_momento: string | undefined
+        recompensa_descripcion: string | null | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        tenant_id: string | undefined
+        activa: boolean | undefined
+        enlace_base: string | undefined
+        recompensa_momento: string | undefined
+        recompensa_descripcion: string | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+    }
+    StudentReferrals: {
+      Row: {
+        id: string
+        tenant_id: string
+        formation_id: string
+        code: string
+        contact_id: string
+        sale_id: string | null
+        status: string
+        reward_paid_at: string | null
+        reward_note: string | null
+        created_at: string
+        updated_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        formation_id: string
+        code: string
+        contact_id: string
+        sale_id: string | null | undefined
+        status: string | undefined
+        reward_paid_at: string | null | undefined
+        reward_note: string | null | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        formation_id: string | undefined
+        code: string | undefined
+        contact_id: string | undefined
+        sale_id: string | undefined
+        status: string | undefined
+        reward_paid_at: string | undefined
+        reward_note: string | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+    }
+    StudentReviews: {
+      Row: {
+        id: string
+        tenant_id: string
+        formation_id: string
+        milestone: string
+        status: string
+        rating: number | null
+        title: string | null
+        body: string | null
+        use_permission: boolean
+        publish_landing: boolean
+        requested_at: string
+        submitted_at: string | null
+        reviewed_at: string | null
+        reviewed_by: string | null
+        created_by: string | null
+        created_at: string
+        updated_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        formation_id: string
+        milestone: string | undefined
+        status: string | undefined
+        rating: number | null | undefined
+        title: string | null | undefined
+        body: string | null | undefined
+        use_permission: boolean | undefined
+        publish_landing: boolean | undefined
+        requested_at: string | undefined
+        submitted_at: string | null | undefined
+        reviewed_at: string | null | undefined
+        reviewed_by: string | null | undefined
+        created_by: string | null | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        formation_id: string | undefined
+        milestone: string | undefined
+        status: string | undefined
+        rating: number | undefined
+        title: string | undefined
+        body: string | undefined
+        use_permission: boolean | undefined
+        publish_landing: boolean | undefined
+        requested_at: string | undefined
+        submitted_at: string | undefined
+        reviewed_at: string | undefined
+        reviewed_by: string | undefined
+        created_by: string | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+    }
+    StudentSessionQuality: {
+      Row: {
+        tenant_id: string
+        session_id: string
+        audio: boolean
+        imagen: boolean
+        orden: boolean
+        claridad: boolean
+        materiales: boolean
+        notes: string | null
+        reviewed_by: string | null
+        reviewed_at: string
+        created_at: string
+        updated_at: string
+      }
+      Insert: {
+        tenant_id: string
+        session_id: string
+        audio: boolean
+        imagen: boolean
+        orden: boolean
+        claridad: boolean
+        materiales: boolean
+        notes: string | null | undefined
+        reviewed_by: string | null | undefined
+        reviewed_at: string | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        tenant_id: string | undefined
+        session_id: string | undefined
+        audio: boolean | undefined
+        imagen: boolean | undefined
+        orden: boolean | undefined
+        claridad: boolean | undefined
+        materiales: boolean | undefined
+        notes: string | undefined
+        reviewed_by: string | undefined
+        reviewed_at: string | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+    }
+    StudentSessionRatings: {
+      Row: {
+        id: string
+        tenant_id: string
+        session_id: string
+        formation_id: string
+        class_rating: number
+        teacher_rating: number | null
+        comment: string | null
+        created_at: string
+        updated_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        session_id: string
+        formation_id: string
+        class_rating: number
+        teacher_rating: number | null | undefined
+        comment: string | null | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        session_id: string | undefined
+        formation_id: string | undefined
+        class_rating: number | undefined
+        teacher_rating: number | undefined
+        comment: string | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+    }
+    StudentSessions: {
+      Row: {
+        id: string
+        tenant_id: string
+        formation_id: string
+        title: string
+        kind: string
+        module: string | null
+        teacher: string | null
+        held_at: string
+        url: string | null
+        created_by: string | null
+        created_at: string
+        updated_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        formation_id: string
+        title: string
+        kind: string | undefined
+        module: string | null | undefined
+        teacher: string | null | undefined
+        held_at: string
+        url: string | null | undefined
+        created_by: string | null | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        formation_id: string | undefined
+        title: string | undefined
+        kind: string | undefined
+        module: string | undefined
+        teacher: string | undefined
+        held_at: string | undefined
+        url: string | undefined
+        created_by: string | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+    }
+    StudentSourceConnectors: {
+      Row: {
+        tenant_id: string
+        platform: string
+        priority: number
+        created_at: string
+        updated_at: string
+      }
+      Insert: {
+        tenant_id: string
+        platform: string
+        priority: number
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        tenant_id: string | undefined
+        platform: string | undefined
+        priority: number | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+    }
+    StudentVideoTestimonials: {
+      Row: {
+        id: string
+        tenant_id: string
+        formation_id: string
+        video_url: string
+        use_permission: boolean
+        publish_landing: boolean
+        status: string
+        submitted_at: string
+        reviewed_at: string | null
+        reviewed_by: string | null
+        created_at: string
+        updated_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        formation_id: string
+        video_url: string
+        use_permission: boolean | undefined
+        publish_landing: boolean | undefined
+        status: string | undefined
+        submitted_at: string | undefined
+        reviewed_at: string | null | undefined
+        reviewed_by: string | null | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        formation_id: string | undefined
+        video_url: string | undefined
+        use_permission: boolean | undefined
+        publish_landing: boolean | undefined
+        status: string | undefined
+        submitted_at: string | undefined
+        reviewed_at: string | undefined
+        reviewed_by: string | undefined
         created_at: string | undefined
         updated_at: string | undefined
       }
