@@ -610,7 +610,7 @@ real y lo que sigue abierto.
 | --- | --- | --- | --- |
 | W0  | Cerrada salvo Sentry | CI corre en cada PR (runs de diciembre en verde); `npm run build` y `npm run dead-code` en uso diario | `OBS-01`: no re-verificado (el conector de Sentry pide iniciar sesión) |
 | W1  | Cerrada | Sin cambios desde el 27-nov; sin hallazgos abiertos | Nada |
-| W2  | Cerrada salvo `W2-06` | Advisor security hoy: `auth_leaked_password_protection` (1) sigue activo. Avisos nuevos: `student_journey_asignar_paso_inicial` y `student_journey_mover_a_impagos` (SECURITY DEFINER) ejecutables por `anon` (`SEG-09`) | `W2-06` (panel de Alex) y `SEG-09` |
+| W2  | Cerrada salvo `W2-06` | Advisor security hoy: `auth_leaked_password_protection` (1) sigue activo. `SEG-09` resuelto: `anon` 3→1 (`public_tenant_branding`) y `authenticated` 21→19 tras revocar `EXECUTE` a las dos funciones trigger del journey (`20261223010000`) | `W2-06` (panel de Alex) |
 | W3  | Cerrada salvo residual de `REF-01` | #667 (`96c0bd57`) corrige el tope acumulado y el clawback; test `tests/devoluciones-parciales-comisiones.test.mjs`. La ruta no tiene clave de idempotencia | `REF-01` residual: dos envíos simultáneos pueden pasar el tope |
 | W4  | Cerrada | Sin hallazgos abiertos nuevos | Nada |
 | W5  | Cerrada | Sin hallazgos abiertos nuevos | Nada |
@@ -627,7 +627,6 @@ real y lo que sigue abierto.
 | --- | --- | --- |
 | `OBS-01` | Verificar DSN de Sentry y provocar un error controlado | Sin re-chequear: el conector de Sentry devolvió error de inicio de sesión |
 | `W2-06` | Activar «Leaked password protection» en Supabase Auth | `TESTED` 23-dic: advisor `auth_leaked_password_protection`, 1 finding |
-| `SEG-09` | Revisar las dos funciones trigger `SECURITY DEFINER` nuevas ejecutables por `anon` | `TESTED` 23-dic: advisor `anon_security_definer_function_executable` pasa de 1 a 3 findings |
 | `REF-01` | Decidir si se añade clave de idempotencia a `refunds/create` | `INSPECTED` 23-dic: tope y acumulado corregidos (#667); sin clave de idempotencia |
 | `DEP-01` | Migrar `@anthropic-ai/sdk` a 1.x | `INSPECTED` 23-dic: `package.json` sigue en `^0.137.0` |
 | `OPS-04` | Añadir `BACKUP_DATABASE_URL` y `BACKUP_PASSPHRASE` en GitHub Actions | `VERIFIED` 23-dic (`gh run view 51036238534`): «Faltan BACKUP_DATABASE_URL / BACKUP_PASSPHRASE»; falla cada noche desde el 20-dic |
