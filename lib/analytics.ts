@@ -5,7 +5,7 @@ import { esOrigenDeRegistro, etiquetaDeCanal, SIN_CANAL } from '@/lib/contacts/c
 import { isAttended, isCancelled, isNoShow } from '@/lib/appointments/status'
 import { esReservaAbierta } from '@/lib/metrics/agregados'
 import { inPeriod, type PeriodRange } from '@/lib/filters/period'
-import { resolveMetaAttribution, type MetaAttributionCatalog } from '@/lib/meta/ad-attribution'
+import { esSenalMeta, resolveMetaAttribution, utmLegible, type MetaAttributionCatalog } from '@/lib/meta/ad-attribution'
 
 /**
  * FECHA REAL DE UN LEAD — para el filtro de periodo de cualquier métrica de leads.
@@ -547,29 +547,41 @@ export function funnelByCampaignAndAd(
   // Mismo criterio que funnelBySource: el toque PRIMARIO manda (es el que decide qué trajo al
   // lead), un contacto con varios toques registrados no se cuenta más de una vez.
   const primaryFirst = [...attributions].sort((a, b) => Number(b.is_primary) - Number(a.is_primary))
-  const porContacto = new Map<string, ReturnType<typeof resolveMetaAttribution>>()
+  const porContacto = new Map<string, { r: ReturnType<typeof resolveMetaAttribution>; a: AttributionRow }>()
   for (const a of primaryFirst) {
     if (porContacto.has(a.contact_id)) continue
-    porContacto.set(a.contact_id, resolveMetaAttribution(a, catalog))
+    porContacto.set(a.contact_id, { r: resolveMetaAttribution(a, catalog), a })
   }
 
+  // Nombre de campaña/anuncio que SÍ trae el UTM cuando el catálogo de Meta aún no lo resolvió.
+  // Solo se usa con señal de Meta (ID de campaña en utm_source o canal Meta): un utm_campaign
+  // 'organic' de tráfico directo no se convierte en nombre de campaña.
+  const nombreCampana = (r: ReturnType<typeof resolveMetaAttribution>, a: AttributionRow) =>
+    r.campaign.name ?? (esSenalMeta(a.utm_source) ? utmLegible(a.utm_campaign) : null)
+  const nombreAnuncio = (r: ReturnType<typeof resolveMetaAttribution>, a: AttributionRow) =>
+    r.ad.name ?? (esSenalMeta(a.utm_source) ? utmLegible(a.utm_content) : null)
+
   const SIN_CAMPANA = '__sin_campana__'
-  const claveDe = (r: ReturnType<typeof resolveMetaAttribution> | undefined) =>
-    r
-      ? `${r.campaign.externalId ?? r.campaign.name ?? SIN_CAMPANA}::${r.ad.externalId ?? r.ad.name ?? ''}`
+  const claveDe = (item: { r: ReturnType<typeof resolveMetaAttribution>; a: AttributionRow } | undefined) =>
+    item
+      ? `${item.r.campaign.externalId ?? nombreCampana(item.r, item.a) ?? SIN_CAMPANA}::${
+          item.r.ad.externalId ?? nombreAnuncio(item.r, item.a) ?? ''
+        }`
       : SIN_CAMPANA
 
   const map = new Map<string, CampaignAdFunnelRow>()
-  const ensure = (r: ReturnType<typeof resolveMetaAttribution> | undefined) => {
-    const key = claveDe(r)
+  const ensure = (item: { r: ReturnType<typeof resolveMetaAttribution>; a: AttributionRow } | undefined) => {
+    const key = claveDe(item)
     const existing = map.get(key)
     if (existing) return existing
+    const r = item?.r
+    const a = item?.a
     const row: CampaignAdFunnelRow = {
       campaignExternalId: r?.campaign.externalId ?? null,
-      campaignName: r?.campaign.name ?? null,
+      campaignName: item && a ? nombreCampana(item.r, a) : null,
       campaignResolved: r?.campaign.resolved ?? false,
       adExternalId: r?.ad.externalId ?? null,
-      adName: r?.ad.name ?? null,
+      adName: item && a ? nombreAnuncio(item.r, a) : null,
       adResolved: r?.ad.resolved ?? false,
       leads: 0,
       appointments: 0,

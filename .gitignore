@@ -59,3 +59,6 @@ playwright-report/
 # Capturas de verificación visual: artefacto local de una sesión de QA, nunca al repo
 # (pueden mostrar datos de subcuenta y no son código ni documentación).
 verificacion-visual-*/
+
+# Copias de trabajo locales de otros agentes (no se versionan)
+/.worktrees/

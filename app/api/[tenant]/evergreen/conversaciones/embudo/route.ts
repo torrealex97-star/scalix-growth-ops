@@ -54,12 +54,15 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
   const listaEnlaces = enlacesDelGuion(leerConfigAgente((cfg as { value?: string } | null)?.value ?? null).guion)
   // Los comodines del enlace (_ y %) se buscan como texto literal.
   // Además de los enlaces del guion, cualquier enlace personal de setter o closer (llevan `utm_term=`).
-  const patronesEnlace = [...listaEnlaces.map((e) => `%${escaparLike(e)}%`), `%${escaparLike('utm_term=')}%`]
+  const patronesEnlace =
+    listaEnlaces.length === 0
+      ? []
+      : [...listaEnlaces.map((e) => `%${escaparLike(e)}%`), `%${escaparLike('utm_term=')}%`]
 
   const canal = req.nextUrl.searchParams.get('canal')
   let consulta = sb
     .from('conversations')
-    .select('id,contact_id,created_at,labels')
+    .select('id,contact_id,created_at,labels,assignee_id,assignee_name')
     .eq('tenant_id', tenantId)
     .gte('last_message_at', desde)
   if (canal === 'instagram' || canal === 'tiktok') consulta = consulta.eq('channel', canal)
@@ -70,7 +73,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
 
   const mensajes: FilaMensajeE[] = []
   const origenes: FilaOrigenE[] = []
-  let enlaces: FilaEnlaceE[] | null = []
+  let enlaces: FilaEnlaceE[] | null = listaEnlaces.length === 0 ? null : []
   for (let i = 0; i < conversaciones.length && mensajes.length < TOPE_FILAS; i += LOTE) {
     const ids = conversaciones.slice(i, i + LOTE).map((c) => c.id)
     const [m, o, ...ls] = await Promise.all([
@@ -126,11 +129,12 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
   const ids = contactos.slice(0, TOPE_CONTACTOS)
   let citas: FilaCitaE[] | null = []
   let ventas: FilaVentaE[] | null = []
+  const nombresSetter: Record<string, string> = {}
   if (ids.length > 0) {
-    const [c, v] = await Promise.all([
+    const [c, v, u] = await Promise.all([
       sb
         .from('appointments')
-        .select('contact_id,created_at,status')
+        .select('contact_id,created_at,status,setter_id')
         .eq('tenant_id', tenantId)
         .in('contact_id', ids)
         .gte('created_at', desde)
@@ -142,7 +146,15 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
         .in('contact_id', ids)
         .gte('sale_date', desde.slice(0, 10))
         .limit(5000),
+      sb
+        .from('users')
+        .select('id,full_name,tenant_members!inner(tenant_id)')
+        .eq('tenant_members.tenant_id', tenantId)
+        .limit(500),
     ])
+    for (const row of (u.data ?? []) as { id: string; full_name: string | null }[]) {
+      if (row.full_name) nombresSetter[row.id] = row.full_name
+    }
     citas = c.error ? null : ((c.data ?? []) as FilaCitaE[])
     ventas = v.error
       ? null
@@ -157,7 +169,17 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     if ((c.data?.length ?? 0) >= 5000 || (v.data?.length ?? 0) >= 5000) parcial = true
   }
 
-  const entrada = { conversaciones, mensajes, enlaces, origenes, citas, ventas, dias, ahora }
+  const entrada = {
+    conversaciones,
+    mensajes,
+    enlaces,
+    origenes,
+    citas,
+    ventas,
+    dias,
+    ahora,
+    nombresSetter,
+  }
   return NextResponse.json({
     periodoDias: dias,
     parcial,

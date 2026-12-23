@@ -76,10 +76,11 @@ test('Marketing contiene el hub de métricas, Instagram, Contenido, Colaboradore
   const marketingEnd = nav.indexOf("dept: 'producto'", marketingStart)
   const marketingSection = nav.slice(marketingStart, marketingEnd)
 
-  assert.match(marketingSection, /label: 'Métricas y KPIs'/)
+  assert.match(marketingSection, /label: 'Métricas y KPIs'[^}]*href: '\/marketing\/adquisicion\/campanas\?view=meta'/)
   assert.doesNotMatch(marketingSection, /label: 'Adquisición'/)
   assert.match(marketingSection, /label: 'Campañas',\n\s+href: '\/marketing\/adquisicion\/campanas'/)
-  assert.match(marketingSection, /label: 'Instagram'/)
+  assert.doesNotMatch(marketingSection, /label: 'Instagram'/)
+  assert.match(marketingSection, /label: 'Rendimiento \(Instagram\)'/)
   assert.match(marketingSection, /label: 'Contenido'/)
   assert.match(marketingSection, /label: 'Colaboradoras'/)
   assert.match(marketingSection, /label: 'Conversaciones'/)

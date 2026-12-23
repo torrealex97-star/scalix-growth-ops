@@ -150,7 +150,8 @@ export default function CampaignsPage() {
   const [syncing, setSyncing] = useState(false)
   const [syncingDaily, setSyncingDaily] = useState(false)
   const [migrating, setMigrating] = useState(false)
-  const [view, setView] = useState<'revenue' | 'meta' | 'campaigns' | 'ads'>('revenue')
+  const view = readEnum(urlFilters.get('view'), ['revenue', 'meta', 'campaigns', 'ads'] as const, 'revenue')
+  const setView = (v: typeof view) => urlFilters.set({ view: v === 'revenue' ? null : v })
   const [syncingAds, setSyncingAds] = useState(false)
   const [adsVersion, setAdsVersion] = useState(0)
   const [targets, setTargets] = useState<CampaignTargets | null>(null)
@@ -688,7 +689,7 @@ export default function CampaignsPage() {
         </div>
       </div>
 
-      <div className="flex w-full overflow-x-auto rounded-lg border border-border bg-card p-1 text-sm sm:inline-flex sm:w-auto">
+      <div className="flex w-full flex-wrap rounded-lg border border-border bg-card p-1 text-sm sm:inline-flex sm:w-auto sm:flex-nowrap">
         <button
           onClick={() => setView('revenue')}
           className={`shrink-0 px-4 py-1.5 rounded-md transition ${view === 'revenue' ? 'bg-brand-600 text-white' : 'text-muted-foreground hover:text-foreground'}`}
@@ -715,60 +716,58 @@ export default function CampaignsPage() {
         </button>
       </div>
 
-      {(view === 'revenue' || view === 'meta' || view === 'campaigns' || view === 'ads') && (
-        <PeriodFilterBar
-          preset={periodPreset}
-          onPresetChange={setPeriodPreset}
-          customFrom={customFrom}
-          customTo={customTo}
-          onCustomFromChange={setCustomFrom}
-          onCustomToChange={setCustomTo}
-          onClear={() => {
-            setPeriodPreset('all')
-            setCustomFrom('')
-            setCustomTo('')
-            setAccountFilter('all')
-            setSelectedCampaignIds([])
-          }}
-          hasActiveFilters={periodPreset !== 'all' || accountFilter !== 'all' || selectedCampaignIds.length > 0}
-        >
-          {accounts.length > 1 && (
-            <div className="space-y-1.5">
-              <label htmlFor="campaign-account-filter" className="block text-xs text-muted-foreground">
-                Cuenta publicitaria
-              </label>
-              <select
-                id="campaign-account-filter"
-                value={accountFilter}
-                onChange={(e) => {
-                  setAccountFilter(e.target.value)
-                  setSelectedCampaignIds([])
-                }}
-                className="h-9 w-full rounded-lg border border-border bg-muted px-3 text-sm text-foreground focus:border-brand-500 focus:outline-none"
-              >
-                <option value="all">Todas ({accounts.length})</option>
-                {accounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-          <div className="min-w-0 space-y-1.5">
-            <span className="block text-xs text-muted-foreground">Campañas</span>
-            <MultiSelect
-              options={campaignOptions}
-              value={selectedCampaignIds}
-              onChange={setSelectedCampaignIds}
-              placeholder="Campañas"
-              allLabel={`Todas (${campaignOptions.length})`}
-              searchPlaceholder="Buscar campaña…"
-              className="h-9 w-full min-w-0"
-            />
+      <PeriodFilterBar
+        preset={periodPreset}
+        onPresetChange={setPeriodPreset}
+        customFrom={customFrom}
+        customTo={customTo}
+        onCustomFromChange={setCustomFrom}
+        onCustomToChange={setCustomTo}
+        onClear={() => {
+          setPeriodPreset('all')
+          setCustomFrom('')
+          setCustomTo('')
+          setAccountFilter('all')
+          setSelectedCampaignIds([])
+        }}
+        hasActiveFilters={periodPreset !== 'all' || accountFilter !== 'all' || selectedCampaignIds.length > 0}
+      >
+        {accounts.length > 1 && (
+          <div className="space-y-1.5">
+            <label htmlFor="campaign-account-filter" className="block text-xs text-muted-foreground">
+              Cuenta publicitaria
+            </label>
+            <select
+              id="campaign-account-filter"
+              value={accountFilter}
+              onChange={(e) => {
+                setAccountFilter(e.target.value)
+                setSelectedCampaignIds([])
+              }}
+              className="h-9 w-full rounded-lg border border-border bg-muted px-3 text-sm text-foreground focus:border-brand-500 focus:outline-none"
+            >
+              <option value="all">Todas ({accounts.length})</option>
+              {accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
           </div>
-        </PeriodFilterBar>
-      )}
+        )}
+        <div className="min-w-0 space-y-1.5">
+          <span className="block text-xs text-muted-foreground">Campañas</span>
+          <MultiSelect
+            options={campaignOptions}
+            value={selectedCampaignIds}
+            onChange={setSelectedCampaignIds}
+            placeholder="Campañas"
+            allLabel={`Todas (${campaignOptions.length})`}
+            searchPlaceholder="Buscar campaña…"
+            className="h-9 w-full min-w-0"
+          />
+        </div>
+      </PeriodFilterBar>
 
       {view === 'revenue' && (
         <RevenueAttributionView
