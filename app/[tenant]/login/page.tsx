@@ -82,7 +82,9 @@ export default function LoginPage() {
 
     try {
       const supabase = createClient()
-      const { error: authError } = await supabase.auth.signInWithPassword({ email, password })
+      // Un espacio o una mayúscula del teclado del móvil no puede dar «correo o contraseña incorrectos».
+      const emailLimpio = email.trim().toLowerCase()
+      const { error: authError } = await supabase.auth.signInWithPassword({ email: emailLimpio, password })
 
       if (authError) {
         setError(authErrorMessage(authError))
