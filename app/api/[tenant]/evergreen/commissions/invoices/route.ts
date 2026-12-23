@@ -1,6 +1,14 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 import { analizarFactura, type FacturaAnalizada } from '@/lib/ai/invoice-analysis'
+import {
+  fallosDeValidacion,
+  importeComisionesEsperado,
+  lecturaDeExtraido,
+  validarFactura,
+  type FilaComision,
+} from '@/lib/ai/invoice-validate'
+import { sumarMes } from '@/lib/commissions/facturas-meses'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { accionRevisionValida, esUuid, notaRevisionValida } from '@/lib/commissions/factura-revision'
 import { leerInformeCaller } from '@/lib/cold-calling/facturacion'
@@ -91,7 +99,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     // D9 (docs/MONEY.md): quien no comisiona no factura comisiones.
     const { data: persona, error: personaErr } = await sb
       .from('users')
-      .select('full_name, pays_commissions, roles(key)')
+      .select('full_name, pays_commissions, roles(key), dni, address')
       .eq('id', auth.userId)
       .maybeSingle()
     if (personaErr)
@@ -103,6 +111,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     const nombre = String((persona as { full_name?: string | null }).full_name ?? '')
     const rolCrudo = (persona as { roles?: { key?: string } | { key?: string }[] | null }).roles
     const rolClave = (Array.isArray(rolCrudo) ? rolCrudo[0]?.key : rolCrudo?.key) ?? null
+    const ficha = {
+      nombre: nombre || null,
+      dni: (persona as { dni?: string | null }).dni ?? null,
+      direccion: (persona as { address?: string | null }).address ?? null,
+    }
 
     // El archivo tiene que existir de verdad en la carpeta de esa persona.
     const carpeta = `${auth.tenantId}/${CARPETA_FACTURAS}/${auth.userId}`
@@ -177,6 +190,30 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       )
     }
 
+    // Comisiones del mes para contrastar el importe de la factura. Si no se pueden leer NO se compara:
+    // un hueco no es un cero, y este aviso no puede bloquear la subida.
+    let importeEsperado: number | null | undefined = undefined
+    const { data: comisiones, error: comisionesErr } = await sb
+      .from('commissions')
+      .select('commission_amount, status, direction, liquidation_month')
+      .eq('tenant_id', auth.tenantId)
+      .eq('user_id', auth.userId)
+      .gte('liquidation_month', periodo.ym)
+      .lt('liquidation_month', sumarMes(periodo.ym, 1))
+    if (!comisionesErr) importeEsperado = importeComisionesEsperado((comisiones ?? []) as FilaComision[], periodo.ym)
+
+    const validacion = validarFactura({
+      ficha,
+      factura: {
+        numero: extraido?.invoice_number ?? null,
+        importe: importe.amount,
+        importeEsperado,
+        tienePdf: true,
+      },
+      lectura: lecturaDeExtraido(extraido),
+    })
+    const avisosValidacion = fallosDeValidacion(validacion)
+
     const { data: factura, error: invErr } = await sb
       .from('commission_invoices')
       .upsert(
@@ -222,7 +259,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
         amount: importe.amount,
         rutaFactura: path,
         extraido,
-        notasExtra: [importe.nota, extraido ? null : motivoIa ? `Sin lectura de IA: ${motivoIa}.` : null],
+        notasExtra: [
+          importe.nota,
+          extraido ? null : motivoIa ? `Sin lectura de IA: ${motivoIa}.` : null,
+          avisosValidacion.length ? `Revisar factura: ${avisosValidacion.join(' · ')}` : null,
+        ],
       })
       const actualizar = async (id: string) => {
         const { error } = await sb
@@ -270,6 +311,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       importe: importe.amount,
       analizadaConIa: !!extraido,
       avisoIa: extraido ? null : motivoIa,
+      validacion,
     })
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : 'Error interno' }, { status: 500 })
