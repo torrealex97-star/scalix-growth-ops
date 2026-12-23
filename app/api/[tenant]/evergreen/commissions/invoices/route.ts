@@ -12,6 +12,7 @@ import { sumarMes } from '@/lib/commissions/facturas-meses'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { accionRevisionValida, esUuid, notaRevisionValida } from '@/lib/commissions/factura-revision'
 import { leerInformeCaller } from '@/lib/cold-calling/facturacion'
+import { anexarPrivados } from '@/lib/user-private'
 import {
   autoSourceFactura,
   autoSourceSueldo,
@@ -99,7 +100,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     // D9 (docs/MONEY.md): quien no comisiona no factura comisiones.
     const { data: persona, error: personaErr } = await sb
       .from('users')
-      .select('full_name, pays_commissions, roles(key), dni, address')
+      .select('full_name, pays_commissions, roles(key)')
       .eq('id', auth.userId)
       .maybeSingle()
     if (personaErr)
@@ -111,10 +112,18 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     const nombre = String((persona as { full_name?: string | null }).full_name ?? '')
     const rolCrudo = (persona as { roles?: { key?: string } | { key?: string }[] | null }).roles
     const rolClave = (Array.isArray(rolCrudo) ? rolCrudo[0]?.key : rolCrudo?.key) ?? null
+    // DNI y dirección viven en `user_private` (ver lib/user-private.ts), no en `users`.
+    const [personaConPrivados] = await anexarPrivados(sb, [
+      { ...persona, id: auth.userId } as typeof persona & {
+        id: string
+        dni?: string | null
+        address?: string | null
+      },
+    ])
     const ficha = {
       nombre: nombre || null,
-      dni: (persona as { dni?: string | null }).dni ?? null,
-      direccion: (persona as { address?: string | null }).address ?? null,
+      dni: personaConPrivados?.dni ?? null,
+      direccion: personaConPrivados?.address ?? null,
     }
 
     // El archivo tiene que existir de verdad en la carpeta de esa persona.

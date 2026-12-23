@@ -184,8 +184,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       let trackingCode: string | null = null
       if (necesitaTrackingCode(roleKey)) {
         const codigo = await asegurarCodigoTracking(supabase, { userId, roleKey })
-        if (codigo.ok) trackingCode = codigo.codigo
-        else console.error('[invite] no se pudo asignar el código de tracking:', codigo.error)
+        if (!codigo.ok) {
+          // Sin código no hay enlace personal ni atribución: se revierte el alta recién creada en vez de
+          // dejar una ficha a medias. En recovery la identidad es previa y no se borra.
+          if (linkType === 'invite') await supabase.auth.admin.deleteUser(userId)
+          return NextResponse.json(
+            { error: `No se pudo asignar el código de tracking: ${codigo.error}` },
+            { status: 500 }
+          )
+        }
+        trackingCode = codigo.codigo
       }
 
       // ALTA ESTÁNDAR DE COLABORADORA: la ficha (collaborator_profiles) es lo que activa su dashboard

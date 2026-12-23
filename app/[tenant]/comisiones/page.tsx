@@ -36,6 +36,7 @@ type SimpleMember = { id: string; full_name: string }
 type CommissionableMember = SimpleMember & {
   tracking_code: string | null
   affiliate_code: string | null
+  is_active?: boolean | null
   roles?: { key: string } | { key: string }[] | null
 }
 type LinkTemplate = { id: string; name: string; base_url: string; applies_to: string[] | null }
@@ -563,7 +564,7 @@ export default function CommissionsPage() {
     return commissionableMembers.flatMap((m) => {
       const roleKey = Array.isArray(m.roles) ? m.roles[0]?.key : m.roles?.key
       if (!roleKey || !['setter', 'closer', 'cold_caller', 'affiliate'].includes(roleKey)) return []
-      if ((m as { is_active?: boolean | null }).is_active === false) return []
+      if (m.is_active === false) return []
       if (filterMember !== 'all' && m.id !== filterMember) return []
       if (filterType !== 'all' && filterType !== roleKey) return []
       if (nq && !normalizeText(m.full_name || '').includes(nq)) return []

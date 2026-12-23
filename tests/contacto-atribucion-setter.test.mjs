@@ -11,12 +11,12 @@ const page = readFileSync(join(root, 'app/[tenant]/crm/contactos/[id]/page.tsx')
 
 test('la pestaña Atribución del contacto permite asignar el setter de cada agenda', () => {
   assert.match(page, /<h3[^>]*>Setter<\/h3>/)
-  assert.match(page, /handleCambiarSetter\(appt\.id, v\)/)
+  assert.match(page, /cambiarSetter\(appt\.id, v\)/)
   assert.match(page, /appointments\/reassign-setter/)
 })
 
 test('reutiliza la ruta de la agenda (validación de subcuenta) y el mismo criterio de permisos', () => {
-  assert.match(page, /puedeAsignarSetter = puedeGestionarAtribucion \|\| sesion\?\.rol === 'manager'/)
+  assert.match(page, /puedeAsignarSetter = isLeadership\(\(sesion\?\.rol \?\? ''\) as AppRole\)/)
   assert.match(page, /JSON\.stringify\(\{ appointmentId, setterId \}\)/)
 })
 
