@@ -1,6 +1,7 @@
 'use client'
 
 import { ESTADOS_COLABORADOR_ASIGNABLES } from '@/lib/collaborators/estados-asignables'
+import { tenantUsersQuery } from '@/lib/users'
 import { Fragment, useState, useEffect, useMemo } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useRouter, useParams } from 'next/navigation'
@@ -174,6 +175,8 @@ export default function ContactDetailPage() {
   const tenantId = useTenantId()
   const sesion = useSesion()
   const puedeGestionarAtribucion = sesion?.rol === 'admin' || sesion?.rol === 'director'
+  // Mismo criterio que el endpoint reassign-setter (admin/director/manager): afecta a la atribución de comisiones.
+  const puedeAsignarSetter = puedeGestionarAtribucion || sesion?.rol === 'manager'
   const { id } = useParams<{ id: string }>()
   const router = useRouter()
   const [contact, setContact] = useState<Contact | null>(null)
@@ -209,6 +212,9 @@ export default function ContactDetailPage() {
   // Atribución de colaborador (afiliado) por contacto: asignar/quitar desde la ficha (§ override
   // administrativo de app/api/[tenant]/evergreen/colaboradores/attribution).
   const [colaboradores, setColaboradores] = useState<CollaboratorOption[]>([])
+  // Setter por agenda: el setter vive en `appointments.setter_id`, así que se asigna agenda a agenda.
+  const [settersDisponibles, setSettersDisponibles] = useState<{ id: string; full_name: string }[]>([])
+  const [guardandoSetterId, setGuardandoSetterId] = useState<string | null>(null)
   const [editingColaborador, setEditingColaborador] = useState(false)
   const [colaboradorDraft, setColaboradorDraft] = useState<string>('__none__')
   const [colaboradorReason, setColaboradorReason] = useState('')
@@ -399,6 +405,20 @@ export default function ContactDetailPage() {
     setCommissionsContacto((comRes.data as Commission[]) ?? [])
     setCsmEvents((csmRes.data as CsmEvent[]) ?? [])
     setColaboradores((colabRes.data as CollaboratorOption[]) ?? [])
+    if (puedeAsignarSetter) {
+      const { data: usuarios, error: settersError } = await tenantUsersQuery(
+        supabase,
+        tenantId,
+        'id, full_name, roles(key)'
+      ).eq('is_active', true)
+      if (settersError) toast.error('Error al cargar los setters', { description: settersError.message })
+      setSettersDisponibles(
+        ((usuarios ?? []) as unknown as { id: string; full_name: string | null; roles?: { key?: string } | null }[])
+          .filter((u) => u.roles?.key === 'setter')
+          .map((u) => ({ id: u.id, full_name: u.full_name ?? 'Sin nombre' }))
+          .sort((a, b) => a.full_name.localeCompare(b.full_name))
+      )
+    }
     setLoading(false)
   }
 
@@ -469,6 +489,35 @@ export default function ContactDetailPage() {
         : undefined,
     })
     setContact({ ...contact, ...formData, full_name: fullName })
+  }
+
+  const handleCambiarSetter = async (appointmentId: string, value: string) => {
+    const setterId = value === '__none__' ? null : value
+    const actual = appointments.find((a) => a.id === appointmentId)
+    if (!actual || (actual.setter_id ?? null) === setterId) return
+    setGuardandoSetterId(appointmentId)
+    try {
+      const res = await fetch(`/api/${tenant}/evergreen/appointments/reassign-setter`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ appointmentId, setterId }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok || data?.error) throw new Error(data?.error || 'No se pudo asignar el setter')
+      const nuevo = setterId ? (settersDisponibles.find((s) => s.id === setterId) ?? null) : null
+      setAppointments((current) =>
+        current.map((a) =>
+          a.id === appointmentId
+            ? { ...a, setter_id: setterId, setter: nuevo ? { full_name: nuevo.full_name } : null }
+            : a
+        )
+      )
+      toast.success(setterId ? 'Setter asignado' : 'Setter quitado')
+    } catch (err) {
+      toast.error('No se pudo asignar el setter', { description: err instanceof Error ? err.message : undefined })
+    } finally {
+      setGuardandoSetterId(null)
+    }
   }
 
   const handleGuardarColaborador = async () => {
@@ -1104,6 +1153,53 @@ export default function ContactDetailPage() {
               </div>
             )
           })()}
+
+          {/* Setter: vive en la agenda (appointments.setter_id), así que se asigna agenda a agenda con la misma
+              ruta y validación de subcuenta que el detalle de la agenda. */}
+          <div className="dashboard-card p-6 mb-4">
+            <h3 className="text-sm font-medium text-muted-foreground mb-2">Setter</h3>
+            {appointments.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Este contacto aún no tiene agendas. El setter se asigna a la agenda: en cuanto exista una, podrás
+                elegirlo aquí.
+              </p>
+            ) : (
+              <ul className="divide-y divide-border">
+                {appointments.map((appt) => (
+                  <li
+                    key={appt.id}
+                    className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm text-foreground">{formatDateTime(appt.appointment_datetime)}</p>
+                      <p className="text-xs text-muted-foreground">Closer: {appt.closer?.full_name || '—'}</p>
+                    </div>
+                    {puedeAsignarSetter ? (
+                      <Select
+                        value={appt.setter_id ?? '__none__'}
+                        onValueChange={(v) => handleCambiarSetter(appt.id, v)}
+                        disabled={guardandoSetterId === appt.id}
+                      >
+                        <SelectTrigger className="w-full sm:w-64" aria-label="Setter de esta agenda">
+                          <SelectValue placeholder="Sin setter" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="__none__">Sin setter</SelectItem>
+                          {settersDisponibles.map((s) => (
+                            <SelectItem key={s.id} value={s.id}>
+                              {s.full_name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    ) : (
+                      <span className="text-sm text-foreground">{appt.setter?.full_name || 'Sin setter'}</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
 
           {attributions.length === 0 ? (
             <div className="dashboard-card p-8 text-center">
