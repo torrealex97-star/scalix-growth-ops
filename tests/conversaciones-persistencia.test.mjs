@@ -496,7 +496,7 @@ test('la ruta del embudo exige rol de gestión, filtra por subcuenta, acota y de
   assert.match(r, /parcial/)
   // Todas las lecturas filtran por la subcuenta de la sesión, nunca por un id recibido.
   const lecturas = r.match(/\.from\('/g)?.length ?? 0
-  const filtros = r.match(/\.eq\('tenant_id', (sesion\.tenantId|tenantId)\)/g)?.length ?? 0
+  const filtros = r.match(/\.eq\('(tenant_id|tenant_members\.tenant_id)', (sesion\.tenantId|tenantId)\)/g)?.length ?? 0
   assert.ok(lecturas > 0 && filtros >= lecturas, `${filtros} filtros por tenant para ${lecturas} lecturas`)
   // El enlace de agenda se busca en BD (sin traer cuerpos) y los comodines del LIKE se escapan con el helper común.
   assert.match(r, /\.ilike\('body', patron\)/)

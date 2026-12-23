@@ -581,6 +581,19 @@ export default function UnitEconomicsPage() {
     return { totalAdspend, totalCashCollected, totalCustomers, mer, cacGlobal, ltvMedio, ltvCacRatio }
   }, [campanasParaTotales, ventasVisibles, cash])
 
+  // Clientes recurrentes: personas con 2+ ventas activas en todo el histórico. Es una retención
+  // medible con lo que hay (sin inventar cohortes de suscripción que esta vista no tiene).
+  const clientesRecurrentes = useMemo(() => {
+    const porCliente = new Map<string, number>()
+    for (const s of sales) {
+      if (!cuentaComoVenta(s) || !s.contact_id) continue
+      porCliente.set(s.contact_id, (porCliente.get(s.contact_id) ?? 0) + 1)
+    }
+    const total = porCliente.size
+    const recurrentes = [...porCliente.values()].filter((n) => n >= 2).length
+    return { total, recurrentes, pct: total ? (recurrentes / total) * 100 : null }
+  }, [sales])
+
   const marketingFunnel = useMemo(
     () =>
       buildMarketingFunnel(
@@ -1586,29 +1599,15 @@ export default function UnitEconomicsPage() {
                 description="Facturación del periodo / clientes con compra"
               />
               <KPICard
-                title="Retención"
-                value="—"
-                description="Sin serie de clientes activos y bajas disponible en esta vista"
+                title="Clientes recurrentes"
+                value={
+                  loading || clientesRecurrentes.pct === null
+                    ? '—'
+                    : `${formatNumber(clientesRecurrentes.recurrentes)} · ${formatPercent(clientesRecurrentes.pct, 0)}`
+                }
+                loading={loading}
+                description="Personas con 2 o más ventas activas sobre el total de clientes con alguna venta"
               />
-            </div>
-            <div className="dashboard-card rounded-xl p-4">
-              <h3 className="text-sm font-medium">Retención por cohorte</h3>
-              <div className="mt-4 grid grid-cols-5 gap-2 text-center text-xs text-muted-foreground">
-                <span>Cohorte</span>
-                {['Mes 0', 'Mes 1', 'Mes 2', 'Mes 3'].map((m) => (
-                  <span key={m}>{m}</span>
-                ))}
-                {Array.from({ length: 3 }, (_, row) =>
-                  Array.from({ length: 5 }, (_, col) => (
-                    <span key={`${row}-${col}`} className="rounded bg-muted/50 py-3">
-                      —
-                    </span>
-                  ))
-                )}
-              </div>
-              <p className="mt-3 text-xs text-muted-foreground">
-                Sin datos de cohortes disponibles. No se calcula retención a partir de ventas.
-              </p>
             </div>
           </DepartmentSection>
         </>

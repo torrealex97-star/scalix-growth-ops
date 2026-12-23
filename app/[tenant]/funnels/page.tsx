@@ -80,15 +80,38 @@ export default function FunnelsPage() {
   }, [load])
 
   const def = FUNNEL_DEFS[family]
+  const resumen = (() => {
+    if (!data || data.stages.length === 0) return null
+    const ultimo = data.stages[data.stages.length - 1]
+    const comparable = ultimo.conversionFromTop !== null
+    const caida = [...data.stages]
+      .filter((s) => s.conversionFromPrevious !== null)
+      .sort((a, b) => (a.conversionFromPrevious ?? 100) - (b.conversionFromPrevious ?? 100))[0]
+    return {
+      conversionTotal: ultimo.conversionFromTop,
+      comparable,
+      caida,
+      inversion: data.inversion,
+      costeFinal: ultimo.costPerUnit,
+    }
+  })()
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-foreground">Funnels</h1>
-        <p className="text-muted-foreground text-sm mt-1">
-          Actividad desde la captación hasta el cierre. Los totales del CRM son hechos del periodo, no una cohorte
-          enlazada. Cada etapa dice de qué fuente sale y si ese número es de fiar.
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-2xl font-bold text-foreground">Funnels</h1>
+          <p className="text-muted-foreground text-sm mt-1">
+            Actividad desde la captación hasta el cierre. Los totales del CRM son hechos del periodo, no una cohorte
+            enlazada. Cada etapa dice de qué fuente sale y si ese número es de fiar.
+          </p>
+        </div>
+        <Link
+          href={`/${tenant}/funnels/eventos`}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-brand-500/60"
+        >
+          <Settings2 className="h-3.5 w-3.5" /> Mapear eventos
+        </Link>
       </div>
 
       <div className="flex flex-wrap items-end gap-3">
@@ -169,6 +192,45 @@ export default function FunnelsPage() {
                     : ''}
               </p>
             )}
+
+          {resumen && (
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <div className="dashboard-card p-4">
+                <p className="text-xs uppercase tracking-wider text-muted-foreground">Conversión total</p>
+                <p className="mt-1 text-2xl font-semibold tabular-nums text-foreground">
+                  {resumen.conversionTotal === null ? '—' : pctText(resumen.conversionTotal)}
+                </p>
+                <p className="mt-0.5 text-2xs text-muted-foreground">
+                  {resumen.comparable ? 'Primera etapa → última etapa' : 'No comparable: cambia la unidad entre etapas'}
+                </p>
+              </div>
+              <div className="dashboard-card p-4">
+                <p className="text-xs uppercase tracking-wider text-muted-foreground">Mayor caída</p>
+                <p className="mt-1 text-lg font-semibold text-foreground truncate">
+                  {resumen.caida
+                    ? `${resumen.caida.stage.label} → ${pctText(resumen.caida.conversionFromPrevious)}`
+                    : '—'}
+                </p>
+                <p className="mt-0.5 text-2xs text-muted-foreground">La etapa que menos convierte desde la anterior</p>
+              </div>
+              <div className="dashboard-card p-4">
+                <p className="text-xs uppercase tracking-wider text-muted-foreground">Inversión</p>
+                <p className="mt-1 text-2xl font-semibold tabular-nums text-foreground">
+                  {resumen.inversion === null ? 'sin dato' : formatCurrency(resumen.inversion)}
+                </p>
+                <p className="mt-0.5 text-2xs text-muted-foreground">Meta Ads del periodo</p>
+              </div>
+              <div className="dashboard-card p-4">
+                <p className="text-xs uppercase tracking-wider text-muted-foreground">Coste de la última etapa</p>
+                <p className="mt-1 text-2xl font-semibold tabular-nums text-foreground">
+                  {resumen.costeFinal === null ? '—' : formatCurrency(resumen.costeFinal)}
+                </p>
+                <p className="mt-0.5 text-2xs text-muted-foreground">
+                  {data.stages[data.stages.length - 1]?.stage.label}
+                </p>
+              </div>
+            </div>
+          )}
 
           {/* El embudo VISUAL va primero: la caída entre etapas se ve, y la tabla de debajo queda
               como el detalle (coste unitario, fuente, motivo de cada hueco). La tabla interna del

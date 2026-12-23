@@ -257,6 +257,9 @@ export default function ExpensesPage() {
   const [analyzing, setAnalyzing] = useState(false)
   const [aiFile, setAiFile] = useState<File | null>(null)
   const [aiExtracted, setAiExtracted] = useState<AiExtracted | null>(null)
+  const [aiValidacion, setAiValidacion] = useState<{ ok: boolean; checks: { ok: boolean; texto: string }[] } | null>(
+    null
+  )
   const [generating, setGenerating] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [canManage, setCanManage] = useState(false)
@@ -467,6 +470,7 @@ export default function ExpensesPage() {
     setNe(emptyForm)
     setAiFile(null)
     setAiExtracted(null)
+    setAiValidacion(null)
     if (fileInputRef.current) fileInputRef.current.value = ''
   }
 
@@ -500,6 +504,7 @@ export default function ExpensesPage() {
       }
       const extracted: AiExtracted = data.extracted || {}
       setAiExtracted(extracted)
+      setAiValidacion(data.validacion ?? null)
 
       // buscar persona sugerida por nombre (case-insensitive)
       let matchedPersonId = ''
@@ -1262,6 +1267,15 @@ export default function ExpensesPage() {
               )}
               {typeof aiExtracted.vat === 'number' && (
                 <p className="text-muted-foreground">IVA detectado: {formatCurrency(aiExtracted.vat)}</p>
+              )}
+              {aiValidacion && aiValidacion.checks.some((c) => !c.ok) && (
+                <ul className="space-y-0.5 text-red-300">
+                  {aiValidacion.checks
+                    .filter((c) => !c.ok)
+                    .map((c, i) => (
+                      <li key={i}>• {c.texto}</li>
+                    ))}
+                </ul>
               )}
             </div>
           )}

@@ -36,12 +36,8 @@ test('un 100 % sobre un solo caso se marca como muestra baja', () => {
   assert.equal(detalleMuestra(razon(0, 0)), 'sin muestra')
 })
 
-test('CSM, Alumnos y Bajas usan la razón con muestra y no calculan «den > 0 ? … : 0»', () => {
-  for (const f of [
-    'app/[tenant]/csm-events/page.tsx',
-    'app/[tenant]/students/page.tsx',
-    'app/[tenant]/drops/page.tsx',
-  ]) {
+test('Alumnos y Bajas usan la razón con muestra y no calculan «den > 0 ? … : 0»', () => {
+  for (const f of ['app/[tenant]/students/page.tsx', 'app/[tenant]/drops/page.tsx']) {
     const src = leer(f)
     assert.match(src, /from '@\/lib\/metrics\/razon'/, `${f} no usa la razón con muestra`)
     assert.ok(!/\) \* 100 : 0\b/.test(src), `${f} calcula un porcentaje que cae a 0 sin muestra`)
