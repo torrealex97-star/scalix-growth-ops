@@ -113,6 +113,11 @@ test('la invitación asegura el código SIN regenerarlo antes del upsert (reinvi
   assert.ok(invite.indexOf('asegurarCodigoTracking(') < invite.indexOf('asegurarFichaColaborador('))
 })
 
+test('la invitación no deja la ficha a medias si falla el código de tracking', () => {
+  const invite = sinComentarios(leer('app/api/[tenant]/evergreen/invite/route.ts'))
+  assert.match(invite, /if \(!codigo\.ok\) \{[\s\S]{0,400}status: 500/)
+})
+
 test('el directorio comisionable asigna código a quien entró sin él, antes de responder', () => {
   const route = sinComentarios(leer('app/api/[tenant]/evergreen/colaboradores/route.ts'))
   const get = route.slice(route.indexOf('export async function GET'), route.indexOf('export async function POST'))

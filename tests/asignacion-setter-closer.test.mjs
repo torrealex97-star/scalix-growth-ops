@@ -35,5 +35,7 @@ test('la ficha del contacto deja asignar el setter de cada agenda (solo liderazg
   assert.match(ficha, /evergreen\/appointments\/reassign-setter/)
   assert.match(ficha, /Setter de la agenda/)
   // Los setters salen del listado acotado a la subcuenta, nunca de `users` a pelo.
-  assert.match(ficha, /tenantUsersQuery\(createClient\(\), tenantId, 'id, full_name, roles\(key\)'\)/)
+  assert.match(ficha, /tenantUsersQuery\(\s*supabase,\s*tenantId,\s*'id, full_name, roles\(key\)'\s*\)/)
+  // Una sola implementación del cambio de setter, compartida por la tarjeta de Atribución y la tabla de Agendas.
+  assert.equal((ficha.match(/const cambiarSetter = async/g) ?? []).length, 1)
 })

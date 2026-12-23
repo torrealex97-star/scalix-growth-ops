@@ -179,13 +179,9 @@ export default function ContactDetailPage() {
   const sesion = useSesion()
   const puedeGestionarAtribucion = sesion?.rol === 'admin' || sesion?.rol === 'director'
   // Mismo criterio que la lista de agendas y que el endpoint reassign-setter: solo liderazgo.
-  const puedeReasignarSetter = isLeadership((sesion?.rol ?? '') as AppRole)
-  // Mismo criterio que el endpoint reassign-setter (admin/director/manager): afecta a la atribución de comisiones.
-  const puedeAsignarSetter = puedeGestionarAtribucion || sesion?.rol === 'manager'
+  const puedeAsignarSetter = isLeadership((sesion?.rol ?? '') as AppRole)
   const [setters, setSetters] = useState<SetterOpcion[]>([])
   const [setterGuardandoId, setSetterGuardandoId] = useState<string | null>(null)
-  const [settersDisponibles, setSettersDisponibles] = useState<{ id: string; full_name: string }[]>([])
-  const [guardandoSetterId, setGuardandoSetterId] = useState<string | null>(null)
   const { id } = useParams<{ id: string }>()
   const router = useRouter()
   const [contact, setContact] = useState<Contact | null>(null)
@@ -418,7 +414,7 @@ export default function ContactDetailPage() {
         'id, full_name, roles(key)'
       ).eq('is_active', true)
       if (settersError) toast.error('Error al cargar los setters', { description: settersError.message })
-      setSettersDisponibles(
+      setSetters(
         ((usuarios ?? []) as unknown as { id: string; full_name: string | null; roles?: { key?: string } | null }[])
           .filter((u) => u.roles?.key === 'setter')
           .map((u) => ({ id: u.id, full_name: u.full_name ?? 'Sin nombre' }))
@@ -432,60 +428,6 @@ export default function ContactDetailPage() {
     load()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, sesion])
-
-  // Setters de ESTA subcuenta para el selector de la pestaña Agendas (solo lo carga quien puede reasignar).
-  useEffect(() => {
-    if (!puedeReasignarSetter || !tenantId) return
-    let cancelado = false
-    void (async () => {
-      const { data, error } = await tenantUsersQuery(createClient(), tenantId, 'id, full_name, roles(key)').eq(
-        'is_active',
-        true
-      )
-      if (cancelado) return
-      if (error) {
-        toast.error('Error al cargar los setters', { description: error.message })
-        return
-      }
-      setSetters(
-        ((data ?? []) as unknown as Array<{ id: string; full_name: string | null; roles?: { key?: string } | null }>)
-          .filter((u) => u.roles?.key === 'setter')
-          .map((u) => ({ id: u.id, full_name: u.full_name ?? 'Sin nombre' }))
-      )
-    })()
-    return () => {
-      cancelado = true
-    }
-  }, [puedeReasignarSetter, tenantId])
-
-  const reasignarSetter = async (appointmentId: string, value: string) => {
-    const setterId = value === '__none__' ? null : value
-    const actual = appointments.find((a) => a.id === appointmentId)
-    if (!actual || (actual.setter_id ?? null) === setterId) return
-    setSetterGuardandoId(appointmentId)
-    try {
-      const res = await fetch(`/api/${tenant}/evergreen/appointments/reassign-setter`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ appointmentId, setterId }),
-      })
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok || data?.error) throw new Error(data?.error || 'No se pudo reasignar el setter')
-      const nuevo = setterId ? (setters.find((s) => s.id === setterId) ?? null) : null
-      setAppointments((prev) =>
-        prev.map((a) =>
-          a.id === appointmentId
-            ? { ...a, setter_id: setterId, setter: nuevo ? { full_name: nuevo.full_name } : null }
-            : a
-        )
-      )
-      toast.success('Setter reasignado')
-    } catch (err) {
-      toast.error('No se pudo reasignar el setter', { description: err instanceof Error ? err.message : undefined })
-    } finally {
-      setSetterGuardandoId(null)
-    }
-  }
 
   // La pestaña puede venir en el enlace (?tab=alumno desde Alumnos). Se lee de la URL en el navegador en vez de con
   // useSearchParams para no exigir un Suspense en una ruta dinámica.
@@ -551,11 +493,11 @@ export default function ContactDetailPage() {
     setContact({ ...contact, ...formData, full_name: fullName })
   }
 
-  const handleCambiarSetter = async (appointmentId: string, value: string) => {
+  const cambiarSetter = async (appointmentId: string, value: string) => {
     const setterId = value === '__none__' ? null : value
     const actual = appointments.find((a) => a.id === appointmentId)
     if (!actual || (actual.setter_id ?? null) === setterId) return
-    setGuardandoSetterId(appointmentId)
+    setSetterGuardandoId(appointmentId)
     try {
       const res = await fetch(`/api/${tenant}/evergreen/appointments/reassign-setter`, {
         method: 'POST',
@@ -564,7 +506,7 @@ export default function ContactDetailPage() {
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok || data?.error) throw new Error(data?.error || 'No se pudo asignar el setter')
-      const nuevo = setterId ? (settersDisponibles.find((s) => s.id === setterId) ?? null) : null
+      const nuevo = setterId ? (setters.find((s) => s.id === setterId) ?? null) : null
       setAppointments((current) =>
         current.map((a) =>
           a.id === appointmentId
@@ -576,7 +518,7 @@ export default function ContactDetailPage() {
     } catch (err) {
       toast.error('No se pudo asignar el setter', { description: err instanceof Error ? err.message : undefined })
     } finally {
-      setGuardandoSetterId(null)
+      setSetterGuardandoId(null)
     }
   }
 
@@ -1237,15 +1179,15 @@ export default function ContactDetailPage() {
                     {puedeAsignarSetter ? (
                       <Select
                         value={appt.setter_id ?? '__none__'}
-                        onValueChange={(v) => handleCambiarSetter(appt.id, v)}
-                        disabled={guardandoSetterId === appt.id}
+                        onValueChange={(v) => void cambiarSetter(appt.id, v)}
+                        disabled={setterGuardandoId === appt.id}
                       >
                         <SelectTrigger className="w-full sm:w-64" aria-label="Setter de esta agenda">
                           <SelectValue placeholder="Sin setter" />
                         </SelectTrigger>
                         <SelectContent>
                           <SelectItem value="__none__">Sin setter</SelectItem>
-                          {settersDisponibles.map((s) => (
+                          {setters.map((s) => (
                             <SelectItem key={s.id} value={s.id}>
                               {s.full_name}
                             </SelectItem>
@@ -1452,10 +1394,10 @@ export default function ContactDetailPage() {
                             </div>
                           </TableCell>
                           <TableCell className="text-muted-foreground">
-                            {puedeReasignarSetter ? (
+                            {puedeAsignarSetter ? (
                               <Select
                                 value={appt.setter_id ?? '__none__'}
-                                onValueChange={(v) => void reasignarSetter(appt.id, v)}
+                                onValueChange={(v) => void cambiarSetter(appt.id, v)}
                                 disabled={setterGuardandoId === appt.id}
                               >
                                 <SelectTrigger className="h-8 w-[160px] text-sm" aria-label="Setter de la agenda">

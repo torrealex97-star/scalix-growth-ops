@@ -20,7 +20,7 @@ test('la pantalla de comisiones solo las pasa a administración y respeta los fi
   assert.match(bloque, /if \(!canApprove\) return \[\]/)
   assert.match(bloque, /filterMember !== 'all' && m\.id !== filterMember/)
   assert.match(bloque, /filterType !== 'all' && filterType !== roleKey/)
-  assert.match(bloque, /is_active\?: boolean \| null \}\)\.is_active === false/)
+  assert.match(bloque, /m\.is_active === false/)
   assert.match(pagina, /personasSinFilas=\{personasSinFilas\}/)
   const panel = leer('components/commissions/CommissionControlCenter.tsx')
   assert.match(panel, /restricted \? \[\] : personasSinFilas/)

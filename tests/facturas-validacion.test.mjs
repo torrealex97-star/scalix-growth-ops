@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import test from 'node:test'
+import { fileURLToPath } from 'node:url'
 import {
   fallosDeValidacion,
   importeComisionesEsperado,
@@ -170,4 +173,12 @@ test('importeComisionesEsperado suma con signo, ignora canceladas y otros meses'
   ]
   assert.equal(importeComisionesEsperado(filas, '2026-11'), 140.5)
   assert.equal(importeComisionesEsperado(filas, '2026-10'), 0)
+})
+
+const root = dirname(dirname(fileURLToPath(import.meta.url)))
+
+test('la ruta de facturas lee DNI y dirección de user_private, no de users', () => {
+  const route = readFileSync(join(root, 'app/api/[tenant]/evergreen/commissions/invoices/route.ts'), 'utf8')
+  assert.match(route, /anexarPrivados\(sb,/)
+  assert.doesNotMatch(route, /roles\(key\), dni, address'\)/)
 })
