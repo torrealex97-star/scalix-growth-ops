@@ -44,7 +44,9 @@ test('leerCitasDeContactos: solo del tenant, con la cita vigente por lead y el n
       { id: 'closer-2', full_name: 'Otro' },
     ],
   })
-  const citas = await leerCitasDeContactos(sb, T, ['contacto-1', 'contacto-2', 'contacto-sin-cita'])
+  // Con reloj fijo (AHORA): sin él, la prueba dependía del día real y dejaba de pasar en cuanto
+  // la cita «futura» del fixture (23-dic 09:00Z) pasaba a ser pasada.
+  const citas = await leerCitasDeContactos(sb, T, ['contacto-1', 'contacto-2', 'contacto-sin-cita'], AHORA)
   assert.equal(citas.get('contacto-1')?.id, 'a1')
   assert.equal(citas.get('contacto-1')?.closerName, 'Clara Cierra')
   assert.equal(citas.get('contacto-1')?.reservadaEnCalendly, true)
