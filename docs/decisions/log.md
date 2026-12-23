@@ -395,3 +395,15 @@ para el menú, pero no da lectura en `sales`: la pantalla seguiría vacía.
 **Alternativas consideradas:** (a) borrar filas de la cola — destruye auditoría y no es reversible; (b) emparejar automáticamente por cercanía o por la reunión más próxima — corrompe atribución; (c) descartar las 5 externas lejanas — negocio confirmó que son reprogramaciones válidas; (d) marcar `no_show` cuando no hay reunión — una conexión caída no prueba inasistencia.
 
 **Owner:** Alex (decisión de negocio), Buffy (implementación y limpieza).
+
+---
+
+## 2026-12-23 — Funciones trigger del journey: `EXECUTE` revocado aunque no sean invocables
+
+**Decisión:** `student_journey_asignar_paso_inicial()` y `student_journey_mover_a_impagos()` pasan a tener `EXECUTE` solo para `postgres` y `service_role` (migración `20261223010000`, `REVOKE ALL … FROM PUBLIC, anon, authenticated`).
+
+**Por qué:** son `SECURITY DEFINER` y heredaban el `EXECUTE` por defecto, así que el advisor `anon_security_definer_function_executable` las marcaba como ejecutables por `anon`. Probado en producción el 23-dic: no eran invocables (llamada SQL directa con rol `anon` → `0A000: trigger functions can only be called as triggers`; `POST /rest/v1/rpc/<nombre>` con clave anon → 404 PGRST202; no aparecen en el OpenAPI de PostgREST). Pero el permiso no hacía falta, el resto de funciones trigger `SECURITY DEFINER` del repo ya lo tenían revocado (`guard_reservation_refund`, `proteger_campos_factura_comision`) y el advisor no distingue entre función trigger y RPC. El permiso `EXECUTE` se comprueba al crear el trigger, no al dispararlo: los dos triggers siguen vivos y probados. Qué lo cambiaría: si alguna vez una de estas funciones tuviera que llamarse directamente por RPC (hoy no).
+
+**Alternativas consideradas:** (1) no tocar nada y justificar con la prueba — descartada: deja dos avisos permanentes en el advisor y el permiso sobrante; (2) cambiar a `SECURITY INVOKER` — descartada: rompe la escritura del progreso desde el alta manual con RLS RESTRICTIVE; (3) revocar solo a `anon` — descartada: `authenticated` tampoco necesita `EXECUTE` y también sale en el advisor.
+
+**Owner:** Buffy (decide y aplica).
