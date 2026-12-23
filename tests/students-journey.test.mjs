@@ -156,6 +156,19 @@ test('el movimiento automático por impago usa un paso de Incidencias de la semi
   assert.match(sql, /'cancelled'/)
 })
 
+test('las funciones trigger del journey no son ejecutables por anon ni authenticated', async () => {
+  const sql = await readFile(
+    new URL('../supabase/migrations/20261223010000_student_journey_triggers_revoke_execute.sql', import.meta.url),
+    'utf8'
+  )
+  for (const fn of ['student_journey_asignar_paso_inicial', 'student_journey_mover_a_impagos']) {
+    assert.ok(
+      sql.includes(`REVOKE ALL ON FUNCTION public.${fn}() FROM PUBLIC, anon, authenticated;`),
+      `falta el REVOKE de ${fn}`
+    )
+  }
+})
+
 test('reordenar exige el orden completo: ni falta, ni sobra, ni se repite', () => {
   const pasos = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
   assert.deepEqual(posicionesSegunOrden(pasos, ['c', 'a', 'b']), [
