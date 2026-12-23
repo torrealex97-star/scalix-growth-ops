@@ -104,9 +104,12 @@ export function CommissionInvoicePanel({
   mes,
   onSubida,
   libro,
+  nombres,
 }: {
   /** Libro de comisiones (solo admin): da el resumen de pagado / por pagar por mes de pago. */
   libro?: FilaLibro[]
+  /** Nombre por id de persona: respaldo para quien no aparece en `members` (p. ej. inactiva), en vez de «—». */
+  nombres?: Record<string, string>
   currentUserId: string
   currentUserRole: string
   members: SimpleMember[]
@@ -148,7 +151,8 @@ export function CommissionInvoicePanel({
   const [rechazo, setRechazo] = useState<{ id: string; motivo: string; enviando: boolean } | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
-  const memberName = (id: string) => members.find((m) => m.id === id)?.full_name ?? '—'
+  const memberName = (id: string) =>
+    members.find((m) => m.id === id)?.full_name ?? nombres?.[id] ?? 'Persona sin nombre'
 
   const fetchInvoices = async () => {
     const supabase = createClient()

@@ -9,7 +9,7 @@ import { createClient } from '@/lib/supabase/client'
 import { interpretarRespuestaFuturas, type FilaFutura } from '@/lib/commissions/future-response'
 import { CommissionsTable } from '@/components/commissions/CommissionsTable'
 import { CommissionsPorPersona } from '@/components/commissions/CommissionsPorPersona'
-import { indexarFacturas, type FacturaMes } from '@/lib/commissions/agrupar-persona-mes'
+import { agruparPorPersonaYMes, indexarFacturas, type FacturaMes } from '@/lib/commissions/agrupar-persona-mes'
 import { openSignedStorageFile } from '@/lib/storage/signed-url'
 import { CommissionInvoicePanel } from '@/components/commissions/CommissionInvoicePanel'
 import { CommissionControlCenter, type EnlacePanel } from '@/components/commissions/CommissionControlCenter'
@@ -571,10 +571,19 @@ export default function CommissionsPage() {
     }
   }
 
+  // Nombre por id para quien tiene factura pero no sale en la lista de miembros activos (antes salía «—»).
+  const nombresPersonas = useMemo(() => {
+    const out: Record<string, string> = {}
+    for (const c of commissions) if (c.user_id && c.users?.full_name) out[c.user_id] = c.users.full_name
+    return out
+  }, [commissions])
   const abrirFactura = (path: string) =>
     openSignedStorageFile('facturas', path, (message) =>
       toast.error('No se pudo abrir la factura', { description: message })
     )
+  // El contador de cada pestaña cuenta lo que se ve (una fila por persona y mes), no comisiones sueltas.
+  const filasPersonaMes = (rows: typeof commissions) => agruparPorPersonaYMes(rows).length
+  const ventaHref = (saleId: string) => `/${tenant}/ventas/registro/${saleId}`
   const handleApprove = (ids: string[]) => handleBatchStatus('approve', ids)
   const handleLiquidate = (ids: string[]) => handleBatchStatus('liquidate', ids)
 
@@ -930,6 +939,7 @@ export default function CommissionsPage() {
           members={members}
           focusUserId={canApprove && filterMember !== 'all' ? filterMember : undefined}
           sugerencias={sugerenciasFactura}
+          nombres={nombresPersonas}
           libro={
             canApprove
               ? filterMember !== 'all'
@@ -945,19 +955,19 @@ export default function CommissionsPage() {
           <TabsTrigger value="pending">
             Pendientes
             {pending.length > 0 && (
-              <span className="ml-1.5 text-xs bg-muted px-1.5 rounded-full">{pending.length}</span>
+              <span className="ml-1.5 text-xs bg-muted px-1.5 rounded-full">{filasPersonaMes(pending)}</span>
             )}
           </TabsTrigger>
           <TabsTrigger value="approved">
             Aprobadas
             {approved.length > 0 && (
-              <span className="ml-1.5 text-xs bg-muted px-1.5 rounded-full">{approved.length}</span>
+              <span className="ml-1.5 text-xs bg-muted px-1.5 rounded-full">{filasPersonaMes(approved)}</span>
             )}
           </TabsTrigger>
           <TabsTrigger value="liquidated">
             Liquidadas
             {liquidated.length > 0 && (
-              <span className="ml-1.5 text-xs bg-muted px-1.5 rounded-full">{liquidated.length}</span>
+              <span className="ml-1.5 text-xs bg-muted px-1.5 rounded-full">{filasPersonaMes(liquidated)}</span>
             )}
           </TabsTrigger>
           <TabsTrigger value="future">
@@ -984,6 +994,7 @@ export default function CommissionsPage() {
               canApprove={canApprove}
               onApprove={handleApprove}
               onOpenInvoice={abrirFactura}
+              ventaHref={ventaHref}
             />
           )}
         </TabsContent>
@@ -997,6 +1008,7 @@ export default function CommissionsPage() {
               canLiquidate={canApprove}
               onLiquidate={handleLiquidate}
               onOpenInvoice={abrirFactura}
+              ventaHref={ventaHref}
             />
           )}
         </TabsContent>
@@ -1004,7 +1016,12 @@ export default function CommissionsPage() {
           {loading ? (
             <Skeleton className="h-48" />
           ) : (
-            <CommissionsPorPersona commissions={liquidated} facturas={facturasMes} onOpenInvoice={abrirFactura} />
+            <CommissionsPorPersona
+              commissions={liquidated}
+              facturas={facturasMes}
+              onOpenInvoice={abrirFactura}
+              ventaHref={ventaHref}
+            />
           )}
         </TabsContent>
         <TabsContent value="future" className="mt-4">
@@ -1149,56 +1166,6 @@ export default function CommissionsPage() {
           {loading ? <Skeleton className="h-48" /> : <CommissionsTable commissions={negative} canApprove={false} />}
         </TabsContent>
       </Tabs>
-
-      {/* Detalle plano con enlace directo a la venta, para dejar clara la trazabilidad comision -> venta */}
-      <div className="rounded-lg border border-border overflow-hidden">
-        <div className="px-4 py-3 border-b border-border bg-card/50">
-          <h2 className="text-sm font-medium text-foreground">Detalle: comision y venta asociada</h2>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Cada comision proviene de una venta concreta. Haz clic para verla.
-          </p>
-        </div>
-        <div className="divide-y divide-border max-h-[420px] overflow-y-auto">
-          {loading ? (
-            <div className="p-4 text-sm text-muted-foreground">Cargando...</div>
-          ) : filteredCommissions.length === 0 ? (
-            <div className="p-6 text-center text-sm text-muted-foreground">
-              No hay comisiones para los filtros seleccionados
-            </div>
-          ) : (
-            filteredCommissions.map((c) => (
-              <div key={c.id} className="px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-card/40">
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="text-sm text-foreground truncate">{c.users?.full_name || '—'}</span>
-                  <span className="text-xs px-2 py-0.5 rounded-full bg-muted text-muted-foreground capitalize shrink-0">
-                    {PARTICIPANT_LABELS[c.participant_type] ?? c.participant_type}
-                  </span>
-                  <span className="text-xs text-muted-foreground shrink-0">{c.status}</span>
-                </div>
-                <div className="flex items-center gap-4 shrink-0">
-                  <span
-                    className={`text-sm font-medium ${c.direction === 'negative' ? 'text-red-400' : 'text-emerald-400'}`}
-                  >
-                    {c.direction === 'negative' ? '-' : ''}
-                    {formatCurrency(c.commission_amount)}
-                  </span>
-                  {c.sale_id ? (
-                    <Link
-                      href={`/${tenant}/ventas/registro/${c.sale_id}`}
-                      className="inline-flex items-center gap-1 text-xs text-blue-400 hover:text-blue-300"
-                    >
-                      Venta
-                      <ExternalLink className="w-3 h-3" />
-                    </Link>
-                  ) : (
-                    <span className="text-xs text-muted-foreground">Sin venta</span>
-                  )}
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-      </div>
     </div>
   )
 }

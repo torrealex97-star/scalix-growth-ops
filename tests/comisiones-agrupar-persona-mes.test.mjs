@@ -98,3 +98,27 @@ test('la pantalla usa la lista por persona en pendientes, aprobadas y liquidadas
   assert.match(page, /from\('commission_invoices'\)/)
   assert.match(page, /\.eq\('tenant_id', tenantId\)/)
 })
+
+test('la lista por persona: un solo sistema de color, desglose con enlace a la venta y estados reales de factura', () => {
+  const comp = readFileSync('components/commissions/CommissionsPorPersona.tsx', 'utf8')
+  // El estado de la factura sale de la fuente única (incluye «Aprobada» y «Rechazada», no solo Recibida/Pagada).
+  assert.match(comp, /etiquetaEstadoFactura/)
+  // El rol va en neutro: ya no hay una pastilla de color por rol que compita con la del estado.
+  assert.doesNotMatch(comp, /TIPO_COLOR|PARTICIPANT_COLORS/)
+  // Trazabilidad comisión → venta y fecha de cobro dentro del desglose.
+  assert.match(comp, /Ver venta/)
+  assert.match(comp, /Cobrado el/)
+})
+
+test('la pantalla ya no repite todas las comisiones en un «Detalle» plano debajo y los contadores cuentan filas visibles', () => {
+  const page = readFileSync('app/[tenant]/comisiones/page.tsx', 'utf8')
+  assert.doesNotMatch(page, /Detalle: comision y venta asociada/)
+  assert.match(page, /ventaHref=\{ventaHref\}/)
+  assert.match(page, /filasPersonaMes\(pending\)/)
+})
+
+test('la tabla de facturas no deja «—» donde falta el nombre: usa el de las comisiones', () => {
+  const panel = readFileSync('components/commissions/CommissionInvoicePanel.tsx', 'utf8')
+  assert.match(panel, /nombres\?\.\[id\]/)
+  assert.match(readFileSync('app/[tenant]/comisiones/page.tsx', 'utf8'), /nombres=\{nombresPersonas\}/)
+})
