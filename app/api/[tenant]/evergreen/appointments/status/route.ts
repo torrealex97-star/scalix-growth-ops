@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { notifyCreatuagente, EVENTO_BY_STATUS } from '@/lib/creatuagente'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { getTenantConfigWithFallback } from '@/lib/config'
+import { derivarEtapaDeCita } from '@/lib/agenda/seguimiento-pipeline-server'
 
 export const runtime = 'nodejs'
 
@@ -50,7 +51,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
 
     const { data: appt, error: apptErr } = await sb
       .from('appointments')
-      .select('id, setter_id, closer_id, utm_content, calendly_event_uuid, calendar_name')
+      .select(
+        'id, contact_id, setter_id, closer_id, status, result, needs_followup, followup_stage, fathom_meeting_id, recording_url, utm_content, calendly_event_uuid, calendar_name, contacts(lead_status)'
+      )
       .eq('id', appointmentId)
       .eq('tenant_id', t.tenantId)
       .single()
@@ -64,11 +67,21 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       return NextResponse.json({ error: 'Solo puedes gestionar tus propias agendas' }, { status: 403 })
     }
 
-    const { error } = await sb
-      .from('appointments')
-      .update({ status })
-      .eq('id', appointmentId)
-      .eq('tenant_id', t.tenantId)
+    // La etapa del pipeline de seguimiento se mueve sola con el estado real de la cita: una
+    // no-show va a recontactar, una cancelada/descartada a descualificada, etc.
+    const update: Record<string, unknown> = { status }
+    const etapa = await derivarEtapaDeCita(sb, t.tenantId, {
+      id: appt.id,
+      contact_id: appt.contact_id,
+      status,
+      result: appt.result,
+      needs_followup: appt.needs_followup,
+      fathom_meeting_id: appt.fathom_meeting_id,
+      recording_url: appt.recording_url,
+      contacts: appt.contacts,
+    })
+    if (etapa) update.followup_stage = etapa
+    const { error } = await sb.from('appointments').update(update).eq('id', appointmentId).eq('tenant_id', t.tenantId)
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
     const evento = EVENTO_BY_STATUS[status]
     if (evento && appt.calendly_event_uuid) {
@@ -78,7 +91,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
         titulo: appt.calendar_name || 'Llamada',
       })
     }
-    return NextResponse.json({ ok: true })
+    return NextResponse.json({ ok: true, followup_stage: etapa ?? appt.followup_stage ?? null })
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : String(err) }, { status: 500 })
   }

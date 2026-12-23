@@ -383,3 +383,15 @@ roles múltiples — rehacer cada comprobación de rol del repo y las políticas
 para el menú, pero no da lectura en `sales`: la pantalla seguiría vacía.
 
 **Owner:** Buffy.
+
+---
+
+## 2026-12-22 — Fathom: evidencia fuerte para marcar asistencia, cola limpia sin `no_show`
+
+**Decisión:** una reunión de Fathom solo marca `show` con evidencia fuerte (identificador estable, correo externo con contacto único, una única cita a 15 minutos o menos, ninguna otra cita del contacto en 90 minutos y cita sin otra reunión importada); cualquier duda va a revisión humana y la ausencia de reunión nunca escribe `no_show`. Las reuniones sin invitado externo (dominios internos derivados de los usuarios del tenant) se omiten antes de encolar. La cola existente se limpia con `status = 'descartada'`, `resolved_by` y `resolved_at`, nunca con `DELETE`. Si el correo coincide con el único contacto y su única cita, la hora de la reunión en Fathom es la válida aunque la cita esté a horas de distancia: los closers reprograman en Google Calendar y la app puede no reflejarlo; esas filas se mantienen pendientes y justificadas para resolución manual.
+
+**Por qué:** el sync anterior usaba el primer invitado cuando no había externo y llenó la cola de 209 ruido interno; además, emparejar por cercanía o escribir en varias citas duplicaba llamadas y estampaba identificadores falsos. En producción la limpieza descartó 204 filas (189 internas, 15 externas sin contacto), dejó 5 externas lejanas justificadas y verificó 0 citas modificadas y 0 `no_show` nuevos. Lo cambiaría: que negocio deje de usar Google Calendar para reprogramar o que aparezca un cliente legítimo usando el dominio interno.
+
+**Alternativas consideradas:** (a) borrar filas de la cola — destruye auditoría y no es reversible; (b) emparejar automáticamente por cercanía o por la reunión más próxima — corrompe atribución; (c) descartar las 5 externas lejanas — negocio confirmó que son reprogramaciones válidas; (d) marcar `no_show` cuando no hay reunión — una conexión caída no prueba inasistencia.
+
+**Owner:** Alex (decisión de negocio), Buffy (implementación y limpieza).
