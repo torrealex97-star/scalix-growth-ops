@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { createClient } from '@supabase/supabase-js'
 import { expect, test } from '@playwright/test'
 
-// SMOKE E2E — LO QUE SE GUARDA, SE QUEDA (fichas C-01 a C-09 y C-15)
+// SMOKE E2E — LO QUE SE GUARDA, SE QUEDA (fichas C-01 a C-09, C-15 y C-18)
 //
 // Estas siete altas no decían a qué subcuenta pertenecían y la base de datos las rechazaba. Cada test
 // guarda por la pantalla, RECARGA y comprueba que el dato sigue ahí, y que está en la subcuenta abierta.
@@ -153,6 +153,58 @@ test.describe('Altas: se guardan en la subcuenta abierta', () => {
     await expect(guardar).toBeEnabled()
   })
 
+  test('C-18 · marcar «Venta» abre el alta con esa llamada; si ya hay venta, no', async ({ page }) => {
+    const persona = nombre('llamada')
+    const alta = async (tabla, fila) => {
+      const { data, error } = await db()
+        .from(tabla)
+        .insert({ tenant_id: subcuenta, ...fila })
+        .select('id')
+        .single()
+      expect(error).toBeNull()
+      return data.id
+    }
+    const contacto = await alta('contacts', { full_name: persona })
+    try {
+      const cita = await alta('appointments', {
+        contact_id: contacto,
+        external_source: 'manual',
+        appointment_datetime: new Date().toISOString(),
+        status: 'show',
+      })
+      const abrir = async () => {
+        await page.goto(`/${tenant}/crm/agendas`)
+        await page.getByRole('button', { name: 'Tabla' }).click()
+        // Primera celda: el centro de la fila puede caer en el selector de setter, que es editable.
+        await page.getByRole('row', { name: persona }).getByRole('cell').first().click()
+        await expect(page.getByRole('heading', { name: 'Resultado de la llamada' })).toBeVisible()
+      }
+      await abrir()
+      await page.getByRole('button', { name: 'Venta', exact: true }).click()
+      await page.waitForURL(`**/ventas/registro/nueva?contact=${contacto}&appointment=${cita}`)
+      await expect(page.getByText('Producto y Plan de Pago')).toBeVisible()
+      await expect(page.getByText(persona).first()).toBeVisible()
+      await expect(page.getByText('ya vinculada')).toBeVisible()
+      // Marcar no crea la venta: solo abre su alta.
+      const { data: ventas, error } = await db().from('sales').select('id').eq('contact_id', contacto)
+      expect(error).toBeNull()
+      expect(ventas).toEqual([])
+
+      await abrir()
+      await expect(page.getByRole('button', { name: 'Registrar venta' })).toBeVisible()
+
+      // Con venta ya registrada, ni aviso ni botón.
+      await page.route('**/evergreen/appointments/venta?*', (ruta) => ruta.fulfill({ json: { registrada: true } }))
+      const consulta = page.waitForResponse('**/evergreen/appointments/venta?*')
+      await abrir()
+      await consulta
+      await expect(page.getByText('Falta registrar la venta')).toHaveCount(0)
+    } finally {
+      await db().from('appointments').delete().eq('tenant_id', subcuenta).eq('contact_id', contacto)
+      await db().from('contacts').delete().eq('tenant_id', subcuenta).eq('id', contacto)
+    }
+  })
+
   test.describe('campañas', () => {
     const creadas = []
     // Campañas y gastos no están en la limpieza general: cada test borra lo suyo, también si falla.
@@ -167,7 +219,8 @@ test.describe('Altas: se guardan en la subcuenta abierta', () => {
 
     const crear = async (page, campana) => {
       creadas.push(campana)
-      await page.goto(`/${tenant}/marketing/adquisicion/campanas`)
+      // La pantalla abre en atribución: la tabla está en la pestaña «Campañas».
+      await page.goto(`/${tenant}/marketing/adquisicion/campanas?view=campaigns`)
       await page.getByRole('button', { name: 'Nueva campaña' }).first().click()
       await page.getByPlaceholder('Nombre de la campaña').fill(campana)
       // Las etiquetas de este formulario no están unidas a su campo: se llega por el hermano.
