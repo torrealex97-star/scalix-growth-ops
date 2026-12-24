@@ -19,7 +19,8 @@ const RUTA = 'app/api/[tenant]/evergreen/appointments/update/route.ts'
 // por error pierde el trabajo y que hay que acordarse de pulsarlo — dos razones para dejar de marcar.
 test('cada clic guarda, sin botón de guardar al final', () => {
   const src = read(COMPONENTE)
-  assert.match(src, /onClick=\{\(\) =>\s*\n?\s*marcar\(/)
+  assert.match(src, /onValueChange=\{\(v\) => \{[\s\S]{0,400}?void marcar\(\{ resultado: r \}/)
+  assert.match(src, /onChange=\{\(v\) =>\s*marcar\(/)
   assert.doesNotMatch(src, />\s*Guardar\s*</)
 })
 
@@ -54,14 +55,28 @@ test('la oferta solo se pregunta si asistió, y el seguimiento solo si no hubo v
 })
 
 // El panel lo ve quien puede cambiar el estado de la cita: es la misma autoridad sobre el mismo dato.
-// Y va ARRIBA, antes de las acciones, porque al final del panel no se rellenaría.
-test('el marcado se monta arriba del panel y con el mismo permiso que el estado', () => {
+// Y va el PRIMERO de su pestaña, que es la que se abre desde la hora de la llamada: escondido no se rellenaría.
+test('el marcado abre la pestaña Resultado, con el mismo permiso que el estado', () => {
   const src = read(PANEL)
   assert.match(src, /\{canChangeStatus && \(\s*\n\s*<MarcadoRapido/)
+  const pestana = src.indexOf('<TabsContent value="resultado"')
   const marcado = src.indexOf('<MarcadoRapido')
-  const acciones = src.indexOf('Acciones: unirse / reprogramar / cancelar')
-  assert.ok(marcado > -1 && acciones > -1, 'faltan los bloques del panel')
-  assert.ok(marcado < acciones, 'el marcado debe ir antes de las acciones')
+  const notas = src.indexOf('id={`notas-${appointment.id}`}')
+  assert.ok(pestana > -1 && pestana < marcado && marcado < notas)
+  assert.match(src, /useState<string>\(yaTocaba \? 'resultado' : 'preparar'\)/)
+})
+
+// Las pestañas no se desmontan: cambiar de una a otra no puede perder notas, marcado ni transcripción.
+test('las tres pestañas de la agenda quedan montadas', () => {
+  const src = read(PANEL)
+  for (const p of ['preparar', 'resultado', 'datos'])
+    assert.match(src, new RegExp(`<TabsContent value="${p}" forceMount`), p)
+})
+
+test('borrar duplicada sigue siendo solo de quien puede, y cancelar no sale en una cancelada', () => {
+  const src = read(PANEL)
+  assert.match(src, /\{canDelete && \(\s*<button[\s\S]{0,300}?handleDeleteAppointment/)
+  assert.match(src, /\{!isCancelled && \(\s*<button[\s\S]{0,300}?handleCancelAppointment/)
 })
 
 // El marcado entra por su propia clave y NO por la lista de campos libres: si `offered` o `status`
@@ -140,4 +155,23 @@ test('en una reunión cancelada no se ofrece marcar asistencia', () => {
   const src = read(COMPONENTE)
   assert.match(src, /const cancelada = .*startsWith\('cancelled'\)/)
   assert.match(src, /if \(cancelada\) \{\s*\n\s*return \(/)
+})
+
+// Quien llama sabe qué mirar en el formulario: se le enseña entero, sin resumen ni consejos por encima.
+test('Preparar enseña el contacto y todas las respuestas del formulario', () => {
+  const src = read(PANEL)
+  const preparar = src.slice(
+    src.indexOf('<TabsContent value="preparar"'),
+    src.indexOf('<TabsContent value="resultado"')
+  )
+  assert.match(preparar, /viasDeContacto\.map/)
+  assert.match(preparar, /entradasFormulario\.map/)
+  assert.doesNotMatch(src, /Briefing/)
+  assert.doesNotMatch(preparar, /leadScore|veredicto/)
+})
+
+// Reagendar abre el reprogramador: si se guardara como resultado, contaría una llamada que aún no ha pasado.
+test('«Reagendar» no se escribe como resultado', () => {
+  assert.match(read(COMPONENTE), /if \(v === REAGENDAR\) return onReagendar\?\.\(\)/)
+  assert.match(read(PANEL), /onReagendar=\{\(\) => setShowReschedule\(true\)\}/)
 })

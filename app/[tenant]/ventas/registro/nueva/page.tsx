@@ -10,7 +10,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ArrowLeft, ArrowRight, Check, Loader2, Search, User, Package, Users, Calendar } from 'lucide-react'
-import { formatCurrency, formatDate } from '@/lib/utils'
+import { formatCurrency, formatDate, formatDateTime } from '@/lib/utils'
 import { toast } from 'sonner'
 import { buildRestInstallments } from '@/lib/commissions/calculator'
 import { addDays } from 'date-fns'
@@ -85,6 +85,8 @@ export default function NewSalePage() {
   const [appointmentResults, setAppointmentResults] = useState<Appointment[]>([])
   const [selectedAppointmentId, setSelectedAppointmentId] = useState<string | null>(null)
   const [appointmentLinkLoading, setAppointmentLinkLoading] = useState(false)
+  // Llamada de la que se viene (?appointment=, ficha C-18): se vincula esa, no la que se deduciría.
+  const [citaDeOrigen, setCitaDeOrigen] = useState<string | null>(null)
 
   // Step 4
   const [saleDate, setSaleDate] = useState(() => aFechaDia(new Date()))
@@ -150,7 +152,7 @@ export default function NewSalePage() {
     fetchData()
   }, [tenantId, sesion])
 
-  // Prefill desde query params (?contact=&reserva=&product=&reservationId=&plan=) al venir de
+  // Prefill desde query params (?contact=&appointment=&reserva=&product=&reservationId=&plan=) al venir de
   // "Completar pago" de una reserva o de "Nueva reserva" (?plan=reserva: preselecciona el plan
   // de reserva del producto para registrar el cobro de la reserva en un paso).
   useEffect(() => {
@@ -168,6 +170,8 @@ export default function NewSalePage() {
     if (resId) {
       setReservationId(resId)
     }
+
+    setCitaDeOrigen(params.get('appointment'))
 
     if (contactId) {
       const loadContact = async () => {
@@ -313,12 +317,14 @@ export default function NewSalePage() {
         const attended = appointments.filter((row) => row.status === 'show')
         // La selección automática usa la misma regla conservadora que los imports de Stripe:
         // un show inequívoco, o una única cita. Varias opciones quedan visibles para decidir.
+        // Si se viene de una llamada concreta de esta persona, es esa.
         const automatic =
-          attended.length === 1
+          appointments.find((row) => row.id === citaDeOrigen) ??
+          (attended.length === 1
             ? attended[0]
             : attended.length === 0 && appointments.length === 1
               ? appointments[0]
-              : null
+              : null)
         setSelectedAppointmentId(automatic?.id ?? null)
         setAppointmentResults(appointments)
         setAppointmentLinkLoading(false)
@@ -327,7 +333,7 @@ export default function NewSalePage() {
     return () => {
       active = false
     }
-  }, [selectedContact, tenantId])
+  }, [selectedContact, tenantId, citaDeOrigen])
 
   // Resuelve setter / cold caller / closer / afiliado SIEMPRE, en este orden de prioridad:
   //   1) La AGENDA seleccionada (setter_id / cold_caller_id / closer_id / affiliate_id)  ← fuente principal
@@ -1155,6 +1161,17 @@ export default function NewSalePage() {
         {step === 2 && (
           <div className="space-y-6">
             <h2 className="text-lg font-semibold text-foreground">Producto y Plan de Pago</h2>
+
+            {citaDeOrigen && citaDeOrigen === selectedAppointmentId && selectedContact && (
+              <div className="rounded-lg border border-border bg-card px-4 py-3 text-sm">
+                <p className="font-medium text-foreground">{selectedContact.full_name || 'Contacto sin nombre'}</p>
+                <p className="text-xs text-muted-foreground">
+                  Llamada del{' '}
+                  {formatDateTime(appointmentResults.find((a) => a.id === citaDeOrigen)?.appointment_datetime ?? null)}{' '}
+                  · ya vinculada
+                </p>
+              </div>
+            )}
 
             <div>
               <Label className="mb-3 block">Producto</Label>

@@ -1,7 +1,7 @@
 'use client'
 
 import { usePathname } from 'next/navigation'
-import { useTenant } from '@/lib/tenant-context'
+import { useSesion, useTenant } from '@/lib/tenant-context'
 import { RouteTabs, type RouteTab } from '@/components/os/RouteTabs'
 
 export default function GastosFacturasLayout({ children }: { children: React.ReactNode }) {
@@ -9,7 +9,9 @@ export default function GastosFacturasLayout({ children }: { children: React.Rea
   const pathname = usePathname()
   const relPathname = pathname.replace(`/${tenant}`, '') || '/'
 
-  const TABS: RouteTab[] = [
+  // Gestoría no puede abrir Gastos: no se le ofrece la pestaña (ficha C-17).
+  const esGestoria = useSesion()?.rol === 'gestoria'
+  const TODAS: RouteTab[] = [
     { label: 'Gastos', href: `/${tenant}/finanzas/gastos-facturas/gastos`, match: '/finanzas/gastos-facturas/gastos' },
     {
       label: 'Facturas',
@@ -22,6 +24,7 @@ export default function GastosFacturasLayout({ children }: { children: React.Rea
       match: '/finanzas/gastos-facturas/gestoria',
     },
   ]
+  const TABS = esGestoria ? TODAS.slice(1) : TODAS
 
   return (
     <div className="p-6 space-y-6">

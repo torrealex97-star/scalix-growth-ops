@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { metodoDePlan } from '@/lib/metrics/agregados'
 import { interpretarRespuestaFuturas, type FilaFutura } from '@/lib/commissions/future-response'
 import dynamic from 'next/dynamic'
+import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase/client'
 import { anexarPrivados } from '@/lib/user-private'
 import { mensajeDeCarga, primerError } from '@/lib/supabase/resultado'
@@ -926,13 +927,22 @@ function DashboardEquipo() {
       const supabase = createClient()
       const { data, error } = await supabase
         .from('saved_dashboard_views')
-        .insert({ user_id: userId, name: name.trim(), scope: 'private', filters: currentFilters, widgets: {} })
+        .insert({
+          tenant_id: tenantId,
+          user_id: userId,
+          name: name.trim(),
+          scope: 'private',
+          filters: currentFilters,
+          widgets: {},
+        })
         .select()
         .single()
-      if (!error && data) {
-        setSavedViews((prev) => [...prev, data as SavedDashboardView])
-        setSelectedViewId((data as SavedDashboardView).id)
+      if (error || !data) {
+        toast.error('No se pudo guardar la vista. Inténtalo de nuevo.')
+        return
       }
+      setSavedViews((prev) => [...prev, data as SavedDashboardView])
+      setSelectedViewId((data as SavedDashboardView).id)
     } finally {
       setSavingView(false)
     }

@@ -31,6 +31,8 @@ test.describe('Venta completa — pago completo con cobro y contrato', () => {
     await expect(cita).toBeVisible({ timeout: 20_000 })
     // Primera celda (fecha de reserva): el centro de la fila puede caer en el selector de setter editable.
     await cita.getByRole('cell').first().click()
+    // La cita de prueba es futura: la tarjeta abre en «Preparar» y el marcado está en «Resultado» (ficha C-19).
+    await page.getByRole('tab', { name: 'Resultado' }).click()
     const detalleAgenda = page.getByText('Resultado de la llamada').locator('../..')
     await expect(detalleAgenda).toBeVisible()
     // El bloque contiene un Sí para asistencia y, tras marcarla, otro para oferta. El primero es

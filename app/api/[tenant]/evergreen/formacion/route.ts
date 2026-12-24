@@ -3,17 +3,18 @@ import { NextRequest, NextResponse } from 'next/server'
 import { ROLE_LABELS } from '@/lib/auth/permissions'
 import { requirePantalla } from '@/lib/auth/requirePantalla'
 import { CURSO_ESTANDAR } from '@/lib/formacion/curso-estandar'
+import { gestionFormacion, puedeGestionarCurso, type GestionFormacion } from '@/lib/formacion/gestion'
 import { pantallaVisibleParaRol, validarPantallas } from '@/lib/formacion/pantallas'
 import { MAX_SOPS_POR_LECCION, validarSop } from '@/lib/formacion/recurso'
-import { servicioFormacion } from '@/lib/formacion/servicio'
+import { departamentosDe, servicioFormacion } from '@/lib/formacion/servicio'
 import { parsearVideo } from '@/lib/formacion/video'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 // Formación del equipo (SOPs y vídeos por rol). Contenido POR SUBCUENTA. Lectura: cualquier miembro (pantalla
-// universal), y cada persona ve los cursos de su rol; quien administra la subcuenta ve todos. Escritura: solo quien
-// administra ESTA subcuenta. El cliente es service-role, así que `tenant_id` va explícito en TODAS las consultas
+// universal), y cada persona ve los cursos de su rol; quien administra la subcuenta ve todos. Escritura: quien
+// administra ESTA subcuenta y cada manager en los cursos de su departamento (`lib/formacion/gestion.ts`). El cliente es service-role, así que `tenant_id` va explícito en TODAS las consultas
 // (es la única barrera entre subcuentas).
 
 const MAX_CURSOS = 100
@@ -44,6 +45,25 @@ const publicoDe = (v: unknown): string[] | null | 'invalido' => {
   return roles as string[]
 }
 
+/** Qué formación gestiona quien llama. El departamento solo se lee si es manager: nadie más paga esa consulta. */
+async function gestionDe(t: {
+  administraTenant: boolean
+  rolGlobal: string | null
+  userId: string
+}): Promise<{ gestion: GestionFormacion | null } | { error: NextResponse }> {
+  // Se mira el rol SIN recortar: un director invitado aquí como miembro se queda en `manager`, pero no dirige nada.
+  let departamentos: string[] | null = null
+  if (!t.administraTenant && t.rolGlobal === 'manager') {
+    const d = await departamentosDe(t.userId)
+    if (!d.ok) {
+      console.error('[formacion] departamento:', d.mensaje)
+      return { error: NextResponse.json({ error: 'No se pudo comprobar tu departamento' }, { status: 500 }) }
+    }
+    departamentos = d.departamentos
+  }
+  return { gestion: gestionFormacion({ administra: t.administraTenant, rol: t.rolGlobal, departamentos }) }
+}
+
 export async function GET(req: NextRequest, { params }: { params: Promise<{ tenant: string }> }) {
   const { tenant } = await params
   const t = await requirePantalla(tenant, '/formacion')
@@ -51,10 +71,13 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
   const sb = servicioFormacion()
   // `?resumen=1`: lo que necesita la tarjeta del dashboard (títulos y orden), sin descripciones ni enlaces.
   const resumen = req.nextUrl.searchParams.get('resumen') === '1'
-  // `?gestionar=1`: solo quien administra la subcuenta ve TODOS los cursos (para editarlos). Sin él, todo el mundo,
+  const g = await gestionDe(t)
+  if ('error' in g) return g.error
+  const gestion = g.gestion
+  // `?gestionar=1`: ve los cursos que puede editar (todos si administra, los de su departamento si es manager). Sin él, todo el mundo,
   // administradores incluidos, ve únicamente la formación de su propio rol: un admin no debe ver como suyo el curso de
   // las colaboradoras.
-  const gestionar = t.administraTenant && req.nextUrl.searchParams.get('gestionar') === '1'
+  const gestionar = !!gestion && req.nextUrl.searchParams.get('gestionar') === '1'
 
   let cursosQ = sb
     .from('training_courses')
@@ -70,19 +93,24 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
   // toca a mí» y filtran por el rol de cada persona, administradores incluidos.
   if (!gestionar || resumen) {
     cursosQ = rol ? cursosQ.or(`audience_roles.is.null,audience_roles.cs.{${rol}}`) : cursosQ.is('audience_roles', null)
+  } else if (gestion?.roles) {
+    cursosQ = cursosQ.containedBy('audience_roles', gestion.roles)
   }
   const cursos = await cursosQ
   if (cursos.error) {
     console.error('[formacion] GET cursos:', cursos.error.message)
     return NextResponse.json({ error: 'No se pudo cargar la formación' }, { status: 500 })
   }
-  const filasCursos = (cursos.data ?? []) as unknown as { id: string }[]
+  let filasCursos = (cursos.data ?? []) as unknown as { id: string; audience_roles?: string[] | null }[]
+  // `{}` está «contenido» en cualquier lista, pero significa «todo el equipo»: eso no es de un departamento.
+  if (gestionar && !resumen && gestion)
+    filasCursos = filasCursos.filter((c) => puedeGestionarCurso(gestion, c.audience_roles))
   const idsCursos = filasCursos.map((c) => c.id)
 
   // Sin cursos visibles no hay nada que leer: una sola consulta en vez de tres. Es el caso más común (la tarjeta
   // del dashboard lo pide en cada carga de cada rol).
   if (idsCursos.length === 0) {
-    return NextResponse.json({ cursos: [], lecciones: [], hechas: [], puedeEditar: t.administraTenant })
+    return NextResponse.json({ cursos: [], lecciones: [], hechas: [], puedeEditar: !!gestion, gestion })
   }
 
   const [lecciones, progreso] = await Promise.all([
@@ -132,13 +160,14 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     recursos = ((sops.data ?? []) as unknown as { lesson_id: string }[]).filter((r) => idsLecciones.has(r.lesson_id))
   }
   // A cada persona se le sirven solo las pantallas que su rol puede abrir: la lección lleva a paneles de SU menú, no a
-  // enlaces que la reboten a su inicio a mitad de la formación. Quien administra la subcuenta las ve todas.
+  // enlaces que la reboten a su inicio a mitad de la formación. Quien administra la subcuenta las ve todas, y también un
+  // manager al gestionar: si se le ocultaran, al guardar la lección las borraría.
   const filasLecciones = (
     (lecciones.data ?? []) as unknown as (Record<string, unknown> & {
       panel_hrefs?: string[] | null
     })[]
   ).map((l) =>
-    l.panel_hrefs && rol && !t.administraTenant
+    l.panel_hrefs && rol && !t.administraTenant && !gestionar
       ? { ...l, panel_hrefs: l.panel_hrefs.filter((h) => pantallaVisibleParaRol(h, rol)) }
       : l
   )
@@ -147,7 +176,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     lecciones: filasLecciones,
     recursos,
     hechas: (progreso.data ?? []).map((p) => (p as { lesson_id: string }).lesson_id),
-    puedeEditar: t.administraTenant,
+    puedeEditar: !!gestion,
+    gestion,
   })
 }
 
@@ -155,8 +185,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
   const { tenant } = await params
   const t = await requirePantalla(tenant, '/formacion')
   if ('error' in t) return t.error
-  if (!t.administraTenant) {
-    return NextResponse.json({ error: 'Solo quien administra la subcuenta puede editar la formación' }, { status: 403 })
+  const g = await gestionDe(t)
+  if ('error' in g) return g.error
+  const gestion = g.gestion
+  if (!gestion) {
+    return NextResponse.json(
+      { error: 'Solo administración y el manager de cada departamento pueden editar la formación' },
+      { status: 403 }
+    )
   }
   let body: Record<string, unknown>
   try {
@@ -202,6 +238,55 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
   const ERR_PUBLICO = 'El público del curso no es válido.'
   // Las pantallas salen del catálogo de la app (`lib/formacion/pantallas.ts`), nunca de una ruta inventada por el cliente.
   const ERR_PANTALLAS = 'Las pantallas de la lección no son válidas.'
+
+  // Un manager solo toca cursos de su departamento. Se comprueba una vez aquí, antes de cualquier acción: se llega al
+  // curso desde lo que se quiere cambiar (SOP → lección → curso) y se mira su público actual.
+  const ERR_AMBITO = 'Solo puedes gestionar la formación de los roles de tu departamento.'
+  if (gestion.roles !== null) {
+    const buscar = async (tabla: 'training_resources' | 'training_lessons' | 'training_courses', id: unknown) => {
+      if (!esUuid(id)) return { fila: null, fallo: null }
+      const campo = {
+        training_resources: 'lesson_id',
+        training_lessons: 'course_id',
+        training_courses: 'audience_roles',
+      }
+      const { data, error: errBD } = await sb
+        .from(tabla)
+        .select(campo[tabla])
+        .eq('tenant_id', t.tenantId)
+        .eq('id', id)
+        .maybeSingle()
+      return { fila: data as unknown as Record<string, unknown> | null, fallo: errBD }
+    }
+    const accion = String(body.action)
+    if (accion === 'curso_estandar') return error(ERR_AMBITO, 403)
+    if (accion !== 'crear_curso') {
+      let leccionId: unknown = accion === 'crear_sop' ? body.lessonId : body.id
+      let cursoId: unknown = accion === 'crear_leccion' ? body.courseId : body.id
+      if (accion === 'editar_sop' || accion === 'borrar_sop') {
+        const sop = await buscar('training_resources', body.id)
+        if (sop.fallo) return fallaBD('ambito_sop', sop.fallo)
+        if (!sop.fila) return error('SOP no encontrado', 404)
+        leccionId = sop.fila.lesson_id
+      }
+      if (accion.endsWith('_sop') || accion === 'editar_leccion' || accion === 'borrar_leccion') {
+        const leccion = await buscar('training_lessons', leccionId)
+        if (leccion.fallo) return fallaBD('ambito_leccion', leccion.fallo)
+        if (!leccion.fila) return error('Lección no encontrada', 404)
+        cursoId = leccion.fila.course_id
+      }
+      const curso = await buscar('training_courses', cursoId)
+      if (curso.fallo) return fallaBD('ambito_curso', curso.fallo)
+      if (!curso.fila) return error('Curso no encontrado', 404)
+      if (!puedeGestionarCurso(gestion, curso.fila.audience_roles as string[] | null)) return error(ERR_AMBITO, 403)
+    }
+    // Y el público que deja puesto también tiene que ser suyo: ni «todo el equipo» ni roles de otro departamento.
+    if (accion === 'crear_curso' || (accion === 'editar_curso' && 'audienceRoles' in body)) {
+      const publico = publicoDe(body.audienceRoles)
+      if (publico === 'invalido') return error(ERR_PUBLICO)
+      if (!puedeGestionarCurso(gestion, publico)) return error(ERR_AMBITO, 403)
+    }
+  }
 
   switch (body.action) {
     case 'crear_curso': {

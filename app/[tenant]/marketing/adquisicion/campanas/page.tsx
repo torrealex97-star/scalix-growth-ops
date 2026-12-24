@@ -125,6 +125,9 @@ export default function CampaignsPage() {
   const [items, setItems] = useState<Campaign[]>([])
   const [loading, setLoading] = useState(true)
   const [showNew, setShowNew] = useState(false)
+  // Los roles a los que la base de datos deja crear campañas. A adscripción se las rechazaba (ficha C-11).
+  const puedeCrear =
+    !!sesion && (sesion.isSuperAdmin || ['admin', 'director', 'manager', 'marketing'].includes(sesion.rol ?? ''))
   const [nc, setNc] = useState<NewCampaign>(emptyForm)
   const [editing, setEditing] = useState<Campaign | null>(null)
   const [qe, setQe] = useState<QuickEdit>({ adspend: '', impressions: '', clicks: '', leads_generated: '' })
@@ -276,7 +279,8 @@ export default function CampaignsPage() {
         // Periodo activo: si hay serie diaria, una campaña Meta entra si TUVO gasto en el rango;
         // las manuales (sin serie) se filtran por su fecha de inicio. Sin serie aún → fecha inicio.
         if (hasDaily && c.provider === 'meta') return !!rangeMap![c.id]
-        return inPeriod(c.start_date, range)
+        // Sin fecha de inicio cuenta la de creación: si no, una campaña recién creada desaparecía de la lista (C-04).
+        return inPeriod(c.start_date ?? c.created_at, range)
       }),
     [itemsFiltrados, range, accountFilter, selectedCampaignIds, periodActive, hasDaily, rangeMap]
   )
@@ -485,27 +489,24 @@ export default function CampaignsPage() {
     if (error) toast.error('No se pudo actualizar el estado')
   }
 
-  // Contabiliza el gasto de una campaña como gasto de publicidad (idempotente por auto_source+period).
-  // Se usa tanto en el auto-enlace (crear/editar) como en el botón manual "Contabilizar en gastos".
-  const upsertAdExpense = async (campaignId: string, name: string, adspend: number) => {
-    const supabase = createClient()
-    // expenses.tenant_id es NOT NULL: sin él este upsert fallaba SIEMPRE — el gasto de ads
-    // nunca llegaba a Gastos/P&L, aunque la UI mostrara "contabilizado".
-    return supabase.from('expenses').upsert(
-      {
-        tenant_id: tenantId,
-        concept: `Ads - ${name}`,
-        category: 'publicidad',
-        subcategory: 'ads',
-        amount: adspend || 0,
-        expense_date: `${period}-01`,
-        auto_source: `campaign:${campaignId}`,
-        period,
-        status: 'pagado',
-      },
-      { onConflict: 'auto_source,period', ignoreDuplicates: false }
-    )
+  // Campaña manual: el servidor apunta en Finanzas lo que toca a este mes, también si quien guarda es marketing
+  // (la base de datos solo deja escribir gastos a dirección). Devuelve el mensaje de error, o null si fue bien.
+  const apuntarGasto = async (campaignId: string): Promise<string | null> => {
+    try {
+      const res = await fetch(`/api/${tenant}/evergreen/campanas/gasto`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ campaignId }),
+      })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) return json.error || 'No se pudo apuntar el gasto'
+      setAccountingIds((prev) => ({ ...prev, [`campaign:${campaignId}`]: true }))
+      return null
+    } catch {
+      return 'No se pudo conectar'
+    }
   }
+  const PEDIR_A_DIRECCION = 'Pide a dirección que pulse «Contabilizar en gastos».'
 
   const create = async () => {
     if (!nc.name.trim()) {
@@ -517,6 +518,7 @@ export default function CampaignsPage() {
     const { data: created, error } = await supabase
       .from('campaigns')
       .insert({
+        tenant_id: tenantId,
         name: nc.name.trim(),
         channel: nc.channel,
         type: nc.type || null,
@@ -538,14 +540,14 @@ export default function CampaignsPage() {
       toast.error('Error al crear', { description: error.message })
       return
     }
-    // Auto-enlace: el gasto de ads aparece en Gastos/P&L del mes en curso sin pulsar nada.
-    if (created && adspendNum > 0) {
-      const { error: expErr } = await upsertAdExpense(created.id as string, created.name as string, adspendNum)
-      if (!expErr) setAccountingIds((prev) => ({ ...prev, [`campaign:${created.id}`]: true }))
-    }
-    toast.success('Campaña creada')
+    // El gasto llega solo a Finanzas. Si falla, se dice: sin aviso, el beneficio saldría mejor de lo real.
+    const fallo = created && adspendNum > 0 ? await apuntarGasto(created.id as string) : null
+    if (fallo) toast.warning('Campaña creada, pero su gasto no está en Finanzas', { description: PEDIR_A_DIRECCION })
+    else toast.success('Campaña creada')
     setShowNew(false)
     setNc(emptyForm)
+    // La lista está en su pestaña; la pantalla abre en atribución, donde lo recién creado no se ve (ficha C-20).
+    setView('campaigns')
     load()
   }
 
@@ -575,29 +577,25 @@ export default function CampaignsPage() {
       toast.error('No se pudo actualizar', { description: error.message })
       return
     }
-    // Auto-enlace: mantener el gasto de ads al día con el gasto real editado.
-    if (payload.adspend > 0) {
-      const { error: expErr } = await upsertAdExpense(editing.id, editing.name, payload.adspend)
-      if (!expErr) setAccountingIds((prev) => ({ ...prev, [`campaign:${editing.id}`]: true }))
-    }
+    // Finanzas sigue al gasto editado, también si se corrige a 0. Volver a guardar lo mismo reintenta el apunte.
+    const llevaGasto = payload.adspend > 0 || (Number(editing.adspend) || 0) > 0
+    const fallo = llevaGasto ? await apuntarGasto(editing.id) : null
     setSavingEdit(false)
-    toast.success('Datos actualizados')
+    if (fallo)
+      toast.warning('Datos actualizados, pero su gasto no está al día en Finanzas', { description: PEDIR_A_DIRECCION })
+    else toast.success('Datos actualizados')
     setEditing(null)
     load()
   }
 
+  // Solo campañas manuales: el gasto de Meta lo apunta su sincronización, mes a mes. Este botón ponía en el mes el
+  // total histórico de la campaña (ficha C-16).
   const postToExpenses = async (c: Campaign) => {
     setPostingId(c.id)
-    const { error } = await upsertAdExpense(c.id, c.name, c.adspend || 0)
+    const fallo = await apuntarGasto(c.id)
     setPostingId(null)
-    if (error) {
-      toast.error('No se pudo contabilizar el gasto', { description: error.message })
-      return
-    }
-    toast.success('Gasto contabilizado', {
-      description: `${formatCurrency(c.adspend || 0)} llevado a Gastos / P&L de ${period}`,
-    })
-    setAccountingIds((prev) => ({ ...prev, [`campaign:${c.id}`]: true }))
+    if (fallo) toast.error('No se pudo contabilizar el gasto', { description: fallo })
+    else toast.success('Gasto contabilizado', { description: `Llevado a Gastos / P&L de ${period}` })
   }
 
   const totalAdspend = displayItems.reduce((s, c) => s + (c.adspend || 0), 0)
@@ -680,12 +678,14 @@ export default function CampaignsPage() {
               </button>
             </div>
           )}
-          <button
-            onClick={() => setShowNew(true)}
-            className="flex w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-brand-600 px-3 py-2 text-sm text-white hover:bg-brand-500 sm:w-auto"
-          >
-            <Plus className="w-4 h-4" /> Nueva campaña
-          </button>
+          {puedeCrear && (
+            <button
+              onClick={() => setShowNew(true)}
+              className="flex w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-brand-600 px-3 py-2 text-sm text-white hover:bg-brand-500 sm:w-auto"
+            >
+              <Plus className="w-4 h-4" /> Nueva campaña
+            </button>
+          )}
         </div>
       </div>
 
@@ -981,28 +981,32 @@ export default function CampaignsPage() {
                           </td>
                           <td className="px-4 py-3">
                             <div className="flex items-center justify-center gap-2">
-                              {!isMeta && (
-                                <button
-                                  onClick={() => openEdit(c)}
-                                  title="Editar gasto/leads"
-                                  className="p-1.5 rounded-md bg-muted text-foreground hover:bg-muted"
-                                >
-                                  <Pencil className="w-3.5 h-3.5" />
-                                </button>
+                              {isMeta ? (
+                                <span className="whitespace-nowrap text-xs text-muted-foreground">Se apunta sola</span>
+                              ) : (
+                                <>
+                                  <button
+                                    onClick={() => openEdit(c)}
+                                    title="Editar gasto/leads"
+                                    className="p-1.5 rounded-md bg-muted text-foreground hover:bg-muted"
+                                  >
+                                    <Pencil className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    onClick={() => postToExpenses(c)}
+                                    disabled={postingId === c.id}
+                                    title="Contabilizar en gastos"
+                                    className="flex items-center gap-1 px-2 py-1.5 rounded-md text-xs bg-brand-600/20 text-brand-300 border border-brand-600/30 hover:bg-brand-600/30 disabled:opacity-50"
+                                  >
+                                    <Receipt className="w-3.5 h-3.5" />
+                                    {postingId === c.id
+                                      ? 'Guardando…'
+                                      : isAccounted
+                                        ? 'Actualizar gasto'
+                                        : 'Contabilizar en gastos'}
+                                  </button>
+                                </>
                               )}
-                              <button
-                                onClick={() => postToExpenses(c)}
-                                disabled={postingId === c.id}
-                                title="Contabilizar en gastos"
-                                className="flex items-center gap-1 px-2 py-1.5 rounded-md text-xs bg-brand-600/20 text-brand-300 border border-brand-600/30 hover:bg-brand-600/30 disabled:opacity-50"
-                              >
-                                <Receipt className="w-3.5 h-3.5" />
-                                {postingId === c.id
-                                  ? 'Guardando…'
-                                  : isAccounted
-                                    ? 'Actualizar gasto'
-                                    : 'Contabilizar en gastos'}
-                              </button>
                             </div>
                           </td>
                         </tr>
@@ -1014,11 +1018,11 @@ export default function CampaignsPage() {
             )}
 
             <p className="text-xs text-muted-foreground">
-              Usa <span className="text-muted-foreground">Editar</span> para ir actualizando el gasto acumulado,
-              impresiones, clics y leads de cada campaña. Con{' '}
-              <span className="text-muted-foreground">Contabilizar en gastos</span> el importe de &quot;Gasto real&quot;
-              se registra automáticamente como un gasto de publicidad en Finanzas y se refleja en el P&amp;L del mes en
-              curso; si vuelves a pulsarlo, actualiza el mismo gasto en vez de duplicarlo.
+              Las campañas de Meta se actualizan y se apuntan solas. En las manuales, usa{' '}
+              <span className="text-muted-foreground">Editar</span> para ir actualizando el gasto acumulado,
+              impresiones, clics y leads de cada campaña. Al guardar, lo que corresponde a este mes pasa solo a Finanzas
+              y al P&amp;L. Si algo falla, <span className="text-muted-foreground">Contabilizar en gastos</span> lo
+              reintenta sin duplicarlo.
             </p>
           </>
         ))}
@@ -1129,8 +1133,7 @@ export default function CampaignsPage() {
               </div>
             </div>
             <p className="text-xs text-muted-foreground">
-              Esto solo actualiza los datos de la campaña. Para que el gasto entre en Finanzas/P&amp;L, usa después
-              &quot;Contabilizar en gastos&quot;.
+              Escribe el gasto total de la campaña. Al guardar, lo que corresponde a este mes pasa solo a Finanzas.
             </p>
             <div className="flex justify-end gap-2 pt-1">
               <button onClick={() => setEditing(null)} className="px-3 py-2 text-sm text-muted-foreground">

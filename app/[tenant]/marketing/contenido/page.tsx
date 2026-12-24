@@ -312,6 +312,7 @@ export default function ContentPage() {
     // base de datos y la pieza no llegaba a la tabla.
     const assignedTo = myRole === 'editor' ? myId : nc.assigned_to || null
     const { error } = await supabase.from('content_items').insert({
+      tenant_id: tenantId,
       title: nc.title.trim(),
       content_type: nc.content_type,
       link_url: nc.link_url || null,

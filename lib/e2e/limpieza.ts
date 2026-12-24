@@ -44,6 +44,12 @@ export const ORDEN_BORRADO = [
   // Referidos del alumno (20261222230000): FK hacia sales (ON DELETE SET NULL). Va antes de
   // `sales` para que el borrado no dependa solo del SET NULL y el recuento cuadre.
   'student_referrals',
+  // Altas de tests/e2e/altas-subcuenta.spec.mjs. No dependen de `sales`: van antes solo porque `sales`
+  // cierra la lista. Ningún fixture las usa.
+  'content_items',
+  'contact_notes',
+  'targets',
+  'saved_dashboard_views',
   'sales',
 ] as const
 
