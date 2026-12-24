@@ -149,3 +149,26 @@
 - Los mensajes de empezar, renovar y testimonio no gastan los 3 toques de reactivación.
 - Las fichas que falten se crean con un botón. Ninguna se crea sola al abrir la pantalla.
 - K-01 no enseña subir, cortar ni publicar hasta K-04, K-05 y K-06.
+
+## Segunda tanda, construida (K-02 a K-04 y K-05 parte A)
+
+| Qué funciona                              | Leer, subir y cortar                         | Clips de un vídeo largo            |
+| ----------------------------------------- | -------------------------------------------- | ---------------------------------- |
+| ![Hecho](img/k-08-que-funciona-hecho.png) | ![Hecho](img/k-09-grabar-y-cortar-hecho.png) | ![Hecho](img/k-10-clips-hecho.png) |
+
+Decisiones al construirla:
+
+- **Cortes sin IA.** Silencios, muletillas y repeticiones se miden con el segundo de cada palabra. El original no se toca.
+- **El audio se saca en el navegador** y viaja solo la voz, en trozos de 2 minutos. El peso del vídeo deja de importar.
+- **En los clips, la IA solo señala frases.** El texto y los minutos salen de la transcripción. Esta se pega desde YouTube
+  o se obtiene del archivo del vídeo.
+- **Long form conserva sus tarjetas** con miniatura; la lista de la propuesta las aplanaba.
+- **Agendas por reel:** solo administración y dirección. Los demás roles no leen todos los orígenes y verían una cifra falsa.
+- Cada enlace `watch?v=` de YouTube es ahora una referencia distinta; antes todos contaban como la misma.
+- Migración `20261224160000`: tres columnas nuevas en `content_items`, ya aplicada.
+
+Por rol: administración, dirección, manager y marketing suben, cortan y crean piezas; el editor, solo en las que tiene
+asignadas. Setter, closer, finanzas y colaboradoras no entran en Contenido y no ven cambios.
+
+Pendiente: comparar con los 10 reels de referencia (K-02), K-06 y la parte B de K-05. TESTED con datos inventados y
+servicios simulados; falta VERIFIED con Bunny, Groq y la IA reales.

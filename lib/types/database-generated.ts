@@ -2474,6 +2474,9 @@ export type EsquemaPublico = {
         testimonio_id: string | null
         sort_order: number | null
         price: number | string | null
+        video_url: string | null
+        video_thumbnail_url: string | null
+        video_cuts: Json | null
         tenant_id: string
       }
       Insert: {
@@ -2497,6 +2500,9 @@ export type EsquemaPublico = {
         testimonio_id: string | null | undefined
         sort_order: number | null | undefined
         price: number | string | null | undefined
+        video_url: string | null | undefined
+        video_thumbnail_url: string | null | undefined
+        video_cuts: Json | null | undefined
         tenant_id: string
       }
       Update: {
@@ -2520,6 +2526,9 @@ export type EsquemaPublico = {
         testimonio_id: string | undefined
         sort_order: number | undefined
         price: number | string | undefined
+        video_url: string | undefined
+        video_thumbnail_url: string | undefined
+        video_cuts: Json | undefined
         tenant_id: string | undefined
       }
     }

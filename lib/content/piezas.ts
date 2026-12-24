@@ -7,6 +7,10 @@ export function claveReferencia(url: string | null | undefined): string | null {
   const video = parseSocialVideoUrl(url)
   // El identificador distingue mayúsculas: en Instagram «ABC» y «abc» son vídeos distintos.
   if (video) return `${video.platform}:${video.externalId}`
+  // En YouTube el vídeo va en «?v=»: sin mirarlo, todos los vídeos largos serían el mismo. Un clip lleva además su segundo.
+  const largo = url.match(/^https?:\/\/(?:www\.|m\.)?youtube\.com\/watch\?(.*)$/i)
+  const q = largo && new URLSearchParams(largo[1].split('#')[0])
+  if (q && q.get('v')) return `youtube:${q.get('v')}${q.get('t') ? `@${parseInt(q.get('t')!, 10)}` : ''}`
   return url.trim().split(/[?#]/)[0].replace(/\/$/, '').toLowerCase() || null
 }
 
