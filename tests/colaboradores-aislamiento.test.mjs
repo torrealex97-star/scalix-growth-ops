@@ -48,10 +48,13 @@ test('contactos y agendas de la vista CRM llevan el scope sin escapatoria', () =
 })
 
 test('ventas y pagos llevan el scope; la venta auxiliar de agendas también', () => {
-  for (const p of ['app/[tenant]/ventas/registro/page.tsx', 'app/[tenant]/ventas/pagos/page.tsx']) {
-    const codigo = sinComentarios(leer(p))
-    assert.match(codigo, /contactIds \? salesQuery\.in\('contact_id', contactIds\) : salesQuery/, p)
-  }
+  const registro = sinComentarios(leer('app/[tenant]/ventas/registro/page.tsx'))
+  assert.match(registro, /contactIds \? salesQuery\.in\('contact_id', contactIds\) : salesQuery/)
+  // Cobros lee por servidor: las filas salen del alcance ya acotado, y el navegador no consulta ventas por su cuenta.
+  const cartera = sinComentarios(leer('app/api/[tenant]/evergreen/finanzas/control-pagos/route.ts'))
+  assert.match(cartera, /!permitidos \|\| \(v\.contact_id && permitidos\.has\(v\.contact_id\)\)/)
+  assert.match(cartera, /VentaCartera\[\] = alcance/)
+  assert.doesNotMatch(sinComentarios(leer('app/[tenant]/ventas/pagos/page.tsx')), /createClient/)
   const agendas = sinComentarios(leer('app/[tenant]/crm/agendas/page.tsx'))
   // La consulta que pinta las citas con compra: sin scope, el navegador del colaborador recibiría
   // ventas de contactos ajenos (fuga indirecta §17/§49).

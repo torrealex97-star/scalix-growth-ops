@@ -1,417 +1,321 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Skeleton } from '@/components/ui/skeleton'
-import Link from 'next/link'
-import { createClient } from '@/lib/supabase/client'
-import { formatCurrency, formatDate } from '@/lib/utils'
-import { AlertTriangle, CheckCircle2, Flag, FlagOff, ExternalLink } from 'lucide-react'
+import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { PeriodFilterBar } from '@/components/os/PeriodFilterBar'
-import { DEFAULT_PERIOD, getPeriodRange, inPeriod, type PeriodPreset } from '@/lib/filters/period'
+import { RegistrarIntento } from '@/components/cobros/RegistrarIntento'
+import {
+  Chips,
+  Estado,
+  FilaFicha,
+  FilaVacia,
+  MenuFila,
+  Persona,
+  Tabla,
+  sinDecimales,
+  useFicha,
+  type Tono,
+} from '@/components/cobros/tabla'
+import { useCartera } from '@/components/cobros/useCartera'
+import { Button } from '@/components/ui/button'
 import { SearchBox, normalizeText, phoneMatches } from '@/components/ui/search-box'
-import { useTenant, useTenantId } from '@/lib/tenant-context'
+import { Skeleton } from '@/components/ui/skeleton'
+import { PERMISSIONS, type AppRole } from '@/lib/auth/permissions'
+import { useMostrarMas } from '@/lib/hooks/useMostrarMas'
+import {
+  cuotasDeMorosidad,
+  enLista,
+  PASOS_RECLAMACION,
+  type CuotaMorosidad,
+  type ListaMorosidad,
+  type PasoReclamacion,
+} from '@/lib/payments/cartera'
+import { useSesion, useTenant } from '@/lib/tenant-context'
+import { pedir } from '@/lib/ui/pedir'
+import { cn, formatDate } from '@/lib/utils'
 
-type InstallmentRow = {
-  id: string
-  sale_id: string
-  installment_number: number
-  due_date: string | null
-  expected_gross_amount: number
-  expected_commissionable_amount: number
-  status: 'pending' | 'collected' | 'overdue' | 'cancelled'
-  flagged_delinquent: boolean | null
-  reminder_count: number | null
-  is_monitoring: boolean | null
-  created_at: string
-  updated_at: string
-  sales: {
-    id: string
-    gross_amount: number
-    contact_id: string
-    payment_plan_id: string
-    contacts: { full_name: string; email: string | null; phone: string | null } | null
-    payment_plans: { name: string; financing_provider: string | null } | null
-  } | null
+const COLOR_PASO: Record<PasoReclamacion['key'], string> = {
+  recordatorio: 'hsl(var(--serie-6))',
+  aviso: 'hsl(var(--brand-500))',
+  amistoso: 'hsl(var(--serie-4))',
+  formal: 'hsl(var(--serie-2))',
+  suspension: 'hsl(var(--serie-2))',
+  accesos: 'hsl(var(--impago))',
+  expediente: 'hsl(var(--impago))',
+  legal: 'hsl(var(--impago))',
+}
+const TONO_PASO: Record<PasoReclamacion['key'], Tono> = {
+  recordatorio: 'violeta',
+  aviso: 'marca',
+  amistoso: 'ambar',
+  formal: 'naranja',
+  suspension: 'naranja',
+  accesos: 'rojo',
+  expediente: 'rojo',
+  legal: 'rojo',
 }
 
-type TabKey = 'vencidas' | 'este_mes' | 'proximas' | 'todas'
-
-const TABS: { key: TabKey; label: string }[] = [
+const LISTAS: { key: ListaMorosidad; label: string }[] = [
+  { key: 'hoy', label: 'Hoy' },
   { key: 'vencidas', label: 'Vencidas' },
-  { key: 'este_mes', label: 'Este mes' },
+  { key: 'mes', label: 'Este mes' },
   { key: 'proximas', label: 'Próximas' },
+  { key: 'sin_enlazar', label: 'Pagadas sin enlazar' },
   { key: 'todas', label: 'Todas' },
 ]
 
-const todayStr = () => new Date().toISOString().slice(0, 10)
+const COLUMNAS = ['Alumno', 'Importe', 'Retraso', 'Toca', 'Último intento', '', '']
+const suma = (q: CuotaMorosidad[]) => q.reduce((t, x) => t + x.falta, 0)
+const enDias = (n: number) => (n === 1 ? '1 día' : `${n} días`)
 
-function isOverdue(row: InstallmentRow, today: string): boolean {
-  if (row.status === 'overdue') return true
-  if (row.status === 'pending' && row.due_date && row.due_date < today) return true
-  return false
+function QueTocaHoy({ cuotas }: { cuotas: CuotaMorosidad[] }) {
+  const vencidas = cuotas.filter((q) => q.estado === 'vencida' && !q.vigilada)
+  const personas = new Set(vencidas.map((q) => q.venta.contactId ?? q.venta.id)).size
+  return (
+    <section className="dashboard-card p-5">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-sm font-semibold">Qué toca hoy</h2>
+        <p className="text-xs text-muted-foreground">
+          {vencidas.length
+            ? `${sinDecimales(suma(vencidas))} vencidos · ${vencidas.length} ${vencidas.length === 1 ? 'cuota' : 'cuotas'} de ${personas} ${personas === 1 ? 'persona' : 'personas'}`
+            : 'Nada vencido'}
+        </p>
+      </div>
+      <div className="relative mt-5">
+        <div
+          aria-hidden
+          className="absolute left-[6%] right-[6%] top-[21px] hidden h-[3px] rounded-full opacity-50 lg:block"
+          style={{
+            background: `linear-gradient(90deg, ${COLOR_PASO.recordatorio}, ${COLOR_PASO.aviso}, ${COLOR_PASO.amistoso}, ${COLOR_PASO.formal}, ${COLOR_PASO.legal})`,
+          }}
+        />
+        <ol className="relative grid grid-cols-4 gap-x-2 gap-y-5 lg:grid-cols-8">
+          {PASOS_RECLAMACION.map((p) => {
+            const suyas = cuotas.filter((q) => q.paso?.key === p.key)
+            const c = COLOR_PASO[p.key]
+            return (
+              <li key={p.key} className="text-center">
+                <span
+                  className={cn(
+                    'mx-auto grid h-11 w-11 place-items-center rounded-full border-[1.5px] bg-card text-base font-bold tabular-nums',
+                    !suyas.length && 'border-border text-muted-foreground'
+                  )}
+                  style={
+                    suyas.length
+                      ? { borderColor: c, background: `color-mix(in srgb, ${c} 24%, hsl(var(--card)))` }
+                      : undefined
+                  }
+                >
+                  {suyas.length}
+                </span>
+                <p className="mt-2 text-xs font-semibold sm:text-sm">{p.label}</p>
+                <p className="text-xs text-muted-foreground">{p.cuando}</p>
+                {suyas.length > 0 && <p className="mt-0.5 text-xs tabular-nums">{sinDecimales(suma(suyas))}</p>}
+              </li>
+            )
+          })}
+        </ol>
+      </div>
+    </section>
+  )
 }
 
-function StatusBadge({ row, today }: { row: InstallmentRow; today: string }) {
-  if (row.flagged_delinquent) {
-    return (
-      <span className="text-3xs font-semibold px-2 py-0.5 rounded bg-red-500/20 text-red-400 border border-red-500/30">
-        MOROSO
-      </span>
-    )
-  }
-  if (isOverdue(row, today)) {
-    return (
-      <span className="text-3xs font-semibold px-2 py-0.5 rounded bg-orange-500/20 text-orange-400 border border-orange-500/30">
-        VENCIDA
-      </span>
-    )
-  }
-  if (row.status === 'collected') {
-    return (
-      <span className="text-3xs font-semibold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-        COBRADA
-      </span>
-    )
-  }
-  if (row.status === 'cancelled') {
-    return (
-      <span className="text-3xs font-semibold px-2 py-0.5 rounded bg-muted/50 text-muted-foreground border border-border/30">
-        CANCELADA
-      </span>
-    )
-  }
+function Retraso({ q }: { q: CuotaMorosidad }) {
+  if (q.estado === 'sin_enlazar' || q.estado === 'cobrada')
+    return <span className="text-muted-foreground">venció {formatDate(q.vence)}</span>
+  if (q.dias == null) return <span className="text-muted-foreground">Sin fecha</span>
   return (
-    <span className="text-3xs font-semibold px-2 py-0.5 rounded bg-muted text-muted-foreground border border-border">
-      PENDIENTE
-    </span>
+    <>
+      <p className={cn('font-medium', q.dias > 0 && 'text-red-400')}>
+        {q.dias > 0 ? enDias(q.dias) : q.dias === 0 ? 'Hoy' : `En ${enDias(-q.dias)}`}
+      </p>
+      <p className="text-xs text-muted-foreground">{formatDate(q.vence)}</p>
+    </>
   )
 }
 
 export function InstallmentsMorosidadView() {
-  const tenantId = useTenantId()
   const tenant = useTenant()
-  const [rows, setRows] = useState<InstallmentRow[]>([])
-  const [loading, setLoading] = useState(true)
-  const [tab, setTab] = useState<TabKey>('vencidas')
+  const sesion = useSesion()
+  const ficha = useFicha()
+  const { ventas, hoy, cargando, error, cargar, anotar } = useCartera()
+  const [lista, setLista] = useState<ListaMorosidad>('hoy')
   const [q, setQ] = useState('')
-  const [busyId, setBusyId] = useState<string | null>(null)
-  const [periodPreset, setPeriodPreset] = useState<PeriodPreset>(DEFAULT_PERIOD)
-  const [customFrom, setCustomFrom] = useState('')
-  const [customTo, setCustomTo] = useState('')
+  const [ocupada, setOcupada] = useState<string | null>(null)
+  const puedeMarcar = !!sesion && (sesion.isSuperAdmin || PERMISSIONS.canManagePayments(sesion.rol as AppRole))
 
-  const range = useMemo(() => getPeriodRange(periodPreset, customFrom, customTo), [periodPreset, customFrom, customTo])
-
-  // Estable entre renders; el efecto solo recarga si cambia la subcuenta.
-  const load = useCallback(async () => {
-    setLoading(true)
-    const supabase = createClient()
-    const { data, error } = await supabase
-      .from('sale_expected_installments')
-      .select(
-        '*, sales(id, gross_amount, contact_id, payment_plan_id, contacts(full_name, email, phone), payment_plans(name, financing_provider))'
-      )
-      .eq('tenant_id', tenantId)
-      .order('due_date')
-    if (error) {
-      toast.error('Error al cargar cuotas', { description: error.message })
-      setRows([])
-    } else {
-      setRows((data as unknown as InstallmentRow[]) || [])
-    }
-    setLoading(false)
-  }, [tenantId])
-
-  useEffect(() => {
-    load()
-  }, [load])
-
-  const today = todayStr()
-
-  const filteredRows = useMemo(() => rows.filter((r) => inPeriod(r.due_date, range)), [rows, range])
-
-  const { overdueRows, thisMonthRows, upcomingRows, kpis } = useMemo(() => {
-    const now = new Date()
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10)
-    const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().slice(0, 10)
-
-    // DEUDA TOTAL, no del periodo: una cuota vencida hace meses sigue debiéndose aunque el filtro
-    // de fechas mire este mes. El periodo solo acota la pestaña «Todas».
-    const overdue = rows.filter((r) => isOverdue(r, today))
-    const thisMonth = rows.filter(
-      (r) => r.status === 'pending' && r.due_date && r.due_date >= monthStart && r.due_date <= monthEnd
-    )
-    const upcoming = rows.filter((r) => r.status === 'pending' && r.due_date && r.due_date > monthEnd)
-    const overdueAmount = overdue.reduce((sum, r) => sum + (r.expected_gross_amount || 0), 0)
-    const flaggedCount = rows.filter((r) => r.flagged_delinquent).length
-
-    return {
-      overdueRows: overdue,
-      thisMonthRows: thisMonth,
-      upcomingRows: upcoming,
-      kpis: {
-        overdueCount: overdue.length,
-        overdueAmount,
-        thisMonthCount: thisMonth.length,
-        flaggedCount,
-      },
-    }
-  }, [rows, today])
-
-  const visibleRows = useMemo(() => {
-    let base: InstallmentRow[]
-    switch (tab) {
-      case 'vencidas':
-        base = overdueRows
-        break
-      case 'este_mes':
-        base = thisMonthRows
-        break
-      case 'proximas':
-        base = upcomingRows
-        break
-      case 'todas':
-      default:
-        base = filteredRows
-    }
+  const cuotas = useMemo(() => cuotasDeMorosidad(ventas, hoy), [ventas, hoy])
+  const buscadas = useMemo(() => {
     const nq = normalizeText(q.trim())
-    if (!nq) return base
-    return base.filter((r) => {
-      const c = r.sales?.contacts
-      return (
-        normalizeText(c?.full_name || '').includes(nq) ||
-        normalizeText(c?.email || '').includes(nq) ||
-        phoneMatches(c?.phone, q)
-      )
-    })
-  }, [tab, overdueRows, thisMonthRows, upcomingRows, filteredRows, q])
+    if (!nq) return cuotas
+    return cuotas.filter(
+      ({ venta }) =>
+        normalizeText(venta.contacto).includes(nq) ||
+        normalizeText(venta.email ?? '').includes(nq) ||
+        phoneMatches(venta.telefono, q)
+    )
+  }, [cuotas, q])
+  const filas = buscadas.filter((c) => enLista(c, lista, hoy))
+  const { visibles, restantes, mostrarMas } = useMostrarMas(filas, `${lista}${q}`)
 
-  const applyAction = async (installmentId: string, action: 'paid' | 'delinquent' | 'unflag') => {
-    setBusyId(installmentId)
-    try {
-      const res = await fetch(`/api/${tenant}/evergreen/payments/mark`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ installmentId, action }),
-      })
-      const data = await res.json()
-      if (!res.ok || !data.ok) {
-        toast.error('No se pudo actualizar la cuota', { description: data.error })
-        return
-      }
-      setRows((prev) =>
-        prev.map((r) => {
-          if (r.id !== installmentId) return r
-          if (action === 'paid') return { ...r, status: 'collected', flagged_delinquent: false }
-          if (action === 'delinquent') return { ...r, status: 'overdue', flagged_delinquent: true }
-          return { ...r, status: 'pending', flagged_delinquent: false }
-        })
+  const marcar = async (c: CuotaMorosidad, action: 'paid' | 'delinquent' | 'unflag') => {
+    if (
+      action === 'paid' &&
+      !window.confirm(
+        `Se registrará un cobro de ${sinDecimales(c.importe)} de ${c.venta.contacto} y su comisión. ¿Ha entrado ese dinero?`
       )
-      const messages = {
-        paid: 'Cuota marcada como pagada',
-        delinquent: 'Cuota marcada como morosa',
-        unflag: 'Marca retirada',
-      }
-      toast.success(messages[action])
-    } catch (err) {
-      toast.error('Error de red', { description: err instanceof Error ? err.message : String(err) })
-    } finally {
-      setBusyId(null)
+    )
+      return
+    setOcupada(c.id)
+    const r = await pedir(`/api/${tenant}/evergreen/payments/mark`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ installmentId: c.id, action }),
+    })
+    if (!r.ok) toast.error('No se pudo actualizar la cuota', { description: r.mensaje })
+    else {
+      toast.success(
+        { paid: 'Cuota marcada como pagada', delinquent: 'Cuota marcada como morosa', unflag: 'Marca retirada' }[action]
+      )
+      await cargar()
     }
+    setOcupada(null)
   }
 
-  return (
-    <div className="space-y-6">
-      <div>
-        <h2 className="text-sm font-semibold text-foreground flex items-center gap-2">
-          <AlertTriangle className="w-4 h-4 text-brand-400" /> Pagos a plazos (interno)
-        </h2>
-        <p className="text-muted-foreground text-xs mt-1">Control de pagos a plazos y financiados</p>
+  if (error)
+    return (
+      <div role="alert" className="dashboard-card flex flex-wrap items-center justify-between gap-3 p-5 text-sm">
+        {error}
+        <Button size="sm" variant="outline" onClick={() => void cargar()}>
+          Reintentar
+        </Button>
       </div>
+    )
+  if (cargando)
+    return (
+      <div className="space-y-4">
+        <Skeleton className="h-48 rounded-xl" />
+        <Skeleton className="h-72" />
+      </div>
+    )
 
-      <PeriodFilterBar
-        preset={periodPreset}
-        onPresetChange={setPeriodPreset}
-        customFrom={customFrom}
-        customTo={customTo}
-        onCustomFromChange={setCustomFrom}
-        onCustomToChange={setCustomTo}
-        onClear={() => {
-          setPeriodPreset('all')
-          setCustomFrom('')
-          setCustomTo('')
-          setQ('')
-        }}
-        hasActiveFilters={periodPreset !== 'all' || q.trim() !== ''}
-        porMeses
-      />
+  return (
+    <div className="space-y-5">
+      <QueTocaHoy cuotas={cuotas} />
 
-      {loading ? (
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          {[0, 1, 2, 3].map((i) => (
-            <Skeleton key={i} className="h-24" />
-          ))}
-        </div>
-      ) : (
-        <>
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <div className="bg-card/50 border border-border rounded-lg p-4">
-              <p className="text-xs text-muted-foreground">Cuotas vencidas (deuda total)</p>
-              <p className="text-2xl font-bold text-orange-400 mt-1">{kpis.overdueCount}</p>
-            </div>
-            <div className="bg-card/50 border border-border rounded-lg p-4">
-              <p className="text-xs text-muted-foreground">Importe vencido (deuda total)</p>
-              <p className="text-2xl font-bold text-foreground mt-1">{formatCurrency(kpis.overdueAmount)}</p>
-            </div>
-            <div className="bg-card/50 border border-border rounded-lg p-4">
-              <p className="text-xs text-muted-foreground">A cobrar este mes</p>
-              <p className="text-2xl font-bold text-brand-400 mt-1">{kpis.thisMonthCount}</p>
-            </div>
-            <div className="bg-card/50 border border-border rounded-lg p-4">
-              <p className="text-xs text-muted-foreground">Marcadas morosas</p>
-              <p className="text-2xl font-bold text-red-400 mt-1">{kpis.flaggedCount}</p>
-            </div>
-          </div>
-
-          <div className="flex justify-end">
-            <SearchBox value={q} onChange={setQ} placeholder="Buscar por alumno, email o teléfono..." />
-          </div>
-
-          <div className="flex gap-2 border-b border-border">
-            {TABS.map((t) => (
-              <button
-                key={t.key}
-                onClick={() => setTab(t.key)}
-                className={`px-3 py-2 text-sm border-b-2 -mb-px transition-colors ${
-                  tab === t.key
-                    ? 'border-brand-500 text-foreground font-medium'
-                    : 'border-transparent text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                {t.label}
-                <span className="ml-1.5 text-xs text-muted-foreground">
-                  (
-                  {t.key === 'vencidas'
-                    ? overdueRows.length
-                    : t.key === 'este_mes'
-                      ? thisMonthRows.length
-                      : t.key === 'proximas'
-                        ? upcomingRows.length
-                        : filteredRows.length}
-                  )
-                </span>
-              </button>
-            ))}
-          </div>
-
-          {visibleRows.length === 0 ? (
-            <div className="bg-card/50 border border-border rounded-lg p-10 text-center">
-              <p className="text-muted-foreground text-sm">Sin cuotas registradas</p>
-            </div>
-          ) : (
-            <div className="bg-card/50 border border-border rounded-lg overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border text-left text-muted-foreground text-xs uppercase tracking-wide">
-                    <th className="px-4 py-3 font-medium">Alumno</th>
-                    <th className="px-4 py-3 font-medium">Contacto</th>
-                    <th className="px-4 py-3 font-medium">Plan</th>
-                    <th className="px-4 py-3 font-medium">Nº cuota</th>
-                    <th className="px-4 py-3 font-medium">Vencimiento</th>
-                    <th className="px-4 py-3 font-medium">Importe</th>
-                    <th className="px-4 py-3 font-medium">Estado</th>
-                    <th className="px-4 py-3 font-medium">Acciones</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {visibleRows.map((row) => {
-                    const contact = row.sales?.contacts
-                    const plan = row.sales?.payment_plans
-                    const overdueFlag = isOverdue(row, today)
-                    const isBusy = busyId === row.id
-                    return (
-                      <tr key={row.id} className="border-b border-border/70 last:border-0 hover:bg-card/70">
-                        <td className="px-4 py-3">
-                          <p className="text-foreground">{contact?.full_name || '—'}</p>
-                          {row.sale_id && (
-                            <Link
-                              href={`/${tenant}/ventas/registro/${row.sale_id}`}
-                              className="text-xs text-brand-400 hover:text-brand-300 inline-flex items-center gap-1 mt-0.5"
-                            >
-                              Ver venta <ExternalLink className="w-3 h-3" />
-                            </Link>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 text-muted-foreground text-xs">
-                          {contact?.email && <p>{contact.email}</p>}
-                          {contact?.phone && <p>{contact.phone}</p>}
-                          {!contact?.email && !contact?.phone && '—'}
-                        </td>
-                        <td className="px-4 py-3 text-muted-foreground text-xs">
-                          <p>{plan?.name || '—'}</p>
-                          {plan?.financing_provider && (
-                            <p className="text-muted-foreground">{plan.financing_provider}</p>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 text-foreground">
-                          {row.is_monitoring ? '—' : row.installment_number}
-                          {row.is_monitoring && (
-                            <span
-                              className="ml-1.5 text-3xs px-1.5 py-0.5 rounded bg-brand-500/15 text-brand-400 border border-brand-500/30"
-                              title="Cuota del alumno con la financiera (Sequra). Solo control de impago; no es cash nuestro."
-                            >
-                              monitor. Sequra
-                            </span>
-                          )}
-                        </td>
-                        <td className={`px-4 py-3 ${overdueFlag ? 'text-orange-400' : 'text-foreground'}`}>
-                          {formatDate(row.due_date)}
-                        </td>
-                        <td className="px-4 py-3 text-foreground font-medium">
-                          {formatCurrency(row.expected_gross_amount)}
-                        </td>
-                        <td className="px-4 py-3">
-                          <StatusBadge row={row} today={today} />
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="flex flex-wrap gap-1.5">
-                            {row.status !== 'collected' && (
-                              <button
-                                disabled={isBusy}
-                                onClick={() => applyAction(row.id, 'paid')}
-                                className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs bg-emerald-600/20 text-emerald-400 border border-emerald-600/30 hover:bg-emerald-600/30 disabled:opacity-50"
-                              >
-                                <CheckCircle2 className="w-3 h-3" /> Marcar pagada
-                              </button>
-                            )}
-                            {!row.flagged_delinquent && row.status !== 'collected' && (
-                              <button
-                                disabled={isBusy}
-                                onClick={() => applyAction(row.id, 'delinquent')}
-                                className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs bg-red-600/20 text-red-400 border border-red-600/30 hover:bg-red-600/30 disabled:opacity-50"
-                              >
-                                <Flag className="w-3 h-3" /> Marcar moroso
-                              </button>
-                            )}
-                            {(row.flagged_delinquent || overdueFlag) && (
-                              <button
-                                disabled={isBusy}
-                                onClick={() => applyAction(row.id, 'unflag')}
-                                className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs bg-muted text-muted-foreground border border-border hover:bg-muted disabled:opacity-50"
-                              >
-                                <FlagOff className="w-3 h-3" /> Quitar marca
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Chips
+          etiqueta="Qué cuotas"
+          valor={lista}
+          onCambio={setLista}
+          opciones={LISTAS.map((l) => ({ ...l, n: buscadas.filter((c) => enLista(c, l.key, hoy)).length })).filter(
+            (l) => l.key !== 'sin_enlazar' || l.n > 0 || lista === 'sin_enlazar'
           )}
-        </>
+        />
+        <SearchBox value={q} onChange={setQ} placeholder="Alumno, email o teléfono…" className="w-full sm:w-64" />
+      </div>
+      {lista === 'sin_enlazar' && (
+        <p className="text-sm text-muted-foreground">
+          El dinero de estas cuotas ya ha entrado, pero el cobro no está enlazado a su cuota. No hay que reclamarlas.
+        </p>
+      )}
+
+      <Tabla columnas={COLUMNAS} minimo="min-w-[980px]">
+        {!visibles.length ? (
+          <FilaVacia columnas={COLUMNAS.length}>
+            {q ? 'Nadie con esa búsqueda.' : lista === 'hoy' ? 'Hoy no toca reclamar nada.' : 'Sin cuotas aquí.'}
+          </FilaVacia>
+        ) : (
+          visibles.map((c) => {
+            const v = c.venta
+            const href = ficha(v.contactId)
+            const debe = c.estado === 'vencida' || c.estado === 'pendiente'
+            const total = v.cuotas.length
+            return (
+              <FilaFicha key={c.id} href={href}>
+                <td className="max-w-64 p-3">
+                  <Persona
+                    href={href}
+                    nombre={v.contacto}
+                    detalle={
+                      c.vigilada
+                        ? `${v.producto} · cuota del alumno con ${v.financiera ?? 'la financiera'}`
+                        : `${v.producto} · cuota ${c.numero}${total > 1 ? ` · ${total} en total` : ''}`
+                    }
+                  />
+                </td>
+                <td className="whitespace-nowrap p-3 tabular-nums">
+                  <p className="font-semibold">{sinDecimales(debe ? c.falta : c.importe)}</p>
+                  {debe && c.falta < c.importe && (
+                    <p className="text-xs text-muted-foreground">de {sinDecimales(c.importe)}</p>
+                  )}
+                </td>
+                <td className="whitespace-nowrap p-3">
+                  <Retraso q={c} />
+                </td>
+                <td className="p-3">
+                  <div className="flex flex-wrap gap-1.5">
+                    {c.vigilada ? (
+                      <Estado tono="gris">Solo control</Estado>
+                    ) : c.estado === 'sin_enlazar' ? (
+                      <Estado tono="verde">Pagada, falta enlazar</Estado>
+                    ) : c.estado === 'cobrada' ? (
+                      <Estado tono="verde">Cobrada</Estado>
+                    ) : c.paso ? (
+                      <Estado tono={TONO_PASO[c.paso.key]}>{c.paso.label}</Estado>
+                    ) : (
+                      <Estado tono="gris">Nada todavía</Estado>
+                    )}
+                    {c.morosa && debe && <Estado tono="rojo">Moroso</Estado>}
+                  </div>
+                </td>
+                <td className="max-w-56 p-3">
+                  {v.ultimoIntento ? (
+                    <>
+                      <p className="truncate" title={v.ultimoIntento.nota}>
+                        {v.ultimoIntento.nota}
+                      </p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {formatDate(v.ultimoIntento.cuando)} · {v.ultimoIntento.quien}
+                      </p>
+                    </>
+                  ) : (
+                    <span className="text-muted-foreground">{debe ? 'Sin intentos' : '—'}</span>
+                  )}
+                </td>
+                <td className="p-3 text-right">
+                  {debe && <RegistrarIntento ventaId={v.id} onGuardado={(i) => anotar(v.id, i)} />}
+                </td>
+                <td className="w-12 p-3 text-right">
+                  <MenuFila
+                    etiqueta={`Más opciones de ${v.contacto}`}
+                    acciones={[
+                      href ? { texto: 'Abrir ficha', href } : null,
+                      href ? { texto: 'Ver la venta', href: `/${tenant}/ventas/registro/${v.id}` } : null,
+                      puedeMarcar && debe
+                        ? { texto: 'Marcar pagada', disabled: ocupada === c.id, onClick: () => void marcar(c, 'paid') }
+                        : null,
+                      puedeMarcar && debe && !c.morosa
+                        ? {
+                            texto: 'Marcar moroso',
+                            disabled: ocupada === c.id,
+                            onClick: () => void marcar(c, 'delinquent'),
+                          }
+                        : null,
+                      puedeMarcar && c.morosa
+                        ? { texto: 'Quitar marca', disabled: ocupada === c.id, onClick: () => void marcar(c, 'unflag') }
+                        : null,
+                    ]}
+                  />
+                </td>
+              </FilaFicha>
+            )
+          })
+        )}
+      </Tabla>
+      {restantes > 0 && (
+        <Button variant="outline" size="sm" onClick={mostrarMas}>
+          Mostrar más ({restantes})
+        </Button>
       )}
     </div>
   )

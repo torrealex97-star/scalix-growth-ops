@@ -12,6 +12,7 @@ test('la proyección excluye canceladas y monitoring de lo "por cobrar"', () => 
 
 test('la morosidad calcula la deuda vencida sobre todas las cuotas, no sobre el periodo', () => {
   const s = leer('components/finanzas/InstallmentsMorosidadView.tsx')
-  assert.match(s, /const overdue = rows\.filter\(\(r\) => isOverdue/)
-  assert.doesNotMatch(s, /filteredRows\.filter\(\(r\) => isOverdue/)
+  // El recuento de listas y sus bordes se prueban en tests/cartera-cobros.test.mjs; aquí, que nadie le meta un periodo.
+  assert.match(s, /cuotasDeMorosidad\(ventas, hoy\)/)
+  assert.doesNotMatch(s, /inPeriod|getPeriodRange/)
 })

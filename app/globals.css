@@ -275,6 +275,8 @@ html:not(.dark) :is(.text-brand-200, .text-brand-300, .text-brand-400, .text-bra
   --serie-4: 41 100% 46%;
   --serie-5: 340 63% 58%;
   --serie-6: 254 40% 44%;
+  /* Dinero vencido: rojo de estado, nunca una serie más. */
+  --impago: 0 72% 50%;
 }
 
 .dark {
@@ -284,6 +286,7 @@ html:not(.dark) :is(.text-brand-200, .text-brand-300, .text-brand-400, .text-bra
   --serie-4: 38 95% 42%;
   --serie-5: 342 76% 63%;
   --serie-6: 252 92% 72%;
+  --impago: 0 78% 62%;
 }
 
 /* CRISTAL en lo que flota (globos de las gráficas, menús y desplegables): deja intuir lo de detrás sin perder lectura.

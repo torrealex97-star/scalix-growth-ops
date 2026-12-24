@@ -3,7 +3,7 @@
 import { Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { AlertTriangle } from 'lucide-react'
-import { cn } from '@/lib/utils'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { InstallmentsMorosidadView } from '@/components/finanzas/InstallmentsMorosidadView'
 import { SequraMorosidadView } from '@/components/finanzas/SequraMorosidadView'
 
@@ -39,23 +39,21 @@ function MorosidadPageInner() {
           </h1>
           <p className="text-muted-foreground text-sm mt-1">Pagos a plazos y financiados, internos y con seQura</p>
         </div>
-        <label className="flex items-center gap-2 text-sm">
+        <div className="flex items-center gap-2 text-sm">
           <span className="text-muted-foreground">Origen</span>
-          <div className="inline-flex items-center gap-1 rounded-lg bg-muted p-1 text-muted-foreground">
-            {ORIGENES.map((o) => (
-              <button
-                key={o.key}
-                onClick={() => setOrigen(o.key)}
-                className={cn(
-                  'inline-flex items-center justify-center whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium transition-all',
-                  origen === o.key ? 'bg-card text-foreground shadow' : 'hover:text-foreground'
-                )}
-              >
-                {o.label}
-              </button>
-            ))}
-          </div>
-        </label>
+          <Select value={origen} onValueChange={(v) => setOrigen(v as Origen)}>
+            <SelectTrigger className="w-52" aria-label="Origen">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {ORIGENES.map((o) => (
+                <SelectItem key={o.key} value={o.key}>
+                  {o.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
       </div>
 
       {(origen === 'todas' || origen === 'interno') && <InstallmentsMorosidadView />}

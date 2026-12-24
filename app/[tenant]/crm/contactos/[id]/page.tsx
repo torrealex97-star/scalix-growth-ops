@@ -108,6 +108,22 @@ const APPOINTMENT_STATUS_LABELS: Record<string, string> = {
 // ficha en una pestaña que no existe.
 const PESTANAS = ['info', 'timeline', 'attribution', 'alumno', 'forms', 'notes', 'appointments', 'sales']
 
+const ROL_COMISION: Record<string, string> = {
+  setter: 'Setter',
+  closer: 'Closer',
+  affiliate: 'Colaboradora',
+  collaborator: 'Colaboradora',
+  manager: 'Manager',
+}
+
+const ESTADO_VENTA: Record<string, string> = {
+  active: 'Activa',
+  refunded: 'Devuelta',
+  partial_refund: 'Devuelta en parte',
+  chargeback: 'Chargeback',
+  cancelled: 'Cancelada',
+}
+
 const SALE_STATUS_COLORS: Record<string, string> = {
   // Verde = dinero cobrado, coherente con la categoría "Comprado" del calendario de citas.
   active: 'bg-green-500/20 text-green-400 border-green-500/30',
@@ -1598,7 +1614,7 @@ export default function ContactDetailPage() {
                 <div>
                   <p className="text-sm font-medium text-foreground">Venta · {formatDate(venta.sale_date)}</p>
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    Importe: {formatCurrency(venta.gross_amount)} · Estado: {venta.status}
+                    Importe: {formatCurrency(venta.gross_amount)} · Estado: {ESTADO_VENTA[venta.status] ?? venta.status}
                   </p>
                 </div>
                 <div className="flex gap-4 text-right">
@@ -1687,7 +1703,9 @@ export default function ContactDetailPage() {
                       {comisiones.map((com) => (
                         <TableRow key={com.id} className="border-border">
                           <TableCell>
-                            <Badge variant="secondary">{com.participant_type}</Badge>
+                            <Badge variant="secondary">
+                              {ROL_COMISION[com.participant_type] ?? com.participant_type}
+                            </Badge>
                           </TableCell>
                           <TableCell className="text-muted-foreground">{formatCurrency(com.base_amount)}</TableCell>
                           <TableCell className="text-muted-foreground">{com.percent}%</TableCell>
@@ -1763,7 +1781,7 @@ export default function ContactDetailPage() {
                       <TableCell className="text-foreground font-medium">{formatCurrency(sale.gross_amount)}</TableCell>
                       <TableCell>
                         <Badge className={`border text-xs ${SALE_STATUS_COLORS[sale.status] ?? ''}`}>
-                          {sale.status}
+                          {ESTADO_VENTA[sale.status] ?? sale.status}
                         </Badge>
                       </TableCell>
                       <TableCell className="text-muted-foreground text-sm">{sale.notes || '—'}</TableCell>

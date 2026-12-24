@@ -12,21 +12,40 @@ import { useMesColaborador } from '@/components/collaborators/useMesColaborador'
 import { limitesDeMes } from '@/lib/commissions/meses'
 import { resolverScopeColaborador, contactIdsDeScope } from '@/lib/collaborators/scope'
 import { PaymentInbox } from '@/components/sales/PaymentInbox'
+import { DeDondeVienen, VendidoEnPeriodo } from '@/components/sales/ResumenVentas'
 import { SalesTable } from '@/components/sales/SalesTable'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Plus, Download, ShoppingCart } from 'lucide-react'
+import { ChevronDown, Download, Plus, ShoppingCart } from 'lucide-react'
+import { Label } from '@/components/ui/label'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { toast } from 'sonner'
 import { formatDate, formatCurrency } from '@/lib/utils'
 import type { SaleWithRelations, User, Product, SaleStatus } from '@/lib/types/database'
 import { useSesion, useTenant, useTenantId } from '@/lib/tenant-context'
-import { DEFAULT_PERIOD, getCustomDateRange, inPeriod } from '@/lib/filters/period'
-import { getPeriodRange, PERIOD_LABELS, PERIOD_PRESETS_STANDARD, type PeriodPreset } from '@/lib/filters/period'
+import {
+  DEFAULT_PERIOD,
+  downloadCSV,
+  getPeriodRange,
+  inPeriod,
+  PERIOD_LABELS,
+  PERIOD_PRESETS_STANDARD,
+  periodFileTag,
+  toDateInputValue,
+  type PeriodPreset,
+} from '@/lib/filters/period'
 import { SearchBox, normalizeText, phoneMatches } from '@/components/ui/search-box'
 import { StripePendientesAviso } from '@/components/os/StripePendientesAviso'
 import { DateRangeCalendarPopover } from '@/components/ui/calendar-popover'
 import { cuentaComoVenta } from '@/lib/analytics'
 import { metodoDePlan } from '@/lib/metrics/agregados'
+import { situacionDeVenta, type Situacion } from '@/lib/payments/cartera'
+import type { CobroDeVenta, CuotaDeCalendario } from '@/lib/sales/cuotas-cubiertas'
+import { serieVentas } from '@/lib/sales/serie-ventas'
+import { fetchAllRows } from '@/lib/supabase/paginate'
+
+type CobroFila = CobroDeVenta & { sale_id: string }
+type CuotaFila = CuotaDeCalendario & { sale_id: string }
 
 const STATUS_LABELS: Record<SaleStatus, string> = {
   active: 'Activa',
@@ -59,29 +78,6 @@ function channelLabel(source: string | null | undefined): string {
   return map[s] ?? source!.trim()
 }
 
-function csvEscape(value: string): string {
-  if (value == null) return ''
-  const str = String(value)
-  if (/[",\n]/.test(str)) {
-    return `"${str.replace(/"/g, '""')}"`
-  }
-  return str
-}
-
-function downloadCSV(filename: string, headers: string[], rows: (string | number)[][]) {
-  const lines = [headers, ...rows].map((r) => r.map((c) => csvEscape(String(c))).join(','))
-  const csv = '﻿' + lines.join('\n')
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  document.body.appendChild(a)
-  a.click()
-  document.body.removeChild(a)
-  URL.revokeObjectURL(url)
-}
-
 export default function SalesPage() {
   const tenant = useTenant()
   const tenantId = useTenantId()
@@ -90,6 +86,8 @@ export default function SalesPage() {
   const [sales, setSales] = useState<SaleWithRelations[]>([])
   const [users, setUsers] = useState<User[]>([])
   const [products, setProducts] = useState<Product[]>([])
+  // `null`: aún sin leer o ilegibles. Un hueco no es «0 € cobrados».
+  const [pagos, setPagos] = useState<{ cobros: CobroFila[]; cuotas: CuotaFila[] } | null>(null)
   const [loading, setLoading] = useState(true)
   const [isAdmin, setIsAdmin] = useState(false)
   // Canal de origen por contacto (first-touch UTM source) → contact_id -> source
@@ -121,8 +119,15 @@ export default function SalesPage() {
     DEFAULT_PERIOD,
     Object.keys(PERIOD_LABELS) as PeriodPreset[]
   )
-  const [customFrom, setCustomFrom] = useState('')
-  const [customTo, setCustomTo] = useState('')
+  // Un solo filtro de fechas. Las fechas sueltas en el enlace (?desde=…) mandan: son «Personalizado».
+  const preset: PeriodPreset = dateFrom || dateTo ? 'custom' : periodPreset
+  const elegirPeriodo = (p: PeriodPreset) => {
+    setPeriodPreset(p)
+    if (p !== 'custom') {
+      setDateFrom('')
+      setDateTo('')
+    }
+  }
 
   useEffect(() => {
     const fetchData = async () => {
@@ -145,7 +150,7 @@ export default function SalesPage() {
         .order('sale_date', { ascending: false })
       const salesScoped = contactIds ? salesQuery.in('contact_id', contactIds) : salesQuery
 
-      const [salesRes, usersRes, productsRes, attrRes] = await Promise.all([
+      const [salesRes, usersRes, productsRes, attrRes, cobrosRes, cuotasRes] = await Promise.all([
         salesScoped,
         tenantUsersQuery(supabase, tenantId, '*, roles(key)').eq('is_active', true),
         supabase.from('products').select('*').eq('is_active', true).eq('tenant_id', tenantId),
@@ -153,6 +158,22 @@ export default function SalesPage() {
           .from('contact_attributions')
           .select('contact_id, first_utm_source, utm_source, collaborator_id')
           .eq('tenant_id', tenantId),
+        fetchAllRows<CobroFila>(() =>
+          supabase
+            .from('collections')
+            .select('sale_id, gross_amount, status, expected_installment_id')
+            .eq('tenant_id', tenantId)
+            .eq('status', 'collected')
+            .order('id')
+        ),
+        fetchAllRows<CuotaFila>(() =>
+          supabase
+            .from('sale_expected_installments')
+            .select('id, sale_id, installment_number, due_date, expected_gross_amount, status, is_monitoring')
+            .eq('tenant_id', tenantId)
+            .neq('status', 'cancelled')
+            .order('id')
+        ),
       ])
 
       if (salesRes.error) {
@@ -164,6 +185,10 @@ export default function SalesPage() {
       // los filtros de Setter/Closer/Producto se quedaban vacíos en silencio, sin avisar de nada.
       if (usersRes.error) toast.error('Error al cargar usuarios', { description: usersRes.error.message })
       if (productsRes.error) toast.error('Error al cargar productos', { description: productsRes.error.message })
+
+      const falloPagos = cobrosRes.error ?? cuotasRes.error
+      if (falloPagos) toast.error('No se pudieron leer los cobros', { description: falloPagos })
+      setPagos(falloPagos ? null : { cobros: cobrosRes.rows, cuotas: cuotasRes.rows })
 
       // Mapa canal por contacto: primero first-touch, si no el utm_source suelto
       const chMap = new Map<string, string>()
@@ -240,9 +265,8 @@ export default function SalesPage() {
       const { from, to } = limitesDeMes(mesColab)
       return getPeriodRange('custom', from, to)
     }
-    return getPeriodRange(periodPreset, customFrom, customTo)
-  }, [esColab, mesColab, periodPreset, customFrom, customTo])
-  const directDateRange = useMemo(() => getCustomDateRange(dateFrom, dateTo), [dateFrom, dateTo])
+    return getPeriodRange(preset, dateFrom, dateTo)
+  }, [esColab, mesColab, preset, dateFrom, dateTo])
 
   const filteredSales = useMemo(() => {
     const q = normalizeText(debouncedSearch.trim())
@@ -259,30 +283,11 @@ export default function SalesPage() {
       if (setterFilter !== 'all' && s.setter_id !== setterFilter) return false
       if (closerFilter !== 'all' && s.closer_id !== closerFilter) return false
       if (productFilter !== 'all' && s.product_id !== productFilter) return false
-      if ((dateFrom || dateTo) && !inPeriod(s.sale_date, directDateRange)) return false
-
-      if (periodPreset !== 'all') {
-        const saleDate = s.sale_date ? new Date(s.sale_date) : null
-        if (!saleDate) return false
-        if (periodRange.from && saleDate < periodRange.from) return false
-        if (periodRange.to && saleDate > periodRange.to) return false
-      }
+      if (!inPeriod(s.sale_date, periodRange)) return false
 
       return true
     })
-  }, [
-    sales,
-    debouncedSearch,
-    statusFilter,
-    setterFilter,
-    closerFilter,
-    productFilter,
-    dateFrom,
-    dateTo,
-    directDateRange,
-    periodPreset,
-    periodRange,
-  ])
+  }, [sales, debouncedSearch, statusFilter, setterFilter, closerFilter, productFilter, periodRange])
 
   // Canal de una venta: first-touch UTM del contacto → si no, lead_channel del contacto → Directo
   const channelOfSale = useCallback(
@@ -313,19 +318,45 @@ export default function SalesPage() {
       .sort((a, b) => b.revenue - a.revenue)
   }, [filteredSales, channelOfSale])
 
-  const periodFileTag = useMemo(() => {
-    if (periodPreset === 'all') return 'todas'
-    if (periodPreset === 'custom') {
-      return `${customFrom || 'inicio'}_a_${customTo || 'fin'}`
-    }
-    return periodPreset
-  }, [periodPreset, customFrom, customTo])
+  const situaciones = useMemo(() => {
+    if (!pagos) return null
+    const cobros = new Map<string, CobroFila[]>()
+    for (const c of pagos.cobros) cobros.set(c.sale_id, [...(cobros.get(c.sale_id) ?? []), c])
+    const cuotas = new Map<string, CuotaFila[]>()
+    for (const q of pagos.cuotas) cuotas.set(q.sale_id, [...(cuotas.get(q.sale_id) ?? []), q])
+    const hoy = toDateInputValue()
+    return new Map<string, Situacion>(
+      sales.map((s) => [
+        s.id,
+        situacionDeVenta({
+          precio: s.gross_amount,
+          cobros: cobros.get(s.id) ?? [],
+          cuotas: cuotas.get(s.id) ?? [],
+          reservaAbierta: s.payment_plans?.method === 'reserva' && !s.reservation_completed_at,
+          hoy,
+        }),
+      ])
+    )
+  }, [sales, pagos])
 
-  const clearPeriod = () => {
-    setPeriodPreset('all')
-    setCustomFrom('')
-    setCustomTo('')
-  }
+  const resumen = useMemo(() => {
+    const reales = filteredSales.filter((s) => cuentaComoVenta({ ...s, payment_plan_method: metodoDePlan(s) }))
+    const hoy = toDateInputValue()
+    const hasta = periodRange.to ? toDateInputValue(periodRange.to) : hoy
+    return {
+      ventas: reales.length,
+      vendido: reales.reduce((t, s) => t + Number(s.gross_amount ?? 0), 0),
+      cobrado: reales.reduce((t, s) => t + (situaciones?.get(s.id)?.cobrado ?? 0), 0),
+      serie: serieVentas(
+        reales.map((s) => ({ fecha: s.sale_date, importe: Number(s.gross_amount ?? 0) })),
+        periodRange.from ? toDateInputValue(periodRange.from) : null,
+        hasta < hoy ? hasta : hoy
+      ),
+    }
+  }, [filteredSales, periodRange, situaciones])
+
+  const nombreDe = (id: string) => users.find((u) => u.id === id)?.full_name ?? '—'
+  const filtrosEquipo = [closerFilter, setterFilter].filter((f) => f !== 'all')
 
   const handleExportCSV = () => {
     const headers = ['Fecha', 'Contacto', 'Email', 'Teléfono', 'Canal', 'Plan', 'Importe', 'Setter', 'Closer', 'Estado']
@@ -341,12 +372,12 @@ export default function SalesPage() {
       s.closer?.full_name ?? '',
       s.status,
     ])
-    downloadCSV(`ventas_${periodFileTag}.csv`, headers, rows)
+    downloadCSV(`ventas_${periodFileTag(preset, dateFrom, dateTo)}.csv`, headers, rows)
   }
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-foreground">Ventas</h1>
           <p className="text-muted-foreground text-sm mt-1">Registro de todas las ventas</p>
@@ -367,19 +398,32 @@ export default function SalesPage() {
 
       {!esColab && <PaymentInbox />}
 
+      {!loading && sales.length > 0 && (
+        <div className={!esColab && salesByChannel.length > 0 ? 'grid gap-4 lg:grid-cols-[1.5fr_1fr]' : undefined}>
+          <VendidoEnPeriodo
+            periodo={(esColab ? 'mes elegido' : PERIOD_LABELS[preset]).toLowerCase()}
+            vendido={resumen.vendido}
+            cobrado={situaciones ? resumen.cobrado : null}
+            ventas={resumen.ventas}
+            serie={resumen.serie}
+          />
+          {!esColab && salesByChannel.length > 0 && <DeDondeVienen canales={salesByChannel} />}
+        </div>
+      )}
+
       {/* Filters */}
       <div className="flex flex-wrap gap-3 items-center">
-        <SearchBox value={search} onChange={setSearch} placeholder="Buscar por nombre, email o teléfono..." />
+        <SearchBox value={search} onChange={setSearch} placeholder="Nombre, email o teléfono…" />
 
         {esColab ? (
           <SelectorMes value={mesColab} onChange={setMesColab} />
         ) : (
           <>
-            <Select value={periodPreset} onValueChange={(v) => setPeriodPreset(v as PeriodPreset)}>
-              <SelectTrigger className="w-44 bg-card border-border">
-                <SelectValue placeholder="Periodo" />
+            <Select value={preset} onValueChange={(v) => elegirPeriodo(v as PeriodPreset)}>
+              <SelectTrigger className="w-full sm:w-44" aria-label="Periodo">
+                <SelectValue />
               </SelectTrigger>
-              <SelectContent className="bg-card border-border">
+              <SelectContent>
                 {PERIOD_PRESETS_STANDARD.map((p) => (
                   <SelectItem key={p} value={p}>
                     {PERIOD_LABELS[p]}
@@ -387,26 +431,14 @@ export default function SalesPage() {
                 ))}
               </SelectContent>
             </Select>
-
-            {periodPreset === 'custom' && (
+            {preset === 'custom' && (
               <DateRangeCalendarPopover
-                from={customFrom}
-                to={customTo}
-                onFromChange={setCustomFrom}
-                onToChange={setCustomTo}
+                from={dateFrom}
+                to={dateTo}
+                onFromChange={setDateFrom}
+                onToChange={setDateTo}
                 className="w-full sm:w-72"
               />
-            )}
-
-            {periodPreset !== 'all' && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-9 text-xs text-muted-foreground hover:text-foreground"
-                onClick={clearPeriod}
-              >
-                Limpiar periodo
-              </Button>
             )}
           </>
         )}
@@ -426,35 +458,53 @@ export default function SalesPage() {
         </Select>
 
         {!esColab && (
-          <Select value={setterFilter} onValueChange={setSetterFilter}>
-            <SelectTrigger className="w-40 bg-card border-border">
-              <SelectValue placeholder="Setter" />
-            </SelectTrigger>
-            <SelectContent className="bg-card border-border">
-              <SelectItem value="all">Todos los setters</SelectItem>
-              {setters.map((u) => (
-                <SelectItem key={u.id} value={u.id}>
-                  {u.full_name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-
-        {!esColab && (
-          <Select value={closerFilter} onValueChange={setCloserFilter}>
-            <SelectTrigger className="w-40 bg-card border-border">
-              <SelectValue placeholder="Closer" />
-            </SelectTrigger>
-            <SelectContent className="bg-card border-border">
-              <SelectItem value="all">Todos los closers</SelectItem>
-              {closers.map((u) => (
-                <SelectItem key={u.id} value={u.id}>
-                  {u.full_name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <Popover>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                className="flex h-9 w-full items-center justify-between gap-2 rounded-md border border-border bg-card px-3 text-sm shadow-sm sm:w-44"
+              >
+                <span className="truncate">
+                  {filtrosEquipo.length ? filtrosEquipo.map(nombreDe).join(', ') : 'Todo el equipo'}
+                </span>
+                <ChevronDown className="h-4 w-4 shrink-0 opacity-50" aria-hidden />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent align="start" className="vidrio w-64 space-y-3 rounded-xl">
+              <div className="space-y-1.5">
+                <Label className="text-xs text-muted-foreground">Closer</Label>
+                <Select value={closerFilter} onValueChange={setCloserFilter}>
+                  <SelectTrigger aria-label="Closer">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Todos los closers</SelectItem>
+                    {closers.map((u) => (
+                      <SelectItem key={u.id} value={u.id}>
+                        {u.full_name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs text-muted-foreground">Setter</Label>
+                <Select value={setterFilter} onValueChange={setSetterFilter}>
+                  <SelectTrigger aria-label="Setter">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Todos los setters</SelectItem>
+                    {setters.map((u) => (
+                      <SelectItem key={u.id} value={u.id}>
+                        {u.full_name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </PopoverContent>
+          </Popover>
         )}
 
         {!esColab && (
@@ -472,14 +522,6 @@ export default function SalesPage() {
             </SelectContent>
           </Select>
         )}
-
-        <DateRangeCalendarPopover
-          from={dateFrom}
-          to={dateTo}
-          onFromChange={setDateFrom}
-          onToChange={setDateTo}
-          className="w-full sm:w-72"
-        />
       </div>
 
       {loading ? (
@@ -503,38 +545,13 @@ export default function SalesPage() {
         </div>
       ) : (
         <>
-          {/* Desglose por canal de origen (first-touch UTM del contacto) */}
-          {!esColab && salesByChannel.length > 0 && (
-            <div className="rounded-lg border border-border bg-card/50 p-4">
-              <div className="flex items-center justify-between mb-3">
-                <h2 className="text-sm font-medium text-foreground">Ventas por origen registrado</h2>
-                <span className="text-xs text-muted-foreground">
-                  {salesByChannel.reduce((sum, c) => sum + c.count, 0)} ventas · excluye reservas abiertas
-                </span>
-              </div>
-              <p className="mb-3 text-xs text-muted-foreground">
-                Origen del contacto; una herramienta de registro no demuestra atribución publicitaria. La tabla conserva
-                todos los registros.
-              </p>
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-                {salesByChannel.map((c) => (
-                  <div key={c.channel} className="rounded-lg border border-border bg-background/40 p-3">
-                    <div className="text-xs text-muted-foreground truncate" title={c.channel}>
-                      {c.channel}
-                    </div>
-                    <div className="text-lg font-semibold text-foreground tabular-nums mt-0.5">
-                      {formatCurrency(c.revenue)}
-                    </div>
-                    <div className="text-xs text-muted-foreground mt-0.5">
-                      {c.count} {c.count === 1 ? 'venta' : 'ventas'}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <SalesTable sales={filteredSales} isAdmin={isAdmin} onDeleted={handleSaleDeleted} />
+          <SalesTable
+            sales={filteredSales}
+            situaciones={situaciones}
+            origenDe={channelOfSale}
+            isAdmin={isAdmin}
+            onDeleted={handleSaleDeleted}
+          />
           <p className="text-xs text-muted-foreground">
             {filteredSales.length} de {sales.length} ventas
           </p>
