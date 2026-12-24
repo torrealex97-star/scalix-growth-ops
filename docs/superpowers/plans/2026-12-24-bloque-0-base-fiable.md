@@ -50,12 +50,12 @@ colaboradora · adscripción.
 | 2 · Fichas de rol | Corregidas con las respuestas del dueño. Faltan los pasos 3 y 4 |
 | 3 · SOPs contra pantallas | Sin empezar |
 | 4 · Test de altas (C-10) | Hecha |
-| 5 · Altas | Seis construidas. C-04 retenida hasta C-09. Falta pasar la prueba en navegador |
-| 6 · Avisos (C-08, C-09) | Imágenes hechas, esperando aprobación |
+| 5 · Altas | Las siete construidas. Falta pasar la prueba en navegador |
+| 6 · Avisos (C-08, C-09) | Aprobados y construidos. Falta pasar la prueba en navegador |
 | 7 · Cierre | Sin empezar |
 
-Fichas nuevas sin construir: C-11 (permisos del manager), C-12 (guion del editor), C-13 (Formación por equipo) y C-14
-(contratos para customer success).
+Fichas nuevas sin construir: C-11 (permisos del manager), C-12 (guion del editor), C-13 (Formación por equipo; regla
+aprobada, falta la imagen), C-14 (contratos para customer success) y C-15 (aviso al editar el gasto).
 
 **Pasa al bloque 1:** quitar los umbrales de asistencia repartidos por las pantallas (60, 65–70 y 70) y usar uno por
 subcuenta según sea B2B o B2C, dato que hoy la app no tiene; añadir el cierre sobre agendas totales; y ordenar las tres

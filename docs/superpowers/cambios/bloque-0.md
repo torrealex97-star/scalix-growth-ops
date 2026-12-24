@@ -13,7 +13,7 @@ guardado se conserva.
 | **C-01** Nueva pieza de contenido | Marketing o editor, al apuntar una idea | Rellena el formulario, pulsa crear y sale «Error al crear» | La pieza se crea y aparece en «Idea» | Ninguno | Construido, sin publicar |
 | **C-02** Guardar guion como idea | Marketing, al revisar un guion de la IA | El guion se genera, pero no llega a Ideas | Llega a Ideas con guion, transcripción y enlace | Ninguno | Construido, sin publicar |
 | **C-03** Crear contrato de alumno | Dirección, tras una venta (customer success, cuando se apruebe C-14) | «Error al crear» | El contrato queda en la lista con su estado | Se podrá marcar y seguir como los importados | Construido, sin publicar |
-| **C-04** Crear campaña a mano | Marketing, al registrar un canal sin conexión | «Error al crear» | La campaña se crea | **Dinero:** si lleva inversión, se apunta también como gasto de publicidad del mes. Ese código ya existe, pero hoy no se llega a él. Bajará el beneficio y subirá el gasto en Finanzas | **Retenido** hasta aprobar C-09 |
+| **C-04** Crear campaña a mano | Marketing, al registrar un canal sin conexión | «Error al crear» | La campaña se crea | **Dinero:** si lleva inversión, se apunta también como gasto de publicidad del mes. Ese código ya existe, pero hoy no se llega a él. Bajará el beneficio y subirá el gasto en Finanzas | Construido, sin publicar |
 | **C-05** Nota rápida en contactos | Setter o closer, entre llamada y llamada | «No se pudo guardar la nota» y se pierde contexto | La nota queda en el contacto | La verá quien ya podía ver las notas de ese contacto | Construido, sin publicar |
 | **C-06** Crear objetivo | Dirección, al fijar el mes | Sale un error técnico | El objetivo se crea | Los paneles que comparan con objetivo empezarán a enseñarlo | Construido, sin publicar |
 | **C-07** Guardar vista del dashboard | Dirección, tras ajustar filtros | No pasa nada y **no avisa** | La vista se guarda y queda seleccionada | Ninguno | Construido, sin publicar |
@@ -49,7 +49,7 @@ van juntas.
 - **Antes:** si falla, la pantalla se queda igual. La persona cree que lo ha guardado.
 - **Después:** sale el aviso de error habitual de la app: «No se pudo guardar la vista. Inténtalo de nuevo.»
 - **Imagen:** ![Antes y después de C-08](img/c-08.png)
-- **Decisión:** pendiente de aprobar la imagen.
+- **Decisión:** aprobado el 2026-12-24. Construido, sin publicar.
 
 ## C-09 · Avisar cuando el gasto de una campaña no se apunta
 
@@ -59,7 +59,7 @@ van juntas.
 - **Texto corregido:** antes le decía a marketing que pulsara ese botón, pero a marketing también se lo rechaza.
 - **Por qué:** sin aviso, el beneficio sale mejor de lo real y nadie lo sabe.
 - **Imagen:** ![Antes y después de C-09](img/c-09.png)
-- **Decisión:** pendiente de aprobar la imagen. Al aprobarla se construye junto con C-04.
+- **Decisión:** aprobado el 2026-12-24. Construido junto con C-04, sin publicar.
 
 ## C-10 · Prueba automática para que no vuelva a pasar
 
@@ -94,14 +94,28 @@ van juntas.
 - **Antes:** cada persona ya ve los cursos de su rol. Solo edita quien administra la subcuenta; un manager no puede.
 - **Después:** el manager gestiona los cursos de los roles de su departamento; los de otros departamentos y los de «todo
   el equipo» siguen siendo de administración. El manager de cold calling, solo los de cold calling.
-- **Por decidir:** el rol manager abarca hoy ventas, marketing, producto y finanzas. Hay que saber si edita los cuatro o
-  si cada manager tiene un departamento asignado.
-- **Imagen:** el botón «Gestionar formación del equipo» aparecería al manager; se enseña antes de construir.
-- **Decisión:** pendiente.
+- **Decidido (2026-12-24):** cada manager edita solo su departamento.
+- **Cómo se asigna:** administración lo elige en Usuarios, en un campo nuevo que solo sale con el rol Manager. La base de
+  datos ya tiene dónde guardarlo (`dept_overrides`): no hace falta migración.
+- **Sin departamento asignado:** el manager no edita formación.
+- **Lo que ve no cambia:** asignar departamento no le quita ni le añade pantallas del menú.
+- **Efecto a cuidar:** ese dato también da permiso para editar testimonios y carruseles si el departamento es Marketing.
+- **A quién afecta hoy:** a nadie. No hay managers dados de alta ni departamentos asignados.
+- **Imagen:** ![Antes y después de C-13](img/c-13.png)
+- **Decisión:** regla aprobada; pendiente de aprobar la imagen antes de construir.
 
 ## C-14 · Customer success no abre Contratos
 
 - **Antes:** la base de datos le permite crear contratos de alumno, pero su menú no incluye la pantalla. En el SOP, su
   alta de alumno pasa por contrato y firma.
 - **Después:** ve Contratos (los de alumno, no los confidenciales del equipo).
+- **Decisión:** pendiente.
+
+## C-15 · El mismo aviso al editar el gasto de una campaña
+
+- **Quién:** marketing, al actualizar el gasto real de una campaña que ya existe.
+- **Antes:** la app dice «Datos actualizados», pero la base de datos rechaza el gasto y Finanzas se queda con el anterior.
+- **Después:** «Datos actualizados, pero su gasto no está al día en Finanzas», con la misma indicación que C-09.
+- **Por qué:** es el mismo problema que C-09; la ficha solo cubría la creación.
+- **Imagen:** el mismo aviso ámbar de C-09, con ese texto.
 - **Decisión:** pendiente.
