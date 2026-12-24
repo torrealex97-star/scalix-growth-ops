@@ -1,11 +1,18 @@
 # Bloque 2 — Fichas de cambio: menú, inicio y avisos
 
-Preparado el 2026-12-24. **Nada construido:** pendiente de aprobar por el dueño. Diseño: sección 6. INSPECTED en el código y
+Preparado el 2026-12-24.
+
+**Decisión del dueño (2026-12-24):** el menú (I-01) y el inicio (I-03) se quedan con el diseño actual; la propuesta era
+plana y perdía mucho visualmente. Se construyen I-02, I-04 y la corrección de los rótulos de agendas.
+
+**Regla para todo el plan:** ordenar sin aplanar. Una propuesta conserva iconos, color, gráficas y jerarquía de la pantalla
+actual, y se enseña sobre una captura real, no sobre un esquema.
+Diseño: sección 6. INSPECTED en el código y
 con la app abierta en local. Las cifras de la imagen son inventadas.
 
 ![Antes y después](img/i-00.png)
 
-## I-01 · Un nombre por pantalla y menos entradas
+## I-01 · Rechazada · Un nombre por pantalla y menos entradas
 
 - **Antes:** «Métricas» y dos «Métricas y KPIs» llevan a tres sitios distintos; hay dos «Campañas» y dos «Cobros». Alumnos
   tiene 11 entradas y Configuración, 11.
@@ -32,7 +39,7 @@ con la app abierta en local. Las cifras de la imagen son inventadas.
 - **Antes:** al entrar en Pipeline o Reservas, el grupo se cierra y se pierde el sitio. Solo gestoría lo tiene arreglado.
 - **Después:** el grupo de la pantalla en la que estás queda abierto, para todos los roles.
 
-## I-03 · Inicio: cómo va, dónde se frena y qué hacer hoy
+## I-03 · Rechazada · Inicio: cómo va, dónde se frena y qué hacer hoy
 
 ![Inicio actual](img/i-03-antes.png)
 
@@ -53,10 +60,13 @@ con la app abierta en local. Las cifras de la imagen son inventadas.
 - **Quien no tiene Inicio** (marketing, editor, CSM, cobros, gestoría, cold caller) sigue entrando en su pantalla actual.
 
 - **Fallo encontrado al preparar esto:** el inicio enseña hoy tres totales de agendas distintos y rotula «Sin canceladas»
-  una cifra que las incluye. Con I-03 queda un solo total, el de Agendas → Métricas (`docs/METRICS.md` §5 ter).
+  una cifra que las incluye. Se corrigen solo los rótulos: uno cuenta citas del periodo, con canceladas, y el otro
+  reservas hechas en el periodo.
 - **Repetidos que se van:** facturación, cobrado y ventas salen dos veces en la misma pantalla.
 
 ## I-04 · Avisos agrupados
+
+![Construido](img/i-04-construido.png)
 
 - **Antes:** «9+» y una lista larga: cada cita sin marcar, cada llamada sin enlace, cobros y alertas, todo seguido.
 - **Después:** el número cuenta asuntos, no filas. Un renglón por asunto con su botón. Se despliega para marcar uno a uno,

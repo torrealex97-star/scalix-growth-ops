@@ -190,7 +190,12 @@ export function ResumenEscalado({ tenant, desde, hasta }: { tenant: string; desd
           value={datos.cash ? eur(datos.cash.recurrente) : 'sin dato'}
           description="Cuotas de ventas anteriores"
         />
-        <KPICard compact title="Agendas" value={med(a.agendas, (n) => formatNumber(n))} description="Sin canceladas" />
+        <KPICard
+          compact
+          title="Agendas"
+          value={med(a.agendas, (n) => formatNumber(n))}
+          description="Canceladas incluidas"
+        />
         <KPICard
           compact
           title="Asistencia"
@@ -318,7 +323,8 @@ export function ResumenEscalado({ tenant, desde, hasta }: { tenant: string; desd
         ) : null}
         {datos.agendas.total != null && datos.agendas.sinUtm != null ? (
           <span>
-            Agendas sin utm_source: {formatNumber(datos.agendas.sinUtm)} de {formatNumber(datos.agendas.total)}
+            Reservas hechas en el periodo sin utm_source: {formatNumber(datos.agendas.sinUtm)} de{' '}
+            {formatNumber(datos.agendas.total)}
           </span>
         ) : null}
         {datos.cashNoConvertido.length > 0 ? (

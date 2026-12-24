@@ -686,7 +686,7 @@ export default function SaleDetailPage() {
         {isReservation && (
           <Button
             size="sm"
-            className="bg-emerald-600 hover:bg-emerald-700 text-foreground"
+            className="bg-emerald-600 hover:bg-emerald-700 text-white"
             onClick={() =>
               router.push(
                 `/${tenant}/ventas/registro/nueva?contact=${sale.contact_id}&reserva=${sale.reservation_amount ?? sale.gross_amount}&product=${sale.product_id}&reservationId=${sale.id}`
@@ -1410,7 +1410,7 @@ export default function SaleDetailPage() {
             <AlertDialogCancel className="bg-muted border-border text-foreground hover:bg-muted">
               Cancelar
             </AlertDialogCancel>
-            <AlertDialogAction className="bg-red-600 hover:bg-red-700 text-foreground" onClick={handleDelete}>
+            <AlertDialogAction className="bg-red-600 hover:bg-red-700 text-white" onClick={handleDelete}>
               Eliminar
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -1655,7 +1655,7 @@ export default function SaleDetailPage() {
               Cancelar
             </Button>
             <Button
-              className="bg-amber-600 hover:bg-amber-700 text-foreground"
+              className="bg-amber-600 hover:bg-amber-700 text-white"
               onClick={handleRefundSubmit}
               disabled={refundSubmitting}
             >
@@ -1756,7 +1756,7 @@ export default function SaleDetailPage() {
               Cancelar
             </AlertDialogCancel>
             <AlertDialogAction
-              className="bg-red-600 hover:bg-red-700 text-foreground"
+              className="bg-red-600 hover:bg-red-700 text-white"
               onClick={(e) => {
                 e.preventDefault()
                 handleDeleteCollection()
