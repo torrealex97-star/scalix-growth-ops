@@ -33,6 +33,7 @@ import ColaboradorDashboard from '@/components/collaborators/ColaboradorDashboar
 import MiDia from '@/components/dashboard/MiDia'
 import { SaludTracking } from '@/components/dashboard/SaludTracking'
 import { ResumenEscalado } from '@/components/dashboard/ResumenEscalado'
+import { unirVistas } from '@/lib/dashboard/vistas'
 import { addDaysYmd, businessToday } from '@/lib/dates/business'
 import { EmpiezaAqui } from '@/components/formacion/EmpiezaAqui'
 import { promedioPrimerPago } from '@/lib/finance/nuevo-vs-recurrente'
@@ -440,7 +441,7 @@ function DashboardEquipo() {
         ).appointments.map((a) => appointmentsById.get(a.appointmentId)!)
       )
       setTargets(targetsRes.data || [])
-      setSavedViews((viewsRes.data as SavedDashboardView[] | null) || [])
+      setSavedViews((prev) => unirVistas((viewsRes.data as SavedDashboardView[] | null) ?? [], prev, tenantId))
       setCommissions(commRes.data || [])
       setCollabProfiles((collabRes.data as { id: string; name: string; status: string }[] | null) || [])
       setLoading(false)

@@ -707,6 +707,7 @@ type InsertTarget = Omit<Target, 'id' | 'created_at' | 'updated_at'>
 // ==================== SAVED DASHBOARD VIEWS ====================
 export type SavedDashboardView = {
   id: string
+  tenant_id: string
   user_id: string
   name: string
   scope: 'private' | 'shared'
