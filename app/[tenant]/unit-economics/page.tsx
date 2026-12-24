@@ -691,7 +691,7 @@ export default function UnitEconomicsPage() {
       rango
     )
   }, [contacts, appointments, sales, filtroEfectivo, hayPeriodo, rango])
-  const porcentajeAgenda = (n: number) => (actividad.agendas ? formatPercent((n / actividad.agendas) * 100) : '—')
+  const { resultado } = actividad
 
   const hasData = campaignsVisibles.length > 0 || sales.length > 0 || appointments.length > 0
   // ¿Hay campañas de anuncios que mirar? Decide si el bloque de atribución se muestra.
@@ -1441,27 +1441,27 @@ export default function UnitEconomicsPage() {
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <KPICard
                 title="Agendas"
-                value={formatNumber(actividad.agendas)}
+                value={formatNumber(resultado.agendas)}
                 loading={loading}
-                description="Total de agendas únicas del ámbito y periodo seleccionados."
+                description={`${resultado.sinMarcar} sin marcar · ${resultado.porCelebrar} aún por celebrar`}
               />
               <KPICard
-                title="Cancelaciones"
-                value={`${formatNumber(actividad.canceladas)} · ${porcentajeAgenda(actividad.canceladas)}`}
+                title="Asistencia"
+                value={formatPercent(resultado.pctAsistencia, 1)}
                 loading={loading}
-                description="Cancelaciones / total de agendas."
+                description={`${resultado.asistidas} de ${resultado.resueltas} con resultado`}
               />
               <KPICard
-                title="No se presentaron"
-                value={`${formatNumber(actividad.noShows)} · ${porcentajeAgenda(actividad.noShows)}`}
+                title="No-show"
+                value={formatPercent(resultado.pctNoShow, 1)}
                 loading={loading}
-                description="No se presentaron / total de agendas. Una agenda sin resultado no cuenta como inasistencia."
+                description={`${resultado.noPresentadas} de ${resultado.resueltas} con resultado`}
               />
               <KPICard
-                title="Asistencias"
-                value={`${formatNumber(actividad.asistencias)} · ${porcentajeAgenda(actividad.asistencias)}`}
+                title="Cancelación"
+                value={formatPercent(resultado.pctCancelacion, 1)}
                 loading={loading}
-                description="Asistencias confirmadas / total de agendas. Las agendas pendientes permanecen en el denominador; no es la tasa de asistencia sobre agendas resueltas."
+                description={`${resultado.canceladas} de ${resultado.agendas} agendas`}
               />
             </div>
             <AppointmentStatusStrip loading={loading} rows={appointmentStates} />

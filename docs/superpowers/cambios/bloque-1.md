@@ -8,7 +8,7 @@ son inventadas.
 | M-02, M-03, M-04              | Construidas y TESTED con el test de cuadre (`tests/metrics/cuadre-tasas.test.mjs`). Sin publicar |
 | M-05                          | Construida y TESTED. Sin publicar                                                                |
 | M-01, M-06 (una sola tarjeta) | Pendientes                                                                                       |
-| M-07                          | Pedida por el dueño. Pendiente de su aprobación                                                  |
+| M-07                          | Construida en local. Cuadra con Unit Economics (`tests/metrics/resultado-agendas.test.mjs`)      |
 
 **Encontrado al construir:** la pestaña Métricas de Agendas filtraba las ventas por fecha sin pedir la fecha a la base de
 datos. Con cualquier periodo elegido, los cierres de cada closer salían a cero. Corregido. Además contaba como cierre las

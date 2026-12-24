@@ -82,6 +82,16 @@ embudo, panel de growth, Unit Economics, agendas por persona y Mi día con los m
 El embudo de anuncios (`lib/ads/funnel.ts`) trabaja con conteos de campaña, sin no presentadas: sus porcentajes son pasos
 del embudo, no la asistencia del equipo.
 
+## 5 ter. Qué pasó con las agendas (M-07)
+
+`lib/metrics/resultado-agendas.ts`, para Agendas → Métricas, Embudo comercial y Unit Economics.
+
+- **Asistencia** y **no-show**: sobre citas con resultado. Suman 100 %.
+- **Cancelación**: canceladas / agendas. La reprogramada no cuenta; cuenta en su nueva fecha.
+- **Sin marcar** (ya pasó) y **por celebrar** van aparte. Las cinco cantidades suman el total.
+- La misma llamada recibida por dos vías cuenta una vez y manda la que tiene resultado.
+- **Fuente**: señal de la cita; si no trae, la del contacto; si no hay ninguna, «Sin fuente».
+
 ## 6. CAC de medios y facturación por cliente — Unit Economics
 
 - **Clientes**: **contactos únicos** (`contact_id` distinto) con al menos una
@@ -146,4 +156,4 @@ del embudo, no la asistencia del equipo.
 
 En Negocio/Ventas de Unit Economics y en el dashboard principal: **promedio del primer pago confirmado de cada venta nueva del periodo**, usando `promedioPrimerPago` en `lib/finance/nuevo-vs-recurrente.ts`. Se consulta el historial completo de cobros internos vinculados por `sale_id`, se elige una sola transacción inicial por venta y se excluyen cuotas posteriores y ventas antiguas. Solo ventas activas, sin reservas abiertas. No se sustituyen importes faltantes por cero: si falta identificar el primer pago de alguna venta, se muestra `—`. Esta aclaración del usuario sustituye la interpretación anterior de cash total del periodo dividido por ventas.
 
-Coste por venta = inversión / ventas; se distingue de CAC (clientes únicos, §6). Los porcentajes del bloque Asistencia indican peso sobre todas las agendas del ámbito seleccionado y no reemplazan el Show Rate sobre citas resueltas.
+Coste por venta = inversión / ventas; se distingue de CAC (clientes únicos, §6). El bloque Asistencia usa la §5 ter.

@@ -1,6 +1,16 @@
+import { useMemo } from 'react'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { PeriodFilterBar } from '@/components/os/PeriodFilterBar'
 import type { PeriodPreset } from '@/lib/filters/period'
+import {
+  DesgloseAgendas,
+  FiltrosDeAgendas,
+  SIN_FILTROS,
+  TODAS,
+  type CitaDesglosada,
+  type Dimension,
+  type FiltrosAgendas,
+} from '@/components/appointments/DesgloseAgendas'
 import { CitasSinMarcar } from '@/components/metrics/CitasSinMarcar'
 import { COLOR_TASA, estadoAsistencia } from '@/lib/metrics/tasas-ventas'
 import { OBJETIVO_ASISTENCIA, type TipoNegocio } from '@/lib/metrics/tipo-negocio'
@@ -71,6 +81,13 @@ interface AgendasMetricsViewProps {
   hasPrevPeriod: boolean
   tipoNegocio: TipoNegocio | null
   sinMarcar: number
+  /** Del periodo y con los filtros puestos. */
+  citas: CitaDesglosada[]
+  /** Del periodo, sin filtros: de aquí salen las opciones. */
+  citasSinFiltrar: CitaDesglosada[]
+  dimensiones: Dimension[]
+  filtros: FiltrosAgendas
+  onFiltrosChange: (f: FiltrosAgendas) => void
 }
 
 export function AgendasMetricsView({
@@ -87,7 +104,28 @@ export function AgendasMetricsView({
   hasPrevPeriod,
   tipoNegocio,
   sinMarcar,
+  citas,
+  citasSinFiltrar,
+  dimensiones,
+  filtros,
+  onFiltrosChange,
 }: AgendasMetricsViewProps) {
+  const opciones = useMemo(() => {
+    // La opción elegida se conserva aunque el periodo nuevo no la tenga: si no, el filtro se vería vacío.
+    const de = (d: Dimension) =>
+      [...new Set([...citasSinFiltrar.map((c) => c[d]), ...(filtros[d] === TODAS ? [] : [filtros[d]])])].sort((a, b) =>
+        a.localeCompare(b, 'es')
+      )
+    return {
+      fuente: de('fuente'),
+      campana: de('campana'),
+      setter: de('setter'),
+      closer: de('closer'),
+      colaboradora: de('colaboradora'),
+    }
+  }, [citasSinFiltrar, filtros])
+  const hayFiltros = dimensiones.some((d) => filtros[d] !== TODAS)
+
   return (
     <div className="space-y-8">
       <PeriodFilterBar
@@ -97,7 +135,12 @@ export function AgendasMetricsView({
         customTo={metricsCustomTo}
         onCustomFromChange={onMetricsCustomFromChange}
         onCustomToChange={onMetricsCustomToChange}
-      />
+        hasActiveFilters={hayFiltros}
+        onClear={() => onFiltrosChange(SIN_FILTROS)}
+      >
+        <FiltrosDeAgendas dimensiones={dimensiones} opciones={opciones} filtros={filtros} onChange={onFiltrosChange} />
+      </PeriodFilterBar>
+      <DesgloseAgendas citas={citas} dimensiones={dimensiones} tipoNegocio={tipoNegocio} />
       {/* Setters */}
       <div className="space-y-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">

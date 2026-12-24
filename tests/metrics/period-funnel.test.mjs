@@ -99,8 +99,8 @@ test('estados y porcentajes de asistencia comparten la población deduplicada de
   )
   assert.equal(result.agendas, 4)
   assert.equal(result.asistencias, 1)
-  assert.equal(result.canceladas, 1)
-  assert.equal(result.noShows, 1)
+  assert.equal(result.resultado.canceladas, 1)
+  assert.equal(result.resultado.noPresentadas, 1)
   assert.equal(
     Object.values(result.estados).reduce((sum, n) => sum + n, 0),
     4

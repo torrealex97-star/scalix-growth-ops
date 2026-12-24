@@ -299,7 +299,6 @@ function VentasMetricasCompleta() {
 
     const bookedSalesCalls = period.agendas
     const liveSalesCalls = period.asistencias
-    const cancelledSalesCalls = salesCalls.filter((a) => CANCELLED_APPT_STATUSES.includes(a.status)).length
 
     // Ofertas con el resolver canónico del negocio (declarado > derivado > asumido): la cláusula
     // muerta result='offer_made' solo sumaba 0 — el vocabulario cerrado de `result` la eliminó.
@@ -332,7 +331,7 @@ function VentasMetricasCompleta() {
       cierre: period.cierre,
       bookedSalesCalls,
       liveSalesCalls,
-      cancelledSalesCalls,
+      resultado: period.resultado,
       offers,
       deposits,
       closes,
@@ -392,7 +391,7 @@ function VentasMetricasCompleta() {
           name: p.full_name,
           bookedSC,
           liveSC,
-          noShows: funnel.noShows,
+          noShows: funnel.resultado.noPresentadas,
           asistencia: funnel.asistencia,
           closes,
           cierre: funnel.cierre,
@@ -778,10 +777,16 @@ function VentasMetricasCompleta() {
                 description={`${metrics.asistencia.asistidas} de ${metrics.asistencia.resueltas} con resultado${tipoNegocio ? ` · objetivo ≥ ${OBJETIVO_ASISTENCIA[tipoNegocio]} %` : ''}`}
               />
               <KPICard
-                title="% de cancelación"
-                value={pct(metrics.cancelledSalesCalls, metrics.bookedSalesCalls)}
+                title="No-show"
+                value={tasa(metrics.resultado.pctNoShow)}
+                icon={PhoneCall}
+                description={`${metrics.resultado.noPresentadas} de ${metrics.resultado.resueltas} con resultado`}
+              />
+              <KPICard
+                title="Cancelación"
+                value={tasa(metrics.resultado.pctCancelacion)}
                 icon={Undo2}
-                description="Llamadas canceladas / llamadas agendadas"
+                description={`${metrics.resultado.canceladas} de ${metrics.resultado.agendas} agendas`}
               />
               <KPICard
                 title="Cierre sobre asistidas"

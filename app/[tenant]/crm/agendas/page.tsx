@@ -53,6 +53,15 @@ import { formatDateTime, formatDate, formatCurrency } from '@/lib/utils'
 import { toast } from 'sonner'
 import type { AppointmentWithRelations, AppointmentStatus, User, Contact, Sale } from '@/lib/types/database'
 import { guessContactTimezone, DEFAULT_TIMEZONE, TIMEZONE_OPTIONS } from '@/lib/timezone'
+import {
+  cumpleFiltros,
+  SIN_FILTROS,
+  TODAS,
+  type CitaDesglosada,
+  type Dimension,
+  type FiltrosAgendas,
+} from '@/components/appointments/DesgloseAgendas'
+import { agendasUnicas, fuenteDeAgenda } from '@/lib/metrics/resultado-agendas'
 import { isLeadership, type AppRole } from '@/lib/auth/permissions'
 import { sugerirSetter } from '@/lib/appointments/sugerir-setter'
 import { resolverScopeColaborador, contactIdsDeScope } from '@/lib/collaborators/scope'
@@ -61,6 +70,7 @@ import {
   DEFAULT_PERIOD,
   getPeriodRange,
   getPreviousPeriodRange,
+  type PeriodRange,
   inPeriod,
   type PeriodPreset,
 } from '@/lib/filters/period'
@@ -156,6 +166,16 @@ function LeadScoreDot({ score, size = 'sm' }: { score: LeadScore; size?: 'sm' | 
   )
 }
 
+type AtribucionContacto = {
+  contact_id: string
+  collaborator_id: string | null
+  utm_source: string | null
+  utm_medium: string | null
+}
+const enPeriodo = <T,>(filas: T[], fecha: (f: T) => string | null, rango: PeriodRange) =>
+  filas.filter((f) => inPeriod(fecha(f), rango))
+type CitaDeMetricas = Omit<AppointmentWithRelations, 'setter' | 'closer'> & CitaDesglosada
+
 export default function AppointmentsPage() {
   const tenant = useTenant()
   const tenantId = useTenantId()
@@ -166,6 +186,8 @@ export default function AppointmentsPage() {
   const [users, setUsers] = useState<User[]>([])
   const [loading, setLoading] = useState(true)
   const [selectedAppointment, setSelectedAppointment] = useState<AppointmentWithRelations | null>(null)
+  // De dónde vino el contacto: se usa cuando su cita llegó sin fuente propia.
+  const [fuenteDeContacto, setFuenteDeContacto] = useState<Map<string, AtribucionContacto>>(new Map())
   const [collaboratorOrigins, setCollaboratorOrigins] = useState<Record<string, { name: string | null }>>({})
   const [attributionLoaded, setAttributionLoaded] = useState(false)
   const [metaCatalog, setMetaCatalog] = useState<MetaAttributionCatalog>({ campaigns: [], ads: [] })
@@ -407,17 +429,17 @@ export default function AppointmentsPage() {
     }
 
     const loadAllContactAttributions = async () => {
-      const rows: { contact_id: string; collaborator_id: string | null }[] = []
+      const rows: AtribucionContacto[] = []
       for (let from = 0; ; from += APPOINTMENTS_PAGE_SIZE) {
         const page = await supabase
           .from('contact_attributions')
-          .select('contact_id, collaborator_id')
+          .select('contact_id, collaborator_id, utm_source, utm_medium')
           .eq('tenant_id', tenantId)
           .order('is_primary', { ascending: false })
           .order('last_touch_at', { ascending: false })
           .range(from, from + APPOINTMENTS_PAGE_SIZE - 1)
         if (page.error) return { data: null, error: page.error }
-        const batch = (page.data ?? []) as { contact_id: string; collaborator_id: string | null }[]
+        const batch = (page.data ?? []) as AtribucionContacto[]
         rows.push(...batch)
         if (batch.length < APPOINTMENTS_PAGE_SIZE) return { data: rows, error: null }
       }
@@ -471,11 +493,15 @@ export default function AppointmentsPage() {
         ])
       )
       const origins: Record<string, { name: string | null }> = {}
+      const fuentes = new Map<string, AtribucionContacto>()
       for (const attribution of attributionRes.data ?? []) {
+        if (attribution.utm_source && !fuentes.has(attribution.contact_id))
+          fuentes.set(attribution.contact_id, attribution)
         if (!attribution.collaborator_id || origins[attribution.contact_id]) continue
         origins[attribution.contact_id] = { name: profileNames.get(attribution.collaborator_id) ?? null }
       }
       setCollaboratorOrigins(origins)
+      setFuenteDeContacto(fuentes)
       setAttributionLoaded(true)
       if (collaboratorProfilesRes.error) {
         toast.error('No se pudieron cargar los nombres de colaboradores', {
@@ -1049,7 +1075,7 @@ export default function AppointmentsPage() {
   )
   const metricsPrevRange = useMemo(() => getPreviousPeriodRange(metricsRange), [metricsRange])
 
-  const computeSetterMetrics = (source: AppointmentWithRelations[]) =>
+  const computeSetterMetrics = (source: CitaDeMetricas[]) =>
     setters.map((u) => {
       const agendas = source.filter((a) => a.setter_id === u.id)
       const asistencia = medirAsistencia(agendas)
@@ -1073,7 +1099,7 @@ export default function AppointmentsPage() {
       }
     })
 
-  const computeCloserMetrics = (apptSource: AppointmentWithRelations[], salesSource: Sale[]) =>
+  const computeCloserMetrics = (apptSource: CitaDeMetricas[], salesSource: Sale[]) =>
     closers.map((u) => {
       const asignadas = apptSource.filter((a) => a.closer_id === u.id)
       const ventasCloser = salesSource.filter(
@@ -1106,24 +1132,76 @@ export default function AppointmentsPage() {
       }
     })
 
-  const metricsAppointments = useMemo(
+  // El desglose por colaboradora enseña datos de personas: solo dirección y manager, como en Atribución.
+  const dimensiones = useMemo<Dimension[]>(
+    () => [
+      'fuente',
+      'campana',
+      'setter',
+      'closer',
+      ...(['admin', 'director', 'manager'].includes(currentUserRole) ? (['colaboradora'] as const) : []),
+    ],
+    [currentUserRole]
+  )
+  const [filtrosAgendas, setFiltrosAgendas] = useState<FiltrosAgendas>(SIN_FILTROS)
+  // Solo se calcula en la pestaña que lo enseña: resolver la campaña de cada cita no sale gratis.
+  const enMetricas = view === 'metricas'
+  const desglosadas = useMemo(() => {
+    if (!enMetricas) return []
+    return agendasUnicas(appointments).map((a) => {
+      const { ad, campaign } = metaAttributionFor(a)
+      const contacto = a.utm_source ? undefined : fuenteDeContacto.get(a.contact_id)
+      const colaboradora = collaboratorOrigins[a.contact_id]
+      return {
+        ...a,
+        fuente: fuenteDeAgenda({
+          utmSource: a.utm_source ?? contacto?.utm_source,
+          utmMedium: contacto ? contacto.utm_medium : a.utm_medium,
+          utmTerm: a.utm_term,
+          evidenciaAnuncio: Boolean(ad.externalId || ad.name || campaign.name || campaign.externalId),
+        }),
+        campana: campaign.name ?? utmLegible(a.utm_campaign) ?? 'Sin campaña',
+        setter: a.setter?.full_name ?? 'Sin setter',
+        closer: a.closer?.full_name ?? 'Sin closer',
+        colaboradora: colaboradora ? (colaboradora.name ?? 'Colaboradora sin nombre') : 'Sin colaboradora',
+      }
+    })
+  }, [enMetricas, appointments, metaAttributionFor, fuenteDeContacto, collaboratorOrigins])
+  const elegidas = useMemo(
+    () => desglosadas.filter((a) => cumpleFiltros(a, filtrosAgendas)),
+    [desglosadas, filtrosAgendas]
+  )
+  // Con un filtro puesto, solo cuentan las ventas de esas citas (o, sin cita enlazada, de esos contactos).
+  const ventasElegidas = useMemo(() => {
+    if (Object.values(filtrosAgendas).every((v) => v === TODAS)) return sales
+    const citas = new Set(elegidas.map((a) => a.id))
+    const contactos = new Set(elegidas.map((a) => a.contact_id))
+    return sales.filter((s) =>
+      s.appointment_id ? citas.has(s.appointment_id) : !!s.contact_id && contactos.has(s.contact_id)
+    )
+  }, [sales, elegidas, filtrosAgendas])
+
+  const desglosadasDelPeriodo = useMemo(
     () =>
-      metricsPeriodPreset === 'all'
-        ? appointments
-        : appointments.filter((a) => inPeriod(a.appointment_datetime, metricsRange)),
-    [appointments, metricsPeriodPreset, metricsRange]
+      metricsPeriodPreset === 'all' ? desglosadas : enPeriodo(desglosadas, (a) => a.appointment_datetime, metricsRange),
+    [desglosadas, metricsPeriodPreset, metricsRange]
+  )
+  const metricsAppointments = useMemo(
+    () => (metricsPeriodPreset === 'all' ? elegidas : enPeriodo(elegidas, (a) => a.appointment_datetime, metricsRange)),
+    [elegidas, metricsPeriodPreset, metricsRange]
   )
   const metricsSales = useMemo(
-    () => (metricsPeriodPreset === 'all' ? sales : sales.filter((s) => inPeriod(s.sale_date, metricsRange))),
-    [sales, metricsPeriodPreset, metricsRange]
+    () =>
+      metricsPeriodPreset === 'all' ? ventasElegidas : enPeriodo(ventasElegidas, (s) => s.sale_date, metricsRange),
+    [ventasElegidas, metricsPeriodPreset, metricsRange]
   )
   const prevMetricsAppointments = useMemo(
-    () => appointments.filter((a) => inPeriod(a.appointment_datetime, metricsPrevRange)),
-    [appointments, metricsPrevRange]
+    () => enPeriodo(elegidas, (a) => a.appointment_datetime, metricsPrevRange),
+    [elegidas, metricsPrevRange]
   )
   const prevMetricsSales = useMemo(
-    () => sales.filter((s) => inPeriod(s.sale_date, metricsPrevRange)),
-    [sales, metricsPrevRange]
+    () => enPeriodo(ventasElegidas, (s) => s.sale_date, metricsPrevRange),
+    [ventasElegidas, metricsPrevRange]
   )
 
   const setterMetrics = useMemo(
@@ -2305,6 +2383,11 @@ export default function AppointmentsPage() {
           hasPrevPeriod={hasPrevPeriod}
           tipoNegocio={tipoNegocio}
           sinMarcar={medirAsistencia(metricsAppointments).sinMarcar}
+          citas={metricsAppointments}
+          citasSinFiltrar={desglosadasDelPeriodo}
+          dimensiones={dimensiones}
+          filtros={filtrosAgendas}
+          onFiltrosChange={setFiltrosAgendas}
         />
       )}
 
