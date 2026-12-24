@@ -58,6 +58,10 @@ Scripts equivalentes sin instalación global: `npm run mcp:supabase`, `mcp:searc
   Tras DDL ejecuta dry-run, tests de aislamiento y advisors. Documenta antes/después y distingue
   INSPECTED / TESTED / VERIFIED.
 
+- **Roles: SOPs y skills primero (obligatorio):** antes de describir, diseñar o juzgar lo que hace un rol, busca los
+  SOPs propios de Scalix Systems (Drive y sección Formación) y las skills; no lo imagines. Punto de partida:
+  `docs/superpowers/informes/roles.md`. Sin documento, escribe «sin evidencia» y pregunta. Nunca copies al repo marcas,
+  personas ni enlaces de esos documentos.
 - **Skill sales-engineering (obligatoria antes de codificar ventas):** cualquier trabajo sobre flujos de ventas, CRM, agents de IA comerciales, secuencias SMS/email, dashboards de KPIs comerciales o landing pages de captación DEBE consultar primero `.claude/skills/sales-engineering/SKILL.md` (enlace a `.agents/skills/sales-engineering/SKILL.md`; módulos 1-7: pre-llamada, cierre, objeciones, post-llamada, hiring, frame control, metrología). Las fórmulas de KPIs del §7 son canónicas — no se redefinen en código; los scripts provienen de las categorías RAG de `docs/rag_sales_knowledge_schema.json` y el system prompt del agente vive en `src/prompts/sales_agent_system_prompt.ts`
 - **Skill marketing-and-copywriting (obligatoria antes de escribir marketing):** consulta
   `.claude/skills/marketing-and-copywriting/SKILL.md` antes de escribir o programar páginas de aterrizaje,

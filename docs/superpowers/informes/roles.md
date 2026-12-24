@@ -1,0 +1,177 @@
+# Fichas de rol — con evidencia
+
+Fecha: 2026-12-24 · Estado: borrador, pendiente de aprobar por el dueño.
+
+Sustituyen a los perfiles del diseño, que estaban supuestos. Cada afirmación lleva su fuente:
+
+- **[SOP]** documento interno propio. **[Skill]** skill de ventas, KPIs, anuncios, marketing o guion.
+- **[App]** visto en el código, sin probar en el navegador (INSPECTED).
+- **[Tercero]** documento ajeno guardado en el Drive: orienta, no manda.
+- **[Inferencia]** deducción mía. **[Sin evidencia]** no hay documento: hay que preguntar.
+
+Si dos fuentes chocan, no se elige en silencio: va a «Contradicciones». En dinero manda `docs/MONEY.md`.
+
+## Resumen
+
+| Rol | Qué necesita al abrir la app | Solidez |
+|---|---|---|
+| Dirección / Growth Operator | Dónde está el eslabón más débil y qué hacer con él | Alta |
+| Manager comercial | A quién ayudar hoy y con qué métrica | Alta |
+| Closer | Llamadas de hoy, seguimientos con hora y pagos fallidos | Alta |
+| Setter | A quién contactar ahora y qué citas siguen sin confirmar | Alta |
+| Triager | Lo mismo que setter: en los SOPs es el mismo puesto | Media |
+| Cold caller y su manager | La siguiente llamada; quién se está quedando atrás | Baja: sin SOP |
+| Marketing / media buyer | Qué anuncio trae llamadas cualificadas y caja | Alta |
+| Guionista / contenido | Referencia, desglose, versión propia y edición | Alta |
+| Editor | Qué pieza tiene todo listo para empezar | Baja: solo tercero |
+| Customer success / academia | Qué alumno espera respuesta y qué clase falta por cerrar | Alta |
+| Cobros | Qué toca hoy con cada impago, según su día | Alta |
+| Gestoría / finanzas | Facturas y resultado del mes cuadrados | Baja: sin SOP |
+| Colaboradora | Que sus leads, ventas y comisiones estén a su nombre | Alta |
+| Adscripción | — | Ninguna: sin SOP |
+
+## Dirección / Growth Operator
+
+- **Momento:** revisa el negocio a diario y desde el móvil; recibe un informe estratégico semanal y no lleva el cierre operativo. [SOP]
+- **Pregunta en la cabeza:** ¿qué pasó, por qué, dónde, cuánto importa y qué puedo hacer? ¿Cuánto entró, salió y quedó? [SOP]
+- **Miedo:** decidir con un número falso o enterarse tarde. [Inferencia]
+- **Motivación:** ver la cadena completa, de la atención a la caja y a los resultados, sin abrir otras herramientas. [SOP]
+- **Decisión:** atacar solo el eslabón más débil. [Skill]
+- **Fricción:** muchas tarjetas sin diagnóstico. El SOP lo prohíbe: información, diagnóstico, acción. [SOP]
+- **Relevo:** recibe del manager y de marketing; devuelve prioridades.
+
+## Manager comercial
+
+- **Momento:** control diario del equipo; al menos cinco llamadas revisadas por closer y semana, con comentario escrito; de tres a cuatro ensayos y una reunión semanal de setters y closers. [SOP]
+- **Pregunta en la cabeza:** ¿el problema es de marketing, del setter o del closer? [SOP]
+- **Miedo:** culpar a la persona equivocada; oportunidades muertas en el pipeline. [Inferencia, a partir del SOP]
+- **Motivación:** que cada persona mejore una sola métrica cada vez. [SOP]
+- **Decisión:** a quién acompañar hoy y cuándo abrir un plan correctivo. [SOP]
+- **Fricción:** los umbrales de asistencia cambian entre pantallas (contradicción 1). [App]
+- **Relevo:** recibe los reportes diarios; entrega el informe semanal a dirección. [SOP]
+
+## Closer
+
+- **Momento:** tres. Mañana: agenda, formularios, seguimientos con hora, pagos fallidos y cuotas vencidas. Llamada: guion y lista de cierre antes de colgar. Noche: reporte por oportunidad. [SOP]
+- **Pregunta en la cabeza:** ¿con quién hablo ahora, qué sé de esa persona y qué dinero está a medias? [Inferencia, a partir del SOP]
+- **Miedo:** cobra solo comisión sobre lo cobrado: perder una venta por un seguimiento sin fecha o un pago fallido le quita sueldo. [Inferencia, a partir del SOP]
+- **Motivación:** cerrar en la primera llamada y ver su comisión clara. [SOP]
+- **Decisión:** venta, reserva, seguimiento con fecha, no cualifica o perdida. Una reserva no es una venta cobrada. [SOP, coincide con MONEY D8]
+- **Fricción:** el SOP pide once estados; el marcado rápido de la app ofrece seis resultados. Reserva y pago fallido no están ahí: hay que comprobar si se llega a ellos sin reescribir datos. [App]
+- **Relevo:** recibe del setter la ficha completa; entrega contrato y acceso a la academia, y avisa a cobros el mismo día de un impago. [SOP]
+
+## Setter
+
+- **Momento:** dos ventanas al día. Primero leads nuevos (en cinco minutos o menos), luego seguimientos prometidos, después pipeline y ausencias. [SOP]
+- **Pregunta en la cabeza:** ¿a quién contacto ahora y por qué canal? [Inferencia, a partir del SOP]
+- **Miedo:** que le culpen de falta de leads o de que no se presenten. [Inferencia]
+- **Motivación:** ventas por lead contactado; aspira a ser closer. [SOP]
+- **Decisión:** cualificar o descartar. Filtrar pesa más que convencer. [SOP]
+- **Fricción:** «ningún lead sin respuesta y ninguna cita sin confirmar» exige una sola cola ordenada; falta comprobar si la app la da. [SOP]
+- **Relevo:** entrega al closer problema, capacidad, disponibilidad y quién decide, en el 100 % de las citas. [SOP]
+
+La app ya mide el tiempo hasta el primer contacto con objetivo de 5 minutos, igual que el SOP. [App]
+
+## Triager
+
+- En los SOPs propios, triager y setter son **el mismo puesto**. Solo un guion de tercero los separa. [SOP / Tercero]
+- En la app son roles distintos: el triager entra en CRM, analítica, tareas y testimonios, pero no tiene panel personal ni comisiones. [App]
+- Hasta que el dueño decida, usa la ficha de setter.
+
+## Cold caller y manager de cold calling
+
+- **Sin SOP propio.** El documento de entrenamiento está vacío. [Sin evidencia]
+- **Momento:** bloques de llamadas; referencia de 50 marcaciones al día. [Skill]
+- **Pregunta en la cabeza:** ¿a quién llamo ahora? La app pone primero los recordatorios vencidos y después los leads sin llamar, por nota. [App]
+- **Miedo:** que una venta suya no cuente. Cuenta si registró una llamada antes de la compra. [Inferencia; regla en App]
+- **Decisión del manager:** a quién repartir otra tanda y qué falla: conexión, conversación, cita o asistencia. [App / Skill]
+- **Motivación, fricción y relevo:** [Sin evidencia]
+
+## Marketing / media buyer
+
+- **Momento:** ajustes diarios; informe diario, semanal y mensual; cada semana, revisión de creatividades y propuesta de anuncios nuevos. [SOP]
+- **Pregunta en la cabeza:** ¿qué anuncio trae llamadas cualificadas asistidas y dinero cobrado? No el lead más barato. [Skill]
+- **Miedo:** escalar con una medición rota. Si el seguimiento falla, el diagnóstico se para. [Inferencia; regla en Skill]
+- **Motivación:** retorno, coste de cliente y valor de cliente, con mucha autonomía. [SOP]
+- **Decisión:** esperar 48–72 h, apagar, o subir un 20–30 % tras tres días buenos. Nunca escalar si asistencia o cierre están en rojo. [Skill]
+- **Fricción:** tener que cruzar a mano campaña y CRM. [Inferencia, a partir del SOP]
+- **Relevo:** recibe de ventas las objeciones repetidas; entrega leads con su origen. [SOP]
+
+## Guionista / contenido
+
+- **Momento:** producción por tandas. [Inferencia]
+- **Pregunta en la cabeza:** ¿qué ha funcionado ya y cómo hago mi versión? [Skill]
+- **Miedo:** copiar sin aportar o publicar algo flojo. [Inferencia]
+- **Motivación:** piezas que traigan conversaciones, no solo visitas. [SOP]
+- **Decisión:** tema, al menos tres referencias, desglose línea a línea, plantilla, ganchos puntuados y guion. [Skill]
+- **Fricción:** el recorrido encontrar → replicar → versión → editar no debe perder la referencia por el camino. [Skill y petición del dueño]
+- **Relevo:** entrega al editor guion aprobado y material. [Tercero]
+
+## Editor
+
+- **Sin SOP propio**; lo siguiente es de un tercero.
+- **Momento:** empieza solo cuando hay pilar, guion aprobado, grabación y recursos. [Tercero]
+- **Pregunta en la cabeza:** ¿qué pieza está lista y qué le falta a las demás? [Inferencia]
+- **Decisión:** gancho en los tres primeros segundos y revisión antes de exportar. [Tercero]
+- **Fricción:** no tiene acceso a Vídeos cortos, solo a Instagram, contenido, VSL y testimonios. Está por decidir. [App]
+- **Miedo, motivación y relevo de salida:** [Sin evidencia]
+
+## Customer success / academia
+
+- **Momento:** revisa soporte dos veces al día; confirma las clases 24 h y 30 min antes; sube la grabación en menos de 24 h; informe semanal. [SOP]
+- **Pregunta en la cabeza:** ¿quién espera respuesta, quién se está enfriando y qué clase falta por preparar? [Inferencia, a partir del SOP]
+- **Miedo:** una devolución que se veía venir. [Inferencia]
+- **Motivación:** alumnos con resultados y NPS alto. [SOP]
+- **Decisión:** responder, reactivar o escalar a dirección. [SOP]
+- **Fricción:** la app cubre alumnos en riesgo y su reactivación; el trabajo de soporte y clases pesa tanto o más en el SOP. [App / SOP]
+- **Relevo:** recibe del closer compra y contrato; completa firma, acceso, sesión y grupo. [SOP]
+
+## Cobros
+
+- **Momento:** sigue el calendario del impago: 7 días antes, recordatorio; día 0, aviso; 1–3 amistoso; 4–6 formal; 7–9 aviso de suspensión; **día 10, retirada de accesos** salvo pago, plan firme o excepción escrita; 11–30 expediente; después, legal. [SOP]
+- **Pregunta en la cabeza:** ¿qué toca hoy con cada persona? [Inferencia, a partir del SOP]
+- **Miedo:** reclamar a quien ya pagó o presionar a una persona vulnerable. [Inferencia]
+- **Motivación:** recuperar antes del día 10. [SOP]
+- **Decisión:** siguiente paso según el día. Los casos vulnerables van a dirección. [SOP]
+- **Fricción:** el SOP exige registrar cada intento, con canal y hora. La vista de financiación externa tiene notas y estado «contactado»; en la de cuotas internas no los he encontrado. [App]
+- **Relevo:** habla primero con el closer; dirección autoriza excepciones. [SOP]
+
+## Gestoría / finanzas
+
+- **Sin SOP de gestoría ni de cierre mensual.** Solo hay un manual breve: ingresos, gastos por tipo, resultado y comisiones exactas. [SOP]
+- **Lo que ve hoy:** resumen, facturas, gestoría y cuenta de resultados. [App]
+- **Pregunta en la cabeza:** ¿tengo todas las facturas y cuadran? [Inferencia]
+- **Resto de campos:** [Sin evidencia]
+
+## Colaboradora
+
+- **Momento:** entra a consultar su panel y a sacar su enlace; a fin de mes, comisiones y factura. [App]
+- **Pregunta en la cabeza:** ¿está todo lo mío a mi nombre? [Inferencia]
+- **Miedo:** traer a alguien y que no se le atribuya. [Inferencia]
+- **Motivación:** se le promete ver leads, ventas y comisiones en tiempo real. [SOP]
+- **Decisión:** qué publicar. Su trabajo es abrir conversación, no vender. [SOP]
+- **Fricción:** hay dos perfiles, creadora externa y alumna que documenta, y necesitan material distinto. [SOP]
+- **Relevo:** su enlace único entrega el lead a setting o agenda. [SOP]
+
+## Adscripción
+
+Sin SOP. La app le da campañas, atribución y salud de datos. No se diseña nada para este rol hasta saber quién lo usa.
+
+## Contradicciones
+
+| # | Tema | Qué dice cada fuente |
+|---|---|---|
+| 1 | Asistencia objetivo | SOPs y skills: desde 50 % hasta 80 % según documento y tipo de venta. App: 65–70 en el registro de métricas, verde desde 60 en dos tablas y fuga por debajo de 70 en otra |
+| 2 | Tasa de cierre | Skill de KPIs: sobre asistidas. Un documento de KPIs: sobre ofertas. La app calcula las dos, sin objetivo |
+| 3 | Intentos por lead | 7, 8–12 o 10. Tras una ausencia: máximo 2 o mínimo 3 |
+| 4 | Agenda abierta | 3 días o 2–3 semanas, dentro del mismo SOP |
+| 5 | Respuesta de soporte | Menos de 2 h o menos de 1 h |
+| 6 | Facturación y cobro | El manual de finanzas los iguala. Manda `docs/MONEY.md`: son distintos |
+| 7 | Triager | Mismo puesto que setter en los SOPs; rol aparte en la app |
+
+## Límites
+
+- La sección Formación de la app guarda SOPs por rol. No se han podido leer: la conexión no tiene permiso sobre esas tablas. Pueden cambiar estas fichas.
+- Leídos solo en parte: manual de objeciones, SOP de webinars, plan maestro, manual de marca y las skills de ventas y guion.
+- Sin leer: el playbook operativo de nurturing, un segundo SOP de agendamiento, el prompt del setter con IA y las skills de secuencias, VSL y producto.
+- Falta de la tarea 2 del plan: contar los pasos de la tarea principal de cada rol y seguir un caso de anuncio a comisión.

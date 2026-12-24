@@ -365,23 +365,14 @@ Se hace una vez por rol y se reutiliza en todos los módulos.
 | Fricción | ¿Dónde duda, repite trabajo o se va a otra herramienta? |
 | Relevo | ¿De quién recibe el trabajo y a quién se lo pasa? |
 
-Punto de partida. Son **hipótesis**, sacadas de los permisos y pantallas actuales; se contrastan con los SOPs, con uso
-real y con el dueño antes de decidir nada con ellas.
+**Norma del dueño:** antes de describir lo que hace un rol se buscan los SOPs propios y las skills. Orden: SOP propio,
+skill, código de la app, documento de tercero y, al final, deducción marcada como tal. Sin documento se escribe «sin
+evidencia» y se pregunta. Si dos fuentes chocan, decide el dueño; en dinero manda `docs/MONEY.md`.
 
-| Rol | Momento | Pregunta en la cabeza | Miedo | Necesita |
-|---|---|---|---|---|
-| Growth Operator / dirección | Primera hora y cierre del día; a ratos en móvil | «¿Vamos bien? ¿Dónde se escapa el dinero?» | Decidir con una cifra falsa o enterarse tarde | Tres o cuatro cifras fiables, un freno y a quién preguntar |
-| Manager | Antes de la reunión de equipo | «¿Quién necesita ayuda hoy?» | Señalar a alguien con un dato malo | Comparación justa, con muestra y llamadas para revisar |
-| Closer | Minutos antes y después de cada llamada | «¿Con quién hablo y qué le frena? ¿Cuánto llevo?» | Llegar sin contexto; que falte una comisión | Ficha rápida, marcar el resultado en un paso y comisión explicada |
-| Setter, triager y cold caller | Todo el día, en bloques de contactos | «¿A quién escribo o llamo ahora?» | Que se enfríe un lead o contactar dos veces | Una cola ordenada, no una tabla |
-| Marketing | Mañana, y al lanzar o parar anuncios | «¿Qué anuncio trae ventas de verdad?» | Escalar un anuncio que no vende | Gasto unido a cobrado, no solo clics |
-| Editor | Bloques largos de producción | «¿Qué edito ahora y qué quiere el guion?» | Rehacer por instrucciones poco claras | Pieza, guion, referencia y fecha juntos |
-| CSM | Mañana, repasando alumnos | «¿Quién está a punto de abandonar?» | Enterarse cuando piden el reembolso | Lista de riesgo con motivo y último contacto |
-| Cobros | A diario, y más a principio de mes | «¿Quién debe y qué le dije la última vez?» | Reclamar a quien ya pagó | Vencidos, historial y estado al día |
-| Gestoría | Una o dos veces al mes | «¿Está todo para cerrar?» | Factura que falta o importe que no cuadra | Lo que falta y una exportación limpia |
-| Colaboradora | De vez en cuando, en móvil | «¿Cuánto he generado y cuándo cobro?» | Sentir que no le cuentan todo | Ventas propias, comisión y fecha de pago |
-
-El manager de cold calling usa la ficha de manager; adscripción, la de marketing.
+Las fichas, con la fuente de cada afirmación, están en
+[`docs/superpowers/informes/roles.md`](../informes/roles.md). Sustituyen a la tabla de hipótesis que había aquí. Cold
+calling, gestoría, adscripción y editor no tienen SOP propio: no se rediseña nada para ellos basándose en esa ficha
+hasta que el dueño la complete.
 
 ### 13.2 Prueba de sentido
 

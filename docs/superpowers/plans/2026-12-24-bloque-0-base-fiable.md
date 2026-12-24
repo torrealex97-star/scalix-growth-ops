@@ -19,6 +19,7 @@
 - Sin migraciones, sin borrar datos, sin retirar pantallas, sin funcionalidades nuevas.
 - Repo público: ni clientes, ni personas, ni subcuentas, ni enlaces de Drive. Capturas solo con datos inventados.
 - Pruebas que escriben, solo en la subcuenta de pruebas del CI. Nunca en una real.
+- Antes de describir lo que hace un rol: SOPs propios y skills primero. Sin documento, «sin evidencia» y se pregunta.
 - Evidencia etiquetada como `INSPECTED`, `TESTED` o `VERIFIED`.
 
 ## Review Focus
@@ -47,8 +48,9 @@
 
 **Files:** Create: `docs/superpowers/informes/roles.md`
 
-**Produces:** una ficha por cada fila de la tabla 13.1 del diseño, con sus siete campos y cada afirmación marcada
-`[evidencia]` o `[hipótesis]`. Los bloques 1 a 5 parten de aquí.
+**Produces:** una ficha por rol con los siete campos de la sección 13.1 del diseño y la fuente de cada afirmación (`[SOP]`,
+`[Skill]`, `[App]`, `[Tercero]`, `[Inferencia]` o `[Sin evidencia]`). Borrador escrito el 2026-12-24; faltan los
+pasos 2 a 6 y los SOPs guardados en la sección Formación de la app. Los bloques 1 a 5 parten de aquí.
 
 - [ ] **Step 1:** Leer las skills `sales-engineering`, `marketing-and-copywriting`, `scalix-ventas` y `scalix-kpis`, y los
   SOPs del Drive sobre agendamiento, evergreen, webinars y equipo.
