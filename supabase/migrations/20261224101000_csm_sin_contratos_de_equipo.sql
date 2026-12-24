@@ -1,4 +1,5 @@
--- ESTADO: NO APLICADA. Necesita confirmación del dueño (ficha C-14).
+-- ESTADO: APLICADA en producción el 2026-12-24 (ficha C-14), registrada en schema_migrations con esta versión.
+-- Ensayo revertido antes de aplicar: customer success pasa de ver 1 contrato de equipo a 0 ajenos y conserva los de alumno; administración los sigue viendo.
 --
 -- `contracts_select` y `contracts_modify` dejan a customer success leer, cambiar y borrar TODOS los contratos de su
 -- subcuenta, también los de equipo, que llevan las condiciones de cada trabajador. La pantalla no lo enseña, pero la API

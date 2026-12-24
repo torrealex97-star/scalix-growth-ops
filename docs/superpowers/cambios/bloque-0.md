@@ -8,33 +8,33 @@ rechaza el guardado (esquema de producción consultado el 2026-12-24; pendiente 
 es enviar la subcuenta activa. No cambia el aspecto, los permisos ni el esquema. **Marcha atrás:** revertir el PR; lo ya
 guardado se conserva.
 
-| Ficha | Quién y cuándo | Antes | Después | Efectos en otras partes | Decisión |
-|---|---|---|---|---|---|
-| **C-01** Nueva pieza de contenido | Marketing o editor, al apuntar una idea | Rellena el formulario, pulsa crear y sale «Error al crear» | La pieza se crea y aparece en «Idea» | Ninguno | Construido, sin publicar |
-| **C-02** Guardar guion como idea | Marketing, al revisar un guion de la IA | El guion se genera, pero no llega a Ideas | Llega a Ideas con guion, transcripción y enlace | Ninguno | Construido, sin publicar |
-| **C-03** Crear contrato de alumno | Dirección, tras una venta (customer success, cuando se apruebe C-14) | «Error al crear» | El contrato queda en la lista con su estado | Se podrá marcar y seguir como los importados | Construido, sin publicar |
-| **C-04** Crear campaña a mano | Marketing, al registrar un canal sin conexión | «Error al crear» | La campaña se crea | **Dinero:** si lleva inversión, se apunta también como gasto de publicidad del mes. Ese código ya existe, pero hoy no se llega a él. Bajará el beneficio y subirá el gasto en Finanzas | Construido, sin publicar |
-| **C-05** Nota rápida en contactos | Setter o closer, entre llamada y llamada | «No se pudo guardar la nota» y se pierde contexto | La nota queda en el contacto | La verá quien ya podía ver las notas de ese contacto | Construido, sin publicar |
-| **C-06** Crear objetivo | Dirección, al fijar el mes | Sale un error técnico | El objetivo se crea | Los paneles que comparan con objetivo empezarán a enseñarlo | Construido, sin publicar |
-| **C-07** Guardar vista del dashboard | Dirección, tras ajustar filtros | No pasa nada y **no avisa** | La vista se guarda y queda seleccionada | Ninguno | Construido, sin publicar |
+| Ficha                                | Quién y cuándo                                                       | Antes                                                      | Después                                         | Efectos en otras partes                                                                                                                                                                | Decisión                 |
+| ------------------------------------ | -------------------------------------------------------------------- | ---------------------------------------------------------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| **C-01** Nueva pieza de contenido    | Marketing o editor, al apuntar una idea                              | Rellena el formulario, pulsa crear y sale «Error al crear» | La pieza se crea y aparece en «Idea»            | Ninguno                                                                                                                                                                                | Construido, sin publicar |
+| **C-02** Guardar guion como idea     | Marketing, al revisar un guion de la IA                              | El guion se genera, pero no llega a Ideas                  | Llega a Ideas con guion, transcripción y enlace | Ninguno                                                                                                                                                                                | Construido, sin publicar |
+| **C-03** Crear contrato de alumno    | Dirección, tras una venta (customer success, cuando se apruebe C-14) | «Error al crear»                                           | El contrato queda en la lista con su estado     | Se podrá marcar y seguir como los importados                                                                                                                                           | Construido, sin publicar |
+| **C-04** Crear campaña a mano        | Marketing, al registrar un canal sin conexión                        | «Error al crear»                                           | La campaña se crea                              | **Dinero:** si lleva inversión, se apunta también como gasto de publicidad del mes. Ese código ya existe, pero hoy no se llega a él. Bajará el beneficio y subirá el gasto en Finanzas | Construido, sin publicar |
+| **C-05** Nota rápida en contactos    | Setter o closer, entre llamada y llamada                             | «No se pudo guardar la nota» y se pierde contexto          | La nota queda en el contacto                    | La verá quien ya podía ver las notas de ese contacto                                                                                                                                   | Construido, sin publicar |
+| **C-06** Crear objetivo              | Dirección, al fijar el mes                                           | Sale un error técnico                                      | El objetivo se crea                             | Los paneles que comparan con objetivo empezarán a enseñarlo                                                                                                                            | Construido, sin publicar |
+| **C-07** Guardar vista del dashboard | Dirección, tras ajustar filtros                                      | No pasa nada y **no avisa**                                | La vista se guarda y queda seleccionada         | Ninguno                                                                                                                                                                                | Construido, sin publicar |
 
 ## Repaso por rol
 
 Quién puede hacer de verdad cada alta, según las políticas de producción (leídas el 2026-12-24) y las pantallas que
 abre cada rol. «—» = no llega a esa pantalla.
 
-| Rol | Pieza C-01 | Guion C-02 | Contrato C-03 | Campaña C-04 | Nota C-05 | Objetivo C-06 | Vista C-07 |
-|---|---|---|---|---|---|---|---|
-| CEO / dirección (admin, director) | Sí | Sí | Sí | Sí, con gasto | Sí | Sí | Sí |
-| Manager | **Rechazada** | **Rechazada** | **Rechazada** | **Rechazada** | Sí | **Rechazada** | Sí |
-| Marketing / media buyer | Sí | Sí | — | Campaña sí, **gasto rechazado** | — | — | — |
-| Editor | Sí, a su nombre | **Rechazada** | — | — | — | — | — |
-| Setter, closer | — | — | — | — | Sí | — | Sí |
-| Triager, cold caller y su manager | — | — | — | — | Sí | — | — |
-| Colaboradora | — | — | — | — | Sí, en sus contactos | — | Tiene su propio panel |
-| Customer success | — | — | **No abre la pantalla** | — | — | — | — |
-| Adscripción | — | — | — | **Rechazada** | — | — | — |
-| Cobros, finanzas / gestoría | — | — | — | — | — | — | — |
+| Rol                               | Pieza C-01      | Guion C-02    | Contrato C-03           | Campaña C-04                    | Nota C-05            | Objetivo C-06 | Vista C-07            |
+| --------------------------------- | --------------- | ------------- | ----------------------- | ------------------------------- | -------------------- | ------------- | --------------------- |
+| CEO / dirección (admin, director) | Sí              | Sí            | Sí                      | Sí, con gasto                   | Sí                   | Sí            | Sí                    |
+| Manager                           | **Rechazada**   | **Rechazada** | **Rechazada**           | **Rechazada**                   | Sí                   | **Rechazada** | Sí                    |
+| Marketing / media buyer           | Sí              | Sí            | —                       | Campaña sí, **gasto rechazado** | —                    | —             | —                     |
+| Editor                            | Sí, a su nombre | **Rechazada** | —                       | —                               | —                    | —             | —                     |
+| Setter, closer                    | —               | —             | —                       | —                               | Sí                   | —             | Sí                    |
+| Triager, cold caller y su manager | —               | —             | —                       | —                               | Sí                   | —             | —                     |
+| Colaboradora                      | —               | —             | —                       | —                               | Sí, en sus contactos | —             | Tiene su propio panel |
+| Customer success                  | —               | —             | **No abre la pantalla** | —                               | —                    | —             | —                     |
+| Adscripción                       | —               | —             | —                       | **Rechazada**                   | —                    | —             | —                     |
+| Cobros, finanzas / gestoría       | —               | —             | —                       | —                               | —                    | —             | —                     |
 
 Finanzas no guarda nada aquí, pero sufre C-04: si el gasto no llega, su resultado sale mejor de lo real. Los casos en
 negrita no los arregla este bloque tal como se aprobó; van en las fichas C-11 a C-14.
@@ -80,11 +80,10 @@ van juntas.
 - **Después, opción B:** se ocultan los botones a los dos.
 - **Efectos:** la opción A cambia permisos y necesita migración, con su propia confirmación. No da acceso a gastos.
 - **Alcance de la migración:** crear y editar; no borrar. En contratos, solo los de alumno. Gastos no se toca. Además le
-  deja **ver** las piezas de contenido, que hoy tampoco puede. Probada en una base de datos temporal, no en producción.
-- **Por decidir:** si una campaña creada por un manager debe apuntar su gasto sola, como las de marketing. Hoy saldría
-  el aviso de C-09, porque se pidió «sin gastos».
-- **Decisión:** opción A aprobada para el manager el 2026-12-24. Migración escrita, **sin aplicar**: espera confirmación.
-  Lo de adscripción sigue pendiente.
+  deja **ver** las piezas de contenido, que hoy tampoco puede. Ensayada con reversión antes de aplicarla.
+- **Gasto de sus campañas:** aprobado; se apunta solo, como el de marketing. Sigue sin poder editar gastos.
+- **Decisión:** opción A aprobada para el manager el 2026-12-24. Migración **aplicada en producción** el mismo día. Lo de
+  adscripción sigue pendiente.
 
 ## C-12 · El editor puede guardar un guion como idea
 
@@ -115,11 +114,15 @@ van juntas.
 - **Antes:** la base de datos le permite crear contratos de alumno, pero su menú no incluye la pantalla. En el SOP, su
   alta de alumno pasa por contrato y firma.
 - **Después:** ve Contratos (los de alumno, no los confidenciales del equipo).
-- **Fallo de seguridad encontrado:** la base de datos permite hoy a customer success leer, cambiar y borrar también los
-  contratos **de equipo**, y la pantalla de contratos de alumnos no los separa. Hay que cerrarlo antes de abrírsela.
-- **Orden:** primero la migración que se lo impide (escrita, **sin aplicar**), después la pantalla con ese filtro.
+- **Fallo de seguridad encontrado:** la base de datos permitía a customer success leer, cambiar y borrar también los
+  contratos **de equipo**, y la pantalla de contratos de alumnos no los separaba. Cerrado.
+- **Orden seguido:** primero la migración que se lo impide (**aplicada en producción** el 2026-12-24), después la pantalla.
+- **Corrección:** se dijo que customer success no veía Contratos en su menú. Es así por defecto, pero esa página se puede
+  asignar a mano, y con ella la pantalla sí mostraba los contratos de equipo. Ahora no los entrega ni la base de datos ni
+  la pantalla. Afecta a todos los roles: los de equipo solo salen en «Contratos de equipo».
+- **Quien «también es CSM»** (p. ej. un closer) no recibe esta pantalla: la base de datos se la daría vacía.
 - **Imagen:** ![Antes y después de C-14](img/c-14.png)
-- **Decisión:** idea aprobada el 2026-12-24; pendiente de aprobar la imagen y de confirmar la migración.
+- **Decisión:** imagen aprobada el 2026-12-24. Construido, sin publicar.
 
 ## C-15 · El mismo aviso al editar el gasto de una campaña
 
@@ -143,4 +146,5 @@ van juntas.
 - **Antes:** la sincronización apunta el gasto real del mes; ese botón lo sustituye por el total histórico de la campaña.
   Hasta la siguiente sincronización, el beneficio sale peor de lo real. No hay rastro de que haya pasado.
 - **Después:** el botón no sale en campañas de Meta, porque ya se apuntan solas.
-- **Decisión:** pendiente; falta la imagen.
+- **Imagen:** ![Antes y después de C-16](img/c-16.png)
+- **Decisión:** idea aprobada el 2026-12-24; pendiente de aprobar la imagen.

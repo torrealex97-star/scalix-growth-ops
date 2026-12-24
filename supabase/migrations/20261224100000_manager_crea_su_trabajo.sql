@@ -1,4 +1,6 @@
--- ESTADO: NO APLICADA. Necesita confirmación del dueño (ficha C-11).
+-- ESTADO: APLICADA en producción el 2026-12-24 (ficha C-11), registrada en schema_migrations con esta versión.
+-- Ensayo revertido antes de aplicar: manager simulado: antes todo denegado; después crea contenido, campañas y contratos de alumno en su subcuenta;
+-- otra subcuenta, contratos de equipo y gastos, denegados; no borra.
 --
 -- El manager ve los botones de crear contenido, guiones, campañas, contratos y objetivos, pero la base de datos se lo
 -- rechaza. Le permite CREAR y EDITAR esas cuatro tablas. No le permite borrar, y `expenses` no se toca: sigue sin poder

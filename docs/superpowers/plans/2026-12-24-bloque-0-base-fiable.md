@@ -54,8 +54,8 @@ colaboradora · adscripción.
 | 6 · Avisos (C-08, C-09) | Aprobados y construidos. Falta pasar la prueba en navegador |
 | 7 · Cierre | Sin empezar |
 
-Fichas nuevas: C-12, C-13 y C-15 construidas. C-11 (permisos del manager) y C-14 (contratos para customer success), con su
-migración escrita y sin aplicar. C-16 (botón de gasto en campañas de Meta), pendiente.
+Fichas nuevas: C-11 a C-15 construidas, con sus dos migraciones aplicadas en producción el 2026-12-24. C-16 (botón de gasto
+en campañas de Meta), pendiente de aprobar la imagen.
 
 **Pasa al bloque 1:** quitar los umbrales de asistencia repartidos por las pantallas (60, 65–70 y 70) y usar uno por
 subcuenta según sea B2B o B2C, dato que hoy la app no tiene; añadir el cierre sobre agendas totales; y ordenar las tres
