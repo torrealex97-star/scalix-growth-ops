@@ -129,7 +129,10 @@ test('Campañas deriva TODA la pantalla del mismo rango y guarda los filtros en 
   assert.match(page, /getPeriodRange\(periodPreset, customFrom, customTo, \{ launchDate \}\)/)
   // Periodo, cuenta y campañas forman una sola superficie responsive; antes los dos últimos
   // quedaban fuera del panel y el botón de alta se cortaba a 400 px.
-  assert.match(page, /<PeriodFilterBar[\s\S]*<select[\s\S]*<MultiSelect[\s\S]*<\/PeriodFilterBar>/)
+  const barra = page.match(/<PeriodFilterBar[\s\S]*<\/PeriodFilterBar>/)?.[0] ?? ''
+  assert.match(barra, /<MultiSelect/)
+  assert.match(barra, /aria-label="Cuenta publicitaria"/)
+  assert.match(barra, /aria-label="Canal"/)
   assert.match(page, /flex w-full flex-col items-stretch gap-2/)
   assert.match(page, /w-full shrink-0 items-center justify-center/)
 })

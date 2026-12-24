@@ -73,10 +73,7 @@ for (const page of pages) {
 }
 
 test('campaign table CTR is a percentage and unavailable with zero impressions', () => {
-  const source = readFileSync(
-    new URL('../../app/[tenant]/marketing/adquisicion/campanas/page.tsx', import.meta.url),
-    'utf8'
-  )
+  const source = readFileSync(new URL('../../components/marketing/TablaCampanas.tsx', import.meta.url), 'utf8')
   const expression = source.match(/const ctr = ([^\n]+)/)?.[1]
   assert.ok(expression)
   const calculate = new Function('c', 'div', `return ${expression}`)

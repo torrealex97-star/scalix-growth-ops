@@ -109,5 +109,5 @@ test('campañas: el gasto se apunta con tenant_id (columna NOT NULL) y solo desd
   // C-16: la pantalla ya no escribe gastos. Con Meta ponía en el mes el total histórico de la campaña.
   const pagina = leer('app/[tenant]/marketing/adquisicion/campanas/page.tsx')
   assert.doesNotMatch(pagina, /from\('expenses'\)\s*\.(upsert|insert|update)/)
-  assert.match(pagina, /isMeta \? \(\s*<span[^>]*>Se apunta sola</)
+  assert.match(leer('components/marketing/TablaCampanas.tsx'), /isMeta \? \(\s*<span[^>]*>Se apunta sola</)
 })
