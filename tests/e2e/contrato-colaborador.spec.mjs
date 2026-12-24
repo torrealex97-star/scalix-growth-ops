@@ -37,7 +37,7 @@ test.describe('Contratos de equipo — adjuntar firmado externamente', () => {
     await page.goto(`/${tenant}/marketing/afiliados/afiliados`)
     const filaColab = page.locator('tbody tr', { hasText: 'E2E-COLAB' })
     await expect(filaColab).toBeVisible()
-    await expect(filaColab.locator('select')).toHaveValue('pending_contract')
+    await expect(filaColab.getByText('Contrato pendiente', { exact: true })).toBeVisible()
 
     // 2. Contratos de equipo: la fila del contrato en 'enviado' ofrece 'Adjuntar firmado'
     //    (y el enlace de firma nativa, que desaparecerá al firmar).
@@ -64,6 +64,6 @@ test.describe('Contratos de equipo — adjuntar firmado externamente', () => {
 
     // 5. Cierre de la cadena: el perfil del colaborador se activó SOLO.
     await page.goto(`/${tenant}/marketing/afiliados/afiliados`)
-    await expect(page.locator('tbody tr', { hasText: 'E2E-COLAB' }).locator('select')).toHaveValue('active')
+    await expect(page.locator('tbody tr', { hasText: 'E2E-COLAB' }).getByText('Activa', { exact: true })).toBeVisible()
   })
 })

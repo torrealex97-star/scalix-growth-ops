@@ -257,7 +257,8 @@ test.describe('Altas: se guardan en la subcuenta abierta', () => {
       await crear(page, campana)
       await expect(page.getByText('Campaña creada', { exact: true })).toBeVisible()
       const editar = async (importe) => {
-        await page.locator('tr', { hasText: campana }).getByTitle('Editar gasto/leads').click()
+        await page.getByRole('button', { name: `Acciones de ${campana}`, exact: true }).click()
+        await page.getByRole('button', { name: 'Editar gasto y leads', exact: true }).click()
         const modal = page.getByRole('dialog')
         await modal
           .locator('label', { hasText: /^Gasto real acumulado \(€\)$/ })
