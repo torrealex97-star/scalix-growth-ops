@@ -178,7 +178,7 @@ export function TargetEditor() {
     }
     const { error } = editing
       ? await supabase.from('targets').update(payload).eq('id', editing.id).eq('tenant_id', tenantId)
-      : await supabase.from('targets').insert({ ...payload, created_by: sesion.userId })
+      : await supabase.from('targets').insert({ ...payload, tenant_id: tenantId, created_by: sesion.userId })
 
     setSubmitting(false)
     if (error) {

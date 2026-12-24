@@ -113,6 +113,7 @@ export default function ContratosPage() {
     }
     const supabase = createClient()
     const { error } = await supabase.from('contracts').insert({
+      tenant_id: tenantId,
       contact_id: nc.contact_id || null,
       title: nc.title.trim(),
       url: nc.url || null,

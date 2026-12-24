@@ -926,7 +926,14 @@ function DashboardEquipo() {
       const supabase = createClient()
       const { data, error } = await supabase
         .from('saved_dashboard_views')
-        .insert({ user_id: userId, name: name.trim(), scope: 'private', filters: currentFilters, widgets: {} })
+        .insert({
+          tenant_id: tenantId,
+          user_id: userId,
+          name: name.trim(),
+          scope: 'private',
+          filters: currentFilters,
+          widgets: {},
+        })
         .select()
         .single()
       if (!error && data) {

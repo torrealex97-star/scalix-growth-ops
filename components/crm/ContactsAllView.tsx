@@ -538,7 +538,7 @@ export function ContactsAllView() {
     const supabase = createClient()
     const { error } = await supabase
       .from('contact_notes')
-      .insert({ contact_id: id, author_id: sesion?.userId ?? null, note })
+      .insert({ tenant_id: tenantId, contact_id: id, author_id: sesion?.userId ?? null, note })
     setSavingNote(false)
     if (error) {
       toast.error('No se pudo guardar la nota')

@@ -1,5 +1,5 @@
 'use client'
-import { useSesion, useTenant } from '@/lib/tenant-context'
+import { useSesion, useTenant, useTenantId } from '@/lib/tenant-context'
 
 // Cola global de guiones (transcribir + generar) que vive en el layout de /evergreen,
 // no en la página de Competencia. Así sigue procesando aunque cambies de sección.
@@ -56,6 +56,7 @@ const lsKeyFor = (tenant: string) => `tenant:${tenant}:iaw_script_jobs`
 export function ScriptQueueProvider({ children }: { children: React.ReactNode }) {
   const tenant = useTenant()
   const sesion = useSesion()
+  const tenantId = useTenantId()
   const router = useRouter()
   const [jobs, setJobs] = useState<ScriptJob[]>([])
   const [trayOpen, setTrayOpen] = useState(true)
@@ -208,6 +209,7 @@ export function ScriptQueueProvider({ children }: { children: React.ReactNode })
     const { data, error } = await supabase
       .from('content_items')
       .insert({
+        tenant_id: tenantId,
         title: d.title,
         content_type: 'reel',
         status: 'idea',
