@@ -1039,8 +1039,8 @@ export default function CampaignsPage() {
 
             <p className="text-xs text-muted-foreground">
               Usa <span className="text-muted-foreground">Editar</span> para ir actualizando el gasto acumulado,
-              impresiones, clics y leads de cada campaña. Al guardar, lo que corresponde a este mes pasa solo a Finanzas y
-              al P&amp;L. Si algo falla, <span className="text-muted-foreground">Contabilizar en gastos</span> lo
+              impresiones, clics y leads de cada campaña. Al guardar, lo que corresponde a este mes pasa solo a Finanzas
+              y al P&amp;L. Si algo falla, <span className="text-muted-foreground">Contabilizar en gastos</span> lo
               reintenta sin duplicarlo.
             </p>
           </>
