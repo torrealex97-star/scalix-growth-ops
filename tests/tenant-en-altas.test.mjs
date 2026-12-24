@@ -32,8 +32,6 @@ for (const [fuente, n] of CASOS) test(`detector: ${fuente}`, () => assert.equal(
 // Excepciones CERRADAS. Clave: `fichero|tabla`. Cada una dice por qué se permite.
 const RUTAS = 'app/api/[tenant]/evergreen'
 const EXCEPCIONES = {
-  'app/[tenant]/marketing/adquisicion/campanas/page.tsx|campaigns':
-    'PENDIENTE (ficha C-04): arreglarla sin el aviso C-09 ocultaría a marketing que el gasto no se apunta',
   [`${RUTAS}/collections/[id]/route.ts|commissions`]:
     'reinserta la copia íntegra de las comisiones leídas de esta misma subcuenta',
   [`${RUTAS}/commissions/invoices/route.ts|expenses`]: 'la fila sale de construirGastoFactura, que pone tenant_id',

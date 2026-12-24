@@ -517,6 +517,7 @@ export default function CampaignsPage() {
     const { data: created, error } = await supabase
       .from('campaigns')
       .insert({
+        tenant_id: tenantId,
         name: nc.name.trim(),
         channel: nc.channel,
         type: nc.type || null,
@@ -538,12 +539,19 @@ export default function CampaignsPage() {
       toast.error('Error al crear', { description: error.message })
       return
     }
-    // Auto-enlace: el gasto de ads aparece en Gastos/P&L del mes en curso sin pulsar nada.
+    // Auto-enlace: el gasto de ads aparece en Gastos/P&L del mes en curso sin pulsar nada. La BD solo deja
+    // escribir gastos a dirección: si a quien crea la campaña se le rechaza, se dice, no se calla.
+    let gastoSinApuntar = false
     if (created && adspendNum > 0) {
       const { error: expErr } = await upsertAdExpense(created.id as string, created.name as string, adspendNum)
-      if (!expErr) setAccountingIds((prev) => ({ ...prev, [`campaign:${created.id}`]: true }))
+      if (expErr) gastoSinApuntar = true
+      else setAccountingIds((prev) => ({ ...prev, [`campaign:${created.id}`]: true }))
     }
-    toast.success('Campaña creada')
+    if (gastoSinApuntar)
+      toast.warning('Campaña creada, pero su gasto no está en Finanzas', {
+        description: 'Pide a dirección que pulse «Contabilizar en gastos».',
+      })
+    else toast.success('Campaña creada')
     setShowNew(false)
     setNc(emptyForm)
     load()
