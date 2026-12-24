@@ -110,7 +110,7 @@ jobs:
         env:
           # La fase de recopilación/prerender también supera el heap V8 por defecto
           # en GitHub Actions, aunque el mismo build termina en local y Vercel.
-          NODE_OPTIONS: --max-old-space-size=4096
+          NODE_OPTIONS: --max-old-space-size=6144
           NEXT_TELEMETRY_DISABLED: 1
           NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
           NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key
@@ -159,7 +159,7 @@ jobs:
           # el navegador del E2E no alcanzaría Supabase. La anon key es pública por diseño.
           # El service-role es server-only: placeholder vale para el build (el runtime del server
           # usa el secret real que inyecta el step siguiente).
-          NODE_OPTIONS: --max-old-space-size=4096
+          NODE_OPTIONS: --max-old-space-size=6144
           NEXT_TELEMETRY_DISABLED: 1
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
