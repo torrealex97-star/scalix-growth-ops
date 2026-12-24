@@ -1,11 +1,11 @@
 'use client'
 
-import { KPICard } from '@/components/os/DashboardKPICard'
+import { QueQueda } from '@/components/finanzas/QueQueda'
 import { Skeleton } from '@/components/ui/skeleton'
 
 import { useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { Receipt, ExternalLink, Download } from 'lucide-react'
+import { ExternalLink, Download } from 'lucide-react'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import { lastNMonths, monthLabel } from '@/lib/analytics'
 import { computeMonthlyPnl, FINANCE_QUERY_ROW_CAP, type PnlSaleRow, type PnlCommissionRow } from '@/lib/finance/pnl'
@@ -170,9 +170,23 @@ export default function GestoriaPage() {
     const totalExpenses = monthExpenses.reduce((a, e) => a + num(e.amount), 0)
     const totalRefunds = monthRefunds.reduce((a, r) => a + num(r.gross_refund_amount), 0)
     const pnl = computeMonthlyPnl(ym, { sales, collections, refunds, expenses, commissions })
+    // Los impuestos se apuntan como gasto, pero no restan del resultado antes de impuestos: van aparte para que cuadre.
+    const gastosDelResultado = pnl.cogs + pnl.salarios + pnl.adspend + pnl.software + pnl.otros
     const netResult = pnl.preTaxProfit
     const margin = pnl.preTaxMargin === null ? null : pnl.preTaxMargin * 100
-    return { cashCollected, platformFees, vat, totalExpenses, totalRefunds, netResult, margin }
+    return {
+      cashCollected,
+      platformFees,
+      vat,
+      totalExpenses,
+      gastosDelResultado,
+      gastosAparte: totalExpenses - gastosDelResultado,
+      totalRefunds,
+      descuentos: pnl.totalDiscounts,
+      comisiones: pnl.comisiones,
+      netResult,
+      margin,
+    }
   }, [monthCollections, monthExpenses, monthRefunds, ym, sales, collections, refunds, expenses, commissions])
 
   const fmt = (n: number) => formatCurrency(n)
@@ -184,8 +198,11 @@ export default function GestoriaPage() {
       ['Mes', monthLabel(ym)],
       ['Cash Collected (libro interno, bruto)', summary.cashCollected.toFixed(2)],
       ['Devoluciones', (-summary.totalRefunds).toFixed(2)],
+      ['Descuentos', (-summary.descuentos).toFixed(2)],
       ['Gastos totales', (-summary.totalExpenses).toFixed(2)],
+      ['De ellos, impuestos (no restan del resultado)', (-summary.gastosAparte).toFixed(2)],
       ['Comisiones de plataforma', (-summary.platformFees).toFixed(2)],
+      ['Comisiones del equipo', (-summary.comisiones).toFixed(2)],
       ['IVA repercutido (informativo)', summary.vat.toFixed(2)],
       ['Resultado neto', summary.netResult.toFixed(2)],
       ['Margen (%)', summary.margin === null ? '—' : summary.margin.toFixed(1)],
@@ -212,16 +229,11 @@ export default function GestoriaPage() {
     <div className="p-6 space-y-6">
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-brand-500/10 flex items-center justify-center">
-            <Receipt className="w-5 h-5 text-brand-400" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold text-foreground">Gestoría</h1>
-            <p className="text-muted-foreground text-sm mt-1">
-              Resumen mensual de ingresos, gastos y facturas — listo para exportar
-            </p>
-          </div>
+        <div>
+          <h1 className="text-2xl font-bold text-foreground">Gestoría</h1>
+          <p className="text-muted-foreground text-sm mt-1">
+            Ingresos, gastos y facturas del mes, listos para enviar a tu gestoría
+          </p>
         </div>
         <label className="flex items-center gap-2 text-sm">
           <span className="text-muted-foreground">Mes</span>
@@ -272,39 +284,28 @@ export default function GestoriaPage() {
                 <Download className="w-3.5 h-3.5 text-brand-400" /> Exportar CSV
               </button>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
-              <KPICard title="Cash Collected (libro interno, bruto)" value={fmt(summary.cashCollected)} />
-              <KPICard
-                title="Devoluciones"
-                value={`− ${fmt(summary.totalRefunds)}`}
-                tone={summary.totalRefunds > 0 ? 'mal' : undefined}
-              />
-              <KPICard
-                title="Gastos totales"
-                value={`− ${fmt(summary.totalExpenses)}`}
-                tone={summary.totalExpenses > 0 ? 'mal' : undefined}
-              />
-              <KPICard
-                title="Comisiones de plataforma"
-                value={`− ${fmt(summary.platformFees)}`}
-                tone={summary.platformFees > 0 ? 'mal' : undefined}
-              />
-              <KPICard title="IVA" value={fmt(summary.vat)} description="repercutido en cobros" />
-              <div className="rounded-lg border border-border bg-card p-4">
-                <p className="text-xs text-muted-foreground mb-1">Resultado neto</p>
-                <p
-                  className={`text-xl font-bold tabular-nums ${
-                    summary.netResult >= 0 ? 'text-emerald-400' : 'text-red-400'
-                  }`}
-                >
-                  {fmt(summary.netResult)}
-                </p>
-                <p className="text-2xs text-muted-foreground mt-1">margen {pct(summary.margin)}</p>
-              </div>
-            </div>
-            <p className="text-2xs text-muted-foreground mt-2">
-              Resultado neto = mismo cálculo que I&amp;G (Dirección › Métricas): Net Revenue − COGS − OpEx
-            </p>
+            <QueQueda
+              mes={monthLabel(ym)}
+              entra={summary.cashCollected}
+              restas={[
+                { label: 'Devoluciones', amount: summary.totalRefunds },
+                { label: 'Descuentos', amount: summary.descuentos },
+                { label: 'Gastos', amount: summary.gastosDelResultado },
+                { label: 'Comisiones equipo', amount: summary.comisiones },
+                { label: 'Pasarelas de pago', amount: summary.platformFees },
+              ]}
+              queda={summary.netResult}
+              margen={summary.margin}
+              pie={
+                <span className="flex flex-wrap justify-between gap-2">
+                  {summary.gastosAparte > 0 && (
+                    <span>Impuestos apuntados como gasto, no restan aquí: {fmt(summary.gastosAparte)}</span>
+                  )}
+                  <span>IVA repercutido en los cobros, solo informativo: {fmt(summary.vat)}</span>
+                  <span>Mismo resultado que Resumen financiero e I&amp;G</span>
+                </span>
+              }
+            />
           </div>
 
           {/* Facturas del mes */}

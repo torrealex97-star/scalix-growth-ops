@@ -8,6 +8,7 @@ import { formatCurrency, formatNumber } from '@/lib/utils'
 const COLORS = [1, 3, 4, 6, 5].map((n) => `hsl(var(--serie-${n}))`)
 
 const GRIS = 'hsl(var(--muted-foreground))'
+const BLANCO = 'hsl(var(--foreground))'
 const colorDe = (label: string, i: number) => (i < 0 || label === 'Otros' ? GRIS : COLORS[i % COLORS.length])
 
 type Slice = { label: string; amount: number }
@@ -119,12 +120,12 @@ export function FinanceEvolution({
   return (
     <section className="dashboard-card p-5">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-sm font-medium">Evolución de cobros y gastos</h2>
+        <h2 className="text-sm font-medium">Últimos seis meses</h2>
         <Leyenda
           items={[
-            ...(conFacturacion ? [{ nombre: 'Facturación', color: COLOR.marca }] : []),
-            { nombre: 'Cash Collected (libro interno)', color: COLOR.cobrado },
-            { nombre: 'Gastos', color: COLOR.coste },
+            ...(conFacturacion ? [{ nombre: 'Vendido', color: BLANCO }] : []),
+            { nombre: 'Cobrado', color: COLOR.marca },
+            { nombre: 'Gastos', color: GRIS },
           ]}
         />
       </div>
@@ -132,20 +133,16 @@ export function FinanceEvolution({
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={data} barGap={3} margin={{ top: 12, right: 4, bottom: 0, left: 0 }}>
             <defs>
-              <Degradado id="fin-cobros" color={COLOR.cobrado} barra />
-              <Degradado id="fin-gastos" color={COLOR.coste} barra />
+              <Degradado id="fin-cobros" color={COLOR.marca} barra />
+              <Degradado id="fin-gastos" color={GRIS} barra />
             </defs>
             <Rejilla />
             <EjeX dataKey="label" />
             <EjeY width={52} tickFormatter={(v: number) => formatNumber(v, { notation: 'compact' })} />
-            <Globo
-              barras
-              formato={formatCurrency}
-              colores={{ 'Cash Collected (libro interno)': COLOR.cobrado, Gastos: COLOR.coste }}
-            />
+            <Globo barras formato={formatCurrency} colores={{ Cobrado: COLOR.marca, Gastos: GRIS }} />
             <Bar
               dataKey="cash"
-              name="Cash Collected (libro interno)"
+              name="Cobrado"
               fill="url(#fin-cobros)"
               radius={[4, 4, 0, 0]}
               maxBarSize={20}
@@ -165,11 +162,12 @@ export function FinanceEvolution({
               <Line
                 type="monotone"
                 dataKey="facturacion"
-                name="Facturación"
-                stroke={COLOR.marca}
-                strokeWidth={2}
-                dot={{ r: 3, fill: COLOR.marca, strokeWidth: 0 }}
-                activeDot={puntoActivo(COLOR.marca)}
+                name="Vendido"
+                stroke={BLANCO}
+                strokeWidth={1.5}
+                strokeDasharray="4 4"
+                dot={false}
+                activeDot={puntoActivo(BLANCO)}
                 isAnimationActive={false}
               />
             )}
@@ -190,11 +188,11 @@ export function FinanceEvolution({
                 </th>
                 {conFacturacion && (
                   <th className="text-right font-medium" scope="col">
-                    Facturación
+                    Vendido
                   </th>
                 )}
                 <th className="text-right font-medium" scope="col">
-                  Cash Collected (libro interno)
+                  Cobrado
                 </th>
                 <th className="text-right font-medium" scope="col">
                   Gastos

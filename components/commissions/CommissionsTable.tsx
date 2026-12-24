@@ -36,8 +36,8 @@ const STATUS_COLORS: Record<string, string> = {
 }
 
 const PARTICIPANT_COLORS: Record<string, string> = {
-  setter: 'bg-amber-500/20 text-amber-400',
-  closer: 'bg-emerald-500/20 text-emerald-400',
+  setter: 'bg-muted text-muted-foreground',
+  closer: 'bg-muted text-muted-foreground',
   affiliate: 'bg-zinc-500/20 text-muted-foreground',
   collaborator: 'bg-violet-500/20 text-violet-300',
 }
@@ -167,9 +167,7 @@ export function CommissionsTable({
       columnHelper.accessor('commission_amount', {
         header: 'Importe',
         cell: ({ row, getValue }) => (
-          <span
-            className={`font-medium ${row.original.direction === 'negative' ? 'text-red-400' : 'text-emerald-400'}`}
-          >
+          <span className={`font-medium ${row.original.direction === 'negative' ? 'text-red-400' : 'text-foreground'}`}>
             {row.original.direction === 'negative' ? '-' : ''}
             {formatCurrency(getValue())}
           </span>
