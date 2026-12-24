@@ -5,16 +5,16 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { createClient } from '@/lib/supabase/client'
 import { mensajeDeCarga, primerError } from '@/lib/supabase/resultado'
 import { FunnelDinamico, FUNNEL_LABELS, FUNNEL_ORDEN, type OpcionFunnel } from '@/components/os/FunnelDinamico'
+import { KPICard } from '@/components/os/DashboardKPICard'
 import {
   DepartmentSection,
   MetricExplorer,
   BreakdownBars,
-  CompactMetric as KPICard,
   AppointmentStatusStrip,
 } from '@/components/os/DepartmentDashboard'
 import { ConnectedFunnel } from '@/components/os/ConnectedFunnel'
 import { evaluaTarget, eligeTarget, valorTarget, METRICAS_CON_OBJETIVO } from '@/lib/targets/vs-actual'
-import { PieChart, Target, Users, TrendingUp, Wallet, Filter, MousePointerClick, Megaphone } from 'lucide-react'
+import { PieChart, Target, Filter, Megaphone } from 'lucide-react'
 import { cuentaComoVenta } from '@/lib/analytics'
 import { metodoDePlan } from '@/lib/metrics/agregados'
 import { formatCurrency, formatNumber, formatPercent } from '@/lib/utils'
@@ -37,7 +37,8 @@ import { DEFAULT_PERIOD, getPeriodRange, inPeriod, type PeriodPreset, type Perio
 import { leadDate } from '@/lib/analytics'
 import type { FiltroAtribucion } from '@/lib/metrics/operativo'
 import { buildPeriodFunnel } from '@/lib/metrics/period-funnel'
-import { canonicalCash, serieCanonicaCash, type StripePaymentRow } from '@/lib/canonical/cash'
+import { canonicalCash, serieCanonicaCash, type InternalRefundRow, type StripePaymentRow } from '@/lib/canonical/cash'
+import { cobradoPorVenta } from '@/lib/canonical/cobrado-por-venta'
 import { BusinessFinance } from '@/components/os/BusinessFinance'
 import { PanelOrganico } from '@/components/os/PanelOrganico'
 
@@ -241,7 +242,7 @@ type MarketingFunnel = {
   bscCost: number | null
   dealsClosed: number
   convertLsc: number | null
-  grossFromDeals: number
+  cobradoDeCierres: number
   roas: number | null
   pipeValue: number
 }
@@ -250,7 +251,8 @@ function buildMarketingFunnel(
   campaigns: CampaignRow[],
   contacts: ContactRow[],
   appointments: AppointmentRow[],
-  sales: SaleRow[]
+  sales: SaleRow[],
+  cobradoDe: ReadonlyMap<string, number>
 ): MarketingFunnel {
   const impressions = campaigns.reduce((a, c) => a + num(c.impressions), 0)
   const clicks = campaigns.reduce((a, c) => a + num(c.clicks), 0)
@@ -269,7 +271,7 @@ function buildMarketingFunnel(
     (s) => cuentaComoVenta(s) && s.contact_id && contactHasCampaign.has(s.contact_id)
   )
   const dealsClosed = attributedSales.length
-  const grossFromDeals = attributedSales.reduce((a, s) => a + num(s.gross_amount), 0)
+  const cobradoDeCierres = attributedSales.reduce((a, s) => a + (cobradoDe.get(s.id) ?? 0), 0)
 
   const pipeValue = appointments
     .filter((a) => a.contact_id && contactHasCampaign.has(a.contact_id))
@@ -290,8 +292,8 @@ function buildMarketingFunnel(
     bscCost: safeDiv(adspend, salesCallsBooked),
     dealsClosed,
     convertLsc: safeDiv(dealsClosed * 100, salesCallsBooked),
-    grossFromDeals,
-    roas: safeDiv(grossFromDeals, adspend),
+    cobradoDeCierres,
+    roas: safeDiv(cobradoDeCierres, adspend),
     pipeValue,
   }
 }
@@ -328,7 +330,7 @@ export default function UnitEconomicsPage() {
   const [customFrom, setCustomFrom] = useState('')
   const [customTo, setCustomTo] = useState('')
   const [loading, setLoading] = useState(true)
-  // Un fallo de lectura NO se pinta como 0: el CAC y el LTV saldrían inventados.
+  // Un fallo de lectura NO se pinta como 0: el CAC y el ROAS saldrían inventados.
   const [errorCarga, setErrorCarga] = useState<string | null>(null)
   const [daily, setDaily] = useState<DailyRow[]>([])
   // Reuniones grabadas en Fathom que no casaron con ninguna cita: son llamadas que ocurrieron.
@@ -339,6 +341,7 @@ export default function UnitEconomicsPage() {
   // Espejo de pagos de Stripe (§2): fuente PRIMARIA del cash. Vacío = Stripe sin sincronizar →
   // el merge resuelve por el fallback (collections), nunca un 0 por "no conectado" (§39).
   const [stripePagos, setStripePagos] = useState<StripePaymentRow[]>([])
+  const [devoluciones, setDevoluciones] = useState<InternalRefundRow[]>([])
   // Objetivos del dashboard (§27): la MISMA tabla `targets` que ya consumen dashboard y ranking.
   // Sin filas las cards se muestran limpias — nunca un falso "0% del objetivo" (§39).
   const [targets, setTargets] = useState<TargetRowEstado[]>([])
@@ -362,7 +365,7 @@ export default function UnitEconomicsPage() {
     async function load() {
       setLoading(true)
       const supabase = createClient()
-      const [campRes, salesRes, collRes, stripeRes, contactsRes, apptRes, dailyRes, fathomRes, targetsRes] =
+      const [campRes, salesRes, collRes, stripeRes, contactsRes, apptRes, dailyRes, fathomRes, targetsRes, refundsRes] =
         await Promise.all([
           supabase
             .from('campaigns')
@@ -428,6 +431,13 @@ export default function UnitEconomicsPage() {
             .eq('tenant_id', tenantId)
             .abortSignal(cancelar.signal)
             .eq('scope_type', 'company'),
+          // Devoluciones de cobros internos: sin ellas el ROAS contaría dinero ya devuelto.
+          supabase
+            .from('refunds')
+            .select('collection_id, refund_date, gross_refund_amount, status')
+            .eq('tenant_id', tenantId)
+            .abortSignal(cancelar.signal)
+            .range(0, FINANCE_QUERY_ROW_CAP),
         ])
       if (!mounted) return
       const fallo = primerError(
@@ -439,13 +449,15 @@ export default function UnitEconomicsPage() {
         apptRes,
         dailyRes,
         fathomRes,
-        targetsRes
+        targetsRes,
+        refundsRes
       )
       setErrorCarga(fallo ? mensajeDeCarga('los datos de campañas, ventas y cobros', fallo) : null)
       setCampaigns(campRes.data || [])
       setSales((salesRes.data || []).map((s) => ({ ...s, payment_plan_method: metodoDePlan(s) })))
       setCollections(collRes.data || [])
       setStripePagos((stripeRes.data || []) as StripePaymentRow[])
+      setDevoluciones((refundsRes.data || []) as InternalRefundRow[])
       setContacts(contactsRes.data || [])
       setAppointments(apptRes.data || [])
       setDaily(dailyRes.data || [])
@@ -530,9 +542,32 @@ export default function UnitEconomicsPage() {
     collections,
     rangoISO(rango.to)
   )
+  // Lo cobrado hasta hoy de cada venta: el numerador del ROAS, igual que en Atribución y Campañas.
+  const cobradoDe = useMemo(
+    () =>
+      cobradoPorVenta(
+        collections.flatMap((c) =>
+          c.id
+            ? [
+                {
+                  id: c.id,
+                  sale_id: c.sale_id,
+                  payment_reference: c.payment_reference ?? null,
+                  gross_amount: num(c.gross_amount),
+                  status: c.status,
+                  collected_at: c.collected_at,
+                },
+              ]
+            : []
+        ),
+        devoluciones,
+        stripePagos
+      ),
+    [collections, devoluciones, stripePagos]
+  )
   const channelRows = useMemo(
-    () => buildChannelRows(campanasParaTotales, ventasVisibles, contacts),
-    [campanasParaTotales, ventasVisibles, contacts]
+    () => buildChannelRows(campanasParaTotales, ventasVisibles, contacts, cobradoDe),
+    [campanasParaTotales, ventasVisibles, contacts, cobradoDe]
   )
 
   // CASH COLLECTED CANÓNICO (§2): fuente primaria Stripe (espejo) + cobros internos sin
@@ -568,17 +603,16 @@ export default function UnitEconomicsPage() {
     const activeSales = ventasVisibles.filter((s) => cuentaComoVenta(s))
     // Clientes ÚNICOS, no nº de ventas — mismo fix que buildChannelRows. Antes dividía por
     // nº de ventas: un cliente que compra 2 veces contaba como "2 clientes", lo que infla el
-    // denominador y hace que tanto CAC como "LTV medio" salgan sistemáticamente por debajo de
+    // denominador y hace que tanto el CAC como la facturación por cliente salgan sistemáticamente por debajo de
     // lo real.
     const totalCustomers = new Set(activeSales.map((s) => s.contact_id).filter((id): id is string => !!id)).size
     const totalGross = activeSales.reduce((a, s) => a + num(s.gross_amount), 0)
 
     const mer = totalAdspend ? totalCashCollected / totalAdspend : null
     const cacGlobal = totalCustomers ? totalAdspend / totalCustomers : null
-    const ltvMedio = totalCustomers ? totalGross / totalCustomers : null
-    const ltvCacRatio = cacGlobal && ltvMedio ? ltvMedio / cacGlobal : null
+    const facturacionPorCliente = totalCustomers ? totalGross / totalCustomers : null
 
-    return { totalAdspend, totalCashCollected, totalCustomers, mer, cacGlobal, ltvMedio, ltvCacRatio }
+    return { totalAdspend, totalCashCollected, totalCustomers, mer, cacGlobal, facturacionPorCliente }
   }, [campanasParaTotales, ventasVisibles, cash])
 
   // Clientes recurrentes: personas con 2+ ventas activas en todo el histórico. Es una retención
@@ -600,9 +634,10 @@ export default function UnitEconomicsPage() {
         campanasParaTotales,
         contacts,
         hayPeriodo ? appointments.filter((a) => inPeriod(a.appointment_datetime, rango)) : appointments,
-        ventasVisibles
+        ventasVisibles,
+        cobradoDe
       ),
-    [campanasParaTotales, contacts, appointments, ventasVisibles, hayPeriodo, rango]
+    [campanasParaTotales, contacts, appointments, ventasVisibles, cobradoDe, hayPeriodo, rango]
   )
 
   // REALIDAD OPERACIONAL: totales del CRM en el periodo, SIN exigir atribución. Es lo que el
@@ -656,7 +691,7 @@ export default function UnitEconomicsPage() {
       rango
     )
   }, [contacts, appointments, sales, filtroEfectivo, hayPeriodo, rango])
-  const porcentajeAgenda = (n: number) => (actividad.agendas ? formatPercent((n / actividad.agendas) * 100) : '—')
+  const { resultado } = actividad
 
   const hasData = campaignsVisibles.length > 0 || sales.length > 0 || appointments.length > 0
   // ¿Hay campañas de anuncios que mirar? Decide si el bloque de atribución se muestra.
@@ -893,7 +928,7 @@ export default function UnitEconomicsPage() {
           {/* Header */}
           <div>
             <div className="flex items-center gap-2">
-              <PieChart className="w-6 h-6 text-white" />
+              <PieChart className="w-6 h-6 text-brand-500" />
               <h1 className="text-2xl font-semibold text-foreground">Visión del negocio</h1>
             </div>
             <p className="text-muted-foreground text-sm mt-1">De la captación al cobro, departamento a departamento.</p>
@@ -979,44 +1014,50 @@ export default function UnitEconomicsPage() {
             <h2 className="font-display text-xl font-semibold">Negocio</h2>
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
               <KPICard
+                compact
                 title="Facturación"
                 value={formatCurrency(funnelOperativo.facturacion)}
                 loading={loading}
-                description="Precio pactado de las ventas activas del periodo"
+                ayuda="Precio pactado de las ventas activas del periodo"
                 target={kpiObjetivos('revenue', funnelOperativo.facturacion, 'money') ?? undefined}
               />
               <KPICard
+                compact
                 title="Cash Collected"
                 value={formatCurrency(cash.net)}
                 loading={loading}
-                description="Cobros confirmados del periodo, sin duplicados y descontando devoluciones"
+                ayuda="Cobros confirmados del periodo, sin duplicados y descontando devoluciones"
               />
               <KPICard
+                compact
                 title="Cierres"
                 value={formatNumber(funnelOperativo.cierres)}
                 loading={loading}
-                description="Sin reservas abiertas"
+                ayuda="Sin reservas abiertas"
                 target={kpiObjetivos('sales_count', funnelOperativo.cierres, 'count') ?? undefined}
               />
               <KPICard
+                compact
                 title="Ticket medio"
                 value={
                   funnelOperativo.cierres ? formatCurrency(funnelOperativo.facturacion / funnelOperativo.cierres) : '—'
                 }
                 loading={loading}
-                description="Facturación / ventas"
+                ayuda="Facturación / ventas"
               />
               <KPICard
+                compact
                 title="Inversión"
                 value={formatCurrency(totals.totalAdspend)}
                 loading={loading}
-                description="Publicidad del periodo"
+                ayuda="Publicidad del periodo"
               />
               <KPICard
+                compact
                 title="Cash Collected medio"
                 value={primerPago.promedio === null ? '—' : formatCurrency(primerPago.promedio)}
                 loading={loading}
-                description={`Promedio del primer pago confirmado de las ventas nuevas del periodo. Excluye cuotas posteriores. ${primerPago.ventasSinPrimerPago} ventas sin primer pago identificado; si falta alguno no se estima el promedio.`}
+                ayuda={`Promedio del primer pago confirmado de las ventas nuevas del periodo. Excluye cuotas posteriores. ${primerPago.ventasSinPrimerPago} ventas sin primer pago identificado; si falta alguno no se estima el promedio.`}
               />
             </div>
             <MetricExplorer
@@ -1052,13 +1093,13 @@ export default function UnitEconomicsPage() {
           dashboard: números que deciden presupuesto → funnel → detalle por departamento). */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                   <KPICard
+                    compact
                     title="MER"
                     value={
                       loading || totals.mer === null
                         ? '—'
                         : `${formatNumber(totals.mer, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}x`
                     }
-                    icon={TrendingUp}
                     loading={loading}
                     description={
                       cash.bySource.stripe > 0 && cash.bySource.internal > 0
@@ -1070,25 +1111,25 @@ export default function UnitEconomicsPage() {
                     target={kpiObjetivos('mer', totals.mer, 'ratio') ?? undefined}
                   />
                   <KPICard
-                    title="CAC global"
+                    compact
+                    title="CAC de medios"
                     value={loading ? '—' : totals.cacGlobal !== null ? formatCurrency(totals.cacGlobal) : '—'}
-                    icon={Target}
                     loading={loading}
-                    description="Ad spend / clientes únicos (no por venta)"
+                    ayuda="Inversión en anuncios / clientes únicos. No incluye equipo ni herramientas."
                     target={kpiObjetivos('cac', totals.cacGlobal, 'money') ?? undefined}
                   />
                   <KPICard
+                    compact
                     title="Facturación por cliente"
-                    value={loading ? '—' : totals.ltvMedio !== null ? formatCurrency(totals.ltvMedio) : '—'}
-                    icon={Wallet}
+                    value={
+                      loading
+                        ? '—'
+                        : totals.facturacionPorCliente !== null
+                          ? formatCurrency(totals.facturacionPorCliente)
+                          : '—'
+                    }
                     loading={loading}
-                    description="Facturación activa / clientes únicos"
-                  />
-                  <KPICard
-                    title="Facturación por cliente / CAC"
-                    value={totals.ltvCacRatio === null ? '—' : `${formatNumber(totals.ltvCacRatio)}:1`}
-                    loading={loading}
-                    description="Ratio descriptivo del periodo. No acredita por sí solo la rentabilidad ni el valor de vida del cliente."
+                    ayuda="Facturación activa / clientes únicos"
                   />
                 </div>
               </div>
@@ -1122,32 +1163,41 @@ export default function UnitEconomicsPage() {
               </button>
             </div>
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <KPICard title="Inversión publicitaria" value={formatCurrency(totals.totalAdspend)} loading={loading} />
               <KPICard
+                compact
+                title="Inversión publicitaria"
+                value={formatCurrency(totals.totalAdspend)}
+                loading={loading}
+              />
+              <KPICard
+                compact
                 title="Leads"
                 value={formatNumber(actividad.leads)}
                 loading={loading}
-                description="Leads únicos del CRM, según atribución y periodo seleccionados."
+                ayuda="Leads únicos del CRM, según atribución y periodo seleccionados."
               />
               <KPICard
+                compact
                 title="Coste por lead"
                 value={actividad.leads ? formatCurrency(totals.totalAdspend / actividad.leads) : '—'}
                 loading={loading}
-                description="Inversión / leads del ámbito seleccionado."
+                ayuda="Inversión / leads del ámbito seleccionado."
               />
-              <KPICard title="Agendas" value={formatNumber(actividad.agendas)} loading={loading} />
+              <KPICard compact title="Agendas" value={formatNumber(actividad.agendas)} loading={loading} />
               <KPICard
+                compact
                 title="Coste por agenda"
                 value={actividad.agendas ? formatCurrency(totals.totalAdspend / actividad.agendas) : '—'}
                 loading={loading}
-                description="Inversión / agendas del ámbito seleccionado."
+                ayuda="Inversión / agendas del ámbito seleccionado."
               />
-              <KPICard title="Cierres" value={formatNumber(actividad.cierres)} loading={loading} />
+              <KPICard compact title="Cierres" value={formatNumber(actividad.cierres)} loading={loading} />
               <KPICard
+                compact
                 title="Coste por venta"
                 value={actividad.cierres ? formatCurrency(totals.totalAdspend / actividad.cierres) : '—'}
                 loading={loading}
-                description="Inversión / ventas. CAC usa clientes únicos y se muestra en Economía de adquisición."
+                ayuda="Inversión / ventas. CAC de medios usa clientes únicos y se muestra en Economía de adquisición."
               />
             </div>
             <p className="text-xs text-muted-foreground">
@@ -1197,27 +1247,27 @@ export default function UnitEconomicsPage() {
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                       <KPICard
+                        compact
                         title="Impressions"
                         value={loading ? '—' : formatNumber(marketingFunnel.impressions)}
-                        icon={Megaphone}
                         loading={loading}
                       />
                       <KPICard
+                        compact
                         title="Clicks (outbound)"
                         value={loading ? '—' : formatNumber(marketingFunnel.clicks)}
-                        icon={MousePointerClick}
                         loading={loading}
                       />
                       <KPICard
+                        compact
                         title="Leads de campañas"
                         value={loading ? '—' : formatNumber(marketingFunnel.leads)}
-                        icon={Filter}
                         loading={loading}
                       />
                       <KPICard
+                        compact
                         title="Adspend"
                         value={loading ? '—' : formatCurrency(marketingFunnel.adspend)}
-                        icon={Wallet}
                         loading={loading}
                       />
                     </div>
@@ -1225,57 +1275,64 @@ export default function UnitEconomicsPage() {
                     <div className="grid gap-4">
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                         <KPICard
+                          compact
                           title="CPM"
                           value={
                             loading ? '—' : marketingFunnel.cpm !== null ? formatCurrency(marketingFunnel.cpm) : '—'
                           }
                           loading={loading}
-                          description="Coste por mil impresiones"
+                          ayuda="Coste por mil impresiones"
                         />
                         <KPICard
+                          compact
                           title="CTR"
                           value={loading ? '—' : formatPercent(marketingFunnel.ctr)}
                           loading={loading}
-                          description="Clicks / impresiones"
+                          ayuda="Clicks / impresiones"
                         />
                         <KPICard
+                          compact
                           title="CPC"
                           value={
                             loading ? '—' : marketingFunnel.cpc !== null ? formatCurrency(marketingFunnel.cpc) : '—'
                           }
                           loading={loading}
-                          description="Coste por click"
+                          ayuda="Coste por click"
                         />
                         <KPICard
+                          compact
                           title="CPL"
                           value={
                             loading ? '—' : marketingFunnel.cpl !== null ? formatCurrency(marketingFunnel.cpl) : '—'
                           }
                           loading={loading}
-                          description="Coste por lead"
+                          ayuda="Coste por lead"
                         />
                       </div>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                       <KPICard
+                        compact
                         title="% Clic a lead"
                         value={loading ? '—' : formatPercent(marketingFunnel.clickToLead)}
                         loading={loading}
                       />
                       <KPICard
+                        compact
                         title="Agendas atribuidas"
                         value={loading ? '—' : formatNumber(marketingFunnel.salesCallsBooked)}
-                        icon={Users}
                         loading={loading}
-                        description="Citas de contactos con campaña"
+                        ayuda="Citas de contactos con campaña"
                       />
                       <KPICard
+                        compact
                         title="% Lead a agenda"
                         value={loading ? '—' : formatPercent(marketingFunnel.leadToBooked)}
                         loading={loading}
                       />
                       <KPICard
+                        compact
                         title="Coste por agenda"
                         value={
                           loading
@@ -1285,36 +1342,38 @@ export default function UnitEconomicsPage() {
                               : '—'
                         }
                         loading={loading}
-                        description="Gasto publicitario / agendas atribuidas"
+                        ayuda="Gasto publicitario / agendas atribuidas"
                       />
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                       <KPICard
+                        compact
                         title="Cierres atribuidos"
                         value={loading ? '—' : formatNumber(marketingFunnel.dealsClosed)}
-                        icon={Target}
                         loading={loading}
-                        description="Ventas de contactos con campaña"
+                        ayuda="Ventas de contactos con campaña"
                       />
                       <KPICard
+                        compact
                         title="% Cierre sobre agendas"
                         value={loading ? '—' : formatPercent(marketingFunnel.convertLsc)}
                         loading={loading}
-                        description="Cierres atribuidos / agendas atribuidas"
+                        ayuda="Cierres atribuidos / agendas atribuidas"
                       />
                       <KPICard
+                        compact
                         title="ROAS"
                         value={
                           loading || marketingFunnel.roas === null
                             ? '—'
                             : `${formatNumber(marketingFunnel.roas, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}x`
                         }
-                        icon={TrendingUp}
                         loading={loading}
-                        description="Facturación de cierres atribuidos / gasto"
+                        ayuda="Cobrado de los cierres atribuidos / gasto. Ya no usa lo facturado."
                       />
                       <KPICard
+                        compact
                         title="Valor de pipeline"
                         value={
                           loading
@@ -1323,9 +1382,8 @@ export default function UnitEconomicsPage() {
                               ? formatCurrency(marketingFunnel.pipeValue)
                               : '—'
                         }
-                        icon={Wallet}
                         loading={loading}
-                        description="Valor de pipeline en citas atribuidas"
+                        ayuda="Valor de pipeline en citas atribuidas"
                       />
                     </div>
                   </div>
@@ -1352,9 +1410,10 @@ export default function UnitEconomicsPage() {
                               <th className="py-2 pr-4">Leads</th>
                               <th className="py-2 pr-4">CPL</th>
                               <th className="py-2 pr-4">Clientes</th>
-                              <th className="py-2 pr-4">CAC</th>
+                              <th className="py-2 pr-4">CAC de medios</th>
                               <th className="py-2 pr-4">Facturación</th>
-                              <th className="py-2 pr-4">ROAS</th>
+                              <th className="py-2 pr-4">Cobrado</th>
+                              <th className="py-2 pr-4">ROAS (con lo cobrado)</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -1367,6 +1426,7 @@ export default function UnitEconomicsPage() {
                                 <td className="py-2.5 pr-4">{formatNumber(row.customers)}</td>
                                 <td className="py-2.5 pr-4">{row.cac !== null ? formatCurrency(row.cac) : '—'}</td>
                                 <td className="py-2.5 pr-4">{formatCurrency(row.revenue)}</td>
+                                <td className="py-2.5 pr-4">{formatCurrency(row.cobrado)}</td>
                                 <td className="py-2.5 pr-4">
                                   {row.roas !== null ? (
                                     <span className="text-foreground">
@@ -1403,28 +1463,32 @@ export default function UnitEconomicsPage() {
           >
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <KPICard
+                compact
                 title="Agendas"
-                value={formatNumber(actividad.agendas)}
+                value={formatNumber(resultado.agendas)}
                 loading={loading}
-                description="Total de agendas únicas del ámbito y periodo seleccionados."
+                description={`${resultado.sinMarcar} sin marcar · ${resultado.porCelebrar} aún por celebrar`}
               />
               <KPICard
-                title="Cancelaciones"
-                value={`${formatNumber(actividad.canceladas)} · ${porcentajeAgenda(actividad.canceladas)}`}
+                compact
+                title="Asistencia"
+                value={formatPercent(resultado.pctAsistencia, 1)}
                 loading={loading}
-                description="Cancelaciones / total de agendas."
+                description={`${resultado.asistidas} de ${resultado.resueltas} con resultado`}
               />
               <KPICard
-                title="No se presentaron"
-                value={`${formatNumber(actividad.noShows)} · ${porcentajeAgenda(actividad.noShows)}`}
+                compact
+                title="No-show"
+                value={formatPercent(resultado.pctNoShow, 1)}
                 loading={loading}
-                description="No se presentaron / total de agendas. Una agenda sin resultado no cuenta como inasistencia."
+                description={`${resultado.noPresentadas} de ${resultado.resueltas} con resultado`}
               />
               <KPICard
-                title="Asistencias"
-                value={`${formatNumber(actividad.asistencias)} · ${porcentajeAgenda(actividad.asistencias)}`}
+                compact
+                title="Cancelación"
+                value={formatPercent(resultado.pctCancelacion, 1)}
                 loading={loading}
-                description="Asistencias confirmadas / total de agendas. Las agendas pendientes permanecen en el denominador; no es la tasa de asistencia sobre agendas resueltas."
+                description={`${resultado.canceladas} de ${resultado.agendas} agendas`}
               />
             </div>
             <AppointmentStatusStrip loading={loading} rows={appointmentStates} />
@@ -1465,6 +1529,7 @@ export default function UnitEconomicsPage() {
               </div>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1 content-start">
                 <KPICard
+                  compact
                   title="Ticket medio"
                   value={
                     funnelOperativo.cierres
@@ -1472,25 +1537,28 @@ export default function UnitEconomicsPage() {
                       : '—'
                   }
                   loading={loading}
-                  description="Facturación / ventas nuevas del periodo; total de empresa, como Negocio."
+                  ayuda="Facturación / ventas nuevas del periodo; total de empresa, como Negocio."
                 />
                 <KPICard
+                  compact
                   title="Cash Collected medio"
                   value={primerPago.promedio === null ? '—' : formatCurrency(primerPago.promedio)}
                   loading={loading}
-                  description={`Promedio del primer pago confirmado de las ventas nuevas del periodo. Excluye cuotas posteriores. ${primerPago.ventasSinPrimerPago} ventas sin primer pago identificado; si falta alguno no se estima el promedio.`}
+                  ayuda={`Promedio del primer pago confirmado de las ventas nuevas del periodo. Excluye cuotas posteriores. ${primerPago.ventasSinPrimerPago} ventas sin primer pago identificado; si falta alguno no se estima el promedio.`}
                 />
                 <KPICard
+                  compact
                   title="Cash Collected"
                   value={formatCurrency(cash.net)}
                   loading={loading}
-                  description="Total de empresa: mismo cálculo que Negocio y Finanzas."
+                  ayuda="Total de empresa: mismo cálculo que Negocio y Finanzas."
                 />
                 <KPICard
+                  compact
                   title="Facturación"
                   value={formatCurrency(funnelOperativo.facturacion)}
                   loading={loading}
-                  description="Total de empresa: mismo cálculo que Negocio y Finanzas."
+                  ayuda="Total de empresa: mismo cálculo que Negocio y Finanzas."
                 />
               </div>
             </div>
@@ -1527,22 +1595,25 @@ export default function UnitEconomicsPage() {
           >
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
               <KPICard
+                compact
                 title="Facturación"
                 value={formatCurrency(funnelOperativo.facturacion)}
                 loading={loading}
-                description="Precio pactado de las ventas activas del periodo"
+                ayuda="Precio pactado de las ventas activas del periodo"
               />
               <KPICard
+                compact
                 title="Cash Collected"
                 value={formatCurrency(cash.net)}
                 loading={loading}
-                description="Cobros confirmados del periodo, sin duplicados y descontando devoluciones"
+                ayuda="Cobros confirmados del periodo, sin duplicados y descontando devoluciones"
               />
               <KPICard
+                compact
                 title="Devoluciones"
                 value={formatCurrency(cash.refunds)}
                 loading={loading}
-                description="Devoluciones descontadas del Cash Collected"
+                ayuda="Devoluciones descontadas del Cash Collected"
               />
             </div>
             <BusinessFinance
@@ -1587,18 +1658,21 @@ export default function UnitEconomicsPage() {
           >
             <div className="grid gap-4 sm:grid-cols-3">
               <KPICard
+                compact
                 title="Clientes con compra"
                 value={formatNumber(totals.totalCustomers)}
                 loading={loading}
-                description="Personas únicas con venta activa"
+                ayuda="Personas únicas con venta activa"
               />
               <KPICard
+                compact
                 title="Facturación por cliente"
-                value={totals.ltvMedio === null ? '—' : formatCurrency(totals.ltvMedio)}
+                value={totals.facturacionPorCliente === null ? '—' : formatCurrency(totals.facturacionPorCliente)}
                 loading={loading}
-                description="Facturación del periodo / clientes con compra"
+                ayuda="Facturación del periodo / clientes con compra"
               />
               <KPICard
+                compact
                 title="Clientes recurrentes"
                 value={
                   loading || clientesRecurrentes.pct === null
@@ -1606,7 +1680,7 @@ export default function UnitEconomicsPage() {
                     : `${formatNumber(clientesRecurrentes.recurrentes)} · ${formatPercent(clientesRecurrentes.pct, 0)}`
                 }
                 loading={loading}
-                description="Personas con 2 o más ventas activas sobre el total de clientes con alguna venta"
+                ayuda="Personas con 2 o más ventas activas sobre el total de clientes con alguna venta"
               />
             </div>
           </DepartmentSection>

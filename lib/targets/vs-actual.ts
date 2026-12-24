@@ -5,7 +5,7 @@
 //
 //   · estado:  verde (objetivo cumplido) · ámbar (cerca, dentro del margen) · rojo (por debajo)
 //   · gap:     actual − target, con su signo — el número que dice CUÁNTO falta o sobra
-//   · dirección: la mayoría de métricas mejoran subiendo (revenue, MER, LTV:CAC…), pero otras
+//   · dirección: la mayoría de métricas mejoran subiendo (revenue, MER, ROAS…), pero otras
 //     mejoran BAJANDO (CAC, CPL…). Comparar un CAC de 900 € contra su target con la regla
 //     "más es mejor" pintaría en rojo justo el CAC más rentable — por eso la dirección es
 //     parte del catálogo, no una decisión de cada pantalla.
@@ -60,7 +60,7 @@ export function evaluaTarget(
 // ── Catálogo del dashboard global (§27) ───────────────────────────────────────
 // Las claves 'revenue', 'cash_collected' y 'sales_count' SON las de lib/analytics.ts
 // (targetCurrentValue) — mismo vocabulario en todo el sistema (nomenclatura consecuente).
-// 'customers', 'mer', 'cac' y 'ltv_cac' completan los KPIs de la cabecera del dashboard global.
+// 'customers', 'mer' y 'cac' completan los KPIs de la cabecera del dashboard global.
 export type MetricaConObjetivo = {
   key: string
   label: string
@@ -107,17 +107,10 @@ export const METRICAS_CON_OBJETIVO: readonly MetricaConObjetivo[] = [
   },
   {
     key: 'cac',
-    label: 'CAC blended',
-    descripcion: 'Gasto de adquisición / clientes nuevos — mejor MÁS BAJO',
+    label: 'CAC de medios',
+    descripcion: 'Inversión en anuncios / clientes únicos — mejor MÁS BAJO',
     tipo: 'money',
     direccion: 'menor_mejor',
-  },
-  {
-    key: 'ltv_cac',
-    label: 'LTV:CAC',
-    descripcion: 'Ratio de retorno sobre el coste de adquisición',
-    tipo: 'ratio',
-    direccion: 'mayor_mejor',
   },
 ] as const
 

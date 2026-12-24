@@ -1,5 +1,6 @@
 'use client'
 
+import { KPICard } from '@/components/os/DashboardKPICard'
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { toast } from 'sonner'
@@ -42,7 +43,7 @@ type RespuestaPanel = {
 const CLASE_BOTON =
   'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-brand-500/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-9'
 const CLASE_BOTON_PRIMARIO =
-  'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md bg-brand-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-9'
+  'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-9'
 const CLASE_BOTON_ICONO =
   'inline-flex h-11 w-11 items-center justify-center rounded-md border border-border bg-card text-foreground transition-colors hover:border-brand-500/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 disabled:cursor-not-allowed disabled:opacity-40 sm:h-9 sm:w-9'
 
@@ -61,32 +62,6 @@ const porcentaje = (v: number | null) =>
   v === null ? null : `${v.toLocaleString('es-ES', { maximumFractionDigits: 1 })} %`
 
 const media = (v: number | null) => (v === null ? null : `${numero(v, 2)} / 5`)
-
-function Metrica({
-  etiqueta,
-  valor,
-  base,
-  destacada = false,
-}: {
-  etiqueta: string
-  valor: string | null
-  base: string
-  destacada?: boolean
-}) {
-  return (
-    <div
-      className={`rounded-xl border p-4 ${destacada ? 'border-brand-500/40 bg-brand-500/5' : 'border-border bg-card'}`}
-    >
-      <p className="text-xs font-medium text-muted-foreground">{etiqueta}</p>
-      {valor === null ? (
-        <p className="mt-1 text-base font-semibold text-muted-foreground">Sin datos</p>
-      ) : (
-        <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">{valor}</p>
-      )}
-      <p className="mt-1 text-xs text-muted-foreground">{base}</p>
-    </div>
-  )
-}
 
 function CargandoPanel() {
   return (
@@ -336,35 +311,34 @@ export default function KpisCohortePage() {
                       Participación y resultado · {fila.programa} · {fila.cohorte ?? SIN_COHORTE}
                     </h2>
                     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-                      <Metrica
-                        etiqueta="Activación"
-                        valor={porcentaje(fila.activacion)}
-                        base={
+                      <KPICard
+                        title="Activación"
+                        value={porcentaje(fila.activacion)}
+                        description={
                           fila.con_acceso > 0
                             ? `${fila.activados} de ${fila.con_acceso} con acceso entregado`
                             : 'Sin alumnos con acceso entregado'
                         }
-                        destacada
                       />
-                      <Metrica
-                        etiqueta="Avance"
-                        valor={porcentaje(fila.avance)}
-                        base={`${fila.con_avance} de ${fila.alumnos} con algún hito de avance`}
+                      <KPICard
+                        title="Avance"
+                        value={porcentaje(fila.avance)}
+                        description={`${fila.con_avance} de ${fila.alumnos} con algún hito de avance`}
                       />
-                      <Metrica
-                        etiqueta="Éxito"
-                        valor={porcentaje(fila.exito)}
-                        base={`${fila.exitos} de ${fila.alumnos} con primer resultado o etapa terminal`}
+                      <KPICard
+                        title="Éxito"
+                        value={porcentaje(fila.exito)}
+                        description={`${fila.exitos} de ${fila.alumnos} con primer resultado o etapa terminal`}
                       />
-                      <Metrica
-                        etiqueta="En riesgo"
-                        valor={porcentaje(fila.riesgo)}
-                        base={`${fila.en_riesgo} de ${fila.alumnos} con alertas de seguimiento`}
+                      <KPICard
+                        title="En riesgo"
+                        value={porcentaje(fila.riesgo)}
+                        description={`${fila.en_riesgo} de ${fila.alumnos} con alertas de seguimiento`}
                       />
-                      <Metrica
-                        etiqueta="Recuperación"
-                        valor={porcentaje(fila.recuperacion)}
-                        base={
+                      <KPICard
+                        title="Recuperación"
+                        value={porcentaje(fila.recuperacion)}
+                        description={
                           fila.en_riesgo > 0
                             ? `${fila.recuperados} de ${fila.en_riesgo} en riesgo con contacto «Reactivado»`
                             : 'Sin alumnos en riesgo'
@@ -379,25 +353,25 @@ export default function KpisCohortePage() {
                       Satisfacción y calidad
                     </h2>
                     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                      <Metrica
-                        etiqueta="Satisfacción"
-                        valor={media(fila.satisfaccion)}
-                        base={`${fila.resenas_recibidas} ${fila.resenas_recibidas === 1 ? 'reseña recibida' : 'reseñas recibidas'}`}
+                      <KPICard
+                        title="Satisfacción"
+                        value={media(fila.satisfaccion)}
+                        description={`${fila.resenas_recibidas} ${fila.resenas_recibidas === 1 ? 'reseña recibida' : 'reseñas recibidas'}`}
                       />
-                      <Metrica
-                        etiqueta="NPS"
-                        valor={fila.nps === null ? null : String(fila.nps)}
-                        base={`${fila.nps_respuestas} ${fila.nps_respuestas === 1 ? 'respuesta' : 'respuestas'} en la ficha del alumno`}
+                      <KPICard
+                        title="NPS"
+                        value={fila.nps === null ? null : String(fila.nps)}
+                        description={`${fila.nps_respuestas} ${fila.nps_respuestas === 1 ? 'respuesta' : 'respuestas'} en la ficha del alumno`}
                       />
-                      <Metrica
-                        etiqueta="Calidad de clases"
-                        valor={media(fila.calidad_clases)}
-                        base={`${fila.valoraciones_clases} ${fila.valoraciones_clases === 1 ? 'valoración' : 'valoraciones'}`}
+                      <KPICard
+                        title="Calidad de clases"
+                        value={media(fila.calidad_clases)}
+                        description={`${fila.valoraciones_clases} ${fila.valoraciones_clases === 1 ? 'valoración' : 'valoraciones'}`}
                       />
-                      <Metrica
-                        etiqueta="Calidad de profesores"
-                        valor={media(fila.calidad_profesores)}
-                        base={`${fila.valoraciones_profesores} ${fila.valoraciones_profesores === 1 ? 'valoración' : 'valoraciones'}`}
+                      <KPICard
+                        title="Calidad de profesores"
+                        value={media(fila.calidad_profesores)}
+                        description={`${fila.valoraciones_profesores} ${fila.valoraciones_profesores === 1 ? 'valoración' : 'valoraciones'}`}
                       />
                     </div>
                   </section>
@@ -419,15 +393,15 @@ export default function KpisCohortePage() {
                           {fila.referidos_activos} con venta · {fila.referidos_pagados} pagados
                         </p>
                       </div>
-                      <Metrica
-                        etiqueta="Ingresos"
-                        valor={fila.ingresos === null ? null : `${numero(fila.ingresos, 2)} €`}
-                        base="Importe bruto de las ventas de alumnos de la cohorte (sin canceladas)"
+                      <KPICard
+                        title="Ingresos"
+                        value={fila.ingresos === null ? null : `${numero(fila.ingresos, 2)} €`}
+                        description="Importe bruto de las ventas de alumnos de la cohorte (sin canceladas)"
                       />
-                      <Metrica
-                        etiqueta="Alumnos"
-                        valor={String(fila.alumnos)}
-                        base={`${fila.con_acceso} con acceso entregado`}
+                      <KPICard
+                        title="Alumnos"
+                        value={String(fila.alumnos)}
+                        description={`${fila.con_acceso} con acceso entregado`}
                       />
                     </div>
                   </section>

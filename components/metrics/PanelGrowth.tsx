@@ -9,6 +9,7 @@ import { useSesion, useTenant } from '@/lib/tenant-context'
 import { esFalloVisible, pedir, type Fallo } from '@/lib/ui/pedir'
 import { EstadoPanel } from '@/components/ui/carga/EstadoPanel'
 import { KpiCard } from '@/components/metrics/KpiCard'
+import type { TipoNegocio } from '@/lib/metrics/tipo-negocio'
 import { medirTodas, coberturaDeCategoria } from '@/lib/metrics/medidas'
 import type { Medicion } from '@/lib/metrics/agregados'
 import type { GrowthBrief } from '@/lib/metrics/brief'
@@ -34,6 +35,7 @@ const SalesChart = dynamic(() => import('@/components/os/SalesChart').then((m) =
 // su propia aritmética, el panel y el agente podrían decir cosas distintas del mismo negocio.
 
 type Respuesta = {
+  tipoNegocio: TipoNegocio | null
   periodo: { desde: string; hasta: string }
   brief: GrowthBrief
   objetivos: ObjetivoMedido[]
@@ -115,7 +117,7 @@ export function PanelGrowth({ desde, hasta }: { desde?: string; hasta?: string }
   if (!datos) return <EstadoPanel estado="vacio" que="métricas" />
 
   const { brief, salud, procedencia, objetivos, prevision, ltgpCacAproximado } = datos
-  const medidas = medirTodas(datos.mediciones)
+  const medidas = medirTodas(datos.mediciones, { tipoNegocio: datos.tipoNegocio })
   const cobertura = coberturaDeCategoria(medidas)
   const serieFacturacion = datos.serieFacturacion.map((punto) => ({ date: punto.fecha, amount: punto.valor }))
   const serieCash = datos.serieCash.map((punto) => ({ date: punto.fecha, cash: punto.valor }))

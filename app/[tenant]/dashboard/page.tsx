@@ -39,18 +39,7 @@ import { promedioPrimerPago } from '@/lib/finance/nuevo-vs-recurrente'
 import { canonicalCash, serieCanonicaCash, type StripePaymentRow } from '@/lib/canonical/cash'
 import { resolverScopeColaborador, type ScopeColaborador } from '@/lib/collaborators/scope'
 import { useTenantId } from '@/lib/tenant-context'
-import {
-  TrendingUp,
-  ShoppingCart,
-  Wallet,
-  Receipt,
-  Target as TargetIcon,
-  Coins,
-  Percent,
-  Bookmark,
-  Save,
-  Trash2,
-} from 'lucide-react'
+import { Target as TargetIcon, Bookmark, Save, Trash2 } from 'lucide-react'
 import {
   monthLabel,
   periodKpis,
@@ -1065,7 +1054,7 @@ function DashboardEquipo() {
           type="button"
           onClick={handleSaveView}
           disabled={savingView || !userId}
-          className="flex items-center gap-1.5 bg-brand-600 hover:bg-brand-500 disabled:opacity-50 text-foreground text-sm px-3 py-1.5 rounded-lg transition-colors"
+          className="flex items-center gap-1.5 bg-primary hover:bg-primary/90 disabled:opacity-50 text-primary-foreground text-sm px-3 py-1.5 rounded-lg transition-colors"
         >
           <Save className="w-3.5 h-3.5" /> Guardar vista
         </button>
@@ -1111,14 +1100,12 @@ function DashboardEquipo() {
             <KPICard
               title="Comisión ganada"
               value={loading ? '—' : fmt(commissionKpis.ganada)}
-              icon={Coins}
               loading={loading}
               description={`${selectedMemberName ? `${selectedMemberName} · ` : ''}cash collected · sin liquidar`}
             />
             <KPICard
               title="Comisión futura"
               value={loading ? '—' : fmt(commissionKpis.futura)}
-              icon={Percent}
               loading={loading}
               description={`${selectedMemberName ? `${selectedMemberName} · ` : ''}esperada · cuotas por cobrar`}
             />
@@ -1178,7 +1165,6 @@ function DashboardEquipo() {
           <KPICard
             title="Facturación"
             value={loading ? '—' : fmt(cur.gross)}
-            icon={TrendingUp}
             loading={loading}
             compareLabel="vs mes anterior"
             {...delta(cur.gross, prev.gross)}
@@ -1186,7 +1172,6 @@ function DashboardEquipo() {
           <KPICard
             title="Cash Collected"
             value={loading ? '—' : fmt(cur.cash)}
-            icon={Wallet}
             loading={loading}
             description={
               loading
@@ -1199,7 +1184,6 @@ function DashboardEquipo() {
           <KPICard
             title="Nº Ventas"
             value={loading ? '—' : cur.count}
-            icon={ShoppingCart}
             loading={loading}
             compareLabel="vs mes anterior"
             {...delta(cur.count, prev.count)}
@@ -1211,7 +1195,6 @@ function DashboardEquipo() {
                 ? '—'
                 : fmt(showAverageTicket ? cur.avgTicket : cur.avgCash!)
             }
-            icon={Receipt}
             loading={loading}
             description={
               showAverageTicket

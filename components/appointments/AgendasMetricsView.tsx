@@ -1,6 +1,20 @@
+import { useMemo } from 'react'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { PeriodFilterBar } from '@/components/os/PeriodFilterBar'
 import type { PeriodPreset } from '@/lib/filters/period'
+import {
+  DesgloseAgendas,
+  FiltrosDeAgendas,
+  SIN_FILTROS,
+  TODAS,
+  type CitaDesglosada,
+  type Dimension,
+  type FiltrosAgendas,
+} from '@/components/appointments/DesgloseAgendas'
+import { CitasSinMarcar } from '@/components/metrics/CitasSinMarcar'
+import { PerfilesAgendas } from '@/components/insights/PerfilesAgendas'
+import { COLOR_TASA, estadoAsistencia } from '@/lib/metrics/tasas-ventas'
+import { OBJETIVO_ASISTENCIA, type TipoNegocio } from '@/lib/metrics/tipo-negocio'
 import { formatCurrency, formatPercent } from '@/lib/utils'
 
 // Extraído de crm/agendas/page.tsx (Fase 6/9): vista "métricas" (setters/closers) de Agendas —
@@ -27,14 +41,10 @@ type CloserMetricRow = {
   seguimientos: number
   cierres: number
   closeRate: number | null
+  closeRateAgendas: number | null
+  closeRateOfertas: number | null
+  motivoOfertas: string | null
   ingresos: number
-}
-
-function rateColor(rate: number | null): string {
-  if (rate === null) return 'text-muted-foreground'
-  if (rate >= 60) return 'text-emerald-400'
-  if (rate >= 30) return 'text-amber-400'
-  return 'text-red-400'
 }
 
 // Flecha + delta de puntos porcentuales vs el periodo anterior (verde si sube, rojo si baja).
@@ -70,6 +80,15 @@ interface AgendasMetricsViewProps {
   closerMetrics: CloserMetricRow[]
   prevCloserMetrics: CloserMetricRow[]
   hasPrevPeriod: boolean
+  tipoNegocio: TipoNegocio | null
+  sinMarcar: number
+  /** Del periodo y con los filtros puestos. */
+  citas: (CitaDesglosada & { id: string })[]
+  /** Del periodo, sin filtros: de aquí salen las opciones. */
+  citasSinFiltrar: CitaDesglosada[]
+  dimensiones: Dimension[]
+  filtros: FiltrosAgendas
+  onFiltrosChange: (f: FiltrosAgendas) => void
 }
 
 export function AgendasMetricsView({
@@ -84,7 +103,30 @@ export function AgendasMetricsView({
   closerMetrics,
   prevCloserMetrics,
   hasPrevPeriod,
+  tipoNegocio,
+  sinMarcar,
+  citas,
+  citasSinFiltrar,
+  dimensiones,
+  filtros,
+  onFiltrosChange,
 }: AgendasMetricsViewProps) {
+  const opciones = useMemo(() => {
+    // La opción elegida se conserva aunque el periodo nuevo no la tenga: si no, el filtro se vería vacío.
+    const de = (d: Dimension) =>
+      [...new Set([...citasSinFiltrar.map((c) => c[d]), ...(filtros[d] === TODAS ? [] : [filtros[d]])])].sort((a, b) =>
+        a.localeCompare(b, 'es')
+      )
+    return {
+      fuente: de('fuente'),
+      campana: de('campana'),
+      setter: de('setter'),
+      closer: de('closer'),
+      colaboradora: de('colaboradora'),
+    }
+  }, [citasSinFiltrar, filtros])
+  const hayFiltros = dimensiones.some((d) => filtros[d] !== TODAS)
+
   return (
     <div className="space-y-8">
       <PeriodFilterBar
@@ -94,10 +136,25 @@ export function AgendasMetricsView({
         customTo={metricsCustomTo}
         onCustomFromChange={onMetricsCustomFromChange}
         onCustomToChange={onMetricsCustomToChange}
-      />
+        hasActiveFilters={hayFiltros}
+        onClear={() => onFiltrosChange(SIN_FILTROS)}
+      >
+        <FiltrosDeAgendas dimensiones={dimensiones} opciones={opciones} filtros={filtros} onChange={onFiltrosChange} />
+      </PeriodFilterBar>
+      <DesgloseAgendas citas={citas} dimensiones={dimensiones} tipoNegocio={tipoNegocio} />
+      <PerfilesAgendas citas={citas} />
       {/* Setters */}
       <div className="space-y-3">
-        <h2 className="text-lg font-semibold text-foreground">Setters</h2>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-lg font-semibold text-foreground">Setters</h2>
+          <CitasSinMarcar n={sinMarcar} />
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Asistencia: asistidas / (asistidas + no presentadas).{' '}
+          {tipoNegocio
+            ? `Objetivo: ${OBJETIVO_ASISTENCIA[tipoNegocio]} % o más (${tipoNegocio.toUpperCase()}).`
+            : 'Sin objetivo: elige B2C o B2B en Ajustes.'}
+        </p>
         <div className="rounded-lg border border-border overflow-hidden">
           <Table>
             <TableHeader>
@@ -127,7 +184,9 @@ export function AgendasMetricsView({
                     <TableCell className="text-foreground text-sm">{m.shows}</TableCell>
                     <TableCell className="text-foreground text-sm">{m.noShows}</TableCell>
                     <TableCell className="text-indigo-300 text-sm">{m.seguimientos}</TableCell>
-                    <TableCell className={`text-sm font-semibold ${rateColor(m.showRate)}`}>
+                    <TableCell
+                      className={`text-sm font-semibold ${COLOR_TASA[estadoAsistencia(m.showRate, tipoNegocio)]}`}
+                    >
                       {formatPercent(m.showRate, 1)}
                       <RateDelta
                         current={m.showRate}
@@ -156,14 +215,16 @@ export function AgendasMetricsView({
                 <TableHead className="text-muted-foreground">Asistencias</TableHead>
                 <TableHead className="text-muted-foreground">Seguimiento</TableHead>
                 <TableHead className="text-muted-foreground">Cierres</TableHead>
-                <TableHead className="text-muted-foreground">Tasa de cierre</TableHead>
+                <TableHead className="text-muted-foreground">Cierre / asistidas</TableHead>
+                <TableHead className="text-muted-foreground">Cierre / agendas</TableHead>
+                <TableHead className="text-muted-foreground">Cierre / ofertas</TableHead>
                 <TableHead className="text-muted-foreground">Facturación</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {closerMetrics.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
+                  <TableCell colSpan={10} className="text-center py-8 text-muted-foreground">
                     No hay closers activos
                   </TableCell>
                 </TableRow>
@@ -176,13 +237,22 @@ export function AgendasMetricsView({
                     <TableCell className="text-foreground text-sm">{m.showsAtendidos}</TableCell>
                     <TableCell className="text-indigo-300 text-sm">{m.seguimientos}</TableCell>
                     <TableCell className="text-foreground text-sm">{m.cierres}</TableCell>
-                    <TableCell className={`text-sm font-semibold ${rateColor(m.closeRate)}`}>
+                    <TableCell className="text-foreground text-sm font-semibold">
                       {formatPercent(m.closeRate, 1)}
                       <RateDelta
                         current={m.closeRate}
                         previous={prevCloserMetrics.find((p) => p.id === m.id)?.closeRate ?? null}
                         hasPrevPeriod={hasPrevPeriod}
                       />
+                    </TableCell>
+                    <TableCell className="text-foreground text-sm">{formatPercent(m.closeRateAgendas, 1)}</TableCell>
+                    <TableCell className="text-foreground text-sm">
+                      {formatPercent(m.closeRateOfertas, 1)}
+                      {m.motivoOfertas && m.showsAtendidos > 0 && (
+                        <span className="block max-w-48 whitespace-normal text-2xs text-muted-foreground">
+                          {m.motivoOfertas}
+                        </span>
+                      )}
                     </TableCell>
                     <TableCell className="text-foreground text-sm">{formatCurrency(m.ingresos)}</TableCell>
                   </TableRow>

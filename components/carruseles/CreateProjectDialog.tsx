@@ -180,7 +180,11 @@ export function CreateProjectDialog({ open, onOpenChange, tipo, temaInicial = ''
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             Cancelar
           </Button>
-          <Button onClick={create} disabled={creating} className="bg-brand-600 hover:bg-brand-500 text-white">
+          <Button
+            onClick={create}
+            disabled={creating}
+            className="bg-primary hover:bg-primary/90 text-primary-foreground"
+          >
             {creating && <Loader2 className="h-4 w-4 animate-spin mr-1.5" />}
             Crear
           </Button>

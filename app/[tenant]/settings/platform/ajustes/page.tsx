@@ -166,7 +166,7 @@ export default function AjustesGlobalesPage() {
                   type="button"
                   disabled={guardando === a.key || !(valores[a.key] ?? '').trim()}
                   onClick={() => enviar(a.key, 'guardar')}
-                  className="rounded-md bg-brand-500 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+                  className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50"
                 >
                   {guardando === a.key ? 'Guardando…' : 'Guardar'}
                 </button>

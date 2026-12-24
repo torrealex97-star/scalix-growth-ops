@@ -274,14 +274,6 @@ export async function consultarMetricas(
     periodo,
   })
   agregados.agendas = { valor: citasCanonicas.length, muestra: citasCanonicas.length }
-  for (const key of ['close_rate_llamadas', 'close_rate_ofertas']) {
-    agregados[key] = {
-      valor: null,
-      muestra: null,
-      motivo:
-        'Requiere seguir ventas y llamadas de la misma cohorte enlazada y comprobar su madurez; los flujos del periodo no son una conversión.',
-    }
-  }
   agregados.cash_collected = { valor: cash.net, muestra: stripe.rows.length + internos.length }
   const facturacion = agregados.contracted_revenue.valor
   agregados.cash_collection_ratio = {

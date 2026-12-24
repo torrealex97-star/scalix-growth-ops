@@ -286,7 +286,7 @@ export function FinanceDual({ title, data, showCacAxis }: { title: string; data:
           {conGasto && (
             <span className="flex items-center gap-2">
               <i className="h-2 w-2 rounded-full" style={{ background: 'hsl(var(--brand-900))' }} />
-              CAC {showCacAxis ? '· €/cliente (eje der.)' : '(solo tooltip)'}
+              CAC de medios {showCacAxis ? '· €/cliente (eje der.)' : '(solo tooltip)'}
             </span>
           )}
         </div>
@@ -352,7 +352,7 @@ export function FinanceDual({ title, data, showCacAxis }: { title: string; data:
               <Line
                 type="monotone"
                 dataKey="cac"
-                name="CAC"
+                name="CAC de medios"
                 stroke="hsl(var(--brand-900))"
                 strokeWidth={2}
                 strokeDasharray="4 3"

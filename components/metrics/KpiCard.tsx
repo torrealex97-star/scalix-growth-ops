@@ -15,19 +15,16 @@
 //    presenta ofertas; "sin medir" dice que nadie lo registra todavía. No son lo mismo.
 
 import { ArrowDown, ArrowRight, ArrowUp } from 'lucide-react'
+import { KPICard } from '@/components/os/DashboardKPICard'
 import { MetricTooltip } from '@/components/metrics/MetricTooltip'
 import { esMejora, textoObjetivo, type EstadoSemaforo, type MetricaMedida } from '@/lib/metrics/modelo'
 import { cn, formatNumber } from '@/lib/utils'
 
-/**
- * Un punto de color, no un fondo de color. El fondo teñido de una tarjeta entera compite con la cifra
- * y, cuando hay doce, convierte el panel en un semáforo roto.
- */
-const COLOR_ESTADO: Record<EstadoSemaforo, string> = {
-  verde: 'bg-emerald-500',
-  amarillo: 'bg-amber-500',
-  rojo: 'bg-red-500',
-  gris: 'bg-muted-foreground/40',
+const ESTADO: Record<EstadoSemaforo, { texto: string; tono?: 'ok' | 'aviso' | 'mal' }> = {
+  verde: { texto: 'En objetivo', tono: 'ok' },
+  amarillo: { texto: 'Cerca', tono: 'aviso' },
+  rojo: { texto: 'Fuera de objetivo', tono: 'mal' },
+  gris: { texto: 'Sin objetivo' },
 }
 
 const ETIQUETA_DATO: Record<string, string> = {
@@ -74,8 +71,9 @@ export function KpiCard({
   const objetivo = textoObjetivo(metrica)
 
   return (
-    <div className={cn('dashboard-card p-4', className)}>
-      <div className="flex items-start justify-between gap-2">
+    <KPICard
+      className={className}
+      title={
         <MetricTooltip
           contenido={{
             nombre: metrica.name,
@@ -88,29 +86,14 @@ export function KpiCard({
             notaDato: metrica.notaDato,
           }}
         >
-          <span className="text-xs font-medium text-muted-foreground">{metrica.name}</span>
+          <span>{metrica.name}</span>
         </MetricTooltip>
-
-        <span
-          aria-hidden
-          className={cn('mt-1 h-2 w-2 shrink-0 rounded-full', COLOR_ESTADO[metrica.status])}
-          title={metrica.status === 'gris' ? 'Sin juicio: falta dato u objetivo' : undefined}
-        />
-      </div>
-
-      <div className="mt-2">
-        {hayDato ? (
-          <span className="block font-display text-2xl font-semibold tabular-nums text-foreground">
-            {formatearValor(metrica.value, metrica.unit)}
-          </span>
-        ) : (
-          // AQUÍ ESTÁ LA DECISIÓN IMPORTANTE: se dice qué falta, no se pinta un cero.
-          <span className="block text-sm font-medium text-muted-foreground">
-            {ETIQUETA_DATO[metrica.estadoDato] ?? 'Sin datos'}
-          </span>
-        )}
-      </div>
-
+      }
+      // Sin dato no hay estado que dar: la propia cifra ya dice qué falta.
+      estado={hayDato ? ESTADO[metrica.status] : undefined}
+      value={hayDato ? formatearValor(metrica.value, metrica.unit) : null}
+      sinDato={ETIQUETA_DATO[metrica.estadoDato]}
+    >
       <div className="mt-2 flex min-h-5 flex-wrap items-center gap-x-3 gap-y-1">
         {/* La variación solo se pinta si hay con qué comparar. Un "0%" inventado por falta de periodo
             anterior diría que el negocio está plano. */}
@@ -151,6 +134,6 @@ export function KpiCard({
           Ver los registros
         </button>
       ) : null}
-    </div>
+    </KPICard>
   )
 }

@@ -20,6 +20,7 @@ import { MultiSelect } from '@/components/ui/multi-select'
 import { useSesion, useTenant, useTenantId } from '@/lib/tenant-context'
 import { useCuentasMetaActivas } from '@/lib/meta/use-cuentas-activas'
 import { DEFAULT_PERIOD } from '@/lib/filters/period'
+import { useCobradoAtribuido } from '@/lib/hooks/useCobradoAtribuido'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 
 // Valores por defecto de los filtros: cuando uno está en su valor por defecto NO se escribe en la
@@ -312,6 +313,9 @@ export default function CampaignsPage() {
   const revenueCampaignIds = useMemo(() => {
     return scopedItems.filter((campaign) => campaign.provider === 'meta').map((campaign) => campaign.id)
   }, [scopedItems])
+
+  // Solo en la pestaña que lo enseña: es la lectura más cara de la pantalla.
+  const cobrado = useCobradoAtribuido(tenant, revenueCampaignIds, rangeFrom, rangeTo, view === 'campaigns' && !loading)
 
   const load = useCallback(async () => {
     const supabase = createClient()
@@ -681,7 +685,7 @@ export default function CampaignsPage() {
           {puedeCrear && (
             <button
               onClick={() => setShowNew(true)}
-              className="flex w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-brand-600 px-3 py-2 text-sm text-white hover:bg-brand-500 sm:w-auto"
+              className="flex w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground hover:bg-primary/90 sm:w-auto"
             >
               <Plus className="w-4 h-4" /> Nueva campaña
             </button>
@@ -838,7 +842,7 @@ export default function CampaignsPage() {
               </div>
             </div>
 
-            <AdsFunnelPanel campaigns={displayItems} targets={targets} />
+            <AdsFunnelPanel campaigns={displayItems} targets={targets} cobrado={cobrado} />
 
             <DailyMetricsPanel from={rangeFrom} to={rangeTo} />
 
@@ -1036,7 +1040,7 @@ export default function CampaignsPage() {
             Se usan para pintar en verde/ámbar/rojo los KPIs del embudo de ads. Deja vacío el que no quieras vigilar.
           </p>
           <div>
-            <label className="text-xs text-muted-foreground">ROAS objetivo (mínimo, ej. 3 = 3x)</label>
+            <label className="text-xs text-muted-foreground">ROAS objetivo, con lo cobrado (mínimo, ej. 3 = 3x)</label>
             <input
               type="number"
               step="0.01"
@@ -1047,7 +1051,7 @@ export default function CampaignsPage() {
             />
           </div>
           <div>
-            <label className="text-xs text-muted-foreground">CAC objetivo (máximo, €)</label>
+            <label className="text-xs text-muted-foreground">CAC de medios objetivo (máximo, €)</label>
             <input
               type="number"
               step="0.01"
@@ -1075,7 +1079,7 @@ export default function CampaignsPage() {
             <button
               onClick={saveTargets}
               disabled={savingTargets}
-              className="px-3 py-2 text-sm bg-brand-600 text-white rounded-lg disabled:opacity-50"
+              className="px-3 py-2 text-sm bg-primary text-primary-foreground rounded-lg disabled:opacity-50"
             >
               {savingTargets ? 'Guardando…' : 'Guardar'}
             </button>
@@ -1142,7 +1146,7 @@ export default function CampaignsPage() {
               <button
                 onClick={saveEdit}
                 disabled={savingEdit}
-                className="px-3 py-2 text-sm bg-brand-600 text-white rounded-lg disabled:opacity-50"
+                className="px-3 py-2 text-sm bg-primary text-primary-foreground rounded-lg disabled:opacity-50"
               >
                 {savingEdit ? 'Guardando…' : 'Guardar'}
               </button>
@@ -1271,7 +1275,7 @@ export default function CampaignsPage() {
             <button onClick={() => setShowNew(false)} className="px-3 py-2 text-sm text-muted-foreground">
               Cancelar
             </button>
-            <button onClick={create} className="px-3 py-2 text-sm bg-brand-600 text-white rounded-lg">
+            <button onClick={create} className="px-3 py-2 text-sm bg-primary text-primary-foreground rounded-lg">
               Crear
             </button>
           </div>

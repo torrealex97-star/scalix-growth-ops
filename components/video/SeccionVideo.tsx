@@ -50,31 +50,6 @@ export function CabeceraPagina({
   )
 }
 
-export function Kpi({
-  icon: Icon,
-  etiqueta,
-  valor,
-  pista,
-  color = 'text-muted-foreground',
-}: {
-  icon: LucideIcon
-  etiqueta: string
-  valor: string
-  pista?: string
-  color?: string
-}) {
-  return (
-    <div className="dashboard-card bg-card/50 p-4">
-      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-        <Icon className={cn('h-4 w-4', color)} />
-        {etiqueta}
-      </div>
-      <p className="mt-1 text-2xl font-bold text-foreground tabular-nums">{valor}</p>
-      {pista && <p className="mt-0.5 text-3xs text-muted-foreground">{pista}</p>}
-    </div>
-  )
-}
-
 /** Pasos numerados de «cómo se usa esta pantalla»: la primera visita no debería necesitar manual. */
 export function ComoFunciona({ pasos }: { pasos: string[] }) {
   return (

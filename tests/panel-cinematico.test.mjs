@@ -31,12 +31,9 @@ test('tipografías del panel: las del shell, sin cargas nuevas', () => {
   // El branding tipográfico de la app NO cambia con el rediseño: ni Sora ni JetBrains Mono.
   assert.doesNotMatch(layout, /Sora|JetBrains_Mono/, 'no se añaden fuentes nuevas al layout raíz')
   assert.match(layout, /variable: '--font-sans'/)
-  assert.match(layout, /variable: '--font-display'/)
   const css = read('app/panel.css')
-  // El panel consume las variables del shell (Space Grotesk display, Inter UI).
-  assert.match(css, /var\(--font-display\)/)
   assert.match(css, /var\(--font-sans\)/)
-  assert.doesNotMatch(css, /--font-sora|--font-jbmono/)
+  assert.doesNotMatch(css, /--font-display|--font-sora|--font-jbmono/)
 })
 
 test('cada tarjeta usa el acento de su tenant vía la fuente única de branding', () => {

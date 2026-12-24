@@ -269,7 +269,7 @@ export default function SociosSettingsPage() {
             <label className="text-xs text-muted-foreground">Notas (opcional)</label>
             <input value={nNotes} onChange={(e) => setNNotes(e.target.value)} placeholder="Notas…" className={cls} />
           </div>
-          <Button onClick={addPartner} disabled={adding} className="bg-brand-600 hover:bg-brand-500 sm:col-span-2">
+          <Button onClick={addPartner} disabled={adding} className="sm:col-span-2">
             {adding ? (
               <Loader2 className="w-4 h-4 animate-spin" />
             ) : (

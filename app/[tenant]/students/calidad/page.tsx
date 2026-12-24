@@ -1,5 +1,6 @@
 'use client'
 
+import { KPICard } from '@/components/os/DashboardKPICard'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { toast } from 'sonner'
@@ -43,16 +44,6 @@ function fechaCorta(fecha: string | null | undefined): string {
 
 const bruto = (n: number | null): string => (n === null ? 'Sin datos' : n.toFixed(2))
 const tendencia = (n: number | null): string => (n === null ? '—' : `${n > 0 ? '+' : ''}${n.toFixed(2)}`)
-
-function Kpi({ label, value, hint }: { label: string; value: string; hint?: string }) {
-  return (
-    <div className="dashboard-card p-4">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">{value}</p>
-      {hint && <p className="mt-0.5 text-2xs text-muted-foreground">{hint}</p>}
-    </div>
-  )
-}
 
 function NuevaClaseDialog({
   tenant,
@@ -220,7 +211,7 @@ function NuevaClaseDialog({
                 type="button"
                 onClick={guardar}
                 disabled={guardando}
-                className="inline-flex min-h-11 items-center justify-center rounded-md border border-brand-600 bg-brand-600 px-4 text-xs font-medium text-white transition-colors hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:opacity-50 sm:min-h-9"
+                className="inline-flex min-h-11 items-center justify-center rounded-md border border-primary bg-primary px-4 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:opacity-50 sm:min-h-9"
               >
                 {guardando ? 'Guardando…' : 'Registrar clase'}
               </button>
@@ -338,7 +329,7 @@ function ChecklistDialog({
                 type="button"
                 onClick={guardar}
                 disabled={guardando}
-                className="inline-flex min-h-11 items-center justify-center rounded-md border border-brand-600 bg-brand-600 px-4 text-xs font-medium text-white transition-colors hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:opacity-50 sm:min-h-9"
+                className="inline-flex min-h-11 items-center justify-center rounded-md border border-primary bg-primary px-4 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:opacity-50 sm:min-h-9"
               >
                 {guardando ? 'Guardando…' : 'Guardar checklist'}
               </button>
@@ -442,7 +433,7 @@ export default function CalidadPage() {
           <button
             type="button"
             onClick={() => setNuevaAbierta(true)}
-            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-brand-600 bg-brand-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 sm:min-h-9"
+            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-primary bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 sm:min-h-9"
           >
             <Plus className="h-3.5 w-3.5" /> Nueva clase
           </button>
@@ -471,22 +462,22 @@ export default function CalidadPage() {
             </p>
           )}
           <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-            <Kpi label="Clases" value={String(r.sesiones)} hint={`${r.con_checklist} con checklist`} />
-            <Kpi label="Valoraciones" value={String(r.valoraciones)} hint="notas de clase recibidas" />
-            <Kpi
-              label="Media de clases"
+            <KPICard title="Clases" value={String(r.sesiones)} description={`${r.con_checklist} con checklist`} />
+            <KPICard title="Valoraciones" value={String(r.valoraciones)} description="notas de clase recibidas" />
+            <KPICard
+              title="Media de clases"
               value={hayValoraciones ? bruto(r.media_clases) : 'Sin datos'}
-              hint={hayValoraciones ? `${r.valoraciones} valoraciones` : 'sin valoraciones todavía'}
+              description={hayValoraciones ? `${r.valoraciones} valoraciones` : 'sin valoraciones todavía'}
             />
-            <Kpi
-              label="Media de profesores"
+            <KPICard
+              title="Media de profesores"
               value={r.media_profesores === null ? 'Sin datos' : bruto(r.media_profesores)}
-              hint={r.media_profesores === null ? 'sin notas de profesor' : 'solo nota del profesor'}
+              description={r.media_profesores === null ? 'sin notas de profesor' : 'solo nota del profesor'}
             />
-            <Kpi
-              label="Avisos"
+            <KPICard
+              title="Avisos"
               value={String(r.alertas.length)}
-              hint={r.alertas.length === 0 ? 'sin alertas' : 'clases o profesores a revisar'}
+              description={r.alertas.length === 0 ? 'sin alertas' : 'clases o profesores a revisar'}
             />
           </div>
 

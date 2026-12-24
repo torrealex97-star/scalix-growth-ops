@@ -1,5 +1,6 @@
 'use client'
 
+import { KPICard } from '@/components/os/DashboardKPICard'
 import { Skeleton } from '@/components/ui/skeleton'
 
 import { useEffect, useMemo, useState } from 'react'
@@ -7,17 +8,7 @@ import { useTenantId } from '@/lib/tenant-context'
 import { metodoDePlan } from '@/lib/metrics/agregados'
 import { canonicalizeAppointments } from '@/lib/canonical/dedup'
 import { createClient } from '@/lib/supabase/client'
-import {
-  Gauge,
-  Users,
-  PhoneCall,
-  CalendarCheck,
-  HandCoins,
-  Trophy,
-  Clock,
-  Timer,
-  Target as TargetIcon,
-} from 'lucide-react'
+import { Gauge, Target as TargetIcon } from 'lucide-react'
 import {
   teamRanking,
   cuentaComoVenta,
@@ -131,29 +122,6 @@ function formatMinutes(mins: number | null): string {
 function formatDays(days: number | null): string {
   if (days === null) return '—'
   return `${days.toLocaleString('es-ES', { maximumFractionDigits: 1 })} días`
-}
-
-function KPICardSimple({
-  title,
-  value,
-  icon: Icon,
-  description,
-}: {
-  title: string
-  value: string
-  icon: React.ElementType
-  description?: string
-}) {
-  return (
-    <div className="dashboard-card p-5">
-      <div className="flex items-center gap-2 mb-3">
-        <Icon className="w-4 h-4 text-brand-400" />
-        <span className="text-xs uppercase tracking-wider text-muted-foreground">{title}</span>
-      </div>
-      <div className="font-display text-2xl font-semibold tracking-tight text-foreground">{value}</div>
-      {description && <p className="text-xs text-muted-foreground mt-1">{description}</p>}
-    </div>
-  )
 }
 
 export default function PipelinePage() {
@@ -549,16 +517,14 @@ export default function PipelinePage() {
 
           {/* Velocidad */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <KPICardSimple
+            <KPICard
               title="Speed-to-Lead"
               value={formatMinutes(speedToLead)}
-              icon={Timer}
               description="tiempo mediano hasta el primer contacto"
             />
-            <KPICardSimple
+            <KPICard
               title="Ciclo de venta medio"
               value={formatDays(salesCycle)}
-              icon={Clock}
               description="del alta del lead al cierre"
             />
           </div>
@@ -569,22 +535,19 @@ export default function PipelinePage() {
               Tiempos de conversión medios
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <KPICardSimple
+              <KPICard
                 title="Lead → Contacto"
                 value={formatMinutes(leadToContact)}
-                icon={PhoneCall}
                 description="media desde el alta del lead hasta el primer contacto"
               />
-              <KPICardSimple
+              <KPICard
                 title="Lead → Agenda"
                 value={formatDays(leadToAgenda)}
-                icon={CalendarCheck}
                 description="media desde el alta del lead hasta la primera cita agendada"
               />
-              <KPICardSimple
+              <KPICard
                 title="Agenda → Compra"
                 value={formatDays(agendaToPurchase)}
-                icon={HandCoins}
                 description="media desde la primera cita hasta la compra"
               />
             </div>

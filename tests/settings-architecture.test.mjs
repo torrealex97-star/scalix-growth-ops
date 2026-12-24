@@ -100,7 +100,7 @@ test('DeepSeek se configura DENTRO del módulo de IA, como un motor más', () =>
 test('la asistencia vive en Notificaciones y el widget positivo ya no se sirve', () => {
   const header = read('components/os/Header.tsx')
   const dashboard = read('app/[tenant]/dashboard/page.tsx')
-  assert.match(header, /pendiente[\s\S]*de asistencia/)
+  assert.match(header, /Citas sin marcar/)
   assert.match(header, /markAttendance/)
   assert.doesNotMatch(dashboard, /PendingAttendanceAlert|PositiveNoteWidget/)
   assert.equal(existsSync(join(root, 'components/os/PositiveNoteWidget.tsx')), false)

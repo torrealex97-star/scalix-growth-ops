@@ -1,7 +1,19 @@
 # Bloque 1 — Fichas de cambio: métricas y sistema visual
 
-Preparado el 2026-12-24. **Nada construido: todas esperan el sí del dueño.** Evidencia: INSPECTED en código y una lectura
-agregada de producción. Las cifras de las imágenes son inventadas.
+Preparado y **aprobado entero el 2026-12-24**. Publicarlo en producción necesita su propio sí. Las cifras de las imágenes
+son inventadas.
+
+| Ficha                         | Estado                                                                                           |
+| ----------------------------- | ------------------------------------------------------------------------------------------------ |
+| M-02, M-03, M-04              | Construidas y TESTED con el test de cuadre (`tests/metrics/cuadre-tasas.test.mjs`). Sin publicar |
+| M-05                          | Construida y TESTED. Sin publicar                                                                |
+| M-01, M-06 (una sola tarjeta) | Construidas. Revisadas con la app abierta en claro, oscuro y móvil. Sin publicar                 |
+| M-07                          | Construida en local. Cuadra con Unit Economics (`tests/metrics/resultado-agendas.test.mjs`)      |
+| M-08                          | Construida y TESTED (`tests/perfiles-agendas.test.mjs`). Sin publicar                            |
+
+**Encontrado al construir:** la pestaña Métricas de Agendas filtraba las ventas por fecha sin pedir la fecha a la base de
+datos. Con cualquier periodo elegido, los cierres de cada closer salían a cero. Corregido. Además contaba como cierre las
+reservas sin completar, contra `docs/MONEY.md` D8.
 
 ## M-01 · Sistema visual base
 
@@ -57,10 +69,52 @@ agregada de producción. Las cifras de las imágenes son inventadas.
 
 **Efecto:** el ROAS bajará donde se usaba facturación. Se avisa en pantalla de que ha cambiado la definición.
 
+**Al construir:** el resumen de Atribución solo sumaba el gasto de las campañas con agendas; ahora suma todo. «ROAS según
+Meta» se llama así porque es lo que declara Meta, no lo cobrado. El aviso de «CAC» medía coste por venta y ya lo dice.
+
 ## M-06 · Una tarjeta y un test de cuadre
 
 - **Antes:** varias tarjetas de métrica distintas y pantallas que calculan por su cuenta.
 - **Después:** una tarjeta. Un test con datos fijos falla si dos pantallas dan cifras distintas para lo mismo.
+
+## M-07 · Asistencia, no-show y cancelación por fuente
+
+![Propuesta](img/m-07.png)
+
+- **Pedida por el dueño** el 2026-12-24: cantidad y % de asistencia, cancelación y no-show, filtrables por fuente.
+- **Antes:** Agendas → Métricas no enseña canceladas, solo filtra por periodo y solo agrupa por persona. Unit Economics
+  da los tres porcentajes sobre todas las agendas, con otra base.
+- **Después:** cuatro cifras arriba y un desglose por fuente, campaña, setter, closer o colaboradora, con los mismos
+  filtros. Unit Economics usa la misma cuenta.
+- **Cuenta:** asistencia y no-show sobre citas con resultado (suman 100 %); cancelación sobre todas las agendas. La
+  reprogramada cuenta una vez, en su nueva fecha.
+- **Permisos:** cada rol sigue viendo las citas que ya ve. Colaboradora, solo dirección y manager.
+
+## M-08 · Quién asiste y quién compra
+
+- **Pedida por el dueño** el 2026-12-24: tarjetas que digan qué tienen en común quienes asisten y quienes compran, con el
+  formulario y las llamadas. Aprobada para construir ese día.
+- **Antes:** hay porcentajes por fuente y persona, pero nada dice qué perfil hay detrás.
+- **Después:** en Agendas → Métricas, con los mismos filtros, el mejor perfil en una línea y cuatro tarjetas pequeñas:
+  «Compran», «Asisten y no compran», «Asisten» y «No asisten nunca». Una línea por rasgo, con su % y el del resto; al
+  pulsarla salen la pregunta, la frase y cuántas personas son. Entran también fuente, campaña, mes, día, hora y
+  antelación de la reserva.
+- **Desglose de arriba:** gana la columna «Compraron» y se puede agrupar por mes, día de la semana y hora.
+- **Cuenta:** personas, no citas. Asistencia sobre citas con resultado; compra sobre quienes asistieron (`docs/MONEY.md`
+  D8). Cada respuesta se compara solo con otras respuestas a la misma pregunta.
+- **Trampa medida:** en formularios antiguos solo hay respuestas de quien asistió (100 %). Una pregunta sin no-shows no
+  sirve para medir asistencia y se descarta.
+- **Umbral:** 20 personas o más y diferencia clara con el resto; con pocos datos se escribe «Pista». Nunca una causa.
+- **Nada inventado (regla del dueño):** no interviene ninguna IA. Se cuenta lo que la persona contestó en el formulario,
+  escribió en el chat antes de la cita y dijo en la llamada; nunca lo que dijo el closer ni un resumen. Cada línea dicha
+  lleva su frase literal (solo admin y dirección). Si no se distingue quién habla, la llamada no cuenta.
+- **Casualidad fuera:** prueba exacta de Fisher. Menos de 1 entre 100 se enseña; menos de 5 entre 100, como «Pista»; el
+  resto se calla. Con las llamadas actuales, casi ninguna frase suelta separa a quien compra: la tarjeta lo dice.
+- **Llamadas:** explican la compra, nunca la asistencia (solo existen si la persona asistió). Se leen una vez, 40 por
+  visita, y se guardan solo las frases en `appointments.ai_analysis.dichos_lead`. El borrado por privacidad las elimina.
+- **Chats:** hoy ningún chat pertenece a un contacto con cita, así que aportan 0. Contarán solos cuando coincidan.
+- **Para quién:** media buyer y marketing (a quién dirigir anuncios y mensajes), setter (a quién confirmar más), closer
+  (qué preparar), dirección. Closer y setter ven el patrón de sus citas; colaboradora no lo ve.
 
 ## Repaso por rol
 

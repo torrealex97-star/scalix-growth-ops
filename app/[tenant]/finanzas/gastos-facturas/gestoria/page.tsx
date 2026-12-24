@@ -1,5 +1,6 @@
 'use client'
 
+import { KPICard } from '@/components/os/DashboardKPICard'
 import { Skeleton } from '@/components/ui/skeleton'
 
 import { useEffect, useMemo, useState } from 'react'
@@ -50,27 +51,6 @@ const CATEGORY_LABELS: Record<string, string> = {
   cogs: 'COGS',
   impuestos: 'Impuestos',
   otros: 'Otros',
-}
-
-function MetricCard({
-  label,
-  value,
-  sublabel,
-  tone,
-}: {
-  label: string
-  value: string
-  sublabel?: string
-  tone?: 'positive' | 'negative' | 'neutral'
-}) {
-  const valueColor = tone === 'positive' ? 'text-emerald-400' : tone === 'negative' ? 'text-red-400' : 'text-foreground'
-  return (
-    <div className="rounded-lg border border-border bg-card p-4">
-      <p className="text-xs text-muted-foreground mb-1">{label}</p>
-      <p className={`text-xl font-bold tabular-nums ${valueColor}`}>{value}</p>
-      {sublabel && <p className="text-2xs text-muted-foreground mt-1">{sublabel}</p>}
-    </div>
-  )
 }
 
 // --- Utilidades CSV ---
@@ -293,23 +273,23 @@ export default function GestoriaPage() {
               </button>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
-              <MetricCard label="Cash Collected (libro interno, bruto)" value={fmt(summary.cashCollected)} />
-              <MetricCard
-                label="Devoluciones"
+              <KPICard title="Cash Collected (libro interno, bruto)" value={fmt(summary.cashCollected)} />
+              <KPICard
+                title="Devoluciones"
                 value={`− ${fmt(summary.totalRefunds)}`}
-                tone={summary.totalRefunds > 0 ? 'negative' : 'neutral'}
+                tone={summary.totalRefunds > 0 ? 'mal' : undefined}
               />
-              <MetricCard
-                label="Gastos totales"
+              <KPICard
+                title="Gastos totales"
                 value={`− ${fmt(summary.totalExpenses)}`}
-                tone={summary.totalExpenses > 0 ? 'negative' : 'neutral'}
+                tone={summary.totalExpenses > 0 ? 'mal' : undefined}
               />
-              <MetricCard
-                label="Comisiones de plataforma"
+              <KPICard
+                title="Comisiones de plataforma"
                 value={`− ${fmt(summary.platformFees)}`}
-                tone={summary.platformFees > 0 ? 'negative' : 'neutral'}
+                tone={summary.platformFees > 0 ? 'mal' : undefined}
               />
-              <MetricCard label="IVA" value={fmt(summary.vat)} sublabel="repercutido en cobros" />
+              <KPICard title="IVA" value={fmt(summary.vat)} description="repercutido en cobros" />
               <div className="rounded-lg border border-border bg-card p-4">
                 <p className="text-xs text-muted-foreground mb-1">Resultado neto</p>
                 <p

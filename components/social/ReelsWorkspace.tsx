@@ -442,7 +442,7 @@ export function ReelsWorkspace() {
                   <button
                     onClick={() => approve(d.id)}
                     disabled={isBusy || d.status === 'aprobado'}
-                    className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm bg-emerald-600 text-foreground hover:bg-emerald-500 disabled:opacity-50"
+                    className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm bg-emerald-600 text-white hover:bg-emerald-500 disabled:opacity-50"
                   >
                     <Check className="w-4 h-4" /> Aprobar
                   </button>

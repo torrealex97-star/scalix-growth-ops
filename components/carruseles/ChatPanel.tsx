@@ -312,7 +312,7 @@ export function ChatPanel({
           <button
             onClick={() => void generarEncargo()}
             disabled={isStreaming}
-            className="mt-2 rounded-md bg-brand-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-500 disabled:opacity-50"
+            className="mt-2 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
           >
             Generar secuencia
           </button>

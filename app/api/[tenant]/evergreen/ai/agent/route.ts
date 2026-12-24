@@ -1,3 +1,4 @@
+import { leerTipoNegocio } from '@/lib/metrics/tipo-negocio'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { createClient } from '@/lib/supabase/server'
@@ -111,6 +112,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       // agente no pueden mezclar cuentas históricas deseleccionadas en el negocio que se está mirando.
       const cfg = await getTenantConfigWithFallback(auth.tenantId)
       const consulta = await consultarMetricas(sb, auth.tenantId, periodo, parseAccountIds(cfg.META_AD_ACCOUNT_ID))
+      const tipoNegocio = leerTipoNegocio(contexto.tipoNegocio)
       const config = {
         muestraAlta: 100,
         muestraMinima: 20,
@@ -118,9 +120,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
         ticketMedioEur: consulta.agregados.aov?.valor ?? contexto.precioOfertaEur ?? null,
         volumenBase: consulta.agregados.agendas?.valor ?? null,
       }
-      const diagnostico = diagnosticarCuelloBotella(entradasDiagnostico(consulta.agregados), config)
+      const diagnostico = diagnosticarCuelloBotella(entradasDiagnostico(consulta.agregados, tipoNegocio), config)
       briefResumen = construirBrief({
-        salud: calcularSalud(entradasSalud(consulta.agregados)),
+        salud: calcularSalud(entradasSalud(consulta.agregados, tipoNegocio)),
         diagnostico,
         alertas: [],
         escalado: evaluarEscalado(diagnostico, { utilizacionVentas: null, utilizacionEntrega: null }, config),

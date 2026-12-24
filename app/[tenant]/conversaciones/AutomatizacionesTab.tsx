@@ -231,7 +231,7 @@ const SELECT_CLASS =
 const ERROR_CARGA = 'No se pudieron cargar las automatizaciones'
 const BOTON_TACTIL = 'min-h-11 sm:min-h-0'
 const BOTON_ICONO_TACTIL = 'min-h-11 min-w-11 px-0 sm:min-h-0 sm:min-w-0 sm:px-3'
-const BOTON_PRIMARIO = 'bg-brand-700 text-white hover:bg-brand-800'
+const BOTON_PRIMARIO = 'bg-primary text-primary-foreground hover:bg-primary/90'
 const PASOS_FLUJO = [
   { Icono: MessageSquare, titulo: 'Disparador', detalle: 'Palabra clave u origen' },
   { Icono: Send, titulo: 'Acción', detalle: 'Responde o etiqueta' },

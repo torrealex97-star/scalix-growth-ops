@@ -241,7 +241,7 @@ export function EjemplosDialog({ open, onOpenChange, tipoInicial = 'historias', 
                       )
                     )
                   }
-                  className="bg-brand-600 text-white hover:bg-brand-500"
+                  className="bg-primary text-primary-foreground hover:bg-primary/90"
                 >
                   Guardar cambios
                 </Button>

@@ -255,7 +255,7 @@ export default function TramosSettingsPage() {
               className={cls}
             />
           </div>
-          <Button onClick={addTramo} disabled={adding} className="bg-brand-600 hover:bg-brand-500 sm:col-span-1">
+          <Button onClick={addTramo} disabled={adding} className="sm:col-span-1">
             {adding ? (
               <Loader2 className="w-4 h-4 animate-spin" />
             ) : (

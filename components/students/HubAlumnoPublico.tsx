@@ -353,7 +353,7 @@ function TuOpinion({
             type="button"
             onClick={enviarResena}
             disabled={guardando}
-            className="mt-3 inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 text-sm font-medium text-white transition-colors hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:opacity-50"
+            className="mt-3 inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:opacity-50"
           >
             {guardando ? 'Enviando…' : 'Enviar reseña'}
           </button>
@@ -409,7 +409,7 @@ function TuOpinion({
                 type="file"
                 accept="video/mp4,video/webm,video/quicktime"
                 onChange={(e) => setArchivo(e.target.files?.[0] ?? null)}
-                className="mt-1 block min-h-11 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground file:mr-3 file:rounded-md file:border-0 file:bg-brand-600 file:px-3 file:py-1.5 file:text-xs file:text-white"
+                className="mt-1 block min-h-11 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground file:mr-3 file:rounded-md file:border-0 file:bg-primary file:px-3 file:py-1.5 file:text-xs file:text-primary-foreground"
               />
             </label>
             <label className="mt-3 block text-sm">
@@ -498,7 +498,7 @@ function RecomiendaYGana({ referido }: { referido: ReferidoHubDatos }) {
           <button
             type="button"
             onClick={copiar}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-brand-600 px-4 text-sm font-medium text-white transition-colors hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 sm:min-h-9"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 sm:min-h-9"
           >
             {copiado ? (
               <Check className="h-4 w-4" aria-hidden="true" />
@@ -617,7 +617,7 @@ function RankingGamificacion({
           type="button"
           onClick={() => enviar(true)}
           disabled={guardando}
-          className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 text-sm font-medium text-white transition-colors hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:opacity-50 sm:min-h-9"
+          className="inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:opacity-50 sm:min-h-9"
         >
           {guardando ? 'Guardando…' : g.optin ? 'Actualizar alias' : 'Entrar en el ranking'}
         </button>
@@ -762,7 +762,7 @@ function ValorarClase({
               type="button"
               onClick={enviar}
               disabled={guardando}
-              className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-4 text-sm font-medium text-white transition-colors hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:opacity-50 sm:min-h-9"
+              className="inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:opacity-50 sm:min-h-9"
             >
               {guardando ? 'Guardando…' : 'Guardar valoración'}
             </button>
@@ -907,7 +907,7 @@ export function HubAlumnoPublico({ token }: { token: string }) {
                   href={datos.formacion.enlaceAcceso}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="mt-5 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2 focus-visible:ring-offset-card sm:w-auto"
+                  className="mt-5 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2 focus-visible:ring-offset-card sm:w-auto"
                 >
                   Entrar a la plataforma <ExternalLink className="h-4 w-4" aria-hidden="true" />
                 </a>

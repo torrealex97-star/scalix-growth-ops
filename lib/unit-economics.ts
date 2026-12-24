@@ -4,7 +4,7 @@ import { isAttended, isCancelled, summarizeAttendance } from '@/lib/appointments
 // Compatibilidad para consumidores históricos; la implementación canónica vive en appointments/status.
 export { isCancelled } from '@/lib/appointments/status'
 
-// Lógica pura de agregación por canal (CAC/LTV) de Unit Economics, extraída del
+// Lógica pura de agregación por canal (CAC de medios, ROAS) de Unit Economics, extraída del
 // componente de página para poder testearla sin un transform de JSX (ver
 // tests/metrics/unit-economics.test.mjs y docs/METRICS.md sección 6).
 
@@ -23,6 +23,9 @@ export type SaleRow = {
   gross_amount: number | string | null
   status: string
   contact_id: string | null
+  /** Quien cerró y la cita de la que salió. Sin pedirlos no hay tasa de cierre. */
+  closer_id?: string | null
+  appointment_id?: string | null
   sale_date?: string | null
   payment_plan_method?: string | null
   reservation_completed_at?: string | null
@@ -48,13 +51,22 @@ export type ChannelRow = {
   cpl: number | null
   customers: number
   cac: number | null
+  /** Facturación de las ventas del canal. */
   revenue: number
+  /** Lo cobrado hasta hoy de esas ventas. */
+  cobrado: number
+  /** Cobrado / inversión. */
   roas: number | null
 }
 
 const num = (x: number | string | null | undefined) => Number(x ?? 0)
 
-export function buildChannelRows(campaigns: CampaignRow[], sales: SaleRow[], contacts: ContactRow[]): ChannelRow[] {
+export function buildChannelRows(
+  campaigns: CampaignRow[],
+  sales: SaleRow[],
+  contacts: ContactRow[],
+  cobradoDe: ReadonlyMap<string, number>
+): ChannelRow[] {
   // campaign id -> channel
   const campaignChannel = new Map<string, string>()
   for (const c of campaigns) campaignChannel.set(c.id, c.channel || 'Sin canal')
@@ -72,7 +84,17 @@ export function buildChannelRows(campaigns: CampaignRow[], sales: SaleRow[], con
   const ensure = (channel: string) =>
     agg.get(channel) ??
     agg
-      .set(channel, { channel, adspend: 0, leads: 0, cpl: null, customers: 0, cac: null, revenue: 0, roas: null })
+      .set(channel, {
+        channel,
+        adspend: 0,
+        leads: 0,
+        cpl: null,
+        customers: 0,
+        cac: null,
+        revenue: 0,
+        cobrado: 0,
+        roas: null,
+      })
       .get(channel)!
 
   for (const c of campaigns) {
@@ -96,12 +118,13 @@ export function buildChannelRows(campaigns: CampaignRow[], sales: SaleRow[], con
       row.customers += 1
     }
     row.revenue += num(s.gross_amount)
+    row.cobrado += cobradoDe.get(s.id) ?? 0
   }
 
   agg.forEach((row) => {
     row.cpl = row.leads ? row.adspend / row.leads : null
     row.cac = row.customers ? row.adspend / row.customers : null
-    row.roas = row.adspend ? row.revenue / row.adspend : null
+    row.roas = row.adspend ? row.cobrado / row.adspend : null
   })
 
   return Array.from(agg.values()).sort((a, b) => b.adspend - a.adspend)

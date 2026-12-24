@@ -1,5 +1,7 @@
 'use client'
 
+import { useTipoNegocio } from '@/lib/hooks/useTipoNegocio'
+import { estadoAsistencia } from '@/lib/metrics/tasas-ventas'
 import { useEffect, useMemo, useState } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { AlertCircle, CalendarCheck2, ChevronDown, CircleDollarSign, RefreshCw, ShieldCheck } from 'lucide-react'
@@ -91,20 +93,21 @@ export function RevenueAttributionView({ tenant, rangeFrom, rangeTo, campaignIds
     () => (data === null ? [] : level === 'colaboradores' ? (data.colaboradores ?? []) : data[level]),
     [data, level]
   )
+  const tipoNegocio = useTipoNegocio()
   const insight = useMemo(() => {
     const comparable = rows.filter((row) => row.booked >= 2 && row.shows + row.noShows > 0 && row.resolved)
     const attendanceLeak = [...comparable].sort((a, b) => (a.showRate ?? 101) - (b.showRate ?? 101))[0]
     const salesLeak = [...comparable]
       .filter((row) => row.shows > 0)
       .sort((a, b) => (a.closeRate ?? 101) - (b.closeRate ?? 101))[0]
-    if (attendanceLeak && (attendanceLeak.showRate ?? 100) < 70) {
+    if (attendanceLeak && ['rojo', 'amarillo'].includes(estadoAsistencia(attendanceLeak.showRate, tipoNegocio))) {
       return `${attendanceLeak.adName ?? attendanceLeak.campaignName ?? 'Una fuente'} agenda, pero solo asiste el ${pct(attendanceLeak.showRate)}.`
     }
     if (salesLeak && salesLeak.sales === 0) {
       return `${salesLeak.adName ?? salesLeak.campaignName ?? 'Una fuente'} genera shows, pero todavía no ventas atribuidas.`
     }
     return 'No aparece una fuga dominante con muestra suficiente en el periodo seleccionado.'
-  }, [rows])
+  }, [rows, tipoNegocio])
 
   if (loading) {
     return (
@@ -183,12 +186,12 @@ export function RevenueAttributionView({ tenant, rangeFrom, rangeTo, campaignIds
             <div className="rounded-xl border border-border bg-muted/20 p-4">
               <ShieldCheck className="h-4 w-4 text-emerald-400" aria-hidden="true" />
               <p className="mt-3 text-2xl font-semibold text-foreground tabular-nums">{pct(data.summary.showRate)}</p>
-              <p className="text-xs text-muted-foreground">Show rate resuelto</p>
+              <p className="text-xs text-muted-foreground">Asistencia</p>
             </div>
             <div className="rounded-xl border border-border bg-muted/20 p-4">
               <CircleDollarSign className="h-4 w-4 text-brand-400" aria-hidden="true" />
               <p className="mt-3 text-2xl font-semibold text-foreground tabular-nums">{pct(data.summary.closeRate)}</p>
-              <p className="text-xs text-muted-foreground">Cierre sobre shows</p>
+              <p className="text-xs text-muted-foreground">Cierre sobre asistidas</p>
             </div>
             <div className="rounded-xl border border-border bg-muted/20 p-4">
               <p className="text-xs text-muted-foreground">Sin resolver</p>
@@ -309,12 +312,12 @@ export function RevenueAttributionView({ tenant, rangeFrom, rangeTo, campaignIds
                 <th className="px-3 py-3 text-right font-medium">Shows</th>
                 <th className="px-3 py-3 text-right font-medium">No se presentó</th>
                 <th className="px-3 py-3 text-right font-medium">Pendientes</th>
-                <th className="px-3 py-3 text-right font-medium">Show rate</th>
+                <th className="px-3 py-3 text-right font-medium">Asistencia</th>
                 <th className="px-3 py-3 text-right font-medium">Ventas</th>
                 <th className="px-3 py-3 text-right font-medium">Cierre</th>
                 <th className="px-3 py-3 text-right font-medium">Facturación</th>
                 <th className="px-3 py-3 text-right font-medium">Inversión</th>
-                <th className="px-3 py-3 text-right font-medium">Cash ROAS</th>
+                <th className="px-3 py-3 text-right font-medium">ROAS (con lo cobrado)</th>
                 <th className="px-5 py-3 text-right font-medium">Cash</th>
               </tr>
             </thead>

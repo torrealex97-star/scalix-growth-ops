@@ -28,3 +28,15 @@ test('cada alerta enlaza al panel que explica su cálculo', () => {
   assert.match(codigo, /alerta\.titulo/)
   assert.match(codigo, /alerta\.detalle/)
 })
+
+test('la campana cuenta asuntos y cada asunto se despliega (I-04)', () => {
+  assert.match(codigo, /filter\(\(g\) => g\.length > 0\)\.length/)
+  assert.equal(codigo.split('<GrupoAvisos').length - 1, 3)
+  assert.match(codigo, /conTope\(pendingAttendance\.length, TOPE_ASISTENCIA\)/)
+})
+
+test('el submenú sigue abierto en sus pantallas para todos los roles (I-02)', () => {
+  const menu = readFileSync(join(root, 'components/os/Sidebar.tsx'), 'utf8')
+  assert.match(menu, /isActive\(itemHref\) \|\| !!item\.children\?\.some/)
+  assert.doesNotMatch(menu, /role === 'gestoria'/)
+})

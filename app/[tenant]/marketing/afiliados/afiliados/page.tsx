@@ -26,22 +26,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { KPICard } from '@/components/os/DashboardKPICard'
-import {
-  TrendingUp,
-  ShoppingCart,
-  Wallet,
-  Percent,
-  Users,
-  Search,
-  ArrowLeft,
-  Copy,
-  Check,
-  CalendarCheck,
-  ArrowRight,
-} from 'lucide-react'
+import { TrendingUp, Search, ArrowLeft, Copy, Check, ArrowRight } from 'lucide-react'
 import { metodoDePlan } from '@/lib/metrics/agregados'
 import { cuentaComoVenta } from '@/lib/analytics'
-import { isAttended, isNoShow } from '@/lib/appointments/status'
+import { isAttended } from '@/lib/appointments/status'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import { enlaceDeColaborador, enlaceDeRol } from '@/lib/tracking/enlaces'
 import { PeriodFilterBar } from '@/components/os/PeriodFilterBar'
@@ -838,28 +826,20 @@ export default function AfiliadosPage() {
 
           {/* KPIs agregados del periodo */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <KPICard
-              title="Colaboradores activos"
-              value={activos}
-              icon={Users}
-              description={`${perfiles.length} en total`}
-            />
+            <KPICard title="Colaboradores activos" value={activos} description={`${perfiles.length} en total`} />
             <KPICard
               title="Ventas atribuidas"
               value={totales.ventas}
-              icon={ShoppingCart}
               description={`en ${PERIOD_LABELS[periodPreset].toLowerCase()}`}
             />
             <KPICard
               title="Cobros de ventas del periodo"
               value={formatCurrency(totales.cash)}
-              icon={Wallet}
               description={`${formatCurrency(totales.gross)} en ventas activas`}
             />
             <KPICard
               title="Comisiones del ledger"
               value={formatCurrency(totales.comisiones)}
-              icon={Percent}
               description="Por fecha de creación; incluye ajustes negativos"
             />
           </div>
@@ -1358,34 +1338,25 @@ function FichaColaborador({
       )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <KPICard
-          title="Contactos atribuidos"
-          value={kpi.contactos}
-          icon={Users}
-          description="atribución estructurada total"
-        />
+        <KPICard title="Contactos atribuidos" value={kpi.contactos} description="atribución estructurada total" />
         <KPICard
           title="Agendas"
           value={kpi.citas}
-          icon={CalendarCheck}
           description={`${kpi.asistidas} asistidas · ${kpi.canceladas} canceladas`}
         />
         <KPICard
           title="Ventas activas"
           value={kpi.ventas}
-          icon={ShoppingCart}
           description={`en ${PERIOD_LABELS[periodPreset].toLowerCase()}`}
         />
         <KPICard
           title="Cobros de ventas del periodo"
           value={formatCurrency(kpi.cash)}
-          icon={Wallet}
           description="Cobros brutos registrados, vinculados a ventas del periodo"
         />
         <KPICard
           title="Comisiones del periodo"
           value={formatCurrency(kpi.comisiones)}
-          icon={Percent}
           description={`en ${PERIOD_LABELS[periodPreset].toLowerCase()} · % por defecto: ${
             perfil.default_commission_percent != null ? `${num(perfil.default_commission_percent)}%` : '—'
           }`}
@@ -1393,7 +1364,6 @@ function FichaColaborador({
         <KPICard
           title="Comisión completa (ledger)"
           value={formatCurrency(desglose.total)}
-          icon={Percent}
           description={`histórico sin canceladas${
             desglose.sinCashVinculado !== 0
               ? ` · ${formatCurrency(desglose.sinCashVinculado)} sin cash vinculado (cuotas futuras, devoluciones y ajustes)`
@@ -1403,13 +1373,11 @@ function FichaColaborador({
         <KPICard
           title="Comisiones de cash de este mes"
           value={formatCurrency(desglose.cashEsteMes)}
-          icon={Wallet}
           description="por el día en que el cobro (collected_at) entró el cash"
         />
         <KPICard
           title="Comisiones de cash de meses anteriores"
           value={formatCurrency(desglose.cashMesesAnteriores)}
-          icon={CalendarCheck}
           description="por el día en que su cobro (collected_at) entró el cash"
         />
       </div>

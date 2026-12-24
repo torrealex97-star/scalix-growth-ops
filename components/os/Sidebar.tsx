@@ -161,10 +161,8 @@ export function Sidebar({ user, isOpen, onClose, isSuperAdmin = false }: Sidebar
                 {!isCollapsed &&
                   visibleItems.map((item) => {
                     const itemHref = navHrefForRole(item, role)
-                    // A gestoría se le mantiene abierto el grupo en cualquiera de sus pantallas (ficha C-17).
-                    const active =
-                      isActive(itemHref) ||
-                      (role === 'gestoria' && !!item.children?.some((c) => isVisible(c) && isActive(c.href)))
+                    // El grupo sigue abierto en cualquiera de sus pantallas, para todos los roles (fichas C-17 e I-02).
+                    const active = isActive(itemHref) || !!item.children?.some((c) => isVisible(c) && isActive(c.href))
                     return (
                       <div key={item.href}>
                         <Link

@@ -88,7 +88,7 @@ test('foco visible: la regla global sigue existiendo y es un anillo de 4px con c
   assert.ok(regla.startsWith(':focus-visible {'), 'falta la regla global de foco')
   const cuerpo = regla.slice(0, regla.indexOf('}'))
   assert.match(cuerpo, /outline:\s*none/, 'el outline nativo se sustituye, no se deja duplicado')
-  assert.match(cuerpo, /0 0 0 4px hsl\(var\(--primary\)/, 'anillo visible de 4px con el color de acento')
+  assert.match(cuerpo, /0 0 0 4px hsl\(var\(--ring\)/, 'anillo visible de 4px con el color de acento')
   assert.match(
     cuerpo,
     /0 0 0 2px hsl\(var\(--background\)/,

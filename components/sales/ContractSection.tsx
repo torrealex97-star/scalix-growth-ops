@@ -189,7 +189,7 @@ export function ContractSection({ saleId }: { saleId: string }) {
           <button
             onClick={() => generate(true)}
             disabled={busy}
-            className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm bg-brand-600 text-white hover:bg-brand-500 disabled:opacity-50"
+            className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
           >
             {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
             Generar y enviar contrato
@@ -290,7 +290,7 @@ export function ContractSection({ saleId }: { saleId: string }) {
               />
               <button
                 onClick={copyLink}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs bg-brand-600 text-white hover:bg-brand-500 whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs bg-primary text-primary-foreground hover:bg-primary/90 whitespace-nowrap"
               >
                 {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                 {copied ? 'Copiado' : 'Copiar'}

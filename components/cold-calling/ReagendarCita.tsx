@@ -232,7 +232,7 @@ export function ReagendarCita({
             <Button
               type="button"
               size="sm"
-              className={cn(BOTON, 'bg-brand-600 hover:bg-brand-500')}
+              className={cn(BOTON, 'bg-primary text-primary-foreground hover:bg-primary/90')}
               disabled={!puedeConfirmar}
               onClick={() => void confirmar()}
             >

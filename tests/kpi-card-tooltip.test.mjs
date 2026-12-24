@@ -79,7 +79,7 @@ test('el objetivo y la fiabilidad solo se muestran cuando aportan', () => {
 // pintarla distinto.
 test('la tarjeta no decide el semáforo: lo recibe ya calculado', () => {
   const src = sinComentarios(read(CARD))
-  assert.match(src, /COLOR_ESTADO\[metrica\.status\]/)
+  assert.match(src, /ESTADO\[metrica\.status\]/)
   // No reimplementa la comparación con el objetivo.
   assert.doesNotMatch(src, /calcularEstado\(/)
   assert.doesNotMatch(src, /metrica\.value >= metrica\.target/)
@@ -120,9 +120,10 @@ test('sin porcentaje calculable se muestra el cambio absoluto', () => {
 
 // Sobriedad: un punto de color, no un fondo teñido. Con doce tarjetas, los fondos de color convierten
 // el panel en un semáforo roto.
-test('el estado es un punto de color, sin fondos teñidos ni degradados', () => {
+test('el estado se escribe con palabras, sin fondos teñidos ni degradados', () => {
   const src = read(CARD)
-  assert.match(src, /h-2 w-2 shrink-0 rounded-full/)
+  for (const texto of ['En objetivo', 'Cerca', 'Fuera de objetivo', 'Sin objetivo'])
+    assert.ok(src.includes(texto), texto)
   assert.doesNotMatch(src, /bg-gradient|shadow-\[0 0|drop-shadow|blur-/)
 })
 
@@ -144,7 +145,8 @@ test('la tarjeta permite abrir el detalle de los registros', () => {
 
 // Respeta el design system en vez de traerse estilos propios.
 test('la tarjeta usa los tokens del proyecto', () => {
-  const src = read(CARD)
+  const src = read('components/os/DashboardKPICard.tsx')
+  assert.match(read(CARD), /<KPICard/)
   assert.match(src, /dashboard-card/)
   const surface = read('app/globals.css').match(/\.dashboard-card\s*\{([^}]+)\}/)?.[1]
   assert.ok(surface, 'la superficie compartida debe existir')

@@ -294,7 +294,7 @@ export default function BibliotecaPage() {
               {filtered.map((c) => (
                 <div
                   key={c.id}
-                  className={`lift rounded-lg border p-4 flex flex-col gap-3 ${c.library_shared ? 'border-border bg-card/50 hover:border-brand-500/40' : 'border-amber-700/40 bg-card/30'}`}
+                  className={`card-interactive rounded-lg border p-4 flex flex-col gap-3 ${c.library_shared ? 'border-border bg-card/50 hover:border-brand-500/40' : 'border-amber-700/40 bg-card/30'}`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -323,7 +323,7 @@ export default function BibliotecaPage() {
                   {c.ai_summary && <p className="text-xs text-muted-foreground line-clamp-3">{c.ai_summary}</p>}
                   <div className="flex items-center gap-2 mt-auto pt-1">
                     {c.recording_url && (
-                      <Button asChild size="sm" className="bg-brand-600 hover:bg-brand-500 h-8">
+                      <Button asChild size="sm" className="h-8">
                         <a href={c.recording_url} target="_blank" rel="noopener noreferrer">
                           <ExternalLink className="w-3.5 h-3.5 mr-1" /> Ver llamada
                         </a>
@@ -362,7 +362,7 @@ export default function BibliotecaPage() {
               Guarda aquí los roleplays de entrenamiento del equipo (grabación + transcripción + nota).
             </p>
             {leadership && (
-              <Button size="sm" className="bg-brand-600 hover:bg-brand-500" onClick={() => setShowNewRp(true)}>
+              <Button size="sm" onClick={() => setShowNewRp(true)}>
                 <Plus className="w-4 h-4 mr-1.5" /> Añadir roleplay
               </Button>
             )}
@@ -379,7 +379,7 @@ export default function BibliotecaPage() {
               {roleplays.map((r) => (
                 <div
                   key={r.id}
-                  className="lift rounded-lg border border-border bg-card/50 p-4 flex flex-col gap-3 hover:border-brand-500/40"
+                  className="card-interactive rounded-lg border border-border bg-card/50 p-4 flex flex-col gap-3 hover:border-brand-500/40"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -397,7 +397,7 @@ export default function BibliotecaPage() {
                   {r.notes && <p className="text-xs text-muted-foreground line-clamp-3">{r.notes}</p>}
                   <div className="flex items-center gap-2 mt-auto pt-1 flex-wrap">
                     {r.recording_url && (
-                      <Button asChild size="sm" className="bg-brand-600 hover:bg-brand-500 h-8">
+                      <Button asChild size="sm" className="h-8">
                         <a href={r.recording_url} target="_blank" rel="noopener noreferrer">
                           <ExternalLink className="w-3.5 h-3.5 mr-1" /> Ver roleplay
                         </a>
@@ -523,7 +523,7 @@ export default function BibliotecaPage() {
                   <button
                     onClick={saveRoleplay}
                     disabled={savingRp}
-                    className="flex items-center gap-2 px-3 py-2 text-sm bg-brand-600 text-white rounded-lg disabled:opacity-50"
+                    className="flex items-center gap-2 px-3 py-2 text-sm bg-primary text-primary-foreground rounded-lg disabled:opacity-50"
                   >
                     {savingRp ? (
                       <>

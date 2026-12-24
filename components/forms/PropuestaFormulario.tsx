@@ -169,7 +169,7 @@ export function PropuestaFormulario({
           type="button"
           onClick={() => void crear()}
           disabled={creando}
-          className="inline-flex items-center gap-2 rounded-md bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-500 disabled:opacity-50"
+          className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
         >
           {creando && <Loader2 className="h-4 w-4 animate-spin" />} Crear formulario
         </button>

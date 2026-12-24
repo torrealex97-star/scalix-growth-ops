@@ -1155,7 +1155,7 @@ test('UI: al abrir el editor queda a la vista, botones táctiles y estados de er
   const tab = leer('app/[tenant]/conversaciones/AutomatizacionesTab.tsx')
   assert.match(tab, /scrollIntoView\(/)
   assert.match(tab, /min-h-11/)
-  assert.match(tab, /bg-brand-700/)
+  assert.match(tab, /bg-primary text-primary-foreground/)
   assert.match(tab, /role="alert" className="dashboard-card/)
   assert.match(tab, /onClick=\{reintentar\}/)
   assert.match(tab, /Reintentar/)

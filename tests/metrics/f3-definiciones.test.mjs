@@ -100,6 +100,7 @@ test('GOLDEN close_rate_llamadas: 24 shows y 6 ventas con cita = 25', () => {
     sale_date: `2026-09-1${i}`,
     gross_amount: 1997,
     status: 'active',
+    closer_id: 'cl',
     appointment_id: `apt_${i}`,
   }))
   const m = con({ citas, ventas })

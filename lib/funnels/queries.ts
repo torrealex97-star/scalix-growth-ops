@@ -80,7 +80,9 @@ async function crmStages(sb: SupabaseClient, tenantId: string, range: DateRange)
     fetchAllRows(() =>
       sb
         .from('sales')
-        .select('id,contact_id,status,sale_date,gross_amount,reservation_completed_at,payment_plans(method)')
+        .select(
+          'id,contact_id,closer_id,appointment_id,status,sale_date,gross_amount,reservation_completed_at,payment_plans(method)'
+        )
         .eq('tenant_id', tenantId)
         .order('id')
     ),

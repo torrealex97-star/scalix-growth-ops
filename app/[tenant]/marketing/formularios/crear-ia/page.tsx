@@ -178,7 +178,7 @@ export default function CrearConIaPage() {
               type="submit"
               disabled={pensando || !texto.trim()}
               aria-label="Enviar"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-md bg-brand-600 text-white hover:bg-brand-500 disabled:opacity-50"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-md bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
             >
               <Send className="h-4 w-4" />
             </button>

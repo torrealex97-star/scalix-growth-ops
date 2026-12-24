@@ -45,7 +45,7 @@ export function ExportButton({ title, slides, aspectRatio }: ExportButtonProps) 
       size="sm"
       onClick={handleExport}
       disabled={busy || slides.length === 0}
-      className="bg-brand-600 hover:bg-brand-500 text-white gap-1.5"
+      className="bg-primary hover:bg-primary/90 text-primary-foreground gap-1.5"
     >
       {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
       {busy && progress ? `${progress.c}/${progress.t}` : slides.length === 1 ? 'Descargar PNG' : 'Descargar ZIP'}

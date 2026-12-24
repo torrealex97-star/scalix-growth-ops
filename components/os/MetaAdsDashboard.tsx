@@ -8,12 +8,11 @@
 import { useMemo } from 'react'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { InfoHint } from '@/components/ui/info-hint'
+import { KPICard } from './DashboardKPICard'
 import { formatCurrency, formatNumber, formatPercent } from '@/lib/utils'
 import { aggregateActions, calcMeta, type BaseMeta, type MetaActionKey, type Metrica } from '@/lib/meta/actions'
 import {
-  FUNNELS,
   resolveMetric,
-  TODO_UNIVERSAL,
   type FunnelConfig,
   type FunnelRowByFunnel,
   type MetricDef,
@@ -94,15 +93,15 @@ export function aggregateRows(rows: DailyRow[]): Aggregated | null {
 export function KpiCard({ def, value }: { def: MetricDef; value: Metrica }) {
   if (value == null) return null
   return (
-    <div className="dashboard-card p-5">
-      <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        {def.label}
-        <MetricHint text={def.tooltip} calculated={def.calculated} />
-      </p>
-      <p className="mt-3 font-display text-3xl tabular-nums font-semibold tracking-tight text-foreground">
-        {fmts[def.fmt](value)}
-      </p>
-    </div>
+    <KPICard
+      title={
+        <span className="flex items-center gap-1.5">
+          {def.label}
+          <MetricHint text={def.tooltip} calculated={def.calculated} />
+        </span>
+      }
+      value={fmts[def.fmt](value)}
+    />
   )
 }
 
@@ -308,7 +307,7 @@ export function PerformanceByFunnel({ rows }: { rows: FunnelRowByFunnel[] }) {
     { label: 'Cost / result', fmt: 'eur' as const },
     { label: 'Purchases', fmt: 'int' as const },
     { label: 'Cost / Purchase', fmt: 'eur' as const },
-    { label: 'ROAS', fmt: 'x' as const },
+    { label: 'ROAS según Meta', fmt: 'x' as const },
   ]
   return (
     <div className="dashboard-card overflow-x-auto">

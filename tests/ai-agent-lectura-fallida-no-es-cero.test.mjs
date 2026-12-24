@@ -45,6 +45,9 @@ function client(overrides = {}) {
         limit() {
           return query
         },
+        range() {
+          return query
+        },
         then(resolve, reject) {
           if (cfg.error) return Promise.resolve({ data: null, count: null, error: cfg.error }).then(resolve, reject)
           return Promise.resolve({

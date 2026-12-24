@@ -64,15 +64,46 @@ la función/tabla indicada aquí — no reimplementar el cálculo.
 - **Ratios derivados**: "Cobros/LSC" (÷ Live Sales Calls), "Cobros/BSC"
   (÷ Booked Sales Calls).
 
-## 6. CAC y LTV — Unit Economics
+## 5 bis. Asistencia y cierre — regla única
+
+Código: `lib/metrics/tasas-ventas.ts`. Ninguna pantalla lo recalcula; `tests/metrics/cuadre-tasas.test.mjs` compara
+embudo, panel de growth, Unit Economics, agendas por persona y Mi día con los mismos datos.
+
+- **Asistencia** = asistidas / (asistidas + no presentadas). Canceladas, reprogramadas y sin marcar no cuentan. Al lado se
+  enseñan las pasadas sin marcar.
+- **Objetivo de asistencia**: mínimo del 50 % en B2C y del 70 % en B2B, según Ajustes → Tipo de negocio. Sin tipo elegido no
+  hay objetivo ni color.
+- **Cierre sobre asistidas** = ventas / asistidas. Es el principal.
+- **Cierre sobre agendas** = ventas / agendas cuya hora ya pasó, canceladas incluidas y reprogramadas fuera.
+- **Cierre sobre ofertas** = ventas / ofertas presentadas, solo si la oferta está marcada en al menos el 80 % de las
+  asistidas. Si no, «—» con el motivo.
+- **Ventas**: activas y con closer (`cuentaComoVenta`). Se avisa de las que no tienen la cita enlazada.
+
+El embudo de anuncios (`lib/ads/funnel.ts`) trabaja con conteos de campaña, sin no presentadas: sus porcentajes son pasos
+del embudo, no la asistencia del equipo.
+
+## 5 ter. Qué pasó con las agendas (M-07)
+
+`lib/metrics/resultado-agendas.ts`, para Agendas → Métricas, Embudo comercial y Unit Economics.
+
+- **Asistencia** y **no-show**: sobre citas con resultado. Suman 100 %.
+- **Cancelación**: canceladas / agendas. La reprogramada no cuenta; cuenta en su nueva fecha.
+- **Sin marcar** (ya pasó) y **por celebrar** van aparte. Las cinco cantidades suman el total.
+- La misma llamada recibida por dos vías cuenta una vez y manda la que tiene resultado.
+- **Fuente**: señal de la cita; si no trae, la del contacto; si no hay ninguna, «Sin fuente».
+- **Compraron** (M-08): citas asistidas que acabaron en venta / asistidas. Cada venta cuenta en una sola cita: la enlazada
+  o, sin enlace, la última a la que asistió esa persona. Solo ventas de verdad (`cuentaComoVenta`, MONEY.md D8).
+- **Mes, día y hora**: los de la cita, en hora de Madrid.
+
+## 6. CAC de medios y facturación por cliente — Unit Economics
 
 - **Clientes**: **contactos únicos** (`contact_id` distinto) con al menos una
   venta activa (`isActiveSale`) atribuida al canal — no número de filas de
   venta. Un mismo contacto con 2 ventas activas en el mismo canal cuenta como
   1 cliente.
-- **CAC** = `adspend del canal / clientes únicos del canal`.
-- **LTV medio** = `facturación activa (Σ gross_amount, isActiveSale) / clientes
-únicos totales`.
+- **CAC de medios** = `adspend del canal / clientes únicos del canal`. No incluye equipo ni herramientas.
+- **Facturación por cliente** = facturación activa / clientes únicos. No es LTV: no descuenta costes ni es de por
+  vida. LTV y LTV:CAC están retirados de la app.
 - **Fuente**: `app/[tenant]/unit-economics/page.tsx` (`buildChannelRows`,
   cálculo de `totals`).
 - **Periodo**: acumulado histórico total, **no filtrado por mes** — la tabla
@@ -98,9 +129,15 @@ la función/tabla indicada aquí — no reimplementar el cálculo.
 
 ## 8. MER / ROAS
 
-- No existe una función canónica única todavía para estas dos — pendiente de
-  revisión en una fase posterior si se detecta divergencia entre pantallas
-  (no se encontró ninguna en esta fase).
+- **ROAS** = lo cobrado hasta hoy de las ventas atribuidas / inversión. Nunca lo facturado (ficha M-05, 2026-12-24).
+- **Lo cobrado de cada venta** sale solo de `lib/canonical/cobrado-por-venta.ts`: neto de devoluciones y sin contar dos
+  veces un pago que está en Stripe y en cobros internos.
+- **Campañas, Atribución y el asistente** comparten `lib/meta/revenue-attribution-load.ts`: agendas del periodo,
+  sus ventas y su cobro. El gasto incluye las campañas que no trajeron ninguna agenda.
+- **Unit Economics** usa el mismo cobro por venta, pero atribuye por la campaña guardada en el contacto e incluye canales
+  que no son Meta. Por eso su ROAS puede no coincidir con el de Campañas.
+- **ROAS según Meta** es el valor de compra que declara Meta. No se compara con el anterior.
+- **MER** = todo lo cobrado en el periodo / toda la inversión. Incluye ventas sin atribuir.
 
 ## Reglas para no romper esto otra vez
 
@@ -122,4 +159,4 @@ la función/tabla indicada aquí — no reimplementar el cálculo.
 
 En Negocio/Ventas de Unit Economics y en el dashboard principal: **promedio del primer pago confirmado de cada venta nueva del periodo**, usando `promedioPrimerPago` en `lib/finance/nuevo-vs-recurrente.ts`. Se consulta el historial completo de cobros internos vinculados por `sale_id`, se elige una sola transacción inicial por venta y se excluyen cuotas posteriores y ventas antiguas. Solo ventas activas, sin reservas abiertas. No se sustituyen importes faltantes por cero: si falta identificar el primer pago de alguna venta, se muestra `—`. Esta aclaración del usuario sustituye la interpretación anterior de cash total del periodo dividido por ventas.
 
-Coste por venta = inversión / ventas; se distingue de CAC (clientes únicos, §6). Los porcentajes del bloque Asistencia indican peso sobre todas las agendas del ámbito seleccionado y no reemplazan el Show Rate sobre citas resueltas.
+Coste por venta = inversión / ventas; se distingue de CAC (clientes únicos, §6). El bloque Asistencia usa la §5 ter.

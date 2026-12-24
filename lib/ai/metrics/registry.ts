@@ -71,10 +71,11 @@ const METRIC_REGISTRY: Record<string, MetricDefinition> = {
     source: 'sales.status',
   },
   cac: {
-    name: 'CAC (Coste de Adquisición de Cliente)',
-    definition: 'Cuánto cuesta en publicidad conseguir UN cliente que compra (no un lead).',
-    formula: 'inversión en ads del periodo / nº de ventas activas del mismo periodo. Igual a CPA en lib/ads/funnel.ts.',
+    name: 'CAC de medios',
+    definition: 'Cuánto cuesta en anuncios conseguir UN cliente nuevo.',
+    formula: 'inversión en anuncios del periodo / clientes únicos con venta activa en el periodo',
     source: 'campaigns.adspend, sales',
+    notes: 'No incluye equipo ni herramientas: no es el CAC completo. Inversión / nº de ventas es «coste por venta».',
   },
   cpl: {
     name: 'CPL (Coste por Lead)',
@@ -97,8 +98,10 @@ const METRIC_REGISTRY: Record<string, MetricDefinition> = {
   },
   close_rate: {
     name: 'Close Rate',
-    definition: '% de llamadas/reuniones atendidas que terminan en venta.',
-    formula: 'cierres / llamadas atendidas × 100',
+    definition: '% de llamadas asistidas que terminan en venta. Es el cierre principal.',
+    formula: 'ventas activas con closer / llamadas asistidas × 100',
+    notes:
+      'Hay otras dos: sobre agendas ya pasadas (canceladas incluidas) y sobre ofertas (solo si la oferta está marcada en el 80 % de las asistidas). Di siempre sobre qué se mide.',
     source: 'sales, appointments',
   },
   lead_to_sale_rate: {
@@ -108,17 +111,18 @@ const METRIC_REGISTRY: Record<string, MetricDefinition> = {
     source: 'sales, contacts',
   },
   roas: {
-    name: 'ROAS (Return on Ad Spend)',
-    definition: 'Cuántos euros de facturación genera cada euro invertido en ads.',
-    formula: 'facturación atribuida a ads / inversión en ads (ver computeAdFunnel en lib/ads/funnel.ts)',
-    source: 'campaigns.sales_revenue, campaigns.adspend',
+    name: 'ROAS (con lo cobrado)',
+    definition: 'Euros COBRADOS por cada euro invertido en anuncios. No usa lo facturado.',
+    formula: 'cobrado hasta hoy de las ventas atribuidas a las campañas / inversión de esas campañas',
+    source: 'collections, stripe_payments, refunds, campaign_daily',
+    notes: 'Una venta a plazos solo suma lo ya pagado. «ROAS según Meta» es otra cifra: la que declara Meta.',
   },
   ltv: {
-    name: 'LTV (Lifetime Value)',
-    definition: 'Ingreso total esperado/generado por un cliente durante toda su relación con el negocio.',
-    formula: 'Suma de todos los cobros (collections) de un contacto a lo largo del tiempo.',
-    source: 'collections, sales',
-    notes: 'No confundir con el ticket de una sola venta.',
+    name: 'Facturación por cliente',
+    definition: 'Facturación media por cliente único. NO es LTV: no descuenta costes ni es de por vida.',
+    formula: 'facturación de ventas activas / clientes únicos',
+    source: 'sales',
+    notes: 'La app no calcula LTV ni LTV:CAC. Si te los piden, dilo así y no los estimes.',
   },
 }
 

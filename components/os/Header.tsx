@@ -7,6 +7,7 @@ import {
   Menu,
   Bell,
   AlertTriangle,
+  ChevronDown,
   ChevronsUpDown,
   Check,
   X,
@@ -54,6 +55,43 @@ type MissingLinkAppt = { id: string; appointment_datetime: string; contacts: { f
 type PendingAttendance = MissingLinkAppt
 type TenantOption = { slug: string; name: string }
 const UNRESOLVED_STATUSES: AppointmentStatus[] = ['scheduled', 'confirmed', 'rescheduled']
+
+const TOPE_SIN_ENLACE = 30
+const TOPE_ASISTENCIA = 20
+/** La lectura está limitada: al llegar al tope hay esas o más, y se dice. */
+const conTope = (n: number, tope: number) => (n >= tope ? `${tope}+` : String(n))
+
+/** Un asunto por renglón; se despliega para resolverlo uno a uno. */
+function GrupoAvisos({
+  icono: Icono,
+  total,
+  titulo,
+  children,
+}: {
+  icono: React.ElementType
+  total: string
+  titulo: string
+  children: React.ReactNode
+}) {
+  return (
+    <details className="group">
+      <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-500/10 text-amber-400">
+          <Icono className="h-4 w-4" aria-hidden="true" />
+        </span>
+        <span className="min-w-0 flex-1 text-sm font-medium text-foreground">{titulo}</span>
+        <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-xs font-semibold tabular-nums text-amber-400">
+          {total}
+        </span>
+        <ChevronDown
+          className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
+          aria-hidden="true"
+        />
+      </summary>
+      {children}
+    </details>
+  )
+}
 
 export function Header({ user, onMenuClick, menuOpen = false, title, isSuperAdmin, branding }: HeaderProps) {
   const [logoFailed, setLogoFailed] = useState(false)
@@ -115,7 +153,7 @@ export function Header({ user, onMenuClick, menuOpen = false, title, isSuperAdmi
         .eq('status', 'show')
         .is('recording_url', null)
         .order('appointment_datetime', { ascending: false })
-        .limit(30)
+        .limit(TOPE_SIN_ENLACE)
       if (!isLeadership(role)) q = q.eq('closer_id', user.id)
       const { data } = await q
       if (active) setMissing((data as unknown as MissingLinkAppt[]) ?? [])
@@ -136,7 +174,7 @@ export function Header({ user, onMenuClick, menuOpen = false, title, isSuperAdmi
         .in('status', UNRESOLVED_STATUSES)
         .lt('appointment_datetime', new Date().toISOString())
         .order('appointment_datetime', { ascending: false })
-        .limit(20)
+        .limit(TOPE_ASISTENCIA)
       if (!isLeadership(role)) q = q.or(`setter_id.eq.${user.id},closer_id.eq.${user.id}`)
       const { data } = await q
       if (active) setPendingAttendance((data as unknown as PendingAttendance[]) ?? [])
@@ -216,7 +254,9 @@ export function Header({ user, onMenuClick, menuOpen = false, title, isSuperAdmi
     setMetricAlertsError(null)
   }, [tenant])
 
-  const count = missing.length + pendingAttendance.length + metricAlerts.length + paymentCount
+  // Cuenta asuntos, no filas: 30 citas sin marcar son un solo aviso (ficha I-04).
+  const count =
+    [missing, pendingAttendance, metricAlerts].filter((g) => g.length > 0).length + (paymentCount > 0 ? 1 : 0)
 
   const handleLogout = async () => {
     if (loggingOut) return
@@ -278,12 +318,16 @@ export function Header({ user, onMenuClick, menuOpen = false, title, isSuperAdmi
               variant="ghost"
               size="icon"
               className="relative text-muted-foreground hover:text-foreground"
-              aria-label={count > 0 ? `Notificaciones: ${count} pendientes` : 'Notificaciones'}
+              aria-label={
+                count > 0
+                  ? `Notificaciones: ${count} ${count === 1 ? 'asunto pendiente' : 'asuntos pendientes'}`
+                  : 'Notificaciones'
+              }
             >
               <Bell className="w-4 h-4" />
               {count > 0 && (
                 <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-3xs font-semibold flex items-center justify-center">
-                  {count > 9 ? '9+' : count}
+                  {count}
                 </span>
               )}
             </Button>
@@ -316,11 +360,11 @@ export function Header({ user, onMenuClick, menuOpen = false, title, isSuperAdmi
                   </div>
                 )}
                 {metricAlerts.length > 0 && (
-                  <div>
-                    <div className="flex items-center gap-2 px-4 py-2 text-xs text-amber-400">
-                      <Activity className="h-3.5 w-3.5" aria-hidden="true" />
-                      {metricAlerts.length} alerta{metricAlerts.length === 1 ? '' : 's'} del Growth Brief
-                    </div>
+                  <GrupoAvisos
+                    icono={Activity}
+                    total={String(metricAlerts.length)}
+                    titulo={metricAlerts.length === 1 ? 'Alerta del negocio' : 'Alertas del negocio'}
+                  >
                     {metricAlerts.map((alerta) => (
                       <Link
                         key={alerta.id}
@@ -331,15 +375,14 @@ export function Header({ user, onMenuClick, menuOpen = false, title, isSuperAdmi
                         <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{alerta.detalle}</p>
                       </Link>
                     ))}
-                  </div>
+                  </GrupoAvisos>
                 )}
                 {pendingAttendance.length > 0 && (
-                  <div>
-                    <div className="px-4 py-2 flex items-center gap-2 text-amber-400 text-xs">
-                      <CalendarClock className="w-3.5 h-3.5" />
-                      {pendingAttendance.length} reunión{pendingAttendance.length === 1 ? '' : 'es'} pendiente
-                      {pendingAttendance.length === 1 ? '' : 's'} de asistencia
-                    </div>
+                  <GrupoAvisos
+                    icono={CalendarClock}
+                    total={conTope(pendingAttendance.length, TOPE_ASISTENCIA)}
+                    titulo={pendingAttendance.length === 1 ? 'Cita sin marcar' : 'Citas sin marcar'}
+                  >
                     {pendingAttendance.map((appointment) => (
                       <div key={appointment.id} className="border-t border-border px-4 py-2.5">
                         <p className="truncate text-sm text-foreground">
@@ -370,15 +413,14 @@ export function Header({ user, onMenuClick, menuOpen = false, title, isSuperAdmi
                         </div>
                       </div>
                     ))}
-                  </div>
+                  </GrupoAvisos>
                 )}
                 {missing.length > 0 && (
-                  <div>
-                    <div className="px-4 py-2 flex items-center gap-2 text-amber-400 text-xs">
-                      <AlertTriangle className="w-3.5 h-3.5" />
-                      {missing.length} reunión{missing.length === 1 ? '' : 'es'} asistida
-                      {missing.length === 1 ? '' : 's'} sin enlace de llamada
-                    </div>
+                  <GrupoAvisos
+                    icono={AlertTriangle}
+                    total={conTope(missing.length, TOPE_SIN_ENLACE)}
+                    titulo={missing.length === 1 ? 'Llamada sin enlace' : 'Llamadas sin enlace'}
+                  >
                     {missing.map((a) => (
                       <Link
                         key={a.id}
@@ -391,7 +433,7 @@ export function Header({ user, onMenuClick, menuOpen = false, title, isSuperAdmi
                         </p>
                       </Link>
                     ))}
-                  </div>
+                  </GrupoAvisos>
                 )}
               </div>
             )}

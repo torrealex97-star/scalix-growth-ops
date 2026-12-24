@@ -78,7 +78,7 @@ test('de filas crudas a una restricción con su acción', () => {
     })),
   })
 
-  const d = diagnosticarCuelloBotella(entradasDiagnostico(agregados), {
+  const d = diagnosticarCuelloBotella(entradasDiagnostico(agregados, 'b2b'), {
     muestraAlta: 100,
     muestraMinima: 5,
     umbralCritico: 0.2,
@@ -86,7 +86,7 @@ test('de filas crudas a una restricción con su acción', () => {
     volumenBase: 10,
   })
   assert.ok(d.primaria, 'debería encontrar una restricción')
-  // El show rate del 20% contra un objetivo de 65-70 es lo que está roto, y la economía está sana.
+  // El show rate del 20% contra un objetivo del 70 % (B2B) es lo que está roto, y la economía está sana.
   assert.equal(d.primaria.key, 'show_rate')
   assert.ok(d.primaria.investigar.length > 0, 'la restricción tiene que decir qué mirar')
   assert.match(d.primaria.investigar.join(' '), /recordatorios/i)
@@ -134,10 +134,11 @@ test('el objetivo se resuelve para cada tipo declarado', async () => {
   assert.equal(objetivoDe({ higherIsBetter: true }), null)
 })
 
-test('el show rate, que va por rango, llega al motor con objetivo', () => {
-  const [e] = entradasDiagnostico({ show_rate: { valor: 20, muestra: 10 } })
+test('la asistencia llega al motor con el objetivo de su tipo de negocio', () => {
+  const [e] = entradasDiagnostico({ show_rate: { valor: 20, muestra: 10 } }, 'b2b')
   assert.equal(e.key, 'show_rate')
-  assert.equal(e.objetivo, 65, 'sin esto el show rate nunca se diagnosticaba')
+  assert.equal(e.objetivo, 70)
+  assert.equal(entradasDiagnostico({ show_rate: { valor: 20, muestra: 10 } })[0].objetivo, null, 'sin tipo, sin listón')
 })
 
 test('las métricas sin objetivo llegan con null y no con un objetivo inventado', () => {
@@ -148,6 +149,6 @@ test('las métricas sin objetivo llegan con null y no con un objetivo inventado'
 // Cuántas métricas puede juzgar de verdad el motor: si esto baja, alguien ha roto el puente.
 test('el motor puede juzgar más de tres métricas', () => {
   const agregados = Object.fromEntries(Object.keys(NIVEL_POR_METRICA).map((k) => [k, { valor: 1, muestra: 100 }]))
-  const conObjetivo = entradasDiagnostico(agregados).filter((e) => e.objetivo !== null)
+  const conObjetivo = entradasDiagnostico(agregados, 'b2c').filter((e) => e.objetivo !== null)
   assert.ok(conObjetivo.length >= 4, `solo ${conObjetivo.length} métricas tienen objetivo utilizable`)
 })

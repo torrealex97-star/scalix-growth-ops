@@ -107,7 +107,10 @@ export default function TestimoniosPage() {
         <div className="flex items-center gap-2">
           <SearchBox value={q} onChange={setQ} placeholder="Buscar por nombre, sector o cifra…" className="w-64" />
           {canWrite && (
-            <Button onClick={() => setNuevoOpen(true)} className="bg-brand-600 hover:bg-brand-500 text-white gap-1.5">
+            <Button
+              onClick={() => setNuevoOpen(true)}
+              className="bg-primary hover:bg-primary/90 text-primary-foreground gap-1.5"
+            >
               <Plus className="h-4 w-4" /> Nuevo testimonio
             </Button>
           )}

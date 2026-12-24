@@ -34,19 +34,32 @@ const config: Config = {
           900: 'hsl(var(--brand-900) / <alpha-value>)',
           950: 'hsl(var(--brand-950) / <alpha-value>)',
         },
+        // Estado: los tonos de texto salen de un token por tema.
+        emerald: {
+          300: 'hsl(var(--ok) / <alpha-value>)',
+          400: 'hsl(var(--ok) / <alpha-value>)',
+          500: 'hsl(var(--ok) / <alpha-value>)',
+        },
+        green: {
+          300: 'hsl(var(--ok) / <alpha-value>)',
+          400: 'hsl(var(--ok) / <alpha-value>)',
+          500: 'hsl(var(--ok) / <alpha-value>)',
+        },
+        amber: {
+          300: 'hsl(var(--aviso) / <alpha-value>)',
+          400: 'hsl(var(--aviso) / <alpha-value>)',
+          500: 'hsl(var(--aviso) / <alpha-value>)',
+        },
+        red: {
+          300: 'hsl(var(--mal) / <alpha-value>)',
+          400: 'hsl(var(--mal) / <alpha-value>)',
+          500: 'hsl(var(--mal) / <alpha-value>)',
+        },
         pink: {
           primary: '#C9477A',
           light: '#E8729A',
           dark: '#A33660',
           muted: '#C9477A33',
-        },
-        dark: {
-          bg: '#0f0f1a',
-          card: '#1a1a2e',
-          border: '#2a2a3e',
-          hover: '#222238',
-          text: '#e2e8f0',
-          muted: '#94a3b8',
         },
         // shadcn/ui CSS-variable colors (for /evergreen routes).
         // Formato con <alpha-value> para permitir modificadores de opacidad (bg-card/50, etc.).
@@ -85,6 +98,9 @@ const config: Config = {
         },
       },
       borderRadius: {
+        // Tarjetas y bloques, 8 px; ventanas, 12 px.
+        '2xl': 'calc(var(--radius) + 4px)',
+        xl: 'var(--radius)',
         lg: 'var(--radius)',
         md: 'calc(var(--radius) - 2px)',
         sm: 'calc(var(--radius) - 4px)',
@@ -93,12 +109,8 @@ const config: Config = {
         'gradient-radial': 'radial-gradient(var(--tw-gradient-stops))',
       },
       fontFamily: {
-        sans: ['var(--font-sans)', 'Inter', 'system-ui', 'sans-serif'],
-        display: ['var(--font-display)', 'Space Grotesk', 'Inter', 'sans-serif'],
-      },
-      boxShadow: {
-        glow: '0 0 0 1px rgba(30,158,255,0.25), 0 0 24px -4px rgba(30,158,255,0.45)',
-        'glow-sm': '0 0 16px -6px rgba(30,158,255,0.5)',
+        sans: ['var(--font-sans)', 'system-ui', 'sans-serif'],
+        display: ['var(--font-sans)', 'system-ui', 'sans-serif'],
       },
       keyframes: {
         'accordion-down': {

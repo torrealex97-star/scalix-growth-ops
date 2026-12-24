@@ -248,7 +248,7 @@ export default function FirmarAlumnoPage() {
           <button
             onClick={sign}
             disabled={submitting || !canSign}
-            className="mt-5 w-full rounded-lg bg-brand-600 text-white py-3 text-sm font-bold disabled:opacity-40 hover:bg-brand-500 transition-colors"
+            className="mt-5 w-full rounded-lg bg-primary text-primary-foreground py-3 text-sm font-bold disabled:opacity-40 hover:bg-primary/90 transition-colors"
           >
             {submitting ? 'Firmando…' : 'Aceptar y recibir mis accesos'}
           </button>

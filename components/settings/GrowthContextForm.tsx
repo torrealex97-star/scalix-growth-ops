@@ -4,6 +4,13 @@ import { useCallback, useEffect, useState } from 'react'
 import { BrainCircuit, Loader2, Save } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import {
+  ETIQUETA_TIPO_NEGOCIO,
+  leerTipoNegocio,
+  OBJETIVO_ASISTENCIA,
+  type TipoNegocio,
+} from '@/lib/metrics/tipo-negocio'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -238,14 +245,29 @@ export function GrowthContextForm() {
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-1.5">
           <Label htmlFor="growth-business-type">Tipo de negocio</Label>
-          <Input
-            id="growth-business-type"
-            value={campos.business_type}
-            onChange={(event) => actualizar('business_type', event.target.value)}
+          <Select
+            value={leerTipoNegocio(campos.business_type) ?? ''}
+            onValueChange={(v) => actualizar('business_type', v)}
             disabled={!puedeEditar}
-            className="border-border bg-muted"
-            placeholder="Ej. formación B2C, consultoría B2B"
-          />
+          >
+            <SelectTrigger id="growth-business-type" className="border-border bg-muted">
+              <SelectValue placeholder="Elige B2C o B2B" />
+            </SelectTrigger>
+            <SelectContent>
+              {(Object.keys(ETIQUETA_TIPO_NEGOCIO) as TipoNegocio[]).map((t) => (
+                <SelectItem key={t} value={t}>
+                  {ETIQUETA_TIPO_NEGOCIO[t]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <p className="text-xs text-muted-foreground">
+            {leerTipoNegocio(campos.business_type)
+              ? `Objetivo de asistencia: ${OBJETIVO_ASISTENCIA[leerTipoNegocio(campos.business_type)!]} % o más.`
+              : campos.business_type
+                ? `Pone «${campos.business_type}»: elige uno de los dos para tener objetivo de asistencia.`
+                : 'Fija el objetivo de asistencia. Sin elegirlo, la asistencia no lleva objetivo.'}
+          </p>
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="growth-offer-name">Oferta principal</Label>

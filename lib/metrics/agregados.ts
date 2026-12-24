@@ -19,6 +19,7 @@ import {
   cualificacionVentas,
   resumirConcordancia,
 } from '@/lib/metrics/concordancia-cualificacion'
+import { medirCierre } from '@/lib/metrics/tasas-ventas'
 import { esElegibleBamfam } from '@/lib/agenda/marcado'
 import { isAttended, isCancelled, isRescheduled, summarizeAttendance } from '@/lib/appointments/status'
 
@@ -128,6 +129,8 @@ export type Entrada = {
   periodo: Periodo
   /** Ticket comprometido medio conocido, para estimaciones. `null` si no se sabe. */
   ticketConocidoEur?: number | null
+  /** Solo para pruebas: por defecto, el momento de la consulta. */
+  ahora?: Date
 }
 
 const num = (v: unknown): number => {
@@ -314,15 +317,23 @@ export function calcularAgregados(e: Entrada): Agregados {
       ? porcentaje(ofertas.length, conOfertaMarcada.length, '')
       : sinDato('Nadie ha marcado todavía si hubo oferta en las llamadas: no se puede medir el pitch rate.')
 
-  const ventasConCita = ventasDelPeriodo.filter((v) => v.appointment_id).length
+  // Las tres tasas de cierre salen de la regla única (lib/metrics/tasas-ventas.ts).
+  const cierre = medirCierre(citasDelPeriodo, ventasDelPeriodo, e.ahora)
+  const aviso = cierre.ventasSinCita
+    ? `${cierre.ventasSinCita} de ${cierre.ventas} ventas no tienen la cita enlazada.`
+    : undefined
   m.close_rate_llamadas =
-    shows.length > 0
-      ? porcentaje(ventasConCita, shows.length, '')
-      : sinDato('No hay llamadas asistidas en el periodo: no hay close rate que calcular.')
+    cierre.sobreAsistidas !== null
+      ? { valor: r2(cierre.sobreAsistidas), muestra: cierre.asistidas, motivo: aviso }
+      : sinDato('No hay llamadas asistidas en el periodo: no hay cierre que calcular.')
+  m.close_rate_agendas =
+    cierre.sobreAgendas !== null
+      ? { valor: r2(cierre.sobreAgendas), muestra: cierre.agendasTotales, motivo: aviso }
+      : sinDato('Ninguna agenda del periodo ha llegado a su hora todavía.')
   m.close_rate_ofertas =
-    ofertas.length > 0
-      ? porcentaje(ventasConCita, ofertas.length, '')
-      : sinDato('No hay ofertas marcadas en el periodo: no se puede medir el cierre sobre oferta.')
+    cierre.sobreOfertas !== null
+      ? { valor: r2(cierre.sobreOfertas), muestra: cierre.ofertas, motivo: aviso }
+      : sinDato(cierre.motivoOfertas ?? 'No se puede medir el cierre sobre ofertas.')
 
   // LTGP sigue siendo un hueco real. growth_context.avg_delivery_cost_eur ya declara el coste de
   // entrega (la mitad que faltaba), pero el LTV de por vida por cliente requiere un motor de

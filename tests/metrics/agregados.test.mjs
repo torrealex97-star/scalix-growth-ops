@@ -7,7 +7,7 @@ const P = { desde: '2026-09-01', hasta: '2026-09-30' }
 const vacio = { ventas: [], cobros: [], citas: [], campanas: [], contactos: [], periodo: P }
 const con = (over) => calcularAgregados({ ...vacio, ...over })
 
-const venta = (o = {}) => ({ sale_date: '2026-09-10', gross_amount: 1997, status: 'active', ...o })
+const venta = (o = {}) => ({ sale_date: '2026-09-10', gross_amount: 1997, status: 'active', closer_id: 'cl', ...o })
 const cobro = (o = {}) => ({ collected_at: '2026-09-10T10:00:00Z', gross_amount: 199.7, is_confirmed: true, ...o })
 const cita = (o = {}) => ({ appointment_datetime: '2026-09-10T10:00:00Z', status: 'show', ...o })
 const dia = (o = {}) => ({ date: '2026-09-10', spend: 100, impressions: 10_000, clicks: 200, leads: 10, ...o })
@@ -165,9 +165,10 @@ test('el close rate se mide sobre llamadas asistidas y sobre ofertas, por separa
   assert.equal(m.close_rate_ofertas.valor, 50) // 1 venta / 2 ofertas
 })
 
-test('una venta sin cita asociada no cuenta como cierre de llamada', () => {
-  const m = con({ citas: [cita()], ventas: [venta({ appointment_id: null })] })
-  assert.equal(m.close_rate_llamadas.valor, 0, 'es un 0 medido: hubo llamada y no salió de ella')
+test('una venta con closer cuenta aunque no tenga la cita enlazada, y se avisa; sin closer no cuenta', () => {
+  const m = con({ citas: [cita(), cita()], ventas: [venta({ appointment_id: null }), venta({ closer_id: null })] })
+  assert.equal(m.close_rate_llamadas.valor, 50)
+  assert.match(m.close_rate_llamadas.motivo, /1 de 1 ventas no tienen la cita enlazada/)
 })
 
 // =============================================================================================

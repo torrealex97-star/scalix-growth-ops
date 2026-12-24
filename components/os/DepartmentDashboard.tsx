@@ -3,11 +3,9 @@
 import { useId, useState, type ReactNode } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import Link from 'next/link'
-import { ArrowUpRight, BarChart3, Info } from 'lucide-react'
+import { ArrowUpRight } from 'lucide-react'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { formatNumber } from '@/lib/utils'
-import { KPICard, TargetRow } from '@/components/os/DashboardKPICard'
-import type { ComponentProps } from 'react'
 
 export function DepartmentSection({
   id,
@@ -314,40 +312,6 @@ export function BreakdownBars({
           ))}
         </dl>
       )}
-    </div>
-  )
-}
-
-/** Compact executive metric, scoped to this dashboard instead of changing shared cards. */
-export function CompactMetric({
-  title,
-  value,
-  icon: Icon = BarChart3,
-  loading,
-  description,
-  target,
-}: ComponentProps<typeof KPICard>) {
-  return (
-    <div className="dashboard-card flex min-w-0 items-start gap-2.5 rounded-xl p-3">
-      <Icon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1">
-          <p className="text-2xs leading-4 text-muted-foreground">{title}</p>
-          {description && (
-            <span title={description} tabIndex={0} aria-label={description} className="shrink-0 text-muted-foreground">
-              <Info className="h-3 w-3" />
-            </span>
-          )}
-        </div>
-        {loading ? (
-          <Skeleton className="mt-2 h-6 w-16 rounded bg-muted motion-safe:animate-pulse" />
-        ) : (
-          <p className="mt-1 font-display text-base xl:text-lg font-semibold leading-6 tracking-tight tabular-nums">
-            {value}
-          </p>
-        )}
-        {target && <TargetRow target={target} />}
-      </div>
     </div>
   )
 }

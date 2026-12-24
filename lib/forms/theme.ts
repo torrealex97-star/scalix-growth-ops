@@ -8,7 +8,7 @@ export const HEX = /^#[0-9a-fA-F]{6}$/
 
 export const FONT_STACKS: Record<NonNullable<FormTheme['font']>, string> = {
   sans: 'var(--font-sans), ui-sans-serif, system-ui, sans-serif',
-  display: 'var(--font-display), var(--font-sans), ui-sans-serif, system-ui, sans-serif',
+  display: 'var(--font-sans), ui-sans-serif, system-ui, sans-serif',
   serif: 'Georgia, "Times New Roman", ui-serif, serif',
   mono: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
 }

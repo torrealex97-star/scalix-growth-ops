@@ -1,5 +1,6 @@
 'use client'
 
+import { KPICard } from '@/components/os/DashboardKPICard'
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -49,14 +50,6 @@ function Esqueleto() {
     </div>
   )
 }
-
-const Kpi = ({ label, value, hint }: { label: string; value: string; hint?: string }) => (
-  <div className="dashboard-card p-4">
-    <p className="text-xs text-muted-foreground">{label}</p>
-    <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">{value}</p>
-    {hint && <p className="mt-0.5 text-2xs text-muted-foreground">{hint}</p>}
-  </div>
-)
 
 function Panel() {
   const tenant = useTenant()
@@ -270,10 +263,18 @@ function Panel() {
       ) : (
         <>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <Kpi label="Leads repartidos" value={formatNumber(totales?.asignados ?? 0)} hint={launch.label} />
-            <Kpi label="Por llamar" value={formatNumber(totales?.porLlamar ?? 0)} hint="sin tocar todavía" />
-            <Kpi label="Confirmados" value={formatNumber(totales?.confirmados ?? 0)} />
-            <Kpi label="Ventas" value={formatNumber(totales?.ventas ?? 0)} hint="atribuidas a cold calling" />
+            <KPICard
+              title="Leads repartidos"
+              value={formatNumber(totales?.asignados ?? 0)}
+              description={launch.label}
+            />
+            <KPICard title="Por llamar" value={formatNumber(totales?.porLlamar ?? 0)} description="sin tocar todavía" />
+            <KPICard title="Confirmados" value={formatNumber(totales?.confirmados ?? 0)} />
+            <KPICard
+              title="Ventas"
+              value={formatNumber(totales?.ventas ?? 0)}
+              description="atribuidas a cold calling"
+            />
           </div>
 
           {totales?.truncado && (

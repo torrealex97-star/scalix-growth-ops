@@ -153,6 +153,11 @@ app para cada cifra que haya cambiado de definición.
 
 ## 6. Bloque 2 — Menú e inicio
 
+> **Decisión del dueño (2026-12-24), manda sobre 6.1, 6.2 y 7.2:** el menú y el inicio conservan su diseño actual, porque la
+> propuesta era plana y perdía mucho visualmente. En todo el plan se ordena sin aplanar: iconos, color, gráficas y
+> jerarquía se mantienen, y cada propuesta se enseña sobre una captura real. De este bloque se construyen el submenú que
+> no se cierra (I-02) y los avisos agrupados (I-04).
+
 Incluye los avisos de la cabecera: agrupados por persona o asunto ([referencias](../informes/referencia-crm.md)).
 
 ### 6.1 Menú

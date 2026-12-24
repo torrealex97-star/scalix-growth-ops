@@ -3,7 +3,7 @@
 // entra para redactar la explicación de una anomalía YA detectada de forma determinista — nunca
 // para "vigilar" el negocio en bucle, que sería tirar dinero en tokens sin necesidad real.
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { getBusinessOverview, getFunnel, type ToolContext } from '@/lib/ai/agent/tools'
+import { getBusinessOverview, getFunnel, getTasasVentas, type ToolContext } from '@/lib/ai/agent/tools'
 
 export type DetectedAnomaly = {
   type: string
@@ -56,7 +56,12 @@ export async function detectAnomalies(
   const { current, previous } = last7DaysWindows()
   const wk = weekKey(new Date())
   const [now, prev] = await Promise.all([getBusinessOverview(ctx, current), getBusinessOverview(ctx, previous)])
-  const [funnelNow, funnelPrev] = await Promise.all([getFunnel(ctx, current), getFunnel(ctx, previous)])
+  const [funnelNow, funnelPrev, tasasNow, tasasPrev] = await Promise.all([
+    getFunnel(ctx, current),
+    getFunnel(ctx, previous),
+    getTasasVentas(ctx, current),
+    getTasasVentas(ctx, previous),
+  ])
 
   const anomalies: DetectedAnomaly[] = []
 
@@ -71,8 +76,8 @@ export async function detectAnomalies(
     anomalies.push({
       type: 'cac_increase',
       severity: cacDelta > 50 ? 'critical' : 'warning',
-      title: 'El CAC ha subido de forma significativa',
-      metric: 'CAC',
+      title: 'El coste por venta ha subido de forma significativa',
+      metric: 'Coste por venta',
       current: cacNow!,
       previous: cacPrev!,
       pct_change: cacDelta,
@@ -81,61 +86,62 @@ export async function detectAnomalies(
   }
 
   const funnelLecturaFallida = !!(funnelNow.error || funnelPrev.error)
-  const roasDelta = funnelLecturaFallida ? null : pctChange(funnelNow.roas ?? null, funnelPrev.roas ?? null)
-  if (roasDelta !== null && roasDelta < -20 && funnelPrev.roas !== null && funnelPrev.roas! > 0) {
+  const roasDelta = funnelLecturaFallida
+    ? null
+    : pctChange(funnelNow.roas_cobrado ?? null, funnelPrev.roas_cobrado ?? null)
+  if (roasDelta !== null && roasDelta < -20 && funnelPrev.roas_cobrado !== null && funnelPrev.roas_cobrado! > 0) {
     anomalies.push({
       type: 'roas_decrease',
       severity: roasDelta < -40 ? 'critical' : 'warning',
       title: 'El ROAS ha caído de forma significativa',
-      metric: 'ROAS',
-      current: funnelNow.roas ?? 0,
-      previous: funnelPrev.roas ?? 0,
+      metric: 'ROAS (con lo cobrado)',
+      current: funnelNow.roas_cobrado ?? 0,
+      previous: funnelPrev.roas_cobrado ?? 0,
       pct_change: roasDelta,
       fingerprint: `roas_decrease_${wk}`,
     })
   }
 
-  const showRateDelta = funnelLecturaFallida
-    ? null
-    : pctChange(funnelNow.pctShowUp ?? null, funnelPrev.pctShowUp ?? null)
-  if (showRateDelta !== null && showRateDelta < -15 && funnelPrev.pctShowUp !== null && funnelPrev.pctShowUp! > 0) {
+  // Asistencia y cierre salen del CRM con la regla única; una lectura fallida llega como `null` y no compara.
+  const showRateDelta = pctChange(tasasNow.asistencia, tasasPrev.asistencia)
+  if (showRateDelta !== null && showRateDelta < -15) {
     anomalies.push({
       type: 'show_rate_drop',
       severity: showRateDelta < -30 ? 'critical' : 'warning',
-      title: 'El show rate ha caído',
-      metric: 'Show rate',
-      current: funnelNow.pctShowUp ?? 0,
-      previous: funnelPrev.pctShowUp ?? 0,
+      title: 'La asistencia ha caído',
+      metric: 'Asistencia',
+      current: tasasNow.asistencia ?? 0,
+      previous: tasasPrev.asistencia ?? 0,
       pct_change: showRateDelta,
       fingerprint: `show_rate_drop_${wk}`,
     })
   }
 
-  const closeRateDelta = funnelLecturaFallida
-    ? null
-    : pctChange(funnelNow.pctCierre ?? null, funnelPrev.pctCierre ?? null)
-  if (closeRateDelta !== null && closeRateDelta < -15 && funnelPrev.pctCierre !== null && funnelPrev.pctCierre! > 0) {
+  const closeRateDelta = pctChange(tasasNow.cierre, tasasPrev.cierre)
+  if (closeRateDelta !== null && closeRateDelta < -15) {
     anomalies.push({
       type: 'close_rate_drop',
       severity: closeRateDelta < -30 ? 'critical' : 'warning',
-      title: 'El close rate ha caído',
-      metric: 'Close rate',
-      current: funnelNow.pctCierre ?? 0,
-      previous: funnelPrev.pctCierre ?? 0,
+      title: 'El cierre sobre asistidas ha caído',
+      metric: 'Cierre sobre asistidas',
+      current: tasasNow.cierre ?? 0,
+      previous: tasasPrev.cierre ?? 0,
       pct_change: closeRateDelta,
       fingerprint: `close_rate_drop_${wk}`,
     })
   }
 
-  const roasUpDelta = funnelLecturaFallida ? null : pctChange(funnelNow.roas ?? null, funnelPrev.roas ?? null)
-  if (roasUpDelta !== null && roasUpDelta > 30 && funnelPrev.roas !== null && funnelPrev.roas! > 0) {
+  const roasUpDelta = funnelLecturaFallida
+    ? null
+    : pctChange(funnelNow.roas_cobrado ?? null, funnelPrev.roas_cobrado ?? null)
+  if (roasUpDelta !== null && roasUpDelta > 30 && funnelPrev.roas_cobrado !== null && funnelPrev.roas_cobrado! > 0) {
     anomalies.push({
       type: 'roas_opportunity',
       severity: 'opportunity',
       title: 'El ROAS ha mejorado — posible oportunidad de escalar',
-      metric: 'ROAS',
-      current: funnelNow.roas ?? 0,
-      previous: funnelPrev.roas ?? 0,
+      metric: 'ROAS (con lo cobrado)',
+      current: funnelNow.roas_cobrado ?? 0,
+      previous: funnelPrev.roas_cobrado ?? 0,
       pct_change: roasUpDelta,
       fingerprint: `roas_opportunity_${wk}`,
     })

@@ -198,11 +198,11 @@ const purchaseValue: MetricDef = {
 
 const roas: MetricDef = {
   key: 'roas',
-  label: 'ROAS',
+  label: 'ROAS según Meta',
   fmt: 'x',
   calculated: true,
   tooltip:
-    'Retorno sobre la inversión publicitaria. Fórmula: Purchase Value / Spend. SOLO si Meta atribuye valor de compra.',
+    'Retorno sobre la inversión publicitaria. Fórmula: Purchase Value / Spend. SOLO si Meta atribuye valor de compra. No es lo cobrado.',
   get: (m) => m.roas,
 }
 

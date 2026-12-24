@@ -171,7 +171,7 @@ export function CasoExitoDialog({ open, onOpenChange }: Props) {
           <Button
             onClick={generate}
             disabled={!ready || generating || uploading}
-            className="bg-brand-600 hover:bg-brand-500 text-white"
+            className="bg-primary hover:bg-primary/90 text-primary-foreground"
           >
             {generating && <Loader2 className="h-4 w-4 animate-spin mr-1.5" />}
             {generating ? 'Montando el carrusel…' : 'Generar carrusel'}

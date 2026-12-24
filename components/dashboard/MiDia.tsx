@@ -1,8 +1,8 @@
 'use client'
 
+import { KPICard } from '@/components/os/DashboardKPICard'
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { CalendarClock, CheckCircle2, ClipboardCheck, CalendarDays, Percent, Wallet } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { columnaDeMisCitas, resumenMiDia, tasasMiDia, type CitaMiDia } from '@/lib/dashboard/mi-dia'
 import { commissionSettlementSummary, type CommissionDashboardRow } from '@/lib/commissions/dashboard'
@@ -172,50 +172,40 @@ export default function MiDia({
   return (
     <section aria-label="Mi día" className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-        <Tarjeta
-          icono={CalendarClock}
-          titulo="Hoy"
-          valor={cargando ? '—' : String(resumen.hoy.length)}
-          nota="llamadas agendadas"
+        <KPICard title="Hoy" value={cargando ? '—' : String(resumen.hoy.length)} description="llamadas agendadas" />
+        <KPICard
+          title="Por marcar"
+          value={cargando ? '—' : String(resumen.porMarcar.length)}
+          description="ya pasadas, sin asistencia"
+          tone={!cargando && resumen.porMarcar.length > 0 ? 'aviso' : undefined}
         />
-        <Tarjeta
-          icono={ClipboardCheck}
-          titulo="Por marcar"
-          valor={cargando ? '—' : String(resumen.porMarcar.length)}
-          nota="ya pasadas, sin asistencia"
-          alerta={!cargando && resumen.porMarcar.length > 0}
+        <KPICard
+          title="Próximos 7 días"
+          value={cargando ? '—' : String(resumen.proximas7.length)}
+          description="llamadas"
         />
-        <Tarjeta
-          icono={CalendarDays}
-          titulo="Próximos 7 días"
-          valor={cargando ? '—' : String(resumen.proximas7.length)}
-          nota="llamadas"
+        <KPICard
+          title="Mis ventas del mes"
+          value={ventas === null ? '—' : String(misVentas.length)}
+          description={ventas === null ? '' : formatCurrency(total)}
         />
-        <Tarjeta
-          icono={CheckCircle2}
-          titulo="Mis ventas del mes"
-          valor={ventas === null ? '—' : String(misVentas.length)}
-          nota={ventas === null ? '' : formatCurrency(total)}
-        />
-        <Tarjeta
-          icono={Wallet}
-          titulo="Mi comisión del mes"
-          valor={comision === null ? '—' : formatCurrency(comision.toApprove + comision.readyToPay + comision.paid)}
-          nota={
+        <KPICard
+          title="Mi comisión del mes"
+          value={comision === null ? '—' : formatCurrency(comision.toApprove + comision.readyToPay + comision.paid)}
+          description={
             comision === null
               ? ''
               : `pagada ${formatCurrency(comision.paid)} · por pagar ${formatCurrency(comision.readyToPay)} · por aprobar ${formatCurrency(comision.toApprove)}`
           }
         />
-        <Tarjeta
-          icono={Percent}
-          titulo="Show / cierre"
-          valor={
+        <KPICard
+          title="Show / cierre"
+          value={
             tasas === null
               ? '—'
               : `${tasas.show === null ? '—' : formatPercent(tasas.show, 0)} / ${tasas.cierre === null ? '—' : formatPercent(tasas.cierre, 0)}`
           }
-          nota="show (45 d) · cierre sobre asistidas del mes"
+          description="show (45 d) · cierre sobre asistidas del mes"
         />
       </div>
 
@@ -288,31 +278,5 @@ export default function MiDia({
         </div>
       )}
     </section>
-  )
-}
-
-function Tarjeta({
-  icono: Icono,
-  titulo,
-  valor,
-  nota,
-  alerta,
-}: {
-  icono: React.ElementType
-  titulo: string
-  valor: string
-  nota: string
-  alerta?: boolean
-}) {
-  return (
-    <div
-      className={`rounded-lg border p-4 ${alerta ? 'border-amber-500/40 bg-amber-500/5' : 'border-border bg-card/50'}`}
-    >
-      <p className="flex items-center gap-2 text-xs text-muted-foreground">
-        <Icono className="h-4 w-4" aria-hidden="true" /> {titulo}
-      </p>
-      <p className="mt-1 text-2xl font-semibold text-foreground">{valor}</p>
-      <p className="text-xs text-muted-foreground">{nota}</p>
-    </div>
   )
 }

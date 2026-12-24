@@ -169,7 +169,7 @@ export default function GrabacionesPage() {
 
       <div className="rounded-lg border border-dashed border-border bg-card/40 p-5 space-y-4">
         <div className="flex flex-wrap items-center gap-3">
-          <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-500">
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90">
             <Upload className="h-4 w-4" /> Elegir archivos
             <input
               type="file"

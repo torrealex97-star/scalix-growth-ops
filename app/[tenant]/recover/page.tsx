@@ -113,7 +113,11 @@ export default function RecoverPage() {
                   />
                 </div>
 
-                <Button type="submit" className="w-full bg-brand-700 text-white hover:bg-brand-600" disabled={loading}>
+                <Button
+                  type="submit"
+                  className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
+                  disabled={loading}
+                >
                   {loading ? (
                     <>
                       <Loader2 className="w-4 h-4 mr-2 animate-spin" aria-hidden />

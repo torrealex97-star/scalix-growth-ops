@@ -1,5 +1,6 @@
 'use client'
 
+import { KPICard } from '@/components/os/DashboardKPICard'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Loader2 } from 'lucide-react'
@@ -8,13 +9,6 @@ import { formatNumber, formatPercent } from '@/lib/utils'
 import { useFeedback, type RespuestaSinFicha } from '@/components/forms/useFeedback'
 
 const sel = 'rounded-md border border-border bg-card px-2 py-1.5 text-sm text-foreground'
-const Kpi = ({ label, value, hint }: { label: string; value: string; hint?: string }) => (
-  <div className="dashboard-card p-4">
-    <p className="text-xs text-muted-foreground">{label}</p>
-    <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">{value}</p>
-    {hint && <p className="mt-0.5 text-2xs text-muted-foreground">{hint}</p>}
-  </div>
-)
 
 type Contacto = { id: string; full_name: string | null; email: string | null }
 
@@ -212,23 +206,23 @@ export default function FeedbackResumenPage() {
       {s && data && data.forms.length > 0 && (
         <>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-            <Kpi
-              label="Respuestas"
+            <KPICard
+              title="Respuestas"
               value={formatNumber(s.responses)}
-              hint={`${formatNumber(s.linked)} vinculadas a un alumno`}
+              description={`${formatNumber(s.linked)} vinculadas a un alumno`}
             />
-            <Kpi
-              label="Valoración media"
+            <KPICard
+              title="Valoración media"
               value={s.rating.average === null ? '—' : s.rating.average.toFixed(2)}
-              hint={`${formatNumber(s.rating.responses)} valoraciones`}
+              description={`${formatNumber(s.rating.responses)} valoraciones`}
             />
-            <Kpi
-              label="NPS"
+            <KPICard
+              title="NPS"
               value={s.nps.score === null ? '—' : String(s.nps.score)}
-              hint={`${formatNumber(s.nps.responses)} respuestas`}
+              description={`${formatNumber(s.nps.responses)} respuestas`}
             />
-            <Kpi
-              label="Valoraciones bajas"
+            <KPICard
+              title="Valoraciones bajas"
               value={
                 s.rating.responses
                   ? formatPercent(
@@ -241,12 +235,12 @@ export default function FeedbackResumenPage() {
                     )
                   : '—'
               }
-              hint="menos de 4 estrellas"
+              description="menos de 4 estrellas"
             />
-            <Kpi
-              label="Sin ficha"
+            <KPICard
+              title="Sin ficha"
               value={data.sinFicha.error ? '—' : formatNumber(data.sinFicha.total)}
-              hint={
+              description={
                 data.sinFicha.error
                   ? 'no se pudo leer'
                   : data.sinFicha.total === 0

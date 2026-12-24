@@ -3,6 +3,8 @@
 import { useState } from 'react'
 import { CalendarCheck } from 'lucide-react'
 import type { PersonaRow } from '@/lib/analytics-agendas'
+import { useTipoNegocio } from '@/lib/hooks/useTipoNegocio'
+import { COLOR_TASA, estadoAsistencia } from '@/lib/metrics/tasas-ventas'
 import { formatNumber, formatPercent } from '@/lib/utils'
 
 export type PersonaTab = 'closer' | 'setter' | 'collaborator'
@@ -24,6 +26,7 @@ export function AgendasPorPersona({
   onPersonaChange: (p: PersonaTab) => void
   loading?: boolean
 }) {
+  const tipoNegocio = useTipoNegocio()
   const withData = rows.filter((r) => r.total > 0)
   return (
     <div className="dashboard-card p-5">
@@ -68,8 +71,8 @@ export function AgendasPorPersona({
                     // Sin ninguna cita resuelta no hay ratio: un 0% aquí sería un problema inventado.
                     <span className="text-amber-400">sin marcar</span>
                   ) : (
-                    <span className={r.showRate >= 60 ? 'text-emerald-400' : 'text-muted-foreground'}>
-                      {formatPercent(r.showRate, 0)} show
+                    <span className={COLOR_TASA[estadoAsistencia(r.showRate, tipoNegocio)]}>
+                      {formatPercent(r.showRate, 0)} asistencia
                     </span>
                   )}
                   {r.sinResolver > 0 ? (

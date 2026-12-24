@@ -542,7 +542,7 @@ export default function ReservasPage() {
                 <div className="flex items-center gap-1.5 shrink-0">
                   <Button
                     size="sm"
-                    className="bg-emerald-600 hover:bg-emerald-700 text-foreground whitespace-nowrap"
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white whitespace-nowrap"
                     onClick={() => handleCompletarPago(row)}
                   >
                     <CreditCard className="w-4 h-4 mr-2" />

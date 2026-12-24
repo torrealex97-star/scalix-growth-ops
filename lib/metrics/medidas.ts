@@ -12,6 +12,7 @@
 import type { Medicion } from './agregados'
 import { medir, type MetricaMedida } from './modelo'
 import { TODAS_LAS_METRICAS } from './registro'
+import { conObjetivoDelNegocio, type TipoNegocio } from './tipo-negocio'
 
 /**
  * Convierte las mediciones en métricas pintables, en el orden del registro.
@@ -22,7 +23,7 @@ import { TODAS_LAS_METRICAS } from './registro'
  */
 export function medirTodas(
   mediciones: Record<string, Medicion>,
-  opciones: { anteriores?: Record<string, Medicion>; soloCategoria?: string } = {}
+  opciones: { anteriores?: Record<string, Medicion>; soloCategoria?: string; tipoNegocio?: TipoNegocio | null } = {}
 ): MetricaMedida[] {
   const salida: MetricaMedida[] = []
   for (const def of TODAS_LAS_METRICAS) {
@@ -30,7 +31,7 @@ export function medirTodas(
     const m = mediciones[def.key]
     if (!m) continue
     salida.push(
-      medir(def, {
+      medir(conObjetivoDelNegocio(def, opciones.tipoNegocio), {
         value: m.valor,
         previousValue: opciones.anteriores?.[def.key]?.valor ?? null,
         // Un motivo presente significa que no se pudo medir. Se traslada tal cual para que la tarjeta

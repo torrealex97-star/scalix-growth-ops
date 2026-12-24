@@ -198,8 +198,8 @@ export function MarcadoRapido({ tenant, cita, onMarcado, onReagendar }: Props) {
       <div className="rounded-lg border border-border p-4">
         <h3 className="text-sm font-semibold">Resultado de la llamada</h3>
         <p className="mt-1 text-xs text-muted-foreground">
-          La reunión está cancelada, así que no hay asistencia ni oferta que marcar. No cuenta en el Show Rate ni en el
-          Pitch Rate.
+          La reunión está cancelada, así que no hay asistencia ni oferta que marcar. No cuenta en el cálculo de
+          asistencia ni en el Pitch Rate.
         </p>
       </div>
     )

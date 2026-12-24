@@ -53,6 +53,15 @@ import { formatDateTime, formatDate, formatCurrency } from '@/lib/utils'
 import { toast } from 'sonner'
 import type { AppointmentWithRelations, AppointmentStatus, User, Contact, Sale } from '@/lib/types/database'
 import { guessContactTimezone, DEFAULT_TIMEZONE, TIMEZONE_OPTIONS } from '@/lib/timezone'
+import {
+  cumpleFiltros,
+  SIN_FILTROS,
+  TODAS,
+  type CitaDesglosada,
+  type Dimension,
+  type FiltrosAgendas,
+} from '@/components/appointments/DesgloseAgendas'
+import { agendasUnicas, citasConCompra, fuenteDeAgenda } from '@/lib/metrics/resultado-agendas'
 import { isLeadership, type AppRole } from '@/lib/auth/permissions'
 import { sugerirSetter } from '@/lib/appointments/sugerir-setter'
 import { resolverScopeColaborador, contactIdsDeScope } from '@/lib/collaborators/scope'
@@ -61,6 +70,7 @@ import {
   DEFAULT_PERIOD,
   getPeriodRange,
   getPreviousPeriodRange,
+  type PeriodRange,
   inPeriod,
   type PeriodPreset,
 } from '@/lib/filters/period'
@@ -78,6 +88,11 @@ import {
 import { appointmentLeadScore } from '@/lib/appointments/lead-score'
 import { resolveAppointmentLeadOrigin } from '@/lib/appointments/lead-origin'
 import { patronContiene } from '@/lib/search/like'
+import { fechasDeCita } from '@/lib/metrics/fechas-cita'
+import { cuentaComoVenta } from '@/lib/analytics'
+import { metodoDePlan } from '@/lib/metrics/agregados'
+import { medirAsistencia, medirCierre } from '@/lib/metrics/tasas-ventas'
+import { useTipoNegocio } from '@/lib/hooks/useTipoNegocio'
 import { useParamUrl } from '@/lib/hooks/useParamUrl'
 import {
   collectMetaAttributionSignals,
@@ -152,6 +167,16 @@ function LeadScoreDot({ score, size = 'sm' }: { score: LeadScore; size?: 'sm' | 
   )
 }
 
+type AtribucionContacto = {
+  contact_id: string
+  collaborator_id: string | null
+  utm_source: string | null
+  utm_medium: string | null
+}
+const enPeriodo = <T,>(filas: T[], fecha: (f: T) => string | null, rango: PeriodRange) =>
+  filas.filter((f) => inPeriod(fecha(f), rango))
+type CitaDeMetricas = Omit<AppointmentWithRelations, 'setter' | 'closer'> & CitaDesglosada
+
 export default function AppointmentsPage() {
   const tenant = useTenant()
   const tenantId = useTenantId()
@@ -162,6 +187,8 @@ export default function AppointmentsPage() {
   const [users, setUsers] = useState<User[]>([])
   const [loading, setLoading] = useState(true)
   const [selectedAppointment, setSelectedAppointment] = useState<AppointmentWithRelations | null>(null)
+  // De dónde vino el contacto: se usa cuando su cita llegó sin fuente propia.
+  const [fuenteDeContacto, setFuenteDeContacto] = useState<Map<string, AtribucionContacto>>(new Map())
   const [collaboratorOrigins, setCollaboratorOrigins] = useState<Record<string, { name: string | null }>>({})
   const [attributionLoaded, setAttributionLoaded] = useState(false)
   const [metaCatalog, setMetaCatalog] = useState<MetaAttributionCatalog>({ campaigns: [], ads: [] })
@@ -200,6 +227,8 @@ export default function AppointmentsPage() {
       setWeekStart(startOfDay(new Date()))
     }
   }, [])
+
+  const tipoNegocio = useTipoNegocio()
 
   // Filters
   const [statusFilter, setStatusFilter] = useParamUrl<string>('estado', 'all')
@@ -401,17 +430,17 @@ export default function AppointmentsPage() {
     }
 
     const loadAllContactAttributions = async () => {
-      const rows: { contact_id: string; collaborator_id: string | null }[] = []
+      const rows: AtribucionContacto[] = []
       for (let from = 0; ; from += APPOINTMENTS_PAGE_SIZE) {
         const page = await supabase
           .from('contact_attributions')
-          .select('contact_id, collaborator_id')
+          .select('contact_id, collaborator_id, utm_source, utm_medium')
           .eq('tenant_id', tenantId)
           .order('is_primary', { ascending: false })
           .order('last_touch_at', { ascending: false })
           .range(from, from + APPOINTMENTS_PAGE_SIZE - 1)
         if (page.error) return { data: null, error: page.error }
-        const batch = (page.data ?? []) as { contact_id: string; collaborator_id: string | null }[]
+        const batch = (page.data ?? []) as AtribucionContacto[]
         rows.push(...batch)
         if (batch.length < APPOINTMENTS_PAGE_SIZE) return { data: rows, error: null }
       }
@@ -422,7 +451,9 @@ export default function AppointmentsPage() {
     // importes del tenant entero (§17/§49 — también las fugas indirectas).
     let salesQuery = supabase
       .from('sales')
-      .select('id, contact_id, appointment_id, closer_id, setter_id, status, gross_amount')
+      .select(
+        'id, contact_id, appointment_id, closer_id, setter_id, status, gross_amount, sale_date, reservation_completed_at, payment_plans(method)'
+      )
       .eq('tenant_id', tenantId)
     if (scopeColab.tipo === 'collaborator') {
       const contactIdsVentas = await contactIdsDeScope(supabase, tenantId, scopeColab)
@@ -463,11 +494,15 @@ export default function AppointmentsPage() {
         ])
       )
       const origins: Record<string, { name: string | null }> = {}
+      const fuentes = new Map<string, AtribucionContacto>()
       for (const attribution of attributionRes.data ?? []) {
+        if (attribution.utm_source && !fuentes.has(attribution.contact_id))
+          fuentes.set(attribution.contact_id, attribution)
         if (!attribution.collaborator_id || origins[attribution.contact_id]) continue
         origins[attribution.contact_id] = { name: profileNames.get(attribution.collaborator_id) ?? null }
       }
       setCollaboratorOrigins(origins)
+      setFuenteDeContacto(fuentes)
       setAttributionLoaded(true)
       if (collaboratorProfilesRes.error) {
         toast.error('No se pudieron cargar los nombres de colaboradores', {
@@ -476,7 +511,7 @@ export default function AppointmentsPage() {
       }
     }
     setUsers(usersRes.data ?? [])
-    setSales((salesRes.data as Sale[]) ?? [])
+    setSales((salesRes.data as unknown as Sale[]) ?? [])
     setLoading(false)
   }, [sesion, tenantId, fetchCloserConflicts, fetchDevueltos, fetchMetaAttributionCatalog])
 
@@ -794,7 +829,9 @@ export default function AppointmentsPage() {
     return appointments.filter((a) => {
       if (onlyDuplicates && !duplicateIds.has(a.id)) return false
       if (onlyFollowUp && !a.needs_followup) return false
-      if (statusFilter !== 'all' && a.status !== statusFilter) return false
+      if (statusFilter === 'sin_marcar') {
+        if (medirAsistencia([a]).sinMarcar === 0) return false
+      } else if (statusFilter !== 'all' && a.status !== statusFilter) return false
       if (channelFilter === 'instagram' && a.utm_source !== 'instagram-setting') return false
       if (channelFilter === 'facebook' && a.utm_source !== 'facebook-setting') return false
       if (channelFilter === 'other' && ['instagram-setting', 'facebook-setting'].includes(a.utm_source || ''))
@@ -1039,18 +1076,18 @@ export default function AppointmentsPage() {
   )
   const metricsPrevRange = useMemo(() => getPreviousPeriodRange(metricsRange), [metricsRange])
 
-  const computeSetterMetrics = (source: AppointmentWithRelations[]) =>
+  const computeSetterMetrics = (source: CitaDeMetricas[]) =>
     setters.map((u) => {
       const agendas = source.filter((a) => a.setter_id === u.id)
-      const attendance = summarizeAttendance(agendas)
-      const shows = attendance.attended
-      const noShows = attendance.noShows
+      const asistencia = medirAsistencia(agendas)
+      const shows = asistencia.asistidas
+      const noShows = asistencia.noPresentadas
       const programadas = agendas.filter((a) => {
         const category = getAppointmentCategory(a.status, hasPurchased(a))
         return category === 'programada' || category === 'confirmada'
       }).length
       const seguimientos = agendas.filter((a) => a.needs_followup).length
-      const showRate = attendance.showRate
+      const showRate = asistencia.valor
       return {
         id: u.id,
         name: u.full_name,
@@ -1063,50 +1100,121 @@ export default function AppointmentsPage() {
       }
     })
 
-  const computeCloserMetrics = (apptSource: AppointmentWithRelations[], salesSource: Sale[]) =>
+  const computeCloserMetrics = (apptSource: CitaDeMetricas[], salesSource: Sale[]) =>
     closers.map((u) => {
       const asignadas = apptSource.filter((a) => a.closer_id === u.id)
-      const showsAtendidos = summarizeAttendance(asignadas).attended
+      const ventasCloser = salesSource.filter(
+        (s) =>
+          s.closer_id === u.id &&
+          cuentaComoVenta({ ...s, payment_plan_method: metodoDePlan(s as { payment_plans?: unknown }) })
+      )
+      const cierre = medirCierre(asignadas, ventasCloser)
+      const showsAtendidos = cierre.asistidas
       const programadas = asignadas.filter((a) => {
         const category = getAppointmentCategory(a.status, hasPurchased(a))
         return category === 'programada' || category === 'confirmada'
       }).length
       const seguimientos = asignadas.filter((a) => a.needs_followup).length
-      const ventasCloser = salesSource.filter((s) => s.closer_id === u.id && s.status === 'active')
       const cierres = ventasCloser.length
       const ingresos = ventasCloser.reduce((sum, s) => sum + (s.gross_amount || 0), 0)
-      const closeRate = showsAtendidos > 0 ? (cierres / showsAtendidos) * 100 : null
       return {
         id: u.id,
         name: u.full_name,
         asignadas: asignadas.length,
         showsAtendidos,
         cierres,
-        closeRate,
+        closeRate: cierre.sobreAsistidas,
+        closeRateAgendas: cierre.sobreAgendas,
+        closeRateOfertas: cierre.sobreOfertas,
+        motivoOfertas: cierre.motivoOfertas,
         ingresos,
         programadas,
         seguimientos,
       }
     })
 
-  const metricsAppointments = useMemo(
+  // El desglose por colaboradora enseña datos de personas: solo dirección y manager, como en Atribución.
+  const dimensiones = useMemo<Dimension[]>(
+    () => [
+      'fuente',
+      'campana',
+      'setter',
+      'closer',
+      ...(['admin', 'director', 'manager'].includes(currentUserRole) ? (['colaboradora'] as const) : []),
+    ],
+    [currentUserRole]
+  )
+  const [filtrosAgendas, setFiltrosAgendas] = useState<FiltrosAgendas>(SIN_FILTROS)
+  // Solo se calcula en la pestaña que lo enseña: resolver la campaña de cada cita no sale gratis.
+  const enMetricas = view === 'metricas'
+  const desglosadas = useMemo(() => {
+    if (!enMetricas) return []
+    const unicas = agendasUnicas(appointments)
+    const conCompra = citasConCompra(
+      unicas,
+      sales.filter((s) =>
+        cuentaComoVenta({ ...s, payment_plan_method: metodoDePlan(s as { payment_plans?: unknown }) })
+      )
+    )
+    return unicas.map((a) => {
+      const fechas = fechasDeCita(a.appointment_datetime)
+      const { ad, campaign } = metaAttributionFor(a)
+      const contacto = a.utm_source ? undefined : fuenteDeContacto.get(a.contact_id)
+      const colaboradora = collaboratorOrigins[a.contact_id]
+      return {
+        ...a,
+        compro: conCompra.has(a.id),
+        mes: fechas?.mes ?? 'Sin fecha',
+        dia: fechas?.dia ?? 'Sin fecha',
+        hora: fechas?.hora ?? 'Sin fecha',
+        fuente: fuenteDeAgenda({
+          utmSource: a.utm_source ?? contacto?.utm_source,
+          utmMedium: contacto ? contacto.utm_medium : a.utm_medium,
+          utmTerm: a.utm_term,
+          evidenciaAnuncio: Boolean(ad.externalId || ad.name || campaign.name || campaign.externalId),
+        }),
+        campana: campaign.name ?? utmLegible(a.utm_campaign) ?? 'Sin campaña',
+        setter: a.setter?.full_name ?? 'Sin setter',
+        closer: a.closer?.full_name ?? 'Sin closer',
+        colaboradora: colaboradora ? (colaboradora.name ?? 'Colaboradora sin nombre') : 'Sin colaboradora',
+      }
+    })
+  }, [enMetricas, appointments, sales, metaAttributionFor, fuenteDeContacto, collaboratorOrigins])
+  const elegidas = useMemo(
+    () => desglosadas.filter((a) => cumpleFiltros(a, filtrosAgendas)),
+    [desglosadas, filtrosAgendas]
+  )
+  // Con un filtro puesto, solo cuentan las ventas de esas citas (o, sin cita enlazada, de esos contactos).
+  const ventasElegidas = useMemo(() => {
+    if (Object.values(filtrosAgendas).every((v) => v === TODAS)) return sales
+    const citas = new Set(elegidas.map((a) => a.id))
+    const contactos = new Set(elegidas.map((a) => a.contact_id))
+    return sales.filter((s) =>
+      s.appointment_id ? citas.has(s.appointment_id) : !!s.contact_id && contactos.has(s.contact_id)
+    )
+  }, [sales, elegidas, filtrosAgendas])
+
+  const desglosadasDelPeriodo = useMemo(
     () =>
-      metricsPeriodPreset === 'all'
-        ? appointments
-        : appointments.filter((a) => inPeriod(a.appointment_datetime, metricsRange)),
-    [appointments, metricsPeriodPreset, metricsRange]
+      metricsPeriodPreset === 'all' ? desglosadas : enPeriodo(desglosadas, (a) => a.appointment_datetime, metricsRange),
+    [desglosadas, metricsPeriodPreset, metricsRange]
+  )
+  const metricsAppointments = useMemo(
+    () => (metricsPeriodPreset === 'all' ? elegidas : enPeriodo(elegidas, (a) => a.appointment_datetime, metricsRange)),
+    [elegidas, metricsPeriodPreset, metricsRange]
   )
   const metricsSales = useMemo(
-    () => (metricsPeriodPreset === 'all' ? sales : sales.filter((s) => inPeriod(s.sale_date, metricsRange))),
-    [sales, metricsPeriodPreset, metricsRange]
+    () =>
+      metricsPeriodPreset === 'all' ? ventasElegidas : enPeriodo(ventasElegidas, (s) => s.sale_date, metricsRange),
+    [ventasElegidas, metricsPeriodPreset, metricsRange]
   )
   const prevMetricsAppointments = useMemo(
-    () => appointments.filter((a) => inPeriod(a.appointment_datetime, metricsPrevRange)),
-    [appointments, metricsPrevRange]
+    () => enPeriodo(elegidas, (a) => a.appointment_datetime, metricsPrevRange),
+    [elegidas, metricsPrevRange]
   )
   const prevMetricsSales = useMemo(
-    () => sales.filter((s) => inPeriod(s.sale_date, metricsPrevRange)),
-    [sales, metricsPrevRange]
+    () => enPeriodo(ventasElegidas, (s) => s.sale_date, metricsPrevRange),
+    [ventasElegidas, metricsPrevRange]
   )
 
   const setterMetrics = useMemo(
@@ -1617,11 +1725,7 @@ export default function AppointmentsPage() {
         <div className="flex flex-wrap gap-2">
           <GoogleCalendarSettings tenant={tenant} />
           <FathomPersonalSettings tenant={tenant} />
-          <Button
-            ref={nuevaAgendaTriggerRef}
-            onClick={() => setShowNewModal(true)}
-            className="bg-brand-600 hover:bg-brand-500"
-          >
+          <Button ref={nuevaAgendaTriggerRef} onClick={() => setShowNewModal(true)}>
             <Plus className="w-4 h-4 mr-2" />
             Nueva agenda
           </Button>
@@ -1685,6 +1789,7 @@ export default function AppointmentsPage() {
               </SelectTrigger>
               <SelectContent className="bg-card border-border">
                 <SelectItem value="all">Todos los estados</SelectItem>
+                <SelectItem value="sin_marcar">Pasadas sin marcar</SelectItem>
                 {Object.entries(STATUS_LABELS).map(([v, l]) => (
                   <SelectItem key={v} value={v}>
                     {l}
@@ -2285,6 +2390,13 @@ export default function AppointmentsPage() {
           closerMetrics={closerMetrics}
           prevCloserMetrics={prevCloserMetrics}
           hasPrevPeriod={hasPrevPeriod}
+          tipoNegocio={tipoNegocio}
+          sinMarcar={medirAsistencia(metricsAppointments).sinMarcar}
+          citas={metricsAppointments}
+          citasSinFiltrar={desglosadasDelPeriodo}
+          dimensiones={dimensiones}
+          filtros={filtrosAgendas}
+          onFiltrosChange={setFiltrosAgendas}
         />
       )}
 
@@ -2721,7 +2833,7 @@ export default function AppointmentsPage() {
             >
               Cancelar
             </Button>
-            <Button onClick={handleCreateAppointment} disabled={naSaving} className="bg-brand-600 hover:bg-brand-500">
+            <Button onClick={handleCreateAppointment} disabled={naSaving}>
               {naSaving ? (
                 <>
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />

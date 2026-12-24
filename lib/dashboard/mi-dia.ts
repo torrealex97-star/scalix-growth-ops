@@ -2,12 +2,13 @@
 //
 // Puro (sin base de datos) para poder probarlo. Qué cuenta como cada cosa:
 //   · Hoy: citas del día (zona del negocio) que no están canceladas.
-//   · Por marcar: citas YA pasadas cuyo estado nadie ha resuelto (scheduled/confirmed/rescheduled). Es
+//   · Por marcar: citas YA pasadas cuyo estado nadie ha resuelto (ni asistió ni faltó; la reprogramada cuenta en su nueva fecha). Es
 //     la lista que más vale: sin asistencia marcada no hay show rate ni close rate fiables.
 //   · Próximas: citas futuras en los siguientes 7 días.
 
 import { businessToday, addDaysYmd } from '@/lib/dates/business'
-import { ESTADOS_SIN_RESOLVER, isAttended, isNoShow } from '@/lib/appointments/status'
+import { isAttended, isCancelled, isNoShow, isRescheduled } from '@/lib/appointments/status'
+import { medirAsistencia } from '@/lib/metrics/tasas-ventas'
 
 export type CitaMiDia = {
   id: string
@@ -22,25 +23,19 @@ export type ResumenMiDia = {
   proximas7: CitaMiDia[]
 }
 
-const CANCELADAS = new Set(['cancelled', 'canceled'])
-
 const dia = (iso: string) => businessToday(new Date(iso))
 
 export function resumenMiDia(citas: readonly CitaMiDia[], ahora: Date = new Date()): ResumenMiDia {
   const hoyYmd = businessToday(ahora)
   const hasta = addDaysYmd(hoyYmd, 7)
   const t = ahora.getTime()
-  const vivas = citas.filter((c) => !CANCELADAS.has(c.status ?? ''))
+  const vivas = citas.filter((c) => !isCancelled(c.status) && !isRescheduled(c.status))
   const porFecha = (a: CitaMiDia, b: CitaMiDia) =>
     Date.parse(a.appointment_datetime) - Date.parse(b.appointment_datetime)
   return {
     hoy: vivas.filter((c) => dia(c.appointment_datetime) === hoyYmd).sort(porFecha),
     porMarcar: vivas
-      .filter(
-        (c) =>
-          Date.parse(c.appointment_datetime) < t &&
-          (!c.status || (ESTADOS_SIN_RESOLVER as readonly string[]).includes(c.status))
-      )
+      .filter((c) => Date.parse(c.appointment_datetime) < t && !isAttended(c.status) && !isNoShow(c.status))
       .sort((a, b) => porFecha(b, a)),
     proximas7: vivas
       .filter((c) => {
@@ -73,17 +68,9 @@ export type TasasMiDia = {
  */
 export function tasasMiDia(citas: readonly CitaMiDia[], ventasMes: number, ahora: Date = new Date()): TasasMiDia {
   const mes = businessToday(ahora).slice(0, 7)
-  let asist = 0
-  let noShow = 0
-  let asistMes = 0
-  for (const c of citas) {
-    if (isAttended(c.status)) {
-      asist++
-      if (dia(c.appointment_datetime).startsWith(mes)) asistMes++
-    } else if (isNoShow(c.status)) noShow++
-  }
+  const asistMes = citas.filter((c) => isAttended(c.status) && dia(c.appointment_datetime).startsWith(mes)).length
   return {
-    show: asist + noShow > 0 ? (asist / (asist + noShow)) * 100 : null,
+    show: medirAsistencia(citas, ahora).valor,
     cierre: asistMes > 0 ? (ventasMes / asistMes) * 100 : null,
     asistidasMes: asistMes,
   }

@@ -262,7 +262,7 @@ export default function ConciliacionPage() {
             <button
               onClick={submitManualRecord}
               disabled={submitting}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm bg-brand-600 text-white hover:bg-brand-500 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
             >
               {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : null} Guardar registro
             </button>

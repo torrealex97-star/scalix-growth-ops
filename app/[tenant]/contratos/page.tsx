@@ -198,7 +198,7 @@ export default function ContratosPage() {
           )}
           <button
             onClick={() => setShowNew(true)}
-            className="flex flex-1 items-center justify-center gap-2 px-3 py-2 rounded-lg text-sm bg-brand-600 text-white hover:bg-brand-500 whitespace-nowrap sm:flex-none"
+            className="flex flex-1 items-center justify-center gap-2 px-3 py-2 rounded-lg text-sm bg-primary text-primary-foreground hover:bg-primary/90 whitespace-nowrap sm:flex-none"
           >
             <Plus className="w-4 h-4" /> Añadir contrato
           </button>
@@ -391,7 +391,7 @@ export default function ContratosPage() {
               <button onClick={() => setShowNew(false)} className="px-3 py-2 text-sm text-muted-foreground">
                 Cancelar
               </button>
-              <button onClick={create} className="px-3 py-2 text-sm bg-brand-600 text-white rounded-lg">
+              <button onClick={create} className="px-3 py-2 text-sm bg-primary text-primary-foreground rounded-lg">
                 Crear
               </button>
             </div>

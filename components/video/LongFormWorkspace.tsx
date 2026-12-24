@@ -4,6 +4,7 @@
 // cuántas veces superó la mediana del canal y una revisión de su título, descripción y capítulos. Arriba,
 // UNA sola cosa que arreglar primero (como /yt-audit: un arreglo, no veinte).
 
+import { KPICard } from '@/components/os/DashboardKPICard'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import {
@@ -15,8 +16,6 @@ import {
   Eye,
   MonitorPlay,
   RefreshCw,
-  Target,
-  TrendingUp,
   Wrench,
   XCircle,
 } from 'lucide-react'
@@ -33,7 +32,7 @@ import {
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Skeleton } from '@/components/ui/skeleton'
-import { CabeceraPagina, ChipNota, Kpi } from '@/components/video/SeccionVideo'
+import { CabeceraPagina, ChipNota } from '@/components/video/SeccionVideo'
 import { GraficaPackaging, GraficaViewsLargos, type PuntoLargo } from '@/components/video/GraficasVideo'
 
 type Respuesta =
@@ -208,39 +207,18 @@ export function LongFormWorkspace() {
       )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <Kpi
-          icon={MonitorPlay}
-          etiqueta="Vídeos largos"
-          valor={formatNumber(largos.length)}
-          pista="de los 50 últimos"
-          color="text-red-400"
+        <KPICard title="Vídeos largos" value={formatNumber(largos.length)} description="de los 50 últimos" />
+        <KPICard title="Views (vídeos largos)" value={compacto(largos.reduce((s, v) => s + (v.views || 0), 0))} />
+        <KPICard
+          title="Mediana de views"
+          value={mediana == null ? '—' : compacto(mediana)}
+          description={mediana == null ? 'hacen falta 4 vídeos' : 'tu vídeo «normal»'}
         />
-        <Kpi
-          icon={Eye}
-          etiqueta="Views (vídeos largos)"
-          valor={compacto(largos.reduce((s, v) => s + (v.views || 0), 0))}
-          color="text-red-400"
-        />
-        <Kpi
-          icon={Target}
-          etiqueta="Mediana de views"
-          valor={mediana == null ? '—' : compacto(mediana)}
-          pista={mediana == null ? 'hacen falta 4 vídeos' : 'tu vídeo «normal»'}
-          color="text-primary"
-        />
-        <Kpi
-          icon={TrendingUp}
-          etiqueta="Mejor vídeo"
-          valor={mejor ? multiplo(mejor[1]) : '—'}
-          pista="veces tu mediana"
-          color="text-emerald-400"
-        />
-        <Kpi
-          icon={Wrench}
-          etiqueta="Nota de packaging"
-          valor={notaMedia == null ? '—' : String(notaMedia)}
-          pista="título, descripción y capítulos"
-          color="text-amber-400"
+        <KPICard title="Mejor vídeo" value={mejor ? multiplo(mejor[1]) : '—'} description="veces tu mediana" />
+        <KPICard
+          title="Nota de packaging"
+          value={notaMedia == null ? '—' : String(notaMedia)}
+          description="título, descripción y capítulos"
         />
       </div>
 

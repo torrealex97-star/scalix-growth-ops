@@ -52,7 +52,7 @@ export function ChatInput({ onSend, isStreaming, onStop, textareaRef }: Props) {
           <button
             onClick={submit}
             disabled={!value.trim()}
-            className="absolute right-2 bottom-2 h-7 w-7 rounded-md bg-brand-600 hover:bg-brand-500 disabled:opacity-40 text-white flex items-center justify-center"
+            className="absolute right-2 bottom-2 h-7 w-7 rounded-md bg-primary hover:bg-primary/90 disabled:opacity-40 text-primary-foreground flex items-center justify-center"
             title="Enviar"
             aria-label="Enviar"
           >

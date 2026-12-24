@@ -41,7 +41,6 @@ export type AdFunnel = AdTotals & {
   costeCierre: number | null
   pctCierre: number | null // cierres / llamadas
   cpa: number | null // coste por adquisición (inversión / cierres)
-  roas: number | null // facturación / inversión
   costeSeguidor: number | null // inversión / seguidores conseguidos
 }
 
@@ -91,7 +90,6 @@ function funnelFromTotals(t: AdTotals): AdFunnel {
     costeCierre: div(t.inversion, t.cierres),
     pctCierre: pct(t.cierres, t.llamadas),
     cpa: div(t.inversion, t.cierres),
-    roas: div(t.facturacion, t.inversion),
     costeSeguidor: div(t.inversion, t.seguidores),
   }
 }

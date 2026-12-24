@@ -9,7 +9,7 @@ import { anexarPrivados } from '@/lib/user-private'
 import { mensajeDeCarga, primerError } from '@/lib/supabase/resultado'
 import { KPICard } from '@/components/os/DashboardKPICard'
 import { FinanceBreakdown, FinanceEvolution } from '@/components/finanzas/FinanceCharts'
-import { PieChart, Wallet, ShoppingCart, Receipt, TrendingDown, Scale, Users, CreditCard } from 'lucide-react'
+import { PieChart, Scale } from 'lucide-react'
 import { cuentaComoVenta, lastNMonths, prevMonth, monthLabel, pctDelta } from '@/lib/analytics'
 import { metodoDePlan } from '@/lib/metrics/agregados'
 import { formatCurrency } from '@/lib/utils'
@@ -66,16 +66,6 @@ const CATEGORY_LABELS: Record<string, string> = {
   herramientas: 'Herramientas',
   eventos: 'Eventos',
   otros: 'Otros',
-}
-
-function MetricCard({ label, value, sublabel }: { label: string; value: string; sublabel?: string }) {
-  return (
-    <div className="dashboard-card p-4">
-      <p className="text-xs text-muted-foreground mb-1">{label}</p>
-      <p className="font-display text-xl font-semibold text-foreground tabular-nums">{value}</p>
-      {sublabel && <p className="text-2xs text-muted-foreground mt-0.5">{sublabel}</p>}
-    </div>
-  )
 }
 
 export default function FinanzasPage() {
@@ -431,20 +421,17 @@ export default function FinanzasPage() {
               <KPICard
                 title="Cash Collected"
                 value={fmt(consolidatedCash.net)}
-                icon={Wallet}
                 description="Cobros consolidados de Stripe y otros medios; devoluciones descontadas. Mismo cálculo que Negocio."
               />
               <KPICard
                 title="Facturación"
                 value={fmt(cur.contractedSales)}
-                icon={ShoppingCart}
                 description="vs mes anterior"
                 {...delta(cur.contractedSales, prev.contractedSales)}
               />
               <KPICard
                 title="Gastos totales"
                 value={fmt(cur.totalExpenses)}
-                icon={Receipt}
                 description="Costes directos + gastos operativos, comisiones y pasarela (P&L)"
                 deltaSentiment="neutral"
                 compareLabel="vs mes anterior; variación de gasto"
@@ -454,7 +441,6 @@ export default function FinanzasPage() {
                 title="Comisiones plataforma"
                 deltaSentiment="neutral"
                 value={fmt(cur.platformFees)}
-                icon={CreditCard}
                 description="Stripe, transferencia, Sequra..."
                 {...delta(cur.platformFees, prev.platformFees)}
               />
@@ -500,7 +486,7 @@ export default function FinanzasPage() {
             </dl>
             <p className="text-sm text-muted-foreground">
               Diferencia entre consolidado bruto y cobros registrados: {fmt(consolidatedCash.gross - cur.cashCollected)}
-              .{consolidatedCash.duplicatedPayments} registros internos cruzados con Stripe;{' '}
+              . {consolidatedCash.duplicatedPayments} registros internos cruzados con Stripe;{' '}
               {consolidatedCash.amountConflicts.length} discrepancias de importe. No cambia el resultado contable ni
               registra cobros automáticamente.
             </p>
@@ -540,7 +526,6 @@ export default function FinanzasPage() {
                   title="Devoluciones del mes"
                   deltaSentiment="neutral"
                   value={`− ${fmt(cur.totalRefunds)}`}
-                  icon={TrendingDown}
                   description="se resta de los cobros registrados para el neto"
                   {...delta(cur.totalRefunds, prev.totalRefunds)}
                 />
@@ -574,18 +559,17 @@ export default function FinanzasPage() {
               <KPICard
                 title="Salarios equipo"
                 value={fmt(salariesSummary.committed)}
-                icon={Users}
                 description="coste mensual comprometido (activos)"
               />
-              <MetricCard
-                label="Salarios contabilizados"
+              <KPICard
+                title="Salarios contabilizados"
                 value={fmt(salariesSummary.booked)}
-                sublabel={`${monthLabel(ym)} · categoría Sueldos`}
+                description={`${monthLabel(ym)} · categoría Sueldos`}
               />
-              <MetricCard
-                label="Diferencia vs comprometido"
+              <KPICard
+                title="Diferencia vs comprometido"
                 value={`${salariesSummary.diff > 0 ? '+' : ''}${fmt(salariesSummary.diff)}`}
-                sublabel={
+                description={
                   salariesSummary.pctBooked === null
                     ? 'sin salario base registrado'
                     : Math.abs(salariesSummary.diff) < 0.01
@@ -602,41 +586,41 @@ export default function FinanzasPage() {
               Métricas de pagos — {monthLabel(ym)}
             </h2>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-              <MetricCard
-                label="Total Payments"
+              <KPICard
+                title="Total Payments"
                 value={intOrDash(paymentsSummary.totalPayments)}
-                sublabel="cobros del mes"
+                description="cobros del mes"
               />
-              <MetricCard
-                label="Avg GR/payment"
+              <KPICard
+                title="Avg GR/payment"
                 value={fmtOrDash(paymentsSummary.avgGrPerPayment)}
-                sublabel="gross revenue medio"
+                description="gross revenue medio"
               />
-              <MetricCard label="% Refund" value={pct(paymentsSummary.pctRefund)} sublabel="sobre gross collected" />
-              <MetricCard
-                label="% New GR"
+              <KPICard title="% Refund" value={pct(paymentsSummary.pctRefund)} description="sobre gross collected" />
+              <KPICard
+                title="% New GR"
                 value={pct(paymentsSummary.pctNewGr)}
-                sublabel={fmtOrDash(paymentsSummary.newGr)}
+                description={fmtOrDash(paymentsSummary.newGr)}
               />
-              <MetricCard
-                label="% Followup GR"
+              <KPICard
+                title="% Followup GR"
                 value={pct(paymentsSummary.pctFollowupGr)}
-                sublabel={fmtOrDash(paymentsSummary.followupGr)}
+                description={fmtOrDash(paymentsSummary.followupGr)}
               />
-              <MetricCard
-                label="% Avg Discount"
+              <KPICard
+                title="% Avg Discount"
                 value={pct(paymentsSummary.avgDiscountPct)}
-                sublabel={`${fmtOrDash(paymentsSummary.totalDiscountAmount)} en descuentos`}
+                description={`${fmtOrDash(paymentsSummary.totalDiscountAmount)} en descuentos`}
               />
-              <MetricCard
-                label="Taxes"
+              <KPICard
+                title="Taxes"
                 value={fmtOrDash(paymentsSummary.taxesTotal)}
-                sublabel={`% Tax: ${pct(paymentsSummary.pctTax)}`}
+                description={`% Tax: ${pct(paymentsSummary.pctTax)}`}
               />
-              <MetricCard
-                label="Processing fees"
+              <KPICard
+                title="Processing fees"
                 value={fmtOrDash(paymentsSummary.processingFees)}
-                sublabel="comisiones de pasarela"
+                description="comisiones de pasarela"
               />
             </div>
           </div>

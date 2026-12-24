@@ -114,7 +114,7 @@ test('las alertas salen de las mismas métricas que el diagnóstico, no de un se
   assert.match(codigo, /for \(const m of metricas\)/)
   // Si se recalcularan aquí, el panel podría avisar de algo que el diagnóstico no ve.
   // Y solo de las que se pueden juzgar: pasan por depurarPorFiabilidad (F08) sin recalcularse.
-  assert.match(codigo, /depurarPorFiabilidad\(\s*entradasDiagnostico\(consulta\.agregados\)/)
+  assert.match(codigo, /depurarPorFiabilidad\(\s*entradasDiagnostico\(consulta\.agregados, tipoNegocio\)/)
   assert.ok(codigo.indexOf('fiables: metricas') < codigo.indexOf('for (const m of metricas)'))
 })
 
