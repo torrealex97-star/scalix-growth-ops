@@ -13,7 +13,8 @@ import {
   parteDe,
   type EtapaCinta,
 } from '@/components/marketing/graficas'
-import { useTenant } from '@/lib/tenant-context'
+import { isLeadership, type AppRole } from '@/lib/auth/permissions'
+import { useSesion, useTenant } from '@/lib/tenant-context'
 import { FUNNEL_DEFS, FUNNEL_FAMILIES, type FunnelFamily } from '@/lib/funnels/definitions'
 import { STATUS_LABELS, type MetricStatus } from '@/lib/funnels/types'
 import type { FunnelResult } from '@/lib/funnels/compute'
@@ -62,6 +63,9 @@ function daysAgoIso(days: number) {
 
 export default function FunnelsPage() {
   const tenant = useTenant()
+  const sesion = useSesion()
+  // El mapeo de eventos es configuración: a Marketing le daría un formulario que no puede guardar.
+  const veMapeo = sesion?.isSuperAdmin || isLeadership((sesion?.rol ?? '') as AppRole)
   const [family, setFamily] = useState<FunnelFamily>('vsl')
   const [from, setFrom] = useState(daysAgoIso(29))
   const [to, setTo] = useState(todayIso())
@@ -132,12 +136,14 @@ export default function FunnelsPage() {
           <h1 className="text-2xl font-bold text-foreground">Funnels</h1>
           <p className="mt-1 text-sm text-muted-foreground">¿En qué paso se pierde la gente, y cuánto cuesta?</p>
         </div>
-        <Link
-          href={`/${tenant}/funnels/eventos`}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-sm text-foreground transition-colors hover:border-brand-500/60"
-        >
-          <Settings2 className="h-4 w-4" /> Mapear eventos
-        </Link>
+        {veMapeo && (
+          <Link
+            href={`/${tenant}/funnels/eventos`}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-sm text-foreground transition-colors hover:border-brand-500/60"
+          >
+            <Settings2 className="h-4 w-4" /> Mapear eventos
+          </Link>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-2.5">

@@ -379,6 +379,10 @@ const ROLE_ALLOWED_PREFIXES: Partial<Record<AppRole, string[]>> = {
     '/setting-ai',
     '/conversaciones',
     '/recursos/testimonios',
+    // Al final: el layout manda a la primera zona, y su inicio sigue siendo Adquisición. Lanzamientos lo ve en
+    // solo lectura: gestionarlo sigue siendo de dirección (`puedeGestionarLanzamiento`).
+    '/funnels',
+    '/lanzamiento',
   ],
   adscripcion: ['/marketing/adquisicion/campanas', '/marketing/adquisicion/atribucion', '/settings/data-health'],
   editor: [
