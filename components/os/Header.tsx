@@ -12,6 +12,7 @@ import {
   Check,
   X,
   CalendarClock,
+  PhoneCall,
   Loader2,
   Activity,
   Eye,
@@ -35,6 +36,8 @@ import { useTenant, useTenantId } from '@/lib/tenant-context'
 import type { TenantBranding } from '@/lib/tenant-branding'
 import type { AppointmentStatus, User } from '@/lib/types/database'
 import type { Alerta } from '@/lib/metrics/alertas'
+import { ETAPAS_TERMINADAS, textoCuando } from '@/lib/agenda/cuando-volver'
+import { businessEndOfDay, businessToday } from '@/lib/dates/business'
 import { esFalloVisible, pedir } from '@/lib/ui/pedir'
 import { toast } from 'sonner'
 import { canViewPaymentInbox } from '@/lib/sales/payment-inbox-access'
@@ -53,11 +56,13 @@ interface HeaderProps {
 
 type MissingLinkAppt = { id: string; appointment_datetime: string; contacts: { full_name: string | null } | null }
 type PendingAttendance = MissingLinkAppt
+type SeguimientoHoy = { id: string; followup_at: string; contacts: { full_name: string | null } | null }
 type TenantOption = { slug: string; name: string }
 const UNRESOLVED_STATUSES: AppointmentStatus[] = ['scheduled', 'confirmed', 'rescheduled']
 
 const TOPE_SIN_ENLACE = 30
 const TOPE_ASISTENCIA = 20
+const TOPE_SEGUIMIENTOS = 20
 /** La lectura está limitada: al llegar al tope hay esas o más, y se dice. */
 const conTope = (n: number, tope: number) => (n >= tope ? `${tope}+` : String(n))
 
@@ -104,6 +109,7 @@ export function Header({ user, onMenuClick, menuOpen = false, title, isSuperAdmi
   const [paymentCount, setPaymentCount] = useState(0)
   const [missing, setMissing] = useState<MissingLinkAppt[]>([])
   const [pendingAttendance, setPendingAttendance] = useState<PendingAttendance[]>([])
+  const [seguimientos, setSeguimientos] = useState<SeguimientoHoy[]>([])
   const [updatingAttendance, setUpdatingAttendance] = useState<string | null>(null)
   const [tenants, setTenants] = useState<TenantOption[]>([])
   const [notificationsOpen, setNotificationsOpen] = useState(false)
@@ -184,6 +190,31 @@ export function Header({ user, onMenuClick, menuOpen = false, title, isSuperAdmi
     }
   }, [role, tenantId, user.id])
 
+  // Con quién tocaba volver a hablar hoy o antes. Cada uno los suyos; liderazgo, los del equipo.
+  useEffect(() => {
+    let active = true
+    const leer = async () => {
+      let q = createClient()
+        .from('appointments')
+        .select('id, followup_at, contacts(full_name)')
+        .eq('tenant_id', tenantId)
+        .lte('followup_at', (businessEndOfDay(businessToday()) ?? new Date()).toISOString())
+        .or(`followup_stage.is.null,followup_stage.not.in.(${ETAPAS_TERMINADAS.join(',')})`)
+        .order('followup_at')
+        .limit(TOPE_SEGUIMIENTOS)
+      if (!isLeadership(role)) q = q.or(`setter_id.eq.${user.id},closer_id.eq.${user.id}`)
+      const { data } = await q
+      if (active) setSeguimientos((data as unknown as SeguimientoHoy[]) ?? [])
+    }
+    void leer()
+    const alCambiar = () => void leer()
+    window.addEventListener('growthops:seguimiento-cambiado', alCambiar)
+    return () => {
+      active = false
+      window.removeEventListener('growthops:seguimiento-cambiado', alCambiar)
+    }
+  }, [role, tenantId, user.id])
+
   const markAttendance = async (id: string, status: AppointmentStatus) => {
     setUpdatingAttendance(id)
     try {
@@ -256,7 +287,8 @@ export function Header({ user, onMenuClick, menuOpen = false, title, isSuperAdmi
 
   // Cuenta asuntos, no filas: 30 citas sin marcar son un solo aviso (ficha I-04).
   const count =
-    [missing, pendingAttendance, metricAlerts].filter((g) => g.length > 0).length + (paymentCount > 0 ? 1 : 0)
+    [missing, pendingAttendance, seguimientos, metricAlerts].filter((g) => g.length > 0).length +
+    (paymentCount > 0 ? 1 : 0)
 
   const handleLogout = async () => {
     if (loggingOut) return
@@ -373,6 +405,28 @@ export function Header({ user, onMenuClick, menuOpen = false, title, isSuperAdmi
                       >
                         <p className="text-sm font-medium text-foreground">{alerta.titulo}</p>
                         <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{alerta.detalle}</p>
+                      </Link>
+                    ))}
+                  </GrupoAvisos>
+                )}
+                {seguimientos.length > 0 && (
+                  <GrupoAvisos
+                    icono={PhoneCall}
+                    total={conTope(seguimientos.length, TOPE_SEGUIMIENTOS)}
+                    titulo={
+                      seguimientos.length === 1
+                        ? 'Persona a la que volver a llamar'
+                        : 'Personas a las que volver a llamar'
+                    }
+                  >
+                    {seguimientos.map((s) => (
+                      <Link
+                        key={s.id}
+                        href={`/${tenant}/crm/seguimiento?view=kanban`}
+                        className="block border-t border-border px-4 py-2.5 transition-colors hover:bg-muted/60"
+                      >
+                        <p className="truncate text-sm text-foreground">{s.contacts?.full_name || 'Contacto'}</p>
+                        <p className="text-xs text-muted-foreground">{textoCuando(s.followup_at)}</p>
                       </Link>
                     ))}
                   </GrupoAvisos>

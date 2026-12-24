@@ -9,26 +9,14 @@ import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { AppointmentDetail } from '@/components/appointments/AppointmentDetail'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import {
-  ClipboardList,
-  MessageSquare,
-  Table2,
-  LayoutGrid,
-  User as UserIcon,
-  Clock,
-  GripVertical,
-  X,
-} from 'lucide-react'
+import { ClipboardList, LayoutGrid, Table2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useSearchParams } from 'next/navigation'
 import { readEnum } from '@/lib/filters/url-state'
 import type { AppointmentWithRelations, AppointmentStatus } from '@/lib/types/database'
 import { isLeadership, type AppRole } from '@/lib/auth/permissions'
-import { getQualificationEntries, type Qualification } from '@/lib/appointments/qualification'
 import { appointmentLeadScore } from '@/lib/appointments/lead-score'
 import type { LeadScore } from '@/lib/metrics/cualificacion'
 import { useSesion, useTenant, useTenantId } from '@/lib/tenant-context'
@@ -38,6 +26,10 @@ import { DateRangeCalendarPopover } from '@/components/ui/calendar-popover'
 import { getCustomDateRange, inPeriod } from '@/lib/filters/period'
 import { derivarEtapaSeguimiento } from '@/lib/agenda/seguimiento-pipeline'
 import { ACTIVE_SALE_STATUSES } from '@/lib/analytics'
+import { ETAPAS_TERMINADAS, cuboDe, type CuboSeguimiento } from '@/lib/agenda/cuando-volver'
+import { FechaSeguimiento, TiraDeDias } from '@/components/crm/seguimiento/CuandoVolver'
+import { Chips, FilaFicha, FilaVacia, MenuFila, Persona, Tabla, useFicha } from '@/components/cobros/tabla'
+import { cn, getInitials } from '@/lib/utils'
 
 // Etapas del pipeline interno de seguimiento (independiente de `status` y del `pipeline_stage`
 // de las integraciones externas — ver migration-v58-followup-pipeline.sql).
@@ -47,13 +39,6 @@ const FOLLOWUP_STAGE_LABELS: Record<string, string> = {
   reagendado_pendiente: 'Reagendado pendiente',
   cerrado: 'Cerrado',
   descualificado: 'Descualificado',
-}
-const FOLLOWUP_STAGE_COLORS: Record<string, string> = {
-  pendiente_recontacto: 'bg-amber-500/20 text-amber-400 border-amber-500/30',
-  en_seguimiento_pago: 'bg-indigo-500/20 text-indigo-400 border-indigo-500/30',
-  reagendado_pendiente: 'bg-sky-500/20 text-sky-400 border-sky-500/30',
-  cerrado: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30',
-  descualificado: 'bg-red-500/20 text-red-400 border-red-500/30',
 }
 const FOLLOWUP_STAGE_DOT: Record<string, string> = {
   sin_clasificar: 'bg-muted-foreground',
@@ -74,6 +59,7 @@ const KANBAN_STAGES = [
   'descualificado',
 ] as const
 type KanbanStage = (typeof KANBAN_STAGES)[number]
+const ETIQUETA_ETAPA = { sin_clasificar: 'Sin clasificar', ...FOLLOWUP_STAGE_LABELS } as Record<KanbanStage, string>
 // Las columnas y la tabla crecen de 20 en 20: con 551 filas no se montan todas en el DOM a la vez.
 const KANBAN_PAGE_SIZE = 20
 const TABLE_PAGE_SIZE = 20
@@ -131,6 +117,17 @@ const STATUS_LABELS_LOCAL: Record<string, string> = {
   reserva: 'Reserva',
 }
 
+const fechaCorta = (iso: string | null | undefined) =>
+  iso ? new Date(iso).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', timeZone: 'Europe/Madrid' }) : ''
+
+/** Una línea para recordar a la persona: qué pasó en la cita y lo último que se anotó. */
+function contextoDe(a: AppointmentWithRelations): string {
+  const ultimaNota = (a.notes ?? '').trim().split('\n').pop()?.trim()
+  return [STATUS_LABELS_LOCAL[a.status] || a.status, ultimaNota || fechaCorta(a.appointment_datetime)]
+    .filter(Boolean)
+    .join(' · ')
+}
+
 function timeAgo(dateStr: string | null | undefined): string {
   if (!dateStr) return '—'
   const date = new Date(dateStr)
@@ -179,6 +176,8 @@ export default function SeguimientoPage() {
   const [currentUserName, setCurrentUserName] = useState<string>('')
   const [savingStageId, setSavingStageId] = useState<string | null>(null)
   const [draggingAppointmentId, setDraggingAppointmentId] = useState<string | null>(null)
+  // La última movida va primera en su columna: si no, cae detrás de las 20 visibles y parece que se ha perdido.
+  const [recienMovida, setRecienMovida] = useState<string | null>(null)
   const [dragOverStage, setDragOverStage] = useState<KanbanStage | null>(null)
   const [notesDraft, setNotesDraft] = useState<Record<string, string>>({})
   const [savingNotesId, setSavingNotesId] = useState<string | null>(null)
@@ -190,8 +189,8 @@ export default function SeguimientoPage() {
   // Filters
   const [statusFilter, setStatusFilter] = useState<string>('all')
   const [followupStageFilter, setFollowupStageFilter] = useState<string>('all')
-  const [setterFilter, setSetterFilter] = useState<string>('all')
-  const [closerFilter, setCloserFilter] = useState<string>('all')
+  const [equipoFilter, setEquipoFilter] = useState<string>('all')
+  const [dia, setDia] = useState<CuboSeguimiento | null>(null)
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
   const [search, setSearch] = useState('')
@@ -316,6 +315,15 @@ export default function SeguimientoPage() {
   const setters = useMemo(() => users.filter((u) => u.roles?.key === 'setter'), [users])
   const closers = useMemo(() => users.filter((u) => u.roles?.key === 'closer' || u.roles?.key === 'admin'), [users])
 
+  const ficha = useFicha()
+  // Solo quien lleva alguna de estas citas: con una sola persona, el desplegable no aporta nada.
+  const equipo = useMemo(() => {
+    const porId = new Map<string, string>()
+    for (const a of appointments)
+      for (const u of [a.setter, a.closer]) if (u?.id && u.full_name) porId.set(u.id, u.full_name)
+    return Array.from(porId, ([id, nombre]) => ({ id, nombre })).sort((x, y) => x.nombre.localeCompare(y.nombre, 'es'))
+  }, [appointments])
+
   const canChangeStatus = ['admin', 'director', 'manager', 'closer', 'setter', 'cold_caller'].includes(currentUserRole)
   const isAdmin = currentUserRole === 'admin'
   const dateRange = useMemo(() => getCustomDateRange(dateFrom, dateTo), [dateFrom, dateTo])
@@ -331,19 +339,11 @@ export default function SeguimientoPage() {
     return { porCita, porContacto }
   }, [ventas])
 
-  const filtered = useMemo(() => {
+  // Lo que deja pasar la fila de filtros; el día se aplica después para que la tira siga contando todos.
+  const sinDia = useMemo(() => {
     return appointments.filter((a) => {
       if (statusFilter !== 'all' && a.status !== statusFilter) return false
-      if (followupStageFilter !== 'all') {
-        const stage = etapaSeguimientoDe(a, ventasActivas)
-        if (followupStageFilter === 'sin_clasificar') {
-          if (stage) return false
-        } else if (stage !== followupStageFilter) {
-          return false
-        }
-      }
-      if (setterFilter !== 'all' && a.setter_id !== setterFilter) return false
-      if (closerFilter !== 'all' && a.closer_id !== closerFilter) return false
+      if (equipoFilter !== 'all' && a.setter_id !== equipoFilter && a.closer_id !== equipoFilter) return false
       if ((dateFrom || dateTo) && !inPeriod(a.appointment_datetime, dateRange)) return false
       if (search.trim()) {
         const q = normalizeText(search.trim())
@@ -355,27 +355,19 @@ export default function SeguimientoPage() {
       }
       return true
     })
-  }, [
-    appointments,
-    ventasActivas,
-    statusFilter,
-    followupStageFilter,
-    setterFilter,
-    closerFilter,
-    dateFrom,
-    dateTo,
-    dateRange,
-    search,
-  ])
+  }, [appointments, statusFilter, equipoFilter, dateFrom, dateTo, dateRange, search])
+
+  const pendientes = useMemo(
+    () => sinDia.filter((a) => !ETAPAS_TERMINADAS.includes(etapaSeguimientoDe(a, ventasActivas) ?? '')),
+    [sinDia, ventasActivas]
+  )
+  const filtered = useMemo(
+    () => (dia ? pendientes.filter((a) => cuboDe(a.followup_at) === dia) : sinDia),
+    [dia, pendientes, sinDia]
+  )
 
   const hasFilters =
-    search.trim() !== '' ||
-    statusFilter !== 'all' ||
-    followupStageFilter !== 'all' ||
-    setterFilter !== 'all' ||
-    closerFilter !== 'all' ||
-    !!dateFrom ||
-    !!dateTo
+    search.trim() !== '' || statusFilter !== 'all' || equipoFilter !== 'all' || dia !== null || !!dateFrom || !!dateTo
 
   const byStage = useMemo(() => {
     const map: Record<KanbanStage, AppointmentWithRelations[]> = {
@@ -390,8 +382,15 @@ export default function SeguimientoPage() {
       const stage = (etapaSeguimientoDe(a, ventasActivas) ?? 'sin_clasificar') as KanbanStage
       map[stage].push(a)
     }
+    // Primero las que tienen fecha, de la más atrasada a la más lejana.
+    for (const lista of Object.values(map))
+      lista.sort(
+        (x, y) =>
+          Number(y.id === recienMovida) - Number(x.id === recienMovida) ||
+          (x.followup_at ?? '9').localeCompare(y.followup_at ?? '9')
+      )
     return map
-  }, [filtered, ventasActivas])
+  }, [filtered, ventasActivas, recienMovida])
 
   // Al marcar estado/resultado/seguimiento, la tarjeta se recoloca en vivo igual que en el
   // servidor (sin esperar a recargar).
@@ -423,7 +422,15 @@ export default function SeguimientoPage() {
     setVisiblesTabla((prev) => prev + TABLE_PAGE_SIZE)
   }
 
-  const restantesTabla = Math.max(0, filtered.length - visiblesTabla)
+  const filasTabla = followupStageFilter === 'all' ? filtered : byStage[followupStageFilter as KanbanStage]
+  const restantesTabla = Math.max(0, filasTabla.length - visiblesTabla)
+
+  const moverA = (a: AppointmentWithRelations, stage: KanbanStage) =>
+    void handleFollowupStageChange(a.id, stage === 'sin_clasificar' ? null : stage)
+  const abrirCita = (a: AppointmentWithRelations) => {
+    setSelectedAppointment(a)
+    setSheetOpen(true)
+  }
 
   const handleFollowupStageChange = async (
     appointmentId: string,
@@ -439,14 +446,18 @@ export default function SeguimientoPage() {
     }
 
     setSavingStageId(appointmentId)
+    setRecienMovida(appointmentId)
     // Optimista: refleja el cambio ya mismo y revierte si el servidor falla.
     const prev = appointments.find((a) => a.id === appointmentId)
     const prevStage = prev?.followup_stage ?? null
     const prevNotes = prev?.notes ?? null
+    const prevCuando = prev?.followup_at ?? null
+    const termina = !!followupStage && ETAPAS_TERMINADAS.includes(followupStage)
     actualizarCitaEnLista(appointmentId, (a) => ({
       ...a,
       followup_stage: followupStage,
       last_contacted_at: new Date().toISOString(),
+      ...(termina ? { followup_at: null } : {}),
       ...(reason ? { notes: anexarMotivoDescualificacion(prevNotes, reason) } : {}),
     }))
     try {
@@ -463,9 +474,12 @@ export default function SeguimientoPage() {
         limpiarBorrador(appointmentId)
       }
       toast.success('Etapa de seguimiento actualizada')
+      if (termina) window.dispatchEvent(new Event('growthops:seguimiento-cambiado'))
     } catch (err) {
       setAppointments((cur) =>
-        cur.map((a) => (a.id === appointmentId ? { ...a, followup_stage: prevStage, notes: prevNotes } : a))
+        cur.map((a) =>
+          a.id === appointmentId ? { ...a, followup_stage: prevStage, notes: prevNotes, followup_at: prevCuando } : a
+        )
       )
       toast.error('Error al actualizar la etapa', { description: err instanceof Error ? err.message : undefined })
     } finally {
@@ -620,9 +634,7 @@ export default function SeguimientoPage() {
             <ClipboardList className="w-6 h-6 text-brand-400" />
             Pipeline de seguimiento
           </h1>
-          <p className="text-muted-foreground text-sm mt-1">
-            Leads a recontactar (no-show), en seguimiento de pago o pendientes de una nueva fecha reagendada.
-          </p>
+          <p className="text-muted-foreground text-sm mt-1">A quién hay que volver a llamar, y cuándo.</p>
         </div>
         <div className="flex items-center gap-1 rounded-lg border border-border bg-card p-1 shrink-0">
           <button
@@ -642,20 +654,36 @@ export default function SeguimientoPage() {
         </div>
       </div>
 
+      {!loading && <TiraDeDias fechas={pendientes.map((a) => a.followup_at)} valor={dia} onCambio={setDia} />}
+
       {/* Filters */}
-      <div className="flex flex-wrap gap-3">
+      <div className="flex flex-wrap gap-2.5">
         <SearchBox
           value={search}
           onChange={setSearch}
-          placeholder="Buscar por nombre, email, teléfono o Instagram..."
-          className="flex-1 min-w-[200px]"
+          placeholder="Nombre, email o teléfono…"
+          className="w-full sm:w-64"
         />
-
+        {equipo.length > 1 && (
+          <Select value={equipoFilter} onValueChange={setEquipoFilter}>
+            <SelectTrigger aria-label="Persona del equipo" className="w-full border-border bg-card sm:w-44">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent className="border-border bg-card">
+              <SelectItem value="all">Todo el equipo</SelectItem>
+              {equipo.map((u) => (
+                <SelectItem key={u.id} value={u.id}>
+                  {u.nombre}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
         <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="w-44 bg-card border-border">
-            <SelectValue placeholder="Estado" />
+          <SelectTrigger aria-label="Estado de la cita" className="w-full border-border bg-card sm:w-44">
+            <SelectValue />
           </SelectTrigger>
-          <SelectContent className="bg-card border-border">
+          <SelectContent className="border-border bg-card">
             <SelectItem value="all">Todos los estados</SelectItem>
             {Object.entries(STATUS_LABELS_LOCAL).map(([v, l]) => (
               <SelectItem key={v} value={v}>
@@ -664,56 +692,14 @@ export default function SeguimientoPage() {
             ))}
           </SelectContent>
         </Select>
-
-        <Select value={followupStageFilter} onValueChange={setFollowupStageFilter}>
-          <SelectTrigger className="w-52 bg-card border-border">
-            <SelectValue placeholder="Etapa de seguimiento" />
-          </SelectTrigger>
-          <SelectContent className="bg-card border-border">
-            <SelectItem value="all">Todas las etapas</SelectItem>
-            <SelectItem value="sin_clasificar">Sin clasificar</SelectItem>
-            {Object.entries(FOLLOWUP_STAGE_LABELS).map(([v, l]) => (
-              <SelectItem key={v} value={v}>
-                {l}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        <Select value={setterFilter} onValueChange={setSetterFilter}>
-          <SelectTrigger className="w-40 bg-card border-border">
-            <SelectValue placeholder="Setter" />
-          </SelectTrigger>
-          <SelectContent className="bg-card border-border">
-            <SelectItem value="all">Todos los setters</SelectItem>
-            {setters.map((u) => (
-              <SelectItem key={u.id} value={u.id}>
-                {u.full_name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        <Select value={closerFilter} onValueChange={setCloserFilter}>
-          <SelectTrigger className="w-40 bg-card border-border">
-            <SelectValue placeholder="Closer" />
-          </SelectTrigger>
-          <SelectContent className="bg-card border-border">
-            <SelectItem value="all">Todos los closers</SelectItem>
-            {closers.map((u) => (
-              <SelectItem key={u.id} value={u.id}>
-                {u.full_name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
         <DateRangeCalendarPopover
           from={dateFrom}
           to={dateTo}
           onFromChange={setDateFrom}
           onToChange={setDateTo}
-          className="w-full sm:w-72"
+          label="Fecha de la cita"
+          placeholder="Fecha de la cita"
+          className="w-full sm:w-52"
         />
         {hasFilters && (
           <Button
@@ -721,15 +707,14 @@ export default function SeguimientoPage() {
             onClick={() => {
               setSearch('')
               setStatusFilter('all')
-              setFollowupStageFilter('all')
-              setSetterFilter('all')
-              setCloserFilter('all')
+              setEquipoFilter('all')
+              setDia(null)
               setDateFrom('')
               setDateTo('')
             }}
             className="text-muted-foreground hover:text-foreground"
           >
-            <X className="h-4 w-4 mr-1" /> Limpiar filtros
+            <X className="mr-1 h-4 w-4" /> Limpiar filtros
           </Button>
         )}
       </div>
@@ -742,12 +727,12 @@ export default function SeguimientoPage() {
           ))}
         </div>
       ) : view === 'kanban' ? (
-        <div className="flex gap-4 overflow-x-auto pb-2" style={{ scrollSnapType: 'x mandatory' }}>
+        <div className="flex items-start gap-3.5 overflow-x-auto pb-2" style={{ scrollSnapType: 'x mandatory' }}>
           {KANBAN_STAGES.map((stage) => {
             const stageAppts = byStage[stage]
             const visibles = visiblesPorEtapa[stage]
             const restantes = Math.max(0, stageAppts.length - visibles)
-            const label = stage === 'sin_clasificar' ? 'Sin clasificar' : FOLLOWUP_STAGE_LABELS[stage]
+            const label = ETIQUETA_ETAPA[stage]
             const isDropTarget = dragOverStage === stage
             return (
               <section
@@ -768,7 +753,7 @@ export default function SeguimientoPage() {
                   handleKanbanDrop(stage)
                 }}
                 style={{ scrollSnapAlign: 'start' }}
-                className={`w-72 shrink-0 rounded-lg border bg-card/40 flex flex-col transition-colors ${
+                className={`min-w-72 flex-1 rounded-2xl border bg-foreground/[0.015] flex flex-col transition-colors ${
                   isDropTarget ? 'border-brand-500 bg-brand-500/5' : 'border-border'
                 }`}
               >
@@ -789,7 +774,9 @@ export default function SeguimientoPage() {
                     <p className="text-xs text-muted-foreground text-center py-6">Sin agendas en esta etapa</p>
                   ) : (
                     stageAppts.slice(0, visibles).map((a) => {
-                      const leadScore = appointmentLeadScore(a)
+                      const nombre = a.contacts?.full_name || 'Sin nombre'
+                      const responsable = a.closer?.full_name || a.setter?.full_name
+                      const enlace = ficha(a.contact_id, 'info')
                       return (
                         <article
                           key={a.id}
@@ -803,88 +790,66 @@ export default function SeguimientoPage() {
                             setDraggingAppointmentId(null)
                             setDragOverStage(null)
                           }}
-                          className={`group rounded-lg border border-border bg-card p-3 transition-colors hover:border-brand-500/50 ${
-                            canChangeStatus ? 'cursor-grab active:cursor-grabbing' : ''
-                          } ${draggingAppointmentId === a.id ? 'opacity-40' : ''}`}
+                          className={cn(
+                            'rounded-xl border border-border bg-card px-3 py-2.5 transition-colors hover:border-brand-500/50',
+                            canChangeStatus && 'cursor-grab active:cursor-grabbing',
+                            (draggingAppointmentId === a.id || savingStageId === a.id) && 'opacity-40'
+                          )}
                         >
-                          <div className="flex items-start gap-1.5">
-                            {canChangeStatus && (
-                              <GripVertical
-                                aria-hidden="true"
-                                className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground/60"
-                              />
-                            )}
+                          <div className="flex items-start gap-1">
                             <button
                               type="button"
-                              onClick={() => {
-                                setSelectedAppointment(a)
-                                setSheetOpen(true)
-                              }}
-                              className="min-w-0 flex-1 text-left rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+                              onClick={() => abrirCita(a)}
+                              className="min-w-0 flex-1 rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
                             >
-                              <span className="block text-sm font-medium text-foreground truncate">
-                                {a.contacts?.full_name || 'Sin nombre'}
-                              </span>
-                              <span className="block text-xs text-muted-foreground truncate">
-                                {a.contacts?.phone || '—'}
+                              <span className="block truncate text-sm font-semibold text-foreground">{nombre}</span>
+                              <span
+                                className="mt-0.5 block truncate text-xs text-muted-foreground"
+                                title={a.notes ?? undefined}
+                              >
+                                {contextoDe(a)}
                               </span>
                             </button>
+                            <div className="-mr-1.5 -mt-1 shrink-0">
+                              <MenuFila
+                                etiqueta={`Mover ${a.contacts?.full_name || 'contacto'} a otra etapa`}
+                                acciones={[
+                                  { texto: 'Abrir la cita', onClick: () => abrirCita(a) },
+                                  enlace ? { texto: 'Ficha de la persona', href: enlace } : null,
+                                  ...(canChangeStatus
+                                    ? KANBAN_STAGES.filter((e) => e !== stage).map((e) => ({
+                                        texto: `Mover a ${ETIQUETA_ETAPA[e].toLowerCase()}`,
+                                        disabled: savingStageId === a.id,
+                                        onClick: () => moverA(a, e),
+                                      }))
+                                    : []),
+                                ]}
+                              />
+                            </div>
                           </div>
-                          <p className="text-2xs text-muted-foreground mt-1.5">
-                            {STATUS_LABELS_LOCAL[a.status] || a.status}
-                          </p>
-                          <div className="mt-1.5 flex items-center gap-1.5">
-                            <span
-                              className={`rounded-full border px-2 py-0.5 text-3xs font-medium ${SCORE_STYLES[leadScore.nivel]}`}
-                              title={leadScore.dimensiones.map((item) => item.motivo).join(' ')}
-                            >
-                              Score {leadScore.puntuacion === null ? 'sin datos' : `${leadScore.puntuacion}/100`}
-                            </span>
-                            {leadScore.puntuacion !== null && (
-                              <span className="text-3xs text-muted-foreground">Confianza {leadScore.confianza}</span>
+                          <div className="mt-2 flex min-h-6 items-center justify-between gap-2">
+                            {!ETAPAS_TERMINADAS.includes(stage) || a.followup_at ? (
+                              <FechaSeguimiento
+                                id={a.id}
+                                nombre={nombre}
+                                cuando={a.followup_at}
+                                puede={canChangeStatus}
+                                onGuardado={(campos) => handleFieldsSaved(a.id, campos)}
+                              />
+                            ) : (
+                              <span />
+                            )}
+                            {responsable && (
+                              <span
+                                title={responsable}
+                                aria-label={`Lo lleva ${responsable}`}
+                                role="img"
+                                className="ml-auto grid h-6 w-6 shrink-0 place-items-center rounded-full bg-muted text-3xs font-bold text-foreground"
+                              >
+                                {getInitials(responsable)}
+                              </span>
                             )}
                           </div>
-                          {(a.closer?.full_name || a.setter?.full_name) && (
-                            <div className="flex items-center gap-1 mt-1">
-                              <UserIcon className="w-3 h-3 text-muted-foreground shrink-0" />
-                              <span className="text-2xs text-muted-foreground truncate">
-                                {a.closer?.full_name || a.setter?.full_name}
-                              </span>
-                            </div>
-                          )}
-                          {a.notes && <p className="text-2xs text-muted-foreground mt-1.5 line-clamp-2">{a.notes}</p>}
-                          <p className="text-2xs text-muted-foreground mt-1.5 flex items-center gap-1">
-                            <Clock className="w-3 h-3" /> {timeAgo(a.last_contacted_at)}
-                          </p>
-                          {canChangeStatus && (
-                            <Select
-                              value={etapaSeguimientoDe(a, ventasActivas) ?? 'sin_clasificar'}
-                              disabled={savingStageId === a.id}
-                              onValueChange={(value) =>
-                                handleFollowupStageChange(
-                                  a.id,
-                                  value === 'sin_clasificar'
-                                    ? null
-                                    : (value as AppointmentWithRelations['followup_stage'])
-                                )
-                              }
-                            >
-                              <SelectTrigger
-                                aria-label={`Mover ${a.contacts?.full_name || 'contacto'} a otra etapa`}
-                                className="mt-2 h-8 w-full border-border bg-muted/40 text-xs"
-                              >
-                                <SelectValue />
-                              </SelectTrigger>
-                              <SelectContent className="bg-card border-border">
-                                <SelectItem value="sin_clasificar">Sin clasificar</SelectItem>
-                                {Object.entries(FOLLOWUP_STAGE_LABELS).map(([value, stageLabel]) => (
-                                  <SelectItem key={value} value={value}>
-                                    {stageLabel}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                          )}
                         </article>
                       )
                     })
@@ -904,144 +869,128 @@ export default function SeguimientoPage() {
           })}
         </div>
       ) : (
-        <div className="rounded-lg border border-border overflow-hidden">
-          <Table>
-            <TableHeader>
-              <TableRow className="border-border hover:bg-transparent">
-                <TableHead className="text-muted-foreground">Contacto</TableHead>
-                <TableHead className="text-muted-foreground">Setter / Closer</TableHead>
-                <TableHead className="text-muted-foreground">Estado</TableHead>
-                <TableHead className="text-muted-foreground">Etapa de seguimiento</TableHead>
-                <TableHead className="text-muted-foreground">Respuestas</TableHead>
-                <TableHead className="text-muted-foreground">Notas</TableHead>
-                <TableHead className="text-muted-foreground">Último contacto</TableHead>
-                <TableHead className="text-muted-foreground" />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filtered.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={8} className="text-center py-12">
-                    <ClipboardList className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
-                    <p className="text-muted-foreground">No hay agendas pendientes de seguimiento</p>
-                  </TableCell>
-                </TableRow>
-              ) : (
-                filtered.slice(0, visiblesTabla).map((a) => {
-                  const qualificationEntries = getQualificationEntries(a.qualification as Qualification | null)
-                  const leadScore = appointmentLeadScore(a)
-                  const notesValue = notesDraft[a.id] ?? a.notes ?? ''
-                  const stage = etapaSeguimientoDe(a, ventasActivas)
-                  return (
-                    <TableRow key={a.id} className="border-border hover:bg-card/50">
-                      <TableCell>
-                        <p className="text-foreground font-medium">{a.contacts?.full_name || 'Sin nombre'}</p>
-                        <p className="text-muted-foreground text-xs">{a.contacts?.phone || '—'}</p>
-                      </TableCell>
-                      <TableCell className="text-sm text-muted-foreground">
-                        <p>{a.setter?.full_name || '—'}</p>
-                        <p>{a.closer?.full_name || '—'}</p>
-                      </TableCell>
-                      <TableCell className="text-sm text-foreground">
-                        <p>{STATUS_LABELS_LOCAL[a.status] || a.status}</p>
-                        <span
-                          className={`mt-1 inline-flex rounded-full border px-2 py-0.5 text-3xs font-medium ${SCORE_STYLES[leadScore.nivel]}`}
-                          title={leadScore.dimensiones.map((item) => item.motivo).join(' ')}
-                        >
-                          Score {leadScore.puntuacion === null ? 'sin datos' : `${leadScore.puntuacion}/100`}
-                        </span>
-                      </TableCell>
-                      <TableCell>
-                        <Select
-                          value={stage ?? 'sin_clasificar'}
-                          disabled={savingStageId === a.id}
-                          onValueChange={(v) =>
-                            handleFollowupStageChange(
-                              a.id,
-                              v === 'sin_clasificar' ? null : (v as AppointmentWithRelations['followup_stage'])
-                            )
-                          }
-                        >
-                          <SelectTrigger
-                            className={`w-52 border text-xs ${stage ? FOLLOWUP_STAGE_COLORS[stage] : 'bg-card border-border text-muted-foreground'}`}
-                          >
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent className="bg-card border-border">
-                            <SelectItem value="sin_clasificar">Sin clasificar</SelectItem>
-                            {Object.entries(FOLLOWUP_STAGE_LABELS).map(([v, l]) => (
-                              <SelectItem key={v} value={v}>
-                                {l}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </TableCell>
-                      <TableCell>
-                        {qualificationEntries.length === 0 ? (
-                          <span className="text-xs text-muted-foreground">—</span>
-                        ) : (
-                          <Popover>
-                            <PopoverTrigger asChild>
-                              <button
-                                type="button"
-                                className="flex items-center gap-1.5 text-xs text-brand-400 hover:text-brand-300 max-w-[220px] text-left"
-                              >
-                                <MessageSquare className="w-3.5 h-3.5 shrink-0" />
-                                <span className="truncate">{qualificationEntries.map((e) => e.value).join(' · ')}</span>
-                              </button>
-                            </PopoverTrigger>
-                            <PopoverContent className="w-80 max-h-80 overflow-y-auto space-y-2">
-                              {qualificationEntries.map((e, i) => (
-                                <div key={i} className="space-y-0.5">
-                                  <p className="text-xs text-muted-foreground">{e.label}</p>
-                                  <p className="text-sm text-foreground">{e.value}</p>
-                                </div>
-                              ))}
-                            </PopoverContent>
-                          </Popover>
-                        )}
-                      </TableCell>
-                      <TableCell className="min-w-[200px]">
-                        <textarea
-                          value={notesValue}
-                          onChange={(e) => setNotesDraft((d) => ({ ...d, [a.id]: e.target.value }))}
-                          onBlur={() => handleSaveNotes(a.id)}
-                          disabled={savingNotesId === a.id}
-                          rows={2}
-                          placeholder="Añadir nota…"
-                          className="w-full bg-muted border border-border rounded-lg p-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-brand-500 focus:border-brand-500 resize-y"
+        <div className="space-y-3">
+          <Chips
+            etiqueta="Etapa de seguimiento"
+            valor={followupStageFilter}
+            onCambio={setFollowupStageFilter}
+            opciones={[
+              { key: 'all', label: 'Todas', n: filtered.length },
+              ...KANBAN_STAGES.map((e) => ({ key: e as string, label: ETIQUETA_ETAPA[e], n: byStage[e].length })),
+            ]}
+          />
+          <Tabla
+            minimo="min-w-[1080px]"
+            columnas={['Persona', 'Cuándo volver', 'Etapa', 'Cita', 'Equipo', 'Notas', '']}
+          >
+            {filasTabla.length === 0 ? (
+              <FilaVacia columnas={7}>
+                {hasFilters || followupStageFilter !== 'all'
+                  ? 'Nadie coincide con estos filtros.'
+                  : 'No hay nadie pendiente de seguimiento.'}
+              </FilaVacia>
+            ) : (
+              filasTabla.slice(0, visiblesTabla).map((a) => {
+                const leadScore = appointmentLeadScore(a)
+                const nombre = a.contacts?.full_name || 'Sin nombre'
+                const stage = etapaSeguimientoDe(a, ventasActivas)
+                const enlace = ficha(a.contact_id, 'info')
+                return (
+                  <FilaFicha key={a.id} href={enlace}>
+                    <td className="max-w-56 p-3">
+                      <Persona href={enlace} nombre={nombre} detalle={a.contacts?.phone || a.contacts?.email} />
+                    </td>
+                    <td className="p-3">
+                      {(!ETAPAS_TERMINADAS.includes(stage ?? '') || a.followup_at) && (
+                        <FechaSeguimiento
+                          id={a.id}
+                          nombre={nombre}
+                          cuando={a.followup_at}
+                          puede={canChangeStatus}
+                          onGuardado={(campos) => handleFieldsSaved(a.id, campos)}
                         />
-                      </TableCell>
-                      <TableCell className="text-xs text-muted-foreground">{timeAgo(a.last_contacted_at)}</TableCell>
-                      <TableCell>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => {
-                            setSelectedAppointment(a)
-                            setSheetOpen(true)
-                          }}
+                      )}
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {a.last_contacted_at ? `Hablado ${timeAgo(a.last_contacted_at)}` : 'Sin contacto anotado'}
+                      </p>
+                    </td>
+                    <td className="p-3">
+                      <Select
+                        value={stage ?? 'sin_clasificar'}
+                        disabled={!canChangeStatus || savingStageId === a.id}
+                        onValueChange={(v) => moverA(a, v as KanbanStage)}
+                      >
+                        <SelectTrigger
+                          aria-label={`Etapa de ${nombre}`}
+                          className="h-8 w-52 border-border bg-transparent text-xs"
                         >
-                          Ver ficha
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  )
-                })
-              )}
-            </TableBody>
-          </Table>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent className="border-border bg-card">
+                          {KANBAN_STAGES.map((e) => (
+                            <SelectItem key={e} value={e}>
+                              <span className="flex items-center gap-2">
+                                <span className={`h-2 w-2 shrink-0 rounded-full ${FOLLOWUP_STAGE_DOT[e]}`} />
+                                {ETIQUETA_ETAPA[e]}
+                              </span>
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </td>
+                    <td className="whitespace-nowrap p-3">
+                      <p>
+                        {STATUS_LABELS_LOCAL[a.status] || a.status}{' '}
+                        <span className="text-xs text-muted-foreground">{fechaCorta(a.appointment_datetime)}</span>
+                      </p>
+                      <span
+                        className={`mt-1 inline-flex rounded-full border px-2 py-0.5 text-3xs font-medium ${SCORE_STYLES[leadScore.nivel]}`}
+                        title={leadScore.dimensiones.map((item) => item.motivo).join(' ')}
+                      >
+                        Score {leadScore.puntuacion === null ? 'sin datos' : `${leadScore.puntuacion}/100`}
+                      </span>
+                    </td>
+                    <td className="p-3 text-xs text-muted-foreground">
+                      {[a.closer?.full_name, a.setter?.full_name].filter(Boolean).map((n, i) => (
+                        <p key={i} className={cn('truncate', i === 0 && 'text-sm text-foreground')}>
+                          {n}
+                        </p>
+                      ))}
+                    </td>
+                    <td className="min-w-56 p-3">
+                      <textarea
+                        aria-label={`Notas de ${nombre}`}
+                        value={notesDraft[a.id] ?? a.notes ?? ''}
+                        onChange={(e) => setNotesDraft((d) => ({ ...d, [a.id]: e.target.value }))}
+                        onBlur={() => handleSaveNotes(a.id)}
+                        disabled={!canChangeStatus || savingNotesId === a.id}
+                        rows={2}
+                        placeholder={canChangeStatus ? 'Añadir nota…' : ''}
+                        className="w-full resize-y rounded-lg border border-transparent bg-transparent p-1.5 text-xs text-foreground placeholder:text-muted-foreground hover:border-border focus:border-brand-500 focus:outline-none"
+                      />
+                    </td>
+                    <td className="w-10 p-3">
+                      <MenuFila
+                        etiqueta={`Acciones de ${nombre}`}
+                        acciones={[
+                          { texto: 'Abrir la cita', onClick: () => abrirCita(a) },
+                          enlace ? { texto: 'Ficha de la persona', href: enlace } : null,
+                        ]}
+                      />
+                    </td>
+                  </FilaFicha>
+                )
+              })
+            )}
+          </Tabla>
           {restantesTabla > 0 && (
-            <div className="border-t border-border p-3">
-              <button
-                type="button"
-                onClick={mostrarMasTabla}
-                className="w-full rounded-md border border-border py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-              >
-                Mostrar {Math.min(TABLE_PAGE_SIZE, restantesTabla)} más ({restantesTabla} restantes)
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={mostrarMasTabla}
+              className="w-full rounded-md border border-border py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              Mostrar {Math.min(TABLE_PAGE_SIZE, restantesTabla)} más ({restantesTabla} restantes)
+            </button>
           )}
         </div>
       )}
