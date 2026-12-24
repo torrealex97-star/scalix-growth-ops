@@ -139,6 +139,8 @@ van juntas.
 - **Si el acumulado baja** de lo ya apuntado en meses anteriores, no se inventa un gasto negativo: sale el aviso.
 - **Meta no cambia:** ya se apunta sola, mes a mes. Hoy todas las campañas son de Meta: no hay datos que corregir.
 - **Decisión:** aprobado el 2026-12-24 con un cambio del dueño: que se haga solo. Construido, sin publicar.
+- **C-04, corregido el 2026-12-24:** la prueba de navegador descubrió que una campaña creada sin fecha de inicio se guardaba,
+  pero no salía en la lista de «este mes». Ahora cuenta su fecha de creación.
 
 ## C-16 · «Contabilizar en gastos» en campañas de Meta
 

@@ -279,7 +279,8 @@ export default function CampaignsPage() {
         // Periodo activo: si hay serie diaria, una campaña Meta entra si TUVO gasto en el rango;
         // las manuales (sin serie) se filtran por su fecha de inicio. Sin serie aún → fecha inicio.
         if (hasDaily && c.provider === 'meta') return !!rangeMap![c.id]
-        return inPeriod(c.start_date, range)
+        // Sin fecha de inicio cuenta la de creación: si no, una campaña recién creada desaparecía de la lista (C-04).
+        return inPeriod(c.start_date ?? c.created_at, range)
       }),
     [itemsFiltrados, range, accountFilter, selectedCampaignIds, periodActive, hasDaily, rangeMap]
   )
