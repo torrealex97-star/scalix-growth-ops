@@ -183,14 +183,14 @@ export async function leerPerfiles(
         const guardado: Guardado = { v: VERSION_DICHOS, dichos: frases && dichosDe(frases) }
         porId.get(f.id)!.guardado = guardado
         leidas++
-        const { data: escrita, error: alGuardar } = await servicio
+        const { data: escrita, error: updateError } = await servicio
           .from('appointments')
           .update({ ai_analysis: { ...(f.ai_analysis ?? {}), dichos_lead: guardado } })
           .eq('id', f.id)
           .eq('tenant_id', tenantId)
           .select('id')
-        if (alGuardar || !escrita?.length)
-          console.warn('[perfiles] no se guardaron las frases de una llamada', alGuardar?.message ?? 'sin filas')
+        if (updateError || !escrita?.length)
+          console.warn('[perfiles] no se guardaron las frases de una llamada', updateError?.message ?? 'sin filas')
       })
     )
   }
