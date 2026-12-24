@@ -521,6 +521,35 @@ export default function AppointmentsPage() {
     // de verdad cambia la sesión (cambio de subcuenta, relogin) — o cambia fetchData, misma condición.
   }, [sesion, fetchData])
 
+  // «Agendar» desde la ficha de un contacto (?nueva=<id>): abre la nueva agenda con esa persona ya elegida.
+  useEffect(() => {
+    const url = new URL(window.location.href)
+    const contactoId = url.searchParams.get('nueva')
+    if (!contactoId) return
+    let vivo = true
+    ;(async () => {
+      const { data, error } = await createClient()
+        .from('contacts')
+        .select('*')
+        .eq('tenant_id', tenantId)
+        .eq('id', contactoId)
+        .maybeSingle()
+      if (!vivo) return
+      // Se gasta al usarla: recargar la página no debe volver a abrir el formulario.
+      url.searchParams.delete('nueva')
+      window.history.replaceState(null, '', url)
+      if (error || !data) {
+        toast.error('No se pudo abrir la agenda de ese contacto', { description: error?.message })
+        return
+      }
+      setNaSelectedContact(data)
+      setShowNewModal(true)
+    })()
+    return () => {
+      vivo = false
+    }
+  }, [tenantId])
+
   useEffect(() => {
     if (!showNewModal) return
     if (naContactSearch.trim().length < 2) {

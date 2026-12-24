@@ -1,8 +1,7 @@
 # Bloque 4 — Fichas de cambio: el contacto en el CRM
 
-Preparado el 2026-12-24. **Pendiente de aprobación del dueño; nada construido.** Diseño: sección 8. INSPECTED en el
-código y en la base de datos (solo lectura, cifras agregadas). Las imágenes son la app en local con la propuesta montada
-encima y datos inventados.
+Preparado el 2026-12-24. **Aprobado por el dueño el 2026-12-24 y construido; sin publicar.** Diseño: sección 8. INSPECTED en el
+código y en la base de datos (solo lectura, cifras agregadas). Las imágenes son la app en local con datos inventados.
 
 **Se conserva:** menú, pestañas del CRM y todas las pestañas de la ficha, con sus nombres, iconos y colores.
 
@@ -26,7 +25,7 @@ encima y datos inventados.
 | Closer                                              | ¿Con quién hablo y qué dinero hay a medias? | G-01, G-04 y G-06: lo que dijo y respondió, junto      | SOP        |
 | Manager comercial                                   | ¿El setter insistió o no?                   | G-03: intentos reales por contacto                     | SOP        |
 | CEO y Growth Operator                               | ¿Puedo fiarme del estado?                   | G-05                                                   | Datos      |
-| Colaboradora                                        | ¿En qué punto está mi contacto?             | G-05; sigue viendo solo lo suyo. solo lectura          | Código     |
+| Colaboradora                                        | ¿En qué punto está mi contacto?             | G-05; sigue viendo solo lo suyo, en lectura            | Código     |
 | Customer success                                    | ¿Qué compró y qué se habló?                 | G-01; sin mensajes, porque hoy no tiene acceso a ellos | Código     |
 | Marketing, media buyer, finanzas, gestoría y editor | No abren esta ficha                         | Sin cambios                                            | Código     |
 
@@ -88,3 +87,12 @@ encima y datos inventados.
 - **Seguimiento con fecha y hora:** es el mayor miedo del closer y hoy solo se guarda la etapa. Necesita una columna nueva
   en la base de datos; irá con Agendas y Seguimiento, con ficha propia.
 - **Orden del bloque 4:** el diseño empezaba por ventas y cobros. Se adelanta la ficha del contacto; ventas va después.
+
+## Al construirlo
+
+- La lista pedía los contactos sin paginar y la base de datos corta en 1.000 filas: con más contactos, faltaban en la
+  lista y al buscar. Ahora se leen todos.
+- El estado y el número de intentos se calculan en el servidor: closer y setter solo pueden leer sus propias ventas y
+  actividades. Solo sale la etiqueta, sin importes ni quién vendió.
+- La reagenda automática apunta una «llamada» que nadie hizo: no cuenta como intento.
+- En la lista, los filtros de estado a cero no se muestran.

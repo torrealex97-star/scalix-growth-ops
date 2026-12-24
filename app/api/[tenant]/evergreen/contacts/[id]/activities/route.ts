@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireTenant } from '@/lib/auth/requireTenant'
+import { CANALES_INTENTO, RESULTADOS_INTENTO } from '@/lib/crm/intentos'
 import { createClient } from '@/lib/supabase/server'
 
 export const runtime = 'nodejs'
 
-const VALID_TYPES = ['llamada', 'whatsapp', 'email', 'dm_instagram', 'sms']
-const VALID_RESULTS = ['contactado', 'no_contesta', 'buzon', 'conversacion', 'cita_agendada']
+const VALID_TYPES = CANALES_INTENTO.map((c) => c.value)
+const VALID_RESULTS = RESULTADOS_INTENTO.map((r) => r.value)
 
 // Historial de actividades (llamadas/whatsapp/etc) por contacto. Append-only, igual que
 // payment_follow_ups: cualquier rol autenticado del CRM puede leer y añadir (la RLS de

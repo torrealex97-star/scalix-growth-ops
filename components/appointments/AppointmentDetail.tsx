@@ -1,5 +1,6 @@
 'use client'
 
+import { RESULTADOS_INTENTO, etiquetaCanal, etiquetaResultado } from '@/lib/crm/intentos'
 import { reasignarCloserApi } from '@/lib/appointments/reasignar-cliente'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -57,17 +58,6 @@ type ActivityRow = {
   created_at: string
   author: string
 }
-
-const ACTIVITY_RESULT_OPTIONS: { value: string; label: string }[] = [
-  { value: 'contactado', label: 'Contactado' },
-  { value: 'no_contesta', label: 'No contesta' },
-  { value: 'buzon', label: 'Buzón de voz' },
-  { value: 'conversacion', label: 'Conversación' },
-  { value: 'cita_agendada', label: 'Agenda agendada' },
-]
-const ACTIVITY_RESULT_LABELS: Record<string, string> = Object.fromEntries(
-  ACTIVITY_RESULT_OPTIONS.map((o) => [o.value, o.label])
-)
 
 const PESTANAS = [
   { id: 'preparar', nombre: 'Preparar' },
@@ -1234,7 +1224,7 @@ export function AppointmentDetail({
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent className="bg-card border-border">
-                        {ACTIVITY_RESULT_OPTIONS.map((o) => (
+                        {RESULTADOS_INTENTO.map((o) => (
                           <SelectItem key={o.value} value={o.value} className="text-foreground">
                             {o.label}
                           </SelectItem>
@@ -1265,7 +1255,7 @@ export function AppointmentDetail({
                   <div key={a.id} className="border border-border rounded-lg p-2.5 bg-muted/30">
                     <div className="flex items-center justify-between gap-2">
                       <Badge className="border text-xs bg-brand-500/20 text-brand-400 border-brand-500/30">
-                        {a.result ? ACTIVITY_RESULT_LABELS[a.result] || a.result : a.type}
+                        {a.result ? etiquetaResultado(a.result) : etiquetaCanal(a.type)}
                       </Badge>
                       <span className="text-xs text-muted-foreground">
                         {formatDateTime(a.created_at)} · {a.author}

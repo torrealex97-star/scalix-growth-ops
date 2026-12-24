@@ -5,6 +5,8 @@
 // de ingesta. Es una vista de lectura, no una nueva fuente de verdad.
 import { formatCurrency } from '@/lib/utils'
 import { SIN_CANAL } from '@/lib/contacts/canal-alias'
+import { etiquetaCanal, etiquetaResultado } from '@/lib/crm/intentos'
+import { bloquesDeMensajes, type ConversacionContacto, type MensajeContacto } from '@/lib/crm/mensajes-actividad'
 
 const APPOINTMENT_STATUS_LABELS: Record<string, string> = {
   scheduled: 'Agenda agendada',
@@ -33,6 +35,7 @@ export type TimelineEventType =
   | 'transcript'
   | 'recording'
   | 'activity'
+  | 'message'
   | 'contract'
   | 'sale'
   | 'payment'
@@ -51,6 +54,29 @@ export type TimelineEvent = {
   href?: string | null
   // Solo para type: 'transcript' — la transcripción no se muestra inline (punto 25), se referencia.
   transcriptRef?: string | null
+  // Solo para type: 'message' — los mensajes de una conversación en un día.
+  mensajes?: MensajeContacto[]
+  // Solo para type: 'activity' — por dónde fue el intento.
+  canal?: string
+}
+
+export type GrupoEvento = 'mensajes' | 'llamadas' | 'citas' | 'dinero' | 'notas'
+
+const GRUPOS: Partial<Record<TimelineEventType, GrupoEvento>> = {
+  message: 'mensajes',
+  recording: 'llamadas',
+  transcript: 'llamadas',
+  appointment: 'citas',
+  sale: 'dinero',
+  payment: 'dinero',
+  delinquency: 'dinero',
+  note: 'notas',
+}
+
+/** En qué filtro cae un evento. Un intento por WhatsApp va con los mensajes, no con las llamadas. */
+export function grupoDeEvento(e: Pick<TimelineEvent, 'type' | 'canal'>): GrupoEvento | null {
+  if (e.type === 'activity') return e.canal === 'llamada' ? 'llamadas' : 'mensajes'
+  return GRUPOS[e.type] ?? null
 }
 
 type AttributionInput = {
@@ -90,6 +116,7 @@ type ActivityInput = {
   result: string | null
   notes: string | null
   created_at: string
+  author?: string | null
 }
 type ContractInput = {
   id: string
@@ -141,6 +168,7 @@ export function buildContactTimeline(
     delinquencies?: DelinquencyInput[]
     csmEvents?: CsmEventInput[]
     feedback?: FeedbackInput | null
+    conversaciones?: ConversacionContacto[]
     saleRecordings?: {
       saleId: string
       appointmentId: string | null
@@ -223,9 +251,23 @@ export function buildContactTimeline(
       id: `activity_${activity.id}`,
       occurredAt: activity.created_at,
       type: 'activity',
-      title: activity.type === 'llamada' ? 'Llamada registrada' : `Interacción: ${activity.type}`,
-      detail: activity.notes || activity.result || activity.direction,
-      source: activity.direction,
+      title: [etiquetaCanal(activity.type), etiquetaResultado(activity.result)].filter(Boolean).join(' · '),
+      detail: activity.notes,
+      source: activity.author ?? null,
+      canal: activity.type,
+    })
+  }
+
+  // MENSAJES — solo llegan si la base de datos deja leerlos a quien mira.
+  for (const b of bloquesDeMensajes(extras.conversaciones ?? [])) {
+    events.push({
+      id: `message_${b.id}`,
+      occurredAt: b.ultimo,
+      type: 'message',
+      title: b.canal,
+      detail: null,
+      source: null,
+      mensajes: b.mensajes,
     })
   }
 
@@ -321,7 +363,7 @@ export function buildContactTimeline(
       occurredAt: n.created_at,
       type: 'note',
       title: 'Nota añadida',
-      detail: n.note.length > 140 ? `${n.note.slice(0, 140)}…` : n.note,
+      detail: n.note,
       source: n.author?.full_name || null,
     })
   }

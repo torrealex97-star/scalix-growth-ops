@@ -20,5 +20,7 @@ export function useMostrarMas<T>(items: T[], clave: unknown, pagina = PAGINA_LIS
     visibles: items.slice(0, n),
     restantes: items.length - n,
     mostrarMas: () => setPaginas((p) => p + 1),
+    paginas,
+    fijarPaginas: setPaginas,
   }
 }

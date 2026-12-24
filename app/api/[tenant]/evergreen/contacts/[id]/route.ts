@@ -1,6 +1,8 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireTenant } from '@/lib/auth/requireTenant'
+import { puedeEditarContacto } from '@/lib/crm/permisos-contacto'
+import { createClient as createSessionClient } from '@/lib/supabase/server'
 
 export const runtime = 'nodejs'
 
@@ -20,8 +22,20 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ te
     const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
       auth: { autoRefreshToken: false, persistSession: false },
     })
-    const role = t.role
-    if (!role) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
+    // El service role se salta RLS: sin estas dos comprobaciones bastaba con conocer el id para editar.
+    if (!puedeEditarContacto(t.role)) {
+      return NextResponse.json({ error: 'Tu rol no puede editar contactos' }, { status: 403 })
+    }
+    const { data: visible, error: visibleErr } = await (
+      await createSessionClient()
+    )
+      .from('contacts')
+      .select('id')
+      .eq('id', id)
+      .eq('tenant_id', t.tenantId)
+      .maybeSingle()
+    if (visibleErr) return NextResponse.json({ error: 'No se pudo leer el contacto' }, { status: 500 })
+    if (!visible) return NextResponse.json({ error: 'Contacto no encontrado' }, { status: 404 })
 
     const clean = (v: unknown) => {
       const s = typeof v === 'string' ? v.trim() : v
