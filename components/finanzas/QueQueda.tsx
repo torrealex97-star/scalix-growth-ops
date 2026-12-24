@@ -43,7 +43,7 @@ export function QueQueda({
   const fila = (label: string, importe: string, desde: number, hasta: number, color: string, fuerte = false) => (
     <li
       key={label}
-      className="grid grid-cols-[7rem_1fr_auto] items-center gap-3 text-sm sm:grid-cols-[9rem_1fr_6.5rem]"
+      className="grid grid-cols-[6.5rem_1fr_5.5rem] items-center gap-3 text-sm sm:grid-cols-[9rem_1fr_6.5rem]"
     >
       <span className={cn('truncate', fuerte ? 'font-medium' : 'text-muted-foreground')}>{label}</span>
       <span className="relative h-2.5 rounded-full bg-foreground/[0.05]" aria-hidden>

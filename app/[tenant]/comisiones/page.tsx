@@ -804,7 +804,12 @@ export default function CommissionsPage() {
       )}
 
       <div className="flex flex-wrap items-center gap-3">
-        <SearchBox value={q} onChange={setQ} placeholder="Persona o cliente…" className="w-full sm:w-64" />
+        <SearchBox
+          value={q}
+          onChange={setQ}
+          placeholder={canApprove ? 'Persona o cliente…' : 'Cliente…'}
+          className="w-full sm:w-64"
+        />
         <Select value={periodPreset} onValueChange={(v) => setPeriodPreset(v as PeriodPreset)}>
           <SelectTrigger className="w-full sm:w-44" aria-label="Periodo">
             <SelectValue />
@@ -890,6 +895,7 @@ export default function CommissionsPage() {
       <CommissionControlCenter
         rows={filteredCommissions}
         filasSinFecha={scopedCommissions}
+        personal={!canApprove}
         future={filteredFuture}
         futureError={futureError}
         loading={loading}

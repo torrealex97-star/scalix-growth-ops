@@ -54,6 +54,7 @@ const PASOS = [
 export function CommissionControlCenter({
   rows,
   filasSinFecha,
+  personal = false,
   future,
   futureError = null,
   loading,
@@ -65,6 +66,8 @@ export function CommissionControlCenter({
   rows: CommissionDashboardRow[]
   /** Las mismas filas SIN el filtro de fechas: lo que se paga este mes se generó casi todo el anterior. */
   filasSinFecha: CommissionDashboardRow[]
+  /** Quien mira ve solo lo suyo: es quien cobra, no quien paga. */
+  personal?: boolean
   future: FutureCommission[]
   /** Error de carga de /commissions/future: la previsión de cobro sujeta no se muestra
    *  a 0 (parecería que no hay nada por cobrar); se anuncia el fallo con reintentar. */
@@ -95,11 +98,11 @@ export function CommissionControlCenter({
 
   return (
     <div className="space-y-6" aria-busy={loading}>
-      <div className={cn('grid gap-4', !restricted && 'lg:grid-cols-2')}>
+      <div className={cn('grid gap-4', !restricted && !personal && 'lg:grid-cols-2')}>
         <section className="dashboard-card min-w-0 p-5" aria-labelledby="settlement-heading">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 id="settlement-heading" className="text-sm font-semibold">
-              Qué hay que pagar este mes
+              {personal ? 'Lo que cobras este mes' : 'Qué hay que pagar este mes'}
             </h2>
             <span className="text-xs text-muted-foreground">{monthLabel(settlement.current)}</span>
           </div>
@@ -145,7 +148,7 @@ export function CommissionControlCenter({
           </div>
         </section>
 
-        {!restricted && (
+        {!restricted && !personal && (
           <section className="dashboard-card min-w-0 p-5" aria-labelledby="quien-heading">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 id="quien-heading" className="text-sm font-semibold">
@@ -185,10 +188,12 @@ export function CommissionControlCenter({
       <section aria-labelledby="team-heading" className="space-y-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 id="team-heading" className="text-sm font-semibold">
-            Por persona
+            {personal ? 'De dónde sale' : 'Por persona'}
           </h2>
           <p className="text-xs text-muted-foreground">
-            Una misma venta puede contar para su setter y para su closer: no sumes la columna.
+            {personal
+              ? 'Con los filtros de arriba.'
+              : 'Una misma venta puede contar para su setter y para su closer: no sumes la columna.'}
           </p>
         </div>
         <Tabla columnas={['Persona', 'Facturado', 'Cobrado', 'Comisión', 'Pendiente', 'Pagada', '']}>

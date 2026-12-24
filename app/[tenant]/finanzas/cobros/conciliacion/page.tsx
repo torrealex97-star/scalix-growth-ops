@@ -293,9 +293,7 @@ export default function ConciliacionPage() {
             <section className="dashboard-card p-5" aria-label="Resumen">
               <h2 className="text-sm font-semibold">Movimientos que no cuadran</h2>
               <p className="mt-2 flex flex-wrap items-baseline gap-x-3">
-                <span className="text-3xl font-bold tracking-tight tabular-nums">
-                  {sinDecimales(porRevisar.importe)}
-                </span>
+                <span className="text-3xl font-bold tracking-tight tabular-nums">{porRevisar.n}</span>
                 <span className="text-sm text-muted-foreground">
                   {porRevisar.n === 0
                     ? `de ${rows.length}: todo lo comprobado coincide`

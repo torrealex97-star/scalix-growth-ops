@@ -2,14 +2,15 @@
 
 import { Skeleton } from '@/components/ui/skeleton'
 
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { activeUserNamesQuery } from '@/lib/users'
-import { Wallet, Plus, X, Sparkles, ShieldCheck, RefreshCw, Info, Edit2, Trash2, Paperclip } from 'lucide-react'
+import { Download, Plus, Sparkles, X } from 'lucide-react'
 import { toast } from 'sonner'
-import { formatCurrency, formatDate, formatNumber } from '@/lib/utils'
+import { formatCurrency, formatDate, formatNumber, formatPercent } from '@/lib/utils'
 import { SearchBox, normalizeText } from '@/components/ui/search-box'
 import {
+  downloadCSV,
   getPeriodRange,
   getPreviousPeriodRange,
   inPeriod,
@@ -19,34 +20,26 @@ import {
 } from '@/lib/filters/period'
 import { useSesion, useTenant, useTenantId } from '@/lib/tenant-context'
 import { porRevisarFueraDelPeriodo, rangoQueContiene } from '@/lib/finance/gastos-por-revisar'
-import { ShareDonut } from '@/components/os/ShareDonut'
+import {
+  Estado,
+  FilaFicha,
+  FilaVacia,
+  MenuFila,
+  Persona,
+  TONO,
+  Tabla,
+  sinDecimales,
+  type Tono,
+} from '@/components/cobros/tabla'
+import { nombreCategoria } from '@/components/finanzas/TablaFacturas'
+import { Aviso, BarraFila, Plegado } from '@/components/marketing/graficas'
+import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { nombreParaAlmacen } from '@/lib/storage/nombre-archivo'
 import { TrendChart } from '@/components/os/TrendChart'
 import { PeriodFilterBar } from '@/components/os/PeriodFilterBar'
 import { InvoicePreview } from '@/components/finance/InvoicePreview'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-
-function csvEscape(value: string): string {
-  if (value == null) return ''
-  const str = String(value)
-  if (/[",\n]/.test(str)) {
-    return `"${str.replace(/"/g, '""')}"`
-  }
-  return str
-}
-
-function downloadCSV(filename: string, headers: string[], rows: (string | number)[][]) {
-  const lines = [headers, ...rows].map((r) => r.map((c) => csvEscape(String(c))).join(','))
-  const csv = '﻿' + lines.join('\n')
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  document.body.appendChild(a)
-  a.click()
-  document.body.removeChild(a)
-  URL.revokeObjectURL(url)
-}
 
 const CATEGORIES = [
   { value: 'publicidad', label: 'Publicidad' },
@@ -54,27 +47,23 @@ const CATEGORIES = [
   { value: 'comisiones', label: 'Comisiones' },
   { value: 'herramientas', label: 'Herramientas' },
   { value: 'eventos', label: 'Eventos' },
-  { value: 'cogs', label: 'COGS' },
+  { value: 'cogs', label: 'Costes directos' },
   { value: 'otros', label: 'Otros' },
 ] as const
 
 const STATUS_OPTIONS = [
   { value: 'pagado', label: 'Pagado' },
   { value: 'en_revision', label: 'En revisión' },
-  { value: 'pendiente', label: 'Pendiente de pago' },
+  { value: 'pendiente', label: 'Sin pagar' },
 ] as const
 
 const STATUS_LABELS: Record<Expense['status'], string> = {
   pagado: 'Pagado',
   en_revision: 'En revisión',
-  pendiente: 'Pendiente de pago',
+  pendiente: 'Sin pagar',
 }
 
-const STATUS_COLORS: Record<Expense['status'], string> = {
-  pagado: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/30',
-  en_revision: 'bg-amber-500/20 text-amber-400 border-amber-500/30 hover:bg-amber-500/30',
-  pendiente: 'bg-red-500/20 text-red-400 border-red-500/30 hover:bg-red-500/30',
-}
+const STATUS_TONO: Record<Expense['status'], Tono> = { pagado: 'marca', en_revision: 'ambar', pendiente: 'rojo' }
 
 const FREQUENCIES = [
   { value: 'mensual', label: 'Mensual' },
@@ -223,28 +212,6 @@ function origenGasto(e: Expense, users: DbUser[]): string {
   return `creado a mano${quien ? ` por ${quien}` : ''}`
 }
 
-// Línea de variación vs el periodo anterior comparable. En gastos, subir es negativo (rojo)
-// y bajar es positivo (verde) — al revés que en ingresos.
-function KpiDelta({ current, previous, hasPrevious }: { current: number; previous: number; hasPrevious: boolean }) {
-  if (!hasPrevious) {
-    return <p className="text-2xs text-muted-foreground mt-1">—</p>
-  }
-  if (previous === 0) {
-    if (current === 0) return <p className="text-2xs text-muted-foreground mt-1">Sin cambios</p>
-    return <p className="text-2xs text-red-400 mt-1">▲ nuevo vs periodo anterior</p>
-  }
-  const pct = ((current - previous) / previous) * 100
-  const up = pct > 0.05
-  const down = pct < -0.05
-  const colorClass = up ? 'text-red-400' : down ? 'text-emerald-400' : 'text-muted-foreground'
-  const arrow = up ? '▲' : down ? '▼' : '—'
-  return (
-    <p className={`text-2xs mt-1 ${colorClass}`}>
-      {arrow} {Math.abs(pct).toFixed(1)}% vs periodo anterior
-    </p>
-  )
-}
-
 export default function ExpensesPage() {
   const tenant = useTenant()
   const tenantId = useTenantId()
@@ -252,6 +219,7 @@ export default function ExpensesPage() {
   const [items, setItems] = useState<Expense[]>([])
   const [users, setUsers] = useState<DbUser[]>([])
   const [loading, setLoading] = useState(true)
+  const [fallo, setFallo] = useState<string | null>(null)
   const [showNew, setShowNew] = useState(false)
   const [ne, setNe] = useState(emptyForm)
   const [analyzing, setAnalyzing] = useState(false)
@@ -287,7 +255,7 @@ export default function ExpensesPage() {
     // Sin esto, un fallo de RLS al cargar gastos dejaba la pantalla vacía en silencio,
     // indistinguible de "no hay gastos este mes" (módulo de dinero, alto impacto si pasa
     // desapercibido).
-    if (eRes.error) toast.error('Error al cargar los gastos', { description: eRes.error.message })
+    setFallo(eRes.error ? eRes.error.message : null)
     setItems((eRes.data as Expense[]) || [])
     setUsers((uRes.data as DbUser[]) || [])
 
@@ -329,7 +297,7 @@ export default function ExpensesPage() {
     const rows = monthItems.map((e) => [
       formatDate(e.expense_date),
       e.concept,
-      CATEGORIES.find((c) => c.value === e.category)?.label || e.category,
+      nombreCategoria(e.category),
       e.subcategory ?? '',
       e.amount,
       STATUS_LABELS[e.status],
@@ -355,15 +323,17 @@ export default function ExpensesPage() {
 
   const totals = useMemo(() => computeTotals(monthItems), [monthItems])
 
-  // En qué se va el dinero: reparto del gasto del periodo entre categorías. Un pastel responde bien
-  // aquí porque las partes SUMAN el total y son pocas (siete categorías cerradas).
+  // En qué se va el dinero: reparto del gasto del periodo entre categorías, de más a menos.
   const gastoPorCategoria = useMemo(() => {
     const porCat = new Map<string, number>()
     for (const e of monthItems) {
-      const etiqueta = CATEGORIES.find((c) => c.value === e.category)?.label || e.category
+      const etiqueta = nombreCategoria(e.category)
       porCat.set(etiqueta, (porCat.get(etiqueta) ?? 0) + Number(e.amount || 0))
     }
-    return [...porCat.entries()].map(([label, value]) => ({ label, value }))
+    return [...porCat.entries()]
+      .map(([label, value]) => ({ label, value }))
+      .filter((c) => c.value > 0)
+      .sort((a, b) => b.value - a.value)
   }, [monthItems])
 
   // Serie diaria del periodo. Los días SIN gasto se dejan a null y no a 0: la línea se parte en vez
@@ -392,6 +362,17 @@ export default function ExpensesPage() {
     [hasPreviousPeriod, previousTotals.total]
   )
 
+  const estados = [
+    { key: 'pagado', importe: totals.pagado },
+    { key: 'en_revision', importe: totals.enRevision },
+    { key: 'pendiente', importe: totals.pendiente },
+  ] as const
+  // Comparar un mes a medias con uno entero diría siempre «gastas menos»: por eso se dice la cifra, no «ahorras».
+  const cambio =
+    hasPreviousPeriod && previousTotals.total > 0
+      ? `${formatCurrency(previousTotals.total)} en el periodo anterior`
+      : null
+
   // Filas visibles en la tabla según la búsqueda de texto (los totales se mantienen sobre el periodo).
   const visibleItems = useMemo(() => {
     const nq = normalizeText(q.trim())
@@ -402,7 +383,7 @@ export default function ExpensesPage() {
         normalizeText(e.counterparty || '').includes(nq) ||
         normalizeText(e.subcategory || '').includes(nq) ||
         normalizeText(e.notes || '').includes(nq) ||
-        normalizeText(CATEGORIES.find((c) => c.value === e.category)?.label || e.category).includes(nq)
+        normalizeText(nombreCategoria(e.category)).includes(nq)
     )
   }, [monthItems, q])
 
@@ -424,16 +405,6 @@ export default function ExpensesPage() {
     // promete verlas, así que se limpia la búsqueda en vez de dejar una tabla que parece vacía.
     setQ('')
   }
-
-  const byCategory = useMemo(() => {
-    const map = new Map<string, number>()
-    for (const e of monthItems) {
-      map.set(e.category, (map.get(e.category) || 0) + Number(e.amount || 0))
-    }
-    return CATEGORIES.map((c) => ({ ...c, amount: map.get(c.value) || 0 }))
-      .filter((c) => c.amount > 0)
-      .sort((a, b) => b.amount - a.amount)
-  }, [monthItems])
 
   const updateStatus = async (id: string, next: Expense['status']) => {
     const prev = items
@@ -562,7 +533,7 @@ export default function ExpensesPage() {
       let invoiceUrl: string | null = null
       try {
         // Prefijo tenant_id/: permite que la política de Storage valide pertenencia por la ruta.
-        const path = `${tenantId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${file.name}`
+        const path = `${tenantId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${nombreParaAlmacen(file.name)}`
         const { error: uploadError } = await supabase.storage.from('facturas').upload(path, file)
         if (uploadError) {
           return { ok: false, error: `No se pudo subir el archivo: ${uploadError.message}` }
@@ -636,7 +607,7 @@ export default function ExpensesPage() {
     setAttachingId(expenseId)
     try {
       const supabase = createClient()
-      const path = `${tenantId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${file.name}`
+      const path = `${tenantId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${nombreParaAlmacen(file.name)}`
       const { error: uploadError } = await supabase.storage.from('facturas').upload(path, file)
       if (uploadError) {
         toast.error('No se pudo subir la factura', { description: uploadError.message })
@@ -673,7 +644,21 @@ export default function ExpensesPage() {
     if (fileInputRef.current) fileInputRef.current.value = ''
   }
 
-  const create = async () => {
+  const [guardando, setGuardando] = useState(false)
+  /** Un segundo clic mientras guarda creaba el gasto dos veces. */
+  const guardar = async (fn: () => Promise<void>) => {
+    if (guardando) return
+    setGuardando(true)
+    try {
+      await fn()
+    } catch {
+      toast.error('No se ha guardado: no hay conexión')
+    } finally {
+      setGuardando(false)
+    }
+  }
+
+  const crearGasto = async () => {
     if (!ne.concept.trim()) {
       toast.error('Pon un concepto')
       return
@@ -692,15 +677,19 @@ export default function ExpensesPage() {
     let invoiceUrl: string | null = null
     if (aiFile) {
       try {
-        const path = `${tenantId}/${Date.now()}-${aiFile.name}`
+        const path = `${tenantId}/${Date.now()}-${nombreParaAlmacen(aiFile.name)}`
         const { error: uploadError } = await supabase.storage.from('facturas').upload(path, aiFile)
         if (uploadError) {
-          toast.error('No se pudo subir la factura al storage', { description: uploadError.message })
-        } else {
-          invoiceUrl = path
+          // Se para aquí: crear el gasto igualmente lo dejaba sin su factura y sin que se notara.
+          toast.error('No se pudo subir la factura, el gasto no se ha creado', { description: uploadError.message })
+          return
         }
+        invoiceUrl = path
       } catch (err) {
-        toast.error('No se pudo subir la factura', { description: err instanceof Error ? err.message : undefined })
+        toast.error('No se pudo subir la factura, el gasto no se ha creado', {
+          description: err instanceof Error ? err.message : undefined,
+        })
+        return
       }
     }
 
@@ -772,7 +761,7 @@ export default function ExpensesPage() {
     setEe(emptyEditForm)
   }
 
-  const saveEdit = async () => {
+  const guardarCambios = async () => {
     if (!editing) return
     if (!ee.concept.trim()) {
       toast.error('Pon un concepto')
@@ -817,25 +806,22 @@ export default function ExpensesPage() {
     if (!confirm('¿Borrar este gasto? Esta acción no se puede deshacer.')) return
     const supabase = createClient()
 
-    if (e.invoice_url) {
-      const path = extractStoragePath(e.invoice_url)
-      if (path) {
-        const { error: storageError } = await supabase.storage.from('facturas').remove([path])
-        if (storageError) {
-          toast.error('No se pudo borrar el archivo de la factura, se borrará el gasto igualmente', {
-            description: storageError.message,
-          })
-        }
-      }
-    }
-
     const prev = items
     setItems((cur) => cur.filter((it) => it.id !== e.id))
-    const { error } = await supabase.from('expenses').delete().eq('id', e.id)
-    if (error) {
-      toast.error('No se pudo borrar el gasto', { description: error.message })
+    // Primero el gasto y después su archivo: al revés, si el gasto no se podía borrar se quedaba sin factura.
+    const { data, error } = await supabase.from('expenses').delete().eq('id', e.id).select('id')
+    if (error || !data?.length) {
+      toast.error('No se pudo borrar el gasto', { description: error?.message ?? 'No tienes permiso para borrarlo' })
       setItems(prev)
-    } else toast.success('Gasto borrado')
+      return
+    }
+    toast.success('Gasto borrado')
+    const path = e.invoice_url ? extractStoragePath(e.invoice_url) : null
+    if (path) {
+      const { error: storageError } = await supabase.storage.from('facturas').remove([path])
+      if (storageError)
+        toast.warning('El archivo de la factura no se pudo borrar', { description: storageError.message })
+    }
   }
 
   const generateMonth = async () => {
@@ -847,7 +833,11 @@ export default function ExpensesPage() {
         toast.error('No se pudieron generar los gastos del mes', { description: data?.error || res.statusText })
         return
       }
-      toast.success(`Generados ${data.inserted} gastos de ${data.period}`)
+      toast.success(
+        data.inserted
+          ? `${data.inserted === 1 ? '1 gasto creado' : `${data.inserted} gastos creados`} de ${data.period}`
+          : `Los gastos de ${data.period} ya estaban creados`
+      )
       load()
     } catch (err) {
       toast.error('Error al generar los gastos del mes', {
@@ -862,15 +852,10 @@ export default function ExpensesPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
-            <Wallet className="w-6 h-6 text-brand-400" /> Gastos
-          </h1>
-          <p className="text-muted-foreground text-sm mt-1">
-            Gastos registrados. El P&L incorpora además comisiones del equipo y costes de pasarela.
-          </p>
+          <h1 className="text-2xl font-bold text-foreground">Gastos</h1>
+          <p className="text-muted-foreground text-sm mt-1">Qué se ha gastado, qué falta por pagar y con qué factura</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <SearchBox value={q} onChange={setQ} placeholder="Buscar concepto, proveedor..." className="w-64" />
           <input
             ref={fileInputRef}
             type="file"
@@ -886,53 +871,56 @@ export default function ExpensesPage() {
             className="hidden"
             onChange={onAttachInputChange}
           />
-          <button
-            onClick={() => fileInputRef.current?.click()}
-            disabled={analyzing || !!bulkProgress?.some((b) => b.status === 'analizando')}
-            className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm bg-muted border border-border text-foreground hover:border-brand-500 disabled:opacity-60"
-          >
-            <Sparkles className="w-4 h-4 text-brand-400" /> {analyzing ? 'Analizando factura…' : 'Subir factura con IA'}
-          </button>
-          <button
-            onClick={generateMonth}
-            disabled={generating}
-            className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm bg-muted border border-border text-foreground hover:border-brand-500 disabled:opacity-60"
-          >
-            <RefreshCw className={`w-4 h-4 text-brand-400 ${generating ? 'animate-spin' : ''}`} />{' '}
-            {generating ? 'Generando…' : 'Generar gastos del mes'}
-          </button>
-          <button
-            onClick={() => setShowNew(true)}
-            className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm bg-primary text-primary-foreground hover:bg-primary/90"
-          >
-            <Plus className="w-4 h-4" /> Nuevo gasto
-          </button>
+          {canManage && (
+            <>
+              <Button
+                variant="outline"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={analyzing || !!bulkProgress?.some((b) => b.status === 'analizando')}
+              >
+                <Sparkles /> {analyzing ? 'Leyendo factura…' : 'Subir facturas'}
+              </Button>
+              <Button onClick={() => setShowNew(true)}>
+                <Plus /> Nuevo gasto
+              </Button>
+              <MenuFila
+                etiqueta="Más acciones"
+                acciones={[
+                  {
+                    texto: generating ? 'Creando…' : 'Crear los gastos fijos de este mes',
+                    onClick: () => void generateMonth(),
+                    disabled: generating,
+                  },
+                ]}
+              />
+            </>
+          )}
         </div>
       </div>
 
-      <PeriodFilterBar
-        // PeriodFilterBar encapsula el DateRangeCalendarPopover sin duplicar el filtro temporal.
-        preset={periodPreset}
-        onPresetChange={setPeriodPreset}
-        customFrom={customFrom}
-        customTo={customTo}
-        onCustomFromChange={setCustomFrom}
-        onCustomToChange={setCustomTo}
-        onExport={handleExportCSV}
-        porMeses
-      />
-
-      <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <Info className="w-3.5 h-3.5" /> Los sueldos del equipo y los gastos recurrentes mensuales se generan
-        automáticamente el día 1 de cada mes, o al pulsar &quot;Generar gastos del mes&quot;. Es idempotente: no duplica
-        gastos ya generados.
-      </p>
+      <div className="flex flex-wrap items-center gap-3">
+        <SearchBox value={q} onChange={setQ} placeholder="Concepto o proveedor…" className="w-full sm:w-64" />
+        <PeriodFilterBar
+          // PeriodFilterBar encapsula el DateRangeCalendarPopover sin duplicar el filtro temporal.
+          preset={periodPreset}
+          onPresetChange={setPeriodPreset}
+          customFrom={customFrom}
+          customTo={customTo}
+          onCustomFromChange={setCustomFrom}
+          onCustomToChange={setCustomTo}
+          porMeses
+          enLinea
+        />
+        <Button variant="outline" onClick={handleExportCSV} className="sm:ml-auto">
+          <Download /> Exportar CSV
+        </Button>
+      </div>
 
       {bulkProgress && (
         <div className="bg-card/50 border border-border rounded-lg p-4 space-y-2">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold text-foreground flex items-center gap-1.5">
-              <Sparkles className="w-4 h-4 text-brand-400" /> Subida masiva de facturas
+              <Sparkles className="w-4 h-4 text-brand-400" /> Leyendo tus facturas
             </h3>
             {!bulkProgress.some((b) => b.status === 'analizando') && (
               <button onClick={() => setBulkProgress(null)} className="text-muted-foreground hover:text-foreground">
@@ -944,7 +932,7 @@ export default function ExpensesPage() {
             {bulkProgress.map((b, i) => (
               <li key={`${b.name}-${i}`} className="flex items-center gap-2">
                 {b.status === 'analizando' && <span className="text-brand-300">Analizando…</span>}
-                {b.status === 'guardada' && <span className="text-emerald-400">Guardada</span>}
+                {b.status === 'guardada' && <span className="text-foreground">Guardada</span>}
                 {b.status === 'error' && <span className="text-red-400">Error{b.error ? `: ${b.error}` : ''}</span>}
                 <span className="text-muted-foreground truncate">{b.name}</span>
               </li>
@@ -962,286 +950,254 @@ export default function ExpensesPage() {
           </div>
           <Skeleton className="h-64" />
         </div>
+      ) : fallo ? (
+        <div className="rounded-lg border border-border p-8 text-center text-sm" role="alert">
+          <p>No se han podido cargar los gastos.</p>
+          <p className="mt-1 text-xs text-muted-foreground">{fallo}</p>
+          <button type="button" onClick={load} className="mt-3 text-brand-400 hover:underline">
+            Reintentar
+          </button>
+        </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <TrendChart
-              title="Gasto en el periodo"
-              data={serieDiaria}
-              previousTotal={gastoPeriodoAnterior}
-              format={(n) => formatCurrency(n)}
-            />
-            <ShareDonut data={gastoPorCategoria} totalLabel="Gasto por categoría" format={(n) => formatCurrency(n)} />
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
-            <div className="bg-card/50 border border-border rounded-lg p-4">
-              <p className="text-xs text-muted-foreground uppercase tracking-wide">Gastos registrados</p>
-              <p className="text-xl font-bold text-foreground mt-1">{formatCurrency(totals.total)}</p>
-              <KpiDelta current={totals.total} previous={previousTotals.total} hasPrevious={hasPreviousPeriod} />
-            </div>
-            <div className="bg-card/50 border border-border rounded-lg p-4">
-              <p className="text-xs text-muted-foreground uppercase tracking-wide">Total pagado</p>
-              <p className="text-xl font-bold text-emerald-400 mt-1">{formatCurrency(totals.pagado)}</p>
-              <KpiDelta current={totals.pagado} previous={previousTotals.pagado} hasPrevious={hasPreviousPeriod} />
-            </div>
-            <div className="bg-card/50 border border-border rounded-lg p-4">
-              <p className="text-xs text-muted-foreground uppercase tracking-wide">En revisión</p>
-              <p className="text-xl font-bold text-amber-400 mt-1">{formatCurrency(totals.enRevision)}</p>
-            </div>
-            <div className="bg-card/50 border border-border rounded-lg p-4">
-              <p className="text-xs text-muted-foreground uppercase tracking-wide">Total pendiente</p>
-              <p className="text-xl font-bold text-red-400 mt-1">{formatCurrency(totals.pendiente)}</p>
-              <KpiDelta
-                current={totals.pendiente}
-                previous={previousTotals.pendiente}
-                hasPrevious={hasPreviousPeriod}
-              />
-            </div>
-            <div className="bg-card/50 border border-border rounded-lg p-4">
-              <p className="text-xs text-muted-foreground uppercase tracking-wide">Gasto recurrente mensual</p>
-              <p className="text-xl font-bold text-brand-400 mt-1">{formatCurrency(totals.recurrenteMensual)}</p>
-              <KpiDelta
-                current={totals.recurrenteMensual}
-                previous={previousTotals.recurrenteMensual}
-                hasPrevious={hasPreviousPeriod}
-              />
-            </div>
-          </div>
-
-          <div className="bg-card/50 border border-border rounded-lg p-4">
-            <h3 className="text-sm font-semibold text-foreground mb-3">Desglose por categoría</h3>
-            {byCategory.length === 0 ? (
-              <p className="text-xs text-muted-foreground">Sin gastos este mes</p>
-            ) : (
-              <div className="space-y-3">
-                {byCategory.map((c) => {
-                  const pct = totals.total > 0 ? (c.amount / totals.total) * 100 : 0
-                  return (
-                    <div key={c.value}>
-                      <div className="flex items-center justify-between text-xs mb-1">
-                        <span className="text-foreground font-medium">{c.label}</span>
-                        <span className="text-muted-foreground">
-                          {formatCurrency(c.amount)} · {pct.toFixed(1)}%
-                        </span>
-                      </div>
-                      <div className="h-2 bg-muted rounded-full overflow-hidden">
-                        <div className="h-full bg-brand-500 rounded-full" style={{ width: `${Math.min(100, pct)}%` }} />
-                      </div>
-                    </div>
-                  )
-                })}
+          <div className="grid gap-4 lg:grid-cols-2">
+            <section className="dashboard-card min-w-0 p-5" aria-label="Gasto del periodo">
+              <h2 className="text-sm font-semibold">Gastado en el periodo</h2>
+              <p className="mt-2 flex flex-wrap items-baseline gap-x-3">
+                <span className="text-3xl font-bold tracking-tight tabular-nums">{sinDecimales(totals.total)}</span>
+                {cambio && <span className="text-sm text-muted-foreground">{cambio}</span>}
+              </p>
+              <div className="mt-4 flex h-2.5 gap-1 overflow-hidden rounded-full bg-foreground/[0.07]" aria-hidden>
+                {estados
+                  .filter((x) => x.importe > 0)
+                  .map((x) => (
+                    <span
+                      key={x.key}
+                      style={{ width: `${(x.importe / totals.total) * 100}%`, background: TONO[STATUS_TONO[x.key]] }}
+                    />
+                  ))}
               </div>
-            )}
+              <dl className="mt-4 space-y-2.5 text-sm">
+                {estados.map((x) => (
+                  <div key={x.key} className="flex items-center gap-2">
+                    <span
+                      className="h-2 w-2 shrink-0 rounded-full"
+                      style={{ background: TONO[STATUS_TONO[x.key]] }}
+                      aria-hidden
+                    />
+                    <dt>{STATUS_LABELS[x.key]}</dt>
+                    <dd className="ml-auto font-semibold tabular-nums">{formatCurrency(x.importe)}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="mt-4 flex flex-wrap justify-between gap-x-3 border-t border-border pt-3 text-sm">
+                <span className="text-muted-foreground">Gastos fijos al mes</span>
+                <span className="font-semibold tabular-nums">{formatCurrency(totals.recurrenteMensual)}</span>
+                <span className="w-full text-xs text-muted-foreground">
+                  Los sueldos y los gastos fijos se crean solos el día 1.
+                </span>
+              </p>
+            </section>
+            <section className="dashboard-card min-w-0 p-5" aria-label="Gasto por categoría">
+              <h2 className="text-sm font-semibold">En qué se va</h2>
+              {gastoPorCategoria.length ? (
+                <ul className="mt-5 space-y-3.5">
+                  {gastoPorCategoria.map((c) => (
+                    <BarraFila key={c.label} etiqueta={c.label} pct={(c.value / gastoPorCategoria[0].value) * 100}>
+                      <span className="font-medium text-foreground">{sinDecimales(c.value)}</span>{' '}
+                      {formatPercent((c.value / totals.total) * 100, 0)}
+                    </BarraFila>
+                  ))}
+                </ul>
+              ) : (
+                <p className="py-14 text-center text-sm text-muted-foreground">Sin gastos en este periodo.</p>
+              )}
+            </section>
           </div>
 
-          {revisarFuera.length > 0 && (
-            <div className="flex flex-wrap items-start gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
-              <Info className="mt-0.5 w-3.5 h-3.5 shrink-0" />
-              <span className="flex-1 min-w-0">
-                {revisarFuera.length === 1
-                  ? 'Hay 1 gasto por revisar con fecha fuera de este periodo'
-                  : `Hay ${formatNumber(revisarFuera.length)} gastos por revisar con fecha fuera de este periodo`}
-                . No se listan aquí ni suman en los totales del periodo:{' '}
-                {/* Sin fechas legibles no hay rango que ofrecer; el recuento se queda igual, sin un botón inútil. */}
-                {rangoRevision ? (
-                  <button
-                    type="button"
-                    onClick={verLosDeFuera}
-                    className="font-medium underline underline-offset-2 hover:text-amber-200"
-                  >
-                    ver el periodo que los contiene
-                  </button>
-                ) : (
-                  'cambia el rango de fechas para verlos'
-                )}
-                . La factura de un colaborador se fecha en su mes de pago (lo generado en un mes se paga el siguiente).
-              </span>
-            </div>
+          {serieDiaria.length > 1 && (
+            <Plegado titulo="Día a día" resumen={`${formatNumber(serieDiaria.length)} días con gasto`}>
+              <TrendChart
+                title="Gasto en el periodo"
+                data={serieDiaria}
+                previousTotal={gastoPeriodoAnterior}
+                format={(n) => formatCurrency(n)}
+              />
+            </Plegado>
           )}
 
-          <div className="bg-card/50 border border-border rounded-lg overflow-hidden">
-            {visibleItems.length === 0 ? (
-              <div className="p-8 text-center text-muted-foreground text-sm">
-                {monthItems.length === 0
-                  ? 'No hay gastos registrados para este mes'
-                  : 'Ningún gasto coincide con la búsqueda'}
-              </div>
-            ) : (
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border text-left text-xs text-muted-foreground uppercase tracking-wide">
-                    <th className="px-4 py-3 font-medium">Concepto</th>
-                    <th className="px-4 py-3 font-medium">Categoría</th>
-                    <th className="px-4 py-3 font-medium">Importe</th>
-                    <th className="px-4 py-3 font-medium">Fecha</th>
-                    <th className="px-4 py-3 font-medium">Estado</th>
-                    <th className="px-4 py-3 font-medium">Revisión</th>
-                    {canManage && <th className="px-4 py-3 font-medium">Acciones</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {visibleItems.map((e) => {
-                    const isExpanded = expandedInvoiceId === e.id
-                    return (
-                      <Fragment key={e.id}>
-                        <tr
-                          onClick={() => setExpandedInvoiceId((cur) => (cur === e.id ? null : e.id))}
-                          className="border-b border-border/50 hover:bg-card/50 cursor-pointer"
-                        >
-                          <td className="px-4 py-3 text-foreground">
-                            {e.concept}
-                            {e.recurring && (
-                              <span className="ml-2 text-3xs px-1.5 py-0.5 rounded bg-brand-500/20 text-brand-300 border border-brand-500/30">
-                                recurrente
-                              </span>
-                            )}
-                            {e.auto_source && (
-                              <span className="ml-2 text-3xs px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-500/30">
-                                auto
-                              </span>
-                            )}
-                            {e.needs_review && (
-                              <span className="ml-2 text-3xs px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                                Revisar
-                              </span>
-                            )}
-                            {e.invoice_url && (
-                              <span
-                                title="Ver factura"
-                                className={`ml-2 inline-flex items-center ${isExpanded ? 'text-brand-400' : 'text-muted-foreground'}`}
-                              >
-                                <Paperclip className="w-3.5 h-3.5" />
-                              </span>
-                            )}
-                          </td>
-                          <td className="px-4 py-3">
-                            <span className="text-xs px-2 py-1 rounded bg-muted text-foreground">
-                              {CATEGORIES.find((c) => c.value === e.category)?.label || e.category}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3 text-foreground font-medium">{formatCurrency(e.amount)}</td>
-                          <td className="px-4 py-3 text-muted-foreground">{formatDate(e.expense_date)}</td>
-                          <td className="px-4 py-3" onClick={(ev) => ev.stopPropagation()}>
-                            <select
-                              value={e.status}
-                              onChange={(ev) => updateStatus(e.id, ev.target.value as Expense['status'])}
-                              disabled={!canManage}
-                              title={STATUS_LABELS[e.status]}
-                              className={`text-xs pl-2 pr-6 py-1 rounded border transition-colors cursor-pointer disabled:cursor-default disabled:opacity-90 ${STATUS_COLORS[e.status]}`}
-                            >
-                              {STATUS_OPTIONS.map((s) => (
-                                <option key={s.value} value={s.value} className="bg-card text-foreground">
-                                  {s.label}
-                                </option>
-                              ))}
-                            </select>
-                          </td>
-                          <td className="px-4 py-3" onClick={(ev) => ev.stopPropagation()}>
-                            {e.needs_review ? (
-                              <button
-                                onClick={() => toggleReview(e.id)}
-                                className="text-xs px-2 py-1 rounded border bg-brand-500/20 text-brand-300 border-brand-500/30 hover:bg-brand-500/30 flex items-center gap-1"
-                              >
-                                <ShieldCheck className="w-3 h-3" /> Confirmar
-                              </button>
-                            ) : (
-                              <span className="text-xs text-muted-foreground">—</span>
-                            )}
-                          </td>
-                          {canManage && (
-                            <td className="px-4 py-3" onClick={(ev) => ev.stopPropagation()}>
-                              <div className="flex items-center gap-2">
-                                <button
-                                  onClick={() => openEdit(e)}
-                                  title="Editar"
-                                  className="text-muted-foreground hover:text-brand-400"
-                                >
-                                  <Edit2 className="w-4 h-4" />
-                                </button>
-                                <button
-                                  onClick={() => removeExpense(e)}
-                                  title="Borrar"
-                                  className="text-muted-foreground hover:text-red-400"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
-                              </div>
-                            </td>
-                          )}
-                        </tr>
-                        {isExpanded && (
-                          <tr className="border-b border-border/50 bg-muted/30">
-                            <td colSpan={canManage ? 7 : 6} className="px-4 py-4">
-                              <div className="mb-3 rounded border border-border bg-card/60 p-3 text-xs space-y-1">
-                                <p className="font-medium text-foreground">
-                                  Identidad del emisor y trazabilidad del pago
-                                </p>
-                                <p className="text-muted-foreground">
-                                  Origen: {origenGasto(e, users)}
-                                  {e.created_at ? ` · creado el ${formatDate(e.created_at)}` : ''}
-                                </p>
-                                {(e.invoice_number || e.invoice_due_date) && (
-                                  <p className="text-muted-foreground">
-                                    Factura: {e.invoice_number ?? '—'}
-                                    {e.invoice_due_date ? ` · vence ${formatDate(e.invoice_due_date)}` : ''}
-                                  </p>
-                                )}
-                                {(e.counterparty_tax_id || e.counterparty_address) && (
-                                  <p className="text-muted-foreground">
-                                    {e.counterparty_tax_id ? `NIF/CIF: ${e.counterparty_tax_id}` : ''}
-                                    {e.counterparty_address
-                                      ? `${e.counterparty_tax_id ? ' · ' : ''}${e.counterparty_address}`
-                                      : ''}
-                                  </p>
-                                )}
-                                {(e.counterparty_bank_account || e.counterparty_bank_name) && (
-                                  <p className="text-muted-foreground">
-                                    Cuenta del emisor: {e.counterparty_bank_account ?? '—'}
-                                    {e.counterparty_bank_name ? ` (${e.counterparty_bank_name})` : ''} — confirmada por
-                                    humanos antes de pagar
-                                  </p>
-                                )}
-                                {(e.paid_at || e.paid_from_account || e.payment_reference) && (
-                                  <p className="text-muted-foreground">
-                                    Pago: {e.paid_at ? formatDate(e.paid_at) : 'sin fecha'}
-                                    {e.paid_from_account ? ` desde ${e.paid_from_account}` : ''}
-                                    {e.payment_reference ? ` · ref. ${e.payment_reference}` : ''}
-                                  </p>
-                                )}
-                              </div>
-                              {e.invoice_url ? (
-                                <InvoicePreview
-                                  path={extractStoragePath(e.invoice_url) ?? e.invoice_url}
-                                  title={`Factura ${e.concept}`}
-                                />
-                              ) : (
-                                <div className="flex items-center gap-3" onClick={(ev) => ev.stopPropagation()}>
-                                  <p className="text-xs text-muted-foreground">Sin factura adjunta</p>
-                                  {canManage && (
-                                    <button
-                                      onClick={() => {
-                                        setAttachTargetId(e.id)
-                                        attachInputRef.current?.click()
-                                      }}
-                                      disabled={attachingId === e.id}
-                                      className="text-xs px-2 py-1 rounded-md border border-brand-500/30 bg-brand-500/10 text-brand-300 hover:bg-brand-500/20 disabled:opacity-50"
-                                    >
-                                      {attachingId === e.id ? 'Subiendo…' : 'Subir factura'}
-                                    </button>
-                                  )}
-                                </div>
-                              )}
-                            </td>
-                          </tr>
-                        )}
-                      </Fragment>
-                    )
-                  })}
-                </tbody>
-              </table>
+          {revisarFuera.length > 0 && (
+            <Aviso
+              titulo={
+                revisarFuera.length === 1
+                  ? 'Hay 1 gasto por revisar con fecha fuera de este periodo'
+                  : `Hay ${formatNumber(revisarFuera.length)} gastos por revisar con fecha fuera de este periodo`
+              }
+              accion={
+                /* Sin fechas legibles no hay rango que ofrecer; el recuento se queda igual, sin un botón inútil. */
+                rangoRevision && (
+                  <button type="button" onClick={verLosDeFuera} className="text-sm text-brand-400 hover:underline">
+                    Verlos
+                  </button>
+                )
+              }
+            >
+              No se listan aquí ni suman en los totales del periodo. La factura de un colaborador se fecha en el mes en
+              que se le paga.
+            </Aviso>
+          )}
+
+          <Tabla columnas={['Gasto', 'Categoría', 'Fecha', 'Importe', 'Estado', '']} minimo="min-w-[760px]">
+            {!visibleItems.length && (
+              <FilaVacia columnas={6}>
+                {monthItems.length === 0 ? 'No hay gastos en este periodo.' : 'Ningún gasto coincide con la búsqueda.'}
+              </FilaVacia>
             )}
-          </div>
+            {visibleItems.map((e) => {
+              const isExpanded = expandedInvoiceId === e.id
+              const abrir = () => setExpandedInvoiceId((cur) => (cur === e.id ? null : e.id))
+              const detalle = [
+                e.counterparty,
+                e.recurring && 'fijo',
+                e.auto_source && 'creado solo',
+                !e.invoice_url && 'sin factura',
+              ]
+                .filter(Boolean)
+                .join(' · ')
+              return (
+                <Fragment key={e.id}>
+                  <FilaFicha href={null} onAbrir={abrir} aria-expanded={isExpanded}>
+                    <td className="max-w-80 p-3">
+                      <Persona href={null} onAbrir={abrir} nombre={e.concept} detalle={detalle} />
+                    </td>
+                    <td className="p-3 text-muted-foreground">{nombreCategoria(e.category)}</td>
+                    <td className="p-3 whitespace-nowrap text-muted-foreground">{formatDate(e.expense_date)}</td>
+                    <td className="p-3 font-medium whitespace-nowrap tabular-nums">{formatCurrency(e.amount)}</td>
+                    <td className="p-3" onClick={(ev) => ev.stopPropagation()}>
+                      <div className="flex items-center gap-2">
+                        {canManage ? (
+                          <Select
+                            value={e.status}
+                            onValueChange={(v) => void updateStatus(e.id, v as Expense['status'])}
+                          >
+                            <SelectTrigger className="h-8 w-36 text-xs" aria-label={`Estado de ${e.concept}`}>
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {STATUS_OPTIONS.map((st) => (
+                                <SelectItem key={st.value} value={st.value}>
+                                  <span className="flex items-center gap-2">
+                                    <span
+                                      className="h-1.5 w-1.5 rounded-full"
+                                      style={{ background: TONO[STATUS_TONO[st.value]] }}
+                                      aria-hidden
+                                    />
+                                    {st.label}
+                                  </span>
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        ) : (
+                          <Estado tono={STATUS_TONO[e.status]}>{STATUS_LABELS[e.status]}</Estado>
+                        )}
+                        {e.needs_review && <Estado tono="ambar">Revisar</Estado>}
+                      </div>
+                    </td>
+                    <td className="p-3" onClick={(ev) => ev.stopPropagation()}>
+                      <div className="flex justify-end">
+                        <MenuFila
+                          etiqueta={`Acciones de ${e.concept}`}
+                          acciones={
+                            canManage
+                              ? [
+                                  e.needs_review && {
+                                    texto: 'Dar por revisado',
+                                    onClick: () => void toggleReview(e.id),
+                                  },
+                                  { texto: 'Editar', onClick: () => openEdit(e) },
+                                  !e.invoice_url && {
+                                    texto: attachingId === e.id ? 'Subiendo…' : 'Subir factura',
+                                    onClick: () => {
+                                      setAttachTargetId(e.id)
+                                      attachInputRef.current?.click()
+                                    },
+                                  },
+                                  { texto: 'Borrar', onClick: () => void removeExpense(e), peligro: true },
+                                ]
+                              : []
+                          }
+                        />
+                      </div>
+                    </td>
+                  </FilaFicha>
+                  {isExpanded && (
+                    <tr className="border-b border-border/50 bg-muted/30">
+                      <td colSpan={6} className="px-4 py-4">
+                        <div className="mb-3 rounded border border-border bg-card/60 p-3 text-xs space-y-1">
+                          <p className="font-medium text-foreground">Quién emite la factura y cómo se pagó</p>
+                          <p className="text-muted-foreground">
+                            Origen: {origenGasto(e, users)}
+                            {e.created_at ? ` · creado el ${formatDate(e.created_at)}` : ''}
+                          </p>
+                          {(e.invoice_number || e.invoice_due_date) && (
+                            <p className="text-muted-foreground">
+                              Factura: {e.invoice_number ?? '—'}
+                              {e.invoice_due_date ? ` · vence ${formatDate(e.invoice_due_date)}` : ''}
+                            </p>
+                          )}
+                          {(e.counterparty_tax_id || e.counterparty_address) && (
+                            <p className="text-muted-foreground">
+                              {e.counterparty_tax_id ? `NIF/CIF: ${e.counterparty_tax_id}` : ''}
+                              {e.counterparty_address
+                                ? `${e.counterparty_tax_id ? ' · ' : ''}${e.counterparty_address}`
+                                : ''}
+                            </p>
+                          )}
+                          {(e.counterparty_bank_account || e.counterparty_bank_name) && (
+                            <p className="text-muted-foreground">
+                              Cuenta del emisor: {e.counterparty_bank_account ?? '—'}
+                              {e.counterparty_bank_name ? ` (${e.counterparty_bank_name})` : ''} — confirmada por
+                              humanos antes de pagar
+                            </p>
+                          )}
+                          {(e.paid_at || e.paid_from_account || e.payment_reference) && (
+                            <p className="text-muted-foreground">
+                              Pago: {e.paid_at ? formatDate(e.paid_at) : 'sin fecha'}
+                              {e.paid_from_account ? ` desde ${e.paid_from_account}` : ''}
+                              {e.payment_reference ? ` · ref. ${e.payment_reference}` : ''}
+                            </p>
+                          )}
+                        </div>
+                        {e.invoice_url ? (
+                          <InvoicePreview
+                            path={extractStoragePath(e.invoice_url) ?? e.invoice_url}
+                            title={`Factura ${e.concept}`}
+                          />
+                        ) : (
+                          <div className="flex items-center gap-3" onClick={(ev) => ev.stopPropagation()}>
+                            <p className="text-xs text-muted-foreground">Sin factura adjunta</p>
+                            {canManage && (
+                              <button
+                                onClick={() => {
+                                  setAttachTargetId(e.id)
+                                  attachInputRef.current?.click()
+                                }}
+                                disabled={attachingId === e.id}
+                                className="text-xs px-2 py-1 rounded-md border border-brand-500/30 bg-brand-500/10 text-brand-300 hover:bg-brand-500/20 disabled:opacity-50"
+                              >
+                                {attachingId === e.id ? 'Subiendo…' : 'Subir factura'}
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              )
+            })}
+          </Tabla>
         </>
       )}
 
@@ -1256,9 +1212,9 @@ export default function ExpensesPage() {
             </p>
           )}
           {aiExtracted && !analyzing && (
-            <div className="text-xs text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-2 space-y-1">
+            <div className="text-xs text-foreground border border-border rounded-lg px-3 py-2 space-y-1">
               <p className="flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5" /> Datos extraídos con IA — revisa antes de crear
+                <Sparkles className="w-3.5 h-3.5" /> Leído de la factura: repásalo antes de crear
               </p>
               {typeof aiExtracted.confidence === 'number' && (
                 <p className="text-muted-foreground">
@@ -1279,85 +1235,94 @@ export default function ExpensesPage() {
               )}
             </div>
           )}
-          <input
-            value={ne.concept}
-            onChange={(e) => setNe({ ...ne, concept: e.target.value })}
-            placeholder="Concepto"
-            className={cls}
-          />
+          <Campo nombre="Concepto">
+            <input value={ne.concept} onChange={(e) => setNe({ ...ne, concept: e.target.value })} className={cls} />
+          </Campo>
           <div className="grid grid-cols-2 gap-3">
-            <select
-              value={ne.category}
-              onChange={(e) => setNe({ ...ne, category: e.target.value as Expense['category'] })}
-              className={cls}
-            >
-              {CATEGORIES.map((c) => (
-                <option key={c.value} value={c.value}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
-            <input
-              value={ne.subcategory}
-              onChange={(e) => setNe({ ...ne, subcategory: e.target.value })}
-              placeholder="Subcategoría"
-              className={cls}
-            />
+            <Campo nombre="Categoría">
+              <select
+                value={ne.category}
+                onChange={(e) => setNe({ ...ne, category: e.target.value as Expense['category'] })}
+                className={cls}
+              >
+                {CATEGORIES.map((c) => (
+                  <option key={c.value} value={c.value}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+            </Campo>
+            <Campo nombre="Subcategoría">
+              <input
+                value={ne.subcategory}
+                onChange={(e) => setNe({ ...ne, subcategory: e.target.value })}
+                className={cls}
+              />
+            </Campo>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <input
-              type="number"
-              step="0.01"
-              min="0"
-              value={ne.amount}
-              onChange={(e) => setNe({ ...ne, amount: e.target.value })}
-              placeholder="Importe (€)"
-              className={cls}
-            />
-            <input
-              type="date"
-              value={ne.expense_date}
-              onChange={(e) => setNe({ ...ne, expense_date: e.target.value })}
-              className={cls}
-            />
+            <Campo nombre="Importe (€)">
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                value={ne.amount}
+                onChange={(e) => setNe({ ...ne, amount: e.target.value })}
+                className={cls}
+              />
+            </Campo>
+            <Campo nombre="Fecha">
+              <input
+                type="date"
+                value={ne.expense_date}
+                onChange={(e) => setNe({ ...ne, expense_date: e.target.value })}
+                className={cls}
+              />
+            </Campo>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <select
-              value={ne.payment_method}
-              onChange={(e) => setNe({ ...ne, payment_method: e.target.value })}
-              className={cls}
-            >
-              {PAYMENT_METHODS.map((p) => (
-                <option key={p.value} value={p.value}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
-            <select
-              value={ne.status}
-              onChange={(e) => setNe({ ...ne, status: e.target.value as Expense['status'] })}
-              className={cls}
-            >
-              {STATUS_OPTIONS.map((s) => (
-                <option key={s.value} value={s.value}>
-                  {s.label}
-                </option>
-              ))}
-            </select>
+            <Campo nombre="Cómo se paga">
+              <select
+                value={ne.payment_method}
+                onChange={(e) => setNe({ ...ne, payment_method: e.target.value })}
+                className={cls}
+              >
+                {PAYMENT_METHODS.map((p) => (
+                  <option key={p.value} value={p.value}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+            </Campo>
+            <Campo nombre="Estado">
+              <select
+                value={ne.status}
+                onChange={(e) => setNe({ ...ne, status: e.target.value as Expense['status'] })}
+                className={cls}
+              >
+                {STATUS_OPTIONS.map((s) => (
+                  <option key={s.value} value={s.value}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+            </Campo>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <input
-              placeholder="Cuenta propia de pago (ej. BBVA …)"
-              value={ne.paid_from_account}
-              onChange={(e) => setNe({ ...ne, paid_from_account: e.target.value })}
-              className={cls}
-            />
-            <input
-              placeholder="Referencia del pago"
-              value={ne.payment_reference}
-              onChange={(e) => setNe({ ...ne, payment_reference: e.target.value })}
-              className={cls}
-            />
+            <Campo nombre="Cuenta propia de pago (ej. BBVA …)">
+              <input
+                value={ne.paid_from_account}
+                onChange={(e) => setNe({ ...ne, paid_from_account: e.target.value })}
+                className={cls}
+              />
+            </Campo>
+            <Campo nombre="Referencia del pago">
+              <input
+                value={ne.payment_reference}
+                onChange={(e) => setNe({ ...ne, payment_reference: e.target.value })}
+                className={cls}
+              />
+            </Campo>
           </div>
           <p className="text-2xs text-muted-foreground">
             La cuenta bancaria extraída de la factura es la del EMISOR: no demuestra el pago. La cuenta propia y la
@@ -1387,34 +1352,38 @@ export default function ExpensesPage() {
               </select>
             )}
           </div>
-          <input
-            value={ne.counterparty}
-            onChange={(e) => setNe({ ...ne, counterparty: e.target.value })}
-            placeholder="Proveedor / contraparte"
-            className={cls}
-          />
-          <select value={ne.person_id} onChange={(e) => setNe({ ...ne, person_id: e.target.value })} className={cls}>
-            <option value="">— persona (opcional) —</option>
-            {users.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.full_name}
-              </option>
-            ))}
-          </select>
-          <textarea
-            value={ne.notes}
-            onChange={(e) => setNe({ ...ne, notes: e.target.value })}
-            rows={2}
-            placeholder="Notas"
-            className={cls}
-          />
+          <Campo nombre="Proveedor / contraparte">
+            <input
+              value={ne.counterparty}
+              onChange={(e) => setNe({ ...ne, counterparty: e.target.value })}
+              className={cls}
+            />
+          </Campo>
+          <Campo nombre="Persona (opcional)">
+            <select value={ne.person_id} onChange={(e) => setNe({ ...ne, person_id: e.target.value })} className={cls}>
+              <option value="">Nadie en concreto</option>
+              {users.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.full_name}
+                </option>
+              ))}
+            </select>
+          </Campo>
+          <Campo nombre="Notas">
+            <textarea
+              value={ne.notes}
+              onChange={(e) => setNe({ ...ne, notes: e.target.value })}
+              rows={2}
+              className={cls}
+            />
+          </Campo>
           <div className="flex justify-end gap-2 pt-1">
-            <button onClick={resetNewModal} className="px-3 py-2 text-sm text-muted-foreground">
+            <Button variant="ghost" onClick={resetNewModal}>
               Cancelar
-            </button>
-            <button onClick={create} className="px-3 py-2 text-sm bg-primary text-primary-foreground rounded-lg">
+            </Button>
+            <Button onClick={() => void guardar(crearGasto)} disabled={guardando}>
               Crear
-            </button>
+            </Button>
           </div>
         </DialogContent>
       </Dialog>
@@ -1425,96 +1394,115 @@ export default function ExpensesPage() {
             <DialogHeader>
               <DialogTitle className="text-foreground font-semibold">Editar gasto</DialogTitle>
             </DialogHeader>
-            <input
-              value={ee.concept}
-              onChange={(e) => setEe({ ...ee, concept: e.target.value })}
-              placeholder="Concepto"
-              className={cls}
-            />
+            <Campo nombre="Concepto">
+              <input value={ee.concept} onChange={(e) => setEe({ ...ee, concept: e.target.value })} className={cls} />
+            </Campo>
             <div className="grid grid-cols-2 gap-3">
+              <Campo nombre="Categoría">
+                <select
+                  value={ee.category}
+                  onChange={(e) => setEe({ ...ee, category: e.target.value as Expense['category'] })}
+                  className={cls}
+                >
+                  {CATEGORIES.map((c) => (
+                    <option key={c.value} value={c.value}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </Campo>
+              <Campo nombre="Subcategoría">
+                <input
+                  value={ee.subcategory}
+                  onChange={(e) => setEe({ ...ee, subcategory: e.target.value })}
+                  className={cls}
+                />
+              </Campo>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <Campo nombre="Importe (€)">
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={ee.amount}
+                  onChange={(e) => setEe({ ...ee, amount: e.target.value })}
+                  className={cls}
+                />
+              </Campo>
+              <Campo nombre="Fecha">
+                <input
+                  type="date"
+                  value={ee.expense_date}
+                  onChange={(e) => setEe({ ...ee, expense_date: e.target.value })}
+                  className={cls}
+                />
+              </Campo>
+            </div>
+            <Campo nombre="Estado">
               <select
-                value={ee.category}
-                onChange={(e) => setEe({ ...ee, category: e.target.value as Expense['category'] })}
+                value={ee.status}
+                onChange={(e) => setEe({ ...ee, status: e.target.value as Expense['status'] })}
                 className={cls}
               >
-                {CATEGORIES.map((c) => (
-                  <option key={c.value} value={c.value}>
-                    {c.label}
+                {STATUS_OPTIONS.map((s) => (
+                  <option key={s.value} value={s.value}>
+                    {s.label}
                   </option>
                 ))}
               </select>
+            </Campo>
+            <Campo nombre="Proveedor / contraparte">
               <input
-                value={ee.subcategory}
-                onChange={(e) => setEe({ ...ee, subcategory: e.target.value })}
-                placeholder="Subcategoría"
+                value={ee.counterparty}
+                onChange={(e) => setEe({ ...ee, counterparty: e.target.value })}
                 className={cls}
               />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
+            </Campo>
+            <Campo nombre="Cuenta propia de pago">
               <input
-                type="number"
-                step="0.01"
-                min="0"
-                value={ee.amount}
-                onChange={(e) => setEe({ ...ee, amount: e.target.value })}
-                placeholder="Importe (€)"
+                value={ee.paid_from_account}
+                onChange={(e) => setEe({ ...ee, paid_from_account: e.target.value })}
                 className={cls}
               />
+            </Campo>
+            <Campo nombre="Referencia del pago">
               <input
-                type="date"
-                value={ee.expense_date}
-                onChange={(e) => setEe({ ...ee, expense_date: e.target.value })}
+                value={ee.payment_reference}
+                onChange={(e) => setEe({ ...ee, payment_reference: e.target.value })}
                 className={cls}
               />
-            </div>
-            <select
-              value={ee.status}
-              onChange={(e) => setEe({ ...ee, status: e.target.value as Expense['status'] })}
-              className={cls}
-            >
-              {STATUS_OPTIONS.map((s) => (
-                <option key={s.value} value={s.value}>
-                  {s.label}
-                </option>
-              ))}
-            </select>
-            <input
-              value={ee.counterparty}
-              onChange={(e) => setEe({ ...ee, counterparty: e.target.value })}
-              placeholder="Proveedor / contraparte"
-              className={cls}
-            />
-            <input
-              value={ee.paid_from_account}
-              onChange={(e) => setEe({ ...ee, paid_from_account: e.target.value })}
-              placeholder="Cuenta propia de pago"
-              className={cls}
-            />
-            <input
-              value={ee.payment_reference}
-              onChange={(e) => setEe({ ...ee, payment_reference: e.target.value })}
-              placeholder="Referencia del pago"
-              className={cls}
-            />
-            <textarea
-              value={ee.notes}
-              onChange={(e) => setEe({ ...ee, notes: e.target.value })}
-              rows={2}
-              placeholder="Notas"
-              className={cls}
-            />
+            </Campo>
+            <Campo nombre="Notas">
+              <textarea
+                value={ee.notes}
+                onChange={(e) => setEe({ ...ee, notes: e.target.value })}
+                rows={2}
+                className={cls}
+              />
+            </Campo>
             <div className="flex justify-end gap-2 pt-1">
-              <button onClick={closeEdit} className="px-3 py-2 text-sm text-muted-foreground">
+              <Button variant="ghost" onClick={closeEdit}>
                 Cancelar
-              </button>
-              <button onClick={saveEdit} className="px-3 py-2 text-sm bg-primary text-primary-foreground rounded-lg">
+              </Button>
+              <Button onClick={() => void guardar(guardarCambios)} disabled={guardando}>
                 Guardar
-              </button>
+              </Button>
             </div>
           </DialogContent>
         </Dialog>
       )}
     </div>
+  )
+}
+
+/** Rótulo siempre a la vista: con solo el texto de dentro, al escribir ya no se sabe qué campo es. */
+function Campo({ nombre, children }: { nombre: string; children: ReactNode }) {
+  return (
+    <label className="block space-y-1">
+      <span className="text-xs text-muted-foreground">{nombre}</span>
+      {children}
+    </label>
   )
 }
 
