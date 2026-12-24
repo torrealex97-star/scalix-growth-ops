@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { agendasPorReel, aperturaDe, enComun, primeraFrase, vecesLoNormal } from '@/lib/social/que-funciona'
+import {
+  agendasPorReel,
+  aperturaDe,
+  enComun,
+  primeraFrase,
+  vecesLoNormal,
+  veAgendasPorReel,
+} from '@/lib/social/que-funciona'
 
 const reel = (id, views, hook = null, tema = null) => ({
   id,
@@ -57,4 +64,11 @@ test('sin identificador de reel las agendas son desconocidas, no cero', () => {
   )
   assert.equal(m.get(1), 1)
   assert.equal(m.has(2), false)
+})
+
+test('las agendas por reel solo las cuenta quien puede leerlas todas', () => {
+  assert.deepEqual(['admin', 'director', 'manager', 'marketing', 'editor', null].filter(veAgendasPorReel), [
+    'admin',
+    'director',
+  ])
 })

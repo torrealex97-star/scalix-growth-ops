@@ -11,6 +11,7 @@ import {
   enComun,
   primeraFrase,
   TEXTO_APERTURA,
+  veAgendasPorReel,
   vecesLoNormal,
   type ReelMedible,
 } from '@/lib/social/que-funciona'
@@ -18,16 +19,17 @@ import { cn, formatNumber } from '@/lib/utils'
 
 const CON_VIDEO = (r: ReelMedible & { media_url: string | null }) => !!r.media_url
 
-/** Agendas de los reels mejores. `undefined` mientras carga o si falla; `null` si ningún enlace identifica un reel. */
-export function useAgendasPorReel(tenantId: string, reels: ReelMedible[]) {
+/** Agendas de los reels mejores. `undefined` mientras carga, si falla o si el rol no las ve; `null` si ningún enlace identifica un reel. */
+export function useAgendasPorReel(tenantId: string, reels: ReelMedible[], rol: string | null | undefined) {
   const [agendas, setAgendas] = useState<Map<string, number> | null | undefined>(undefined)
   const mejores = useMemo(() => {
     const ids = new Set(enComun(reels).mejores)
     return reels.filter((r) => ids.has(r.id))
   }, [reels])
+  const puede = veAgendasPorReel(rol)
   const clave = mejores.map((r) => r.id).join()
   useEffect(() => {
-    if (!mejores.length) return
+    if (!mejores.length || !puede) return
     const ctl = new AbortController()
     ;(async () => {
       const sb = createClient()
@@ -54,7 +56,7 @@ export function useAgendasPorReel(tenantId: string, reels: ReelMedible[]) {
     return () => ctl.abort()
     // La lista se vuelve a pedir solo si cambian los reels mejores, no en cada render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tenantId, clave])
+  }, [tenantId, clave, puede])
   return agendas
 }
 

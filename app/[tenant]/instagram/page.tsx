@@ -275,7 +275,7 @@ export default function InstagramPage() {
 
   // «Lo normal» y los mejores se miden sobre toda la cuenta, no sobre el filtro de plataforma.
   const veces = useMemo(() => vecesLoNormal(media), [media])
-  const agendas = useAgendasPorReel(tenantId, media)
+  const agendas = useAgendasPorReel(tenantId, media, role)
   const [soloMejores, setSoloMejores] = useState(false)
 
   const sorted = useMemo(() => {

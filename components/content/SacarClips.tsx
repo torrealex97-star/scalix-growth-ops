@@ -61,7 +61,7 @@ export function SacarClips({ video, onCerrar }: { video: VideoCanal; onCerrar: (
 
   const crear = async (c: Clip, i: number) => {
     setCreando(i)
-    const { data, error: e } = await createClient()
+    const { data, error } = await createClient()
       .from('content_items')
       .insert({
         tenant_id: tenantId,
@@ -79,7 +79,7 @@ export function SacarClips({ video, onCerrar }: { video: VideoCanal; onCerrar: (
       .select('id')
       .single()
     setCreando(null)
-    if (e || !data) return void toast.error('No se pudo crear la pieza', { description: e?.message })
+    if (error || !data) return void toast.error('No se pudo crear la pieza', { description: error?.message })
     setCreadas((p) => ({ ...p, [i]: data.id as string }))
   }
 

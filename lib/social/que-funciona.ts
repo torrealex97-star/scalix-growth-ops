@@ -127,3 +127,9 @@ export function agendasPorReel(
   if (!personas.size) return null
   return new Map([...personas].map(([id, cs]) => [id, [...cs].filter((c) => agendados.has(c)).length]))
 }
+
+/**
+ * Solo quien puede leer TODOS los orígenes y citas de la subcuenta. A los demás la base de datos les devuelve una parte o
+ * nada, sin error: contarla daría un número falso o un «sin dato» que no es verdad.
+ */
+export const veAgendasPorReel = (rol: string | null | undefined) => rol === 'admin' || rol === 'director'
