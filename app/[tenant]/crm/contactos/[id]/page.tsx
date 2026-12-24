@@ -56,9 +56,15 @@ import type {
 import { planCuotasDeVenta, type PlanCuotas } from '@/lib/sales/plan-cuotas'
 import type { PasoJourney } from '@/lib/students/journey'
 import type { Qualification, QualificationAnswer } from '@/lib/qualification'
-import { LEAD_STATUS_COLORS, LEAD_STATUS_LABELS } from '@/lib/lead-status'
 import { useSesion, useTenant, useTenantId } from '@/lib/tenant-context'
-import { buildContactTimeline, type TimelineEventType } from '@/lib/contact-timeline'
+import { buildContactTimeline } from '@/lib/contact-timeline'
+import { ContactActivity as ActividadContacto } from '@/components/contacts/ContactActivity'
+import { ContactSidePanel } from '@/components/contacts/ContactSidePanel'
+import { enlaceLlamada, numeroWhatsapp } from '@/lib/crm/enlaces-contacto'
+import { estadoReal, estadoRealMeta, type EstadoReal } from '@/lib/crm/estado-real'
+import { esIntento } from '@/lib/crm/intentos'
+import type { ConversacionContacto } from '@/lib/crm/mensajes-actividad'
+import { puedeEditarContacto, puedeVerMensajes } from '@/lib/crm/permisos-contacto'
 import { isNoShow } from '@/lib/appointments/status'
 import { isLeadership, type AppRole } from '@/lib/auth/permissions'
 import { tenantUsersQuery } from '@/lib/users'
@@ -123,22 +129,6 @@ type AppointmentWithNames = Appointment & {
 }
 
 type SetterOpcion = { id: string; full_name: string }
-
-const TIMELINE_ICON: Record<TimelineEventType, typeof Clock> = {
-  attribution: Link2,
-  created: Clock,
-  appointment: Calendar,
-  transcript: FileText,
-  recording: PlayCircle,
-  activity: Phone,
-  contract: FileText,
-  sale: ShoppingBag,
-  payment: CreditCard,
-  delinquency: AlertCircle,
-  csm: GraduationCap,
-  feedback: MessageSquare,
-  note: StickyNote,
-}
 
 type ContactActivity = {
   id: string
@@ -221,7 +211,12 @@ export default function ContactDetailPage() {
   const [colaboradorDraft, setColaboradorDraft] = useState<string>('__none__')
   const [colaboradorReason, setColaboradorReason] = useState('')
   const [savingColaborador, setSavingColaborador] = useState(false)
-  const [tab, setTab] = useState('info')
+  const [tab, setTab] = useState('timeline')
+  const puedeEditar = puedeEditarContacto(sesion?.rol)
+  const [conversaciones, setConversaciones] = useState<ConversacionContacto[]>([])
+  // Lo calcula el servidor: un closer o un setter solo leen SUS ventas y SUS actividades.
+  const [hecho, setHecho] = useState<EstadoReal | null>(null)
+  const [intentos, setIntentos] = useState<number | null>(null)
 
   // Historial completo del contacto (petición 22-sep): creado, atribución, agendas, grabaciones,
   // transcripciones, ventas, pagos, impagos, CSM, feedback del formulario, notas y contratos —
@@ -234,6 +229,7 @@ export default function ContactDetailPage() {
       payments: collectionsContacto.filter((c) => saleIds.has(c.sale_id)),
       delinquencies: installmentsContacto.filter((i) => saleIds.has(i.sale_id)),
       csmEvents,
+      conversaciones,
       feedback:
         contact?.qualification_updated_at && (contact.qualification as Qualification | null)?.respuestas?.length
           ? {
@@ -253,6 +249,7 @@ export default function ContactDetailPage() {
     collectionsContacto,
     installmentsContacto,
     csmEvents,
+    conversaciones,
   ])
 
   // Desglose de dinero por venta: plan de cuotas (real o previsión) + comisiones generadas.
@@ -277,6 +274,19 @@ export default function ContactDetailPage() {
   const load = async () => {
     const supabase = createClient()
     setLoadError(false)
+
+    const hechosReq = fetch(`/api/${tenant}/evergreen/contacts/estados?id=${id}`)
+      .then(async (r) => (r.ok ? ((await r.json()) as { hechos: Record<string, EstadoReal>; intentos: number }) : null))
+      .catch(() => null)
+    const mensajesReq = puedeVerMensajes(sesion?.rol)
+      ? supabase
+          .from('conversations')
+          .select('id, channel, conversation_messages(id, direction, body, sent_at)')
+          .eq('contact_id', id)
+          .eq('tenant_id', tenantId)
+          .order('sent_at', { referencedTable: 'conversation_messages', ascending: false })
+          .limit(200, { referencedTable: 'conversation_messages' })
+      : null
 
     const [contactRes, attrRes, appRes, csmRes, salesRes, notesRes, activitiesRes, contractsRes, defsRes, colabRes] =
       await Promise.all([
@@ -385,6 +395,14 @@ export default function ContactDetailPage() {
     if (instRes.error) toast.error('Error al cargar las cuotas', { description: instRes.error.message })
     if (collRes.error) toast.error('Error al cargar los cobros', { description: collRes.error.message })
     if (comRes.error) toast.error('Error al cargar las comisiones', { description: comRes.error.message })
+
+    const [hechosRes, mensajesRes] = await Promise.all([hechosReq, mensajesReq])
+    if (!hechosRes)
+      toast.error('No se pudo calcular el estado real', { description: 'Se muestra el último estado guardado.' })
+    if (mensajesRes?.error) toast.error('Error al cargar los mensajes', { description: mensajesRes.error.message })
+    setHecho(hechosRes?.hechos[id] ?? null)
+    setIntentos(hechosRes?.intentos ?? null)
+    setConversaciones((mensajesRes?.data as ConversacionContacto[] | null | undefined) ?? [])
 
     setContact(contactRes.data)
     setAttributions(attrRes.data ?? [])
@@ -555,26 +573,21 @@ export default function ContactDetailPage() {
     await load()
   }
 
-  const handleAddNote = async () => {
-    if (!newNote.trim()) return
-    setSavingNote(true)
+  const guardarNota = async (texto: string): Promise<boolean> => {
     const supabase = createClient()
     const { error } = await supabase.from('contact_notes').insert({
       contact_id: id,
       author_id: sesion?.userId ?? currentUser?.id ?? null,
-      note: newNote.trim(),
+      note: texto,
       tenant_id: tenantId,
     })
 
-    setSavingNote(false)
-
     if (error) {
       toast.error('Error al añadir la nota', { description: error.message })
-      return
+      return false
     }
 
     toast.success('Nota añadida')
-    setNewNote('')
 
     const { data: notesData, error: notesErr } = await supabase
       .from('contact_notes')
@@ -585,9 +598,37 @@ export default function ContactDetailPage() {
     // La nota SÍ se guardó; si falla el refresco no se vacía la lista que ya se veía.
     if (notesErr) {
       toast.error('Nota guardada, pero no se pudo refrescar el historial', { description: notesErr.message })
-      return
+      return true
     }
     setNotes((notesData as ContactNote[]) ?? [])
+    return true
+  }
+
+  const handleAddNote = async () => {
+    if (!newNote.trim()) return
+    setSavingNote(true)
+    const ok = await guardarNota(newNote.trim())
+    setSavingNote(false)
+    if (ok) setNewNote('')
+  }
+
+  const guardarIntento = async (intento: { type: string; result: string; notes: string }): Promise<boolean> => {
+    try {
+      const res = await fetch(`/api/${tenant}/evergreen/contacts/${id}/activities`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...intento, notes: intento.notes || undefined }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok || !data?.activity) throw new Error(data?.error || 'Inténtalo de nuevo')
+      setActivities((prev) => [{ ...data.activity, author: 'Tú' }, ...prev])
+      if (esIntento(data.activity)) setIntentos((n) => (n === null ? n : n + 1))
+      toast.success('Intento registrado')
+      return true
+    } catch (err) {
+      toast.error('No se pudo registrar el intento', { description: err instanceof Error ? err.message : undefined })
+      return false
+    }
   }
 
   const startAppointmentEdit = (appointment: AppointmentWithNames) => {
@@ -735,6 +776,13 @@ export default function ContactDetailPage() {
     contact.promise_fulfilled != null ||
     contact.ttfv_date != null
 
+  const estado = estadoRealMeta(estadoReal(contact.lead_status, hecho))
+  // Las citas vienen de la más reciente a la más antigua: manda la última que tenga a alguien asignado.
+  const setterNombre = appointments.find((a) => a.setter?.full_name)?.setter?.full_name
+  const closerNombre = appointments.find((a) => a.closer?.full_name)?.closer?.full_name
+  const tel = enlaceLlamada(contact.phone)
+  const whatsapp = numeroWhatsapp(contact.phone)
+
   return (
     <div className="p-6 space-y-6">
       {/* Back + Header */}
@@ -750,13 +798,26 @@ export default function ContactDetailPage() {
           <div>
             <div className="flex items-center gap-3 flex-wrap">
               <h1 className="text-2xl font-bold text-foreground">{contact.full_name}</h1>
-              <Badge className={`border text-xs ${LEAD_STATUS_COLORS[contact.lead_status] ?? ''}`}>
-                {LEAD_STATUS_LABELS[contact.lead_status] ?? contact.lead_status}
-              </Badge>
+              <Badge className={`border text-xs ${estado.color}`}>{estado.label}</Badge>
               {contact.lead_score != null && (
                 <Badge className="bg-brand-500/20 text-brand-400 border-brand-500/30 border text-xs">
                   Lead score: {contact.lead_score}
                 </Badge>
+              )}
+              {(setterNombre || closerNombre) && (
+                <p className="text-sm text-muted-foreground">
+                  {setterNombre && (
+                    <>
+                      Setter <span className="font-medium text-foreground">{setterNombre}</span>
+                    </>
+                  )}
+                  {setterNombre && closerNombre && ' · '}
+                  {closerNombre && (
+                    <>
+                      Closer <span className="font-medium text-foreground">{closerNombre}</span>
+                    </>
+                  )}
+                </p>
               )}
             </div>
             <div className="flex items-center gap-4 mt-2 flex-wrap">
@@ -808,12 +869,41 @@ export default function ContactDetailPage() {
                 </span>
               )}
             </div>
+            <div className="mt-4 flex flex-wrap gap-2">
+              {tel && (
+                <Button asChild variant="outline" size="sm">
+                  <a href={tel}>
+                    <Phone className="h-4 w-4" /> Llamar
+                  </a>
+                </Button>
+              )}
+              {whatsapp && (
+                <Button asChild variant="outline" size="sm">
+                  <a href={`https://wa.me/${whatsapp}`} target="_blank" rel="noreferrer">
+                    <MessageSquare className="h-4 w-4" /> WhatsApp
+                  </a>
+                </Button>
+              )}
+              {contact.email && (
+                <Button asChild variant="outline" size="sm">
+                  <a href={`mailto:${contact.email}`}>
+                    <Mail className="h-4 w-4" /> Email
+                  </a>
+                </Button>
+              )}
+              {puedeEditar && (
+                <Button asChild size="sm">
+                  <Link href={`/${tenant}/crm/agendas?nueva=${contact.id}`}>
+                    <Calendar className="h-4 w-4" /> Agendar
+                  </Link>
+                </Button>
+              )}
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Tabs — INFORMACIÓN PRIMERO (estilo top CRMs: HubSpot/Salesforce/Pipedrive abren la
-          ficha en la vista 360º del contacto; el timeline queda como segundo tab, no al revés). */}
+      {/* Abre en la actividad con los datos al lado: es donde se trabaja. «Información» conserva todos los campos. */}
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="bg-card border border-border">
           <TabsTrigger value="info">Información</TabsTrigger>
@@ -845,56 +935,20 @@ export default function ContactDetailPage() {
         {/* Timeline unificada: atribución + agendas + transcripciones + ventas + notas, en orden
             cronológico — una sola historia, sin pestaña por proveedor. */}
         <TabsContent value="timeline" className="mt-4">
-          <div className="dashboard-card p-6">
-            {timeline.length === 0 ? (
-              <p className="text-sm text-muted-foreground text-center py-8">
-                Sin actividad registrada todavía para este contacto.
-              </p>
-            ) : (
-              <ol className="space-y-4">
-                {timeline.map((event) => {
-                  const Icon = TIMELINE_ICON[event.type]
-                  return (
-                    <li key={event.id} className="flex gap-3">
-                      <div className="flex flex-col items-center">
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-muted">
-                          <Icon className="h-4 w-4 text-muted-foreground" />
-                        </div>
-                        <div className="mt-1 w-px flex-1 bg-border" />
-                      </div>
-                      <div className="min-w-0 pb-4">
-                        <p className="text-xs text-muted-foreground">{formatDateTime(event.occurredAt)}</p>
-                        {event.href ? (
-                          <a
-                            href={
-                              event.href.startsWith('/') && !event.href.startsWith('//')
-                                ? `/${tenant}${event.href}`
-                                : event.href
-                            }
-                            target={event.href.startsWith('http') ? '_blank' : undefined}
-                            rel={event.href.startsWith('http') ? 'noreferrer' : undefined}
-                            className="text-sm font-medium text-brand-400 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 rounded-sm"
-                          >
-                            {event.title}
-                          </a>
-                        ) : (
-                          <p className="text-sm font-medium text-foreground">{event.title}</p>
-                        )}
-                        {event.detail && <p className="text-sm text-muted-foreground">{event.detail}</p>}
-                        {event.source && event.type !== 'note' && (
-                          <p className="text-xs text-muted-foreground/70">{event.source}</p>
-                        )}
-                        {event.transcriptRef && (
-                          <p className="mt-1 text-xs font-medium text-brand-400">
-                            Transcripción completa en la pestaña Agendas
-                          </p>
-                        )}
-                      </div>
-                    </li>
-                  )
-                })}
-              </ol>
-            )}
+          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+            <ActividadContacto
+              eventos={timeline}
+              puedeRegistrar={puedeEditar}
+              intentos={intentos}
+              onNota={guardarNota}
+              onIntento={guardarIntento}
+            />
+            <ContactSidePanel
+              contact={contact}
+              atribucion={attributions.find((a) => a.is_primary) ?? attributions[0] ?? null}
+              onEditar={puedeEditar ? () => setTab('info') : null}
+              onVerRespuestas={() => setTab('info')}
+            />
           </div>
         </TabsContent>
 
@@ -926,7 +980,7 @@ export default function ContactDetailPage() {
                 { label: 'Fecha opt-in', value: contact.optin_date ? formatDate(contact.optin_date) : null },
                 {
                   label: 'Intentos de contacto',
-                  value: contact.contact_attempts != null ? String(contact.contact_attempts) : null,
+                  value: intentos !== null ? String(intentos) : null,
                 },
                 { label: 'Motivo descarte', value: contact.discard_reason },
                 {
@@ -994,7 +1048,7 @@ export default function ContactDetailPage() {
                   )
                 })}
               </div>
-              <div className="mt-4 flex justify-end">
+              <div className={puedeEditar ? 'mt-4 flex justify-end' : 'hidden'}>
                 <Button
                   size="sm"
                   disabled={customSaving || Object.keys(customDraft).length === 0}
@@ -1065,24 +1119,26 @@ export default function ContactDetailPage() {
             )
           })()}
 
-          <div className="dashboard-card p-6">
-            <h3 className="text-sm font-medium text-muted-foreground mb-4">Editar contacto</h3>
-            <ContactForm
-              defaultValues={{
-                first_name: contact.first_name ?? '',
-                last_name: contact.last_name ?? '',
-                email: contact.email ?? '',
-                phone: contact.phone ?? '',
-                country: contact.country ?? '',
-                company_name: contact.company_name ?? '',
-                instagram: contact.instagram ?? '',
-                notes: contact.notes ?? '',
-              }}
-              onSubmit={handleUpdateContact}
-              submitLabel="Actualizar Contacto"
-              loading={saving}
-            />
-          </div>
+          {puedeEditar && (
+            <div className="dashboard-card p-6">
+              <h3 className="text-sm font-medium text-muted-foreground mb-4">Editar contacto</h3>
+              <ContactForm
+                defaultValues={{
+                  first_name: contact.first_name ?? '',
+                  last_name: contact.last_name ?? '',
+                  email: contact.email ?? '',
+                  phone: contact.phone ?? '',
+                  country: contact.country ?? '',
+                  company_name: contact.company_name ?? '',
+                  instagram: contact.instagram ?? '',
+                  notes: contact.notes ?? '',
+                }}
+                onSubmit={handleUpdateContact}
+                submitLabel="Actualizar Contacto"
+                loading={saving}
+              />
+            </div>
+          )}
         </TabsContent>
 
         {/* Atribucion */}

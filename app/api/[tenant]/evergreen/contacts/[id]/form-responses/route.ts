@@ -2,17 +2,34 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { authorizeForms } from '@/lib/forms/admin'
 import { formConfigSchema } from '@/lib/forms/schema'
+import { ROLES_LEEN_RESPUESTAS_CONTACTO } from '@/lib/crm/permisos-contacto'
+import { createClient } from '@/lib/supabase/server'
 
 export const dynamic = 'force-dynamic'
 
 // Respuestas de formularios emparejadas con un contacto (pestaña «Formularios» de su ficha).
 // csm solo ve formularios de feedback de alumnos (misma regla que el módulo de formularios).
+// Setter, closer, triager y cold caller las leen SOLO de contactos que ya pueden abrir, y nunca candidaturas.
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ tenant: string; id: string }> }) {
   const { tenant, id } = await params
   if (!z.string().uuid().safeParse(id).success) return NextResponse.json({ error: 'No encontrado' }, { status: 404 })
-  const g = await authorizeForms(tenant, false)
+  const g = await authorizeForms(tenant, false, ROLES_LEEN_RESPUESTAS_CONTACTO)
   if ('error' in g) return g.error
   const { auth, sb } = g
+  const atiende = ROLES_LEEN_RESPUESTAS_CONTACTO.includes(auth.role ?? '')
+  if (atiende) {
+    // `sb` es service role: quién ve este contacto lo decide la base de datos con la sesión de la persona.
+    const { data: visible, error: visibleErr } = await (
+      await createClient()
+    )
+      .from('contacts')
+      .select('id')
+      .eq('id', id)
+      .eq('tenant_id', auth.tenantId)
+      .maybeSingle()
+    if (visibleErr) return NextResponse.json({ error: 'No se pudo comprobar el contacto' }, { status: 500 })
+    if (!visible) return NextResponse.json({ error: 'No encontrado' }, { status: 404 })
+  }
 
   const { data, error } = await sb
     .from('form_responses')
@@ -26,7 +43,10 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ ten
   if (error) return NextResponse.json({ error: 'No se pudieron cargar las respuestas' }, { status: 500 })
 
   type Row = NonNullable<typeof data>[number] & { forms: { name: string; audience: string } | null }
-  const rows = ((data ?? []) as unknown as Row[]).filter((r) => auth.role !== 'csm' || r.forms?.audience === 'alumnos')
+  const rows = ((data ?? []) as unknown as Row[]).filter((r) => {
+    if (auth.role === 'csm') return r.forms?.audience === 'alumnos'
+    return !atiende || (!!r.forms && r.forms.audience !== 'empleados')
+  })
 
   const versionIds = [...new Set(rows.map((r) => r.version_id))]
   const titles = new Map<string, Map<string, string>>()

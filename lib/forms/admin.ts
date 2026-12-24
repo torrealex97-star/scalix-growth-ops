@@ -12,10 +12,10 @@ const WRITE_ROLES = ['admin', 'director', 'marketing']
  * ruta de feedback (para pintar «Asignar»), la búsqueda de fichas y el PATCH de la respuesta. */
 export const ROLES_ASIGNAR_RESPUESTA = ['admin', 'director', 'manager', 'marketing'] as const
 
-export async function authorizeForms(tenant: string, write: boolean) {
+export async function authorizeForms(tenant: string, write: boolean, rolesLecturaExtra: readonly string[] = []) {
   const auth = await requireTenant(tenant)
   if ('error' in auth) return { error: auth.error }
-  const allowed = write ? WRITE_ROLES : READ_ROLES
+  const allowed = write ? WRITE_ROLES : [...READ_ROLES, ...rolesLecturaExtra]
   if (!auth.role || !allowed.includes(auth.role)) {
     return { error: NextResponse.json({ error: 'No tienes permiso para esta acción' }, { status: 403 }) }
   }

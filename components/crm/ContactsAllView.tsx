@@ -8,7 +8,7 @@
 // - Datos de VSL, atribución, seguimiento, notas — todo junto
 // - Sin duplicar el menú de navegación
 
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useState, useRef } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { resolverScopeColaborador, contactIdsDeScope } from '@/lib/collaborators/scope'
@@ -36,7 +36,11 @@ import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { PAGINA_LISTA, useMostrarMas } from '@/lib/hooks/useMostrarMas'
-import { LEAD_STATUSES, leadStatusMeta, type LeadStatus } from '@/lib/lead-status'
+import type { LeadStatus } from '@/lib/lead-status'
+import { ESTADOS_REALES, estadoReal, estadoRealMeta, opcionesDeEstado, type EstadoReal } from '@/lib/crm/estado-real'
+import { puedeEditarContacto } from '@/lib/crm/permisos-contacto'
+import { recogerVueltaALista, recordarLista, type VueltaALista } from '@/lib/crm/vuelta-lista'
+import { fetchAllRows, type RangeQuery } from '@/lib/supabase/paginate'
 import { useSesion, useTenant, useTenantId } from '@/lib/tenant-context'
 import { formatDate, capitalizeName } from '@/lib/utils'
 
@@ -103,8 +107,8 @@ type ApptLite = { contact_id: string | null; appointment_datetime: string | null
 
 // ── Constantes ───────────────────────────────────────────────────────────────
 
-const STATUS = LEAD_STATUSES
-const statusMeta = leadStatusMeta
+const STATUS = ESTADOS_REALES
+const statusMeta = estadoRealMeta
 const HOT_PCT = 75
 const DAY_MS = 1000 * 60 * 60 * 24
 
@@ -249,11 +253,15 @@ export function ContactsAllView() {
   const sesion = useSesion()
   const [leads, setLeads] = useState<ContactRow[]>([])
   const [appts, setAppts] = useState<ApptLite[]>([])
+  // Lo que dicen las citas y ventas de cada contacto (lo calcula el servidor); sin entrada, vale lo guardado.
+  const [hechos, setHechos] = useState<Record<string, EstadoReal>>({})
+  const estadoDe = useCallback((l: ContactRow) => estadoReal(l.lead_status, hechos[l.id]), [hechos])
+  const puedeEditar = puedeEditarContacto(sesion?.rol)
   const [loading, setLoading] = useState(true)
 
   // Filtros
   const [q, setQ] = useState('')
-  const [statusFilter, setStatusFilter] = useState<LeadStatus | 'all'>('all')
+  const [statusFilter, setStatusFilter] = useState<EstadoReal | 'all'>('all')
   const [followupFilter, setFollowupFilter] = useState<string>('all')
   const [channelFilter, setChannelFilter] = useState<string>('all')
   const [hotOnly, setHotOnly] = useState(false)
@@ -359,11 +367,12 @@ export function ContactsAllView() {
 
     // Queries con scope aplicado: para colaboradores, el filtro por SUS contactos
     // va dentro de la propia query (más el backstop RLS); para el resto, sin cambio.
-    const contactsQuery = contactIds
-      ? supabase
-          .from('contacts')
-          .select(
-            `
+    // Paginadas: la base de datos corta en 1.000 filas sin avisar y faltaban contactos en la lista y al buscar.
+    const contactsQuery = fetchAllRows<ContactRow>(() => {
+      const q = supabase
+        .from('contacts')
+        .select(
+          `
           id, full_name, first_name, last_name, email, phone, country, company_name, instagram, notes,
           lead_status, lead_channel, vsl_watch_pct, lead_score, created_at, first_seen_at, last_seen_at,
           set_source, first_contact_at, contact_attempts, custom_fields,
@@ -372,38 +381,27 @@ export function ContactsAllView() {
             last_utm_source, last_utm_medium, last_utm_campaign, last_utm_content, last_utm_term),
           contact_notes(note, created_at)
         `
-          )
-          .is('merged_into', null)
-          .in('id', contactIds)
-          .order('created_at', { ascending: false })
-      : supabase
-          .from('contacts')
-          .select(
-            `
-          id, full_name, first_name, last_name, email, phone, country, company_name, instagram, notes,
-          lead_status, lead_channel, vsl_watch_pct, lead_score, created_at, first_seen_at, last_seen_at,
-          set_source, first_contact_at, contact_attempts, custom_fields,
-          contact_attributions(source, utm_source, utm_medium, utm_campaign, utm_content, utm_term, is_primary,
-            first_utm_source, first_utm_medium, first_utm_campaign, first_utm_content, first_utm_term,
-            last_utm_source, last_utm_medium, last_utm_campaign, last_utm_content, last_utm_term),
-          contact_notes(note, created_at)
-        `
-          )
-          .eq('tenant_id', tenantId)
-          .is('merged_into', null)
-          .order('created_at', { ascending: false })
+        )
+        .eq('tenant_id', tenantId)
+        .is('merged_into', null)
+      return (contactIds ? q.in('id', contactIds) : q)
+        .order('created_at', { ascending: false })
+        .order('id') as unknown as RangeQuery<ContactRow>
+    })
 
-    const apptsQuery = contactIds
-      ? supabase
-          .from('appointments')
-          .select('contact_id, appointment_datetime, created_at, status')
-          .in('contact_id', contactIds)
-      : supabase
-          .from('appointments')
-          .select('contact_id, appointment_datetime, created_at, status')
-          .eq('tenant_id', tenantId)
+    const apptsQuery = fetchAllRows<ApptLite>(() => {
+      const q = supabase
+        .from('appointments')
+        .select('contact_id, appointment_datetime, created_at, status')
+        .eq('tenant_id', tenantId)
+      return (contactIds ? q.in('contact_id', contactIds) : q).order('id') as unknown as RangeQuery<ApptLite>
+    })
 
-    const [contactsRes, apptRes, defsRes] = await Promise.all([
+    const hechosQuery = fetch(`/api/${tenant}/evergreen/contacts/estados`)
+      .then(async (res) => (res.ok ? ((await res.json()) as { hechos: Record<string, EstadoReal> }).hechos : null))
+      .catch(() => null)
+
+    const [contactsRes, apptRes, defsRes, hechosRes] = await Promise.all([
       contactsQuery,
       apptsQuery,
       supabase
@@ -411,18 +409,21 @@ export function ContactsAllView() {
         .select('id, label, field_type')
         .eq('tenant_id', tenantId)
         .order('sort_order', { ascending: true }),
+      hechosQuery,
     ])
     if (!defsRes.error) setCustomDefs((defsRes.data as CustomFieldDefLite[]) ?? [])
 
-    if (contactsRes.error) toast.error('Error al cargar contactos', { description: contactsRes.error.message })
-    if (apptRes.error) toast.error('Error al cargar agendas', { description: apptRes.error.message })
-    const sorted = ((contactsRes.data as ContactRow[]) || [])
+    if (contactsRes.error) toast.error('Error al cargar contactos', { description: contactsRes.error })
+    if (apptRes.error) toast.error('Error al cargar agendas', { description: apptRes.error })
+    if (hechosRes) setHechos(hechosRes)
+    else toast.error('No se pudo calcular el estado real', { description: 'Se muestra el último estado guardado.' })
+    const sorted = contactsRes.rows
       .slice()
       .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
     setLeads(sorted)
-    setAppts((apptRes.data as ApptLite[]) || [])
+    setAppts(apptRes.rows)
     setLoading(false)
-  }, [tenantId, sesion])
+  }, [tenant, tenantId, sesion])
 
   useEffect(() => {
     load()
@@ -449,7 +450,7 @@ export function ContactsAllView() {
   }, [leads, apptsByContact])
 
   const filtered = useMemo(() => {
-    let base = statusFilter === 'all' ? leads : leads.filter((l) => l.lead_status === statusFilter)
+    let base = statusFilter === 'all' ? leads : leads.filter((l) => estadoDe(l) === statusFilter)
     if (followupFilter !== 'all') base = base.filter((l) => followupByLead.get(l.id)?.bucket === followupFilter)
     if (channelFilter !== 'all') base = base.filter((l) => l.lead_channel === channelFilter)
     if (hotOnly) base = base.filter((l) => Number(l.vsl_watch_pct ?? 0) >= HOT_PCT)
@@ -478,20 +479,66 @@ export function ContactsAllView() {
       }
       return new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
     })
-  }, [leads, statusFilter, followupFilter, channelFilter, followupByLead, q, hotOnly, sortByVsl, customFilterId])
+  }, [
+    leads,
+    estadoDe,
+    statusFilter,
+    followupFilter,
+    channelFilter,
+    followupByLead,
+    q,
+    hotOnly,
+    sortByVsl,
+    customFilterId,
+  ])
 
-  const { visibles, restantes, mostrarMas } = useMostrarMas(
+  const { visibles, restantes, mostrarMas, paginas, fijarPaginas } = useMostrarMas(
     filtered,
     `${q}|${statusFilter}|${followupFilter}|${channelFilter}|${hotOnly}|${sortByVsl}|${customFilterId}`
   )
 
+  // Volver de una ficha deja la lista como estaba: filtros, búsqueda, filas cargadas y posición.
+  const vuelta = useRef<VueltaALista | null>(null)
+  useEffect(() => {
+    const v = recogerVueltaALista(tenant)
+    if (!v) return
+    vuelta.current = v
+    setQ(v.q)
+    setStatusFilter(v.estado)
+    setFollowupFilter(v.seguimiento)
+    setChannelFilter(v.canal)
+    setHotOnly(v.calientes)
+    setSortByVsl(v.porVsl)
+    setCustomFilterId(v.campo)
+  }, [tenant])
+  useEffect(() => {
+    const v = vuelta.current
+    if (loading || !v) return
+    vuelta.current = null
+    fijarPaginas(v.paginas)
+    requestAnimationFrame(() => document.querySelector('main')?.scrollTo({ top: v.scroll }))
+  }, [loading, fijarPaginas])
+  const alAbrirFicha = () =>
+    recordarLista(tenant, {
+      q,
+      estado: statusFilter,
+      seguimiento: followupFilter,
+      canal: channelFilter,
+      calientes: hotOnly,
+      porVsl: sortByVsl,
+      campo: customFilterId,
+      paginas,
+      scroll: document.querySelector('main')?.scrollTop ?? 0,
+    })
+
   const counts = useMemo(() => {
     const c: Record<string, number> = {}
     leads.forEach((l) => {
-      c[l.lead_status] = (c[l.lead_status] || 0) + 1
+      const e = estadoDe(l)
+      c[e] = (c[e] || 0) + 1
     })
     return c
-  }, [leads])
+  }, [leads, estadoDe])
 
   const followupCounts = useMemo(() => {
     const c: Record<string, number> = {}
@@ -511,7 +558,11 @@ export function ContactsAllView() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(patch),
     })
-    if (!res.ok) toast.error('No se pudo actualizar')
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}))
+      toast.error('No se pudo actualizar', { description: d?.error })
+      await load() // la fila vuelve a decir lo que hay guardado
+    }
   }
 
   const createContact = async (formData: ContactFormData) => {
@@ -641,7 +692,7 @@ export function ContactsAllView() {
         >
           Todos ({leads.length})
         </button>
-        {STATUS.map((s) => (
+        {STATUS.filter((s) => counts[s.value] || statusFilter === s.value).map((s) => (
           <button
             key={s.value}
             onClick={() => setStatusFilter(s.value)}
@@ -805,6 +856,7 @@ export function ContactsAllView() {
                         <td className="p-3">
                           <Link
                             href={`/${tenant}/crm/contactos/${l.id}`}
+                            onClick={alAbrirFicha}
                             className="font-medium text-foreground hover:text-brand-400 hover:underline"
                           >
                             {capitalizeName(l.full_name)}
@@ -859,32 +911,41 @@ export function ContactsAllView() {
                       {isVisible('pais') && <td className="p-3 text-muted-foreground text-xs">{l.country || '—'}</td>}
                       {isVisible('estado') && (
                         <td className="p-3">
-                          <select
-                            value={l.lead_status}
-                            onChange={(e) => update(l.id, { lead_status: e.target.value as LeadStatus })}
-                            className="text-2xs bg-muted border border-border rounded px-2 py-1 text-foreground cursor-pointer"
-                          >
-                            {STATUS.map((s) => (
-                              <option key={s.value} value={s.value}>
-                                {s.label}
-                              </option>
-                            ))}
-                          </select>
+                          {puedeEditar ? (
+                            <select
+                              value={estadoDe(l)}
+                              onChange={(e) => update(l.id, { lead_status: e.target.value as LeadStatus })}
+                              aria-label={`Estado de ${l.full_name}`}
+                              className="text-2xs bg-muted border border-border rounded px-2 py-1 text-foreground cursor-pointer"
+                            >
+                              {opcionesDeEstado(l.lead_status, hechos[l.id]).map((o) => (
+                                <option key={o.value} value={o.value}>
+                                  {o.label}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">{statusMeta(estadoDe(l)).label}</span>
+                          )}
                         </td>
                       )}
                       {isVisible('canal') && (
                         <td className="p-3">
-                          <select
-                            value={l.lead_channel ?? ''}
-                            onChange={(e) => update(l.id, { lead_channel: e.target.value as Channel })}
-                            className="text-2xs bg-muted border border-border rounded px-2 py-1 text-foreground cursor-pointer"
-                          >
-                            <option value="">—</option>
-                            <option value="whatsapp">WhatsApp</option>
-                            <option value="llamada">Llamada</option>
-                            <option value="email">Email</option>
-                            <option value="otro">Otro</option>
-                          </select>
+                          {puedeEditar ? (
+                            <select
+                              value={l.lead_channel ?? ''}
+                              onChange={(e) => update(l.id, { lead_channel: e.target.value as Channel })}
+                              className="text-2xs bg-muted border border-border rounded px-2 py-1 text-foreground cursor-pointer"
+                            >
+                              <option value="">—</option>
+                              <option value="whatsapp">WhatsApp</option>
+                              <option value="llamada">Llamada</option>
+                              <option value="email">Email</option>
+                              <option value="otro">Otro</option>
+                            </select>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">{l.lead_channel || '—'}</span>
+                          )}
                         </td>
                       )}
                       {isVisible('fuente_lead') && (
@@ -971,6 +1032,7 @@ export function ContactsAllView() {
                           </button>
                           <Link
                             href={`/${tenant}/crm/contactos/${l.id}`}
+                            onClick={alAbrirFicha}
                             className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-brand-400"
                             title="Ver ficha"
                           >

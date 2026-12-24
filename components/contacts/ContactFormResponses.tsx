@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Loader2 } from 'lucide-react'
-import { useTenant } from '@/lib/tenant-context'
+import { ROLES_LEEN_RESPUESTAS_CONTACTO } from '@/lib/crm/permisos-contacto'
+import { useSesion, useTenant } from '@/lib/tenant-context'
 import { formatDateTime } from '@/lib/utils'
 
 interface R {
@@ -25,6 +26,8 @@ interface R {
 /** Respuestas de formularios de este contacto (feedback, cualificación…), con sus preguntas completas. */
 export function ContactFormResponses({ contactId }: { contactId: string }) {
   const tenant = useTenant()
+  // Quien atiende lee las respuestas aquí, pero no tiene el módulo de Formularios: sin enlace que le eche fuera.
+  const sinModulo = ROLES_LEEN_RESPUESTAS_CONTACTO.includes(useSesion()?.rol ?? '')
   const [rows, setRows] = useState<R[] | null>(null)
   const [error, setError] = useState('')
 
@@ -58,12 +61,16 @@ export function ContactFormResponses({ contactId }: { contactId: string }) {
       {rows.map((r) => (
         <div key={r.id} className="dashboard-card space-y-3 p-4 text-sm">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <Link
-              href={`/${tenant}/students/feedback/respuestas?form=${r.form_id}`}
-              className="font-medium hover:underline"
-            >
-              {r.form}
-            </Link>
+            {sinModulo ? (
+              <span className="font-medium">{r.form}</span>
+            ) : (
+              <Link
+                href={`/${tenant}/students/feedback/respuestas?form=${r.form_id}`}
+                className="font-medium hover:underline"
+              >
+                {r.form}
+              </Link>
+            )}
             <span className="text-muted-foreground">{formatDateTime(r.created_at)}</span>
             {r.status === 'partial' && <span className="rounded bg-muted px-1.5 py-0.5 text-2xs">parcial</span>}
             {r.rating !== null && <span className="tabular-nums">{r.rating}/5</span>}
