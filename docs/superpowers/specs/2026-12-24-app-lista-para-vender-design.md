@@ -153,6 +153,8 @@ app para cada cifra que haya cambiado de definición.
 
 ## 6. Bloque 2 — Menú e inicio
 
+Incluye los avisos de la cabecera: agrupados por persona o asunto ([referencias](../informes/referencia-crm.md)).
+
 ### 6.1 Menú
 
 Problemas: tres entradas llamadas «Métricas» o «Métricas y KPIs», dos «Campañas», dos «Cobros» y una sección de
@@ -270,7 +272,7 @@ completo tiene prueba E2E y las 12 direcciones antiguas siguen funcionando.
 
 ## 8. Bloques 4 y 5 — Módulos
 
-Referencias para el CRM: [Twenty y Frappe](../informes/referencia-crm.md). Ideas, no código.
+Referencias: [Twenty, Frappe y Huly](../informes/referencia-crm.md). Ideas, no código.
 
 Cada módulo pasa por el mismo proceso: recorrido real por rol, comparación con 2 o 3 referentes, veredicto por
 pantalla (mantener, arreglar, fusionar o retirar), propuesta visual aprobada e implementación.

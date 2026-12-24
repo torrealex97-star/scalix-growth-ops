@@ -44,15 +44,15 @@ colaboradora · adscripción.
 
 ## Estado
 
-| Tarea                     | Estado                                                          |
-| ------------------------- | --------------------------------------------------------------- |
-| 1 · Medición de partida   | Hecha: `docs/superpowers/informes/bloque-0-partida.md`          |
-| 2 · Fichas de rol         | Hecha                                                           |
-| 3 · SOPs contra pantallas | Hecha. Integraciones, sin SOP propio                            |
-| 4 · Test de altas (C-10)  | Hecha                                                           |
-| 5 · Altas                 | Hecha                                                           |
-| 6 · Avisos (C-08, C-09)   | Hecha                                                           |
-| 7 · Cierre                | Faltan publicar, verificar en producción y preparar el bloque 1 |
+| Tarea                     | Estado                                                                                |
+| ------------------------- | ------------------------------------------------------------------------------------- |
+| 1 · Medición de partida   | Hecha: `docs/superpowers/informes/bloque-0-partida.md`                                |
+| 2 · Fichas de rol         | Hecha                                                                                 |
+| 3 · SOPs contra pantallas | Hecha. Integraciones, sin SOP propio                                                  |
+| 4 · Test de altas (C-10)  | Hecha                                                                                 |
+| 5 · Altas                 | Hecha                                                                                 |
+| 6 · Avisos (C-08, C-09)   | Hecha                                                                                 |
+| 7 · Cierre                | Bloque 1 preparado (`cambios/bloque-1.md`). Faltan publicar y verificar en producción |
 
 Fichas nuevas: C-11 a C-16 construidas, con sus dos migraciones aplicadas en producción el 2026-12-24. C-17 (menú de gestoría), C-18 (de la llamada a la venta), C-19 (tarjeta de la agenda) y C-20 (campaña recién creada a la vista), construidas.
 
