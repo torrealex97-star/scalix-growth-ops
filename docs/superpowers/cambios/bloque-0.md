@@ -79,13 +79,18 @@ van juntas.
   adscripción deja de ver «Nueva campaña».
 - **Después, opción B:** se ocultan los botones a los dos.
 - **Efectos:** la opción A cambia permisos y necesita migración, con su propia confirmación. No da acceso a gastos.
-- **Decisión:** pendiente.
+- **Alcance de la migración:** crear y editar; no borrar. En contratos, solo los de alumno. Gastos no se toca. Además le
+  deja **ver** las piezas de contenido, que hoy tampoco puede. Probada en una base de datos temporal, no en producción.
+- **Por decidir:** si una campaña creada por un manager debe apuntar su gasto sola, como las de marketing. Hoy saldría
+  el aviso de C-09, porque se pidió «sin gastos».
+- **Decisión:** opción A aprobada para el manager el 2026-12-24. Migración escrita, **sin aplicar**: espera confirmación.
+  Lo de adscripción sigue pendiente.
 
 ## C-12 · El editor puede guardar un guion como idea
 
 - **Antes:** la base de datos solo le deja crear piezas a su nombre, y el guardado del guion no pone responsable: falla.
 - **Después:** queda asignado a él, igual que en «Nueva pieza». Sin cambio de permisos ni de aspecto.
-- **Decisión:** pendiente.
+- **Decisión:** aprobado el 2026-12-24. Construido, sin publicar.
 
 ## C-13 · Formación: cada manager edita la de su equipo
 
@@ -99,17 +104,22 @@ van juntas.
   datos ya tiene dónde guardarlo (`dept_overrides`): no hace falta migración.
 - **Sin departamento asignado:** el manager no edita formación.
 - **Lo que ve no cambia:** asignar departamento no le quita ni le añade pantallas del menú.
-- **Efecto a cuidar:** ese dato también da permiso para editar testimonios y carruseles si el departamento es Marketing.
+- **Corrección:** se dijo que dirigir Marketing daría permiso para editar testimonios. No cambia nada: cualquier manager ya
+  puede.
 - **A quién afecta hoy:** a nadie. No hay managers dados de alta ni departamentos asignados.
 - **Imagen:** ![Antes y después de C-13](img/c-13.png)
-- **Decisión:** regla aprobada; pendiente de aprobar la imagen antes de construir.
+- **Decisión:** imagen aprobada el 2026-12-24. Construido, sin publicar.
 
 ## C-14 · Customer success no abre Contratos
 
 - **Antes:** la base de datos le permite crear contratos de alumno, pero su menú no incluye la pantalla. En el SOP, su
   alta de alumno pasa por contrato y firma.
 - **Después:** ve Contratos (los de alumno, no los confidenciales del equipo).
-- **Decisión:** pendiente.
+- **Fallo de seguridad encontrado:** la base de datos permite hoy a customer success leer, cambiar y borrar también los
+  contratos **de equipo**, y la pantalla de contratos de alumnos no los separa. Hay que cerrarlo antes de abrírsela.
+- **Orden:** primero la migración que se lo impide (escrita, **sin aplicar**), después la pantalla con ese filtro.
+- **Imagen:** ![Antes y después de C-14](img/c-14.png)
+- **Decisión:** idea aprobada el 2026-12-24; pendiente de aprobar la imagen y de confirmar la migración.
 
 ## C-15 · El mismo aviso al editar el gasto de una campaña
 
@@ -118,4 +128,19 @@ van juntas.
 - **Después:** «Datos actualizados, pero su gasto no está al día en Finanzas», con la misma indicación que C-09.
 - **Por qué:** es el mismo problema que C-09; la ficha solo cubría la creación.
 - **Imagen:** el mismo aviso ámbar de C-09, con ese texto.
-- **Decisión:** pendiente.
+- **Cambio del dueño:** mejor que se haga solo. El gasto de una campaña manual pasa a Finanzas al crearla o editarla,
+  también si lo hace marketing. Marketing sigue sin poder escribir gastos: lo apunta el servidor con el importe de la
+  campaña guardada. El aviso queda solo para cuando falla.
+- **Sin contar dos veces:** el formulario pide el gasto acumulado, y antes se cargaba entero en cada mes. Ahora a cada mes le
+  toca el acumulado menos lo ya apuntado: 300 € en noviembre y 500 € en diciembre son 200 € en diciembre.
+- **Si el acumulado baja** de lo ya apuntado en meses anteriores, no se inventa un gasto negativo: sale el aviso.
+- **Meta no cambia:** ya se apunta sola, mes a mes. Hoy todas las campañas son de Meta: no hay datos que corregir.
+- **Decisión:** aprobado el 2026-12-24 con un cambio del dueño: que se haga solo. Construido, sin publicar.
+
+## C-16 · «Contabilizar en gastos» en campañas de Meta
+
+- **Quién:** dirección.
+- **Antes:** la sincronización apunta el gasto real del mes; ese botón lo sustituye por el total histórico de la campaña.
+  Hasta la siguiente sincronización, el beneficio sale peor de lo real. No hay rastro de que haya pasado.
+- **Después:** el botón no sale en campañas de Meta, porque ya se apuntan solas.
+- **Decisión:** pendiente; falta la imagen.
