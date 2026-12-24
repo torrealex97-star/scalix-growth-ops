@@ -77,7 +77,7 @@ test.describe('Reservas — alta desde cero (sin contacto preseleccionado)', () 
 
     // Una fila por reserva. Otros specs crean reservas del mismo producto: basta con la primera de este contacto.
     await expect(page.getByText(/reservas? abiertas?/).first()).toBeVisible()
-    const fila = page.getByRole('row', { name: /E2E Contacto Dos/ }).first()
+    const fila = page.getByRole('row', { name: /E2E Contacto Dos/i }).first()
     await expect(fila).toBeVisible({ timeout: 15_000 })
     await expect(fila.getByText('E2E Producto')).toBeVisible()
     await expect(fila.getByRole('button', { name: 'Completar pago' })).toBeVisible()
