@@ -17,6 +17,7 @@ import { useTenant } from '@/lib/tenant-context'
 import { formatNumber } from '@/lib/utils'
 import { SOURCE_LABEL } from '@/lib/social/types'
 import { ExternalThumbnail } from '@/components/social/ExternalThumbnail'
+import { BotonVersion, EditorVersion, useReferenciasUsadas, type Referencia } from '@/components/social/HacerVersion'
 import { ReelAnalysisView, type AnalisisReelUI } from '@/components/social/ReelAnalysisView'
 
 type Job = { id: string; status: string; created_at: string }
@@ -41,6 +42,17 @@ type Post = {
   metrics_observed_at: string | null
   collected_at: string
 }
+const aReferencia = (post: Post): Referencia => ({
+  origen: 'radar',
+  id: post.id,
+  permalink: post.post_url,
+  autor: null,
+  caption: post.caption,
+  thumbnail: post.thumbnail_url,
+  transcript: post.transcript,
+  beats: post.analysis_json?.beats,
+  vistas: post.views_count,
+})
 const compact = (value: number | null) =>
   value == null ? 'No disponible' : formatNumber(value, { notation: 'compact', maximumFractionDigits: 1 })
 
@@ -56,6 +68,8 @@ export default function AnalyzeReelPage() {
   const [jobs, setJobs] = useState<Job[]>([])
   const [posts, setPosts] = useState<Post[]>([])
   const [submitting, setSubmitting] = useState(false)
+  const { usadas, recargar } = useReferenciasUsadas()
+  const [referencia, setReferencia] = useState<Referencia | null>(null)
   const [analyzingId, setAnalyzingId] = useState<string | null>(null)
   const load = useCallback(async () => {
     const response = await fetch(`/api/${tenant}/evergreen/social/research`, { cache: 'no-store' })
@@ -198,6 +212,7 @@ export default function AnalyzeReelPage() {
                 <Clock3 className="h-3.5 w-3.5" /> Observado{' '}
                 {new Date(latest.metrics_observed_at || latest.collected_at).toLocaleString('es-ES')}
               </p>
+              <BotonVersion referencia={aReferencia(latest)} usadas={usadas} onAbrir={setReferencia} />
             </div>
           </article>
           <div className="space-y-5">
@@ -301,21 +316,28 @@ export default function AnalyzeReelPage() {
           </div>
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {posts.slice(0, 9).map((post) => (
-              <a
-                key={post.id}
-                href={post.post_url || '#'}
-                target="_blank"
-                rel="noreferrer"
-                className="rounded-xl border p-4 hover:bg-muted/40"
-              >
-                <p className="line-clamp-2 text-sm font-medium">
-                  {post.analysis_json?.hook || post.caption || 'Reel sin título'}
-                </p>
-                <p className="mt-2 text-xs text-muted-foreground">{compact(post.views_count)} reproducciones</p>
-              </a>
+              <div key={post.id} className="flex flex-col gap-3 rounded-xl border p-4">
+                <a
+                  href={post.post_url || undefined}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex-1 hover:underline"
+                >
+                  <p className="line-clamp-2 text-sm font-medium">
+                    {post.analysis_json?.hook || post.caption || 'Reel sin título'}
+                  </p>
+                  <p className="mt-2 text-xs text-muted-foreground">{compact(post.views_count)} reproducciones</p>
+                </a>
+                <div>
+                  <BotonVersion referencia={aReferencia(post)} usadas={usadas} onAbrir={setReferencia} compacto />
+                </div>
+              </div>
             ))}
           </div>
         </section>
+      )}
+      {referencia && (
+        <EditorVersion referencia={referencia} recargarUsadas={recargar} onCerrar={() => setReferencia(null)} />
       )}
     </div>
   )

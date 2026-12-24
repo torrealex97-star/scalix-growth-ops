@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js'
 import { generateDraftForMedia } from '@/lib/reels/generate'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { getTenantConfigWithFallback } from '@/lib/config'
+import { asegurarPiezaDeBorrador } from '@/lib/content/pieza-de-borrador'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -116,6 +117,28 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ te
     }
     if (Object.keys(patch).length === 0) return NextResponse.json({ error: 'Nada que actualizar' }, { status: 400 })
 
+    // Aprobar crea la pieza en Contenido. Va ANTES de cambiar el estado: si falla, el borrador sigue pendiente y
+    // se puede reintentar; si falla el cambio de estado, el reintento encuentra la pieza y no la duplica.
+    let pieza: { id: string; creada: boolean } | null = null
+    if (status === 'aprobado') {
+      const { data: actual, error: errorActual } = await sb
+        .from('reel_drafts')
+        .select('status, source_permalink, caption, transcript, adapted_script, testimonio_id')
+        .eq('id', id)
+        .eq('tenant_id', t.tenantId)
+        .maybeSingle()
+      if (errorActual) return NextResponse.json({ error: 'No se pudo leer el borrador' }, { status: 500 })
+      if (!actual) return NextResponse.json({ error: 'Borrador no encontrado' }, { status: 404 })
+      // Sin enlace no hay forma de reconocer la pieza: un borrador ya aprobado no la vuelve a crear.
+      if (actual.source_permalink || actual.status !== 'aprobado') {
+        pieza = await asegurarPiezaDeBorrador(
+          sb,
+          { ...actual, ...patch },
+          { tenantId: t.tenantId, userId: t.userId, rol: t.role }
+        )
+      }
+    }
+
     const { data, error } = await sb
       .from('reel_drafts')
       .update(patch)
@@ -124,7 +147,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ te
       .select('*')
       .single()
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-    return NextResponse.json({ ok: true, draft: data })
+    return NextResponse.json({ ok: true, draft: data, pieza })
   } catch (err) {
     console.error('[api/reels/id PATCH]', err)
     return NextResponse.json({ error: 'Error interno del servidor' }, { status: 500 })

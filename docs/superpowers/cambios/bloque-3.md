@@ -1,6 +1,7 @@
 # Bloque 3 — Fichas de cambio: contenido
 
-Preparado el 2026-12-24. **Pendiente de aprobación del dueño; nada construido.** Diseño: sección 7.
+Preparado y **aprobado por el dueño el 2026-12-24**. Construido y TESTED en local con datos inventados; **sin publicar**: la
+publicación necesita su propio sí. Diseño: sección 7.
 INSPECTED en el código y en la base de datos (solo lectura). Las imágenes son capturas de la app en local con la
 propuesta montada encima; los datos que se ven son inventados.
 
@@ -13,7 +14,8 @@ propuesta montada encima; los datos que se ven son inventados.
   creador. Ninguna se ve: el radar solo enseña las últimas 48 horas.
 - La lectura diaria falla desde el 2026-12-06: el proveedor ha agotado su límite mensual. La pantalla no lo dice.
 - Ninguna de esas publicaciones tiene transcripción.
-- Solo desde Competidores una referencia puede llegar al tablero. Radar y Analizar reel no llevan a ningún sitio.
+- Una referencia solo llega al tablero desde Competidores y, para administración y marketing, desde Rendimiento. Radar y
+  Analizar reel no llevan a ningún sitio.
 
 ## Por rol
 
@@ -78,3 +80,10 @@ propuesta montada encima; los datos que se ven son inventados.
 
 - Subir el límite del proveedor: gasto, lo decide el dueño.
 - Acceso del editor a Vídeos cortos: permiso, sin evidencia suficiente.
+- Acceso del editor a Competidores y Analizar reel: ya hoy recibe «No autorizado» aunque la pantalla se le abre.
+
+## Al construirlo
+
+- El editor crea las piezas a su nombre y no ve las de otros: para él, «Ya en Contenido» solo cuenta las suyas.
+- La transcripción de Competidores y Rendimiento se pide con un botón; antes se lanzaba sola al abrir el generador.
+- Los colores de Estado se leían mal en tema claro; corregido.

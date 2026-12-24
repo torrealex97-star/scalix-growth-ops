@@ -35,6 +35,7 @@ import { createClient } from '@/lib/supabase/client'
 import { useScriptQueue } from '@/components/os/ScriptQueue'
 import { useTenant, useTenantId } from '@/lib/tenant-context'
 import { formatNumber, formatDateTime } from '@/lib/utils'
+import { BotonVersion, EditorVersion, useReferenciasUsadas, type Referencia } from '@/components/social/HacerVersion'
 import { ExternalThumbnail } from '@/components/social/ExternalThumbnail'
 import { ReelAnalysisView, type AnalisisReelUI } from '@/components/social/ReelAnalysisView'
 
@@ -76,21 +77,10 @@ type ScriptDraft = {
   cta_used?: string
   testimonio_used?: string
 }
-type GenState = {
-  cmId: string
-  phase: 'prep' | 'loading' | 'result'
-  transcript: string
-  instruction: string
-  cta: string // '' = auto
-  testimonio: string // '' = sin testimonio, 'auto' = la IA elige, o el id de un caso
-  draft: ScriptDraft | null
-  saving: boolean
-}
 
 const nf = (n: number | null | undefined) => formatNumber(Math.round(n || 0))
 const fecha = (s: string | null) =>
   s ? new Date(s).toLocaleDateString('es-ES', { day: '2-digit', month: 'short' }) : '—'
-const normUrl = (u: string | null) => (u || '').split('?')[0].split('#')[0].replace(/\/$/, '').toLowerCase()
 
 export function CompetitorWorkspace() {
   const tenantId = useTenantId()
@@ -101,7 +91,6 @@ export function CompetitorWorkspace() {
   // Análisis por piezas de estilo de un reel (id del reel abierto) y el que se está transcribiendo.
   const [analisisId, setAnalisisId] = useState<string | null>(null)
   const [analizandoId, setAnalizandoId] = useState<string | null>(null)
-  const [ideaUrls, setIdeaUrls] = useState<Set<string>>(new Set())
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [username, setUsername] = useState('')
@@ -109,9 +98,10 @@ export function CompetitorWorkspace() {
   const [reelUrl, setReelUrl] = useState('')
   const [reelUser, setReelUser] = useState('')
   const [addingReel, setAddingReel] = useState(false)
+  const { usadas, recargar } = useReferenciasUsadas()
+  const [referencia, setReferencia] = useState<Referencia | null>(null)
   const [selected, setSelected] = useState<string | 'all'>('all')
   const [sortBy, setSortBy] = useState<'engagement' | 'fecha'>('engagement')
-  const [gen, setGen] = useState<GenState | null>(null)
   const [testimonios, setTestimonios] = useState<Testimonio[]>([])
   const [refreshing, setRefreshing] = useState<Set<string>>(new Set())
   const [refreshingAll, setRefreshingAll] = useState(false)
@@ -136,29 +126,16 @@ export function CompetitorWorkspace() {
       if (!res.ok) throw new Error(json.error || 'No se pudo cargar la biblioteca')
       setCompetitors(json.competitors || [])
       setMedia(json.media || [])
+      return json as { competitors: Competitor[]; media: CMedia[] }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'No se pudo cargar la biblioteca')
+      return { competitors: [] as Competitor[], media: [] as CMedia[] }
     } finally {
       setLoading(false)
     }
   }, [tenant])
-  // Reels que ya se convirtieron en idea (para marcarlos en las tarjetas).
-  const loadIdeas = useCallback(async () => {
-    const supabase = createClient()
-    const { data } = await supabase
-      .from('content_items')
-      .select('reference_reel_url')
-      .eq('tenant_id', tenantId)
-      .not('reference_reel_url', 'is', null)
-    setIdeaUrls(
-      new Set(
-        (data || []).map((r: { reference_reel_url: string | null }) => normUrl(r.reference_reel_url)).filter(Boolean)
-      )
-    )
-  }, [tenantId])
   useEffect(() => {
     load()
-    loadIdeas()
     fetch(`/api/${tenant}/evergreen/settings/ig-style?key=ig_style_prompt`)
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => j && setStyle(j.prompt || ''))
@@ -169,13 +146,13 @@ export function CompetitorWorkspace() {
     fetch(`/api/${tenant}/evergreen/testimonios`)
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => j && setTestimonios((j.testimonios || []).filter((t: Testimonio) => t.active)))
-  }, [tenant, load, loadIdeas])
+  }, [tenant, load])
   // Al volver a la pestaña, refresca qué reels ya están en Ideas (la cola pudo añadir alguno).
   useEffect(() => {
-    const onFocus = () => loadIdeas()
+    const onFocus = () => void recargar().catch(() => null)
     window.addEventListener('focus', onFocus)
     return () => window.removeEventListener('focus', onFocus)
-  }, [loadIdeas])
+  }, [recargar])
 
   const addCompetitor = async () => {
     const u = username.trim().replace(/^@/, '')
@@ -215,8 +192,9 @@ export function CompetitorWorkspace() {
       toast.success('Reel añadido', { description: `@${json.username}` })
       setReelUrl('')
       setReelUser('')
-      await load()
-      if (json.competitorMediaId) openGen(json.competitorMediaId, [])
+      const { media: reels, competitors: cuentas } = await load()
+      const nuevo = reels.find((x) => x.id === json.competitorMediaId)
+      if (nuevo) setReferencia(aReferencia(nuevo, cuentas))
     } catch (e) {
       toast.error('No se pudo añadir el reel', { description: e instanceof Error ? e.message : '' })
     } finally {
@@ -278,42 +256,6 @@ export function CompetitorWorkspace() {
     }
   }
 
-  // Abre el generador: asegura la transcripción (transcribe si hace falta) y muestra el prep.
-  const openGen = async (cmId: string, fromList: CMedia[]) => {
-    const list = fromList.length ? fromList : media
-    const m = list.find((x) => x.id === cmId)
-    setGen({
-      cmId,
-      phase: 'prep',
-      transcript: m?.transcript || '',
-      instruction: '',
-      cta: '',
-      testimonio: '',
-      draft: null,
-      saving: false,
-    })
-    if (!m?.transcript) {
-      try {
-        const t = await fetch(`/api/${tenant}/evergreen/instagram/transcribe`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ competitorMediaId: cmId }),
-        })
-        const tj = await t.json()
-        if (t.ok && tj.transcript) {
-          setGen((g) => (g && g.cmId === cmId ? { ...g, transcript: tj.transcript } : g))
-          await load()
-        } else if (!t.ok) {
-          toast.error('No se pudo transcribir automáticamente', {
-            description: tj.error || 'Pega la transcripción a mano.',
-          })
-        }
-      } catch {
-        toast.error('No se pudo transcribir. Pega la transcripción a mano.')
-      }
-    }
-  }
-
   // Abre el análisis por piezas; si el reel aún no tiene análisis, lo transcribe (con tiempos) antes.
   const abrirAnalisis = async (m: CMedia) => {
     if (m.ai_analysis) return setAnalisisId(m.id)
@@ -334,59 +276,6 @@ export function CompetitorWorkspace() {
       toast.error('No se pudo analizar el reel', { description: e instanceof Error ? e.message : '' })
     } finally {
       setAnalizandoId(null)
-    }
-  }
-
-  const generate = async () => {
-    if (!gen) return
-    setGen({ ...gen, phase: 'loading' })
-    try {
-      const res = await fetch(`/api/${tenant}/evergreen/instagram/script`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          competitorMediaId: gen.cmId,
-          transcript: gen.transcript || undefined,
-          instruction: gen.instruction || undefined,
-          cta: gen.cta || undefined,
-          testimonio: gen.testimonio || undefined,
-        }),
-      })
-      const json = await res.json()
-      if (!res.ok) throw new Error(json.error)
-      setGen((g) => (g ? { ...g, phase: 'result', draft: json.draft } : g))
-    } catch (e) {
-      toast.error('No se pudo generar el guión', { description: e instanceof Error ? e.message : '' })
-      setGen((g) => (g ? { ...g, phase: 'prep' } : g))
-    }
-  }
-
-  const saveIdea = async () => {
-    if (!gen) return
-    setGen({ ...gen, saving: true })
-    try {
-      const res = await fetch(`/api/${tenant}/evergreen/instagram/script`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          competitorMediaId: gen.cmId,
-          transcript: gen.transcript || undefined,
-          instruction: gen.instruction || undefined,
-          cta: gen.cta || undefined,
-          testimonio: gen.testimonio || undefined,
-          saveAsIdea: true,
-        }),
-      })
-      const json = await res.json()
-      if (!res.ok) throw new Error(json.error)
-      if (json.ideaId) toast.success('Añadido a Contenido como IDEA')
-      else throw new Error('No se creó la idea (revisa Contenido)')
-      setGen(null)
-      await load()
-      await loadIdeas()
-    } catch (e) {
-      toast.error('No se pudo añadir a IDEA', { description: e instanceof Error ? e.message : '' })
-      setGen((g) => (g ? { ...g, saving: false } : g))
     }
   }
 
@@ -421,7 +310,16 @@ export function CompetitorWorkspace() {
   }, [media, selected, sortBy])
 
   const usernameOf = (competitorId: string) => competitors.find((c) => c.id === competitorId)?.username || 'reel'
-  const isInIdeas = (m: CMedia) => !!m.permalink && ideaUrls.has(normUrl(m.permalink))
+  const aReferencia = (m: CMedia, cuentas = competitors): Referencia => ({
+    origen: 'competidor',
+    id: m.id,
+    permalink: m.permalink,
+    autor: cuentas.find((c) => c.id === m.competitor_id)?.username || null,
+    caption: m.caption,
+    thumbnail: m.thumbnail_url,
+    transcript: m.transcript,
+    beats: m.ai_analysis?.beats,
+  })
 
   // ── Selección múltiple ────────────────────────────────────────────────────────
   const toggleCheck = (id: string) =>
@@ -685,7 +583,6 @@ export function CompetitorWorkspace() {
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
           {shown.map((m) => {
             const isChecked = checked.has(m.id)
-            const inIdeas = isInIdeas(m)
             return (
               <div
                 key={m.id}
@@ -699,15 +596,6 @@ export function CompetitorWorkspace() {
                 >
                   {isChecked ? <CheckSquare className="w-4 h-4" /> : <Square className="w-4 h-4" />}
                 </button>
-                {/* Marca "Ya en Ideas" */}
-                {inIdeas && (
-                  <span
-                    className="absolute top-2 right-2 z-10 flex items-center gap-1 text-3xs px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
-                    title="Ya generaste un guión de este reel"
-                  >
-                    <Check className="w-3 h-3" /> En Ideas
-                  </span>
-                )}
                 <div className="flex gap-3 p-3 pl-10">
                   <ExternalThumbnail
                     src={m.thumbnail_url}
@@ -757,12 +645,7 @@ export function CompetitorWorkspace() {
                       <ExternalLink className="w-3 h-3" /> Ver
                     </a>
                   )}
-                  <button
-                    onClick={() => openGen(m.id, shown)}
-                    className="text-xs text-pink-300 bg-pink-950/40 hover:bg-pink-900/40 px-2 py-1 rounded flex items-center gap-1"
-                  >
-                    <Wand2 className="w-3 h-3" /> Crear guión
-                  </button>
+                  <BotonVersion referencia={aReferencia(m)} usadas={usadas} onAbrir={setReferencia} compacto />
                   {(m.ai_analysis || m.transcript || m.media_url) && (
                     <button
                       onClick={() => abrirAnalisis(m)}
@@ -925,170 +808,8 @@ export function CompetitorWorkspace() {
         </Dialog>
       )}
 
-      {/* Modal generador de guión (flujo individual) */}
-      {gen && (
-        <Dialog open onOpenChange={(o) => !o && setGen(null)}>
-          <DialogContent className="max-w-2xl w-full max-h-[88vh] overflow-y-auto gap-0 p-5">
-            <DialogHeader className="flex-row items-center justify-between space-y-0 mb-3">
-              <DialogTitle asChild>
-                <h3 className="text-lg font-bold text-foreground flex items-center gap-2">
-                  <Wand2 className="w-5 h-5 text-pink-400" /> Crear guión a tu estilo
-                </h3>
-              </DialogTitle>
-            </DialogHeader>
-
-            {gen.phase !== 'result' && (
-              <div className="space-y-3">
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="text-xs text-muted-foreground">
-                      Transcripción del reel de referencia (edítala o pégala)
-                    </label>
-                    {gen.transcript && (
-                      <button
-                        onClick={() => {
-                          navigator.clipboard.writeText(gen.transcript)
-                          toast.success('Transcripción copiada')
-                        }}
-                        className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1"
-                      >
-                        <Copy className="w-3 h-3" /> Copiar
-                      </button>
-                    )}
-                  </div>
-                  <textarea
-                    value={gen.transcript}
-                    onChange={(e) => setGen({ ...gen, transcript: e.target.value })}
-                    rows={7}
-                    placeholder="Transcribiendo… o pega aquí la transcripción del vídeo."
-                    className="w-full bg-muted border border-border rounded-lg p-3 text-sm text-foreground focus:outline-none focus:border-pink-500"
-                  />
-                </div>
-                <div className="grid sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs text-muted-foreground">CTA de cierre</label>
-                    <select
-                      value={gen.cta}
-                      onChange={(e) => setGen({ ...gen, cta: e.target.value })}
-                      className="w-full mt-1 bg-muted border border-border rounded-lg p-2.5 text-sm text-foreground focus:outline-none focus:border-pink-500"
-                    >
-                      <option value="">Auto (mejor encaje)</option>
-                      {CTAS.map((c) => (
-                        <option key={c.code} value={c.code}>
-                          {c.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="text-xs text-muted-foreground">Prueba social (testimonio)</label>
-                    <select
-                      value={gen.testimonio}
-                      onChange={(e) => setGen({ ...gen, testimonio: e.target.value })}
-                      className="w-full mt-1 bg-muted border border-border rounded-lg p-2.5 text-sm text-foreground focus:outline-none focus:border-pink-500"
-                    >
-                      <option value="">Sin testimonio</option>
-                      <option value="auto">Auto — la IA elige el que mejor encaje</option>
-                      {testimonios.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.name}
-                          {t.cifra && t.hasRevenue ? ` — ${t.cifra.split('·')[0].trim()}` : ' — sin cifras'}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-                <div>
-                  <label className="text-xs text-muted-foreground">Instrucción extra (opcional)</label>
-                  <input
-                    value={gen.instruction}
-                    onChange={(e) => setGen({ ...gen, instruction: e.target.value })}
-                    placeholder="Ej: enfoque para dueños de negocio"
-                    className="w-full mt-1 bg-muted border border-border rounded-lg p-2.5 text-sm text-foreground focus:outline-none focus:border-pink-500"
-                  />
-                </div>
-                <p className="text-2xs text-muted-foreground">
-                  Mantendrá el hook y la primera parte del original, y a partir de ahí lo reconduce a tu negocio
-                  cerrando con el CTA.
-                  {gen.testimonio && ' Meterá el caso de éxito como prueba social en el puente, con sus cifras reales.'}
-                </p>
-                <div className="flex justify-end">
-                  <button
-                    onClick={generate}
-                    disabled={gen.phase === 'loading' || !gen.transcript.trim()}
-                    className="px-4 py-2 rounded-lg text-sm bg-pink-600 text-foreground hover:bg-pink-500 disabled:opacity-50 flex items-center gap-2"
-                  >
-                    {gen.phase === 'loading' ? (
-                      <>
-                        <RefreshCw className="w-4 h-4 animate-spin" /> Generando…
-                      </>
-                    ) : (
-                      <>
-                        <Sparkles className="w-4 h-4" /> Generar guión
-                      </>
-                    )}
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {gen.phase === 'result' && gen.draft && (
-              <div className="space-y-3 text-sm">
-                <p className="text-foreground font-semibold text-base">{gen.draft.title}</p>
-                {gen.draft.cta_used && (
-                  <span className="inline-block text-xs bg-pink-950/50 text-pink-300 px-2 py-0.5 rounded-full">
-                    CTA: {gen.draft.cta_used}
-                  </span>
-                )}
-                {gen.draft.testimonio_used && (
-                  <span className="inline-block text-xs bg-emerald-950/50 text-emerald-300 px-2 py-0.5 rounded-full ml-1.5">
-                    Testimonio: {gen.draft.testimonio_used}
-                  </span>
-                )}
-                <div>
-                  <span className="text-muted-foreground">Hook:</span>{' '}
-                  <span className="text-pink-300">{gen.draft.hook}</span>
-                </div>
-                <div>
-                  <p className="text-muted-foreground mb-1">Guión:</p>
-                  <p className="text-foreground whitespace-pre-wrap bg-background/50 rounded-lg p-3">
-                    {gen.draft.script}
-                  </p>
-                </div>
-                <div>
-                  <span className="text-muted-foreground">Caption:</span>{' '}
-                  <span className="text-foreground">{gen.draft.caption}</span>
-                </div>
-                <div className="flex flex-wrap gap-2 pt-2">
-                  <button
-                    onClick={saveIdea}
-                    disabled={gen.saving}
-                    className="px-3 py-2 rounded-lg text-sm bg-pink-600 text-foreground hover:bg-pink-500 disabled:opacity-50"
-                  >
-                    {gen.saving ? 'Añadiendo…' : 'Añadir a Contenido como IDEA'}
-                  </button>
-                  <button
-                    onClick={() => {
-                      navigator.clipboard.writeText(
-                        `${gen.draft!.hook}\n\n${gen.draft!.script}\n\n${gen.draft!.caption}`
-                      )
-                      toast.success('Copiado')
-                    }}
-                    className="px-3 py-2 rounded-lg text-sm bg-muted text-foreground hover:bg-muted flex items-center gap-1"
-                  >
-                    <Copy className="w-4 h-4" /> Copiar
-                  </button>
-                  <button
-                    onClick={() => setGen({ ...gen, phase: 'prep' })}
-                    className="px-3 py-2 rounded-lg text-sm bg-muted text-foreground hover:bg-muted"
-                  >
-                    ↺ Ajustar y regenerar
-                  </button>
-                </div>
-              </div>
-            )}
-          </DialogContent>
-        </Dialog>
+      {referencia && (
+        <EditorVersion referencia={referencia} recargarUsadas={recargar} onCerrar={() => setReferencia(null)} />
       )}
     </div>
   )
