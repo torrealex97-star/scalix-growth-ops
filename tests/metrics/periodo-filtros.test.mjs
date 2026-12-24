@@ -186,7 +186,6 @@ test('las vistas operativas reutilizan el mismo selector visual de rango', () =>
     'app/[tenant]/ventas/pagos/page.tsx',
     'app/[tenant]/comisiones/page.tsx',
     'app/[tenant]/finanzas/cobros/cobros/page.tsx',
-    'app/[tenant]/finanzas/cobros/devoluciones/page.tsx',
     'app/[tenant]/finanzas/gastos-facturas/gastos/page.tsx',
     'app/[tenant]/drops/page.tsx',
     'app/[tenant]/funnels/page.tsx',

@@ -1,21 +1,23 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import { BuscarVenta, VentaElegida } from '@/components/sales/BuscarVenta'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { ArrowLeft, Search, Loader2, CheckCircle2, AlertCircle } from 'lucide-react'
+import { ArrowLeft, Loader2, CheckCircle2, AlertCircle } from 'lucide-react'
+import { businessToday } from '@/lib/dates/business'
+import { importesVenta } from '@/lib/sales/importes-venta'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import { calculateCommissionsForCollection } from '@/lib/commissions/calculator'
 import { differenceInDays } from 'date-fns'
 import { toast } from 'sonner'
 import type { SaleWithRelations, CommissionRule } from '@/lib/types/database'
 import { useTenant, useTenantId } from '@/lib/tenant-context'
-import { patronContiene } from '@/lib/search/like'
 
 const PAYMENT_METHODS = [
   { value: 'transferencia', label: 'Transferencia' },
@@ -30,10 +32,7 @@ export default function NewCollectionPage() {
   const tenant = useTenant()
   const tenantId = useTenantId()
   const router = useRouter()
-  const [saleSearch, setSaleSearch] = useState('')
-  const [saleResults, setSaleResults] = useState<SaleWithRelations[]>([])
   const [selectedSale, setSelectedSale] = useState<SaleWithRelations | null>(null)
-  const [searchLoading, setSearchLoading] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [rules, setRules] = useState<CommissionRule[]>([])
   const [cashByRep, setCashByRep] = useState<Record<string, number>>({})
@@ -41,7 +40,7 @@ export default function NewCollectionPage() {
   const [grossAmount, setGrossAmount] = useState('')
   const [paymentMethod, setPaymentMethod] = useState('')
   const [paymentReference, setPaymentReference] = useState('')
-  const [collectedAt, setCollectedAt] = useState(new Date().toISOString().split('T')[0])
+  const [collectedAt, setCollectedAt] = useState(businessToday())
   const [notes, setNotes] = useState('')
   const [hasEligiblePriorCollection, setHasEligiblePriorCollection] = useState(false)
 
@@ -131,39 +130,6 @@ export default function NewCollectionPage() {
     checkPriorEligible()
   }, [selectedSale, tenantId])
 
-  const searchSales = useCallback(
-    async (query: string) => {
-      if (!query || query.length < 2) {
-        setSaleResults([])
-        return
-      }
-      const patron = patronContiene(query)
-      if (!patron) {
-        setSaleResults([])
-        return
-      }
-      setSearchLoading(true)
-      const supabase = createClient()
-      const { data } = await supabase
-        .from('sales')
-        .select(
-          `*, contacts(*), products(*), payment_plans(*), setter:setter_id(id, full_name), closer:closer_id(id, full_name), affiliate:affiliate_id(id, full_name)`
-        )
-        .or(`contacts.full_name.ilike.${patron},contacts.email.ilike.${patron}`)
-        .eq('tenant_id', tenantId)
-        .limit(6)
-
-      setSaleResults((data ?? []) as SaleWithRelations[])
-      setSearchLoading(false)
-    },
-    [tenantId]
-  )
-
-  useEffect(() => {
-    const timer = setTimeout(() => searchSales(saleSearch), 300)
-    return () => clearTimeout(timer)
-  }, [saleSearch, searchSales])
-
   const commissionableAmount =
     selectedSale && grossAmount ? parseFloat(grossAmount) * (selectedSale.payment_plans?.cash_collection_ratio ?? 1) : 0
 
@@ -245,16 +211,27 @@ export default function NewCollectionPage() {
           ...(confirmDuplicate ? { confirmDuplicate: true } : {}),
         }),
       })
-    let res = await enviar(false)
-    let payload = (await res.json().catch(() => ({}))) as { error?: string; needsReview?: boolean; code?: string }
-    // Misma venta, mismo importe y día: casi siempre es el pago ya registrado. Solo se repite si la persona confirma.
-    if (
-      res.status === 409 &&
-      payload.code === 'COBRO_DUPLICADO' &&
-      confirm(`${payload.error}\n\n¿Registrar igualmente otro cobro?`)
-    ) {
-      res = await enviar(true)
-      payload = (await res.json().catch(() => ({}))) as typeof payload
+    let res: Response
+    let payload: { error?: string; needsReview?: boolean; code?: string }
+    try {
+      res = await enviar(false)
+      payload = await res.json().catch(() => ({}))
+      // Misma venta, mismo importe y día: casi siempre es el pago ya registrado. Solo se repite si la persona confirma.
+      if (
+        res.status === 409 &&
+        payload.code === 'COBRO_DUPLICADO' &&
+        confirm(`${payload.error}\n\n¿Registrar igualmente otro cobro?`)
+      ) {
+        res = await enviar(true)
+        payload = await res.json().catch(() => ({}))
+      }
+    } catch {
+      // Puede haberse guardado antes del corte: que lo mire antes de repetir.
+      setSubmitting(false)
+      toast.error('Se ha cortado la conexión', {
+        description: 'Mira en Cobros si ha quedado guardado antes de repetir.',
+      })
+      return
     }
     if (!res.ok) {
       toast.error('Error al registrar el cobro', { description: payload.error })
@@ -281,7 +258,7 @@ export default function NewCollectionPage() {
           <ArrowLeft className="w-4 h-4 mr-2" />
           Volver
         </Button>
-        <h1 className="text-2xl font-bold text-foreground">Registrar Cobro</h1>
+        <h1 className="text-2xl font-bold text-foreground">Registrar cobro</h1>
       </div>
 
       <div className="dashboard-card p-6 space-y-5">
@@ -289,55 +266,23 @@ export default function NewCollectionPage() {
         <div className="space-y-2">
           <Label>Venta *</Label>
           {selectedSale ? (
-            <div className="bg-muted border border-border rounded-lg p-4 flex items-center justify-between">
-              <div>
-                <p className="font-medium text-foreground">{selectedSale.contacts?.full_name}</p>
-                <p className="text-sm text-muted-foreground">
-                  {selectedSale.payment_plans?.name} — {formatCurrency(selectedSale.gross_amount)}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  Plazo devolucion: {formatDate(selectedSale.refund_deadline_at)}
-                </p>
-              </div>
-              <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => setSelectedSale(null)}>
-                Cambiar
-              </Button>
-            </div>
+            <VentaElegida
+              venta={selectedSale}
+              detalle={`${formatCurrency(selectedSale.gross_amount)} · plazo de devolución hasta el ${formatDate(selectedSale.refund_deadline_at)}`}
+              onCambiar={() => {
+                setSelectedSale(null)
+                setGrossAmount('')
+              }}
+            />
           ) : (
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-              <Input
-                placeholder="Buscar venta por nombre de contacto..."
-                value={saleSearch}
-                onChange={(e) => setSaleSearch(e.target.value)}
-                className="pl-9 bg-muted border-border"
-              />
-              {(saleResults.length > 0 || searchLoading) && (
-                <div className="absolute top-full left-0 right-0 z-10 mt-1 border border-border rounded-lg overflow-hidden bg-card">
-                  {searchLoading ? (
-                    <div className="p-3 text-center text-muted-foreground text-sm">Buscando...</div>
-                  ) : (
-                    saleResults.map((s) => (
-                      <button
-                        key={s.id}
-                        className="w-full text-left px-4 py-3 hover:bg-muted border-b border-border last:border-0 transition-colors"
-                        onClick={() => {
-                          setSelectedSale(s)
-                          setSaleSearch('')
-                          setSaleResults([])
-                          setGrossAmount(String(s.gross_amount))
-                        }}
-                      >
-                        <p className="text-foreground text-sm font-medium">{s.contacts?.full_name}</p>
-                        <p className="text-muted-foreground text-xs">
-                          {s.payment_plans?.name} — {formatCurrency(s.gross_amount)}
-                        </p>
-                      </button>
-                    ))
-                  )}
-                </div>
-              )}
-            </div>
+            <BuscarVenta
+              onElegir={(v) => {
+                setSelectedSale(v)
+                // Lo que falta por cobrar, no el precio entero: es lo que casi siempre se está registrando.
+                const { porCobrar } = importesVenta(v)
+                setGrossAmount(porCobrar > 0 ? String(porCobrar) : '')
+              }}
+            />
           )}
         </div>
 
@@ -391,7 +336,7 @@ export default function NewCollectionPage() {
         {/* Metodo */}
         <div className="grid grid-cols-2 gap-4">
           <div className="space-y-2">
-            <Label>Metodo de pago *</Label>
+            <Label>Método de pago *</Label>
             <Select value={paymentMethod} onValueChange={setPaymentMethod}>
               <SelectTrigger className="bg-muted border-border">
                 <SelectValue placeholder="Seleccionar..." />
@@ -501,7 +446,7 @@ export default function NewCollectionPage() {
                 Registrando...
               </>
             ) : (
-              'Registrar Cobro'
+              'Registrar cobro'
             )}
           </Button>
         </div>
