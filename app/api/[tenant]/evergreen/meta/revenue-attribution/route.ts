@@ -11,6 +11,8 @@ const ALLOWED_ROLES = ['admin', 'director', 'manager', 'marketing', 'adscripcion
 // y ver campañas/anuncios/cohortes, pero no esta dimensión: solo gestión y super admin.
 const COLAB_ROLES = new Set(['admin', 'director', 'manager'])
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
+// Cabe en la URL (unos 11 KB). Con 100, una subcuenta con más campañas se quedaba sin datos.
+const MAX_CAMPANAS = 300
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 export async function GET(req: NextRequest, { params }: { params: Promise<{ tenant: string }> }) {
   try {
@@ -43,7 +45,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     if ((from && !ISO_DATE.test(from)) || (to && !ISO_DATE.test(to)) || (from && to && from > to)) {
       return NextResponse.json({ error: 'Rango de fechas no válido' }, { status: 400 })
     }
-    if (requestedCampaignIds.length > 100 || requestedCampaignIds.some((value) => !UUID.test(value))) {
+    if (requestedCampaignIds.length > MAX_CAMPANAS || requestedCampaignIds.some((value) => !UUID.test(value))) {
       return NextResponse.json({ error: 'Filtro de campañas no válido' }, { status: 400 })
     }
 

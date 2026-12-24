@@ -3,9 +3,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { createClient } from '@/lib/supabase/client'
-import { Radio, Plus, Pencil, Receipt, CheckCircle2, RefreshCw, AlertTriangle, Zap, History } from 'lucide-react'
+import { Radio, Plus, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { formatCurrency, formatNumber } from '@/lib/utils'
+import { Chips, MenuFila } from '@/components/cobros/tabla'
+import { Plegado } from '@/components/marketing/graficas'
+import { ResumenCampanas } from '@/components/marketing/ResumenCampanas'
+import { DetalleAnuncios, TablaCampanas } from '@/components/marketing/TablaCampanas'
+import { filasCampanas } from '@/lib/marketing/retorno'
 import type { Campaign } from '@/lib/types/database'
 import { PeriodFilterBar } from '@/components/os/PeriodFilterBar'
 import { getPeriodRange, inPeriod, PERIOD_LABELS, type PeriodPreset } from '@/lib/filters/period'
@@ -26,7 +31,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 
 // Valores por defecto de los filtros: cuando uno está en su valor por defecto NO se escribe en la
 // URL, así el enlace limpio sigue siendo limpio.
-const FILTROS_POR_DEFECTO = { period: DEFAULT_PERIOD, account: 'all' }
+const FILTROS_POR_DEFECTO = { period: DEFAULT_PERIOD, account: 'all', channel: 'all' }
 const PRESETS_VALIDOS = Object.keys(PERIOD_LABELS) as PeriodPreset[]
 
 // Gasto y métricas de ads agregadas por campaña dentro del rango seleccionado (campaign_daily).
@@ -63,15 +68,7 @@ const STATUSES = [
 ] as const
 
 const channelLabel = (v: string) => CHANNELS.find((c) => c.value === v)?.label || v
-const statusBadge = (s: string) => {
-  if (s === 'activa') return 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
-  if (s === 'pausada') return 'bg-yellow-500/20 text-yellow-400 border-yellow-500/30'
-  return 'bg-muted/30 text-muted-foreground border-border/30'
-}
-
 const div = (a: number, b: number): number | null => (b > 0 ? a / b : null)
-const fmtNum = (n: number | null, decimals = 2) =>
-  n === null ? '—' : formatNumber(n, { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
 
 type NewCampaign = {
   name: string
@@ -142,6 +139,8 @@ export default function CampaignsPage() {
   const [customFrom, setCustomFrom] = useState(() => urlFilters.get('from') ?? '')
   const [customTo, setCustomTo] = useState(() => urlFilters.get('to') ?? '')
   const [accountFilter, setAccountFilter] = useState<string>(() => urlFilters.get('account') ?? 'all')
+  const [canalFilter, setCanalFilter] = useState<string>(() => urlFilters.get('channel') ?? 'all')
+  const [estadoFilter, setEstadoFilter] = useState<'all' | Campaign['status']>('all')
   const [selectedCampaignIds, setSelectedCampaignIds] = useState<string[]>(() => {
     const raw = urlFilters.get('campaign')
     return raw ? raw.split(',').filter(Boolean) : []
@@ -196,12 +195,18 @@ export default function CampaignsPage() {
       from: periodPreset === 'custom' || periodPreset === 'day' ? customFrom : '',
       to: periodPreset === 'custom' ? customTo : '',
       account: accountFilter,
+      channel: canalFilter,
       campaign: selectedCampaignIds.join(','),
     })
-  }, [periodPreset, customFrom, customTo, accountFilter, selectedCampaignIds, urlFilters])
+  }, [periodPreset, customFrom, customTo, accountFilter, canalFilter, selectedCampaignIds, urlFilters])
 
   // Campañas filtradas por las cuentas configuradas en Integraciones (no todas las que ve el token).
-  const itemsFiltrados = useMemo(() => cuentas.filtrar(items), [items, cuentas])
+  const itemsDeCuentas = useMemo(() => cuentas.filtrar(items), [items, cuentas])
+  const canales = useMemo(() => [...new Set(itemsDeCuentas.map((c) => c.channel as string))], [itemsDeCuentas])
+  const itemsFiltrados = useMemo(
+    () => (canalFilter === 'all' ? itemsDeCuentas : itemsDeCuentas.filter((c) => c.channel === canalFilter)),
+    [itemsDeCuentas, canalFilter]
+  )
 
   // Cuentas publicitarias presentes (para el desplegable de filtro). Solo campañas
   // de las cuentas configuradas en Integraciones. Se muestran por NOMBRE
@@ -313,6 +318,28 @@ export default function CampaignsPage() {
 
   // Solo en la pestaña que lo enseña: es la lectura más cara de la pantalla.
   const cobrado = useCobradoAtribuido(tenant, revenueCampaignIds, rangeFrom, rangeTo, view === 'campaigns' && !loading)
+
+  // Fuera quedan solo campañas sin gasto en el periodo: eso solo se sabe con la serie diaria (o mirando «Todo»).
+  const filas = useMemo(
+    () => filasCampanas(displayItems, periodActive && hasDaily ? scopedItems : [], cobrado.filas),
+    [displayItems, scopedItems, periodActive, hasDaily, cobrado.filas]
+  )
+  const filasVisibles = estadoFilter === 'all' ? filas : filas.filter((f) => f.campana.status === estadoFilter)
+  // El embudo de detalle usa las mismas agendas, asistencias y ventas que la tabla, no los contadores históricos.
+  const itemsConResultado = useMemo(
+    () =>
+      filas.map(({ campana, resultado }) =>
+        resultado
+          ? {
+              ...campana,
+              appointments_count: resultado.booked,
+              shows_count: resultado.shows,
+              sales_count: resultado.sales,
+            }
+          : campana
+      ),
+    [filas]
+  )
 
   const load = useCallback(async () => {
     const supabase = createClient()
@@ -484,10 +511,20 @@ export default function CampaignsPage() {
   }
 
   const updateStatus = async (id: string, status: string) => {
-    setItems((prev) => prev.map((c) => (c.id === id ? { ...c, status: status as Campaign['status'] } : c)))
     const supabase = createClient()
-    const { error } = await supabase.from('campaigns').update({ status }).eq('id', id)
-    if (error) toast.error('No se pudo actualizar el estado')
+    const { data, error } = await supabase
+      .from('campaigns')
+      .update({ status })
+      .eq('tenant_id', tenantId)
+      .eq('id', id)
+      .select('id')
+    // Sin permiso, la base de datos no da error: devuelve cero filas.
+    if (error || !data?.length) {
+      toast.error('No se pudo cambiar el estado')
+      return
+    }
+    setItems((prev) => prev.map((c) => (c.id === id ? { ...c, status: status as Campaign['status'] } : c)))
+    toast.success('Estado cambiado')
   }
 
   // Campaña manual: el servidor apunta en Finanzas lo que toca a este mes, también si quien guarda es marketing
@@ -600,11 +637,13 @@ export default function CampaignsPage() {
   }
 
   const totalAdspend = displayItems.reduce((s, c) => s + (c.adspend || 0), 0)
-  const totalMetaLeads = displayItems.reduce((s, c) => s + (c.meta_leads || 0), 0)
-  const totalFunnelLeads = displayItems.reduce((s, c) => s + (c.funnel_leads || 0), 0)
   const totalFollowers = displayItems.reduce((s, c) => s + (c.followers || 0), 0)
   const costPerFollower = div(totalAdspend, totalFollowers)
-  const activeCount = displayItems.filter((c) => c.status === 'activa').length
+  const cuantas = (e: Campaign['status']) => filas.filter((f) => f.campana.status === e).length
+  const verAnuncios = (c: Campaign) => {
+    setSelectedCampaignIds([c.id])
+    setView('ads')
+  }
 
   return (
     <div className="dashboard-surface space-y-5">
@@ -614,7 +653,7 @@ export default function CampaignsPage() {
             <Radio className="w-6 h-6 text-brand-400" /> Campañas
           </h1>
           <p className="text-muted-foreground text-sm mt-1">
-            Inversión publicitaria por canal — CPL, CPC, CTR, CPM automáticos
+            ¿Qué campaña trae llamadas y dinero, y cuál solo gasta?
             {lastSync && (
               <span className="ml-2 text-muted-foreground">
                 · Meta sincronizado{' '}
@@ -630,53 +669,38 @@ export default function CampaignsPage() {
         </div>
         <div className="flex w-full flex-col items-stretch gap-2 sm:flex-row sm:flex-wrap sm:items-center xl:w-auto xl:justify-end">
           {isAdmin && (
-            <div className="flex w-full min-w-0 items-center gap-1 overflow-x-auto rounded-lg border border-border bg-card p-1 sm:w-auto">
+            <div className="flex items-center gap-2">
               <button
                 onClick={runSync}
                 disabled={syncing}
                 title="Traer campañas, gasto y leads desde Meta ahora"
-                className="flex items-center gap-2 px-3 py-1.5 rounded-md text-sm text-foreground hover:bg-muted disabled:opacity-50"
+                className="flex flex-1 items-center justify-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground hover:bg-muted disabled:opacity-50 sm:flex-none"
               >
                 <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />
-                {syncing ? 'Sincronizando…' : 'Sincronizar con Meta'}
+                {syncing ? 'Sincronizando…' : 'Sincronizar'}
               </button>
-              <span className="w-px h-5 bg-border" />
-              <button
-                onClick={runAdsSync}
-                disabled={syncingAds}
-                title="Traer el detalle por anuncio (gasto, leads y seguidores) desde Meta"
-                aria-label="Sincronizar anuncios"
-                className="p-2 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted disabled:opacity-50"
-              >
-                <RefreshCw className={`w-4 h-4 ${syncingAds ? 'animate-spin' : ''}`} />
-              </button>
-              <button
-                onClick={runDailySync}
-                disabled={syncingDaily}
-                title="Traer el gasto DIARIO por campaña (para filtrar por mes/trimestre/año)"
-                aria-label="Sincronizar gasto diario"
-                className="p-2 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted disabled:opacity-50"
-              >
-                <RefreshCw className={`w-4 h-4 ${syncingDaily ? 'animate-spin' : ''}`} />
-              </button>
-              <button
-                onClick={() => setShowTargets(true)}
-                title="Fijar objetivos de ROAS/CAC/CPL para las alertas del embudo"
-                aria-label="Objetivos de rendimiento"
-                className="p-2 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted"
-              >
-                <AlertTriangle className="w-4 h-4" />
-              </button>
-              <span className="w-px h-5 bg-border" />
-              <button
-                onClick={runMigrate}
-                disabled={migrating}
-                title="Migración Meta — ejecutar una vez para preparar la base de datos"
-                aria-label="Migración Meta"
-                className="p-2 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted disabled:opacity-50"
-              >
-                <Zap className={`w-4 h-4 ${migrating ? 'animate-pulse' : ''}`} />
-              </button>
+              <MenuFila
+                etiqueta="Más acciones de campañas"
+                className="h-[38px] w-[38px] border border-border bg-card"
+                acciones={[
+                  {
+                    texto: syncingAds ? 'Trayendo anuncios…' : 'Traer el detalle por anuncio',
+                    onClick: runAdsSync,
+                    disabled: syncingAds,
+                  },
+                  {
+                    texto: syncingDaily ? 'Trayendo gasto…' : 'Traer el gasto de cada día',
+                    onClick: runDailySync,
+                    disabled: syncingDaily,
+                  },
+                  { texto: 'Objetivos de rendimiento', onClick: () => setShowTargets(true) },
+                  {
+                    texto: migrating ? 'Preparando…' : 'Preparar base de datos de Meta',
+                    onClick: runMigrate,
+                    disabled: migrating,
+                  },
+                ]}
+              />
             </div>
           )}
           {puedeCrear && (
@@ -718,6 +742,7 @@ export default function CampaignsPage() {
       </div>
 
       <PeriodFilterBar
+        enLinea
         preset={periodPreset}
         onPresetChange={setPeriodPreset}
         customFrom={customFrom}
@@ -729,45 +754,61 @@ export default function CampaignsPage() {
           setCustomFrom('')
           setCustomTo('')
           setAccountFilter('all')
+          setCanalFilter('all')
           setSelectedCampaignIds([])
         }}
-        hasActiveFilters={periodPreset !== 'all' || accountFilter !== 'all' || selectedCampaignIds.length > 0}
+        hasActiveFilters={
+          periodPreset !== 'all' || accountFilter !== 'all' || canalFilter !== 'all' || selectedCampaignIds.length > 0
+        }
       >
-        {accounts.length > 1 && (
-          <div className="space-y-1.5">
-            <label htmlFor="campaign-account-filter" className="block text-xs text-muted-foreground">
-              Cuenta publicitaria
-            </label>
-            <select
-              id="campaign-account-filter"
-              value={accountFilter}
-              onChange={(e) => {
-                setAccountFilter(e.target.value)
-                setSelectedCampaignIds([])
-              }}
-              className="h-9 w-full rounded-lg border border-border bg-muted px-3 text-sm text-foreground focus:border-brand-500 focus:outline-none"
-            >
-              <option value="all">Todas ({accounts.length})</option>
-              {accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-        <div className="min-w-0 space-y-1.5">
-          <span className="block text-xs text-muted-foreground">Campañas</span>
+        <div className="w-full min-w-0 sm:w-56">
           <MultiSelect
             options={campaignOptions}
             value={selectedCampaignIds}
             onChange={setSelectedCampaignIds}
             placeholder="Campañas"
-            allLabel={`Todas (${campaignOptions.length})`}
+            allLabel="Todas las campañas"
             searchPlaceholder="Buscar campaña…"
             className="h-9 w-full min-w-0"
           />
         </div>
+        {accounts.length > 1 && (
+          <select
+            aria-label="Cuenta publicitaria"
+            value={accountFilter}
+            onChange={(e) => {
+              setAccountFilter(e.target.value)
+              setSelectedCampaignIds([])
+            }}
+            className={filtroCls}
+          >
+            <option value="all">Todas las cuentas</option>
+            {accounts.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </select>
+        )}
+        {(canales.length > 1 || canalFilter !== 'all') && (
+          <select
+            aria-label="Canal"
+            value={canalFilter}
+            onChange={(e) => {
+              setCanalFilter(e.target.value)
+              setAccountFilter('all')
+              setSelectedCampaignIds([])
+            }}
+            className={filtroCls}
+          >
+            <option value="all">Todos los canales</option>
+            {CHANNELS.filter((c) => canales.includes(c.value) || c.value === canalFilter).map((c) => (
+              <option key={c.value} value={c.value}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+        )}
       </PeriodFilterBar>
 
       {view === 'revenue' && (
@@ -813,218 +854,84 @@ export default function CampaignsPage() {
           <Skeleton className="h-64" />
         ) : (
           <>
-            {/* Solo lo que el embudo de abajo no cuenta: desfase Meta vs Funnel, y cuántas
-                campañas están activas ahora. Inversión/Leads/CPL/ROAS ya son el hero del embudo
-                — repetirlos aquí sería la misma cifra dos veces en dos cards distintas. */}
-            <div className="dashboard-card flex flex-wrap items-center gap-x-8 gap-y-3 p-4 text-sm">
-              <div>
-                <span className="text-muted-foreground">Leads Meta </span>
-                <span className="font-semibold text-foreground tabular-nums">{formatNumber(totalMetaLeads)}</span>
-                <span className="text-muted-foreground"> · Funnel (app) </span>
-                <span className="font-semibold text-foreground tabular-nums">{formatNumber(totalFunnelLeads)}</span>
-              </div>
-              {totalFollowers > 0 && (
-                <div>
-                  <span className="text-muted-foreground">Seguidores </span>
-                  <span className="font-semibold text-foreground tabular-nums">{formatNumber(totalFollowers)}</span>
-                  <span className="text-muted-foreground"> · €/seguidor </span>
-                  <span className="font-semibold text-foreground tabular-nums">
-                    {costPerFollower === null ? '—' : formatCurrency(costPerFollower)}
-                  </span>
-                </div>
-              )}
-              <div>
-                <span className="text-muted-foreground">Campañas activas </span>
-                <span className="font-semibold text-foreground tabular-nums">{activeCount}</span>
-              </div>
-            </div>
+            <ResumenCampanas filas={filas} estado={cobrado.estado} />
 
-            <AdsFunnelPanel campaigns={displayItems} targets={targets} cobrado={cobrado} />
+            <Chips
+              etiqueta="Estado de la campaña"
+              valor={estadoFilter}
+              onCambio={setEstadoFilter}
+              opciones={[
+                { key: 'all', label: 'Todas', n: filas.length },
+                { key: 'activa', label: 'Activas', n: cuantas('activa') },
+                { key: 'pausada', label: 'Pausadas', n: cuantas('pausada') },
+                { key: 'finalizada', label: 'Finalizadas', n: cuantas('finalizada') },
+              ]}
+            />
+
+            <TablaCampanas
+              filas={filasVisibles}
+              estado={cobrado.estado}
+              vacio={
+                items.length === 0
+                  ? 'Aún no hay campañas. Conecta Meta o crea la primera.'
+                  : 'Ninguna campaña con estos filtros.'
+              }
+              objetivoRoas={targets?.target_roas ?? null}
+              objetivoCpl={targets?.target_cpl ?? null}
+              detalle={(c) =>
+                [
+                  channelLabel(c.channel).replace(' Ads', ''),
+                  (STATUSES.find((e) => e.value === c.status)?.label ?? c.status).toLowerCase(),
+                  accounts.length > 1 && (c.account_name || c.account_id),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')
+              }
+              previos={(c) => (c.provider === 'meta' ? (previosMap[c.id]?.previos ?? []) : [])}
+              onAbrir={verAnuncios}
+              acciones={(c) => [
+                c.provider === 'meta' && { texto: 'Ver sus anuncios', onClick: () => verAnuncios(c) },
+                c.provider !== 'meta' && puedeCrear && { texto: 'Editar gasto y leads', onClick: () => openEdit(c) },
+                c.provider !== 'meta' &&
+                  puedeCrear && {
+                    texto: accountingIds[`campaign:${c.id}`] ? 'Actualizar en gastos' : 'Contabilizar en gastos',
+                    onClick: () => postToExpenses(c),
+                    disabled: postingId === c.id,
+                  },
+                ...STATUSES.filter((e) => puedeCrear && e.value !== c.status).map((e) => ({
+                  texto: `Marcar como ${e.label.toLowerCase()}`,
+                  onClick: () => updateStatus(c.id, e.value),
+                })),
+              ]}
+            />
 
             <DailyMetricsPanel from={rangeFrom} to={rangeTo} />
 
-            {displayItems.length === 0 ? (
-              <div className="bg-card/50 border border-border rounded-lg p-10 text-center">
-                <p className="text-muted-foreground text-sm">
-                  Aún no hay campañas. Crea la primera para empezar a medir CPL, CPC, CTR y CPM.
+            <Plegado
+              titulo="Detalle de los anuncios"
+              resumen={
+                <span className="hidden sm:inline">
+                  CPM, CPC, CTR
+                  {totalFollowers > 0 &&
+                    ` · ${formatNumber(totalFollowers)} seguidores${
+                      costPerFollower === null ? '' : ` a ${formatCurrency(costPerFollower)}`
+                    }`}
+                </span>
+              }
+            >
+              <div className="space-y-4 p-4">
+                <AdsFunnelPanel campaigns={itemsConResultado} targets={targets} cobrado={cobrado} />
+                <DetalleAnuncios
+                  filas={filasVisibles}
+                  contabilizada={(c) => !!accountingIds[`campaign:${c.id}`]}
+                  periodo={period}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Las campañas de Meta se actualizan y se apuntan solas en Finanzas. En las manuales, edita su gasto y
+                  sus leads desde el menú de la fila: al guardar, lo que toca a este mes pasa solo a Finanzas.
                 </p>
               </div>
-            ) : (
-              <div className="dashboard-card overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="sticky top-0 z-10 bg-card border-b border-border text-left text-muted-foreground text-xs uppercase">
-                      <th className="px-4 py-3">Campaña</th>
-                      <th className="px-4 py-3">Canal</th>
-                      {accounts.length > 1 && <th className="px-4 py-3">Cuenta</th>}
-                      <th className="px-4 py-3">Estado</th>
-                      <th className="px-4 py-3 text-right">Gasto real</th>
-                      <th className="px-4 py-3 text-right">Leads Meta</th>
-                      <th className="px-4 py-3 text-right">Leads Funnel</th>
-                      <th className="px-4 py-3 text-right">CPM</th>
-                      <th className="px-4 py-3 text-right">CPC</th>
-                      <th className="px-4 py-3 text-right">CTR</th>
-                      <th className="px-4 py-3 text-right">CPL</th>
-                      <th className="px-4 py-3 text-right">Seguidores</th>
-                      <th className="px-4 py-3 text-right">€/Seguidor</th>
-                      <th className="px-4 py-3 text-center">Contabilidad</th>
-                      <th className="px-4 py-3 text-center">Acciones</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {displayItems.map((c) => {
-                      const cpm = c.impressions > 0 ? (c.adspend / c.impressions) * 1000 : null
-                      const cpc = div(c.adspend, c.clicks)
-                      const ctr = div(c.clicks * 100, c.impressions)
-                      const cpl = div(c.adspend, c.meta_leads)
-                      const isAccounted = !!accountingIds[`campaign:${c.id}`]
-                      const isMeta = c.provider === 'meta'
-                      // Desfase entre lo que reporta Meta y los leads reales de la app
-                      const leadGap = (c.meta_leads || 0) - (c.funnel_leads || 0)
-                      const showGap = c.meta_leads > 0 && Math.abs(leadGap) >= Math.max(3, c.meta_leads * 0.2)
-                      // Rename de Meta conocido por utm históricos (derivado, no persistido).
-                      const previos = previosMap[c.id]?.previos
-                      return (
-                        <tr key={c.id} className="border-b border-border/60 hover:bg-muted/30">
-                          <td className="px-4 py-3 text-foreground">
-                            <div className="flex items-center gap-2">
-                              <span>{c.name}</span>
-                              {isMeta && (
-                                <span className="inline-flex items-center gap-1 text-3xs px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-500/30">
-                                  <Zap className="w-2.5 h-2.5" /> Meta auto
-                                </span>
-                              )}
-                              {isMeta && previos && previos.length > 0 && (
-                                <span
-                                  title={`Nombres previos conocidos por utm históricos (renombrada en Meta): ${previos.join(' · ')}`}
-                                >
-                                  <span className="inline-flex items-center gap-1 text-3xs px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                                    <History className="w-2.5 h-2.5" /> Renombrada
-                                  </span>
-                                </span>
-                              )}
-                            </div>
-                          </td>
-                          <td className="px-4 py-3">
-                            <span className="text-2xs px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
-                              {channelLabel(c.channel)}
-                            </span>
-                          </td>
-                          {accounts.length > 1 && (
-                            <td className="px-4 py-3">
-                              <span className="text-2xs text-muted-foreground">
-                                {c.account_name || c.account_id || '—'}
-                              </span>
-                            </td>
-                          )}
-                          <td className="px-4 py-3">
-                            <select
-                              value={c.status}
-                              onChange={(e) => updateStatus(c.id, e.target.value)}
-                              className={`text-xs rounded border px-2 py-1 bg-muted ${statusBadge(c.status)}`}
-                            >
-                              {STATUSES.map((s) => (
-                                <option key={s.value} value={s.value}>
-                                  {s.label}
-                                </option>
-                              ))}
-                            </select>
-                          </td>
-                          <td className="px-4 py-3 text-right text-foreground tabular-nums">
-                            {formatCurrency(c.adspend)}
-                          </td>
-                          <td className="px-4 py-3 text-right text-foreground tabular-nums">
-                            {formatNumber(c.meta_leads || 0)}
-                          </td>
-                          <td className="px-4 py-3 text-right tabular-nums">
-                            <span className="inline-flex items-center gap-1 text-foreground">
-                              {formatNumber(c.funnel_leads || 0)}
-                              {showGap && (
-                                <span
-                                  title={`Meta reporta ${c.meta_leads} pero en la app hay ${c.funnel_leads}. Revisa el tracking/UTM.`}
-                                >
-                                  <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
-                                </span>
-                              )}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3 text-right text-muted-foreground tabular-nums">
-                            {cpm === null ? '—' : formatCurrency(cpm)}
-                          </td>
-                          <td className="px-4 py-3 text-right text-muted-foreground tabular-nums">
-                            {cpc === null ? '—' : formatCurrency(cpc)}
-                          </td>
-                          <td className="px-4 py-3 text-right text-muted-foreground tabular-nums">
-                            {ctr === null ? '—' : `${fmtNum(ctr)}%`}
-                          </td>
-                          <td className="px-4 py-3 text-right text-muted-foreground tabular-nums">
-                            {cpl === null ? '—' : formatCurrency(cpl)}
-                          </td>
-                          <td className="px-4 py-3 text-right text-foreground tabular-nums">
-                            {(c.followers || 0) > 0 ? formatNumber(c.followers || 0) : '—'}
-                          </td>
-                          <td className="px-4 py-3 text-right text-muted-foreground tabular-nums">
-                            {(() => {
-                              const cpf = div(c.adspend, c.followers || 0)
-                              return cpf === null ? '—' : formatCurrency(cpf)
-                            })()}
-                          </td>
-                          <td className="px-4 py-3 text-center">
-                            {isAccounted ? (
-                              <span className="inline-flex items-center gap-1 text-2xs px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                                <CheckCircle2 className="w-3 h-3" /> Contabilizado ({period})
-                              </span>
-                            ) : (
-                              <span className="text-2xs px-1.5 py-0.5 rounded bg-muted text-muted-foreground border border-border">
-                                Pendiente
-                              </span>
-                            )}
-                          </td>
-                          <td className="px-4 py-3">
-                            <div className="flex items-center justify-center gap-2">
-                              {isMeta ? (
-                                <span className="whitespace-nowrap text-xs text-muted-foreground">Se apunta sola</span>
-                              ) : (
-                                <>
-                                  <button
-                                    onClick={() => openEdit(c)}
-                                    title="Editar gasto/leads"
-                                    className="p-1.5 rounded-md bg-muted text-foreground hover:bg-muted"
-                                  >
-                                    <Pencil className="w-3.5 h-3.5" />
-                                  </button>
-                                  <button
-                                    onClick={() => postToExpenses(c)}
-                                    disabled={postingId === c.id}
-                                    title="Contabilizar en gastos"
-                                    className="flex items-center gap-1 px-2 py-1.5 rounded-md text-xs bg-brand-600/20 text-brand-300 border border-brand-600/30 hover:bg-brand-600/30 disabled:opacity-50"
-                                  >
-                                    <Receipt className="w-3.5 h-3.5" />
-                                    {postingId === c.id
-                                      ? 'Guardando…'
-                                      : isAccounted
-                                        ? 'Actualizar gasto'
-                                        : 'Contabilizar en gastos'}
-                                  </button>
-                                </>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-
-            <p className="text-xs text-muted-foreground">
-              Las campañas de Meta se actualizan y se apuntan solas. En las manuales, usa{' '}
-              <span className="text-muted-foreground">Editar</span> para ir actualizando el gasto acumulado,
-              impresiones, clics y leads de cada campaña. Al guardar, lo que corresponde a este mes pasa solo a Finanzas
-              y al P&amp;L. Si algo falla, <span className="text-muted-foreground">Contabilizar en gastos</span> lo
-              reintenta sin duplicarlo.
-            </p>
+            </Plegado>
           </>
         ))}
 
@@ -1284,3 +1191,6 @@ export default function CampaignsPage() {
 
 const cls =
   'w-full bg-muted border border-border rounded-lg p-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-brand-500'
+
+const filtroCls =
+  'h-9 w-full rounded-lg border border-border bg-muted px-3 text-sm text-foreground focus:border-brand-500 focus:outline-none sm:w-auto'

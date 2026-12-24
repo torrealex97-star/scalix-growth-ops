@@ -169,22 +169,37 @@ export function useFicha() {
 }
 
 /** Fila que se puede pulsar entera. Los botones y enlaces de dentro siguen haciendo lo suyo. */
-export function FilaFicha({ href, className, children, ...resto }: { href: string | null } & ComponentProps<'tr'>) {
+export function FilaFicha({
+  href,
+  onAbrir,
+  className,
+  children,
+  ...resto
+}: { href: string | null; onAbrir?: () => void } & ComponentProps<'tr'>) {
   const router = useRouter()
   const abrir = (e: MouseEvent<HTMLTableRowElement>) => {
     const donde = e.target as HTMLElement
     // Un desplegable se pinta fuera de la fila, pero React le sube el clic igualmente.
-    if (!href || !e.currentTarget.contains(donde) || donde.closest('a, button, input, textarea, [role="button"]'))
+    if (
+      (!href && !onAbrir) ||
+      !e.currentTarget.contains(donde) ||
+      donde.closest('a, button, input, textarea, [role="button"]')
+    )
       return
     if (window.getSelection()?.toString()) return
-    if (e.metaKey || e.ctrlKey) window.open(href, '_blank', 'noopener')
+    if (!href) onAbrir?.()
+    else if (e.metaKey || e.ctrlKey) window.open(href, '_blank', 'noopener')
     else router.push(href)
   }
   return (
     <tr
       {...resto}
       onClick={abrir}
-      className={cn('border-b border-border/50 last:border-0 hover:bg-card/60', href && 'cursor-pointer', className)}
+      className={cn(
+        'border-b border-border/50 last:border-0 hover:bg-card/60',
+        (href || onAbrir) && 'cursor-pointer',
+        className
+      )}
     >
       {children}
     </tr>
@@ -192,13 +207,32 @@ export function FilaFicha({ href, className, children, ...resto }: { href: strin
 }
 
 /** Nombre de la persona (enlace de verdad, para teclado y pestaña nueva) y una línea de contexto debajo. */
-export function Persona({ href, nombre, detalle }: { href: string | null; nombre: ReactNode; detalle?: ReactNode }) {
+export function Persona({
+  href,
+  onAbrir,
+  nombre,
+  detalle,
+}: {
+  href: string | null
+  /** Cuando la ficha se abre en la misma pantalla. */
+  onAbrir?: () => void
+  nombre: ReactNode
+  detalle?: ReactNode
+}) {
   return (
     <div className="min-w-0">
       {href ? (
         <Link href={href} className="block truncate font-medium text-foreground hover:text-brand-400">
           {nombre}
         </Link>
+      ) : onAbrir ? (
+        <button
+          type="button"
+          onClick={onAbrir}
+          className="block max-w-full truncate text-left font-medium text-foreground hover:text-brand-400"
+        >
+          {nombre}
+        </button>
       ) : (
         <p className="truncate font-medium text-foreground">{nombre}</p>
       )}
@@ -209,7 +243,15 @@ export function Persona({ href, nombre, detalle }: { href: string | null; nombre
 
 export type AccionFila = { texto: string; onClick?: () => void; href?: string; peligro?: boolean; disabled?: boolean }
 
-export function MenuFila({ etiqueta, acciones }: { etiqueta: string; acciones: (AccionFila | false | null)[] }) {
+export function MenuFila({
+  etiqueta,
+  acciones,
+  className,
+}: {
+  etiqueta: string
+  acciones: (AccionFila | false | null)[]
+  className?: string
+}) {
   const [abierto, setAbierto] = useState(false)
   const lista = acciones.filter((a): a is AccionFila => !!a)
   if (!lista.length) return null
@@ -220,7 +262,10 @@ export function MenuFila({ etiqueta, acciones }: { etiqueta: string; acciones: (
         <button
           type="button"
           aria-label={etiqueta}
-          className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+          className={cn(
+            'grid h-8 w-8 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground',
+            className
+          )}
         >
           <MoreHorizontal className="h-4 w-4" aria-hidden />
         </button>

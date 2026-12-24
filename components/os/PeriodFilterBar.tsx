@@ -46,6 +46,8 @@ type Props = {
   hasActiveFilters?: boolean
   /** Solo intervalos de meses (facturas, finanzas, comisiones). */
   porMeses?: boolean
+  /** En una línea, sin recuadro ni rótulos: para pantallas que empiezan por sus gráficas. */
+  enLinea?: boolean
   className?: string
   children?: ReactNode
 }
@@ -72,6 +74,7 @@ export function PeriodFilterBar({
   onClear,
   hasActiveFilters,
   porMeses = false,
+  enLinea = false,
   className = '',
   children,
 }: Props) {
@@ -86,8 +89,10 @@ export function PeriodFilterBar({
   }
 
   return (
-    <div className={`dashboard-period-filter rounded-lg border border-border bg-card/50 p-4 space-y-3 ${className}`}>
-      <div className="flex items-center justify-between">
+    <div
+      className={`space-y-3 ${enLinea ? '' : 'dashboard-period-filter rounded-lg border border-border bg-card/50 p-4'} ${className}`}
+    >
+      <div className={enLinea ? 'hidden' : 'flex items-center justify-between'}>
         <span className="text-sm font-medium text-foreground">Filtros</span>
         <div className="flex items-center gap-2">
           {onClear && hasActiveFilters && (
@@ -111,7 +116,7 @@ export function PeriodFilterBar({
       </div>
       <div className="flex flex-wrap items-end gap-3">
         <div className="space-y-1.5">
-          <Label htmlFor={`${id}-preset`} className="block text-xs text-muted-foreground">
+          <Label htmlFor={`${id}-preset`} className={enLinea ? 'sr-only' : 'block text-xs text-muted-foreground'}>
             Periodo
           </Label>
           <Popover open={open} onOpenChange={setOpen}>
@@ -224,6 +229,11 @@ export function PeriodFilterBar({
         )}
 
         {children}
+        {enLinea && onClear && hasActiveFilters && (
+          <Button variant="ghost" size="sm" className="h-9 text-xs text-muted-foreground" onClick={onClear}>
+            Limpiar filtros
+          </Button>
+        )}
       </div>
       {invalidRange && (
         <p role="alert" className="text-xs text-amber-400">

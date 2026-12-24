@@ -29,8 +29,21 @@ import { KPICard } from '@/components/os/DashboardKPICard'
 import { TrendingUp, Search, ArrowLeft, Copy, Check, ArrowRight } from 'lucide-react'
 import { metodoDePlan } from '@/lib/metrics/agregados'
 import { cuentaComoVenta } from '@/lib/analytics'
-import { isAttended } from '@/lib/appointments/status'
-import { formatCurrency, formatDate } from '@/lib/utils'
+import { summarizeAttendance } from '@/lib/appointments/status'
+import { formatCurrency, formatDate, formatNumber, formatPercent } from '@/lib/utils'
+import {
+  Chips,
+  Estado,
+  FilaFicha,
+  FilaVacia,
+  MenuFila,
+  Persona,
+  Tabla,
+  sinDecimales,
+  type Tono,
+} from '@/components/cobros/tabla'
+import { EmbudoCinta, Plegado, QuienTraeDinero, Tarjeta } from '@/components/marketing/graficas'
+import { pasoEtapa } from '@/lib/marketing/retorno'
 import { enlaceDeColaborador, enlaceDeRol } from '@/lib/tracking/enlaces'
 import { PeriodFilterBar } from '@/components/os/PeriodFilterBar'
 import { DEFAULT_PERIOD, getPeriodRange, inPeriod, PERIOD_LABELS, type PeriodPreset } from '@/lib/filters/period'
@@ -59,6 +72,7 @@ function filaDeUser(p: PerfilColaborador): { full_name: string | null; email: st
   if (!u) return null
   return Array.isArray(u) ? (u[0] ?? null) : u
 }
+const nombreDe = (p: PerfilColaborador) => filaDeUser(p)?.full_name ?? p.name ?? 'Sin nombre'
 type VentaRow = {
   payment_plan_method?: string | null
   reservation_completed_at?: string | null
@@ -110,6 +124,7 @@ type KpiColaborador = {
   contactos: number
   citas: number
   asistidas: number
+  noPresentadas: number
   canceladas: number
   ventas: number
   gross: number
@@ -121,13 +136,27 @@ const num = (x: number | string | null | undefined) => Number(x ?? 0)
 
 // Vocabulario canónico de collaborator_profiles.status (migración 20260918150000).
 const ESTADO_LABELS: Record<string, string> = {
-  invited: 'Invitado',
+  invited: 'Invitada',
   pending_contract: 'Contrato pendiente',
-  active: 'Activo',
-  suspended: 'Suspendido',
-  inactive: 'Inactivo',
+  active: 'Activa',
+  suspended: 'Suspendida',
+  inactive: 'Inactiva',
 }
-const ESTADOS_FILTRO = ['all', 'active', 'invited', 'pending_contract', 'suspended', 'inactive'] as const
+const TONO_ESTADO: Record<string, Tono> = {
+  invited: 'ambar',
+  pending_contract: 'ambar',
+  active: 'verde',
+  suspended: 'rojo',
+  inactive: 'gris',
+}
+const ESTADOS_FILTRO = [
+  { key: 'all', label: 'Todas' },
+  { key: 'active', label: 'Activas' },
+  { key: 'invited', label: 'Invitadas' },
+  { key: 'pending_contract', label: 'Pendientes de contrato' },
+  { key: 'suspended', label: 'Suspendidas' },
+  { key: 'inactive', label: 'Inactivas' },
+]
 
 const COMISION_STATUS_LABELS: Record<string, string> = {
   pending: 'Pendiente',
@@ -419,8 +448,7 @@ export default function AfiliadosPage() {
       const citasP = citas.filter(
         (c) => c.contact_id && ids.has(c.contact_id) && inPeriod(c.appointment_datetime, rango)
       )
-      const asistidasP = citasP.filter((c) => isAttended(c.status))
-      const canceladasP = citasP.filter((c) => c.status === 'cancelled')
+      const asistencia = summarizeAttendance(citasP)
       // Libro interno: cobros 'collected' de las ventas activas del periodo,
       // recaudados dentro del periodo (mismo criterio que el resto de vistas).
       const ventasPeriodoIds = new Set(ventasP.map((v) => v.id))
@@ -444,8 +472,9 @@ export default function AfiliadosPage() {
       return {
         contactos: ids.size,
         citas: citasP.length,
-        asistidas: asistidasP.length,
-        canceladas: canceladasP.length,
+        asistidas: asistencia.attended,
+        noPresentadas: asistencia.noShows,
+        canceladas: asistencia.cancelled,
         ventas: ventasP.length,
         gross,
         cash: cashP,
@@ -476,19 +505,24 @@ export default function AfiliadosPage() {
     [comisiones, cobros, rangoMesEnCurso]
   )
 
-  const lista = useMemo(() => {
+  const buscadas = useMemo(() => {
     const q = busqueda.trim().toLowerCase()
-    return perfiles
-      .filter((p) => (estadoFiltro === 'all' ? true : p.status === estadoFiltro))
-      .filter((p) => {
-        if (!q) return true
-        const u = filaDeUser(p)
-        const nombre = u?.full_name ?? p.name ?? ''
-        return `${nombre} ${u?.email ?? ''} ${p.code ?? ''}`.toLowerCase().includes(q)
-      })
-      .map((p) => ({ perfil: p, kpi: kpiDePerfil(p) }))
-      .sort((a, b) => b.kpi.comisiones - a.kpi.comisiones || b.kpi.cash - a.kpi.cash)
-  }, [perfiles, estadoFiltro, busqueda, kpiDePerfil])
+    return perfiles.filter((p) => {
+      if (!q) return true
+      const u = filaDeUser(p)
+      const nombre = u?.full_name ?? p.name ?? ''
+      return `${nombre} ${u?.email ?? ''} ${p.code ?? ''}`.toLowerCase().includes(q)
+    })
+  }, [perfiles, busqueda])
+
+  const lista = useMemo(
+    () =>
+      buscadas
+        .filter((p) => (estadoFiltro === 'all' ? true : p.status === estadoFiltro))
+        .map((p) => ({ perfil: p, kpi: kpiDePerfil(p) }))
+        .sort((a, b) => b.kpi.comisiones - a.kpi.comisiones || b.kpi.cash - a.kpi.cash),
+    [buscadas, estadoFiltro, kpiDePerfil]
+  )
 
   const rolesComisionables = useMemo(
     () => Array.from(new Set(personasComisionables.map(rolDePersona).filter(Boolean))).sort(),
@@ -547,18 +581,27 @@ export default function AfiliadosPage() {
           contactos: acc.contactos + kpi.contactos,
           citas: acc.citas + kpi.citas,
           asistidas: acc.asistidas + kpi.asistidas,
+          noPresentadas: acc.noPresentadas + kpi.noPresentadas,
           canceladas: acc.canceladas + kpi.canceladas,
           ventas: acc.ventas + kpi.ventas,
           gross: acc.gross + kpi.gross,
           cash: acc.cash + kpi.cash,
           comisiones: acc.comisiones + kpi.comisiones,
         }),
-        { contactos: 0, citas: 0, asistidas: 0, canceladas: 0, ventas: 0, gross: 0, cash: 0, comisiones: 0 }
+        {
+          contactos: 0,
+          citas: 0,
+          asistidas: 0,
+          noPresentadas: 0,
+          canceladas: 0,
+          ventas: 0,
+          gross: 0,
+          cash: 0,
+          comisiones: 0,
+        }
       ),
     [lista]
   )
-
-  const activos = useMemo(() => perfiles.filter((p) => p.status === 'active').length, [perfiles])
 
   // ALTAS POR CAMPAÑA: la conexión estructurada que el registro público ya escribe
   // (?c=<slug> → affiliate_campaign_members + collaborator_profiles). El alta se mide
@@ -727,17 +770,17 @@ export default function AfiliadosPage() {
         <div>
           <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
             <TrendingUp className="w-6 h-6 text-brand-400" />
-            Colaboradores
+            Colaboradoras
           </h1>
           <p className="text-muted-foreground text-sm mt-1">
             {detallePerfil
-              ? 'Detalle del colaborador con enlaces a CRM, ventas, ledger y origen.'
-              : 'Listado y KPIs por colaborador sobre la atribución estructurada.'}
+              ? 'Lo que ha traído esta persona: contactos, llamadas, ventas y comisiones.'
+              : 'Quién trae gente que compra, y cuánto se le debe.'}
           </p>
         </div>
         <Link
           href={`/${tenant}/settings/afiliados`}
-          className="text-xs text-muted-foreground hover:text-foreground underline underline-offset-4"
+          className="inline-flex h-9 items-center rounded-lg border border-border bg-card px-3 text-sm text-foreground hover:bg-muted"
         >
           Configurar programa
         </Link>
@@ -761,42 +804,256 @@ export default function AfiliadosPage() {
         />
       ) : (
         <>
-          {/* §46 Filtros: periodo global + estado + búsqueda */}
-          <div className="space-y-2">
-            <PeriodFilterBar
-              preset={periodPreset}
-              onPresetChange={setPeriodPreset}
-              customFrom={customFrom}
-              customTo={customTo}
-              onCustomFromChange={setCustomFrom}
-              onCustomToChange={setCustomTo}
-            />
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                <input
-                  value={busqueda}
-                  onChange={(e) => setBusqueda(e.target.value)}
-                  placeholder="Buscar por nombre, email o código…"
-                  className="bg-background border border-border rounded-lg pl-8 pr-3 py-1.5 text-sm text-foreground w-64 focus:outline-none focus:border-brand-500"
-                />
-              </div>
-              <select
-                value={estadoFiltro}
-                onChange={(e) => setEstadoFiltro(e.target.value)}
-                className="bg-background border border-border rounded-lg px-3 py-1.5 text-sm text-foreground focus:outline-none focus:border-brand-500"
+          <PeriodFilterBar
+            enLinea
+            preset={periodPreset}
+            onPresetChange={setPeriodPreset}
+            customFrom={customFrom}
+            customTo={customTo}
+            onCustomFromChange={setCustomFrom}
+            onCustomToChange={setCustomTo}
+            hasActiveFilters={!!busqueda || periodPreset !== DEFAULT_PERIOD}
+            onClear={() => {
+              setBusqueda('')
+              setPeriodPreset(DEFAULT_PERIOD)
+              setCustomFrom('')
+              setCustomTo('')
+            }}
+          >
+            <div className="relative order-first w-full sm:w-64">
+              <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              <input
+                aria-label="Buscar colaboradora"
+                value={busqueda}
+                onChange={(e) => setBusqueda(e.target.value)}
+                placeholder="Nombre, email o código…"
+                className="h-9 w-full rounded-lg border border-border bg-background pl-8 pr-3 text-sm text-foreground focus:border-brand-500 focus:outline-none"
+              />
+            </div>
+          </PeriodFilterBar>
+
+          <div className="grid gap-4 lg:grid-cols-[1fr_1.05fr]">
+            <Tarjeta
+              titulo="Quién trae dinero"
+              nota={`${sinDecimales(totales.cash)} cobrados · ${sinDecimales(totales.comisiones)} en comisiones`}
+            >
+              <QuienTraeDinero
+                personas={lista.map(({ perfil, kpi }) => ({
+                  id: perfil.id,
+                  nombre: nombreDe(perfil),
+                  cobrado: kpi.cash,
+                  comision: kpi.comisiones,
+                }))}
+                onAbrir={setDetalleId}
+              />
+            </Tarjeta>
+            <Tarjeta
+              titulo="De contacto a venta"
+              nota={
+                busqueda || estadoFiltro !== 'all' ? `${lista.length} de ${perfiles.length}` : 'Todas las colaboradoras'
+              }
+            >
+              <EmbudoCinta
+                etapas={[
+                  { nombre: 'Contactos', valor: totales.contactos, detalle: 'a su nombre, en total' },
+                  { nombre: 'Agendas', valor: totales.citas, detalle: PERIOD_LABELS[periodPreset].toLowerCase() },
+                  {
+                    nombre: 'Asistieron',
+                    valor: totales.asistidas,
+                    detalle:
+                      totales.asistidas + totales.noPresentadas > 0
+                        ? `${formatPercent((totales.asistidas / (totales.asistidas + totales.noPresentadas)) * 100, 0)} de asistencia`
+                        : '—',
+                  },
+                  {
+                    nombre: 'Compraron',
+                    valor: totales.ventas,
+                    detalle: pasoEtapa(totales.ventas, totales.asistidas, 'de asistentes', (n) => formatPercent(n, 0)),
+                  },
+                ]}
+              />
+            </Tarjeta>
+          </div>
+
+          <Chips
+            etiqueta="Estado de la colaboradora"
+            valor={estadoFiltro}
+            onCambio={setEstadoFiltro}
+            opciones={ESTADOS_FILTRO.map((e) => ({
+              ...e,
+              n: e.key === 'all' ? buscadas.length : buscadas.filter((p) => p.status === e.key).length,
+            })).filter((e) => e.key !== 'inactive' || e.n > 0 || estadoFiltro === 'inactive')}
+          />
+
+          <Tabla
+            columnas={[
+              'Persona',
+              'Contactos',
+              'Agendas',
+              'Asistieron',
+              'Ventas',
+              'Cobrado',
+              <span
+                key="comision"
+                title="Comisión generada por lo cobrado en el periodo (misma fecha que el P&L). Lo que se paga cada mes está en Comisiones."
               >
-                {ESTADOS_FILTRO.map((e) => (
-                  <option key={e} value={e}>
-                    {e === 'all' ? 'Todos los estados' : ESTADO_LABELS[e]}
-                  </option>
-                ))}
-              </select>
+                Comisión
+              </span>,
+              'Estado',
+              <span key="acciones" className="sr-only">
+                Acciones
+              </span>,
+            ]}
+          >
+            {lista.length === 0 && (
+              <FilaVacia columnas={9}>
+                {perfiles.length === 0
+                  ? 'Aún no hay colaboradoras. Da de alta la primera desde «Configurar programa».'
+                  : 'Ninguna colaboradora con estos filtros.'}
+              </FilaVacia>
+            )}
+            {lista.map(({ perfil, kpi }) => (
+              <FilaFicha key={perfil.id} href={null} onAbrir={() => setDetalleId(perfil.id)}>
+                <td className="max-w-[240px] p-3">
+                  <Persona
+                    href={null}
+                    onAbrir={() => setDetalleId(perfil.id)}
+                    nombre={nombreDe(perfil)}
+                    detalle={perfil.code ?? filaDeUser(perfil)?.email}
+                  />
+                </td>
+                <td className="p-3 tabular-nums">{formatNumber(kpi.contactos)}</td>
+                <td className="p-3 tabular-nums">
+                  {formatNumber(kpi.citas)}
+                  {kpi.canceladas > 0 && (
+                    <span className="block whitespace-nowrap text-xs text-muted-foreground">
+                      {kpi.canceladas} {kpi.canceladas === 1 ? 'cancelada' : 'canceladas'}
+                    </span>
+                  )}
+                </td>
+                <td className="p-3 tabular-nums">{formatNumber(kpi.asistidas)}</td>
+                <td className="p-3 tabular-nums">{formatNumber(kpi.ventas)}</td>
+                <td className="p-3 tabular-nums">
+                  {sinDecimales(kpi.cash)}
+                  {kpi.gross > kpi.cash && (
+                    <span className="block whitespace-nowrap text-xs text-muted-foreground">
+                      de {sinDecimales(kpi.gross)}
+                    </span>
+                  )}
+                </td>
+                <td className="p-3 tabular-nums">
+                  <span className="font-medium">{sinDecimales(kpi.comisiones)}</span>
+                  {perfil.default_commission_percent != null && (
+                    <span className="block text-xs text-muted-foreground">
+                      {formatNumber(num(perfil.default_commission_percent))} %
+                    </span>
+                  )}
+                </td>
+                <td className="p-3">
+                  <Estado tono={TONO_ESTADO[perfil.status ?? ''] ?? 'gris'}>
+                    {ESTADO_LABELS[perfil.status ?? ''] ?? perfil.status ?? '—'}
+                  </Estado>
+                </td>
+                <td className="p-3 text-right">
+                  <MenuFila
+                    etiqueta={`Acciones de ${nombreDe(perfil)}`}
+                    acciones={[
+                      { texto: 'Abrir su ficha', onClick: () => setDetalleId(perfil.id) },
+                      !!perfil.code &&
+                        puedeGestionar && { texto: 'Copiar su enlace', onClick: () => copiarEnlace(perfil) },
+                      ...(['active', 'invited', 'pending_contract', 'suspended', 'inactive'] as const)
+                        .filter((e) => puedeGestionar && e !== perfil.status)
+                        .map((e) => ({
+                          texto: `Pasar a «${ESTADO_LABELS[e]}»`,
+                          disabled: guardandoEstado === perfil.id,
+                          peligro: e === 'suspended' || e === 'inactive',
+                          onClick: () => cambiarEstado(perfil, e),
+                        })),
+                    ]}
+                  />
+                </td>
+              </FilaFicha>
+            ))}
+          </Tabla>
+
+          {/* Altas por campaña: la conexión campañas ↔ atribución estructurada */}
+          {puedeGestionar && (
+            <Plegado
+              titulo="Altas por campaña"
+              resumen={`${campanaStats.filas.length} ${campanaStats.filas.length === 1 ? 'campaña' : 'campañas'} · ${campanaStats.altasConCampana} ${campanaStats.altasConCampana === 1 ? 'alta' : 'altas'}`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+                <p className="text-xs text-muted-foreground">
+                  Quién se dio de alta con el enlace de cada campaña en el periodo.
+                </p>
+                <Link
+                  href={`/${tenant}/marketing/afiliados/campanas`}
+                  className="text-xs text-brand-400 hover:underline underline-offset-4"
+                >
+                  Gestionar campañas →
+                </Link>
+              </div>
+              {campanaStats.filas.length === 0 ? (
+                <div className="p-6 text-center text-sm text-muted-foreground">
+                  Aún no hay campañas. Crea una en Campañas y comparte su enlace de registro con ?c=slug para medir sus
+                  altas aquí.
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="text-left text-xs text-muted-foreground border-b border-border">
+                        <th className="px-4 py-2 font-medium">Campaña</th>
+                        <th className="px-4 py-2 font-medium">Estado</th>
+                        <th className="px-4 py-2 font-medium">Enlace de registro</th>
+                        <th className="px-4 py-2 font-medium text-right">Miembros</th>
+                        <th className="px-4 py-2 font-medium text-right">Altas del periodo</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {campanaStats.filas.map((c) => (
+                        <tr key={c.id} className="hover:bg-muted/40">
+                          <td className="px-4 py-2 text-foreground">{c.name}</td>
+                          <td className="px-4 py-2">
+                            <span
+                              className={`text-xs px-2 py-0.5 rounded-full border ${
+                                c.is_active
+                                  ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
+                                  : 'bg-zinc-500/20 text-muted-foreground border-border/30'
+                              }`}
+                            >
+                              {c.is_active ? 'Activa' : 'Inactiva'}
+                            </span>
+                          </td>
+                          <td className="px-4 py-2 font-mono text-xs text-muted-foreground">
+                            {c.registration_slug ? `?c=${c.registration_slug}` : '—'}
+                          </td>
+                          <td className="px-4 py-2 text-right text-foreground">{c.miembros}</td>
+                          <td className="px-4 py-2 text-right text-brand-300 font-medium">{c.altas}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </Plegado>
+          )}
+
+          {/* Directorio canónico: la persona es el punto de entrada. El enlace de captación es
+              una herramienta secundaria dentro de su operación, no su "perfil". */}
+          <Plegado
+            titulo="Equipo que recibe comisiones"
+            resumen={`${equipoComisionable.length} ${equipoComisionable.length === 1 ? 'persona' : 'personas'}`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
+              <p className="text-xs text-muted-foreground">
+                Setters, closers y colaboradoras marcadas para comisionar en Configuración → Usuarios.
+              </p>
               <select
                 aria-label="Filtrar por rol"
                 value={rolFiltro}
                 onChange={(e) => setRolFiltro(e.target.value)}
-                className="bg-background border border-border rounded-lg px-3 py-1.5 text-sm text-foreground focus:outline-none focus:border-brand-500"
+                className="h-8 rounded-lg border border-border bg-background px-2 text-xs text-foreground focus:border-brand-500 focus:outline-none"
               >
                 <option value="all">Todos los roles</option>
                 {rolesComisionables.map((role) => (
@@ -805,56 +1062,6 @@ export default function AfiliadosPage() {
                   </option>
                 ))}
               </select>
-              {(estadoFiltro !== 'all' || rolFiltro !== 'all' || busqueda || periodPreset !== DEFAULT_PERIOD) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEstadoFiltro('all')
-                    setRolFiltro('all')
-                    setBusqueda('')
-                    setPeriodPreset(DEFAULT_PERIOD)
-                    setCustomFrom('')
-                    setCustomTo('')
-                  }}
-                  className="text-xs text-muted-foreground hover:text-foreground"
-                >
-                  Limpiar filtros
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* KPIs agregados del periodo */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <KPICard title="Colaboradores activos" value={activos} description={`${perfiles.length} en total`} />
-            <KPICard
-              title="Ventas atribuidas"
-              value={totales.ventas}
-              description={`en ${PERIOD_LABELS[periodPreset].toLowerCase()}`}
-            />
-            <KPICard
-              title="Cobros de ventas del periodo"
-              value={formatCurrency(totales.cash)}
-              description={`${formatCurrency(totales.gross)} en ventas activas`}
-            />
-            <KPICard
-              title="Comisiones del ledger"
-              value={formatCurrency(totales.comisiones)}
-              description="Por fecha de creación; incluye ajustes negativos"
-            />
-          </div>
-
-          {/* Directorio canónico: la persona es el punto de entrada. El enlace de captación es
-              una herramienta secundaria dentro de su operación, no su "perfil". */}
-          <section className="dashboard-card overflow-hidden">
-            <div className="px-4 py-3 border-b border-border flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-sm font-semibold text-foreground">Equipo que recibe comisiones</h2>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  Incluye setters, closers y colaboradores marcados para comisionar en Configuración → Usuarios.
-                </p>
-              </div>
-              <span className="text-xs text-muted-foreground">{equipoComisionable.length} personas</span>
             </div>
             {equipoComisionable.length === 0 ? (
               <div className="p-6 text-center text-sm text-muted-foreground">
@@ -958,187 +1165,7 @@ export default function AfiliadosPage() {
                 })}
               </div>
             )}
-          </section>
-
-          {/* Altas por campaña: la conexión campañas ↔ atribución estructurada */}
-          {puedeGestionar && (
-            <section className="dashboard-card overflow-hidden">
-              <div className="px-4 py-3 border-b border-border flex items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-sm font-semibold text-foreground">Altas por campaña</h2>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    {campanaStats.altasConCampana} alta(s) con campaña en el periodo · la relación la escribe el
-                    registro público (?c=slug) sobre la identidad estructurada
-                  </p>
-                </div>
-                <Link
-                  href={`/${tenant}/marketing/afiliados/campanas`}
-                  className="text-xs text-brand-400 hover:underline underline-offset-4"
-                >
-                  Gestionar campañas →
-                </Link>
-              </div>
-              {campanaStats.filas.length === 0 ? (
-                <div className="p-6 text-center text-sm text-muted-foreground">
-                  Aún no hay campañas. Crea una en Campañas y comparte su enlace de registro con ?c=slug para medir sus
-                  altas aquí.
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="text-left text-xs text-muted-foreground border-b border-border">
-                        <th className="px-4 py-2 font-medium">Campaña</th>
-                        <th className="px-4 py-2 font-medium">Estado</th>
-                        <th className="px-4 py-2 font-medium">Enlace de registro</th>
-                        <th className="px-4 py-2 font-medium text-right">Miembros</th>
-                        <th className="px-4 py-2 font-medium text-right">Altas del periodo</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border">
-                      {campanaStats.filas.map((c) => (
-                        <tr key={c.id} className="hover:bg-muted/40">
-                          <td className="px-4 py-2 text-foreground">{c.name}</td>
-                          <td className="px-4 py-2">
-                            <span
-                              className={`text-xs px-2 py-0.5 rounded-full border ${
-                                c.is_active
-                                  ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
-                                  : 'bg-zinc-500/20 text-muted-foreground border-border/30'
-                              }`}
-                            >
-                              {c.is_active ? 'Activa' : 'Inactiva'}
-                            </span>
-                          </td>
-                          <td className="px-4 py-2 font-mono text-xs text-muted-foreground">
-                            {c.registration_slug ? `?c=${c.registration_slug}` : '—'}
-                          </td>
-                          <td className="px-4 py-2 text-right text-foreground">{c.miembros}</td>
-                          <td className="px-4 py-2 text-right text-brand-300 font-medium">{c.altas}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </section>
-          )}
-
-          {/* §45 Listado con KPIs por colaborador */}
-          <div className="dashboard-card overflow-hidden">
-            <div className="px-4 py-3 border-b border-border flex items-center justify-between gap-3">
-              <h2 className="text-sm font-semibold text-foreground">Listado de colaboradores</h2>
-              <span className="text-xs text-muted-foreground">{lista.length} perfiles</span>
-            </div>
-            {lista.length === 0 ? (
-              <div className="p-8 text-center text-sm text-muted-foreground">
-                {perfiles.length === 0
-                  ? 'Aún no hay colaboradores de alta. Crea el primero desde Configuración → Programa de colaboradores o vía el alta API.'
-                  : 'Ningún colaborador coincide con los filtros.'}
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="text-left text-xs text-muted-foreground border-b border-border">
-                      <th className="px-4 py-2 font-medium">Colaborador</th>
-                      <th className="px-4 py-2 font-medium">Código</th>
-                      <th className="px-4 py-2 font-medium">Estado</th>
-                      <th className="px-4 py-2 font-medium text-right">Contactos</th>
-                      <th className="px-4 py-2 font-medium text-right">Agendas</th>
-                      <th className="px-4 py-2 font-medium text-right" title="Citas asistidas (show)">
-                        Asistidas
-                      </th>
-                      <th className="px-4 py-2 font-medium text-right" title="Citas canceladas del periodo">
-                        Canceladas
-                      </th>
-                      <th className="px-4 py-2 font-medium text-right">Ventas</th>
-                      <th className="px-4 py-2 font-medium text-right">Facturación</th>
-                      <th className="px-4 py-2 font-medium text-right">Cash</th>
-                      <th
-                        className="px-4 py-2 font-medium text-right"
-                        title="Comisión generada por el cash cobrado en el periodo (misma fecha que el P&L). Lo que se paga cada mes está en Comisiones."
-                      >
-                        Comisiones
-                      </th>
-                      <th className="px-4 py-2 font-medium text-right">%</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {lista.map(({ perfil, kpi }) => (
-                      <tr
-                        key={perfil.id}
-                        className="hover:bg-muted/40 cursor-pointer"
-                        onClick={() => setDetalleId(perfil.id)}
-                      >
-                        <td className="px-4 py-2">
-                          <div className="text-foreground">{filaDeUser(perfil)?.full_name ?? perfil.name ?? '—'}</div>
-                          <div className="text-xs text-muted-foreground">{filaDeUser(perfil)?.email ?? ''}</div>
-                        </td>
-                        <td
-                          className="px-4 py-2 font-mono text-xs text-muted-foreground"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <div className="flex items-center gap-1.5">
-                            <span>{perfil.code ?? '—'}</span>
-                            {perfil.code && puedeGestionar && (
-                              <button
-                                type="button"
-                                title={`Copiar enlace de referido con ?ref=${perfil.code}`}
-                                onClick={() => copiarEnlace(perfil)}
-                                className="inline-flex items-center justify-center w-6 h-6 rounded hover:bg-muted/60 text-muted-foreground hover:text-foreground"
-                              >
-                                {copiadoId === perfil.id ? (
-                                  <Check className="w-3.5 h-3.5 text-emerald-400" />
-                                ) : (
-                                  <Copy className="w-3.5 h-3.5" />
-                                )}
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                        <td className="px-4 py-2" onClick={(e) => e.stopPropagation()}>
-                          {puedeGestionar ? (
-                            <select
-                              value={perfil.status ?? 'invited'}
-                              disabled={guardandoEstado === perfil.id}
-                              onChange={(e) => cambiarEstado(perfil, e.target.value)}
-                              className="bg-background border border-border rounded px-2 py-1 text-xs text-foreground focus:outline-none focus:border-brand-500"
-                            >
-                              {(['invited', 'pending_contract', 'active', 'suspended', 'inactive'] as const).map(
-                                (s) => (
-                                  <option key={s} value={s}>
-                                    {ESTADO_LABELS[s]}
-                                  </option>
-                                )
-                              )}
-                            </select>
-                          ) : (
-                            <span className="text-xs text-muted-foreground">
-                              {ESTADO_LABELS[perfil.status ?? ''] ?? perfil.status ?? '—'}
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-4 py-2 text-right text-foreground">{kpi.contactos}</td>
-                        <td className="px-4 py-2 text-right text-foreground">{kpi.citas}</td>
-                        <td className="px-4 py-2 text-right text-emerald-400">{kpi.asistidas}</td>
-                        <td className="px-4 py-2 text-right text-zinc-500">{kpi.canceladas}</td>
-                        <td className="px-4 py-2 text-right text-foreground">{kpi.ventas}</td>
-                        <td className="px-4 py-2 text-right text-foreground">{formatCurrency(kpi.gross)}</td>
-                        <td className="px-4 py-2 text-right text-foreground">{formatCurrency(kpi.cash)}</td>
-                        <td className="px-4 py-2 text-right text-emerald-400">{formatCurrency(kpi.comisiones)}</td>
-                        <td className="px-4 py-2 text-right text-muted-foreground">
-                          {perfil.default_commission_percent != null
-                            ? `${num(perfil.default_commission_percent)}%`
-                            : '—'}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
+          </Plegado>
         </>
       )}
     </div>
