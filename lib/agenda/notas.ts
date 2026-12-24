@@ -12,6 +12,7 @@ export function anexarMotivoDescualificacion(notasActuales: string | null | unde
 export function anexarNota(notasActuales: string | null | undefined, texto: string): string {
   const t = texto.trim()
   const previas = (notasActuales ?? '').trim()
-  if (!t || previas.includes(t)) return previas
+  // Se compara la nota entera, no un trozo: «no» no está repetida porque antes ponga «no asistió».
+  if (!t || `\n\n${previas}\n\n`.includes(`\n\n${t}\n\n`)) return previas
   return previas ? `${previas}\n\n${t}` : t
 }

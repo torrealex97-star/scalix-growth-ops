@@ -67,6 +67,8 @@ test('lo que dijo se añade a las notas sin borrar lo anterior ni repetirlo', ()
   assert.equal(anexarNota('Quiere 3 cuotas', 'Cobra el 28'), 'Quiere 3 cuotas\n\nCobra el 28')
   assert.equal(anexarNota('Cobra el 28', 'Cobra el 28'), 'Cobra el 28')
   assert.equal(anexarNota(null, ' x '), 'x')
+  assert.equal(anexarNota('No asistió', 'No'), 'No asistió\n\nNo')
+  assert.equal(anexarNota('uno\n\ndos\n\ntres', 'dos'), 'uno\n\ndos\n\ntres')
   assert.equal(anexarNota('a', ''), 'a')
 })
 
