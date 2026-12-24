@@ -1,11 +1,21 @@
-import { Fragment } from 'react'
+import { Fragment, useId } from 'react'
 import { formatNumber, formatPercent } from '@/lib/utils'
 
 export interface ConnectedFunnelStage {
   label: string
   value: number
   conversion?: number | null
+  /** Texto del paso cuando el porcentaje necesita nombre («CTR 1,86%»). */
+  paso?: string
+  /** Coste o aclaración del paso («CPC 0,76 €»). Se pinta debajo de la etapa. */
+  detalle?: string
 }
+
+// De más oscuro a más claro dentro de la rampa de la marca. El primero lleva texto blanco; el resto, oscuro.
+const TONOS = ['--brand-700', '--brand-500', '--brand-400', '--brand-300']
+const tono = (i: number, total: number) => TONOS[total <= 1 ? 1 : Math.round((i / (total - 1)) * (TONOS.length - 1))]
+const pintura = (i: number, total: number) => `hsl(var(${tono(i, total)}))`
+const tinta = (i: number, total: number) => (tono(i, total) === '--brand-700' ? 'text-white' : 'text-slate-950')
 
 /** Diagrama de etapas: la silueta es esquemática, no una escala de volúmenes. */
 export function ConnectedFunnel({
@@ -13,107 +23,108 @@ export function ConnectedFunnel({
   loading = false,
   activityOnly = false,
   compact = false,
+  nota,
 }: {
   stages: ConnectedFunnelStage[]
   loading?: boolean
   compact?: boolean
   activityOnly?: boolean
+  /** Sustituye a la nota de pie; `null` la quita cuando el panel ya lo explica en su cabecera. */
+  nota?: string | null
 }) {
-  if (loading) return <div className={`${compact ? 'h-36' : 'h-64'} motion-safe:animate-pulse rounded-xl bg-muted`} />
+  const id = useId()
+  if (loading) return <div className={`${compact ? 'h-28' : 'h-48'} motion-safe:animate-pulse rounded-xl bg-muted`} />
 
-  const connectorHeight = compact ? 144 : 240
+  const n = stages.length
+  const alto = compact ? 108 : 176
+  const altura = (i: number) => alto - (i / Math.max(n - 1, 1)) * (compact ? 44 : 84)
+  const conDetalle = stages.some((s) => s.detalle)
+  const ancho = (s: ConnectedFunnelStage) => Math.max(130, formatNumber(s.value).length * 17 + 36)
+  // Solo se escribe el porcentaje que existe: entre pasos que no se siguen el uno al otro no hay conversión.
+  const paso = (s: ConnectedFunnelStage) =>
+    s.paso ?? (activityOnly || s.conversion == null ? null : formatPercent(s.conversion, 1))
 
-  const height = (index: number) =>
-    (compact ? 120 : 240) - (index / Math.max(stages.length - 1, 1)) * (compact ? 60 : 120)
   return (
     <div className="connected-funnel">
       <div
-        className="connected-funnel-horizontal overflow-x-auto pb-3"
+        className="connected-funnel-horizontal overflow-x-auto pb-1"
         tabIndex={0}
         role="region"
         aria-label="Etapas del embudo de conversión"
       >
-        <div
-          className={`flex items-center ${compact ? 'h-36' : 'h-64'}`}
-          style={{
-            minWidth:
-              stages.reduce((sum, stage) => sum + Math.max(130, formatNumber(stage.value).length * 18 + 40), 0) +
-              (stages.length - 1) * 64,
-          }}
-        >
-          {stages.map((stage, index) => (
+        <div className="flex items-start" style={{ minWidth: stages.reduce((s, e) => s + ancho(e), 0) + (n - 1) * 88 }}>
+          {stages.map((stage, i) => (
             <Fragment key={stage.label}>
-              {index > 0 && (
-                <div
-                  className="relative flex w-16 shrink-0 items-center justify-center"
-                  style={{ height: connectorHeight }}
-                >
+              {i > 0 && (
+                <div className="relative flex w-[88px] shrink-0 items-center justify-center" style={{ height: alto }}>
                   <svg
-                    className="absolute inset-0 h-full w-full"
-                    viewBox={`0 0 64 ${connectorHeight}`}
+                    className="absolute inset-0 h-full w-full opacity-45"
+                    viewBox={`0 0 88 ${alto}`}
                     preserveAspectRatio="none"
                     aria-hidden="true"
                   >
-                    <polygon
-                      points={`0,${(connectorHeight - height(index - 1)) / 2} 64,${(connectorHeight - height(index)) / 2} 64,${(connectorHeight + height(index)) / 2} 0,${(connectorHeight + height(index - 1)) / 2}`}
-                      fill={`color-mix(in srgb, hsl(var(--brand-300)) ${100 - index * 8}%, hsl(var(--brand-500)))`}
+                    <defs>
+                      <linearGradient id={`${id}-${i}`}>
+                        <stop stopColor={pintura(i - 1, n)} />
+                        <stop offset="1" stopColor={pintura(i, n)} />
+                      </linearGradient>
+                    </defs>
+                    <path
+                      d={`M0,${(alto - altura(i - 1)) / 2} C44,${(alto - altura(i - 1)) / 2} 44,${(alto - altura(i)) / 2} 88,${(alto - altura(i)) / 2} V${(alto + altura(i)) / 2} C44,${(alto + altura(i)) / 2} 44,${(alto + altura(i - 1)) / 2} 0,${(alto + altura(i - 1)) / 2}Z`}
+                      fill={`url(#${id}-${i})`}
                     />
                   </svg>
-                  <div className="relative text-center text-slate-950">
-                    <p className="text-sm font-semibold tabular-nums">
-                      {activityOnly ? '' : formatPercent(stage.conversion, 1)}
-                    </p>
-                    <span className="text-2xl" aria-hidden="true">
-                      →
+                  {paso(stage) ? (
+                    <span className="relative whitespace-nowrap rounded-full border border-border bg-background px-2 py-0.5 text-xs font-semibold tabular-nums text-foreground">
+                      {paso(stage)}
                     </span>
-                  </div>
+                  ) : null}
                 </div>
               )}
-              <div
-                className="flex min-w-0 flex-1 flex-col justify-center px-5 text-slate-950 first:rounded-l-lg last:rounded-r-lg"
-                style={{
-                  height: height(index),
-                  minWidth: Math.max(130, formatNumber(stage.value).length * 18 + 40),
-                  backgroundColor: `color-mix(in srgb, hsl(var(--brand-300)) ${100 - index * 8}%, hsl(var(--brand-500)))`,
-                }}
-              >
-                <p className="text-sm font-semibold">{stage.label}</p>
-                <p className="mt-2 font-display text-2xl 2xl:text-3xl font-semibold tracking-tight tabular-nums">
-                  {formatNumber(stage.value)}
-                </p>
+              <div className="flex-1" style={{ minWidth: ancho(stage) }}>
+                <div className="flex items-center" style={{ height: alto }}>
+                  <div
+                    className={`flex w-full flex-col justify-center rounded-md px-4 ${tinta(i, n)}`}
+                    style={{ height: altura(i), backgroundColor: pintura(i, n) }}
+                  >
+                    <p className="text-sm font-medium">{stage.label}</p>
+                    <p className="mt-0.5 text-2xl font-semibold tracking-tight tabular-nums">
+                      {formatNumber(stage.value)}
+                    </p>
+                  </div>
+                </div>
+                {conDetalle ? <p className="mt-2 text-sm text-muted-foreground">{stage.detalle}</p> : null}
               </div>
             </Fragment>
           ))}
         </div>
       </div>
       <ol className="connected-funnel-vertical" aria-label="Etapas del embudo de conversión">
-        {stages.map((stage, index) => (
+        {stages.map((stage, i) => (
           <li key={stage.label} className="flex flex-col items-center">
-            {index > 0 && (
-              <p className="py-2 text-xs font-medium text-muted-foreground tabular-nums">
+            {i > 0 && (
+              <p className="py-1.5 text-xs font-medium text-muted-foreground tabular-nums">
                 <span aria-hidden="true">↓ </span>
-                {activityOnly ? '' : formatPercent(stage.conversion, 1)}
+                {paso(stage)}
               </p>
             )}
             <div
-              className="flex flex-wrap items-center justify-between gap-2 rounded-lg px-4 py-4 text-slate-950"
-              style={{
-                width: `${100 - index * 5}%`,
-                backgroundColor: `color-mix(in srgb, hsl(var(--brand-300)) ${100 - index * 8}%, hsl(var(--brand-500)))`,
-              }}
+              className={`flex flex-wrap items-center justify-between gap-x-2 rounded-lg px-4 py-3 ${tinta(i, n)}`}
+              style={{ width: `${100 - i * 5}%`, backgroundColor: pintura(i, n) }}
             >
               <span className="text-sm font-semibold">{stage.label}</span>
-              <span className="font-display text-2xl font-semibold tabular-nums">{formatNumber(stage.value)}</span>
+              <span className="text-xl font-semibold tabular-nums">{formatNumber(stage.value)}</span>
+              {stage.detalle ? <span className="w-full text-xs">{stage.detalle}</span> : null}
             </div>
           </li>
         ))}
       </ol>
-      <p className="mt-2 text-xs text-muted-foreground">
-        {activityOnly
-          ? 'Actividad del periodo; no expresa conversión entre personas.'
-          : 'Conversión respecto a la etapa anterior.'}{' '}
-        Silueta esquemática, no a escala.
-      </p>
+      {nota === null ? null : (
+        <p className="mt-2 text-xs text-muted-foreground">
+          {nota ??
+            `${activityOnly ? 'Actividad del periodo; no expresa conversión entre personas.' : 'Conversión respecto a la etapa anterior.'} Silueta esquemática, no a escala.`}
+        </p>
+      )}
     </div>
   )
 }

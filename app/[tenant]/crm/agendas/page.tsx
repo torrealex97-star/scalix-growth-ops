@@ -1527,7 +1527,7 @@ export default function AppointmentsPage() {
                   return (
                     <button
                       type="button"
-                      className="text-primary mt-1 block text-left text-xs underline"
+                      className="text-brand-400 mt-1 block text-left text-xs underline"
                       title={sug.motivos.join('. ')}
                       onClick={() => void reasignarSetterRef.current(row.original.id, sug.setterId)}
                     >

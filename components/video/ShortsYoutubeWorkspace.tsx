@@ -119,7 +119,7 @@ export function ShortsYoutubeWorkspace() {
           title="Aún no se ha publicado ningún Short"
           description="Activa la publicación en Configuración › Integraciones › YouTube («Autoriza la publicación»). Desde ese momento, cada reel nuevo sale también como Short."
           action={
-            <Link href={`/${tenant}/settings/integraciones`} className="text-sm text-primary hover:underline">
+            <Link href={`/${tenant}/settings/integraciones`} className="text-sm text-brand-400 hover:underline">
               Ir a Integraciones →
             </Link>
           }

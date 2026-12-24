@@ -2,18 +2,8 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
-import {
-  ComposedChart,
-  LineChart,
-  Bar,
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend,
-  ResponsiveContainer,
-} from 'recharts'
+import { Line, LineChart, ResponsiveContainer } from 'recharts'
+import { COLOR, DosPaneles, EjeX, EjeY, Globo, Leyenda, Rejilla, puntoActivo } from './grafica'
 import { CalendarDays, RefreshCw, Download } from 'lucide-react'
 import { formatCurrency, formatNumber, formatPercent } from '@/lib/utils'
 import { downloadCSV } from '@/lib/filters/period'
@@ -32,33 +22,6 @@ const ymd = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
 const chartBox = 'dashboard-card p-5'
-
-const ChartTooltip = ({
-  active,
-  payload,
-  label,
-}: {
-  active?: boolean
-  payload?: Array<{ name: string; value: number; color: string }>
-  label?: string
-}) => {
-  if (!active || !payload?.length) return null
-  return (
-    <div className="rounded-lg border border-border bg-card p-3 shadow-lg">
-      <p className="text-xs text-muted-foreground mb-1">{label}</p>
-      {payload.map((p) => (
-        <p key={p.name} className="text-xs font-medium" style={{ color: p.color }}>
-          {p.name}:{' '}
-          {p.name.includes('%')
-            ? formatPercent(p.value ?? 0, 1)
-            : p.name.toLowerCase().includes('coste')
-              ? formatCurrency(p.value ?? 0)
-              : formatNumber(p.value ?? 0)}
-        </p>
-      ))}
-    </div>
-  )
-}
 
 // Columnas de la tabla en el orden EXACTO pedido por el equipo de ads.
 const COLS: { key: keyof DailyFunnelRow; label: string; fmt: (r: DailyFunnelRow) => string; hint?: string }[] = [
@@ -193,38 +156,28 @@ export function DailyMetricsPanel({ from, to }: { from?: string | null; to?: str
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {/* % Registro vs % Conversión VSL (diario) */}
           <div className={chartBox}>
-            <h3 className="text-xs font-medium text-muted-foreground mb-3">
-              Rendimiento diario · % Registro vs % Conversión VSL
-            </h3>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-foreground">Registro y conversión del VSL, por día</h3>
+              <Leyenda
+                items={[
+                  { nombre: '% Registro', color: COLOR.marca },
+                  { nombre: '% Conversión VSL', color: COLOR.segunda },
+                ]}
+              />
+            </div>
             <div className="h-56">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={chartData} margin={{ top: 5, right: 8, bottom: 0, left: 0 }}>
-                  <CartesianGrid
-                    strokeDasharray="3 6"
-                    strokeOpacity={0.4}
-                    stroke="hsl(var(--border))"
-                    vertical={false}
-                  />
-                  <XAxis
-                    dataKey="short"
-                    tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }}
-                    axisLine={false}
-                    tickLine={false}
-                    interval="preserveStartEnd"
-                    minTickGap={16}
-                  />
-                  <YAxis
-                    tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }}
-                    axisLine={false}
-                    tickLine={false}
-                    tickFormatter={(v) => `${v}%`}
-                  />
-                  <Tooltip content={<ChartTooltip />} />
-                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Rejilla />
+                  <EjeX dataKey="short" interval="preserveStartEnd" />
+                  <EjeY tickFormatter={(v) => `${v}%`} />
+                  <Globo formato={fmtPct} />
+
                   <Line
                     dataKey="tasaRegistro"
                     name="% Registro"
-                    stroke="hsl(var(--brand-500))"
+                    stroke={COLOR.marca}
+                    activeDot={puntoActivo(COLOR.marca)}
                     strokeWidth={2}
                     dot={false}
                     connectNulls
@@ -232,7 +185,8 @@ export function DailyMetricsPanel({ from, to }: { from?: string | null; to?: str
                   <Line
                     dataKey="tasaConversionVSL"
                     name="% Conversión VSL"
-                    stroke="hsl(var(--brand-300))"
+                    stroke={COLOR.segunda}
+                    activeDot={puntoActivo(COLOR.segunda)}
                     strokeWidth={2}
                     dot={false}
                     connectNulls
@@ -242,69 +196,16 @@ export function DailyMetricsPanel({ from, to }: { from?: string | null; to?: str
             </div>
           </div>
 
-          {/* Agendas tráfico pago vs Coste por agenda (diario) */}
           <div className={chartBox}>
-            <h3 className="text-xs font-medium text-muted-foreground mb-3">
-              Rendimiento diario · Agendas (tráfico pago) vs Coste por agenda
+            <h3 className="mb-4 text-sm font-semibold text-foreground">
+              Agendas de tráfico de pago y su coste, por día
             </h3>
-            <div className="h-56">
-              <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart data={chartData} margin={{ top: 5, right: 8, bottom: 0, left: 0 }}>
-                  <CartesianGrid
-                    strokeDasharray="3 6"
-                    strokeOpacity={0.4}
-                    stroke="hsl(var(--border))"
-                    vertical={false}
-                  />
-                  <XAxis
-                    dataKey="short"
-                    tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }}
-                    axisLine={false}
-                    tickLine={false}
-                    interval="preserveStartEnd"
-                    minTickGap={16}
-                  />
-                  <YAxis
-                    yAxisId="l"
-                    tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }}
-                    axisLine={false}
-                    tickLine={false}
-                    allowDecimals={false}
-                  />
-                  <YAxis
-                    yAxisId="r"
-                    orientation="right"
-                    tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }}
-                    axisLine={false}
-                    tickLine={false}
-                    tickFormatter={(v) => `${formatNumber(v)}€`}
-                  />
-                  <Tooltip content={<ChartTooltip />} cursor={{ fill: 'hsl(var(--brand-500) / 0.08)' }} />
-                  <Legend wrapperStyle={{ fontSize: 11 }} />
-                  {/* Barra con contorno del acento (marca diferencial frente a la línea de coste):
-                      nº de agendas vs €/agenda viven en escalas distintas y no comparten eje honesto. */}
-                  <Bar
-                    yAxisId="l"
-                    dataKey="agendas"
-                    name="Agendas"
-                    fill="hsl(var(--brand-500) / 0.85)"
-                    stroke="hsl(var(--brand-500))"
-                    strokeWidth={1}
-                    radius={[7, 7, 0, 0]}
-                  />
-                  <Line
-                    yAxisId="r"
-                    dataKey="costeAgenda"
-                    name="Coste/Agenda"
-                    stroke="hsl(var(--brand-300))"
-                    strokeDasharray="6 3"
-                    strokeWidth={2}
-                    dot={false}
-                    connectNulls
-                  />
-                </ComposedChart>
-              </ResponsiveContainer>
-            </div>
+            <DosPaneles
+              datos={chartData}
+              eje="short"
+              volumen={{ clave: 'agendas', nombre: 'Agendas', formato: fmtNum }}
+              coste={{ clave: 'costeAgenda', nombre: 'Coste por agenda', formato: fmtEur }}
+            />
           </div>
         </div>
       )}

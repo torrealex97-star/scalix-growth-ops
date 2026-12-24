@@ -7,7 +7,8 @@
 // Sin objetivos configurados en growth_context, esta sección no aparece: no hay "cumplido" ni "por
 // detrás" que decir sin que alguien haya fijado la cifra (config, not code).
 
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Line, LineChart, ResponsiveContainer } from 'recharts'
+import { COLOR, EjeX, EjeY, Globo, Leyenda, Rejilla, puntoActivo } from '@/components/os/grafica'
 import { ArrowDownRight, ArrowRight, ArrowUpRight, TrendingUp } from 'lucide-react'
 import type { ObjetivoMedido } from '@/lib/metrics/objetivos'
 import type { Prevision } from '@/lib/metrics/prevision'
@@ -104,47 +105,34 @@ export function PanelObjetivos({ objetivos, prevision, ltgpCacAproximado }: Prop
               {prevision.r2 !== null ? ` · R²=${prevision.r2}` : ''}
             </span>
           </div>
+          <Leyenda
+            className="mt-3"
+            items={[
+              { nombre: 'Real (línea continua)', color: COLOR.marca },
+              { nombre: 'Previsto (discontinua)', color: 'hsl(var(--brand-500) / 0.6)' },
+            ]}
+          />
           <div className="mt-3 h-52 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={datosGrafico} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
-                <CartesianGrid stroke="hsl(var(--border))" strokeOpacity={0.4} vertical={false} />
-                <XAxis
-                  dataKey="fecha"
-                  tickFormatter={fmtFecha}
-                  tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }}
-                  axisLine={false}
-                  tickLine={false}
-                  minTickGap={24}
-                />
-                <YAxis
-                  tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }}
-                  axisLine={false}
-                  tickLine={false}
-                  width={48}
-                  tickFormatter={(v) => (v === 0 ? '' : formatNumber(Number(v)))}
-                />
-                <Tooltip
-                  contentStyle={{
-                    background: 'hsl(var(--popover))',
-                    border: '1px solid hsl(var(--border))',
-                    borderRadius: 8,
-                    fontSize: 12,
-                  }}
-                  labelFormatter={(l) => fmtFecha(String(l))}
-                  formatter={(v, n) => [formatNumber(Number(v)) + ' €', n === 'real' ? 'Real' : 'Previsto']}
-                />
+                <Rejilla />
+                <EjeX dataKey="fecha" tickFormatter={fmtFecha} />
+                <EjeY width={48} tickFormatter={(v) => (v === 0 ? '' : formatNumber(Number(v)))} />
+                <Globo formato={(v) => `${formatNumber(v)} €`} etiqueta={fmtFecha} />
                 <Line
                   type="monotone"
                   dataKey="real"
-                  stroke="hsl(var(--brand-500))"
+                  name="Real"
+                  stroke={COLOR.marca}
                   strokeWidth={2}
                   dot={false}
-                  activeDot={{ r: 4 }}
+                  activeDot={puntoActivo(COLOR.marca)}
                   connectNulls={false}
                 />
                 <Line
                   type="monotone"
                   dataKey="previsto"
+                  name="Previsto"
                   stroke="hsl(var(--brand-500) / 0.6)"
                   strokeWidth={2}
                   strokeDasharray="5 4"

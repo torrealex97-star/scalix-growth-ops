@@ -71,7 +71,7 @@ export function StripePendientesAviso({ tenant, contexto }: Props) {
           </p>
           <Link
             href={`/${tenant}/settings/integraciones?integracion=stripe`}
-            className="text-primary mt-2 inline-flex items-center gap-1 text-sm hover:underline"
+            className="text-brand-400 mt-2 inline-flex items-center gap-1 text-sm hover:underline"
           >
             Buscar pagos sin registrar
             <ArrowRight className="h-3.5 w-3.5" aria-hidden />

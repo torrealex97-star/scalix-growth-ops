@@ -27,7 +27,8 @@ const collections = [
   { sale_id: 'old', gross_amount: 300, collected_at: '2026-08-06', status: 'collected' },
   { sale_id: 'current', gross_amount: 400, collected_at: '2026-08-07', status: 'collected' },
 ]
-const range = { from: new Date(2026, 7, 1, 0, 0, 0, 0), to: new Date(2026, 7, 31, 23, 59, 59, 999) }
+// Agosto en hora de Madrid, como lo entrega el selector de periodo.
+const range = { from: new Date('2026-08-01T00:00:00+02:00'), to: new Date('2026-08-31T23:59:59.999+02:00') }
 
 test('los KPIs del periodo separan booked y collected por la fecha de cada hecho', () => {
   const kpis = periodKpis([sales[1]], collections)
@@ -91,4 +92,21 @@ test('serie con fuente consolidada no vuelve a sumar los cobros internos', () =>
     result.points.reduce((sum, p) => sum + p.cash, 0),
     175
   )
+})
+
+test('el mes empieza el día 1 aunque el navegador esté en otro huso', () => {
+  // Diciembre en Madrid empieza el 30 de noviembre a las 23:00 UTC: en UTC, Canarias o Latinoamérica salía «30 nov».
+  const zona = process.env.TZ
+  try {
+    for (const tz of ['UTC', 'Atlantic/Canary', 'America/Bogota', 'Europe/Madrid']) {
+      process.env.TZ = tz
+      const mes = { from: new Date('2025-11-30T23:00:00Z'), to: new Date('2025-12-31T22:59:59.999Z') }
+      const { points } = financialTrend([], [], mes)
+      assert.equal(points.length, 31, tz)
+      assert.match(points[0].date, /^0?1 dic/, tz)
+    }
+  } finally {
+    if (zona === undefined) delete process.env.TZ
+    else process.env.TZ = zona
+  }
 })

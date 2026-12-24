@@ -36,7 +36,7 @@ test('el donut responde la pregunta en el centro y nunca depende solo del color'
 test('la tendencia usa UN eje y no interpola los huecos', () => {
   // Un doble eje deja que la forma de las curvas la decida la escala elegida, y con ella la
   // conclusión: dos métricas de escala distinta van en dos gráficas.
-  assert.equal((trend.match(/<YAxis/g) ?? []).length, 1, 'nunca dos ejes Y')
+  assert.equal((trend.match(/<EjeY/g) ?? []).length, 1, 'nunca dos ejes Y')
   // HUECO ≠ CERO: un día sin dato parte la línea en vez de fingir una caída a 0.
   assert.match(trend, /connectNulls=\{false\}/)
   // Una sola serie: sin leyenda y sin un número sobre cada punto.
@@ -54,7 +54,9 @@ test('la variación se compara contra el periodo anterior y no inventa porcentaj
 })
 
 test('las dos gráficas usan el color de marca de la subcuenta', () => {
-  assert.match(trend, /hsl\(var\(--primary\)\)/)
+  assert.match(trend, /COLOR\.marca/)
+  assert.match(read('../../components/os/grafica.tsx'), /marca: 'hsl\(var\(--brand-500\)\)'/)
+  assert.doesNotMatch(trend, /--primary\)/, 'el neutro deja la línea en blanco')
   assert.match(donut, /hsl\(var\(--serie-\$\{i\}\)\)/)
   for (const c of [donut, trend]) assert.ok(!/#[0-9a-fA-F]{6}/.test(c), 'sin colores hardcodeados')
 })

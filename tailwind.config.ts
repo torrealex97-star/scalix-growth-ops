@@ -34,6 +34,15 @@ const config: Config = {
           900: 'hsl(var(--brand-900) / <alpha-value>)',
           950: 'hsl(var(--brand-950) / <alpha-value>)',
         },
+        // Paleta categórica (identidad de una serie o de una familia de métricas). Ver app/globals.css.
+        serie: {
+          1: 'hsl(var(--serie-1) / <alpha-value>)',
+          2: 'hsl(var(--serie-2) / <alpha-value>)',
+          3: 'hsl(var(--serie-3) / <alpha-value>)',
+          4: 'hsl(var(--serie-4) / <alpha-value>)',
+          5: 'hsl(var(--serie-5) / <alpha-value>)',
+          6: 'hsl(var(--serie-6) / <alpha-value>)',
+        },
         // Estado: los tonos de texto salen de un token por tema.
         emerald: {
           300: 'hsl(var(--ok) / <alpha-value>)',
@@ -98,9 +107,9 @@ const config: Config = {
         },
       },
       borderRadius: {
-        // Tarjetas y bloques, 8 px; ventanas, 12 px.
-        '2xl': 'calc(var(--radius) + 4px)',
-        xl: 'var(--radius)',
+        // Botones y campos, 8 px; bloques, 12 px; tarjetas y ventanas, 14 px.
+        '2xl': 'calc(var(--radius) + 6px)',
+        xl: 'calc(var(--radius) + 4px)',
         lg: 'var(--radius)',
         md: 'calc(var(--radius) - 2px)',
         sm: 'calc(var(--radius) - 4px)',

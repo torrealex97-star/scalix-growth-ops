@@ -3,7 +3,8 @@
 import { KPICard } from '@/components/os/DashboardKPICard'
 import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Line, LineChart, ResponsiveContainer } from 'recharts'
+import { COLOR, EjeX, EjeY, Globo, Leyenda, Rejilla, puntoActivo } from '@/components/os/grafica'
 import { Loader2 } from 'lucide-react'
 import { useTenant } from '@/lib/tenant-context'
 import { formatNumber, formatPercent } from '@/lib/utils'
@@ -240,18 +241,26 @@ export default function AnaliticaPage() {
               {a.daily.length === 0 ? (
                 <Empty />
               ) : (
-                <div className="h-64">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <LineChart data={a.daily} margin={{ left: -10 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
-                      <XAxis dataKey="day" tick={{ fontSize: 11 }} tickFormatter={(d: string) => d.slice(5)} />
-                      <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-                      <Tooltip />
+                <div>
+                  <Leyenda
+                    className="mb-3"
+                    items={[
+                      { nombre: 'Visitas', color: COLOR.marca },
+                      { nombre: 'Completadas', color: COLOR.segunda },
+                    ]}
+                  />
+                  <ResponsiveContainer width="100%" height={224}>
+                    <LineChart data={a.daily} margin={{ top: 8, right: 8, left: -10 }}>
+                      <Rejilla />
+                      <EjeX dataKey="day" tickFormatter={(d: string) => d.slice(5).split('-').reverse().join('/')} />
+                      <EjeY allowDecimals={false} />
+                      <Globo etiqueta={(d) => d.split('-').reverse().join('/')} />
                       <Line
                         type="monotone"
                         dataKey="views"
                         name="Visitas"
-                        stroke={BRAND_SOFT}
+                        stroke={COLOR.marca}
+                        activeDot={puntoActivo(COLOR.marca)}
                         strokeWidth={2}
                         dot={false}
                       />
@@ -259,7 +268,8 @@ export default function AnaliticaPage() {
                         type="monotone"
                         dataKey="completions"
                         name="Completadas"
-                        stroke={BRAND}
+                        stroke={COLOR.segunda}
+                        activeDot={puntoActivo(COLOR.segunda)}
                         strokeWidth={2}
                         dot={false}
                       />

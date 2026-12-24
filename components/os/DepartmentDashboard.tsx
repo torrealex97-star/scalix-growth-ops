@@ -4,7 +4,8 @@ import { useId, useState, type ReactNode } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import Link from 'next/link'
 import { ArrowUpRight } from 'lucide-react'
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Area, AreaChart, Bar, BarChart, ResponsiveContainer } from 'recharts'
+import { enEje, COLOR, Degradado, EjeX, EjeY, Globo, Leyenda, Rejilla, puntoActivo } from './grafica'
 import { formatNumber } from '@/lib/utils'
 
 export function DepartmentSection({
@@ -74,6 +75,7 @@ export function MetricExplorer({
   const hasData = metric.data.some((p) => p.value !== null)
   const axisDate = (s: string) =>
     s.length === 7 ? s.split('-').reverse().join('/') : s.slice(5).split('-').reverse().join('/')
+  const nombre = metric.comparisonLabel ? 'Facturación' : metric.label
   return (
     <div className="dashboard-card overflow-hidden rounded-xl p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -107,92 +109,40 @@ export function MetricExplorer({
         ) : (
           <ResponsiveContainer width="100%" height="100%">
             {bars ? (
-              <BarChart data={metric.data} margin={{ top: 8, right: 8, left: 12, bottom: 0 }}>
-                <CartesianGrid vertical={false} stroke="hsl(var(--border))" strokeOpacity={0.4} />
-                <XAxis
-                  dataKey="date"
-                  tickFormatter={axisDate}
-                  tick={{ fontSize: 11 }}
-                  axisLine={false}
-                  tickLine={false}
-                  minTickGap={32}
-                />
-                <YAxis
-                  tickFormatter={(value) => format(Number(value))}
-                  width={72}
-                  tick={{ fontSize: 11 }}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <Tooltip
-                  labelFormatter={(v) => axisDate(String(v))}
-                  formatter={(v, name) => [
-                    format(Number(v)),
-                    name === 'comparison'
-                      ? metric.comparisonLabel
-                      : metric.comparisonLabel
-                        ? 'Facturación'
-                        : metric.label,
-                  ]}
-                  contentStyle={{
-                    background: 'hsl(var(--popover))',
-                    border: '1px solid hsl(var(--border))',
-                    borderRadius: 12,
-                  }}
-                />
+              <BarChart data={metric.data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                <defs>
+                  <Degradado id={gradientId} color={COLOR.marca} barra />
+                </defs>
+                <Rejilla />
+                <EjeX dataKey="date" tickFormatter={axisDate} />
+                <EjeY tickFormatter={(value) => enEje(format(Number(value)))} width={72} />
+                <Globo barras formato={format} etiqueta={axisDate} colores={{ [nombre]: COLOR.marca }} />
                 <Bar
                   dataKey="value"
-                  fill="hsl(var(--brand-500))"
+                  name={nombre}
+                  fill={`url(#${gradientId})`}
                   radius={[4, 4, 0, 0]}
-                  maxBarSize={32}
+                  maxBarSize={24}
                   isAnimationActive={false}
                 />
               </BarChart>
             ) : (
-              <AreaChart data={metric.data} margin={{ top: 8, right: 8, left: 12, bottom: 0 }}>
+              <AreaChart data={metric.data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                 <defs>
-                  <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="hsl(var(--brand-500))" stopOpacity={0.22} />
-                    <stop offset="100%" stopColor="hsl(var(--brand-500))" stopOpacity={0.01} />
-                  </linearGradient>
+                  <Degradado id={gradientId} color={COLOR.marca} />
+                  <Degradado id={`${gradientId}c`} color={COLOR.cobrado} />
                 </defs>
-                <CartesianGrid vertical={false} stroke="hsl(var(--border))" strokeOpacity={0.4} />
-                <XAxis
-                  dataKey="date"
-                  tickFormatter={axisDate}
-                  tick={{ fontSize: 11 }}
-                  axisLine={false}
-                  tickLine={false}
-                  minTickGap={32}
-                />
-                <YAxis
-                  tickFormatter={(value) => format(Number(value))}
-                  width={72}
-                  tick={{ fontSize: 11 }}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <Tooltip
-                  labelFormatter={(v) => axisDate(String(v))}
-                  formatter={(v, name) => [
-                    format(Number(v)),
-                    name === 'comparison'
-                      ? metric.comparisonLabel
-                      : metric.comparisonLabel
-                        ? 'Facturación'
-                        : metric.label,
-                  ]}
-                  contentStyle={{
-                    background: 'hsl(var(--popover))',
-                    border: '1px solid hsl(var(--border))',
-                    borderRadius: 12,
-                  }}
-                />
+                <Rejilla />
+                <EjeX dataKey="date" tickFormatter={axisDate} />
+                <EjeY tickFormatter={(value) => enEje(format(Number(value)))} width={72} />
+                <Globo formato={format} etiqueta={axisDate} />
                 <Area
                   type="monotone"
                   dataKey="value"
-                  stroke="hsl(var(--brand-500))"
-                  strokeWidth={2.5}
+                  name={nombre}
+                  stroke={COLOR.marca}
+                  strokeWidth={2}
+                  activeDot={puntoActivo(COLOR.marca)}
                   fill={`url(#${gradientId})`}
                   connectNulls={false}
                   isAnimationActive={false}
@@ -201,9 +151,11 @@ export function MetricExplorer({
                   <Area
                     type="monotone"
                     dataKey="comparison"
-                    stroke="hsl(var(--foreground))"
+                    name={metric.comparisonLabel}
+                    stroke={COLOR.cobrado}
                     strokeWidth={2}
-                    fill="transparent"
+                    activeDot={puntoActivo(COLOR.cobrado)}
+                    fill={`url(#${gradientId}c)`}
                     connectNulls={false}
                     isAnimationActive={false}
                   />
@@ -214,9 +166,13 @@ export function MetricExplorer({
         )}
       </div>
       {metric.comparisonLabel && (
-        <p className="mt-2 text-xs text-muted-foreground">
-          <span className="text-brand-500">● Facturación</span> · ○ {metric.comparisonLabel} · mismo eje en €
-        </p>
+        <Leyenda
+          className="mt-3"
+          items={[
+            { nombre, color: COLOR.marca },
+            { nombre: metric.comparisonLabel, color: COLOR.cobrado },
+          ]}
+        />
       )}
       {!loading && hasData && (
         <details className="mt-2 text-xs text-muted-foreground">

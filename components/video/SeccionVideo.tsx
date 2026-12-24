@@ -26,7 +26,7 @@ export function LayoutSeccion({ tabs, children }: { tabs: RouteTab[]; children: 
 
 export function CabeceraPagina({
   icon: Icon,
-  color = 'text-primary',
+  color = 'text-brand-400',
   titulo,
   subtitulo,
   acciones,
@@ -56,7 +56,7 @@ export function ComoFunciona({ pasos }: { pasos: string[] }) {
     <ol className="grid gap-2 sm:grid-cols-3">
       {pasos.map((p, i) => (
         <li key={p} className="flex items-start gap-2 rounded-lg border border-border bg-card/40 p-3 text-xs">
-          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/15 text-3xs font-bold text-primary">
+          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-500/15 text-3xs font-bold text-brand-400">
             {i + 1}
           </span>
           <span className="text-muted-foreground">{p}</span>

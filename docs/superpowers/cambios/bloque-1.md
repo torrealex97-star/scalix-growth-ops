@@ -116,6 +116,21 @@ Meta» se llama así porque es lo que declara Meta, no lo cobrado. El aviso de �
 - **Para quién:** media buyer y marketing (a quién dirigir anuncios y mensajes), setter (a quién confirmar más), closer
   (qué preparar), dirección. Closer y setter ven el patrón de sus citas; colaboradora no lo ve.
 
+### D-01 · Dashboards y gráficas con vida, un solo lenguaje visual
+
+![Antes](img/d-01-antes.png) ![Después](img/d-01-despues.png) ![Todas las gráficas](img/d-01-graficas.png)
+
+- **Antes:** tarjetas del mismo negro que el fondo, líneas blancas (pintaban con el neutro en vez del acento), una
+  leyenda de Finanzas que decía verde y pintaba azul, y cuatro gráficas con dos escalas a la vez.
+- **Después:** «Resumen del negocio» con dinero, embudo, asistencia, tráfico y formularios dibujados. Todas las gráficas
+  usan las piezas de `components/os/grafica.tsx`: el color sigue al concepto (facturado, acento de la subcuenta; cobrado,
+  verde; coste, ámbar). Un volumen y su coste van en dos paneles con el mismo eje de tiempo.
+- **Aspecto:** negro neutro sin tinte, tarjetas de cristal, menús y globos translúcidos con desenfoque. Quien pide menos
+  transparencia en su sistema los ve opacos.
+- **Fallo corregido:** fuera de la hora peninsular la serie diaria empezaba el último día del mes anterior.
+- **Por rol:** dirección lo lee de un vistazo; closer, setter y manager conservan su resumen; media buyer compara coste
+  por campaña sin una línea que finja evolución; finanzas distingue cobrado de facturado siempre por el mismo color.
+
 ## Repaso por rol
 
 | Rol                                  | Qué cambia para esa persona                                      |

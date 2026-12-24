@@ -916,7 +916,7 @@ export default function UnitEconomicsPage() {
           <p className="text-muted-foreground mt-1 text-sm">{errorCarga}</p>
           <button
             onClick={() => window.location.reload()}
-            className="text-primary mt-2 text-sm hover:underline"
+            className="text-brand-400 mt-2 text-sm hover:underline"
             type="button"
           >
             Reintentar
@@ -1004,7 +1004,7 @@ export default function UnitEconomicsPage() {
               <a
                 key={label}
                 href={`#departamento-${i}`}
-                className="rounded-full border border-border px-4 py-2 text-xs text-muted-foreground hover:text-primary"
+                className="rounded-full border border-border px-4 py-2 text-xs text-muted-foreground hover:text-brand-400"
               >
                 {label}
               </a>

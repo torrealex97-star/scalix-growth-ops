@@ -288,7 +288,7 @@ export function PaymentInbox({ compact = false, onCount }: { compact?: boolean; 
             </p>
           </div>
           {compact ? (
-            <Link className="text-xs text-primary underline" href={`/${tenant}/ventas/registro#cobros-pendientes`}>
+            <Link className="text-xs text-brand-400 underline" href={`/${tenant}/ventas/registro#cobros-pendientes`}>
               Revisar cobro
             </Link>
           ) : session?.rol === 'setter' && !session.isSuperAdmin ? (
@@ -301,7 +301,7 @@ export function PaymentInbox({ compact = false, onCount }: { compact?: boolean; 
         </div>
       ))}
       {compact && rows.length > 3 && (
-        <Link className="block text-xs text-primary underline" href={`/${tenant}/ventas/registro#cobros-pendientes`}>
+        <Link className="block text-xs text-brand-400 underline" href={`/${tenant}/ventas/registro#cobros-pendientes`}>
           Ver los {rows.length} pendientes
         </Link>
       )}

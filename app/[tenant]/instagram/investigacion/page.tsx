@@ -133,7 +133,7 @@ export default function AnalyzeReelPage() {
     <div className="space-y-6">
       <header className="flex flex-col gap-2">
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Sparkles className="h-4 w-4 text-primary" /> Instagram Intelligence
+          <Sparkles className="h-4 w-4 text-brand-400" /> Instagram Intelligence
         </div>
         <h1 className="text-3xl font-semibold tracking-tight">¿Por qué funciona este reel?</h1>
         <p className="max-w-2xl text-sm text-muted-foreground">
@@ -175,7 +175,7 @@ export default function AnalyzeReelPage() {
       )}
       {active && (
         <div className="flex items-center gap-3 rounded-xl border bg-card p-4 text-sm">
-          <Loader2 className="h-4 w-4 animate-spin text-primary" />
+          <Loader2 className="h-4 w-4 animate-spin text-brand-400" />
           <span>Extrayendo el reel en segundo plano. Puedes seguir navegando.</span>
         </div>
       )}
@@ -232,7 +232,7 @@ export default function AnalyzeReelPage() {
             {latest.analysis_json ? (
               <div className="dashboard-card space-y-5 p-6">
                 <div>
-                  <p className="text-xs font-medium uppercase tracking-wider text-primary">Hook detectado</p>
+                  <p className="text-xs font-medium uppercase tracking-wider text-brand-400">Hook detectado</p>
                   <p className="mt-2 text-2xl font-semibold leading-tight">“{latest.analysis_json.hook}”</p>
                 </div>
                 <div className="grid gap-4 md:grid-cols-2">
@@ -247,7 +247,7 @@ export default function AnalyzeReelPage() {
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {latest.analysis_json.tags.map((tag) => (
-                    <span key={tag} className="rounded-full bg-primary/10 px-3 py-1 text-xs text-primary">
+                    <span key={tag} className="rounded-full bg-brand-500/10 px-3 py-1 text-xs text-brand-400">
                       {tag}
                     </span>
                   ))}
@@ -277,7 +277,7 @@ export default function AnalyzeReelPage() {
                   {analyzingId === latest.id ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
                   ) : (
-                    <Sparkles className="h-4 w-4 text-primary" />
+                    <Sparkles className="h-4 w-4 text-brand-400" />
                   )}{' '}
                   Extraer hook y formato
                 </button>

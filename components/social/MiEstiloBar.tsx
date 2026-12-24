@@ -145,14 +145,14 @@ export function MiEstiloBar({ tenant }: { tenant: string }) {
     <>
       <button
         onClick={() => setAbierto(true)}
-        className="flex w-full items-center justify-between rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-xs text-foreground hover:bg-primary/10"
+        className="flex w-full items-center justify-between rounded-lg border border-brand-500/30 bg-brand-500/5 px-3 py-2 text-xs text-foreground hover:bg-brand-500/10"
       >
         <span className="flex items-center gap-2">
-          <Layers className="h-3.5 w-3.5 text-primary" />
+          <Layers className="h-3.5 w-3.5 text-brand-400" />
           Mi estilo: {n}/{ORDEN_PIEZAS.length} piezas de{' '}
           {new Set(ORDEN_PIEZAS.map((k) => estilo[k]?.fuente).filter(Boolean)).size} reel(s)
         </span>
-        <span className="text-primary">Ver guía →</span>
+        <span className="text-brand-400">Ver guía →</span>
       </button>
       <Dialog open={abierto} onOpenChange={setAbierto}>
         <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">

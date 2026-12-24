@@ -52,12 +52,12 @@ export function MiEstiloPage() {
               <Link
                 key={k}
                 href={`/${tenant}/videos-cortos`}
-                className="flex min-h-40 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border p-4 text-center hover:border-primary/50 hover:bg-primary/5"
+                className="flex min-h-40 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border p-4 text-center hover:border-brand-500/50 hover:bg-brand-500/5"
               >
                 <Plus className="h-5 w-5 text-muted-foreground" />
                 <p className="text-sm font-medium text-foreground">{TITULO_PIEZA[k]}</p>
                 <p className="text-xs text-muted-foreground">{PISTA[k]}</p>
-                <p className="text-3xs text-primary">Elegir de un vídeo →</p>
+                <p className="text-3xs text-brand-400">Elegir de un vídeo →</p>
               </Link>
             )
           return (

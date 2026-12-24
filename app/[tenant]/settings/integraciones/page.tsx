@@ -465,7 +465,7 @@ function GuiaIntegracion({ grupo }: { grupo: Group }) {
         <ol className="space-y-3">
           {grupo.pasos.map((paso, i) => (
             <li key={paso.titulo} className="flex gap-3">
-              <span className="bg-primary/10 text-primary mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-semibold">
+              <span className="bg-brand-500/10 text-brand-400 mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-semibold">
                 {i + 1}
               </span>
               <div className="space-y-0.5">
@@ -1624,7 +1624,7 @@ export default function IntegracionesPage() {
                         {historia ? (
                           <section
                             className={`mb-5 space-y-2 rounded-lg border p-3 text-sm ${
-                              askHistory === g.id ? 'border-primary/50 bg-primary/5' : 'border-border'
+                              askHistory === g.id ? 'border-brand-500/50 bg-brand-500/5' : 'border-border'
                             }`}
                           >
                             <p className="font-medium">
@@ -1764,7 +1764,9 @@ export default function IntegracionesPage() {
                                     <label
                                       key={acc.id}
                                       className={`flex cursor-pointer items-center gap-2 rounded-lg border p-2 text-sm ${
-                                        elegida ? 'border-primary/60 bg-primary/5' : 'border-border hover:bg-muted/40'
+                                        elegida
+                                          ? 'border-brand-500/60 bg-brand-500/5'
+                                          : 'border-border hover:bg-muted/40'
                                       }`}
                                     >
                                       {/* Checkbox, no radio: se pueden elegir varias cuentas. */}
@@ -2219,7 +2221,7 @@ export default function IntegracionesPage() {
                                           </p>
                                           <a
                                             href={`/${tenant}/settings/products`}
-                                            className="text-primary mt-2 inline-block text-xs hover:underline"
+                                            className="text-brand-400 mt-2 inline-block text-xs hover:underline"
                                           >
                                             Crear producto y plan de pago →
                                           </a>
@@ -2428,7 +2430,7 @@ export default function IntegracionesPage() {
                                     </p>
                                     <a
                                       href={`/${tenant}/settings/products`}
-                                      className="text-primary mt-1 inline-block text-xs hover:underline"
+                                      className="text-brand-400 mt-1 inline-block text-xs hover:underline"
                                     >
                                       Crear producto y plan de pago →
                                     </a>

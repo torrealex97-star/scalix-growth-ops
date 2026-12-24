@@ -132,10 +132,10 @@ function Oportunidades({ data }: { data: RadarData }) {
     <>
       {data.automation.parado && <AvisoParado parado={data.automation.parado} tenant={tenant} antiguas={antiguas} />}
       <section className="dashboard-card relative overflow-hidden p-6">
-        <div className="absolute inset-y-0 right-0 w-1/3 bg-gradient-to-l from-primary/10 to-transparent" />
+        <div className="absolute inset-y-0 right-0 w-1/3 bg-gradient-to-l from-brand-500/10 to-transparent" />
         <div className="relative grid gap-6 lg:grid-cols-[1.5fr_0.8fr]">
           <div>
-            <p className="text-xs font-medium uppercase tracking-widest text-primary">
+            <p className="text-xs font-medium uppercase tracking-widest text-brand-400">
               {antiguas ? 'Lo que más destacó · últimos 90 días' : `Pulso de oportunidad · ${data.windowHours} h`}
             </p>
             <h2 className="mt-3 max-w-2xl text-2xl font-semibold">
@@ -239,7 +239,7 @@ function Oportunidades({ data }: { data: RadarData }) {
                     )}
                     {post.hook_formula && (
                       <span
-                        className="rounded-full bg-primary/10 px-2 py-0.5 text-2xs text-primary"
+                        className="rounded-full bg-brand-500/10 px-2 py-0.5 text-2xs text-brand-400"
                         title="Fórmula de hook que usan las palabras del caption (juicio sobre el texto, no sobre por qué funcionó)"
                       >
                         {post.hook_formula}
@@ -284,7 +284,7 @@ function Oportunidades({ data }: { data: RadarData }) {
             </p>
             <Link
               href={`/${tenant}/instagram/investigacion`}
-              className="inline-flex min-h-10 items-center text-sm font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className="inline-flex min-h-10 items-center text-sm font-medium text-brand-400 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
               Analizar un reel
             </Link>
@@ -327,7 +327,7 @@ export function ContentRadarWorkspace({ initialView }: { initialView: ContentRad
       <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Gauge className="h-4 w-4 text-primary" /> Inteligencia de contenido
+            <Gauge className="h-4 w-4 text-brand-400" /> Inteligencia de contenido
           </div>
           <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight">Radar de contenido</h1>
           <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
@@ -393,7 +393,7 @@ export function ContentRadarWorkspace({ initialView }: { initialView: ContentRad
         <ReelsWorkspace />
       ) : loading && !data ? (
         <div className="dashboard-card flex min-h-72 items-center justify-center">
-          <Loader2 className="h-6 w-6 animate-spin text-primary" />
+          <Loader2 className="h-6 w-6 animate-spin text-brand-400" />
         </div>
       ) : error ? (
         <div className="flex gap-3 rounded-xl border border-destructive/25 bg-destructive/10 p-4 text-sm">

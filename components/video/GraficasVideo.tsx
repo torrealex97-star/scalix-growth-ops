@@ -8,46 +8,38 @@
 import {
   Bar,
   BarChart,
-  CartesianGrid,
   Cell,
   LabelList,
-  Legend,
   ReferenceLine,
   ResponsiveContainer,
   Scatter,
   ScatterChart,
-  Tooltip,
-  XAxis,
-  YAxis,
   ZAxis,
 } from 'recharts'
+import { COLOR, EjeX, EjeY, Globo, Leyenda, Rejilla } from '@/components/os/grafica'
 import { formatNumber } from '@/lib/utils'
 import { mediana } from '@/lib/social/reel-style'
 import type { RevisionVideo } from '@/lib/youtube/long-form'
 
 const EJE = 'hsl(var(--muted-foreground))'
-const REJILLA = 'hsl(var(--border))'
-const TOOLTIP = {
-  background: 'hsl(var(--popover))',
-  border: '1px solid hsl(var(--border))',
-  borderRadius: 8,
-  fontSize: 12,
-}
 const compacto = (n: number) => formatNumber(n, { notation: 'compact', maximumFractionDigits: 1 })
 /** Recorta por palabra, nunca a media palabra. */
 const corto = (t: string, n = 60) => (t.length <= n ? t : `${t.slice(0, n).replace(/\s+\S*$/, '')}…`)
+const tituloDe = (corto: string, punto: unknown) => (punto as { titulo?: string } | undefined)?.titulo ?? corto
 const veces = (x: number) => `${formatNumber(x, { maximumFractionDigits: 1 })}×`
 
 export function ChartCard({
   titulo,
   conclusion,
   alto = 240,
+  leyenda,
   children,
 }: {
   titulo: string
   /** La frase que responde «¿y qué?» — se lee antes que la gráfica. */
   conclusion?: string
   alto?: number
+  leyenda?: { nombre: string; color: string }[]
   children: React.ReactElement
 }) {
   return (
@@ -55,6 +47,7 @@ export function ChartCard({
       <figcaption>
         <h3 className="text-sm font-semibold text-foreground">{titulo}</h3>
         {conclusion && <p className="mt-0.5 text-xs text-muted-foreground">{conclusion}</p>}
+        {leyenda && <Leyenda className="mt-2" items={leyenda} />}
       </figcaption>
       <div className="mt-3">
         <ResponsiveContainer width="100%" height={alto}>
@@ -83,20 +76,42 @@ export function GraficaViewsCortos({ puntos, soloYoutube }: { puntos: PuntoCorto
           ? ` YouTube Shorts aporta el ${formatNumber(Math.round((totalYt / total) * 100))}% de las views.`
           : ''
       }`}
+      leyenda={
+        soloYoutube
+          ? undefined
+          : [
+              { nombre: 'Instagram', color: COLOR.marca },
+              { nombre: 'YouTube Shorts', color: COLOR.segunda },
+            ]
+      }
     >
       <BarChart data={puntos} margin={{ left: 0, right: 8 }}>
-        <CartesianGrid strokeDasharray="3 3" stroke={REJILLA} vertical={false} />
-        <XAxis dataKey="etiqueta" stroke={EJE} fontSize={11} tickLine={false} />
-        <YAxis stroke={EJE} fontSize={11} width={44} tickFormatter={compacto} />
-        <Tooltip
-          contentStyle={TOOLTIP}
-          cursor={{ fill: 'hsl(var(--muted) / 0.4)' }}
-          labelFormatter={(_, p) => String((p?.[0]?.payload as PuntoCorto | undefined)?.titulo ?? '')}
-          formatter={(v, n) => [compacto(Number(v ?? 0)), String(n)]}
+        <Rejilla />
+        <EjeX dataKey="etiqueta" />
+        <EjeY width={44} tickFormatter={compacto} />
+        <Globo barras formato={compacto} etiqueta={tituloDe} />
+
+        {!soloYoutube && (
+          <Bar
+            dataKey="ig"
+            name="Instagram"
+            stackId="v"
+            stroke="hsl(var(--card))"
+            strokeWidth={1.5}
+            fill={COLOR.marca}
+            maxBarSize={24}
+          />
+        )}
+        <Bar
+          dataKey="yt"
+          name="YouTube Shorts"
+          stackId="v"
+          stroke="hsl(var(--card))"
+          strokeWidth={1.5}
+          fill={soloYoutube ? COLOR.marca : COLOR.segunda}
+          maxBarSize={24}
+          radius={[4, 4, 0, 0]}
         />
-        <Legend wrapperStyle={{ fontSize: 12 }} itemSorter={null} />
-        {!soloYoutube && <Bar dataKey="ig" name="Instagram" stackId="v" fill="hsl(var(--brand-500))" />}
-        <Bar dataKey="yt" name="YouTube Shorts" stackId="v" fill="hsl(var(--brand-300))" radius={[3, 3, 0, 0]} />
       </BarChart>
     </ChartCard>
   )
@@ -126,26 +141,16 @@ export function GraficaHookViews({ puntos }: { puntos: PuntoCorto[] }) {
   const datos = conNota.map((p) => ({ ...p, views: p.ig + p.yt }))
   return (
     <ChartCard titulo="¿Rinden más los hooks con más nota?" conclusion={conclusion}>
-      <ScatterChart margin={{ left: 0, right: 8 }}>
-        <CartesianGrid strokeDasharray="3 3" stroke={REJILLA} />
-        <XAxis
+      <ScatterChart margin={{ left: 0, right: 8, top: 16, bottom: 16 }}>
+        <Rejilla />
+        <EjeX
           type="number"
           dataKey="nota"
           name="Nota del hook"
           domain={[0, 100]}
-          stroke={EJE}
-          fontSize={11}
-          label={{ value: 'Nota del hook', position: 'insideBottom', offset: -2, fill: EJE, fontSize: 11 }}
+          label={{ value: 'Nota del hook', position: 'bottom', offset: 0, fill: EJE, fontSize: 11 }}
         />
-        <YAxis
-          type="number"
-          dataKey="views"
-          name="Views"
-          stroke={EJE}
-          fontSize={11}
-          width={44}
-          tickFormatter={compacto}
-        />
+        <EjeY type="number" dataKey="views" name="Views" width={44} tickFormatter={compacto} />
         <ZAxis range={[70, 70]} />
         <ReferenceLine
           x={55}
@@ -153,11 +158,7 @@ export function GraficaHookViews({ puntos }: { puntos: PuntoCorto[] }) {
           strokeDasharray="4 4"
           label={{ value: '55 trabajable', fill: EJE, fontSize: 10, position: 'top' }}
         />
-        <Tooltip
-          contentStyle={TOOLTIP}
-          cursor={{ strokeDasharray: '3 3' }}
-          formatter={(v, n) => [n === 'Views' ? compacto(Number(v ?? 0)) : String(v ?? ''), String(n)]}
-        />
+        <Globo formato={(v, n) => (n === 'Views' ? compacto(v) : formatNumber(v))} etiqueta={tituloDe} />
         <Scatter data={datos} name="Vídeos" fill="hsl(var(--brand-500) / 0.85)" />
       </ScatterChart>
     </ChartCard>
@@ -184,15 +185,10 @@ export function GraficaViewsLargos({ puntos, medianaCanal }: { puntos: PuntoLarg
       }
     >
       <BarChart data={puntos} margin={{ left: 0, right: 64, top: 16 }}>
-        <CartesianGrid strokeDasharray="3 3" stroke={REJILLA} vertical={false} />
-        <XAxis dataKey="etiqueta" stroke={EJE} fontSize={11} tickLine={false} />
-        <YAxis stroke={EJE} fontSize={11} width={44} tickFormatter={compacto} />
-        <Tooltip
-          contentStyle={TOOLTIP}
-          cursor={{ fill: 'hsl(var(--muted) / 0.4)' }}
-          labelFormatter={(_, p) => String((p?.[0]?.payload as PuntoLargo | undefined)?.titulo ?? '')}
-          formatter={(v) => [compacto(Number(v ?? 0)), 'Views']}
-        />
+        <Rejilla />
+        <EjeX dataKey="etiqueta" />
+        <EjeY width={44} tickFormatter={compacto} />
+        <Globo barras formato={compacto} etiqueta={tituloDe} />
         {medianaCanal != null && (
           <ReferenceLine
             y={medianaCanal}
@@ -201,7 +197,7 @@ export function GraficaViewsLargos({ puntos, medianaCanal }: { puntos: PuntoLarg
             label={{ value: 'tu mediana', fill: EJE, fontSize: 10, position: 'right' }}
           />
         )}
-        <Bar dataKey="views" name="Views" radius={[3, 3, 0, 0]}>
+        <Bar dataKey="views" name="Views" maxBarSize={24} radius={[4, 4, 0, 0]}>
           {puntos.map((p) => (
             <Cell
               key={p.etiqueta + p.titulo}
@@ -222,9 +218,9 @@ export function GraficaViewsLargos({ puntos, medianaCanal }: { puntos: PuntoLarg
 }
 
 const ESTADOS = [
-  { clave: 'bien', nombre: 'Bien', fill: 'hsl(var(--brand-500))' },
-  { clave: 'mejorable', nombre: 'Mejorable', fill: 'hsl(var(--brand-300))' },
-  { clave: 'mal', nombre: 'Arreglar', fill: 'hsl(var(--destructive))' },
+  { clave: 'bien', nombre: 'Bien', fill: COLOR.segunda },
+  { clave: 'mejorable', nombre: 'Mejorable', fill: COLOR.coste },
+  { clave: 'mal', nombre: 'Arreglar', fill: 'hsl(var(--mal))' },
 ] as const
 
 /** Estado del packaging del canal: por cada comprobación, cuántos vídeos están bien / mejorables / mal. */
@@ -242,6 +238,13 @@ export function GraficaPackaging({ revisiones }: { revisiones: RevisionVideo[] }
     <ChartCard
       titulo="Estado del packaging del canal"
       alto={180}
+      leyenda={ESTADOS.map((e) => {
+        const n = filas.reduce((s, f) => s + Number(f[e.clave] || 0), 0)
+        return {
+          nombre: `${e.nombre} · ${formatNumber(Math.round((n / (total * filas.length)) * 100))}%`,
+          color: e.fill,
+        }
+      })}
       conclusion={
         Number(peor.mal)
           ? `Lo más roto: ${String(peor.nombre).toLowerCase()} (${peor.mal} de ${total} vídeos a arreglar).`
@@ -249,25 +252,19 @@ export function GraficaPackaging({ revisiones }: { revisiones: RevisionVideo[] }
       }
     >
       <BarChart data={filas} layout="vertical" margin={{ left: 8, right: 8 }}>
-        <CartesianGrid strokeDasharray="3 3" stroke={REJILLA} horizontal={false} />
-        <XAxis type="number" stroke={EJE} fontSize={11} allowDecimals={false} domain={[0, total]} />
-        <YAxis type="category" dataKey="nombre" stroke={EJE} fontSize={11} width={84} />
-        <Tooltip contentStyle={TOOLTIP} cursor={{ fill: 'hsl(var(--muted) / 0.4)' }} />
-        <Legend
-          wrapperStyle={{ fontSize: 12 }}
-          itemSorter={null}
-          formatter={(valor: string, entrada) => {
-            const k = (entrada as { dataKey?: string }).dataKey
-            const n = filas.reduce((s, f) => s + Number(f[k ?? ''] || 0), 0)
-            return `${valor} · ${formatNumber(Math.round((n / (total * filas.length)) * 100))}%`
-          }}
-        />
+        <Rejilla horizontal />
+        <EjeX type="number" allowDecimals={false} domain={[0, total]} />
+        <EjeY type="category" dataKey="nombre" width={84} />
+        <Globo barras />
+
         {ESTADOS.map((e, i) => (
           <Bar
             key={e.clave}
             dataKey={e.clave}
             name={e.nombre}
             stackId="p"
+            stroke="hsl(var(--card))"
+            strokeWidth={1.5}
             fill={e.fill}
             radius={i === ESTADOS.length - 1 ? [0, 3, 3, 0] : undefined}
           >

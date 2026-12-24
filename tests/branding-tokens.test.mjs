@@ -22,9 +22,38 @@ test('ninguna pantalla usa clases cyan-*: el acento sale de los tokens brand-*',
 })
 
 test('las gráficas de ventas y finanzas pintan con el token de marca, no con un hex fijo', () => {
-  for (const f of ['components/os/SalesChart.tsx', 'components/finanzas/FinanceCharts.tsx']) {
+  // Los colores salen de las piezas comunes: cada concepto lleva el mismo en la línea, la leyenda y el globo.
+  const piezas = readFileSync('components/os/grafica.tsx', 'utf8')
+  assert.match(piezas, /marca: 'hsl\(var\(--brand-500\)\)'/)
+  assert.match(piezas, /cobrado: 'hsl\(var\(--serie-3\)\)'/)
+  for (const f of [
+    'components/os/grafica.tsx',
+    'components/os/SalesChart.tsx',
+    'components/dashboard/PanelDinero.tsx',
+    'components/finanzas/FinanceCharts.tsx',
+  ]) {
     const src = readFileSync(f, 'utf8')
-    assert.ok(!/#34d399/i.test(src), `${f}: hex fijo`)
-    assert.match(src, /hsl\(var\(--brand-400\)\)/)
+    assert.ok(!/#[0-9a-f]{6}\b/i.test(src), `${f}: hex fijo`)
+    if (f !== 'components/os/grafica.tsx') assert.match(src, /COLOR\b/)
   }
+})
+
+test('ninguna gráfica mezcla dos escalas ni monta sus propios ejes, globos o leyendas', () => {
+  const con = [...ficheros('app'), ...ficheros('components')].filter(
+    (f) => f.endsWith('.tsx') && readFileSync(f, 'utf8').includes("from 'recharts'")
+  )
+  assert.ok(con.length > 10)
+  for (const f of con) {
+    const src = readFileSync(f, 'utf8')
+    assert.doesNotMatch(src, /yAxisId|orientation="right"/, `${f}: dos escalas en un gráfico`)
+    if (f !== 'components/os/grafica.tsx')
+      assert.doesNotMatch(src, /<(XAxis|YAxis|Tooltip|CartesianGrid|Legend)\b/, `${f}: usa las piezas comunes`)
+  }
+})
+
+test('el tema oscuro es negro neutro: ni fondo ni tarjetas llevan tinte', () => {
+  const css = readFileSync('app/globals.css', 'utf8')
+  const oscuro = css.slice(css.indexOf('\n.dark {'))
+  for (const t of ['background', 'card', 'popover', 'muted', 'border'])
+    assert.match(oscuro, new RegExp(`--${t}: 0 0% `), `--${t} con tinte`)
 })

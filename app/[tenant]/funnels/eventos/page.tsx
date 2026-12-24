@@ -175,7 +175,7 @@ export default function FunnelEventMapPage() {
                         aria-pressed={active}
                         className={`rounded-lg border px-2.5 py-1.5 text-left text-xs transition-colors disabled:opacity-50 ${
                           active
-                            ? 'border-primary/60 bg-primary/10 text-foreground'
+                            ? 'border-brand-500/60 bg-brand-500/10 text-foreground'
                             : 'border-border text-muted-foreground hover:text-foreground'
                         }`}
                       >
