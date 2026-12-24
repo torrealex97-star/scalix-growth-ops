@@ -127,7 +127,12 @@ Meta» se llama así porque es lo que declara Meta, no lo cobrado. El aviso de �
   verde; coste, ámbar). Un volumen y su coste van en dos paneles con el mismo eje de tiempo.
 - **Aspecto:** negro neutro sin tinte, tarjetas de cristal, menús y globos translúcidos con desenfoque. Quien pide menos
   transparencia en su sistema los ve opacos.
-- **Fallo corregido:** fuera de la hora peninsular la serie diaria empezaba el último día del mes anterior.
+- **Fallo corregido:** fuera de la hora peninsular la serie diaria empezaba el último día del mes anterior. Lo mismo
+  pasaba con el mes de las tarjetas del dashboard, el gasto de Campañas y el rango de Visión del negocio: ahora todos
+  leen el periodo en la zona del negocio (`tests/periodo-zona-negocio.test.mjs`).
+- **Instagram:** alcance y visitas al perfil van en gráficas separadas (juntas, las visitas parecían cero) y el
+  crecimiento de seguidores se ajusta a sus datos y lo dice en el título.
+- **Formularios:** el tiempo por pregunta se lee en segundos, no en milisegundos.
 - **Por rol:** dirección lo lee de un vistazo; closer, setter y manager conservan su resumen; media buyer compara coste
   por campaña sin una línea que finja evolución; finanzas distingue cobrado de facturado siempre por el mismo color.
 

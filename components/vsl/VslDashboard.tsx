@@ -489,7 +489,7 @@ export function VslDashboard() {
                       </div>
                       {metrics.totals.plays > 0 && metrics.retention.length > 1 ? (
                         <ResponsiveContainer width="100%" height={300}>
-                          <AreaChart data={metrics.retention} margin={{ top: 12, right: 8, left: -18, bottom: 0 }}>
+                          <AreaChart data={metrics.retention} margin={{ top: 12, right: 8, left: -8, bottom: 0 }}>
                             <defs>
                               <Degradado id="retention-fill" color={BLUE} />
                             </defs>

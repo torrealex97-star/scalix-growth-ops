@@ -95,7 +95,7 @@ export function Globo({
       isAnimationActive={false}
       cursor={
         barras
-          ? { fill: 'hsl(var(--muted) / 0.5)' }
+          ? { fill: 'hsl(var(--muted) / 0.5)', stroke: 'none' }
           : { stroke: 'hsl(var(--muted-foreground))', strokeOpacity: 0.6, strokeWidth: 1 }
       }
       content={({ active, payload, label }) => {

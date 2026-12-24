@@ -1,5 +1,6 @@
 'use client'
 
+import { businessToday } from '@/lib/dates/business'
 import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { createClient } from '@/lib/supabase/client'
@@ -99,8 +100,7 @@ const safeDiv = (a: number, b: number): number | null => (b ? a / b : null)
 
 // PeriodRange guarda Date|null; la API de funnels quiere YYYY-MM-DD o nada.
 function rangoISO(d: Date | null): string | null {
-  if (!d) return null
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  return d ? businessToday(d) : null
 }
 
 // FILTROS DE ATRIBUCIÓN — jerarquía limpia: lo principal visible (origen, atribución), lo

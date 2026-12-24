@@ -28,7 +28,13 @@ const Card = ({ title, children }: { title: string; children: React.ReactNode })
 )
 const Empty = () => <p className="py-6 text-center text-sm text-muted-foreground">Sin datos todavía</p>
 
-function HBars({ data }: { data: { label: string; count: number }[] }) {
+function HBars({
+  data,
+  formato = formatNumber,
+}: {
+  data: { label: string; count: number }[]
+  formato?: (n: number) => string
+}) {
   const max = Math.max(1, ...data.map((d) => d.count))
   const total = data.reduce((a, d) => a + d.count, 0) || 1
   return (
@@ -38,7 +44,7 @@ function HBars({ data }: { data: { label: string; count: number }[] }) {
           <div className="mb-1 flex justify-between gap-3">
             <span className="truncate text-foreground">{d.label}</span>
             <span className="shrink-0 tabular-nums text-muted-foreground">
-              {formatNumber(d.count)} · {formatPercent((d.count / total) * 100, 0)}
+              {formato(d.count)} · {formatPercent((d.count / total) * 100, 0)}
             </span>
           </div>
           <div className="h-2 overflow-hidden rounded-full bg-muted">
@@ -299,9 +305,8 @@ export default function AnaliticaPage() {
             {a.timePerQuestion.length > 0 && (
               <Card title="Tiempo medio por pregunta">
                 <HBars
-                  data={a.timePerQuestion
-                    .slice(0, 8)
-                    .map((t) => ({ label: `${t.title} · ${dur(t.avgMs)}`, count: t.avgMs }))}
+                  formato={dur}
+                  data={a.timePerQuestion.slice(0, 8).map((t) => ({ label: t.title, count: t.avgMs }))}
                 />
               </Card>
             )}

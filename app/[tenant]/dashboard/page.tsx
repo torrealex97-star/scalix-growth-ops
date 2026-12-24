@@ -34,7 +34,7 @@ import MiDia from '@/components/dashboard/MiDia'
 import { SaludTracking } from '@/components/dashboard/SaludTracking'
 import { ResumenEscalado } from '@/components/dashboard/ResumenEscalado'
 import { unirVistas } from '@/lib/dashboard/vistas'
-import { addDaysYmd, businessToday } from '@/lib/dates/business'
+import { addDaysYmd, businessToday, businessYm } from '@/lib/dates/business'
 import { EmpiezaAqui } from '@/components/formacion/EmpiezaAqui'
 import { promedioPrimerPago } from '@/lib/finance/nuevo-vs-recurrente'
 import { canonicalCash, serieCanonicaCash, type StripePaymentRow } from '@/lib/canonical/cash'
@@ -85,11 +85,6 @@ type TargetRow = {
   period_start: string
   period_end: string
   target_value: number | string
-}
-
-function nowYm() {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
 }
 
 type RoleUser = UserRow & { roles?: { key?: string } | null }
@@ -193,7 +188,7 @@ function DashboardEquipo() {
   // Perfiles de colaborador activos de la subcuenta (para el tab Colaboradores de agendas/ventas).
   const [collabProfiles, setCollabProfiles] = useState<{ id: string; name: string }[]>([])
   const [personaTab, setPersonaTab] = useState<PersonaTab>('closer')
-  const [ym, setYm] = useState(nowYm())
+  const [ym, setYm] = useState(businessYm())
 
   // --- Eficiencia de marketing (gasto real de Meta Ads del periodo, vía campaign_daily) ---
   // null = todavía sin sincronizar/gasto en el periodo; false en adSpendAllowed = el rol de este
@@ -504,10 +499,7 @@ function DashboardEquipo() {
 
   // El mes de las tarjetas KPI (este mes vs anterior) sigue al periodo elegido.
   useEffect(() => {
-    if (range.from) {
-      const d = range.from
-      setYm(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`)
-    }
+    if (range.from) setYm(businessYm(range.from))
   }, [range])
 
   // Gasto real de Meta Ads del periodo activo (campaign_daily, no el acumulado histórico de
@@ -824,7 +816,7 @@ function DashboardEquipo() {
       (f) => filteredSaleIds.has(f.saleId) && (member === 'all' || f.userId === member)
     )
     const mapa = new Map<string, { cobrado: number; porCobrar: number }>()
-    const ymActual = nowYm()
+    const ymActual = businessYm()
     for (const f of visibles) {
       // Impago real (vencida sin cobrar): no es ni cobrado ni futuro — vive en Cobros/morosidad.
       if (f.estado === 'overdue') continue
@@ -1269,9 +1261,7 @@ function DashboardEquipo() {
             <div className={leadershipView ? 'grid gap-x-8 gap-y-4 sm:grid-cols-2' : 'space-y-4'}>
               {targets.slice(0, 4).map((t) => {
                 // Ventana móvil vigente (hoy/semana/mes…) sobre datos completos; ignora el filtro de periodo superior.
-                const now = new Date()
-                const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-                const current = targetCurrentValue(t, { sales, collections, appointments }, todayStr)
+                const current = targetCurrentValue(t, { sales, collections, appointments }, businessToday())
                 const goal = Number(t.target_value)
                 const pct = goal ? Math.min((current / goal) * 100, 100) : 0
                 const isMoney = ['revenue', 'cash_collected'].includes(t.metric_key)

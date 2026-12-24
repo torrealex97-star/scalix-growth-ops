@@ -1,5 +1,6 @@
 'use client'
 
+import { businessToday } from '@/lib/dates/business'
 import { useEffect, useMemo, useState } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Line, LineChart, ResponsiveContainer } from 'recharts'
@@ -18,8 +19,6 @@ const fmtPct = (n: number | null) => formatPercent(n, 1)
 // YYYY-MM-DD → DD/MM (etiqueta corta para los ejes y la tabla).
 const shortDate = (d: string) => (d.length >= 10 ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : d)
 // Fecha local → YYYY-MM-DD
-const ymd = (d: Date) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
 const chartBox = 'dashboard-card p-5'
 
@@ -63,7 +62,7 @@ export function DailyMetricsPanel({ from, to }: { from?: string | null; to?: str
     const now = new Date()
     const past = new Date()
     past.setDate(now.getDate() - 29)
-    return [ymd(past), ymd(now)]
+    return [businessToday(past), businessToday(now)]
   }, [])
   const effFrom = from || defFrom
   const effTo = to || defTo

@@ -621,59 +621,68 @@ export default function InstagramPage() {
       {/* ── Crecimiento ── */}
       {tab === 'crecimiento' && (
         <div className="space-y-4">
-          <ChartCard title="Seguidores">
-            <AreaChart data={daily}>
-              <defs>
-                <Degradado id="ig-followers_count" color={COLOR.marca} />
-              </defs>
+          <ChartCard title="Seguidores (eje ajustado a tus datos, no empieza en cero)">
+            <LineChart data={daily}>
               <Rejilla />
               <EjeX dataKey="snapshot_date" tickFormatter={fecha} />
-              <EjeY width={50} />
+              <EjeY width={50} tickFormatter={(v) => nf(Number(v))} domain={['auto', 'auto']} />
               <Globo formato={nf} etiqueta={fecha} />
-              <Area
+              <Line
                 type="monotone"
                 dataKey="followers_count"
                 name="Seguidores"
                 stroke={COLOR.marca}
-                fill="url(#ig-followers_count)"
                 activeDot={puntoActivo(COLOR.marca)}
-                strokeWidth={2}
-                dot={false}
-              />
-            </AreaChart>
-          </ChartCard>
-          <ChartCard
-            title="Reach y visitas al perfil (diario)"
-            leyenda={[
-              { nombre: 'Reach', color: COLOR.marca },
-              { nombre: 'Visitas perfil', color: COLOR.segunda },
-            ]}
-          >
-            <LineChart data={daily}>
-              <Rejilla />
-              <EjeX dataKey="snapshot_date" tickFormatter={fecha} />
-              <EjeY width={50} />
-              <Globo formato={nf} etiqueta={fecha} />
-              <Line
-                type="monotone"
-                dataKey="reach"
-                name="Reach"
-                stroke={COLOR.marca}
-                activeDot={puntoActivo(COLOR.marca)}
-                strokeWidth={2}
-                dot={false}
-              />
-              <Line
-                type="monotone"
-                dataKey="profile_views"
-                name="Visitas perfil"
-                stroke={COLOR.segunda}
-                activeDot={puntoActivo(COLOR.segunda)}
                 strokeWidth={2}
                 dot={false}
               />
             </LineChart>
           </ChartCard>
+          {/* Alcance y visitas difieren 20 veces: juntos, las visitas eran una línea pegada al cero. */}
+          <div className="grid gap-4 lg:grid-cols-2">
+            <ChartCard title="Alcance, por día">
+              <AreaChart data={daily}>
+                <defs>
+                  <Degradado id="ig-reach" color={COLOR.marca} />
+                </defs>
+                <Rejilla />
+                <EjeX dataKey="snapshot_date" tickFormatter={fecha} />
+                <EjeY width={50} tickFormatter={(v) => nf(Number(v))} />
+                <Globo formato={nf} etiqueta={fecha} />
+                <Area
+                  type="monotone"
+                  dataKey="reach"
+                  name="Alcance"
+                  stroke={COLOR.marca}
+                  fill="url(#ig-reach)"
+                  activeDot={puntoActivo(COLOR.marca)}
+                  strokeWidth={2}
+                  dot={false}
+                />
+              </AreaChart>
+            </ChartCard>
+            <ChartCard title="Visitas al perfil, por día">
+              <AreaChart data={daily}>
+                <defs>
+                  <Degradado id="ig-profile_views" color={COLOR.marca} />
+                </defs>
+                <Rejilla />
+                <EjeX dataKey="snapshot_date" tickFormatter={fecha} />
+                <EjeY width={50} tickFormatter={(v) => nf(Number(v))} />
+                <Globo formato={nf} etiqueta={fecha} />
+                <Area
+                  type="monotone"
+                  dataKey="profile_views"
+                  name="Visitas al perfil"
+                  stroke={COLOR.marca}
+                  fill="url(#ig-profile_views)"
+                  activeDot={puntoActivo(COLOR.marca)}
+                  strokeWidth={2}
+                  dot={false}
+                />
+              </AreaChart>
+            </ChartCard>
+          </div>
         </div>
       )}
 

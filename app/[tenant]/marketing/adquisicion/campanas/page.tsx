@@ -12,6 +12,7 @@ import { getPeriodRange, inPeriod, PERIOD_LABELS, type PeriodPreset } from '@/li
 import { useUrlFilters } from '@/lib/filters/use-url-filters'
 import { readEnum } from '@/lib/filters/url-state'
 import { AdsFunnelPanel, type CampaignTargets } from '@/components/os/AdsFunnelPanel'
+import { businessToday } from '@/lib/dates/business'
 import { DailyMetricsPanel } from '@/components/os/DailyMetricsPanel'
 import { AdsTable } from '@/components/os/AdsTable'
 import { MetaAdsView } from '@/components/os/MetaAdsView'
@@ -113,10 +114,6 @@ const currentPeriod = () => {
   const d = new Date()
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
 }
-
-// Fecha local → YYYY-MM-DD (sin desfase de zona horaria que sí tendría toISOString()).
-const ymdLocal = (d: Date) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
 export default function CampaignsPage() {
   const tenant = useTenant()
@@ -222,8 +219,8 @@ export default function CampaignsPage() {
   }, [itemsFiltrados])
 
   // Fechas del rango en formato YYYY-MM-DD (local) para el endpoint de gasto por rango.
-  const rangeFrom = useMemo(() => (range.from ? ymdLocal(range.from) : null), [range.from])
-  const rangeTo = useMemo(() => (range.to ? ymdLocal(range.to) : null), [range.to])
+  const rangeFrom = useMemo(() => (range.from ? businessToday(range.from) : null), [range.from])
+  const rangeTo = useMemo(() => (range.to ? businessToday(range.to) : null), [range.to])
 
   // Gasto REAL del periodo (campaign_daily). Solo cuando hay un periodo activo (no "Todo").
   // Cuando no hay periodo, mostramos el total histórico (adspend de la campaña) como siempre.
@@ -441,7 +438,7 @@ export default function CampaignsPage() {
       // Si hay un periodo activo, recarga el mapa de gasto del rango.
       if (periodPreset !== 'all' && range.from && range.to) {
         const r = await fetch(
-          `/api/${tenant}/evergreen/meta/spend-range?from=${ymdLocal(range.from)}&to=${ymdLocal(range.to)}`
+          `/api/${tenant}/evergreen/meta/spend-range?from=${businessToday(range.from)}&to=${businessToday(range.to)}`
         )
         const j = await r.json()
         if (r.ok) setRangeMap(j.byCampaign ?? {})
