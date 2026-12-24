@@ -8,7 +8,7 @@ import { ChevronRight, ChevronDown } from 'lucide-react'
 import { useState, useEffect, useMemo } from 'react'
 import { Handshake } from 'lucide-react'
 import type { User } from '@/lib/types/database'
-import { NAV_SECTIONS, makeNavFilter, navHrefForRole, type NavItem } from '@/lib/nav'
+import { NAV_SECTIONS, makeNavFilter, navHrefForRole, navItemForRole, type NavItem } from '@/lib/nav'
 import { useTenant, useTenantBranding, useTenantId } from '@/lib/tenant-context'
 import { TenantLogo } from '@/components/os/TenantLogo'
 import { createClient } from '@/lib/supabase/client'
@@ -46,10 +46,11 @@ export function Sidebar({ user, isOpen, onClose, isSuperAdmin = false }: Sidebar
   // árbol de navegación de nuevo.
   const visibleSections = useMemo(
     () =>
-      NAV_SECTIONS.map((section) => ({ section, visibleItems: section.items.filter(isVisible) })).filter(
-        ({ visibleItems }) => visibleItems.length > 0
-      ),
-    [isVisible]
+      NAV_SECTIONS.map((section) => ({
+        section,
+        visibleItems: section.items.filter(isVisible).map((i) => navItemForRole(i, role, isVisible)),
+      })).filter(({ visibleItems }) => visibleItems.length > 0),
+    [isVisible, role]
   )
 
   // Un socio sin rol de dirección (p.ej. closer) no ve Finanzas por rol, pero si tiene su propia
@@ -160,7 +161,10 @@ export function Sidebar({ user, isOpen, onClose, isSuperAdmin = false }: Sidebar
                 {!isCollapsed &&
                   visibleItems.map((item) => {
                     const itemHref = navHrefForRole(item, role)
-                    const active = isActive(itemHref)
+                    // A gestoría se le mantiene abierto el grupo en cualquiera de sus pantallas (ficha C-17).
+                    const active =
+                      isActive(itemHref) ||
+                      (role === 'gestoria' && !!item.children?.some((c) => isVisible(c) && isActive(c.href)))
                     return (
                       <div key={item.href}>
                         <Link

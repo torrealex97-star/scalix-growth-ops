@@ -157,7 +157,7 @@ van juntas.
 - **Después:** ve el grupo «Facturas y gestoría» con esas dos pantallas. Gastos sigue sin salirle.
 - **Resto de roles:** su menú no cambia.
 - **Imagen:** ![Antes y después de C-17](img/c-17.png)
-- **Decisión:** idea aprobada el 2026-12-24; pendiente de aprobar la imagen.
+- **Decisión:** aprobada el 2026-12-24. Construida, sin publicar.
 
 ## C-18 · De la llamada a la venta sin volver a buscar
 
@@ -166,7 +166,8 @@ van juntas.
   llamadas marcadas como venta sin venta registrada.
 - **Después:** al marcar «Venta» se abre el alta en el paso 2, con la persona y la llamada vinculadas. Si se deja a
   medias, la llamada enseña «Falta registrar la venta» y el botón.
-- **Si ya hay venta de esa llamada:** no se abre otra alta, para no duplicarla.
+- **Si ya hay venta de esa llamada:** no se abre otra alta, para no duplicarla. Cuenta también una de la misma persona sin
+  llamada vinculada, hecha desde ese día, y las de otros closers.
 - **Dinero:** no cambia ninguna regla de `docs/MONEY.md`. Marcar «Venta» sigue sin crear la venta ni la comisión.
 - **Imagen:** ![Antes y después de C-18](img/c-18.png)
-- **Decisión:** idea aprobada el 2026-12-24; pendiente de aprobar la imagen.
+- **Decisión:** aprobada el 2026-12-24. Construida, sin publicar.

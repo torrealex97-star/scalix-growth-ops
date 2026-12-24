@@ -599,6 +599,8 @@ export const NAV_SECTIONS: NavSection[] = [
 
 // Filtro de visibilidad por rol + zonas permitidas + overrides explícitos del admin.
 // Mismo criterio que usaba el Sidebar: con override explícito el acceso es ADITIVO.
+const GRUPO_GASTOS = '/finanzas/gastos-facturas/gastos'
+
 export function makeNavFilter(
   role: AppRole,
   deptOverrides?: string[] | null,
@@ -614,13 +616,17 @@ export function makeNavFilter(
   const zones = allowedPrefixesFor(role, deptOverrides, pageOverrides, tambienCsm)
   const zonasDept = departamentosComoZonas(role, deptOverrides)
   const hasExplicitOverride = !!((pageOverrides && pageOverrides.length) || (zonasDept && zonasDept.length))
-  return (item: NavItem) => {
+  const visible = (item: NavItem) => {
     const inZones =
       !zones || zones.length === 0 || zones.some((z) => item.href.startsWith(z) || z.startsWith(item.href))
     if (hasExplicitOverride) return inZones
     if (item.roles && !item.roles.includes(role) && !(tambienCsm && item.roles.includes('csm'))) return false
     return inZones
   }
+  // Gestoría puede abrir Facturas y Export, pero no Gastos, que es a donde enlaza su grupo: al ocultarse el grupo se
+  // perdían las dos (ficha C-17). Para ella, un grupo se ve si se ve alguna de sus pantallas.
+  if (role !== 'gestoria') return visible
+  return (item) => visible(item) || !!item.children?.some(visible)
 }
 
 // Lista plana (padres + hijos) de todas las pantallas visibles para el usuario, para la lupa.
@@ -634,6 +640,14 @@ export function visibleNavItems(filter: (item: NavItem) => boolean): NavItem[] {
     }
   }
   return out
+}
+
+/** Entrada del menú tal como la ve el rol: a gestoría, el grupo de facturas le enlaza a la primera que puede abrir. */
+export function navItemForRole(item: NavItem, role: AppRole, visible: (item: NavItem) => boolean): NavItem {
+  if (role !== 'gestoria' || item.href !== GRUPO_GASTOS) return item
+  const primera = item.children?.find(visible)
+  if (!primera || primera.href === GRUPO_GASTOS) return item
+  return { ...item, label: 'Facturas y gestoría', href: primera.href }
 }
 
 export function navHrefForRole(item: NavItem, role: AppRole): string {

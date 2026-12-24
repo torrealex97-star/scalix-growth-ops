@@ -20,13 +20,17 @@
 // entre "no asistió" y "nadie lo ha marcado" es exactamente lo que separa un Show Rate real de uno
 // inventado.
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Check, X, Loader2, Video } from 'lucide-react'
 import { RESULTADOS, RESULTADO_LABELS, type Marcado, type Resultado } from '@/lib/agenda/marcado'
+import { rutaAltaDesdeCita } from '@/lib/sales/venta-de-cita'
+import { Button } from '@/components/ui/button'
 
 type Cita = {
   id: string
+  contact_id?: string | null
   status?: string | null
   offered?: boolean | null
   result?: string | null
@@ -117,6 +121,42 @@ export function MarcadoRapido({ tenant, cita, onMarcado }: Props) {
   // Show Rate y del Pitch Rate como si fuera una llamada real.
   const cancelada = typeof local.status === 'string' && local.status.startsWith('cancelled')
 
+  // DE LA LLAMADA A LA VENTA (ficha C-18). Marcar «Venta» no crea la venta: abre su alta con la persona y la llamada
+  // puestas, y mientras no exista lo recuerda aquí. Si ya hay venta no se ofrece otra, para no duplicarla. Lo decide el
+  // servidor, que ve las de todo el equipo; quien no puede registrar ventas recibe un 403 y no ve nada de esto.
+  const router = useRouter()
+  const [faltaVenta, setFaltaVenta] = useState<string | null>(null)
+  const recienMarcada = useRef<string | null>(null)
+  const ventaGuardada = resultado === 'venta' && guardando !== 'resultado'
+  const contactId = cita.contact_id ?? null
+  useEffect(() => {
+    setFaltaVenta(null)
+    if (!ventaGuardada || !contactId) return
+    const abrir = recienMarcada.current === cita.id
+    recienMarcada.current = null
+    const control = new AbortController()
+    ;(async () => {
+      try {
+        const res = await fetch(`/api/${tenant}/evergreen/appointments/venta?appointmentId=${cita.id}`, {
+          signal: control.signal,
+        })
+        if (res.status === 403) return
+        const data = await res.json()
+        if (!res.ok) throw new Error(data?.error)
+        if (control.signal.aborted || data.registrada !== false) return
+        setFaltaVenta(cita.id)
+        if (abrir) router.push(rutaAltaDesdeCita(tenant, contactId, cita.id))
+      } catch {
+        // Sin respuesta no se sabe si ya hay venta: no se abre el alta a ciegas.
+        if (!control.signal.aborted && abrir)
+          toast.warning('Venta marcada, pero no se pudo comprobar si ya está registrada', {
+            description: 'Míralo en Ventas › Registro.',
+          })
+      }
+    })()
+    return () => control.abort()
+  }, [tenant, cita.id, contactId, ventaGuardada, router])
+
   async function marcar(m: Marcado, campo: string, optimista: Partial<Cita>) {
     const previo = local
     setGuardando(campo)
@@ -136,6 +176,7 @@ export function MarcadoRapido({ tenant, cita, onMarcado }: Props) {
       if (Array.isArray(data.avisos) && data.avisos.length > 0) {
         toast.success('Marcado', { description: data.avisos.join(' ') })
       }
+      if (m.resultado === 'venta' && previo.result !== 'venta') recienMarcada.current = cita.id
       onMarcado?.(cita.id, optimista)
     } catch (err) {
       setLocal(previo)
@@ -239,6 +280,15 @@ export function MarcadoRapido({ tenant, cita, onMarcado }: Props) {
           {cargando('resultado') && <Loader2 className="mt-2 h-3.5 w-3.5 animate-spin text-muted-foreground" />}
         </div>
       </div>
+
+      {faltaVenta === cita.id && contactId && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+          <span className="text-sm text-muted-foreground">Falta registrar la venta</span>
+          <Button size="sm" onClick={() => router.push(rutaAltaDesdeCita(tenant, contactId, cita.id))}>
+            Registrar venta
+          </Button>
+        </div>
+      )}
 
       {/* El seguimiento solo tiene sentido en una llamada celebrada que no cerró: es el denominador
           del BAMFAM. Preguntarlo tras una venta sería pedir un dato que no se va a usar. */}

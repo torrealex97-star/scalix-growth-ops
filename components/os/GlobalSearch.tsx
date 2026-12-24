@@ -6,7 +6,7 @@ import { Search, Loader2, ArrowRight, User as UserIcon, Calendar } from 'lucide-
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { createClient } from '@/lib/supabase/client'
 import { normalizeText } from '@/components/ui/search-box'
-import { makeNavFilter, navHrefForRole, visibleNavItems, type NavItem } from '@/lib/nav'
+import { makeNavFilter, navHrefForRole, navItemForRole, visibleNavItems, type NavItem } from '@/lib/nav'
 import { formatDateTime } from '@/lib/utils'
 import { patronContiene } from '@/lib/search/like'
 import type { AppRole } from '@/lib/auth/permissions'
@@ -60,10 +60,10 @@ export function GlobalSearch({
   const inputRef = useRef<HTMLInputElement>(null)
 
   // Pantallas permitidas para este usuario (mismo filtro que el menú lateral).
-  const pages = useMemo<NavItem[]>(
-    () => visibleNavItems(makeNavFilter(role, u?.dept_overrides, u?.page_overrides, isSuperAdmin, !!u?.also_csm)),
-    [role, u?.dept_overrides, u?.page_overrides, isSuperAdmin, u?.also_csm]
-  )
+  const pages = useMemo<NavItem[]>(() => {
+    const visible = makeNavFilter(role, u?.dept_overrides, u?.page_overrides, isSuperAdmin, !!u?.also_csm)
+    return visibleNavItems(visible).map((i) => navItemForRole(i, role, visible))
+  }, [role, u?.dept_overrides, u?.page_overrides, isSuperAdmin, u?.also_csm])
 
   // Atajo de teclado: Cmd+K / Ctrl+K en cualquier pantalla.
   useEffect(() => {

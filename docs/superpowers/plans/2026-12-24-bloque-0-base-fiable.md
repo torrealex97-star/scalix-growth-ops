@@ -54,7 +54,7 @@ colaboradora · adscripción.
 | 6 · Avisos (C-08, C-09)   | Aprobados y construidos. Falta pasar la prueba en navegador     |
 | 7 · Cierre                | Sin empezar                                                     |
 
-Fichas nuevas: C-11 a C-16 construidas, con sus dos migraciones aplicadas en producción el 2026-12-24. C-17 (menú de gestoría) y C-18 (de la llamada a la venta), pendientes de aprobar la imagen.
+Fichas nuevas: C-11 a C-16 construidas, con sus dos migraciones aplicadas en producción el 2026-12-24. C-17 (menú de gestoría) y C-18 (de la llamada a la venta), construidas.
 
 **El dueño pide un resumen del plan, lo hecho y lo que falta en cada mensaje.**
 
