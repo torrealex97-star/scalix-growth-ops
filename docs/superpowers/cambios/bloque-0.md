@@ -1,43 +1,107 @@
 # Bloque 0 — Fichas de cambio
 
 Formato: sección 14 del diseño `docs/superpowers/specs/2026-12-24-app-lista-para-vender-design.md`.
-Nada de esto está hecho. Cada ficha espera decisión del dueño.
+El 2026-12-24 el dueño dio paso a empezar. **Construido** no es **publicado**: publicar lleva su propio sí.
 
 **Causa común de C-01 a C-07.** La app guarda sin decir a qué subcuenta pertenece el dato. La base de datos lo exige y
-rechaza el guardado (esquema de producción consultado el 2026-12-24; pendiente de reproducir en navegador). El arreglo
+rechaza el guardado (esquema de producción consultado el 2026-12-24; pendiente de reproducir en navegador; la prueba ya está escrita). El arreglo
 es enviar la subcuenta activa. No cambia el aspecto, los permisos ni el esquema. **Marcha atrás:** revertir el PR; lo ya
 guardado se conserva.
 
 | Ficha | Quién y cuándo | Antes | Después | Efectos en otras partes | Decisión |
 |---|---|---|---|---|---|
-| **C-01** Nueva pieza de contenido | Marketing o editor, al apuntar una idea | Rellena el formulario, pulsa crear y sale «Error al crear» | La pieza se crea y aparece en «Idea» | Ninguno | Pendiente |
-| **C-02** Guardar guion como idea | Marketing, al revisar un guion de la IA | El guion se genera, pero no llega a Ideas | Llega a Ideas con guion, transcripción y enlace | Ninguno | Pendiente |
-| **C-03** Crear contrato de alumno | CSM o dirección, tras una venta | «Error al crear» | El contrato queda en la lista con su estado | Se podrá marcar y seguir como los importados | Pendiente |
-| **C-04** Crear campaña a mano | Marketing, al registrar un canal sin conexión | «Error al crear» | La campaña se crea | **Dinero:** si lleva inversión, se apunta también como gasto de publicidad del mes. Ese código ya existe, pero hoy no se llega a él. Bajará el beneficio y subirá el gasto en Finanzas | Pendiente |
-| **C-05** Nota rápida en contactos | Setter o closer, entre llamada y llamada | «No se pudo guardar la nota» y se pierde contexto | La nota queda en el contacto | La verá quien ya podía ver las notas de ese contacto | Pendiente |
-| **C-06** Crear objetivo | Dirección, al fijar el mes | Sale un error técnico | El objetivo se crea | Los paneles que comparan con objetivo empezarán a enseñarlo | Pendiente |
-| **C-07** Guardar vista del dashboard | Dirección, tras ajustar filtros | No pasa nada y **no avisa** | La vista se guarda y queda seleccionada | Ninguno | Pendiente |
+| **C-01** Nueva pieza de contenido | Marketing o editor, al apuntar una idea | Rellena el formulario, pulsa crear y sale «Error al crear» | La pieza se crea y aparece en «Idea» | Ninguno | Construido, sin publicar |
+| **C-02** Guardar guion como idea | Marketing, al revisar un guion de la IA | El guion se genera, pero no llega a Ideas | Llega a Ideas con guion, transcripción y enlace | Ninguno | Construido, sin publicar |
+| **C-03** Crear contrato de alumno | Dirección, tras una venta (customer success, cuando se apruebe C-14) | «Error al crear» | El contrato queda en la lista con su estado | Se podrá marcar y seguir como los importados | Construido, sin publicar |
+| **C-04** Crear campaña a mano | Marketing, al registrar un canal sin conexión | «Error al crear» | La campaña se crea | **Dinero:** si lleva inversión, se apunta también como gasto de publicidad del mes. Ese código ya existe, pero hoy no se llega a él. Bajará el beneficio y subirá el gasto en Finanzas | **Retenido** hasta aprobar C-09 |
+| **C-05** Nota rápida en contactos | Setter o closer, entre llamada y llamada | «No se pudo guardar la nota» y se pierde contexto | La nota queda en el contacto | La verá quien ya podía ver las notas de ese contacto | Construido, sin publicar |
+| **C-06** Crear objetivo | Dirección, al fijar el mes | Sale un error técnico | El objetivo se crea | Los paneles que comparan con objetivo empezarán a enseñarlo | Construido, sin publicar |
+| **C-07** Guardar vista del dashboard | Dirección, tras ajustar filtros | No pasa nada y **no avisa** | La vista se guarda y queda seleccionada | Ninguno | Construido, sin publicar |
+
+## Repaso por rol
+
+Quién puede hacer de verdad cada alta, según las políticas de producción (leídas el 2026-12-24) y las pantallas que
+abre cada rol. «—» = no llega a esa pantalla.
+
+| Rol | Pieza C-01 | Guion C-02 | Contrato C-03 | Campaña C-04 | Nota C-05 | Objetivo C-06 | Vista C-07 |
+|---|---|---|---|---|---|---|---|
+| CEO / dirección (admin, director) | Sí | Sí | Sí | Sí, con gasto | Sí | Sí | Sí |
+| Manager | **Rechazada** | **Rechazada** | **Rechazada** | **Rechazada** | Sí | **Rechazada** | Sí |
+| Marketing / media buyer | Sí | Sí | — | Campaña sí, **gasto rechazado** | — | — | — |
+| Editor | Sí, a su nombre | **Rechazada** | — | — | — | — | — |
+| Setter, closer | — | — | — | — | Sí | — | Sí |
+| Triager, cold caller y su manager | — | — | — | — | Sí | — | — |
+| Colaboradora | — | — | — | — | Sí, en sus contactos | — | Tiene su propio panel |
+| Customer success | — | — | **No abre la pantalla** | — | — | — | — |
+| Adscripción | — | — | — | **Rechazada** | — | — | — |
+| Cobros, finanzas / gestoría | — | — | — | — | — | — | — |
+
+Finanzas no guarda nada aquí, pero sufre C-04: si el gasto no llega, su resultado sale mejor de lo real. Los casos en
+negrita no los arregla este bloque tal como se aprobó; van en las fichas C-11 a C-14.
+
+**Corrección a C-04.** La ficha decía que la inversión se apuntaría como gasto. Solo es cierto para dirección: la base
+de datos no deja a marketing escribir gastos. Arreglar C-04 sin C-09 cambiaría un error visible por uno oculto. Por eso
+van juntas.
 
 ## C-08 · Avisar cuando no se guarda una vista
 
 - **Quién:** dirección, al guardar una vista del dashboard.
 - **Antes:** si falla, la pantalla se queda igual. La persona cree que lo ha guardado.
 - **Después:** sale el aviso de error habitual de la app: «No se pudo guardar la vista. Inténtalo de nuevo.»
-- **Imagen:** se enseña antes de construirlo.
-- **Decisión:** pendiente.
+- **Imagen:** ![Antes y después de C-08](img/c-08.png)
+- **Decisión:** pendiente de aprobar la imagen.
 
 ## C-09 · Avisar cuando el gasto de una campaña no se apunta
 
 - **Quién:** marketing, al crear una campaña con inversión.
 - **Antes:** si la campaña se crea pero su gasto no llega a Finanzas, la app dice solo «Campaña creada».
-- **Después:** «Campaña creada, pero su gasto no se ha apuntado en Finanzas. Pulsa "Contabilizar en gastos".»
+- **Después:** «Campaña creada, pero su gasto no está en Finanzas. Pide a dirección que pulse “Contabilizar en gastos”.»
+- **Texto corregido:** antes le decía a marketing que pulsara ese botón, pero a marketing también se lo rechaza.
 - **Por qué:** sin aviso, el beneficio sale mejor de lo real y nadie lo sabe.
-- **Imagen:** se enseña antes de construirlo.
-- **Decisión:** pendiente.
+- **Imagen:** ![Antes y después de C-09](img/c-09.png)
+- **Decisión:** pendiente de aprobar la imagen. Al aprobarla se construye junto con C-04.
 
 ## C-10 · Prueba automática para que no vuelva a pasar
 
 - **Quién:** nadie lo ve en la app.
 - **Antes:** la prueba actual revisa lecturas y borrados, no altas. Por eso se colaron las siete.
 - **Después:** si alguien programa un guardado sin subcuenta, la revisión automática lo bloquea antes de publicar.
+- **Decisión:** construido. Detectó las siete altas y ninguna más; siete altas de servidor que construyen la fila en otra
+  función se revisaron una a una y constan como excepción con su motivo.
+
+# Hallazgos nuevos, sin construir
+
+## C-11 · Botones que la app enseña y la base de datos rechaza
+
+- **Quién:** manager (contenido, guiones, contratos, campañas y objetivos) y adscripción (campañas).
+- **Antes:** ven el botón, rellenan el formulario y reciben un error.
+- **Después, opción A (recomendada):** el manager puede crear contenido, campañas, contratos y objetivos de su equipo;
+  adscripción deja de ver «Nueva campaña».
+- **Después, opción B:** se ocultan los botones a los dos.
+- **Efectos:** la opción A cambia permisos y necesita migración, con su propia confirmación. No da acceso a gastos.
+- **Decisión:** pendiente.
+
+## C-12 · El editor puede guardar un guion como idea
+
+- **Antes:** la base de datos solo le deja crear piezas a su nombre, y el guardado del guion no pone responsable: falla.
+- **Después:** queda asignado a él, igual que en «Nueva pieza». Sin cambio de permisos ni de aspecto.
+- **Decisión:** pendiente.
+
+## C-13 · Formación: cada manager edita la de su equipo
+
+- **Petición del dueño (2026-12-24):** managers y administradores ven, crean y editan los SOPs y vídeos de su equipo o
+  departamento; los demás roles entran a aprender lo que les toca.
+- **Antes:** cada persona ya ve los cursos de su rol. Solo edita quien administra la subcuenta; un manager no puede.
+- **Después:** el manager gestiona los cursos de los roles de su departamento; los de otros departamentos y los de «todo
+  el equipo» siguen siendo de administración. El manager de cold calling, solo los de cold calling.
+- **Por decidir:** el rol manager abarca hoy ventas, marketing, producto y finanzas. Hay que saber si edita los cuatro o
+  si cada manager tiene un departamento asignado.
+- **Imagen:** el botón «Gestionar formación del equipo» aparecería al manager; se enseña antes de construir.
+- **Decisión:** pendiente.
+
+## C-14 · Customer success no abre Contratos
+
+- **Antes:** la base de datos le permite crear contratos de alumno, pero su menú no incluye la pantalla. En el SOP, su
+  alta de alumno pasa por contrato y firma.
+- **Después:** ve Contratos (los de alumno, no los confidenciales del equipo).
 - **Decisión:** pendiente.

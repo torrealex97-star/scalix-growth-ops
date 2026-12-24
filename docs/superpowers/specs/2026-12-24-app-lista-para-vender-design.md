@@ -369,6 +369,9 @@ Se hace una vez por rol y se reutiliza en todos los módulos.
 skill, código de la app, documento de tercero y, al final, deducción marcada como tal. Sin documento se escribe «sin
 evidencia» y se pregunta. Si dos fuentes chocan, decide el dueño; en dinero manda `docs/MONEY.md`.
 
+Cada pantalla, métrica y ficha se repasa con **todos** los roles, uno a uno, con la lista y las cinco preguntas del plan
+del bloque: si llega, si la base de datos le deja, qué ve, qué cifra o relevo le cambia y qué dice su SOP.
+
 Las fichas, con la fuente de cada afirmación, están en
 [`docs/superpowers/informes/roles.md`](../informes/roles.md). Sustituyen a la tabla de hipótesis que había aquí. Cold
 calling, gestoría, adscripción y editor no tienen SOP propio: no se rediseña nada para ellos basándose en esa ficha

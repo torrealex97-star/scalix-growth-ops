@@ -11,16 +11,30 @@ Sustituyen a los perfiles del diseño, que estaban supuestos. Cada afirmación l
 
 Si dos fuentes chocan, no se elige en silencio: va a «Contradicciones». En dinero manda `docs/MONEY.md`.
 
+- **[Dueño]** respuesta directa del dueño. Manda sobre las demás, salvo en dinero.
+
+## Decisiones del dueño (2026-12-24)
+
+| Tema | Decisión |
+|---|---|
+| Asistencia | Objetivo mínimo: **50 % en B2C y 70 % en B2B** |
+| Tasa de cierre | Primero sobre **asistidas**; después, sobre agendas totales; sobre ofertas solo si el dato está bien marcado |
+| Setter, triager y cold caller | El mismo trabajo. Setter suele ser por escrito; triager, cold caller o setter telefónico, por llamada |
+| Intentos por lead | 7 como mínimo |
+| Respuesta de soporte | Menos de 2 horas |
+| Formación | Contiene los SOPs y vídeos de cada rol. Managers y administradores ven, crean y editan los de su equipo o departamento; el resto accede para aprender |
+
 ## Resumen
 
 | Rol | Qué necesita al abrir la app | Solidez |
 |---|---|---|
-| Dirección / Growth Operator | Dónde está el eslabón más débil y qué hacer con él | Alta |
+| CEO / dueño | Cuánto entró, salió y quedó, y qué exige su decisión | Alta |
+| Growth Operator | Dónde está el eslabón más débil y qué hacer con él | Alta |
 | Manager comercial | A quién ayudar hoy y con qué métrica | Alta |
 | Closer | Llamadas de hoy, seguimientos con hora y pagos fallidos | Alta |
 | Setter | A quién contactar ahora y qué citas siguen sin confirmar | Alta |
-| Triager | Lo mismo que setter: en los SOPs es el mismo puesto | Media |
-| Cold caller y su manager | La siguiente llamada; quién se está quedando atrás | Baja: sin SOP |
+| Setter telefónico (triager, cold caller) | La siguiente llamada, con contexto | Media |
+| Manager de cold calling | Quién se está quedando atrás y por qué | Baja: sin SOP |
 | Marketing / media buyer | Qué anuncio trae llamadas cualificadas y caja | Alta |
 | Guionista / contenido | Referencia, desglose, versión propia y edición | Alta |
 | Editor | Qué pieza tiene todo listo para empezar | Baja: solo tercero |
@@ -30,15 +44,27 @@ Si dos fuentes chocan, no se elige en silencio: va a «Contradicciones». En din
 | Colaboradora | Que sus leads, ventas y comisiones estén a su nombre | Alta |
 | Adscripción | — | Ninguna: sin SOP |
 
-## Dirección / Growth Operator
+## CEO / dueño
 
-- **Momento:** revisa el negocio a diario y desde el móvil; recibe un informe estratégico semanal y no lleva el cierre operativo. [SOP]
-- **Pregunta en la cabeza:** ¿qué pasó, por qué, dónde, cuánto importa y qué puedo hacer? ¿Cuánto entró, salió y quedó? [SOP]
+- **Momento:** móvil, a ratos; informe estratégico semanal. Ha salido del cierre operativo. [SOP]
+- **Pregunta en la cabeza:** ¿cuánto entró, cuánto salió, cuánto quedó y vamos a llegar? [SOP; «vamos a llegar» es Inferencia]
+- **Miedo:** creer que gana más de lo que gana. [Inferencia]
+- **Motivación:** que el negocio funcione sin estar encima. [Inferencia, a partir del SOP]
+- **Decisión:** invertir, frenar, contratar o autorizar excepciones de cobro. [SOP para excepciones; el resto, Inferencia]
+- **Fricción:** abrir cinco herramientas para una respuesta. [SOP]
+- **Relevo:** recibe del Growth Operator y del manager; decide y devuelve prioridades. [Inferencia]
+
+En la app no existe el rol CEO: entra como administrador o director. [App]
+
+## Growth Operator
+
+- **Momento:** revisa el negocio a diario; reunión semanal de producto. [SOP]
+- **Pregunta en la cabeza:** ¿qué pasó, por qué, dónde, cuánto importa y qué puedo hacer? [SOP]
 - **Miedo:** decidir con un número falso o enterarse tarde. [Inferencia]
 - **Motivación:** ver la cadena completa, de la atención a la caja y a los resultados, sin abrir otras herramientas. [SOP]
 - **Decisión:** atacar solo el eslabón más débil. [Skill]
 - **Fricción:** muchas tarjetas sin diagnóstico. El SOP lo prohíbe: información, diagnóstico, acción. [SOP]
-- **Relevo:** recibe del manager y de marketing; devuelve prioridades.
+- **Relevo:** recibe del manager y de marketing; devuelve prioridades y resume al CEO. [Inferencia]
 
 ## Manager comercial
 
@@ -72,11 +98,13 @@ Si dos fuentes chocan, no se elige en silencio: va a «Contradicciones». En din
 
 La app ya mide el tiempo hasta el primer contacto con objetivo de 5 minutos, igual que el SOP. [App]
 
-## Triager
+## Setter telefónico: triager y cold caller
 
-- En los SOPs propios, triager y setter son **el mismo puesto**. Solo un guion de tercero los separa. [SOP / Tercero]
-- En la app son roles distintos: el triager entra en CRM, analítica, tareas y testimonios, pero no tiene panel personal ni comisiones. [App]
-- Hasta que el dueño decida, usa la ficha de setter.
+- El mismo trabajo que el setter, pero por llamada. [Dueño] Comparten la ficha de setter y estas diferencias:
+- **Pregunta en la cabeza:** ¿a quién llamo ahora y qué sé de esa persona? [Inferencia]
+- **Relevo:** los mismos cuatro datos al closer: problema, capacidad, disponibilidad y quién decide. [SOP de setter]
+- **Fricción:** la app los trata distinto. El triager no tiene panel personal ni ve sus comisiones; el cold caller tiene
+  lista de llamadas y ve comisiones, pero no panel personal. [App] Cómo unificarlo se decide en el bloque 2, con ficha.
 
 ## Cold caller y manager de cold calling
 
@@ -87,7 +115,19 @@ La app ya mide el tiempo hasta el primer contacto con objetivo de 5 minutos, igu
 - **Decisión del manager:** a quién repartir otra tanda y qué falla: conexión, conversación, cita o asistencia. [App / Skill]
 - **Motivación, fricción y relevo:** [Sin evidencia]
 
-## Marketing / media buyer
+## Marketing: tres trabajos distintos
+
+Hoy comparten un solo rol en la app. [App] Cada pantalla de marketing se revisa pensando en quién la usa:
+
+| Quién | Su trabajo | Su cifra |
+|---|---|---|
+| Responsable de marketing | Que lleguen oportunidades cualificadas de cualquier canal | Coste por llamada cualificada asistida |
+| Media buyer | Presupuesto y anuncios | La misma, por anuncio, unida a caja |
+| Contenido | Piezas que abran conversación | Conversaciones y leads por pieza |
+
+[Skill para las cifras; el reparto es Inferencia]
+
+## Media buyer
 
 - **Momento:** ajustes diarios; informe diario, semanal y mensual; cada semana, revisión de creatividades y propuesta de anuncios nuevos. [SOP]
 - **Pregunta en la cabeza:** ¿qué anuncio trae llamadas cualificadas asistidas y dinero cobrado? No el lead más barato. [Skill]
@@ -136,7 +176,16 @@ La app ya mide el tiempo hasta el primer contacto con objetivo de 5 minutos, igu
 - **Fricción:** el SOP exige registrar cada intento, con canal y hora. La vista de financiación externa tiene notas y estado «contactado»; en la de cuotas internas no los he encontrado. [App]
 - **Relevo:** habla primero con el closer; dirección autoriza excepciones. [SOP]
 
-## Gestoría / finanzas
+## Finanzas
+
+- **Pregunta en la cabeza:** ¿cuánto entró, por qué concepto salió y qué falta por cobrar? [SOP: manual breve]
+- **Decisión:** clasificar gastos, revisar comisiones y cerrar el mes. [SOP: manual breve]
+- **Fricción:** un gasto que no llega cambia el resultado sin que nadie lo note. Pasa con las campañas creadas por
+  marketing. [App; fichas C-04 y C-09]
+- En la app no hay un rol de finanzas interno: lo hace dirección. [App]
+- **Miedo y momento:** [Sin evidencia]
+
+## Gestoría
 
 - **Sin SOP de gestoría ni de cierre mensual.** Solo hay un manual breve: ingresos, gastos por tipo, resultado y comisiones exactas. [SOP]
 - **Lo que ve hoy:** resumen, facturas, gestoría y cuenta de resultados. [App]
@@ -157,21 +206,21 @@ La app ya mide el tiempo hasta el primer contacto con objetivo de 5 minutos, igu
 
 Sin SOP. La app le da campañas, atribución y salud de datos. No se diseña nada para este rol hasta saber quién lo usa.
 
-## Contradicciones
+## Contradicciones: estado
 
-| # | Tema | Qué dice cada fuente |
+| # | Tema | Estado |
 |---|---|---|
-| 1 | Asistencia objetivo | SOPs y skills: desde 50 % hasta 80 % según documento y tipo de venta. App: 65–70 en el registro de métricas, verde desde 60 en dos tablas y fuga por debajo de 70 en otra |
-| 2 | Tasa de cierre | Skill de KPIs: sobre asistidas. Un documento de KPIs: sobre ofertas. La app calcula las dos, sin objetivo |
-| 3 | Intentos por lead | 7, 8–12 o 10. Tras una ausencia: máximo 2 o mínimo 3 |
-| 4 | Agenda abierta | 3 días o 2–3 semanas, dentro del mismo SOP |
-| 5 | Respuesta de soporte | Menos de 2 h o menos de 1 h |
-| 6 | Facturación y cobro | El manual de finanzas los iguala. Manda `docs/MONEY.md`: son distintos |
-| 7 | Triager | Mismo puesto que setter en los SOPs; rol aparte en la app |
+| 1 | Asistencia objetivo | Resuelta por el dueño. La app usa hoy 65–70 en el registro de métricas, 60 en dos tablas y 70 en otra, y no sabe si una subcuenta es B2B o B2C. Se corrige en el bloque 1 |
+| 2 | Tasa de cierre | Resuelta. La app calcula sobre asistidas y sobre ofertas; falta sobre agendas totales |
+| 3 | Intentos por lead | Resuelta: 7 como mínimo. Falta fijar cuántos tras una ausencia (2 o 3) |
+| 4 | Agenda abierta | **Abierta:** 3 días o 2–3 semanas, en el mismo SOP |
+| 5 | Respuesta de soporte | Resuelta: menos de 2 h |
+| 6 | Facturación y cobro | Manda `docs/MONEY.md`: son distintos |
+| 7 | Triager | Resuelta: es un setter por llamada |
 
 ## Límites
 
-- La sección Formación de la app guarda SOPs por rol. No se han podido leer: la conexión no tiene permiso sobre esas tablas. Pueden cambiar estas fichas.
+- El contenido de Formación no se ha podido leer: la conexión no tiene permiso sobre esas tablas. Si ya hay SOPs ahí, pueden cambiar estas fichas.
 - Leídos solo en parte: manual de objeciones, SOP de webinars, plan maestro, manual de marca y las skills de ventas y guion.
 - Sin leer: el playbook operativo de nurturing, un segundo SOP de agendamiento, el prompt del setter con IA y las skills de secuencias, VSL y producto.
 - Falta de la tarea 2 del plan: contar los pasos de la tarea principal de cada rol y seguir un caso de anuncio a comisión.
