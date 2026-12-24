@@ -1,6 +1,6 @@
 /* Panel selector de subcuentas (home) — estilo "terminal cinematográfico":
    video full-bleed, blanco translúcido sobre negro, rectángulos nítidos (sin pills ni glows),
-   tipografías del shell: Space Grotesk (display) e Inter (UI), vía las vars del layout raíz.
+   tipografías del shell: Geist, vía la variable del layout raíz.
    El acento de cada tarjeta de subcuenta se gobierna con el atributo data-accent — el mismo
    contrato de branding del shell (app/[tenant]/layout.tsx lo usa en <html>). */
 
@@ -71,7 +71,7 @@
   padding-right: max(var(--go-gutter), env(safe-area-inset-right));
 }
 .go-nav__logo {
-  font-family: var(--font-display), 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  font-family: var(--font-sans), 'Helvetica Neue', Helvetica, Arial, sans-serif;
   font-weight: 300;
   font-size: clamp(20px, 1.75vw, 30px);
   letter-spacing: 0.16em;
@@ -141,7 +141,7 @@
 }
 .go-display {
   margin-top: clamp(28px, 3vw, 52px);
-  font-family: var(--font-display), 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  font-family: var(--font-sans), 'Helvetica Neue', Helvetica, Arial, sans-serif;
   font-weight: 300;
   font-size: clamp(54px, 6.2vw, 118px);
   letter-spacing: 0.03em;
@@ -312,7 +312,7 @@
   min-width: 0;
 }
 .go-tile__name {
-  font-family: var(--font-display), 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  font-family: var(--font-sans), 'Helvetica Neue', Helvetica, Arial, sans-serif;
   font-weight: 400;
   font-size: clamp(15px, 1.1vw, 18px);
   letter-spacing: 0.04em;
@@ -358,7 +358,7 @@
   padding: clamp(18px, 1.7vw, 30px) var(--go-gutter);
   padding-bottom: max(clamp(18px, 1.7vw, 30px), env(safe-area-inset-bottom));
   text-align: center;
-  font-family: var(--font-display), 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  font-family: var(--font-sans), 'Helvetica Neue', Helvetica, Arial, sans-serif;
   font-weight: 300;
   font-size: clamp(12px, 0.82vw, 16px);
   color: var(--go-text-dim);

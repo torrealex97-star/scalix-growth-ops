@@ -486,7 +486,7 @@ export default function FinanzasPage() {
             </dl>
             <p className="text-sm text-muted-foreground">
               Diferencia entre consolidado bruto y cobros registrados: {fmt(consolidatedCash.gross - cur.cashCollected)}
-              .{consolidatedCash.duplicatedPayments} registros internos cruzados con Stripe;{' '}
+              . {consolidatedCash.duplicatedPayments} registros internos cruzados con Stripe;{' '}
               {consolidatedCash.amountConflicts.length} discrepancias de importe. No cambia el resultado contable ni
               registra cobros automáticamente.
             </p>

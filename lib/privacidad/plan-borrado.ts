@@ -126,7 +126,10 @@ export function planificarBorrado(politica: PoliticaRetencion): PasoBorrado[] {
       : {
           store: 'appointments.transcript',
           tratamiento: politica.transcripciones === 'borrar' ? 'anonimizar' : 'anonimizar',
-          columnas: politica.transcripciones === 'borrar' ? ['transcript', 'notes', 'transcript_drive_url'] : ['notes'],
+          columnas:
+            politica.transcripciones === 'borrar'
+              ? ['transcript', 'notes', 'transcript_drive_url', 'ai_analysis', 'ai_summary']
+              : ['notes'],
           motivo:
             politica.transcripciones === 'borrar'
               ? 'retención decidida: la transcripción se vacía y la cita se conserva como hecho'

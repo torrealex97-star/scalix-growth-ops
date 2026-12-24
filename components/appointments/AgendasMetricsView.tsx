@@ -12,6 +12,7 @@ import {
   type FiltrosAgendas,
 } from '@/components/appointments/DesgloseAgendas'
 import { CitasSinMarcar } from '@/components/metrics/CitasSinMarcar'
+import { PerfilesAgendas } from '@/components/insights/PerfilesAgendas'
 import { COLOR_TASA, estadoAsistencia } from '@/lib/metrics/tasas-ventas'
 import { OBJETIVO_ASISTENCIA, type TipoNegocio } from '@/lib/metrics/tipo-negocio'
 import { formatCurrency, formatPercent } from '@/lib/utils'
@@ -82,7 +83,7 @@ interface AgendasMetricsViewProps {
   tipoNegocio: TipoNegocio | null
   sinMarcar: number
   /** Del periodo y con los filtros puestos. */
-  citas: CitaDesglosada[]
+  citas: (CitaDesglosada & { id: string })[]
   /** Del periodo, sin filtros: de aquí salen las opciones. */
   citasSinFiltrar: CitaDesglosada[]
   dimensiones: Dimension[]
@@ -141,6 +142,7 @@ export function AgendasMetricsView({
         <FiltrosDeAgendas dimensiones={dimensiones} opciones={opciones} filtros={filtros} onChange={onFiltrosChange} />
       </PeriodFilterBar>
       <DesgloseAgendas citas={citas} dimensiones={dimensiones} tipoNegocio={tipoNegocio} />
+      <PerfilesAgendas citas={citas} />
       {/* Setters */}
       <div className="space-y-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">

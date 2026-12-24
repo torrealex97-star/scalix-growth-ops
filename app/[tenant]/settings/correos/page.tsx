@@ -5,7 +5,7 @@ import { EmailTemplatesPanel } from '@/components/settings/EmailTemplatesPanel'
 import { EmailSettingsPanel, EmailHistoryPanel } from '@/components/settings/EmailSettingsPanel'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
-// Configuración › Emails (§32 — responsabilidades separadas):
+// Configuración › Emails (bg-primary text-primary-foreground hover:bg-primary/9032 — responsabilidades separadas):
 //   · Configuración → identidad de envío (from/reply-to) + estado del proveedor.
 //   · Plantillas    → asunto/cuerpo de cada correo, variables, vista previa.
 //   · Historial     → envíos con estado de entrega (webhook de Resend).

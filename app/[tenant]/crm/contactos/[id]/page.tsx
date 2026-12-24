@@ -186,7 +186,7 @@ export default function ContactDetailPage() {
   const router = useRouter()
   const [contact, setContact] = useState<Contact | null>(null)
   const [attributions, setAttributions] = useState<ContactAttribution[]>([])
-  // Campos personalizados de la subcuenta (§1): catálogo + guardado en lote desde la ficha.
+  // Campos personalizados de la subcuenta (bg-primary text-primary-foreground hover:bg-primary/901): catálogo + guardado en lote desde la ficha.
   const [customDefs, setCustomDefs] = useState<CustomFieldDef[]>([])
   const [customDraft, setCustomDraft] = useState<Record<string, string>>({})
   const [customSaving, setCustomSaving] = useState(false)
@@ -214,7 +214,7 @@ export default function ContactDetailPage() {
   const [editingAppointmentId, setEditingAppointmentId] = useState<string | null>(null)
   const [appointmentDraft, setAppointmentDraft] = useState<{ status: string; notes: string } | null>(null)
   const [savingAppointment, setSavingAppointment] = useState(false)
-  // Atribución de colaborador (afiliado) por contacto: asignar/quitar desde la ficha (§ override
+  // Atribución de colaborador (afiliado) por contacto: asignar/quitar desde la ficha (bg-primary text-primary-foreground hover:bg-primary/90 override
   // administrativo de app/api/[tenant]/evergreen/colaboradores/attribution).
   const [colaboradores, setColaboradores] = useState<CollaboratorOption[]>([])
   const [editingColaborador, setEditingColaborador] = useState(false)
@@ -958,7 +958,7 @@ export default function ContactDetailPage() {
             )}
           </div>
 
-          {/* Campos personalizados de la subcuenta (§1): edición inline con guardado en lote. */}
+          {/* Campos personalizados de la subcuenta (bg-primary text-primary-foreground hover:bg-primary/901): edición inline con guardado en lote. */}
           {customDefs.length > 0 && (
             <div className="dashboard-card p-6">
               <h3 className="text-sm font-medium text-muted-foreground mb-4 flex items-center gap-2">

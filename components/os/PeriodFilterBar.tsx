@@ -111,7 +111,7 @@ export function PeriodFilterBar({
       </div>
       <div className="flex flex-wrap items-end gap-3">
         <div className="space-y-1.5">
-          <Label htmlFor={`${id}-preset`} className="text-xs text-muted-foreground">
+          <Label htmlFor={`${id}-preset`} className="block text-xs text-muted-foreground">
             Periodo
           </Label>
           <Popover open={open} onOpenChange={setOpen}>

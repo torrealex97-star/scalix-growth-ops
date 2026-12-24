@@ -20,7 +20,7 @@ export function TenantLogo({ branding, className }: { branding: TenantBranding; 
         // eslint-disable-next-line @next/next/no-img-element
         <img src={branding.logoUrl} alt="" className="h-full w-full object-contain" onError={() => setFailed(true)} />
       ) : (
-        <span className="text-[34px] font-semibold leading-none tracking-[-0.18em] text-white" aria-hidden="true">
+        <span className="text-[34px] font-semibold leading-none tracking-[-0.18em] text-foreground" aria-hidden="true">
           {branding.name.charAt(0).toUpperCase()}
         </span>
       )}

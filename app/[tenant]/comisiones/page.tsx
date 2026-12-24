@@ -90,7 +90,7 @@ export default function CommissionsPage() {
   // UN ERROR DE CARGA NO ES UN ESTADO VACÍO (variante UI del principio «un hueco no es un cero»):
   // si /commissions/future responde 500, dibujar `future` como [] equivaldría a "0 EUR de comisiones
   // futuras", que el equipo podría leer como que no hay nada por cobrar. Un fallo de lectura deja
-  // el hueco VISIBLE con el detalle y reintentar; cantidad falsa nunca (S1 §6.8 P1, mitad de UI).
+  // el hueco VISIBLE con el detalle y reintentar; cantidad falsa nunca (S1 bg-primary text-primary-foreground hover:bg-primary/906.8 P1, mitad de UI).
   const [futureError, setFutureError] = useState<string | null>(null)
   const [future, setFuture] = useState<FilaFutura[]>([])
   // Facturas mensuales de comisiones (persona + mes generado): van junto a cada fila de la lista por persona.
@@ -104,7 +104,7 @@ export default function CommissionsPage() {
   const [loading, setLoading] = useState(true)
   const [currentUserRole, setCurrentUserRole] = useState('')
   const [currentUserId, setCurrentUserId] = useState('')
-  // SCOPE (§55): el colaborador ve SU lane y nada más — el KPI de Setters/Closers expone
+  // SCOPE (bg-primary text-primary-foreground hover:bg-primary/9055): el colaborador ve SU lane y nada más — el KPI de Setters/Closers expone
   // importes de otros lanes aunque la tabla solo traiga sus filas (la query filtra por
   // user_id, pero los totales agregan por tipo). `esColaborador` oculta esos agregados.
   const [esColaborador, setEsColaborador] = useState(false)

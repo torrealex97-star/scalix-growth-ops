@@ -447,7 +447,7 @@ export default function AppointmentsPage() {
 
     // Consulta auxiliar de ventas (pinta las citas con compra). Para un colaborador, acotada a SUS
     // contactos: sin esto, su navegador recibiría ventas de contactos ajenos y podría inferir los
-    // importes del tenant entero (§17/§49 — también las fugas indirectas).
+    // importes del tenant entero (bg-primary text-primary-foreground hover:bg-primary/9017/bg-primary text-primary-foreground hover:bg-primary/9049 — también las fugas indirectas).
     let salesQuery = supabase
       .from('sales')
       .select(
@@ -1712,11 +1712,7 @@ export default function AppointmentsPage() {
         <div className="flex flex-wrap gap-2">
           <GoogleCalendarSettings tenant={tenant} />
           <FathomPersonalSettings tenant={tenant} />
-          <Button
-            ref={nuevaAgendaTriggerRef}
-            onClick={() => setShowNewModal(true)}
-            className="bg-brand-600 hover:bg-brand-500"
-          >
+          <Button ref={nuevaAgendaTriggerRef} onClick={() => setShowNewModal(true)}>
             <Plus className="w-4 h-4 mr-2" />
             Nueva agenda
           </Button>
@@ -2824,7 +2820,7 @@ export default function AppointmentsPage() {
             >
               Cancelar
             </Button>
-            <Button onClick={handleCreateAppointment} disabled={naSaving} className="bg-brand-600 hover:bg-brand-500">
+            <Button onClick={handleCreateAppointment} disabled={naSaving}>
               {naSaving ? (
                 <>
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />

@@ -146,7 +146,7 @@ export default function RegistroAfiliadoPage() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full bg-brand-600 hover:bg-brand-500 disabled:opacity-60 text-foreground font-medium rounded-md px-4 py-2.5 text-sm flex items-center justify-center gap-2 transition-colors"
+                className="w-full bg-primary hover:bg-primary/90 disabled:opacity-60 text-primary-foreground font-medium rounded-md px-4 py-2.5 text-sm flex items-center justify-center gap-2 transition-colors"
               >
                 {submitting ? (
                   <>

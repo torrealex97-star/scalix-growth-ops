@@ -800,13 +800,13 @@ export default function EntrenamientoTab({ embebido = false }: { embebido?: bool
           <div className="flex border-b border-border text-sm">
             <button
               onClick={() => setSideTab('corr')}
-              className={`flex-1 py-2.5 border-b-2 ${sideTab === 'corr' ? 'text-white border-brand-500' : 'text-muted-foreground border-transparent'}`}
+              className={`flex-1 py-2.5 border-b-2 ${sideTab === 'corr' ? 'text-foreground border-brand-500' : 'text-muted-foreground border-transparent'}`}
             >
               📝 Correcciones ({corrections.length})
             </button>
             <button
               onClick={() => setSideTab('notes')}
-              className={`flex-1 py-2.5 border-b-2 ${sideTab === 'notes' ? 'text-white border-brand-500' : 'text-muted-foreground border-transparent'}`}
+              className={`flex-1 py-2.5 border-b-2 ${sideTab === 'notes' ? 'text-foreground border-brand-500' : 'text-muted-foreground border-transparent'}`}
             >
               🎙️ Contexto / notas
             </button>

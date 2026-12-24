@@ -1131,12 +1131,7 @@ export function AppointmentDetail({
             >
               Cancelar
             </Button>
-            <Button
-              size="sm"
-              onClick={submitReschedule}
-              disabled={!canSubmitReschedule}
-              className="bg-brand-600 hover:bg-brand-500"
-            >
+            <Button size="sm" onClick={submitReschedule} disabled={!canSubmitReschedule}>
               {rescheduling ? (
                 <>
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
@@ -1391,12 +1386,7 @@ export function AppointmentDetail({
               </div>
 
               <div className="flex justify-end">
-                <Button
-                  size="sm"
-                  onClick={analyzeCall}
-                  disabled={analyzing}
-                  className="bg-brand-600 hover:bg-brand-500"
-                >
+                <Button size="sm" onClick={analyzeCall} disabled={analyzing}>
                   {analyzing ? 'Analizando…' : 'Analizar con IA'}
                 </Button>
               </div>

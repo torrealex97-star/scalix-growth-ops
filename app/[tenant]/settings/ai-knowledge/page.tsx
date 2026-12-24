@@ -225,7 +225,9 @@ export default function AiKnowledgePage() {
                     {t}
                   </Badge>
                 ))}
-                <span className="text-xs text-muted-foreground">§{c.module}</span>
+                <span className="text-xs text-muted-foreground">
+                  bg-primary text-primary-foreground hover:bg-primary/90{c.module}
+                </span>
                 <span className="text-sm font-medium flex-1 min-w-0 truncate">{c.title}</span>
                 <Badge variant="outline" className="font-mono text-xs border-border/40">
                   {(Number(c.similarity) * 100).toFixed(1)}%

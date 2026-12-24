@@ -317,7 +317,7 @@ export default function TasksPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold text-foreground flex items-center gap-2">
-            <ListChecks className="w-6 h-6 text-white" /> Tareas
+            <ListChecks className="w-6 h-6 text-brand-500" /> Tareas
           </h1>
           <p className="text-muted-foreground text-sm mt-1">El trabajo del equipo, columna por columna.</p>
         </div>
@@ -570,7 +570,7 @@ export default function TasksPage() {
                   <button
                     onClick={generateFromTranscript}
                     disabled={aiLoading}
-                    className="flex items-center gap-2 px-3 py-2 text-sm bg-brand-600 text-foreground rounded-lg disabled:opacity-50"
+                    className="flex items-center gap-2 px-3 py-2 text-sm bg-primary text-primary-foreground rounded-lg disabled:opacity-50"
                   >
                     {aiLoading ? (
                       <>

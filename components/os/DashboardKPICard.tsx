@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { TrendingDown, TrendingUp, Minus } from 'lucide-react'
+import { InfoHint } from '@/components/ui/info-hint'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 
@@ -26,7 +27,10 @@ interface KPICardProps {
   deltaType?: 'up' | 'down' | 'neutral'
   deltaSentiment?: 'positive' | 'negative' | 'neutral'
   loading?: boolean
+  /** La base de la cifra («24 de 36 con resultado»). Se ve siempre. */
   description?: ReactNode
+  /** Qué significa. Va tras el icono de ayuda para no llenar la tarjeta de texto. */
+  ayuda?: string
   // Comparación explícita (punto 12: nunca mostrar "+23%" sin decir contra qué).
   compareLabel?: string
   // Sparkline opcional (recharts) — solo para KPIs donde la tendencia rápida aporta (punto 11).
@@ -75,6 +79,7 @@ export function KPICard({
   deltaSentiment,
   loading = false,
   description,
+  ayuda,
   compareLabel,
   spark,
   target,
@@ -85,7 +90,10 @@ export function KPICard({
   return (
     <div className={cn('dashboard-card', compact ? 'p-4' : 'p-5', className)}>
       <div className="flex items-start justify-between gap-2">
-        <div className={cn('text-muted-foreground', compact ? 'text-xs' : 'text-sm')}>{title}</div>
+        <div className={cn('flex min-w-0 items-center gap-1 text-muted-foreground', compact ? 'text-xs' : 'text-sm')}>
+          {title}
+          {ayuda && <InfoHint text={ayuda} />}
+        </div>
         {estado && (
           <span className={cn('shrink-0 text-xs', estado.tono ? COLOR[estado.tono] : 'text-muted-foreground')}>
             {estado.texto}

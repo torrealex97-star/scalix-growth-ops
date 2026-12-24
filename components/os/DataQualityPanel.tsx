@@ -1,8 +1,8 @@
 'use client'
 
-// FUNNEL GLOBAL CANÓNICO (§22/§23 de la spec del dashboard global).
+// FUNNEL GLOBAL CANÓNICO (bg-primary text-primary-foreground hover:bg-primary/9022/bg-primary text-primary-foreground hover:bg-primary/9023 de la spec del dashboard global).
 // Componente puro de presentación: recibe el funnel calculado con las utilidades puras de
-// lib/canonical/dedup y lo pinta con la semántica 0 ≠ "—" (§39).
+// lib/canonical/dedup y lo pinta con la semántica 0 ≠ "—" (bg-primary text-primary-foreground hover:bg-primary/9039).
 //
 // El diagnóstico de CALIDAD DE DATOS no vive aquí: su única casa es Data Health
 // (components/settings/DataHealthPanel.tsx), que también suma el hueco de captura

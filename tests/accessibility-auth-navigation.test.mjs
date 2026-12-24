@@ -76,5 +76,5 @@ test('una fila sin branding personalizado sigue siendo un tenant existente', () 
 test('recuperación anuncia el éxito y usa un CTA con contraste reforzado', () => {
   const recover = read('app/[tenant]/recover/page.tsx')
   assert.match(recover, /role="status" aria-live="polite"/)
-  assert.match(recover, /bg-brand-700 text-white hover:bg-brand-600/)
+  assert.match(recover, /bg-primary text-primary-foreground/)
 })

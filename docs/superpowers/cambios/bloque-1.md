@@ -7,8 +7,9 @@ son inventadas.
 | ----------------------------- | ------------------------------------------------------------------------------------------------ |
 | M-02, M-03, M-04              | Construidas y TESTED con el test de cuadre (`tests/metrics/cuadre-tasas.test.mjs`). Sin publicar |
 | M-05                          | Construida y TESTED. Sin publicar                                                                |
-| M-01, M-06 (una sola tarjeta) | Pendientes                                                                                       |
+| M-01, M-06 (una sola tarjeta) | Construidas. Revisadas con la app abierta en claro, oscuro y móvil. Sin publicar                 |
 | M-07                          | Construida en local. Cuadra con Unit Economics (`tests/metrics/resultado-agendas.test.mjs`)      |
+| M-08                          | Construida y TESTED (`tests/perfiles-agendas.test.mjs`). Sin publicar                            |
 
 **Encontrado al construir:** la pestaña Métricas de Agendas filtraba las ventas por fecha sin pedir la fecha a la base de
 datos. Con cualquier periodo elegido, los cierres de cada closer salían a cero. Corregido. Además contaba como cierre las
@@ -92,7 +93,7 @@ Meta» se llama así porque es lo que declara Meta, no lo cobrado. El aviso de �
 ## M-08 · Quién asiste y quién compra
 
 - **Pedida por el dueño** el 2026-12-24: tarjetas que digan qué tienen en común quienes asisten y quienes compran, con el
-  formulario y las llamadas. Pendiente de su aprobación.
+  formulario y las llamadas. Aprobada para construir ese día.
 - **Antes:** hay porcentajes por fuente y persona, pero nada dice qué perfil hay detrás.
 - **Después:** en Agendas → Métricas, bajo el desglose y con sus mismos filtros: «Mejor perfil», «Asisten más / menos» y
   «Compran más / menos». Cada línea lleva su %, el del resto y cuántas personas son.
@@ -101,7 +102,14 @@ Meta» se llama así porque es lo que declara Meta, no lo cobrado. El aviso de �
 - **Trampa medida:** en formularios antiguos solo hay respuestas de quien asistió (100 %). Una pregunta sin no-shows no
   sirve para medir asistencia y se descarta.
 - **Umbral:** 20 personas o más y diferencia clara con el resto; con pocos datos se escribe «Pista». Nunca una causa.
-- **Llamadas:** se usan los temas de las objeciones ya analizadas. Las llamadas sin analizar no cuentan.
+- **Nada inventado (regla del dueño):** no interviene ninguna IA. Se cuenta lo que la persona contestó en el formulario,
+  escribió en el chat antes de la cita y dijo en la llamada; nunca lo que dijo el closer ni un resumen. Cada línea dicha
+  lleva su frase literal (solo admin y dirección). Si no se distingue quién habla, la llamada no cuenta.
+- **Casualidad fuera:** prueba exacta de Fisher. Menos de 1 entre 100 se enseña; menos de 5 entre 100, como «Pista»; el
+  resto se calla. Con las llamadas actuales, casi ninguna frase suelta separa a quien compra: la tarjeta lo dice.
+- **Llamadas:** explican la compra, nunca la asistencia (solo existen si la persona asistió). Se leen una vez, 40 por
+  visita, y se guardan solo las frases en `appointments.ai_analysis.dichos_lead`. El borrado por privacidad las elimina.
+- **Chats:** hoy ningún chat pertenece a un contacto con cita, así que aportan 0. Contarán solos cuando coincidan.
 - **Para quién:** media buyer y marketing (a quién dirigir anuncios y mensajes), setter (a quién confirmar más), closer
   (qué preparar), dirección. Closer y setter ven el patrón de sus citas; colaboradora no lo ve.
 

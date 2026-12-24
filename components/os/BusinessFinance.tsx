@@ -180,7 +180,7 @@ export function BusinessFinance({ tenantId, from, to }: { tenantId: string; from
           compact
           title="Gastos"
           value={formatCurrency(costs)}
-          description="Costes directos + gastos operativos del P&L"
+          ayuda="Costes directos + gastos operativos del P&L"
         />
         <div className="dashboard-card rounded-xl p-4" role="status">
           <p className="text-sm text-muted-foreground">Resultado antes de impuestos</p>
@@ -196,7 +196,7 @@ export function BusinessFinance({ tenantId, from, to }: { tenantId: string; from
           compact
           title="Margen antes de impuestos"
           value={pnl.preTaxMargin === null ? '—' : formatPercent(pnl.preTaxMargin * 100)}
-          description="Resultado / ingresos netos del P&L"
+          ayuda="Resultado / ingresos netos del P&L"
         />
       </div>
       <div className="grid gap-4 lg:grid-cols-2">

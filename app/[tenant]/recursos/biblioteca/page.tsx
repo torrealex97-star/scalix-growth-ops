@@ -323,7 +323,7 @@ export default function BibliotecaPage() {
                   {c.ai_summary && <p className="text-xs text-muted-foreground line-clamp-3">{c.ai_summary}</p>}
                   <div className="flex items-center gap-2 mt-auto pt-1">
                     {c.recording_url && (
-                      <Button asChild size="sm" className="bg-brand-600 hover:bg-brand-500 h-8">
+                      <Button asChild size="sm" className="h-8">
                         <a href={c.recording_url} target="_blank" rel="noopener noreferrer">
                           <ExternalLink className="w-3.5 h-3.5 mr-1" /> Ver llamada
                         </a>
@@ -362,7 +362,7 @@ export default function BibliotecaPage() {
               Guarda aquí los roleplays de entrenamiento del equipo (grabación + transcripción + nota).
             </p>
             {leadership && (
-              <Button size="sm" className="bg-brand-600 hover:bg-brand-500" onClick={() => setShowNewRp(true)}>
+              <Button size="sm" onClick={() => setShowNewRp(true)}>
                 <Plus className="w-4 h-4 mr-1.5" /> Añadir roleplay
               </Button>
             )}
@@ -397,7 +397,7 @@ export default function BibliotecaPage() {
                   {r.notes && <p className="text-xs text-muted-foreground line-clamp-3">{r.notes}</p>}
                   <div className="flex items-center gap-2 mt-auto pt-1 flex-wrap">
                     {r.recording_url && (
-                      <Button asChild size="sm" className="bg-brand-600 hover:bg-brand-500 h-8">
+                      <Button asChild size="sm" className="h-8">
                         <a href={r.recording_url} target="_blank" rel="noopener noreferrer">
                           <ExternalLink className="w-3.5 h-3.5 mr-1" /> Ver roleplay
                         </a>

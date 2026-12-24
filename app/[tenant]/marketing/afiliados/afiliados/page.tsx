@@ -2,23 +2,23 @@
 
 import { Skeleton } from '@/components/ui/skeleton'
 
-// VISTA ADMIN DE COLABORADORES (§45-46) — la gestión sobre la ENTIDAD ESTRUCTURADA.
+// VISTA ADMIN DE COLABORADORES (bg-primary text-primary-foreground hover:bg-primary/9045-46) — la gestión sobre la ENTIDAD ESTRUCTURADA.
 //
 // Antes este ranking vivía de textos (users.affiliate_code + utm_content); ahora lista
 // collaborator_profiles y calcula SUS KPIs por la misma vía que todo el sistema:
-//   · contactos      ← contact_attributions.collaborator_id (FK estructurada, §43)
+//   · contactos      ← contact_attributions.collaborator_id (FK estructurada, bg-primary text-primary-foreground hover:bg-primary/9043)
 //   · ventas/facturación ← isActiveSale sobre las ventas de SUS contactos
 //   · cash           ← collections 'collected' de esas ventas (canón del motor)
 //   · comisiones     ← el LEDGER real (commissions por user_id, lane 'collaborator')
 // Nada de fórmulas nuevas: mismas definiciones canónicas que dashboard/comisiones.
 //
-// §46 filtros: periodo global (PeriodFilterBar), estado del perfil y búsqueda.
-// §46 detalle: al pulsar una fila, KPIs del colaborador + sus ventas y contactos
+// bg-primary text-primary-foreground hover:bg-primary/9046 filtros: periodo global (PeriodFilterBar), estado del perfil y búsqueda.
+// bg-primary text-primary-foreground hover:bg-primary/9046 detalle: al pulsar una fila, KPIs del colaborador + sus ventas y contactos
 // ENLAZADOS a las vistas existentes (contacto → CRM, venta → registro, ledger →
 // Comisiones, origen → Atribución) — sin duplicar ninguna de ellas.
 //
 // El rol 'affiliate' (el propio colaborador) solo ve SU ficha; para admins/directores
-// además permite cambiar estado vía PATCH de la ruta API ya auditada (§76).
+// además permite cambiar estado vía PATCH de la ruta API ya auditada (bg-primary text-primary-foreground hover:bg-primary/9076).
 
 import { fetchAllRows } from '@/lib/supabase/paginate'
 import { canonicalizeAppointments } from '@/lib/canonical/dedup'
@@ -165,7 +165,7 @@ export default function AfiliadosPage() {
   const [personasComisionables, setPersonasComisionables] = useState<PersonaComisionable[]>([])
   const [plantillasEnlaces, setPlantillasEnlaces] = useState<PlantillaEnlace[]>([])
 
-  // §46 Filtros: periodo global + estado + búsqueda.
+  // bg-primary text-primary-foreground hover:bg-primary/9046 Filtros: periodo global + estado + búsqueda.
   const [periodPreset, setPeriodPreset] = useState<PeriodPreset>(DEFAULT_PERIOD)
   const [customFrom, setCustomFrom] = useState('')
   const [customTo, setCustomTo] = useState('')
@@ -677,7 +677,7 @@ export default function AfiliadosPage() {
 
   const miPerfil = esColaborador ? (perfiles.find((p) => p.user_id === sesion?.userId) ?? null) : null
 
-  // El propio colaborador solo ve SU ficha (§51): nada de ranking del resto.
+  // El propio colaborador solo ve SU ficha (bg-primary text-primary-foreground hover:bg-primary/9051): nada de ranking del resto.
   if (esColaborador) {
     if (!miPerfil) {
       return (
@@ -761,7 +761,7 @@ export default function AfiliadosPage() {
         />
       ) : (
         <>
-          {/* §46 Filtros: periodo global + estado + búsqueda */}
+          {/* bg-primary text-primary-foreground hover:bg-primary/9046 Filtros: periodo global + estado + búsqueda */}
           <div className="space-y-2">
             <PeriodFilterBar
               preset={periodPreset}
@@ -1024,7 +1024,7 @@ export default function AfiliadosPage() {
             </section>
           )}
 
-          {/* §45 Listado con KPIs por colaborador */}
+          {/* bg-primary text-primary-foreground hover:bg-primary/9045 Listado con KPIs por colaborador */}
           <div className="dashboard-card overflow-hidden">
             <div className="px-4 py-3 border-b border-border flex items-center justify-between gap-3">
               <h2 className="text-sm font-semibold text-foreground">Listado de colaboradores</h2>
@@ -1145,7 +1145,7 @@ export default function AfiliadosPage() {
   )
 }
 
-// --- §46 Detalle: KPIs del colaborador + enlaces a las vistas existentes ---
+// --- bg-primary text-primary-foreground hover:bg-primary/9046 Detalle: KPIs del colaborador + enlaces a las vistas existentes ---
 function FichaColaborador({
   tenant,
   perfil,
