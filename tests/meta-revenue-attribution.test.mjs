@@ -4,6 +4,11 @@ import test from 'node:test'
 
 import { buildRevenueAttribution } from '../lib/meta/revenue-attribution.ts'
 
+// La ruta valida y decide permisos; la lectura vive en la función que comparte con el asistente.
+const FUENTE = ['app/api/[tenant]/evergreen/meta/revenue-attribution/route.ts', 'lib/meta/revenue-attribution-load.ts']
+  .map((f) => readFileSync(f, 'utf8'))
+  .join('\n')
+
 const campaignId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 const catalog = {
   campaigns: [{ id: campaignId, external_id: '120252786405750750', name: 'Captación' }],
@@ -266,7 +271,7 @@ test('metrics=bookings (includeCash: false) mantiene agendas/asistencias/cierres
 })
 
 test('la ruta acepta metrics=bookings y en ese modo NO lanza las lecturas de cash', () => {
-  const route = readFileSync('app/api/[tenant]/evergreen/meta/revenue-attribution/route.ts', 'utf8')
+  const route = FUENTE
   assert.match(route, /searchParams\.get\('metrics'\)/)
   assert.match(route, /metrics !== 'bookings'/)
   // Las tres lecturas de cash van condicionadas a includeCash; si alguien las deja incondicionales,
@@ -293,7 +298,7 @@ test('devuelve null, no cero, cuando una tasa no tiene denominador', () => {
 })
 
 test('la API exige tenant, permiso, paginación y nunca consulta datos globales', () => {
-  const route = readFileSync('app/api/[tenant]/evergreen/meta/revenue-attribution/route.ts', 'utf8')
+  const route = FUENTE
   assert.match(route, /requireTenant\(tenant\)/)
   assert.match(route, /auth\.isSuperAdmin/)
   assert.match(route, /fetchAllRows/)
@@ -379,7 +384,7 @@ test('colaboradores: nivel de persona con la misma cohorte, mismas reglas y suma
 test('la ruta adjunta el toque vigente del contacto a cada cita (contactAttribution)', () => {
   // Sin esto, las citas que llegan sin UTMs propios — la mayoría en producción — quedaban
   // «no identificado» aunque contact_attributions del comprador dijera de dónde vino.
-  const route = readFileSync('app/api/[tenant]/evergreen/meta/revenue-attribution/route.ts', 'utf8')
+  const route = FUENTE
   assert.match(route, /'contact_attributions'/)
   // colaborador_id es de la dimensión Colaboradoras: se lee en la MISMA lectura por lote para no
   // lanzar una segunda contra la tabla entera. id e is_primary vienen para decidir el toque vigente.
@@ -389,7 +394,7 @@ test('la ruta adjunta el toque vigente del contacto a cada cita (contactAttribut
 })
 
 test('la ruta define la dimensión Colaboradoras en una sola lectura de contact_attributions', () => {
-  const route = readFileSync('app/api/[tenant]/evergreen/meta/revenue-attribution/route.ts', 'utf8')
+  const route = FUENTE
   assert.match(route, /collaborator_profiles/)
   assert.match(route, /colaboradorDe/)
   // El nombre nunca se inventa: perfil ausente ⇒ name null (o Sin perfil legible en la vista).
@@ -403,7 +408,7 @@ test('el toque vigente es la fila is_primary y la colaboradora viene de ese MISM
   // Sin preferencia por is_primary el Map se queda con la última fila en orden arbitrario de
   // PostgREST: indeterminismo entre builds y dimensión Colaboradoras emparejada con el anuncio
   // de OTRA fila del mismo contacto (la colaboradora pertenece al toque que decide, no a otro).
-  const route = readFileSync('app/api/[tenant]/evergreen/meta/revenue-attribution/route.ts', 'utf8')
+  const route = FUENTE
   // Preferencia por la fila primaria sobre la no-primaria.
   assert.match(route, /esPrimaria && previa\.is_primary !== true/, 'is_primary manda sobre cualquier otra fila')
   // Desempate determinista entre filas del mismo tipo de primariedad.
@@ -420,7 +425,7 @@ test('la dimensión Colaboradoras está acotada a admin, director y manager', ()
   // Datos de personas (nombres y emparejamiento contacto→colaboradora, base de comisiones):
   // roles menores que entran legítimamente a la ruta (marketing, adscripción) no deben poder
   // leer esta dimensión ni pagar su lectura.
-  const route = readFileSync('app/api/[tenant]/evergreen/meta/revenue-attribution/route.ts', 'utf8')
+  const route = FUENTE
   assert.match(route, /COLAB_ROLES = new Set\(\['admin', 'director', 'manager'\]\)/)
   // super admin ve todo el tenant: el bypass del gate general es el mismo aquí.
   assert.match(route, /puedeVerColaboradoras = auth\.isSuperAdmin \|\| /)

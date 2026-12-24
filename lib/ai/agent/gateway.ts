@@ -75,7 +75,7 @@ const TOOL_DEFS: Anthropic.Tool[] = [
   {
     name: 'getFunnel',
     description:
-      'Embudo completo de ads (impresiones→clics→visitas→leads→agendas→llamadas→cierres) con CPM/CPC/CTR/CPL/CAC/ROAS ya calculados. Úsalo para preguntas sobre conversión o dónde se rompe el funnel.',
+      'Embudo completo de ads (impresiones→clics→visitas→leads→agendas→llamadas→cierres) con CPM/CPC/CTR/CPL/coste por venta/ROAS con lo cobrado ya calculados. Úsalo para preguntas sobre conversión o dónde se rompe el funnel.',
     input_schema: {
       type: 'object',
       properties: {
@@ -148,7 +148,7 @@ const TOOL_DEFS: Anthropic.Tool[] = [
   {
     name: 'getMetricDefinition',
     description:
-      'Devuelve la definición canónica, fórmula y fuente de datos de una métrica de negocio (lead, cac, cpl, roas, show_rate, close_rate, ltv, revenue...). Úsala SIEMPRE antes de explicar qué significa una métrica, para no inventar una definición distinta de la que usa el resto de la app.',
+      'Devuelve la definición canónica, fórmula y fuente de datos de una métrica de negocio (lead, cac, cpl, roas, show_rate, close_rate, facturación por cliente, revenue...). Úsala SIEMPRE antes de explicar qué significa una métrica, para no inventar una definición distinta de la que usa el resto de la app.',
     input_schema: {
       type: 'object',
       properties: { name: { type: 'string', description: 'Nombre de la métrica, en español o inglés' } },
@@ -158,7 +158,7 @@ const TOOL_DEFS: Anthropic.Tool[] = [
   {
     name: 'comparePeriods',
     description:
-      'Compara el resumen del negocio (inversión, leads, agendas, CPL, ROAS, ventas, ingresos) entre dos periodos y devuelve el % de cambio de cada métrica. Úsalo para "¿cómo vamos comparado con el mes anterior?".',
+      'Compara el resumen del negocio (inversión, leads, agendas, CPL, ROAS con lo cobrado, ventas, ingresos) entre dos periodos y devuelve el % de cambio de cada métrica. Úsalo para "¿cómo vamos comparado con el mes anterior?".',
     input_schema: {
       type: 'object',
       properties: {

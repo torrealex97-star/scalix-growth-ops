@@ -308,7 +308,7 @@ export function PerformanceByFunnel({ rows }: { rows: FunnelRowByFunnel[] }) {
     { label: 'Cost / result', fmt: 'eur' as const },
     { label: 'Purchases', fmt: 'int' as const },
     { label: 'Cost / Purchase', fmt: 'eur' as const },
-    { label: 'ROAS', fmt: 'x' as const },
+    { label: 'ROAS según Meta', fmt: 'x' as const },
   ]
   return (
     <div className="dashboard-card overflow-x-auto">

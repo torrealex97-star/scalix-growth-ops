@@ -20,6 +20,7 @@ import { MultiSelect } from '@/components/ui/multi-select'
 import { useSesion, useTenant, useTenantId } from '@/lib/tenant-context'
 import { useCuentasMetaActivas } from '@/lib/meta/use-cuentas-activas'
 import { DEFAULT_PERIOD } from '@/lib/filters/period'
+import { useCobradoAtribuido } from '@/lib/hooks/useCobradoAtribuido'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 
 // Valores por defecto de los filtros: cuando uno está en su valor por defecto NO se escribe en la
@@ -312,6 +313,9 @@ export default function CampaignsPage() {
   const revenueCampaignIds = useMemo(() => {
     return scopedItems.filter((campaign) => campaign.provider === 'meta').map((campaign) => campaign.id)
   }, [scopedItems])
+
+  // Solo en la pestaña que lo enseña: es la lectura más cara de la pantalla.
+  const cobrado = useCobradoAtribuido(tenant, revenueCampaignIds, rangeFrom, rangeTo, view === 'campaigns' && !loading)
 
   const load = useCallback(async () => {
     const supabase = createClient()
@@ -838,7 +842,7 @@ export default function CampaignsPage() {
               </div>
             </div>
 
-            <AdsFunnelPanel campaigns={displayItems} targets={targets} />
+            <AdsFunnelPanel campaigns={displayItems} targets={targets} cobrado={cobrado} />
 
             <DailyMetricsPanel from={rangeFrom} to={rangeTo} />
 
@@ -1036,7 +1040,7 @@ export default function CampaignsPage() {
             Se usan para pintar en verde/ámbar/rojo los KPIs del embudo de ads. Deja vacío el que no quieras vigilar.
           </p>
           <div>
-            <label className="text-xs text-muted-foreground">ROAS objetivo (mínimo, ej. 3 = 3x)</label>
+            <label className="text-xs text-muted-foreground">ROAS objetivo, con lo cobrado (mínimo, ej. 3 = 3x)</label>
             <input
               type="number"
               step="0.01"
@@ -1047,7 +1051,7 @@ export default function CampaignsPage() {
             />
           </div>
           <div>
-            <label className="text-xs text-muted-foreground">CAC objetivo (máximo, €)</label>
+            <label className="text-xs text-muted-foreground">CAC de medios objetivo (máximo, €)</label>
             <input
               type="number"
               step="0.01"

@@ -82,15 +82,15 @@ embudo, panel de growth, Unit Economics, agendas por persona y Mi día con los m
 El embudo de anuncios (`lib/ads/funnel.ts`) trabaja con conteos de campaña, sin no presentadas: sus porcentajes son pasos
 del embudo, no la asistencia del equipo.
 
-## 6. CAC y LTV — Unit Economics
+## 6. CAC de medios y facturación por cliente — Unit Economics
 
 - **Clientes**: **contactos únicos** (`contact_id` distinto) con al menos una
   venta activa (`isActiveSale`) atribuida al canal — no número de filas de
   venta. Un mismo contacto con 2 ventas activas en el mismo canal cuenta como
   1 cliente.
-- **CAC** = `adspend del canal / clientes únicos del canal`.
-- **LTV medio** = `facturación activa (Σ gross_amount, isActiveSale) / clientes
-únicos totales`.
+- **CAC de medios** = `adspend del canal / clientes únicos del canal`. No incluye equipo ni herramientas.
+- **Facturación por cliente** = facturación activa / clientes únicos. No es LTV: no descuenta costes ni es de por
+  vida. LTV y LTV:CAC están retirados de la app.
 - **Fuente**: `app/[tenant]/unit-economics/page.tsx` (`buildChannelRows`,
   cálculo de `totals`).
 - **Periodo**: acumulado histórico total, **no filtrado por mes** — la tabla
@@ -116,9 +116,15 @@ del embudo, no la asistencia del equipo.
 
 ## 8. MER / ROAS
 
-- No existe una función canónica única todavía para estas dos — pendiente de
-  revisión en una fase posterior si se detecta divergencia entre pantallas
-  (no se encontró ninguna en esta fase).
+- **ROAS** = lo cobrado hasta hoy de las ventas atribuidas / inversión. Nunca lo facturado (ficha M-05, 2026-12-24).
+- **Lo cobrado de cada venta** sale solo de `lib/canonical/cobrado-por-venta.ts`: neto de devoluciones y sin contar dos
+  veces un pago que está en Stripe y en cobros internos.
+- **Campañas, Atribución y el asistente** comparten `lib/meta/revenue-attribution-load.ts`: agendas del periodo,
+  sus ventas y su cobro. El gasto incluye las campañas que no trajeron ninguna agenda.
+- **Unit Economics** usa el mismo cobro por venta, pero atribuye por la campaña guardada en el contacto e incluye canales
+  que no son Meta. Por eso su ROAS puede no coincidir con el de Campañas.
+- **ROAS según Meta** es el valor de compra que declara Meta. No se compara con el anterior.
+- **MER** = todo lo cobrado en el periodo / toda la inversión. Incluye ventas sin atribuir.
 
 ## Reglas para no romper esto otra vez
 

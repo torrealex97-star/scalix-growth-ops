@@ -148,8 +148,8 @@ const METRICAS_SALES: DefinicionMetrica[] = [
   M({
     id: 'sales.cac',
     key: 'cac',
-    name: 'CAC',
-    shortName: 'CAC',
+    name: 'CAC de medios',
+    shortName: 'CAC de medios',
     category: 'sales',
     unit: 'eur',
     formula: 'Inversión publicitaria del periodo / Clientes únicos con venta activa del mismo ámbito y periodo',

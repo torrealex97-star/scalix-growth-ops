@@ -75,7 +75,7 @@ export function MarketingEfficiencyCard({ loading, spend, revenue, customers }: 
         </div>
         <div>
           <p className="text-xs text-muted-foreground" title="Inversión en Ads ÷ clientes únicos del periodo">
-            CAC global
+            CAC de medios
           </p>
           <p className="mt-1 text-xl font-semibold tabular-nums text-foreground">
             {cac === null ? '—' : formatCurrency(cac)}

@@ -3,10 +3,12 @@
 Preparado y **aprobado entero el 2026-12-24**. Publicarlo en producción necesita su propio sí. Las cifras de las imágenes
 son inventadas.
 
-| Ficha                               | Estado                                                                                           |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------ |
-| M-02, M-03, M-04                    | Construidas y TESTED con el test de cuadre (`tests/metrics/cuadre-tasas.test.mjs`). Sin publicar |
-| M-05, M-01, M-06 (una sola tarjeta) | Pendientes                                                                                       |
+| Ficha                         | Estado                                                                                           |
+| ----------------------------- | ------------------------------------------------------------------------------------------------ |
+| M-02, M-03, M-04              | Construidas y TESTED con el test de cuadre (`tests/metrics/cuadre-tasas.test.mjs`). Sin publicar |
+| M-05                          | Construida y TESTED. Sin publicar                                                                |
+| M-01, M-06 (una sola tarjeta) | Pendientes                                                                                       |
+| M-07                          | Pedida por el dueño. Pendiente de su aprobación                                                  |
 
 **Encontrado al construir:** la pestaña Métricas de Agendas filtraba las ventas por fecha sin pedir la fecha a la base de
 datos. Con cualquier periodo elegido, los cierres de cada closer salían a cero. Corregido. Además contaba como cierre las
@@ -66,10 +68,26 @@ reservas sin completar, contra `docs/MONEY.md` D8.
 
 **Efecto:** el ROAS bajará donde se usaba facturación. Se avisa en pantalla de que ha cambiado la definición.
 
+**Al construir:** el resumen de Atribución solo sumaba el gasto de las campañas con agendas; ahora suma todo. «ROAS según
+Meta» se llama así porque es lo que declara Meta, no lo cobrado. El aviso de «CAC» medía coste por venta y ya lo dice.
+
 ## M-06 · Una tarjeta y un test de cuadre
 
 - **Antes:** varias tarjetas de métrica distintas y pantallas que calculan por su cuenta.
 - **Después:** una tarjeta. Un test con datos fijos falla si dos pantallas dan cifras distintas para lo mismo.
+
+## M-07 · Asistencia, no-show y cancelación por fuente
+
+![Propuesta](img/m-07.png)
+
+- **Pedida por el dueño** el 2026-12-24: cantidad y % de asistencia, cancelación y no-show, filtrables por fuente.
+- **Antes:** Agendas → Métricas no enseña canceladas, solo filtra por periodo y solo agrupa por persona. Unit Economics
+  da los tres porcentajes sobre todas las agendas, con otra base.
+- **Después:** cuatro cifras arriba y un desglose por fuente, campaña, setter, closer o colaboradora, con los mismos
+  filtros. Unit Economics usa la misma cuenta.
+- **Cuenta:** asistencia y no-show sobre citas con resultado (suman 100 %); cancelación sobre todas las agendas. La
+  reprogramada cuenta una vez, en su nueva fecha.
+- **Permisos:** cada rol sigue viendo las citas que ya ve. Colaboradora, solo dirección y manager.
 
 ## Repaso por rol
 

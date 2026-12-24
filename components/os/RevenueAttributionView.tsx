@@ -317,7 +317,7 @@ export function RevenueAttributionView({ tenant, rangeFrom, rangeTo, campaignIds
                 <th className="px-3 py-3 text-right font-medium">Cierre</th>
                 <th className="px-3 py-3 text-right font-medium">Facturación</th>
                 <th className="px-3 py-3 text-right font-medium">Inversión</th>
-                <th className="px-3 py-3 text-right font-medium">Cash ROAS</th>
+                <th className="px-3 py-3 text-right font-medium">ROAS (con lo cobrado)</th>
                 <th className="px-5 py-3 text-right font-medium">Cash</th>
               </tr>
             </thead>

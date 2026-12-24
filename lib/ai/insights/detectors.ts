@@ -76,8 +76,8 @@ export async function detectAnomalies(
     anomalies.push({
       type: 'cac_increase',
       severity: cacDelta > 50 ? 'critical' : 'warning',
-      title: 'El CAC ha subido de forma significativa',
-      metric: 'CAC',
+      title: 'El coste por venta ha subido de forma significativa',
+      metric: 'Coste por venta',
       current: cacNow!,
       previous: cacPrev!,
       pct_change: cacDelta,
@@ -86,15 +86,17 @@ export async function detectAnomalies(
   }
 
   const funnelLecturaFallida = !!(funnelNow.error || funnelPrev.error)
-  const roasDelta = funnelLecturaFallida ? null : pctChange(funnelNow.roas ?? null, funnelPrev.roas ?? null)
-  if (roasDelta !== null && roasDelta < -20 && funnelPrev.roas !== null && funnelPrev.roas! > 0) {
+  const roasDelta = funnelLecturaFallida
+    ? null
+    : pctChange(funnelNow.roas_cobrado ?? null, funnelPrev.roas_cobrado ?? null)
+  if (roasDelta !== null && roasDelta < -20 && funnelPrev.roas_cobrado !== null && funnelPrev.roas_cobrado! > 0) {
     anomalies.push({
       type: 'roas_decrease',
       severity: roasDelta < -40 ? 'critical' : 'warning',
       title: 'El ROAS ha caído de forma significativa',
-      metric: 'ROAS',
-      current: funnelNow.roas ?? 0,
-      previous: funnelPrev.roas ?? 0,
+      metric: 'ROAS (con lo cobrado)',
+      current: funnelNow.roas_cobrado ?? 0,
+      previous: funnelPrev.roas_cobrado ?? 0,
       pct_change: roasDelta,
       fingerprint: `roas_decrease_${wk}`,
     })
@@ -129,15 +131,17 @@ export async function detectAnomalies(
     })
   }
 
-  const roasUpDelta = funnelLecturaFallida ? null : pctChange(funnelNow.roas ?? null, funnelPrev.roas ?? null)
-  if (roasUpDelta !== null && roasUpDelta > 30 && funnelPrev.roas !== null && funnelPrev.roas! > 0) {
+  const roasUpDelta = funnelLecturaFallida
+    ? null
+    : pctChange(funnelNow.roas_cobrado ?? null, funnelPrev.roas_cobrado ?? null)
+  if (roasUpDelta !== null && roasUpDelta > 30 && funnelPrev.roas_cobrado !== null && funnelPrev.roas_cobrado! > 0) {
     anomalies.push({
       type: 'roas_opportunity',
       severity: 'opportunity',
       title: 'El ROAS ha mejorado — posible oportunidad de escalar',
-      metric: 'ROAS',
-      current: funnelNow.roas ?? 0,
-      previous: funnelPrev.roas ?? 0,
+      metric: 'ROAS (con lo cobrado)',
+      current: funnelNow.roas_cobrado ?? 0,
+      previous: funnelPrev.roas_cobrado ?? 0,
       pct_change: roasUpDelta,
       fingerprint: `roas_opportunity_${wk}`,
     })

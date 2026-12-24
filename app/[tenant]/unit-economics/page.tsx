@@ -37,7 +37,8 @@ import { DEFAULT_PERIOD, getPeriodRange, inPeriod, type PeriodPreset, type Perio
 import { leadDate } from '@/lib/analytics'
 import type { FiltroAtribucion } from '@/lib/metrics/operativo'
 import { buildPeriodFunnel } from '@/lib/metrics/period-funnel'
-import { canonicalCash, serieCanonicaCash, type StripePaymentRow } from '@/lib/canonical/cash'
+import { canonicalCash, serieCanonicaCash, type InternalRefundRow, type StripePaymentRow } from '@/lib/canonical/cash'
+import { cobradoPorVenta } from '@/lib/canonical/cobrado-por-venta'
 import { BusinessFinance } from '@/components/os/BusinessFinance'
 import { PanelOrganico } from '@/components/os/PanelOrganico'
 
@@ -241,7 +242,7 @@ type MarketingFunnel = {
   bscCost: number | null
   dealsClosed: number
   convertLsc: number | null
-  grossFromDeals: number
+  cobradoDeCierres: number
   roas: number | null
   pipeValue: number
 }
@@ -250,7 +251,8 @@ function buildMarketingFunnel(
   campaigns: CampaignRow[],
   contacts: ContactRow[],
   appointments: AppointmentRow[],
-  sales: SaleRow[]
+  sales: SaleRow[],
+  cobradoDe: ReadonlyMap<string, number>
 ): MarketingFunnel {
   const impressions = campaigns.reduce((a, c) => a + num(c.impressions), 0)
   const clicks = campaigns.reduce((a, c) => a + num(c.clicks), 0)
@@ -269,7 +271,7 @@ function buildMarketingFunnel(
     (s) => cuentaComoVenta(s) && s.contact_id && contactHasCampaign.has(s.contact_id)
   )
   const dealsClosed = attributedSales.length
-  const grossFromDeals = attributedSales.reduce((a, s) => a + num(s.gross_amount), 0)
+  const cobradoDeCierres = attributedSales.reduce((a, s) => a + (cobradoDe.get(s.id) ?? 0), 0)
 
   const pipeValue = appointments
     .filter((a) => a.contact_id && contactHasCampaign.has(a.contact_id))
@@ -290,8 +292,8 @@ function buildMarketingFunnel(
     bscCost: safeDiv(adspend, salesCallsBooked),
     dealsClosed,
     convertLsc: safeDiv(dealsClosed * 100, salesCallsBooked),
-    grossFromDeals,
-    roas: safeDiv(grossFromDeals, adspend),
+    cobradoDeCierres,
+    roas: safeDiv(cobradoDeCierres, adspend),
     pipeValue,
   }
 }
@@ -328,7 +330,7 @@ export default function UnitEconomicsPage() {
   const [customFrom, setCustomFrom] = useState('')
   const [customTo, setCustomTo] = useState('')
   const [loading, setLoading] = useState(true)
-  // Un fallo de lectura NO se pinta como 0: el CAC y el LTV saldrían inventados.
+  // Un fallo de lectura NO se pinta como 0: el CAC y el ROAS saldrían inventados.
   const [errorCarga, setErrorCarga] = useState<string | null>(null)
   const [daily, setDaily] = useState<DailyRow[]>([])
   // Reuniones grabadas en Fathom que no casaron con ninguna cita: son llamadas que ocurrieron.
@@ -339,6 +341,7 @@ export default function UnitEconomicsPage() {
   // Espejo de pagos de Stripe (§2): fuente PRIMARIA del cash. Vacío = Stripe sin sincronizar →
   // el merge resuelve por el fallback (collections), nunca un 0 por "no conectado" (§39).
   const [stripePagos, setStripePagos] = useState<StripePaymentRow[]>([])
+  const [devoluciones, setDevoluciones] = useState<InternalRefundRow[]>([])
   // Objetivos del dashboard (§27): la MISMA tabla `targets` que ya consumen dashboard y ranking.
   // Sin filas las cards se muestran limpias — nunca un falso "0% del objetivo" (§39).
   const [targets, setTargets] = useState<TargetRowEstado[]>([])
@@ -362,7 +365,7 @@ export default function UnitEconomicsPage() {
     async function load() {
       setLoading(true)
       const supabase = createClient()
-      const [campRes, salesRes, collRes, stripeRes, contactsRes, apptRes, dailyRes, fathomRes, targetsRes] =
+      const [campRes, salesRes, collRes, stripeRes, contactsRes, apptRes, dailyRes, fathomRes, targetsRes, refundsRes] =
         await Promise.all([
           supabase
             .from('campaigns')
@@ -428,6 +431,13 @@ export default function UnitEconomicsPage() {
             .eq('tenant_id', tenantId)
             .abortSignal(cancelar.signal)
             .eq('scope_type', 'company'),
+          // Devoluciones de cobros internos: sin ellas el ROAS contaría dinero ya devuelto.
+          supabase
+            .from('refunds')
+            .select('collection_id, refund_date, gross_refund_amount, status')
+            .eq('tenant_id', tenantId)
+            .abortSignal(cancelar.signal)
+            .range(0, FINANCE_QUERY_ROW_CAP),
         ])
       if (!mounted) return
       const fallo = primerError(
@@ -439,13 +449,15 @@ export default function UnitEconomicsPage() {
         apptRes,
         dailyRes,
         fathomRes,
-        targetsRes
+        targetsRes,
+        refundsRes
       )
       setErrorCarga(fallo ? mensajeDeCarga('los datos de campañas, ventas y cobros', fallo) : null)
       setCampaigns(campRes.data || [])
       setSales((salesRes.data || []).map((s) => ({ ...s, payment_plan_method: metodoDePlan(s) })))
       setCollections(collRes.data || [])
       setStripePagos((stripeRes.data || []) as StripePaymentRow[])
+      setDevoluciones((refundsRes.data || []) as InternalRefundRow[])
       setContacts(contactsRes.data || [])
       setAppointments(apptRes.data || [])
       setDaily(dailyRes.data || [])
@@ -530,9 +542,32 @@ export default function UnitEconomicsPage() {
     collections,
     rangoISO(rango.to)
   )
+  // Lo cobrado hasta hoy de cada venta: el numerador del ROAS, igual que en Atribución y Campañas.
+  const cobradoDe = useMemo(
+    () =>
+      cobradoPorVenta(
+        collections.flatMap((c) =>
+          c.id
+            ? [
+                {
+                  id: c.id,
+                  sale_id: c.sale_id,
+                  payment_reference: c.payment_reference ?? null,
+                  gross_amount: num(c.gross_amount),
+                  status: c.status,
+                  collected_at: c.collected_at,
+                },
+              ]
+            : []
+        ),
+        devoluciones,
+        stripePagos
+      ),
+    [collections, devoluciones, stripePagos]
+  )
   const channelRows = useMemo(
-    () => buildChannelRows(campanasParaTotales, ventasVisibles, contacts),
-    [campanasParaTotales, ventasVisibles, contacts]
+    () => buildChannelRows(campanasParaTotales, ventasVisibles, contacts, cobradoDe),
+    [campanasParaTotales, ventasVisibles, contacts, cobradoDe]
   )
 
   // CASH COLLECTED CANÓNICO (§2): fuente primaria Stripe (espejo) + cobros internos sin
@@ -568,17 +603,16 @@ export default function UnitEconomicsPage() {
     const activeSales = ventasVisibles.filter((s) => cuentaComoVenta(s))
     // Clientes ÚNICOS, no nº de ventas — mismo fix que buildChannelRows. Antes dividía por
     // nº de ventas: un cliente que compra 2 veces contaba como "2 clientes", lo que infla el
-    // denominador y hace que tanto CAC como "LTV medio" salgan sistemáticamente por debajo de
+    // denominador y hace que tanto el CAC como la facturación por cliente salgan sistemáticamente por debajo de
     // lo real.
     const totalCustomers = new Set(activeSales.map((s) => s.contact_id).filter((id): id is string => !!id)).size
     const totalGross = activeSales.reduce((a, s) => a + num(s.gross_amount), 0)
 
     const mer = totalAdspend ? totalCashCollected / totalAdspend : null
     const cacGlobal = totalCustomers ? totalAdspend / totalCustomers : null
-    const ltvMedio = totalCustomers ? totalGross / totalCustomers : null
-    const ltvCacRatio = cacGlobal && ltvMedio ? ltvMedio / cacGlobal : null
+    const facturacionPorCliente = totalCustomers ? totalGross / totalCustomers : null
 
-    return { totalAdspend, totalCashCollected, totalCustomers, mer, cacGlobal, ltvMedio, ltvCacRatio }
+    return { totalAdspend, totalCashCollected, totalCustomers, mer, cacGlobal, facturacionPorCliente }
   }, [campanasParaTotales, ventasVisibles, cash])
 
   // Clientes recurrentes: personas con 2+ ventas activas en todo el histórico. Es una retención
@@ -600,9 +634,10 @@ export default function UnitEconomicsPage() {
         campanasParaTotales,
         contacts,
         hayPeriodo ? appointments.filter((a) => inPeriod(a.appointment_datetime, rango)) : appointments,
-        ventasVisibles
+        ventasVisibles,
+        cobradoDe
       ),
-    [campanasParaTotales, contacts, appointments, ventasVisibles, hayPeriodo, rango]
+    [campanasParaTotales, contacts, appointments, ventasVisibles, cobradoDe, hayPeriodo, rango]
   )
 
   // REALIDAD OPERACIONAL: totales del CRM en el periodo, SIN exigir atribución. Es lo que el
@@ -1070,25 +1105,25 @@ export default function UnitEconomicsPage() {
                     target={kpiObjetivos('mer', totals.mer, 'ratio') ?? undefined}
                   />
                   <KPICard
-                    title="CAC global"
+                    title="CAC de medios"
                     value={loading ? '—' : totals.cacGlobal !== null ? formatCurrency(totals.cacGlobal) : '—'}
                     icon={Target}
                     loading={loading}
-                    description="Ad spend / clientes únicos (no por venta)"
+                    description="Inversión en anuncios / clientes únicos. No incluye equipo ni herramientas."
                     target={kpiObjetivos('cac', totals.cacGlobal, 'money') ?? undefined}
                   />
                   <KPICard
                     title="Facturación por cliente"
-                    value={loading ? '—' : totals.ltvMedio !== null ? formatCurrency(totals.ltvMedio) : '—'}
+                    value={
+                      loading
+                        ? '—'
+                        : totals.facturacionPorCliente !== null
+                          ? formatCurrency(totals.facturacionPorCliente)
+                          : '—'
+                    }
                     icon={Wallet}
                     loading={loading}
                     description="Facturación activa / clientes únicos"
-                  />
-                  <KPICard
-                    title="Facturación por cliente / CAC"
-                    value={totals.ltvCacRatio === null ? '—' : `${formatNumber(totals.ltvCacRatio)}:1`}
-                    loading={loading}
-                    description="Ratio descriptivo del periodo. No acredita por sí solo la rentabilidad ni el valor de vida del cliente."
                   />
                 </div>
               </div>
@@ -1147,7 +1182,7 @@ export default function UnitEconomicsPage() {
                 title="Coste por venta"
                 value={actividad.cierres ? formatCurrency(totals.totalAdspend / actividad.cierres) : '—'}
                 loading={loading}
-                description="Inversión / ventas. CAC usa clientes únicos y se muestra en Economía de adquisición."
+                description="Inversión / ventas. CAC de medios usa clientes únicos y se muestra en Economía de adquisición."
               />
             </div>
             <p className="text-xs text-muted-foreground">
@@ -1312,7 +1347,7 @@ export default function UnitEconomicsPage() {
                         }
                         icon={TrendingUp}
                         loading={loading}
-                        description="Facturación de cierres atribuidos / gasto"
+                        description="Cobrado de los cierres atribuidos / gasto. Ya no usa lo facturado."
                       />
                       <KPICard
                         title="Valor de pipeline"
@@ -1352,9 +1387,10 @@ export default function UnitEconomicsPage() {
                               <th className="py-2 pr-4">Leads</th>
                               <th className="py-2 pr-4">CPL</th>
                               <th className="py-2 pr-4">Clientes</th>
-                              <th className="py-2 pr-4">CAC</th>
+                              <th className="py-2 pr-4">CAC de medios</th>
                               <th className="py-2 pr-4">Facturación</th>
-                              <th className="py-2 pr-4">ROAS</th>
+                              <th className="py-2 pr-4">Cobrado</th>
+                              <th className="py-2 pr-4">ROAS (con lo cobrado)</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -1367,6 +1403,7 @@ export default function UnitEconomicsPage() {
                                 <td className="py-2.5 pr-4">{formatNumber(row.customers)}</td>
                                 <td className="py-2.5 pr-4">{row.cac !== null ? formatCurrency(row.cac) : '—'}</td>
                                 <td className="py-2.5 pr-4">{formatCurrency(row.revenue)}</td>
+                                <td className="py-2.5 pr-4">{formatCurrency(row.cobrado)}</td>
                                 <td className="py-2.5 pr-4">
                                   {row.roas !== null ? (
                                     <span className="text-foreground">
@@ -1594,7 +1631,7 @@ export default function UnitEconomicsPage() {
               />
               <KPICard
                 title="Facturación por cliente"
-                value={totals.ltvMedio === null ? '—' : formatCurrency(totals.ltvMedio)}
+                value={totals.facturacionPorCliente === null ? '—' : formatCurrency(totals.facturacionPorCliente)}
                 loading={loading}
                 description="Facturación del periodo / clientes con compra"
               />

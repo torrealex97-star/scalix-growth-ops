@@ -6,7 +6,8 @@
 // negocio ya canónicas — no hay una capa de datos paralela.
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { tenantUsersQuery } from '@/lib/users'
-import { computeAdFunnel, perCampaign, type AdFunnel } from '@/lib/ads/funnel'
+import { computeAdFunnel, div, perCampaign, type AdFunnel } from '@/lib/ads/funnel'
+import { cargarAtribucion } from '@/lib/meta/revenue-attribution-load'
 import { campanasDelPeriodo, type FilaDiaria } from '@/lib/ads/campanas-periodo'
 import { buildContactTimeline, type TimelineEvent } from '@/lib/contact-timeline'
 import { cuentaComoVenta } from '@/lib/analytics'
@@ -252,6 +253,31 @@ async function leerDiariasDelPeriodo(
 const AVISO_DIARIAS_NO_LEIDAS =
   'No se pudo leer la actividad diaria de campañas: las cifras de campañas son acumulados de toda su vida, no del periodo.'
 
+/**
+ * ROAS con lo cobrado, de la misma lectura que Atribución y Campañas. `null` = no se pudo leer o no hubo gasto;
+ * nunca un cero inventado.
+ */
+async function roasCobrado(
+  { tenantId, sb, env }: ToolContext,
+  period: Period,
+  todas: Campaign[],
+  delPeriodo: Campaign[]
+): Promise<number | null> {
+  const meta = campanasDeCuentas(todas, cuentasAdsDeContexto(env)).filter((c) => c.provider === 'meta')
+  const inversion = delPeriodo.reduce((a, c) => a + (c.provider === 'meta' ? c.adspend || 0 : 0), 0)
+  if (inversion <= 0) return null
+  try {
+    const { summary } = await cargarAtribucion(sb, tenantId, {
+      from: period.from?.slice(0, 10) || null,
+      to: period.to?.slice(0, 10) || null,
+      campanas: meta.map((c) => c.id),
+    })
+    return div(summary.cashCollected, inversion)
+  } catch {
+    return null
+  }
+}
+
 export async function getBusinessOverview({ tenantId, sb, env }: ToolContext, period: Period) {
   const cuentasAds = cuentasAdsDeContexto(env)
   const [{ data: campaigns, error: campaignsErr }, { data: sales, error: salesErr }, { count: contactCount }] =
@@ -307,7 +333,9 @@ export async function getBusinessOverview({ tenantId, sb, env }: ToolContext, pe
     leads: campaignsErr ? null : funnel.leads,
     agendas: campaignsErr ? null : funnel.agendas,
     cpl: campaignsErr ? null : funnel.cpl,
-    roas: campaignsErr ? null : funnel.roas,
+    roas_cobrado: campaignsErr
+      ? null
+      : await roasCobrado({ tenantId, sb, env }, period, (campaigns as Campaign[]) || [], periodCampaigns),
     ventas: salesErr ? null : activeSales.length,
     ingresos: salesErr ? null : revenue,
     total_contactos: contactCount ?? null,
@@ -325,7 +353,9 @@ export async function getBusinessOverview({ tenantId, sb, env }: ToolContext, pe
 export async function getFunnel(
   { tenantId, sb, env }: ToolContext,
   period: Period
-): Promise<Partial<AdFunnel> & { aviso_datos?: string; aviso_periodo?: string; error?: string }> {
+): Promise<
+  Partial<AdFunnel> & { roas_cobrado?: number | null; aviso_datos?: string; aviso_periodo?: string; error?: string }
+> {
   const { data, error: campaignsErr } = await sb.from('campaigns').select('*').eq('tenant_id', tenantId).limit(500)
   // Un fallo de lectura NO es un cero: si `campaigns` no se pudo leer, ROAS/CAC en null (no en
   // 0/inventado) — detectAnomalies compara este resultado contra el del periodo anterior y un
@@ -346,6 +376,7 @@ export async function getFunnel(
   const aviso = await emptySourceWarning({ tenantId, sb }, [{ label: 'campañas / ads', table: 'campaigns' }])
   return {
     ...funnel,
+    roas_cobrado: await roasCobrado({ tenantId, sb, env }, period, (data as Campaign[]) || [], delPeriodo.campaigns),
     ...(aviso ? { aviso_datos: aviso } : {}),
     ...(delPeriodo.aviso ? { aviso_periodo: delPeriodo.aviso } : {}),
   }
@@ -555,7 +586,7 @@ export async function comparePeriods(ctx: ToolContext, current: Period, previous
       leads_pct: pctChange(now.leads, prev.leads),
       agendas_pct: pctChange(now.agendas, prev.agendas),
       cpl_pct: pctChange(now.cpl, prev.cpl),
-      roas_pct: pctChange(now.roas, prev.roas),
+      roas_cobrado_pct: pctChange(now.roas_cobrado, prev.roas_cobrado),
       ventas_pct: pctChange(now.ventas, prev.ventas),
       ingresos_pct: pctChange(now.ingresos, prev.ingresos),
     },
@@ -630,7 +661,7 @@ export async function analyzeFunnelChange(ctx: ToolContext, current: Period, pre
     },
     { stage: 'Asistencia (CRM)', now: tasasNow.asistencia, previous: tasasPrev.asistencia },
     { stage: 'Cierre sobre asistidas (CRM)', now: tasasNow.cierre, previous: tasasPrev.cierre },
-    { stage: 'ROAS', now: now.roas ?? null, previous: prev.roas ?? null },
+    { stage: 'ROAS (con lo cobrado)', now: now.roas_cobrado ?? null, previous: prev.roas_cobrado ?? null },
   ]
   const withDelta = stages
     .map((s) => ({

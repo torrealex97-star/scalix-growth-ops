@@ -19,8 +19,14 @@ const sales = [
   { id: 's5', gross_amount: 200, status: 'active', contact_id: 'contact3' }, // contacto sin canal, fuera de agg
 ]
 
+const cobrado = new Map([
+  ['s1', 100], // a plazos: 500 vendidos, 100 cobrados
+  ['s3', 400],
+  ['s4', 999], // cancelada: su cobro no cuenta
+])
+
 test('customers cuenta contactos únicos, no filas de venta', () => {
-  const rows = buildChannelRows(campaigns, sales, contacts)
+  const rows = buildChannelRows(campaigns, sales, contacts, cobrado)
   const meta = rows.find((r) => r.channel === 'meta')
   assert.ok(meta, 'debe existir la fila del canal meta')
   // contact1 (2 ventas activas) + contact2 (1 venta) = 2 clientes únicos, no 3 ventas.
@@ -28,21 +34,32 @@ test('customers cuenta contactos únicos, no filas de venta', () => {
 })
 
 test('revenue suma todas las ventas activas del canal (no solo una por cliente)', () => {
-  const rows = buildChannelRows(campaigns, sales, contacts)
+  const rows = buildChannelRows(campaigns, sales, contacts, cobrado)
   const meta = rows.find((r) => r.channel === 'meta')
   // 500 (s1) + 300 (s2) + 400 (s3) = 1200. s4 (cancelled) y s5 (sin canal) quedan fuera.
   assert.equal(meta.revenue, 1200)
 })
 
 test('cac = adspend del canal / clientes únicos del canal', () => {
-  const rows = buildChannelRows(campaigns, sales, contacts)
+  const rows = buildChannelRows(campaigns, sales, contacts, cobrado)
   const meta = rows.find((r) => r.channel === 'meta')
   assert.equal(meta.cac, 1000 / 2)
 })
 
 test('un canal sin ventas activas devuelve cac null (sin división por cero)', () => {
-  const rows = buildChannelRows([{ id: 'camp2', channel: 'google', adspend: 500, leads_generated: 10 }], [], [])
+  const rows = buildChannelRows(
+    [{ id: 'camp2', channel: 'google', adspend: 500, leads_generated: 10 }],
+    [],
+    [],
+    new Map()
+  )
   const google = rows.find((r) => r.channel === 'google')
   assert.equal(google.customers, 0)
   assert.equal(google.cac, null)
+})
+
+test('el ROAS usa lo cobrado, no lo facturado (M-05)', () => {
+  const meta = buildChannelRows(campaigns, sales, contacts, cobrado).find((r) => r.channel === 'meta')
+  assert.equal(meta.cobrado, 500)
+  assert.equal(meta.roas, 0.5) // con lo facturado saldría 1,2
 })

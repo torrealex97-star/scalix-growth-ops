@@ -15,7 +15,8 @@ import {
 } from 'recharts'
 import { formatCurrency, formatNumber, formatPercent } from '@/lib/utils'
 import type { Campaign } from '@/lib/types/database'
-import { computeAdFunnel, perCampaign } from '@/lib/ads/funnel'
+import { computeAdFunnel, div, perCampaign } from '@/lib/ads/funnel'
+import type { CobradoAtribuido } from '@/lib/hooks/useCobradoAtribuido'
 
 const fmtNum = (n: number) => formatNumber(n)
 const fmtEur = (n: number | null) => (n === null ? '—' : formatCurrency(n))
@@ -150,7 +151,15 @@ function targetAlert(value: number | null, target: number | null, direction: 'mi
   return deviation > 0.2 ? 'bad' : 'warn'
 }
 
-export function AdsFunnelPanel({ campaigns, targets }: { campaigns: Campaign[]; targets?: CampaignTargets | null }) {
+export function AdsFunnelPanel({
+  campaigns,
+  targets,
+  cobrado,
+}: {
+  campaigns: Campaign[]
+  targets?: CampaignTargets | null
+  cobrado: CobradoAtribuido
+}) {
   const f = useMemo(() => computeAdFunnel(campaigns), [campaigns])
   // Solo campañas con algo de dato para los gráficos (evita ruido de vacías).
   const points = useMemo(
@@ -166,7 +175,10 @@ export function AdsFunnelPanel({ campaigns, targets }: { campaigns: Campaign[]; 
 
   const cplAlert = targetAlert(f.cpl, targets?.target_cpl ?? null, 'max')
   const cacAlert = targetAlert(f.cpa, targets?.target_cac ?? null, 'max')
-  const roasAlert = targetAlert(f.roas, targets?.target_roas ?? null, 'min')
+  // El cobro se atribuye a campañas de Meta: las manuales no entran en ninguno de los dos lados.
+  const inversionMeta = campaigns.reduce((a, c) => a + (c.provider === 'meta' ? c.adspend || 0 : 0), 0)
+  const roas = cobrado.importe === null ? null : div(cobrado.importe, inversionMeta)
+  const roasAlert = targetAlert(roas, targets?.target_roas ?? null, 'min')
 
   const heroStats: HeroStat[] = [
     { label: 'Inversión', value: fmtEur(f.inversion) },
@@ -179,11 +191,18 @@ export function AdsFunnelPanel({ campaigns, targets }: { campaigns: Campaign[]; 
     },
     {
       label: 'ROAS',
-      value: f.roas !== null ? `${formatNumber(f.roas, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}x` : '—',
+      value: roas !== null ? `${formatNumber(roas, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}x` : '—',
       alert: roasAlert,
-      hint: targets?.target_roas
-        ? `Objetivo: ≥ ${formatNumber(targets.target_roas, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}x`
-        : fmtEur(f.facturacion),
+      hint:
+        cobrado.estado === 'error'
+          ? 'No se pudo leer lo cobrado. Recarga la página.'
+          : cobrado.estado === 'cargando'
+            ? 'Calculando lo cobrado…'
+            : `Cobrado: ${fmtEur(cobrado.importe)}. Ya no usa lo facturado.${
+                targets?.target_roas
+                  ? ` Objetivo: ≥ ${formatNumber(targets.target_roas, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}x`
+                  : ''
+              }`,
     },
   ]
 

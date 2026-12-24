@@ -1,11 +1,7 @@
 import { cuentaComoVenta } from '@/lib/analytics'
 import { isAttended, isCancelled, isNoShow, isRescheduled } from '@/lib/appointments/status'
-import {
-  canonicalCash,
-  type InternalCollectionRow,
-  type InternalRefundRow,
-  type StripePaymentRow,
-} from '@/lib/canonical/cash'
+import type { InternalCollectionRow, InternalRefundRow, StripePaymentRow } from '@/lib/canonical/cash'
+import { cobradoPorVenta } from '@/lib/canonical/cobrado-por-venta'
 import {
   resolveMetaAttribution,
   type MetaAttributionCatalog,
@@ -197,22 +193,6 @@ function belongsToCohort(sale: RevenueSale, index: AppointmentIndex): boolean {
   })
 }
 
-function cashForSale(
-  saleId: string,
-  collections: RevenueCollection[],
-  refunds: RevenueRefund[],
-  stripePayments: StripePaymentRow[]
-): number {
-  const saleCollections = collections.filter((collection) => collection.sale_id === saleId)
-  const references = new Set(saleCollections.map((collection) => collection.payment_reference).filter(Boolean))
-  const saleStripe = stripePayments.filter(
-    (payment) => references.has(payment.payment_id) || (!!payment.charge_id && references.has(payment.charge_id))
-  )
-  const collectionIds = new Set(saleCollections.map((collection) => collection.id))
-  const saleRefunds = refunds.filter((refund) => !!refund.collection_id && collectionIds.has(refund.collection_id))
-  return canonicalCash(saleStripe, saleCollections, saleRefunds).net
-}
-
 /**
  * Embudo atribuible por cohorte de agenda. Las agendas llegan ya acotadas al periodo; ventas y cash
  * son los resultados posteriores de esa cohorte. Una venta ambigua queda fuera de la atribución y
@@ -227,6 +207,8 @@ export function buildRevenueAttribution(
     stripePayments: StripePaymentRow[]
     catalog: MetaAttributionCatalog
     campaignSpend?: SpendMap
+    /** Campañas elegidas en la pantalla; sin ellas cuentan todas las del catálogo. */
+    campanasElegidas?: ReadonlySet<string>
     /**
      * Dimensión COLABORADORA: contacto → perfil estructurado (contact_attributions.collaborator_id
      * + nombre legible de collaborator_profiles). Independiente del resolver de Meta: lleva el lead
@@ -368,8 +350,9 @@ export function buildRevenueAttribution(
   let totalCash = 0
   let revenueAttributed = 0
 
+  const cobrado = cobradoPorVenta(collections, refunds, stripePayments)
   for (const sale of validSales) {
-    const cash = cashForSale(sale.id, collections, refunds, stripePayments)
+    const cash = cobrado.get(sale.id) ?? 0
     totalCash += cash
     const appointment = appointmentForSale(sale, appointmentIndex)
     if (!appointment) continue
@@ -393,38 +376,47 @@ export function buildRevenueAttribution(
   const shows = eligibleAppointments.filter((appointment) => isAttended(appointment.status)).length
   const noShows = eligibleAppointments.filter((appointment) => isNoShow(appointment.status)).length
   const unresolved = eligibleAppointments.length - shows - noShows
-  const rowSpend = campaigns.map((row) => row.spend).filter((value): value is number => value !== null)
-  const spend = rowSpend.length > 0 ? rowSpend.reduce((sum, value) => sum + value, 0) : null
+  // Todo el gasto del ámbito, también el de campañas sin ninguna agenda: dejarlas fuera mejoraba el ROAS.
+  const gastos = Object.entries(input.campaignSpend ?? {}).filter(
+    ([id]) => !input.campanasElegidas || input.campanasElegidas.has(id)
+  )
+  const spend = gastos.length > 0 ? gastos.reduce((sum, [, value]) => sum + value, 0) : null
+
+  // Lo cobrado sin campaña conocida no lo trajo ese gasto: no entra en el ROAS del resumen.
+  const cashDeCampanas = campaigns.reduce((sum, row) => sum + (row.resolved ? row.cashCollected : 0), 0)
 
   return {
     campaigns,
     ads,
     colaboradores,
-    summary: finalize(
-      {
-        ...emptyRow(
-          'campaign',
-          'summary',
-          {
-            campaignId: null,
-            campaignExternalId: null,
-            campaignName: null,
-            adId: null,
-            adName: null,
-            resolved: true,
-          },
-          spend
-        ),
-        booked: eligibleAppointments.length,
-        shows,
-        noShows,
-        unresolved,
-        sales: salesAttributed,
-        bookedRevenue: revenueAttributed,
-        cashCollected: cashAttributed,
-      },
-      includeCash
-    ),
+    summary: {
+      ...finalize(
+        {
+          ...emptyRow(
+            'campaign',
+            'summary',
+            {
+              campaignId: null,
+              campaignExternalId: null,
+              campaignName: null,
+              adId: null,
+              adName: null,
+              resolved: true,
+            },
+            spend
+          ),
+          booked: eligibleAppointments.length,
+          shows,
+          noShows,
+          unresolved,
+          sales: salesAttributed,
+          bookedRevenue: revenueAttributed,
+          cashCollected: cashAttributed,
+        },
+        includeCash
+      ),
+      cashRoas: includeCash && spend !== null ? moneyRatio(cashDeCampanas, spend) : null,
+    },
     coverage: {
       booked: eligibleAppointments.length,
       campaignAttributed: eligibleAppointments.filter(
