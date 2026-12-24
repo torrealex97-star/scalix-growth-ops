@@ -1486,7 +1486,7 @@ function DetailCard({
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent
-        className="w-full max-w-2xl p-0 max-h-[90vh] overflow-y-auto focus:outline-none focus-visible:outline-none"
+        className="w-full max-w-2xl p-0 max-h-[90vh] overflow-y-auto focus-visible:shadow-none!"
         // Sin esto el foco caía en el título y lo dejaba seleccionado: una tecla lo borraba.
         onOpenAutoFocus={(e) => {
           e.preventDefault()
