@@ -8,7 +8,7 @@ const leer = (r) => readFileSync(join(raiz, r), 'utf8')
 
 test('formación: un administrador ve por defecto solo la formación de su rol; todo solo en modo gestionar', () => {
   const api = leer('app/api/[tenant]/evergreen/formacion/route.ts')
-  assert.match(api, /const gestionar = t\.administraTenant && req\.nextUrl\.searchParams\.get\('gestionar'\) === '1'/)
+  assert.match(api, /const gestionar = !!gestion && req\.nextUrl\.searchParams\.get\('gestionar'\) === '1'/)
   assert.match(api, /if \(!gestionar \|\| resumen\) \{/)
   assert.doesNotMatch(
     api,

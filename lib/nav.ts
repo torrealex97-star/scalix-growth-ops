@@ -60,7 +60,13 @@ import {
   Sparkles,
   Type,
 } from 'lucide-react'
-import { allowedPrefixesFor, ROLE_LABELS, type AppRole, type Department } from '@/lib/auth/permissions'
+import {
+  allowedPrefixesFor,
+  departamentosComoZonas,
+  ROLE_LABELS,
+  type AppRole,
+  type Department,
+} from '@/lib/auth/permissions'
 
 export interface NavItem {
   label: string
@@ -606,7 +612,8 @@ export function makeNavFilter(
   if (isSuperAdmin) return () => true
 
   const zones = allowedPrefixesFor(role, deptOverrides, pageOverrides, tambienCsm)
-  const hasExplicitOverride = !!((pageOverrides && pageOverrides.length) || (deptOverrides && deptOverrides.length))
+  const zonasDept = departamentosComoZonas(role, deptOverrides)
+  const hasExplicitOverride = !!((pageOverrides && pageOverrides.length) || (zonasDept && zonasDept.length))
   return (item: NavItem) => {
     const inZones =
       !zones || zones.length === 0 || zones.some((z) => item.href.startsWith(z) || z.startsWith(item.href))

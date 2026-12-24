@@ -485,8 +485,26 @@ export default function CampaignsPage() {
     if (error) toast.error('No se pudo actualizar el estado')
   }
 
-  // Contabiliza el gasto de una campaña como gasto de publicidad (idempotente por auto_source+period).
-  // Se usa tanto en el auto-enlace (crear/editar) como en el botón manual "Contabilizar en gastos".
+  // Campaña manual: el servidor apunta en Finanzas lo que toca a este mes, también si quien guarda es marketing
+  // (la base de datos solo deja escribir gastos a dirección). Devuelve el mensaje de error, o null si fue bien.
+  const apuntarGasto = async (campaignId: string): Promise<string | null> => {
+    try {
+      const res = await fetch(`/api/${tenant}/evergreen/campanas/gasto`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ campaignId }),
+      })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) return json.error || 'No se pudo apuntar el gasto'
+      setAccountingIds((prev) => ({ ...prev, [`campaign:${campaignId}`]: true }))
+      return null
+    } catch {
+      return 'No se pudo conectar'
+    }
+  }
+  const PEDIR_A_DIRECCION = 'Pide a dirección que pulse «Contabilizar en gastos».'
+
+  // Botón «Contabilizar en gastos» de una campaña de Meta (idempotente por auto_source+period).
   const upsertAdExpense = async (campaignId: string, name: string, adspend: number) => {
     const supabase = createClient()
     // expenses.tenant_id es NOT NULL: sin él este upsert fallaba SIEMPRE — el gasto de ads
@@ -539,18 +557,9 @@ export default function CampaignsPage() {
       toast.error('Error al crear', { description: error.message })
       return
     }
-    // Auto-enlace: el gasto de ads aparece en Gastos/P&L del mes en curso sin pulsar nada. La BD solo deja
-    // escribir gastos a dirección: si a quien crea la campaña se le rechaza, se dice, no se calla.
-    let gastoSinApuntar = false
-    if (created && adspendNum > 0) {
-      const { error: expErr } = await upsertAdExpense(created.id as string, created.name as string, adspendNum)
-      if (expErr) gastoSinApuntar = true
-      else setAccountingIds((prev) => ({ ...prev, [`campaign:${created.id}`]: true }))
-    }
-    if (gastoSinApuntar)
-      toast.warning('Campaña creada, pero su gasto no está en Finanzas', {
-        description: 'Pide a dirección que pulse «Contabilizar en gastos».',
-      })
+    // El gasto llega solo a Finanzas. Si falla, se dice: sin aviso, el beneficio saldría mejor de lo real.
+    const fallo = created && adspendNum > 0 ? await apuntarGasto(created.id as string) : null
+    if (fallo) toast.warning('Campaña creada, pero su gasto no está en Finanzas', { description: PEDIR_A_DIRECCION })
     else toast.success('Campaña creada')
     setShowNew(false)
     setNc(emptyForm)
@@ -583,19 +592,26 @@ export default function CampaignsPage() {
       toast.error('No se pudo actualizar', { description: error.message })
       return
     }
-    // Auto-enlace: mantener el gasto de ads al día con el gasto real editado.
-    if (payload.adspend > 0) {
-      const { error: expErr } = await upsertAdExpense(editing.id, editing.name, payload.adspend)
-      if (!expErr) setAccountingIds((prev) => ({ ...prev, [`campaign:${editing.id}`]: true }))
-    }
+    // Finanzas sigue al gasto editado, también si se corrige a 0. Volver a guardar lo mismo reintenta el apunte.
+    const llevaGasto = payload.adspend > 0 || (Number(editing.adspend) || 0) > 0
+    const fallo = llevaGasto ? await apuntarGasto(editing.id) : null
     setSavingEdit(false)
-    toast.success('Datos actualizados')
+    if (fallo)
+      toast.warning('Datos actualizados, pero su gasto no está al día en Finanzas', { description: PEDIR_A_DIRECCION })
+    else toast.success('Datos actualizados')
     setEditing(null)
     load()
   }
 
   const postToExpenses = async (c: Campaign) => {
     setPostingId(c.id)
+    if (c.provider !== 'meta') {
+      const fallo = await apuntarGasto(c.id)
+      setPostingId(null)
+      if (fallo) toast.error('No se pudo contabilizar el gasto', { description: fallo })
+      else toast.success('Gasto contabilizado', { description: `Llevado a Gastos / P&L de ${period}` })
+      return
+    }
     const { error } = await upsertAdExpense(c.id, c.name, c.adspend || 0)
     setPostingId(null)
     if (error) {
@@ -1023,10 +1039,9 @@ export default function CampaignsPage() {
 
             <p className="text-xs text-muted-foreground">
               Usa <span className="text-muted-foreground">Editar</span> para ir actualizando el gasto acumulado,
-              impresiones, clics y leads de cada campaña. Con{' '}
-              <span className="text-muted-foreground">Contabilizar en gastos</span> el importe de &quot;Gasto real&quot;
-              se registra automáticamente como un gasto de publicidad en Finanzas y se refleja en el P&amp;L del mes en
-              curso; si vuelves a pulsarlo, actualiza el mismo gasto en vez de duplicarlo.
+              impresiones, clics y leads de cada campaña. Al guardar, lo que corresponde a este mes pasa solo a Finanzas y
+              al P&amp;L. Si algo falla, <span className="text-muted-foreground">Contabilizar en gastos</span> lo
+              reintenta sin duplicarlo.
             </p>
           </>
         ))}
@@ -1137,8 +1152,7 @@ export default function CampaignsPage() {
               </div>
             </div>
             <p className="text-xs text-muted-foreground">
-              Esto solo actualiza los datos de la campaña. Para que el gasto entre en Finanzas/P&amp;L, usa después
-              &quot;Contabilizar en gastos&quot;.
+              Escribe el gasto total de la campaña. Al guardar, lo que corresponde a este mes pasa solo a Finanzas.
             </p>
             <div className="flex justify-end gap-2 pt-1">
               <button onClick={() => setEditing(null)} className="px-3 py-2 text-sm text-muted-foreground">

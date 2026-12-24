@@ -21,8 +21,11 @@ import {
   NAV_PAGES,
   paginasPorDefectoDeRol,
   overrideDesdeSeleccion,
+  departamentosComoZonas,
+  DEPARTMENT_LABELS,
   type AppRole,
 } from '@/lib/auth/permissions'
+import { DEPARTAMENTOS_DIRIGIBLES } from '@/lib/formacion/gestion'
 import { PageAccessSelector } from '@/components/settings/PageAccessSelector'
 import type { User, Role, ContractTemplate, CommissionRule } from '@/lib/types/database'
 import { formatCurrency } from '@/lib/utils'
@@ -34,6 +37,9 @@ import { ContractTermsEditor, CONTRACT_ROLES } from '@/components/contracts/Cont
 import { useTenant, useTenantId, useSesion } from '@/lib/tenant-context'
 
 type UserWithRole = User & { roles: Role }
+
+// Radix no admite un valor vacío en sus opciones.
+const SIN_DEPARTAMENTO = 'ninguno'
 
 export default function UsersPage() {
   const tenant = useTenant()
@@ -120,6 +126,8 @@ export default function UsersPage() {
   // ningún cobro (lib/commissions/calculator.ts) ni aparece en el Dashboard de Comisiones.
   const [editAffiliateCode, setEditAffiliateCode] = useState('')
   const [editPageOverrides, setEditPageOverrides] = useState<string[]>([])
+  // Departamento que dirige un manager: decide qué formación puede crear y editar (ficha C-13).
+  const [editDepartamento, setEditDepartamento] = useState('')
   const [editTrackingCode, setEditTrackingCode] = useState('')
   const [regeneratingCode, setRegeneratingCode] = useState(false)
   // QUIÉN COMISIONA (migración 20260923160000): socios y roles sin comisión se marcan aquí.
@@ -195,8 +203,9 @@ export default function UsersPage() {
     // y si no hay nada configurado, lo que su ROL ve por defecto. Antes salía vacío y el admin tenía
     // que adivinar su posición.
     const pageOv = (user as { page_overrides?: string[] | null }).page_overrides
-    const deptOv = (user.dept_overrides as string[] | null) ?? []
     const rolGuardado = (roles.find((r) => r.id === user.role_id)?.key ?? null) as AppRole | null
+    const deptOv = (rolGuardado && departamentosComoZonas(rolGuardado, user.dept_overrides as string[] | null)) || []
+    setEditDepartamento(rolGuardado === 'manager' ? ((user.dept_overrides as string[] | null)?.[0] ?? '') : '')
     setEditPageOverrides(
       pageOv && pageOv.length
         ? pageOv
@@ -481,7 +490,7 @@ export default function UsersPage() {
         // Solo si cambia: así guardar a cualquier otra persona no depende de que la columna exista ya.
         ...(editAlsoCsm !== !!(editingUser as { also_csm?: boolean | null }).also_csm ? { also_csm: editAlsoCsm } : {}),
         affiliate_code: editAffiliateCode || null,
-        dept_overrides: null,
+        dept_overrides: newRoleKey === 'manager' && editDepartamento ? [editDepartamento] : null,
         // Igual que su rol = null: hereda y sigue los cambios del rol. Distinta = lista explícita.
         page_overrides: overrideDesdeSeleccion(newRoleKey ?? null, editPageOverrides),
         tracking_code: trackingCode,
@@ -1054,6 +1063,30 @@ export default function UsersPage() {
                 </SelectContent>
               </Select>
             </div>
+            {roles.find((r) => r.id === editRole)?.key === 'manager' && (
+              <div className="space-y-2">
+                <Label htmlFor="edit-departamento">Departamento que dirige</Label>
+                <Select
+                  value={editDepartamento || SIN_DEPARTAMENTO}
+                  onValueChange={(v) => setEditDepartamento(v === SIN_DEPARTAMENTO ? '' : v)}
+                >
+                  <SelectTrigger id="edit-departamento" className="bg-muted border-border">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="bg-card border-border">
+                    <SelectItem value={SIN_DEPARTAMENTO}>Sin asignar</SelectItem>
+                    {DEPARTAMENTOS_DIRIGIBLES.map((d) => (
+                      <SelectItem key={d} value={d}>
+                        {DEPARTMENT_LABELS[d]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">
+                  Podrá crear y editar la formación de los roles de este departamento.
+                </p>
+              </div>
+            )}
             <div className="space-y-2">
               <Label>Telefono</Label>
               <Input

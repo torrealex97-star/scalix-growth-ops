@@ -226,9 +226,9 @@ test('API formación: pantalla exigida, escritura solo para quien administra, te
     assert.match(src, /requirePantalla\(tenant, '\/formacion'\)/)
     assert.doesNotMatch(src, /select\('\*'\)/, 'sin select(*)')
   }
-  // POST (escritura de contenido) exige administrar ESTA subcuenta.
+  // POST (escritura de contenido) exige gestionar formación: administrar ESTA subcuenta o dirigir un departamento.
   const post = api.slice(api.indexOf('export async function POST'))
-  assert.match(post, /!t\.administraTenant/)
+  assert.match(post, /if \(!gestion\) \{[\s\S]{0,200}403/)
   // Cada acceso a una tabla de formación filtra por tenant (service-role: es la única barrera).
   for (const src of [api, prog]) {
     const consultas = src.split(/\.from\('training_/).slice(1)
@@ -278,8 +278,10 @@ test('permisos: /formacion es universal, con o sin permisos a medida', () => {
       allowedPrefixesFor(rol, null, ['/crm/contactos'])?.includes('/formacion'),
       `${rol}: pierde /formacion con page_overrides`
     )
+    // En un manager el departamento no acota pantallas (dice qué formación gestiona): `undefined` = sin límite.
+    const conDepto = allowedPrefixesFor(rol, ['marketing'], null)
     assert.ok(
-      allowedPrefixesFor(rol, ['marketing'], null)?.includes('/formacion'),
+      rol === 'manager' ? conDepto === undefined : conDepto?.includes('/formacion'),
       `${rol}: pierde /formacion con dept_overrides`
     )
   }
@@ -372,10 +374,10 @@ test('migración SOPs: tabla con tenant, FK compuesta, https obligatorio, RLS re
   assert.match(crudo, /ESTADO: NO APLICADA/)
 })
 
-test('API SOPs: crear/editar/borrar con tenant explícito, 404 sin fila, máximo por lección y solo administradores', () => {
+test('API SOPs: crear/editar/borrar con tenant explícito, 404 sin fila, máximo por lección y solo quien gestiona', () => {
   const api = sinComentarios(leer('app/api/[tenant]/evergreen/formacion/route.ts'))
   const post = api.slice(api.indexOf('export async function POST'))
-  assert.match(post, /!t\.administraTenant/)
+  assert.match(post, /if \(!gestion\) \{/)
   for (const accion of ['crear_sop', 'editar_sop', 'borrar_sop']) assert.match(post, new RegExp(`case '${accion}'`))
   const bloque = (accion) =>
     post.slice(post.indexOf(`case '${accion}'`), post.indexOf('case ', post.indexOf(`case '${accion}'`) + 10))

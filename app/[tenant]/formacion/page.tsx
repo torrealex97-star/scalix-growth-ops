@@ -14,6 +14,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import { Checkbox } from '@/components/ui/checkbox'
 import { ROLE_LABELS, type AppRole } from '@/lib/auth/permissions'
+import { type GestionFormacion } from '@/lib/formacion/gestion'
 import { etiquetaPantalla } from '@/lib/formacion/pantallas'
 import { ordenarLecciones, resumenProgreso, siguientePendiente } from '@/lib/formacion/progreso'
 import { parsearVideo } from '@/lib/formacion/video'
@@ -39,7 +40,15 @@ type Leccion = {
   panel_hrefs: string[] | null
   position: number
 }
-type Datos = { cursos: Curso[]; lecciones: Leccion[]; recursos: Sop[]; hechas: string[]; puedeEditar: boolean }
+type Datos = {
+  cursos: Curso[]
+  lecciones: Leccion[]
+  recursos: Sop[]
+  hechas: string[]
+  puedeEditar: boolean
+  /** Qué formación gestiona: `roles: null` = toda (administración); si no, solo la de esos roles (manager). */
+  gestion: GestionFormacion | null
+}
 
 type Editor =
   | { tipo: 'curso'; id?: string; title: string; description: string; audience: string[] }
@@ -60,7 +69,7 @@ function FormacionInner() {
   const [error, setError] = useState<string | null>(null)
   const [seleccion, setSeleccion] = useState<string | null>(params.get('leccion'))
   const [editor, setEditor] = useState<Editor | null>(null)
-  // Modo gestión (solo administradores): ve y edita TODOS los cursos. Por defecto cada persona ve lo de su rol.
+  // Modo gestión (administración y managers): ve y edita los cursos que gestiona. Por defecto cada persona ve lo de su rol.
   const [gestionar, setGestionar] = useState(params.get('gestionar') === '1')
   const [guardando, setGuardando] = useState(false)
   const cargado = useRef(false)
@@ -189,6 +198,9 @@ function FormacionInner() {
   const vacio = datos.cursos.length === 0
   // Los controles de edición solo aparecen en modo gestión: en la vista normal un administrador es un alumno más.
   const editando = datos.puedeEditar && gestionar
+  // Un manager gestiona solo los roles de su departamento, y su curso tiene que ser para alguno de ellos.
+  const rolesGestion = datos.gestion?.roles ?? null
+  const faltaPublico = editor?.tipo === 'curso' && !!rolesGestion && editor.audience.length === 0
 
   return (
     <div className="space-y-6">
@@ -196,9 +208,11 @@ function FormacionInner() {
         <div>
           <h1 className="font-display text-2xl font-semibold text-foreground">Formación</h1>
           <p className="text-sm text-muted-foreground">
-            {resumen.total > 0
-              ? `${resumen.hechas} de ${resumen.total} lecciones completadas (${resumen.porcentaje}%)`
-              : 'Aquí aprenderás paso a paso, con vídeos cortos.'}
+            {editando && datos.gestion?.ambito
+              ? `Formación del departamento de ${datos.gestion.ambito}`
+              : resumen.total > 0
+                ? `${resumen.hechas} de ${resumen.total} lecciones completadas (${resumen.porcentaje}%)`
+                : 'Aquí aprenderás paso a paso, con vídeos cortos.'}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -209,7 +223,7 @@ function FormacionInner() {
           )}
           {editando && (
             <>
-              {vacio && (
+              {vacio && !rolesGestion && (
                 <Button
                   variant="outline"
                   disabled={guardando}
@@ -247,7 +261,9 @@ function FormacionInner() {
           <p className="font-medium text-foreground">Todavía no hay formación</p>
           <p className="mt-1 text-sm text-muted-foreground">
             {editando
-              ? 'Crea el curso estándar para empezar con los pasos básicos, o añade tu propio curso.'
+              ? rolesGestion
+                ? 'Crea el primer curso para tu equipo con «Nuevo curso».'
+                : 'Crea el curso estándar para empezar con los pasos básicos, o añade tu propio curso.'
               : datos.puedeEditar
                 ? 'No hay formación para tu rol. Usa «Gestionar formación del equipo» para ver y crear los cursos de cada rol.'
                 : 'Cuando tu equipo añada las lecciones, las verás aquí.'}
@@ -500,13 +516,14 @@ function FormacionInner() {
               </div>
               {editor.tipo === 'curso' && (
                 <fieldset className="space-y-2">
-                  <legend className="text-sm font-medium">¿Para quién es?</legend>
+                  <legend className="text-sm font-medium">¿Para quién es?{rolesGestion ? ' *' : ''}</legend>
                   <p className="text-xs text-muted-foreground">
-                    Sin marcar nada lo ve todo el equipo. Marca los perfiles que deben verlo (p. ej. Closer, Media
-                    buyer).
+                    {rolesGestion
+                      ? 'Marca al menos un perfil de tu departamento.'
+                      : 'Sin marcar nada lo ve todo el equipo. Marca los perfiles que deben verlo (p. ej. Closer, Media buyer).'}
                   </p>
                   <div className="grid grid-cols-2 gap-2">
-                    {(Object.keys(ROLE_LABELS) as AppRole[]).map((rol) => (
+                    {(rolesGestion ?? (Object.keys(ROLE_LABELS) as AppRole[])).map((rol) => (
                       <label key={rol} className="flex cursor-pointer items-center gap-2 text-sm">
                         <Checkbox
                           checked={editor.audience.includes(rol)}
@@ -554,7 +571,7 @@ function FormacionInner() {
                 <Button variant="outline" onClick={() => setEditor(null)}>
                   Cancelar
                 </Button>
-                <Button disabled={guardando || !editor.title.trim()} onClick={guardarEditor}>
+                <Button disabled={guardando || !editor.title.trim() || faltaPublico} onClick={guardarEditor}>
                   Guardar
                 </Button>
               </div>

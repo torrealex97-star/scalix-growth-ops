@@ -218,6 +218,8 @@ export function ScriptQueueProvider({ children }: { children: React.ReactNode })
         reference_reel_url: job.permalink || null,
         reference_transcript: job.transcript || null,
         created_by: sesion?.userId ?? null,
+        // El editor solo puede crear (y ver) piezas a su nombre, igual que en «Nueva pieza».
+        ...(sesion?.rol === 'editor' ? { assigned_to: sesion.userId } : {}),
       })
       .select('id')
       .single()

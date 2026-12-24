@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { createClient } from '@supabase/supabase-js'
 import { expect, test } from '@playwright/test'
 
-// SMOKE E2E — LO QUE SE GUARDA, SE QUEDA (fichas C-01 a C-09)
+// SMOKE E2E — LO QUE SE GUARDA, SE QUEDA (fichas C-01 a C-09 y C-15)
 //
 // Estas siete altas no decían a qué subcuenta pertenecían y la base de datos las rechazaba. Cada test
 // guarda por la pantalla, RECARGA y comprueba que el dato sigue ahí, y que está en la subcuenta abierta.
@@ -191,13 +191,35 @@ test.describe('Altas: se guardan en la subcuenta abierta', () => {
 
     test('C-09 · si el gasto se rechaza, se avisa', async ({ page }) => {
       const campana = nombre('campaña sin gasto')
-      await page.route('**/rest/v1/expenses*', (ruta) =>
-        ruta.request().method() === 'POST' ? ruta.fulfill(RECHAZO) : ruta.continue()
-      )
+      await page.route('**/evergreen/campanas/gasto', (ruta) => ruta.fulfill(RECHAZO))
       await crear(page, campana)
       await expect(page.getByText('Campaña creada, pero su gasto no está en Finanzas')).toBeVisible()
       await expect(page.getByText('Pide a dirección que pulse «Contabilizar en gastos».')).toBeVisible()
       await guardadoEnSuSubcuenta('campaigns', 'name', campana)
+    })
+
+    test('C-15 · al editar el gasto, Finanzas se actualiza sola; si falla, se avisa', async ({ page }) => {
+      const campana = nombre('campaña editada')
+      await crear(page, campana)
+      await expect(page.getByText('Campaña creada', { exact: true })).toBeVisible()
+      const editar = async (importe) => {
+        await page.locator('tr', { hasText: campana }).getByTitle('Editar gasto/leads').click()
+        const modal = page.getByRole('dialog')
+        await modal
+          .locator('label', { hasText: /^Gasto real acumulado \(€\)$/ })
+          .locator('xpath=following-sibling::input')
+          .fill(importe)
+        await modal.getByRole('button', { name: 'Guardar' }).click()
+      }
+      await editar('150')
+      await expect(page.getByText('Datos actualizados', { exact: true })).toBeVisible()
+      const { data, error } = await db().from('expenses').select('amount').eq('concept', `Ads - ${campana}`)
+      expect(error).toBeNull()
+      expect(data.map((g) => Number(g.amount))).toEqual([150])
+
+      await page.route('**/evergreen/campanas/gasto', (ruta) => ruta.fulfill(RECHAZO))
+      await editar('200')
+      await expect(page.getByText('Datos actualizados, pero su gasto no está al día en Finanzas')).toBeVisible()
     })
   })
 })

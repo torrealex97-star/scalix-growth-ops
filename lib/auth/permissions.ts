@@ -88,6 +88,19 @@ const ROLE_DEPARTMENTS: Record<AppRole, Department[]> = {
   gestoria: ['finanzas'],
 }
 
+/** Roles que trabajan en un único departamento, este. Dirección y manager, que abarcan varios, no cuentan. */
+export const rolesDeDepartamento = (dept: Department): AppRole[] =>
+  (Object.keys(ROLE_DEPARTMENTS) as AppRole[]).filter(
+    (r) => ROLE_DEPARTMENTS[r].length === 1 && ROLE_DEPARTMENTS[r][0] === dept
+  )
+
+/**
+ * `users.dept_overrides` como límite de pantallas. En un MANAGER no lo es: ahí dice qué departamento dirige (para
+ * gestionar su formación) y asignárselo no puede quitarle pantallas del menú.
+ */
+export const departamentosComoZonas = (role: AppRole, deptOverrides?: string[] | null): string[] | null =>
+  role === 'manager' ? null : (deptOverrides ?? null)
+
 // Prefijos de ruta por departamento (para acceso configurable por usuario)
 const DEPARTMENT_PREFIXES: Record<Department, string[]> = {
   // '/llamadas' (lista de la cold caller) y '/cold-calling' (panel del manager) cuelgan de ventas.
@@ -266,9 +279,10 @@ function prefijosBase(
   // se manda a la persona (a Formación en vez de a su inicio).
   if (pageOverrides && pageOverrides.length > 0)
     return normalizeAllowedPrefixes([...pageOverrides, ...inicio, ...PREFIJOS_UNIVERSALES])
-  if (deptOverrides && deptOverrides.length > 0) {
+  const zonasDept = departamentosComoZonas(role, deptOverrides)
+  if (zonasDept && zonasDept.length > 0) {
     const set = new Set<string>(inicio)
-    for (const d of deptOverrides) (DEPARTMENT_PREFIXES[d as Department] || []).forEach((p) => set.add(p))
+    for (const d of zonasDept) (DEPARTMENT_PREFIXES[d as Department] || []).forEach((p) => set.add(p))
     PREFIJOS_UNIVERSALES.forEach((p) => set.add(p))
     return normalizeAllowedPrefixes(Array.from(set))
   }
