@@ -180,7 +180,8 @@ test.describe('Altas: se guardan en la subcuenta abierta', () => {
         await expect(page.getByRole('heading', { name: 'Resultado de la llamada' })).toBeVisible()
       }
       await abrir()
-      await page.getByRole('button', { name: 'Venta', exact: true }).click()
+      await page.getByRole('combobox', { name: 'Resultado' }).click()
+      await page.getByRole('option', { name: 'Venta', exact: true }).click()
       await page.waitForURL(`**/ventas/registro/nueva?contact=${contacto}&appointment=${cita}`)
       await expect(page.getByText('Producto y Plan de Pago')).toBeVisible()
       await expect(page.getByText(persona).first()).toBeVisible()

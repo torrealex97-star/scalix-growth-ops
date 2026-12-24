@@ -13,7 +13,6 @@ import { formatDateTime, formatDate } from '@/lib/utils'
 import { fireConfetti, cheerMessage } from '@/lib/confetti'
 import { toast } from 'sonner'
 import { MarcadoRapido } from '@/components/appointments/MarcadoRapido'
-import { BriefingCloser } from '@/components/appointments/BriefingCloser'
 import type { AppointmentWithRelations, AppointmentStatus } from '@/lib/types/database'
 import { STATUS_COLORS, STATUS_LABELS, isNoShow } from '@/lib/appointments/status'
 import { getQualificationEntries, type Qualification } from '@/lib/appointments/qualification'
@@ -773,13 +772,14 @@ export function AppointmentDetail({
   // sección no aparecía nunca: leía la columna estructurada que nadie rellena, y la persona tenía que
   // desplegar el JSON crudo para ver lo que el lead había contestado.
   //
-  // Se mira primero la columna, por si algún día se rellena, y si no se leen las respuestas del payload.
+  // Se leen las del payload y se suman las de la columna, por si algún día se rellena.
   const respuestasDelPayload = extraerRespuestas(appointment.raw_payload, appointment.external_source)
   const qualificationEntries = getQualificationEntries(qualification)
-  const entradasFormulario =
-    qualificationEntries.length > 0
-      ? qualificationEntries
-      : respuestasDelPayload.map((r) => ({ label: r.pregunta, value: r.respuesta }))
+  // TODAS, sin elegir ni interpretar: quien llama sabe qué mirar. Si una pregunta está en los dos sitios, sale una vez.
+  const entradasFormulario = [
+    ...respuestasDelPayload.map((r) => ({ label: r.pregunta, value: r.respuesta })),
+    ...qualificationEntries.filter((e) => !respuestasDelPayload.some((r) => r.pregunta === e.label)),
+  ]
 
   // El veredicto de cualificación de MARKETING, con sus motivos. Es el que entra en el CPQBC, así que
   // enseñarlo aquí permite que quien llama vea lo mismo que cuenta el panel —y lo discuta si se equivoca.
@@ -791,11 +791,21 @@ export function AppointmentDetail({
   const senalMeta = esSenalMeta(appointment.utm_source)
   const utmDeMeta = (v: string | null | undefined) => (senalMeta ? utmLegible(v) : null)
 
-  const filasContacto = [
-    { label: 'Teléfono', value: appointment.contacts?.phone },
-    { label: 'Email', value: appointment.contacts?.email },
-    { label: 'Instagram', value: appointment.contacts?.instagram },
-  ]
+  const telefono = appointment.contacts?.phone?.replace(/[^\d+]/g, '') || null
+  const instagram = appointment.contacts?.instagram?.trim().replace(/^@/, '') || null
+  const viasDeContacto = [
+    { label: 'Teléfono', texto: appointment.contacts?.phone, href: telefono && `tel:${telefono}` },
+    {
+      label: 'Email',
+      texto: appointment.contacts?.email,
+      href: appointment.contacts?.email && `mailto:${appointment.contacts.email}`,
+    },
+    {
+      label: 'Instagram',
+      texto: appointment.contacts?.instagram,
+      href: instagram && /^[\w.]+$/.test(instagram) ? `https://instagram.com/${instagram}` : null,
+    },
+  ].filter((v) => v.texto)
   const filasOrigen = [
     { label: 'Procedencia', value: displayedLeadOrigin.detail },
     {
@@ -846,7 +856,6 @@ export function AppointmentDetail({
   const [menuAbierto, setMenuAbierto] = useState(false)
   const [cambiandoEstado, setCambiandoEstado] = useState(false)
   const [anotandoLlamada, setAnotandoLlamada] = useState(false)
-  const telefono = appointment.contacts?.phone?.replace(/[^\d+]/g, '') || null
   const enMenu = (accion: () => void) => () => {
     setMenuAbierto(false)
     accion()
@@ -1148,7 +1157,7 @@ export function AppointmentDetail({
             <TabsTrigger
               key={p.id}
               value={p.id}
-              className="-mb-px rounded-none border-b-2 border-transparent px-3 py-2 text-sm data-[state=active]:border-foreground data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none focus-visible:bg-muted focus-visible:shadow-none!"
+              className="-mb-px rounded-none border-b-2 border-transparent px-3 py-2 text-sm data-[state=active]:border-foreground data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none focus-visible:bg-muted focus-visible:shadow-none! focus-visible:ring-0 focus-visible:ring-offset-0 focus-visible:rounded-none!"
             >
               {p.nombre}
             </TabsTrigger>
@@ -1156,39 +1165,64 @@ export function AppointmentDetail({
         </TabsList>
 
         <TabsContent value="preparar" forceMount className={PANEL}>
-          {entradasFormulario.length > 0 && (
-            <section className="space-y-3">
-              <div className="flex items-baseline justify-between gap-3">
-                <h3 className={TITULO}>Lo que contestó</h3>
-                {leadScore?.nivel && <span className="text-xs text-muted-foreground">Lead {leadScore.nivel}</span>}
-              </div>
+          <section className="space-y-3">
+            <div className="flex items-baseline justify-between gap-3">
+              <h3 className={TITULO}>Contacto</h3>
+              {appointment.contact_id && (
+                <a
+                  href={`/${tenant}/crm/contactos/${appointment.contact_id}`}
+                  className="rounded-sm text-xs text-brand-400 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+                >
+                  Abrir ficha
+                </a>
+              )}
+            </div>
+            {viasDeContacto.length > 0 ? (
+              <dl className="space-y-3">
+                {viasDeContacto.map((v) => (
+                  <div key={v.label} className="flex justify-between gap-4 text-sm">
+                    <dt className="shrink-0 text-muted-foreground">{v.label}</dt>
+                    <dd className="min-w-0 break-words text-right text-foreground">
+                      {v.href ? (
+                        <a
+                          href={v.href}
+                          {...(v.label === 'Instagram' ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+                          className="rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+                        >
+                          {v.texto}
+                        </a>
+                      ) : (
+                        v.texto
+                      )}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            ) : (
+              <p className="text-sm text-muted-foreground">Sin teléfono, email ni Instagram.</p>
+            )}
+          </section>
+
+          <section className="space-y-3 border-t border-border pt-4">
+            <h3 className={TITULO}>Respuestas del formulario</h3>
+            {entradasFormulario.length > 0 ? (
               <dl className="space-y-3">
                 {entradasFormulario.map((entry, i) => (
                   <div key={i} className="space-y-0.5">
                     <dt className="text-xs text-muted-foreground">{entry.label}</dt>
-                    <dd className="text-sm text-foreground">{entry.value}</dd>
+                    <dd className="whitespace-pre-wrap break-words text-sm text-foreground">{entry.value}</dd>
                   </div>
                 ))}
               </dl>
-            </section>
-          )}
-
-          <BriefingCloser
-            entrada={{
-              respuestas: respuestasDelPayload.length
-                ? respuestasDelPayload
-                : qualificationEntries.map((e) => ({ pregunta: e.label, respuesta: String(e.value ?? '') })),
-              anuncio: appointment.utm_content,
-              campana: appointment.utm_campaign,
-              objecionesPrevias: appointment.ai_analysis?.objections ?? [],
-              leadNivel: leadScore?.nivel ?? null,
-            }}
-          />
+            ) : (
+              <p className="text-sm text-muted-foreground">Esta reserva no trae respuestas.</p>
+            )}
+          </section>
 
           {/* Historial de llamadas: todo el contacto (no solo esta agenda), para tener el contexto
               completo antes de llamar. */}
           {appointment.contact_id && (
-            <section className="space-y-3 border-t border-border pt-4 first:border-t-0 first:pt-0">
+            <section className="space-y-3 border-t border-border pt-4">
               <div className="flex items-center justify-between gap-3">
                 <h3 className={TITULO}>Llamadas anteriores</h3>
                 {!anotandoLlamada && (
@@ -1248,80 +1282,6 @@ export function AppointmentDetail({
               </div>
             </section>
           )}
-
-          {(veredicto || typeof leadScore?.puntuacion === 'number') && (
-            <details className={PLIEGUE}>
-              <summary className={RESUMEN}>
-                <span className="flex items-center gap-2">
-                  <ChevronRight
-                    className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90"
-                    aria-hidden="true"
-                  />
-                  {leadScore?.nivel ? `Por qué es un lead ${leadScore.nivel}` : 'Cualificación del lead'}
-                </span>
-                {typeof leadScore?.puntuacion === 'number' && (
-                  <span className="text-xs text-muted-foreground">{leadScore.puntuacion}/100</span>
-                )}
-              </summary>
-              <div className="pt-3">
-                {veredicto && (
-                  <div className="mb-3 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs">
-                    <p className="text-foreground">
-                      {/* `null` no es "no cualificada": es que el formulario no da para decidirlo. Pintarlo
-                      como un "no" metería en el numerario de las no cualificadas a todo el que no contestó. */}
-                      Cualificación de marketing:{' '}
-                      <span className="font-medium">
-                        {veredicto.cualificada === true
-                          ? 'sí'
-                          : veredicto.cualificada === false
-                            ? 'no'
-                            : 'no se puede saber con lo que contestó'}
-                      </span>
-                      <span className="ml-1 text-muted-foreground">(fiabilidad {veredicto.fiabilidad})</span>
-                    </p>
-                    {veredicto.motivos.length > 0 && (
-                      <ul className="mt-1 space-y-0.5 text-muted-foreground">
-                        {veredicto.motivos.map((m, i) => (
-                          <li key={i}>· {m}</li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                )}
-                {leadScore?.puntuacion !== null && leadScore?.puntuacion !== undefined && (
-                  <div className="mb-3 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs">
-                    <div className="flex items-center justify-between gap-3">
-                      <p className="font-medium text-foreground">Lead score</p>
-                      <span
-                        className={
-                          leadScore.nivel === 'alto'
-                            ? 'font-semibold text-sky-400'
-                            : leadScore.nivel === 'medio'
-                              ? 'font-semibold text-amber-400'
-                              : 'font-semibold text-rose-400'
-                        }
-                      >
-                        {leadScore.puntuacion}/100
-                      </span>
-                    </div>
-                    <p className="mt-0.5 text-muted-foreground">
-                      Confianza {leadScore.confianza}; calculado solo con respuestas declaradas, sin IA.
-                    </p>
-                    <ul className="mt-1.5 space-y-0.5 text-muted-foreground">
-                      {leadScore.dimensiones.map((dimension) => (
-                        <li key={dimension.clave}>
-                          · {dimension.etiqueta}:{' '}
-                          {dimension.puntuacion === null ? 'sin dato' : `${dimension.puntuacion}/10`}
-                          {' — '}
-                          {dimension.motivo}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </div>
-            </details>
-          )}
         </TabsContent>
 
         <TabsContent value="resultado" forceMount className={PANEL}>
@@ -1333,6 +1293,7 @@ export function AppointmentDetail({
             <MarcadoRapido
               tenant={tenant}
               cita={appointment}
+              onReagendar={() => setShowReschedule(true)}
               onMarcado={(id, cambios) => {
                 // El padre mantiene la fila de la tabla; se le avisa con lo que de verdad ha cambiado en
                 // vez de obligarle a recargar la lista entera.
@@ -1511,20 +1472,6 @@ export function AppointmentDetail({
 
         <TabsContent value="datos" forceMount className={PANEL}>
           <section className="space-y-3">
-            <div className="flex items-baseline justify-between gap-3">
-              <h3 className={TITULO}>Contacto</h3>
-              {appointment.contact_id && (
-                <a
-                  href={`/${tenant}/crm/contactos/${appointment.contact_id}`}
-                  className="rounded-sm text-xs text-brand-400 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-                >
-                  Abrir ficha
-                </a>
-              )}
-            </div>
-            <Filas filas={filasContacto} />
-          </section>
-          <section className="space-y-3 border-t border-border pt-4">
             <h3 className={TITULO}>Equipo</h3>
             <dl className="space-y-3">
               <div className="flex justify-between gap-4">
@@ -1643,6 +1590,79 @@ export function AppointmentDetail({
             <h3 className={TITULO}>De dónde viene</h3>
             <Filas filas={filasOrigen} />
           </section>
+          {(veredicto || typeof leadScore?.puntuacion === 'number') && (
+            <details className={PLIEGUE}>
+              <summary className={RESUMEN}>
+                <span className="flex items-center gap-2">
+                  <ChevronRight
+                    className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90"
+                    aria-hidden="true"
+                  />
+                  {leadScore?.nivel ? `Por qué es un lead ${leadScore.nivel}` : 'Cualificación del lead'}
+                </span>
+                {typeof leadScore?.puntuacion === 'number' && (
+                  <span className="text-xs text-muted-foreground">{leadScore.puntuacion}/100</span>
+                )}
+              </summary>
+              <div className="pt-3">
+                {veredicto && (
+                  <div className="mb-3 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs">
+                    <p className="text-foreground">
+                      {/* `null` no es "no cualificada": es que el formulario no da para decidirlo. Pintarlo
+                      como un "no" metería en el numerario de las no cualificadas a todo el que no contestó. */}
+                      Cualificación de marketing:{' '}
+                      <span className="font-medium">
+                        {veredicto.cualificada === true
+                          ? 'sí'
+                          : veredicto.cualificada === false
+                            ? 'no'
+                            : 'no se puede saber con lo que contestó'}
+                      </span>
+                      <span className="ml-1 text-muted-foreground">(fiabilidad {veredicto.fiabilidad})</span>
+                    </p>
+                    {veredicto.motivos.length > 0 && (
+                      <ul className="mt-1 space-y-0.5 text-muted-foreground">
+                        {veredicto.motivos.map((m, i) => (
+                          <li key={i}>· {m}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+                {leadScore?.puntuacion !== null && leadScore?.puntuacion !== undefined && (
+                  <div className="mb-3 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs">
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="font-medium text-foreground">Lead score</p>
+                      <span
+                        className={
+                          leadScore.nivel === 'alto'
+                            ? 'font-semibold text-sky-400'
+                            : leadScore.nivel === 'medio'
+                              ? 'font-semibold text-amber-400'
+                              : 'font-semibold text-rose-400'
+                        }
+                      >
+                        {leadScore.puntuacion}/100
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-muted-foreground">
+                      Confianza {leadScore.confianza}; calculado solo con respuestas declaradas, sin IA.
+                    </p>
+                    <ul className="mt-1.5 space-y-0.5 text-muted-foreground">
+                      {leadScore.dimensiones.map((dimension) => (
+                        <li key={dimension.clave}>
+                          · {dimension.etiqueta}:{' '}
+                          {dimension.puntuacion === null ? 'sin dato' : `${dimension.puntuacion}/10`}
+                          {' — '}
+                          {dimension.motivo}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            </details>
+          )}
           <details className={PLIEGUE}>
             <summary className={RESUMEN}>
               <span className="flex items-center gap-2">

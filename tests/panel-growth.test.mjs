@@ -175,12 +175,15 @@ test('la ruta del agente le pasa el brief solo al arrancar la conversación', ()
 
 const DETALLE = 'components/appointments/AppointmentDetail.tsx'
 
-test('el formulario cae a raw_payload cuando la columna estructurada está vacía', () => {
+test('el formulario enseña todas las respuestas de la reserva, más las de la columna si las hay', () => {
   const codigo = sinComentarios(leer(DETALLE))
   assert.match(codigo, /extraerRespuestas\(appointment\.raw_payload, appointment\.external_source\)/)
-  assert.match(codigo, /qualificationEntries\.length > 0\s*\?\s*qualificationEntries\s*:\s*respuestasDelPayload/)
+  assert.match(
+    codigo,
+    /entradasFormulario = \[\s*\.\.\.respuestasDelPayload\.map\([\s\S]{0,120}\.\.\.qualificationEntries\.filter\(/
+  )
   // Y la sección se pinta con la lista combinada, no con la columna vacía.
-  assert.match(codigo, /\{entradasFormulario\.length > 0 && \(/)
+  assert.match(codigo, /\{entradasFormulario\.length > 0 \? \(/)
   assert.match(codigo, /entradasFormulario\.map\(/)
 })
 

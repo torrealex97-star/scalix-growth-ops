@@ -27,6 +27,7 @@ import { Check, X, Loader2, Video } from 'lucide-react'
 import { RESULTADOS, RESULTADO_LABELS, type Marcado, type Resultado } from '@/lib/agenda/marcado'
 import { rutaAltaDesdeCita } from '@/lib/sales/venta-de-cita'
 import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select'
 
 type Cita = {
   id: string
@@ -45,7 +46,11 @@ type Props = {
   cita: Cita
   /** Se avisa al padre para que la fila de la tabla se refresque sin recargar la página. */
   onMarcado?: (id: string, cambios: Partial<Cita>) => void
+  /** Abre el reprogramador del panel. Sin él, no se ofrece «Reagendar». */
+  onReagendar?: () => void
 }
+
+const REAGENDAR = 'reagendar'
 
 /** Un par Sí/No. Sin seleccionar cuando el valor es null: eso significa "sin marcar". */
 function SiNo({
@@ -87,7 +92,7 @@ function SiNo({
   )
 }
 
-export function MarcadoRapido({ tenant, cita, onMarcado }: Props) {
+export function MarcadoRapido({ tenant, cita, onMarcado, onReagendar }: Props) {
   const [guardando, setGuardando] = useState<string | null>(null)
   // Estado local para que el botón reaccione al instante; la verdad sigue siendo lo que devuelve el
   // servidor, y si la escritura falla se revierte.
@@ -251,34 +256,44 @@ export function MarcadoRapido({ tenant, cita, onMarcado }: Props) {
         </div>
       )}
 
-      <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
-        <span className="w-28 pt-1.5 text-xs text-muted-foreground">Resultado</span>
-        <div className="flex flex-wrap gap-2">
-          {RESULTADOS.map((r) => (
-            <button
-              key={r}
-              type="button"
-              disabled={cargando('resultado')}
-              aria-pressed={resultado === r}
-              onClick={() =>
-                marcar({ resultado: r }, 'resultado', {
-                  result: r,
-                  // Se refleja lo que el servidor va a deducir, para que el panel no parpadee.
-                  ...(r === 'venta' ? { status: 'show', offered: true } : {}),
-                  ...(r === 'no_show' ? { status: 'no_show', offered: false } : {}),
-                })
-              }
-              className={`rounded-md border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 ${
-                resultado === r
-                  ? 'border-brand-600 bg-brand-600 text-white'
-                  : 'border-border text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              {RESULTADO_LABELS[r]}
-            </button>
-          ))}
-          {cargando('resultado') && <Loader2 className="mt-2 h-3.5 w-3.5 animate-spin text-muted-foreground" />}
-        </div>
+      <div className="flex items-center gap-x-4">
+        <span className="w-28 shrink-0 text-xs text-muted-foreground">Resultado</span>
+        <Select
+          value={resultado ?? ''}
+          disabled={cargando('resultado')}
+          onValueChange={(v) => {
+            // Reagendar no es un resultado: abre el reprogramador y no escribe nada hasta elegir la nueva hora.
+            if (v === REAGENDAR) return onReagendar?.()
+            const r = RESULTADOS.find((x) => x === v)
+            if (!r) return
+            void marcar({ resultado: r }, 'resultado', {
+              result: r,
+              // Se refleja lo que el servidor va a deducir, para que el panel no parpadee.
+              ...(r === 'venta' ? { status: 'show', offered: true } : {}),
+              ...(r === 'no_show' ? { status: 'no_show', offered: false } : {}),
+            })
+          }}
+        >
+          <SelectTrigger aria-label="Resultado" className="h-9 min-w-0 flex-1 border-border bg-muted text-sm">
+            <SelectValue placeholder="Elige cómo terminó" />
+          </SelectTrigger>
+          <SelectContent className="border-border bg-card">
+            {RESULTADOS.map((r) => (
+              <SelectItem key={r} value={r} className="text-foreground">
+                {RESULTADO_LABELS[r]}
+              </SelectItem>
+            ))}
+            {onReagendar && (
+              <>
+                <SelectSeparator />
+                <SelectItem value={REAGENDAR} className="text-foreground">
+                  Reagendar…
+                </SelectItem>
+              </>
+            )}
+          </SelectContent>
+        </Select>
+        {cargando('resultado') && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />}
       </div>
 
       {faltaVenta === cita.id && contactId && (

@@ -19,7 +19,8 @@ const RUTA = 'app/api/[tenant]/evergreen/appointments/update/route.ts'
 // por error pierde el trabajo y que hay que acordarse de pulsarlo — dos razones para dejar de marcar.
 test('cada clic guarda, sin botón de guardar al final', () => {
   const src = read(COMPONENTE)
-  assert.match(src, /onClick=\{\(\) =>\s*\n?\s*marcar\(/)
+  assert.match(src, /onValueChange=\{\(v\) => \{[\s\S]{0,400}?void marcar\(\{ resultado: r \}/)
+  assert.match(src, /onChange=\{\(v\) =>\s*marcar\(/)
   assert.doesNotMatch(src, />\s*Guardar\s*</)
 })
 
@@ -154,4 +155,23 @@ test('en una reunión cancelada no se ofrece marcar asistencia', () => {
   const src = read(COMPONENTE)
   assert.match(src, /const cancelada = .*startsWith\('cancelled'\)/)
   assert.match(src, /if \(cancelada\) \{\s*\n\s*return \(/)
+})
+
+// Quien llama sabe qué mirar en el formulario: se le enseña entero, sin resumen ni consejos por encima.
+test('Preparar enseña el contacto y todas las respuestas del formulario', () => {
+  const src = read(PANEL)
+  const preparar = src.slice(
+    src.indexOf('<TabsContent value="preparar"'),
+    src.indexOf('<TabsContent value="resultado"')
+  )
+  assert.match(preparar, /viasDeContacto\.map/)
+  assert.match(preparar, /entradasFormulario\.map/)
+  assert.doesNotMatch(src, /Briefing/)
+  assert.doesNotMatch(preparar, /leadScore|veredicto/)
+})
+
+// Reagendar abre el reprogramador: si se guardara como resultado, contaría una llamada que aún no ha pasado.
+test('«Reagendar» no se escribe como resultado', () => {
+  assert.match(read(COMPONENTE), /if \(v === REAGENDAR\) return onReagendar\?\.\(\)/)
+  assert.match(read(PANEL), /onReagendar=\{\(\) => setShowReschedule\(true\)\}/)
 })

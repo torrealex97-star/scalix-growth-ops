@@ -179,13 +179,16 @@ van juntas.
 - **Quién:** closer, setter, cold caller y dirección.
 - **Antes:** una sola columna muy larga. El estado sale dos veces, el contacto tres, y los enlaces y datos de campaña se
   mezclan con identificadores técnicos. Borrar y cancelar están junto a las acciones diarias.
-- **Después:** arriba, fecha, closer, estado y las acciones del momento. Debajo, «Preparar» (respuestas, palancas, llamadas
-  anteriores), «Resultado» (marcado, venta, notas, grabación) y «Datos» (contacto, equipo, origen; lo técnico plegado).
+- **Después:** arriba, fecha, closer, estado y las acciones del momento. Debajo, «Preparar» (contacto, respuestas, llamadas
+  anteriores), «Resultado» (marcado, venta, notas, grabación) y «Datos» (equipo, origen; lo técnico plegado).
 - **Pestaña inicial:** «Preparar» hasta la hora de la llamada, «Resultado» después.
 - **No se pierde nada:** lo poco frecuente pasa al menú de tres puntos. Permisos y nombres de estados no cambian.
 - **Único añadido:** «Llamar», que abre el teléfono que ya se muestra.
 - **Imágenes:** [antes](img/c-19-antes.png), [después](img/c-19.png), [móvil y menú](img/c-19-movil.png)
-- **Decisión:** aprobada por el dueño el 2026-12-24 y construida. El briefing ya no repite las respuestas, que están encima.
+- **Decisión:** aprobada por el dueño el 2026-12-24 y construida.
+- **Corrección del dueño, el mismo día:** fuera el briefing. El closer sabe qué mirar y sigue su guion: «Preparar» enseña teléfono,
+  email e Instagram si los hay, y todas las respuestas de la reserva. La puntuación del lead pasa, plegada, a «Datos». En «Resultado»,
+  los seis botones son ahora un desplegable que guarda al elegir, con «Reagendar», que abre el reprogramador de siempre.
 - **Comprobado:** 16 usos de la tarjeta real en navegador con datos simulados: pestañas, menú, permisos, notas y móvil.
 
 ## C-20 · Tras crear una campaña, verla
