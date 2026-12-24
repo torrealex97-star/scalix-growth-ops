@@ -145,7 +145,7 @@ export default function FormulariosPage() {
               type="button"
               onClick={create}
               disabled={creating}
-              className="inline-flex items-center gap-1.5 rounded-md bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-500 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
             >
               {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} En blanco
             </button>
@@ -168,7 +168,7 @@ export default function FormulariosPage() {
           </p>
           <Link
             href={`/${tenant}/marketing/formularios/plantillas`}
-            className="mt-4 inline-block rounded-md bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-500"
+            className="mt-4 inline-block rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
           >
             Ver plantillas
           </Link>

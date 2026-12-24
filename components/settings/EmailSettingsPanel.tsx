@@ -170,7 +170,7 @@ export function EmailSettingsPanel() {
         <button
           onClick={save}
           disabled={saving}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-md bg-brand-600 hover:bg-brand-700 text-white disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-md bg-primary hover:bg-primary/90 text-primary-foreground disabled:opacity-50"
         >
           {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />} Guardar
         </button>

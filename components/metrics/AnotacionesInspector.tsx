@@ -133,7 +133,7 @@ export function AnotacionesInspector({ desde, hasta, userId, puedeGestionarTodas
             type="button"
             onClick={() => void crear()}
             disabled={saving || !form.title.trim() || !form.date}
-            className="flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+            className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground disabled:opacity-50"
           >
             {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             Guardar

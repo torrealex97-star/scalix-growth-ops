@@ -8,18 +8,7 @@ import { useTenantId } from '@/lib/tenant-context'
 import { metodoDePlan } from '@/lib/metrics/agregados'
 import { createClient } from '@/lib/supabase/client'
 import { KPICard } from '@/components/os/DashboardKPICard'
-import {
-  PhoneCall,
-  Clock,
-  Users,
-  CheckCircle2,
-  Target,
-  MessageSquare,
-  Handshake,
-  CalendarCheck,
-  Wallet,
-  TrendingUp,
-} from 'lucide-react'
+import { PhoneCall } from 'lucide-react'
 import { lastNMonths, monthLabel, cuentaComoVenta } from '@/lib/analytics'
 import { formatCurrency, formatNumber } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -451,47 +440,40 @@ export default function ProspectingPage() {
               Actividad de {monthLabel(ym)}
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <KPICard title="Horas" value={fmtNum(kpis.horas)} icon={Clock} />
+              <KPICard title="Horas" value={fmtNum(kpis.horas)} />
               <KPICard
                 title="Leads asignados"
                 value={fmtNum(kpis.leadsAsignados)}
-                icon={Users}
                 description={`Válidos: ${fmtNum(kpis.leadsValidos)} (${fmtPct(kpis.pctValid)})`}
               />
               <KPICard
                 title="Intentos"
                 value={fmtNum(kpis.intentos)}
-                icon={Target}
                 description={`${fmtNum(kpis.intentosPerDay)}/día · ${fmtNum(kpis.intentosPerHr)}/h`}
               />
               <KPICard
                 title="Respuestas"
                 value={fmtNum(kpis.respuestas)}
-                icon={MessageSquare}
                 description={`% Response: ${fmtPct(kpis.pctResponse)}`}
               />
               <KPICard
                 title="Conversaciones"
                 value={fmtNum(kpis.conversaciones)}
-                icon={CheckCircle2}
                 description={`% Convo: ${fmtPct(kpis.pctConvo)}`}
               />
               <KPICard
                 title="Ofertas"
                 value={fmtNum(kpis.ofertas)}
-                icon={Handshake}
                 description={`% de oferta: ${fmtPct(kpis.pctOffer)}`}
               />
               <KPICard
                 title="Citas agendadas"
                 value={fmtNum(kpis.citas)}
-                icon={CalendarCheck}
                 description={`% agendadas: ${fmtPct(kpis.pctBooked)}`}
               />
               <KPICard
                 title="Depósitos"
                 value={fmtNum(kpis.depositos)}
-                icon={Wallet}
                 description={`% sobre citas: ${fmtPct(kpis.pctClose)}`}
               />
             </div>
@@ -502,13 +484,11 @@ export default function ProspectingPage() {
             <KPICard
               title="Net Revenue"
               value={formatCurrency(kpis.netRevenue)}
-              icon={TrendingUp}
               description="Ventas activas atribuidas al equipo de prospección"
             />
             <KPICard
               title="NR / Hr"
               value={kpis.nrPerHr !== null ? formatCurrency(kpis.nrPerHr) : '—'}
-              icon={Wallet}
               description="Net revenue por hora invertida"
             />
           </div>

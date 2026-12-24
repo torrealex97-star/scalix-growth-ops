@@ -1,5 +1,6 @@
 'use client'
 
+import { KPICard } from '@/components/os/DashboardKPICard'
 import { useEffect, useState } from 'react'
 import { Activity, AlertTriangle, Wallet } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -56,16 +57,6 @@ type Respuesta = {
   agendas: { sinUtm: number | null; total: number | null }
   cashNoConvertido: { moneda: string; importe: number; pagos: number }[]
   huecos: { fuente: string; motivo: string }[]
-}
-
-function Cifra({ titulo, valor, nota }: { titulo: string; valor: string; nota?: string }) {
-  return (
-    <div className="rounded-lg border border-border bg-muted/20 p-3">
-      <p className="text-xs uppercase tracking-wider text-muted-foreground">{titulo}</p>
-      <p className="mt-1 text-xl font-semibold tabular-nums text-foreground">{valor}</p>
-      {nota ? <p className="mt-0.5 text-2xs text-muted-foreground">{nota}</p> : null}
-    </div>
-  )
 }
 
 function Grupo({ titulo, children }: { titulo: string; children: React.ReactNode }) {
@@ -163,95 +154,150 @@ export function ResumenEscalado({ tenant, desde, hasta }: { tenant: string; desd
       )}
 
       <Grupo titulo="Dinero y agenda">
-        <Cifra titulo="Inversión Meta" valor={med(a.ad_spend, (n) => formatCurrency(n))} nota="Cuentas seleccionadas" />
-        <Cifra
-          titulo="Facturación"
-          valor={med(a.contracted_revenue, (n) => formatCurrency(n))}
-          nota="Contratada (booked) por fecha de venta"
+        <KPICard
+          compact
+          title="Inversión Meta"
+          value={med(a.ad_spend, (n) => formatCurrency(n))}
+          description="Cuentas seleccionadas"
         />
-        <Cifra
-          titulo="Cash collected"
-          valor={med(a.cash_collected, (n) => formatCurrency(n))}
-          nota="Cobrado, devoluciones restadas"
+        <KPICard
+          compact
+          title="Facturación"
+          value={med(a.contracted_revenue, (n) => formatCurrency(n))}
+          description="Contratada (booked) por fecha de venta"
         />
-        <Cifra titulo="Ventas" valor={med(a.ventas, (n) => formatNumber(n))} nota="Sin reservas abiertas" />
-        <Cifra
-          titulo="Cash nuevo"
-          valor={datos.cash ? eur(datos.cash.nuevo) : 'sin dato'}
-          nota="Primer cobro de cada venta"
+        <KPICard
+          compact
+          title="Cash collected"
+          value={med(a.cash_collected, (n) => formatCurrency(n))}
+          description="Cobrado, devoluciones restadas"
         />
-        <Cifra
-          titulo="Cash recurrente"
-          valor={datos.cash ? eur(datos.cash.recurrente) : 'sin dato'}
-          nota="Cuotas de ventas anteriores"
+        <KPICard
+          compact
+          title="Ventas"
+          value={med(a.ventas, (n) => formatNumber(n))}
+          description="Sin reservas abiertas"
         />
-        <Cifra titulo="Agendas" valor={med(a.agendas, (n) => formatNumber(n))} nota="Sin canceladas" />
-        <Cifra
-          titulo="Asistencia"
-          valor={med(a.show_rate, (n) => formatPercent(n, 0))}
-          nota="Asistidas / (asistidas + no presentadas)"
+        <KPICard
+          compact
+          title="Cash nuevo"
+          value={datos.cash ? eur(datos.cash.nuevo) : 'sin dato'}
+          description="Primer cobro de cada venta"
+        />
+        <KPICard
+          compact
+          title="Cash recurrente"
+          value={datos.cash ? eur(datos.cash.recurrente) : 'sin dato'}
+          description="Cuotas de ventas anteriores"
+        />
+        <KPICard compact title="Agendas" value={med(a.agendas, (n) => formatNumber(n))} description="Sin canceladas" />
+        <KPICard
+          compact
+          title="Asistencia"
+          value={med(a.show_rate, (n) => formatPercent(n, 0))}
+          description="Asistidas / (asistidas + no presentadas)"
         />
       </Grupo>
 
       <Grupo titulo="Embudo de pago (Meta → web)">
-        <Cifra titulo="CPM" valor={med(e?.cpm, (n) => formatCurrency(n))} nota="Coste por mil impresiones" />
-        <Cifra titulo="CTR enlace" valor={med(e?.ctr, (n) => formatPercent(n, 2))} nota="Clics / impresiones" />
-        <Cifra titulo="CPC" valor={med(e?.cpc, (n) => formatCurrency(n))} nota="Coste por clic en enlace" />
-        <Cifra titulo="Clics en enlace" valor={e ? formatNumber(e.clics) : 'sin dato'} nota="Según Meta" />
-        <Cifra titulo="Leads (Meta)" valor={e ? formatNumber(e.leads) : 'sin dato'} nota="Formularios de Meta" />
-        <Cifra titulo="CPL" valor={med(e?.cpl, (n) => formatCurrency(n))} nota="Solo gasto de conversión" />
-        <Cifra
-          titulo="Visitas medidas"
-          valor={e ? formatNumber(e.visitasPagina) : 'sin dato'}
-          nota="Pixel propio, sin bots"
+        <KPICard
+          compact
+          title="CPM"
+          value={med(e?.cpm, (n) => formatCurrency(n))}
+          description="Coste por mil impresiones"
         />
-        <Cifra
-          titulo="Clics → visita"
-          valor={med(e?.clicsAVisita, (n) => formatPercent(n, 0))}
-          nota="Fuga entre anuncio y tracking"
+        <KPICard
+          compact
+          title="CTR enlace"
+          value={med(e?.ctr, (n) => formatPercent(n, 2))}
+          description="Clics / impresiones"
+        />
+        <KPICard
+          compact
+          title="CPC"
+          value={med(e?.cpc, (n) => formatCurrency(n))}
+          description="Coste por clic en enlace"
+        />
+        <KPICard
+          compact
+          title="Clics en enlace"
+          value={e ? formatNumber(e.clics) : 'sin dato'}
+          description="Según Meta"
+        />
+        <KPICard
+          compact
+          title="Leads (Meta)"
+          value={e ? formatNumber(e.leads) : 'sin dato'}
+          description="Formularios de Meta"
+        />
+        <KPICard
+          compact
+          title="CPL"
+          value={med(e?.cpl, (n) => formatCurrency(n))}
+          description="Solo gasto de conversión"
+        />
+        <KPICard
+          compact
+          title="Visitas medidas"
+          value={e ? formatNumber(e.visitasPagina) : 'sin dato'}
+          description="Pixel propio, sin bots"
+        />
+        <KPICard
+          compact
+          title="Clics → visita"
+          value={med(e?.clicsAVisita, (n) => formatPercent(n, 0))}
+          description="Fuga entre anuncio y tracking"
         />
       </Grupo>
 
       <Grupo titulo="Tráfico y formularios de cualificación">
-        <Cifra
-          titulo="Tráfico de pago"
-          valor={o ? formatPercent(o.pagoPct, 0) : 'sin dato'}
-          nota={o ? `${formatNumber(o.pago)} de ${formatNumber(o.total)} sesiones` : undefined}
+        <KPICard
+          compact
+          title="Tráfico de pago"
+          value={o ? formatPercent(o.pagoPct, 0) : 'sin dato'}
+          description={o ? `${formatNumber(o.pago)} de ${formatNumber(o.total)} sesiones` : undefined}
         />
-        <Cifra
-          titulo="Tráfico orgánico"
-          valor={o ? formatPercent(o.organicoPct, 0) : 'sin dato'}
-          nota={o ? `${formatNumber(o.organico)} sesiones` : undefined}
+        <KPICard
+          compact
+          title="Tráfico orgánico"
+          value={o ? formatPercent(o.organicoPct, 0) : 'sin dato'}
+          description={o ? `${formatNumber(o.organico)} sesiones` : undefined}
         />
-        <Cifra
-          titulo="Sin UTM"
-          valor={o ? formatPercent(o.sinUtmPct, 0) : 'sin dato'}
-          nota={o ? `${formatNumber(o.sinUtm)} sesiones sin origen` : undefined}
+        <KPICard
+          compact
+          title="Sin UTM"
+          value={o ? formatPercent(o.sinUtmPct, 0) : 'sin dato'}
+          description={o ? `${formatNumber(o.sinUtm)} sesiones sin origen` : undefined}
         />
-        <Cifra
-          titulo="Typeform enviados"
-          valor={t.envios == null ? 'sin dato' : formatNumber(t.envios)}
-          nota={t.porOrigen ? `${formatNumber(t.porOrigen.contactos)} personas distintas` : undefined}
+        <KPICard
+          compact
+          title="Typeform enviados"
+          value={t.envios == null ? 'sin dato' : formatNumber(t.envios)}
+          description={t.porOrigen ? `${formatNumber(t.porOrigen.contactos)} personas distintas` : undefined}
         />
-        <Cifra
-          titulo="Form. de pago"
-          valor={t.porOrigen ? formatNumber(t.porOrigen.porClase.pago) : 'sin dato'}
-          nota="Meta"
+        <KPICard
+          compact
+          title="Form. de pago"
+          value={t.porOrigen ? formatNumber(t.porOrigen.porClase.pago) : 'sin dato'}
+          description="Meta"
         />
-        <Cifra
-          titulo="Form. de DM"
-          valor={t.porOrigen ? formatNumber(t.porOrigen.porClase.dm) : 'sin dato'}
-          nota="Instagram / TikTok"
+        <KPICard
+          compact
+          title="Form. de DM"
+          value={t.porOrigen ? formatNumber(t.porOrigen.porClase.dm) : 'sin dato'}
+          description="Instagram / TikTok"
         />
-        <Cifra
-          titulo="Form. orgánico"
-          valor={t.porOrigen ? formatNumber(t.porOrigen.porClase.organico) : 'sin dato'}
-          nota="Sin atribución no se esconde aquí"
+        <KPICard
+          compact
+          title="Form. orgánico"
+          value={t.porOrigen ? formatNumber(t.porOrigen.porClase.organico) : 'sin dato'}
+          description="Sin atribución no se esconde aquí"
         />
-        <Cifra
-          titulo="Form. sin atribución"
-          valor={t.porOrigen ? formatNumber(t.porOrigen.porClase.sin_atribucion) : 'sin dato'}
-          nota={
+        <KPICard
+          compact
+          title="Form. sin atribución"
+          value={t.porOrigen ? formatNumber(t.porOrigen.porClase.sin_atribucion) : 'sin dato'}
+          description={
             t.porOrigen ? `${formatPercent(t.porOrigen.sinAtribucionPct, 1)} de las personas` : 'Atribución ilegible'
           }
         />

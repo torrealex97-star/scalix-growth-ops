@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { Users, Activity, FileText, Target, MousePointerClick, LogOut, Globe2, MonitorSmartphone } from 'lucide-react'
+import { FileText, Globe2, MonitorSmartphone } from 'lucide-react'
 import { useTenant } from '@/lib/tenant-context'
 import { addDaysYmd, businessToday } from '@/lib/dates/business'
 import { KPICard } from '@/components/os/DashboardKPICard'
@@ -184,7 +184,6 @@ export default function TraficoWebPage() {
         <KPICard
           title="Visitantes únicos"
           value={a ? formatNumber(a.visitantes) : '—'}
-          icon={Users}
           loading={loading}
           compareLabel={comparar}
           {...deltaProps(a?.visitantes ?? null, p?.visitantes ?? null)}
@@ -192,7 +191,6 @@ export default function TraficoWebPage() {
         <KPICard
           title="Sesiones"
           value={a ? formatNumber(a.sesiones) : '—'}
-          icon={Activity}
           loading={loading}
           compareLabel={comparar}
           {...deltaProps(a?.sesiones ?? null, p?.sesiones ?? null)}
@@ -200,7 +198,6 @@ export default function TraficoWebPage() {
         <KPICard
           title="Páginas vistas"
           value={a ? formatNumber(a.paginasVistas) : '—'}
-          icon={FileText}
           loading={loading}
           compareLabel={comparar}
           {...deltaProps(a?.paginasVistas ?? null, p?.paginasVistas ?? null)}
@@ -208,7 +205,6 @@ export default function TraficoWebPage() {
         <KPICard
           title="Páginas por sesión"
           value={a?.paginasPorSesion == null ? '—' : formatNumber(a.paginasPorSesion, { maximumFractionDigits: 2 })}
-          icon={MousePointerClick}
           loading={loading}
           description="Media de páginas vistas dentro de cada sesión"
           {...deltaProps(a?.paginasPorSesion ?? null, p?.paginasPorSesion ?? null)}
@@ -216,7 +212,6 @@ export default function TraficoWebPage() {
         <KPICard
           title="Rebote"
           value={a?.tasaRebote == null ? '—' : formatPercent(a.tasaRebote, 1)}
-          icon={LogOut}
           loading={loading}
           description="Sesiones con una sola página vista"
           {...deltaProps(a?.tasaRebote ?? null, p?.tasaRebote ?? null, true)}
@@ -224,7 +219,6 @@ export default function TraficoWebPage() {
         <KPICard
           title="Conversión a lead"
           value={a?.conversion == null ? '—' : formatPercent(a.conversion, 1)}
-          icon={Target}
           loading={loading}
           description="Leads / visitantes únicos del periodo"
           {...deltaProps(a?.conversion ?? null, p?.conversion ?? null)}

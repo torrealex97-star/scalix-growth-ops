@@ -306,7 +306,7 @@ export function RecobroView() {
               setLoading(true)
               cargar()
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-sm rounded-md bg-brand-600 text-white hover:bg-brand-500"
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-sm rounded-md bg-primary text-primary-foreground hover:bg-primary/90"
           >
             <RefreshCw className="w-4 h-4" /> Reintentar
           </button>
@@ -514,7 +514,7 @@ export function RecobroView() {
           <button
             type="submit"
             disabled={busy === 'agencia'}
-            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-sm rounded-md bg-brand-600 text-white hover:bg-brand-500 disabled:opacity-50"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-sm rounded-md bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
           >
             <Plus className="w-4 h-4" /> Añadir agencia
           </button>
@@ -590,7 +590,7 @@ export function RecobroView() {
                         type="button"
                         onClick={() => crearCaso(e.saleId)}
                         disabled={busy === `crear-${e.saleId}` || !agenciaParaCrear}
-                        className="px-2.5 py-1.5 text-xs rounded-md bg-brand-600 text-white hover:bg-brand-500 disabled:opacity-50"
+                        className="px-2.5 py-1.5 text-xs rounded-md bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
                       >
                         Crear caso
                       </button>
@@ -634,7 +634,7 @@ export function RecobroView() {
                 type="button"
                 onClick={enviarCorreo}
                 disabled={busy === 'correo' || revisadosParaExportar.length === 0}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-md bg-brand-600 text-white hover:bg-brand-500 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-md bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
               >
                 <Mail className="w-4 h-4" /> Enviar por correo ({revisadosParaExportar.length})
               </button>
@@ -646,7 +646,7 @@ export function RecobroView() {
                   onClick={exportarApi}
                   title="Envía los casos revisados a la API de la agencia"
                   disabled={busy === 'api-export' || revisadosParaExportar.length === 0}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-md bg-brand-600 text-white hover:bg-brand-500 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-md bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
                 >
                   <Download className="w-4 h-4" /> Exportar por API ({revisadosParaExportar.length})
                 </button>
@@ -728,7 +728,7 @@ export function RecobroView() {
                             type="button"
                             onClick={() => accionCaso(c, 'revisar')}
                             disabled={busy === `revisar-${c.id}`}
-                            className="px-2.5 py-1.5 text-xs rounded-md bg-brand-600 text-white hover:bg-brand-500 disabled:opacity-50"
+                            className="px-2.5 py-1.5 text-xs rounded-md bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
                           >
                             Revisar
                           </button>
@@ -836,7 +836,7 @@ export function RecobroView() {
               type="button"
               onClick={aplicarImportacion}
               disabled={busy === 'aplicar'}
-              className="px-3 py-2 text-sm rounded-md bg-brand-600 text-white hover:bg-brand-500 disabled:opacity-50"
+              className="px-3 py-2 text-sm rounded-md bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
             >
               Aplicar {filasAplicables} cambio{filasAplicables === 1 ? '' : 's'}
             </button>

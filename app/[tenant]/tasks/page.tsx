@@ -406,7 +406,7 @@ export default function TasksPage() {
                         draggable
                         onDragStart={() => setDragTaskId(t.id)}
                         onDragEnd={() => setDragTaskId(null)}
-                        className={`lift dashboard-card p-3 space-y-2 cursor-grab active:cursor-grabbing hover:border-brand-500/40 ${dragTaskId === t.id ? 'opacity-40' : ''}`}
+                        className={`card-interactive dashboard-card p-3 space-y-2 cursor-grab active:cursor-grabbing hover:border-brand-500/40 ${dragTaskId === t.id ? 'opacity-40' : ''}`}
                       >
                         <div className="flex items-start justify-between gap-2">
                           <p className="text-sm text-foreground leading-snug">{t.title}</p>
@@ -535,7 +535,7 @@ export default function TasksPage() {
               <button onClick={() => setShowNew(false)} className="px-3 py-2 text-sm text-muted-foreground">
                 Cancelar
               </button>
-              <button onClick={createTask} className="px-3 py-2 text-sm bg-brand-600 text-white rounded-lg">
+              <button onClick={createTask} className="px-3 py-2 text-sm bg-primary text-primary-foreground rounded-lg">
                 Crear
               </button>
             </div>
@@ -690,7 +690,7 @@ export default function TasksPage() {
                   <button
                     onClick={confirmProposals}
                     disabled={aiCreating}
-                    className="flex items-center gap-2 px-3 py-2 text-sm bg-brand-600 text-white rounded-lg disabled:opacity-50"
+                    className="flex items-center gap-2 px-3 py-2 text-sm bg-primary text-primary-foreground rounded-lg disabled:opacity-50"
                   >
                     {aiCreating ? (
                       <>

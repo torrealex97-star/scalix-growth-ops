@@ -349,7 +349,7 @@ export default function SugerenciasPage() {
                     <div className="flex justify-end mt-2">
                       <Button
                         size="sm"
-                        className="bg-brand-600 hover:bg-brand-500 text-white h-7 text-xs"
+                        className="bg-primary hover:bg-primary/90 text-primary-foreground h-7 text-xs"
                         onClick={() => patch(s.id, { admin_notes: notesDraft[s.id] ?? '' })}
                         disabled={savingId === s.id}
                       >

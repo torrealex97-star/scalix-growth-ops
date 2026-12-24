@@ -550,7 +550,7 @@ export default function BuscarColaboracionesPage() {
               <button
                 type="button"
                 onClick={() => setCuentasAbierto(true)}
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-500"
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
               >
                 <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
                 Conectar cuenta de Apify
@@ -778,7 +778,7 @@ export default function BuscarColaboracionesPage() {
               <button
                 type="submit"
                 disabled={enviando || !datos?.configurado}
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-brand-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition hover:bg-primary/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {enviando ? (
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -1109,7 +1109,7 @@ export default function BuscarColaboracionesPage() {
               <button
                 type="button"
                 onClick={abrirNuevaBusqueda}
-                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-brand-600 px-3 py-2 text-xs font-medium text-white hover:bg-brand-500"
+                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:bg-primary/90"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 Abrir nueva búsqueda
@@ -1289,7 +1289,7 @@ export default function BuscarColaboracionesPage() {
                     <button
                       type="button"
                       onClick={() => setDetalle(p)}
-                      className="ml-auto inline-flex min-h-9 items-center rounded-lg bg-brand-600 px-3 py-1.5 text-2xs font-medium text-white hover:bg-brand-500"
+                      className="ml-auto inline-flex min-h-9 items-center rounded-lg bg-primary px-3 py-1.5 text-2xs font-medium text-primary-foreground hover:bg-primary/90"
                     >
                       Gestionar
                     </button>

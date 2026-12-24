@@ -176,7 +176,10 @@ export default function CarruselesDashboard() {
           >
             <Trophy className="h-4 w-4" /> Caso de éxito
           </Button>
-          <Button onClick={() => setCreateOpen(true)} className="bg-brand-600 hover:bg-brand-500 text-white gap-1.5">
+          <Button
+            onClick={() => setCreateOpen(true)}
+            className="bg-primary hover:bg-primary/90 text-primary-foreground gap-1.5"
+          >
             <Plus className="h-4 w-4" /> Nuevo {{ historias: 'historias', carrusel: 'carrusel', flyer: 'flyer' }[tipo]}
           </Button>
         </div>
@@ -265,7 +268,7 @@ export default function CarruselesDashboard() {
               </p>
               <Button
                 onClick={() => setCreateOpen(true)}
-                className="bg-brand-600 hover:bg-brand-500 text-white gap-1.5"
+                className="bg-primary hover:bg-primary/90 text-primary-foreground gap-1.5"
               >
                 <Plus className="h-4 w-4" /> Crear
               </Button>

@@ -1,5 +1,6 @@
 'use client'
 
+import { KPICard } from '@/components/os/DashboardKPICard'
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { mensajeDeCarga, primerError } from '@/lib/supabase/resultado'
@@ -7,7 +8,6 @@ import { computeMonthlyPnl, FINANCE_QUERY_ROW_CAP, type MonthlyPnl } from '@/lib
 import { metodoDePlan } from '@/lib/metrics/agregados'
 import { clasificarCobrosPorMes } from '@/lib/finance/nuevo-vs-recurrente'
 import { formatCurrency, formatPercent } from '@/lib/utils'
-import { CompactMetric } from './DepartmentDashboard'
 import { FinanceBreakdown } from '@/components/finanzas/FinanceCharts'
 
 type Summary = {
@@ -176,7 +176,8 @@ export function BusinessFinance({ tenantId, from, to }: { tenantId: string; from
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-3">
-        <CompactMetric
+        <KPICard
+          compact
           title="Gastos"
           value={formatCurrency(costs)}
           description="Costes directos + gastos operativos del P&L"
@@ -191,7 +192,8 @@ export function BusinessFinance({ tenantId, from, to }: { tenantId: string; from
           </p>
           <p className="mt-1 text-xs">{resultLabel} · libro interno</p>
         </div>
-        <CompactMetric
+        <KPICard
+          compact
           title="Margen antes de impuestos"
           value={pnl.preTaxMargin === null ? '—' : formatPercent(pnl.preTaxMargin * 100)}
           description="Resultado / ingresos netos del P&L"

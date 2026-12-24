@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import Link from 'next/link'
-import { AlertTriangle, CalendarClock, CreditCard, RefreshCw, Undo2, Users, Wallet } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 import { KPICard } from '@/components/os/DashboardKPICard'
 import { Button } from '@/components/ui/button'
 import { formatCurrency, formatDate } from '@/lib/utils'
@@ -159,27 +159,12 @@ export function ControlPagosPersonas({ tenant, q }: { tenant: string; q: string 
 
       {/* Resumen */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
-        <KPICard title="Personas" value={String(resumen?.clientes ?? 0)} icon={Users} loading={loading} />
-        <KPICard
-          title="Suscripciones"
-          value={String(resumen?.suscripciones ?? 0)}
-          icon={CreditCard}
-          loading={loading}
-        />
-        <KPICard title="En curso" value={String(Math.max(enCurso, 0))} icon={Wallet} loading={loading} />
-        <KPICard
-          title="Reservas"
-          value={String(resumen?.reservasPendientes ?? 0)}
-          icon={CalendarClock}
-          loading={loading}
-        />
-        <KPICard title="Con impago" value={String(resumen?.conImpago ?? 0)} icon={AlertTriangle} loading={loading} />
-        <KPICard
-          title="Reserva devuelta"
-          value={String(resumen?.reservasDevueltas ?? 0)}
-          icon={Undo2}
-          loading={loading}
-        />
+        <KPICard title="Personas" value={String(resumen?.clientes ?? 0)} loading={loading} />
+        <KPICard title="Suscripciones" value={String(resumen?.suscripciones ?? 0)} loading={loading} />
+        <KPICard title="En curso" value={String(Math.max(enCurso, 0))} loading={loading} />
+        <KPICard title="Reservas" value={String(resumen?.reservasPendientes ?? 0)} loading={loading} />
+        <KPICard title="Con impago" value={String(resumen?.conImpago ?? 0)} loading={loading} />
+        <KPICard title="Reserva devuelta" value={String(resumen?.reservasDevueltas ?? 0)} loading={loading} />
       </div>
 
       {loading ? (

@@ -22,7 +22,6 @@ import {
   AtSign,
   Ban,
   UserCheck,
-  StickyNote,
   MessageSquarePlus,
   ExternalLink,
   Filter,
@@ -30,7 +29,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { SearchBox, normalizeText, phoneMatches } from '@/components/ui/search-box'
+import { normalizeText, phoneMatches } from '@/components/ui/search-box'
 import { ContactForm, type ContactFormData } from '@/components/contacts/ContactForm'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
@@ -593,7 +592,7 @@ export function ContactsAllView() {
           )}
           <button
             onClick={() => setNewOpen(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-brand-600 text-white hover:bg-brand-500"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-primary text-primary-foreground hover:bg-primary/90"
           >
             <UserPlus className="w-3.5 h-3.5" /> Nuevo contacto
           </button>
@@ -998,7 +997,7 @@ export function ContactsAllView() {
                             <button
                               onClick={() => submitNote(l.id)}
                               disabled={savingNote || !noteDraft.trim()}
-                              className="px-3 py-1.5 rounded-lg text-xs font-medium bg-brand-600 text-white hover:bg-brand-500 disabled:opacity-50"
+                              className="px-3 py-1.5 rounded-lg text-xs font-medium bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
                             >
                               {savingNote ? '…' : 'Guardar'}
                             </button>

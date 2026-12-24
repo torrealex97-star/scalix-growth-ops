@@ -11,14 +11,14 @@ import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
-import { Wallet, TrendingUp, AlertTriangle, Clock, Download, User as UserIcon, MessageSquare } from 'lucide-react'
+import { Wallet, Clock, Download, User as UserIcon, MessageSquare } from 'lucide-react'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import { toast } from 'sonner'
 import { SearchBox, normalizeText, phoneMatches } from '@/components/ui/search-box'
 import type { SaleWithRelations, Collection, SaleExpectedInstallment } from '@/lib/types/database'
 import { useTenant, useTenantId, useSesion } from '@/lib/tenant-context'
 import { resolverScopeColaborador, contactIdsDeScope } from '@/lib/collaborators/scope'
-import { DEFAULT_PERIOD, getCustomDateRange } from '@/lib/filters/period'
+import { DEFAULT_PERIOD } from '@/lib/filters/period'
 import { getPeriodRange, PERIOD_LABELS, PERIOD_PRESETS_STANDARD, type PeriodPreset } from '@/lib/filters/period'
 import { DateRangeCalendarPopover } from '@/components/ui/calendar-popover'
 import { ControlPagosPersonas } from '@/components/finanzas/ControlPagosPersonas'
@@ -499,23 +499,16 @@ export default function PaymentsPipelinePage() {
             <KPICard
               title="Total facturado"
               value={formatCurrency(kpis.totalFacturado)}
-              icon={TrendingUp}
               loading={loading}
               description={`${activeSales.length} ventas`}
             />
             <KPICard
               title="Cash Collected (libro interno)"
               value={formatCurrency(kpis.totalCashCollected)}
-              icon={Wallet}
               loading={loading}
             />
-            <KPICard
-              title="Pendiente de cobro"
-              value={formatCurrency(kpis.totalPendiente)}
-              icon={Clock}
-              loading={loading}
-            />
-            <KPICard title="En mora" value={formatCurrency(kpis.totalEnMora)} icon={AlertTriangle} loading={loading} />
+            <KPICard title="Pendiente de cobro" value={formatCurrency(kpis.totalPendiente)} loading={loading} />
+            <KPICard title="En mora" value={formatCurrency(kpis.totalEnMora)} loading={loading} />
           </div>
 
           {/* Kanban */}

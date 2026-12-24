@@ -685,7 +685,7 @@ export default function CampaignsPage() {
           {puedeCrear && (
             <button
               onClick={() => setShowNew(true)}
-              className="flex w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-brand-600 px-3 py-2 text-sm text-white hover:bg-brand-500 sm:w-auto"
+              className="flex w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground hover:bg-primary/90 sm:w-auto"
             >
               <Plus className="w-4 h-4" /> Nueva campaña
             </button>
@@ -1079,7 +1079,7 @@ export default function CampaignsPage() {
             <button
               onClick={saveTargets}
               disabled={savingTargets}
-              className="px-3 py-2 text-sm bg-brand-600 text-white rounded-lg disabled:opacity-50"
+              className="px-3 py-2 text-sm bg-primary text-primary-foreground rounded-lg disabled:opacity-50"
             >
               {savingTargets ? 'Guardando…' : 'Guardar'}
             </button>
@@ -1146,7 +1146,7 @@ export default function CampaignsPage() {
               <button
                 onClick={saveEdit}
                 disabled={savingEdit}
-                className="px-3 py-2 text-sm bg-brand-600 text-white rounded-lg disabled:opacity-50"
+                className="px-3 py-2 text-sm bg-primary text-primary-foreground rounded-lg disabled:opacity-50"
               >
                 {savingEdit ? 'Guardando…' : 'Guardar'}
               </button>
@@ -1275,7 +1275,7 @@ export default function CampaignsPage() {
             <button onClick={() => setShowNew(false)} className="px-3 py-2 text-sm text-muted-foreground">
               Cancelar
             </button>
-            <button onClick={create} className="px-3 py-2 text-sm bg-brand-600 text-white rounded-lg">
+            <button onClick={create} className="px-3 py-2 text-sm bg-primary text-primary-foreground rounded-lg">
               Crear
             </button>
           </div>

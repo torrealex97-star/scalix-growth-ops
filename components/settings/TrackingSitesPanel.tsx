@@ -312,7 +312,7 @@ export function TrackingSitesPanel() {
           <button
             onClick={() => void create()}
             disabled={creating || !newName.trim() || !newSlug.trim()}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium bg-brand-600 text-white hover:bg-brand-500 disabled:opacity-50"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
           >
             {creating && <Loader2 className="w-4 h-4 animate-spin" />}
             Crear sitio

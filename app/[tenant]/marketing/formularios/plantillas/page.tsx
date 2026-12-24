@@ -57,7 +57,7 @@ export default function PlantillasPage() {
                     type="button"
                     onClick={() => void use(k)}
                     disabled={busy !== null}
-                    className="mt-4 inline-flex items-center justify-center gap-2 rounded-md bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-500 disabled:opacity-50"
+                    className="mt-4 inline-flex items-center justify-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
                   >
                     {busy === k && <Loader2 className="h-4 w-4 animate-spin" />} Usar plantilla
                   </button>

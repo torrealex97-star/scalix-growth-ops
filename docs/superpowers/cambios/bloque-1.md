@@ -89,6 +89,22 @@ Meta» se llama así porque es lo que declara Meta, no lo cobrado. El aviso de �
   reprogramada cuenta una vez, en su nueva fecha.
 - **Permisos:** cada rol sigue viendo las citas que ya ve. Colaboradora, solo dirección y manager.
 
+## M-08 · Quién asiste y quién compra
+
+- **Pedida por el dueño** el 2026-12-24: tarjetas que digan qué tienen en común quienes asisten y quienes compran, con el
+  formulario y las llamadas. Pendiente de su aprobación.
+- **Antes:** hay porcentajes por fuente y persona, pero nada dice qué perfil hay detrás.
+- **Después:** en Agendas → Métricas, bajo el desglose y con sus mismos filtros: «Mejor perfil», «Asisten más / menos» y
+  «Compran más / menos». Cada línea lleva su %, el del resto y cuántas personas son.
+- **Cuenta:** personas, no citas. Asistencia sobre citas con resultado; compra sobre quienes asistieron (`docs/MONEY.md`
+  D8). Cada respuesta se compara solo con otras respuestas a la misma pregunta.
+- **Trampa medida:** en formularios antiguos solo hay respuestas de quien asistió (100 %). Una pregunta sin no-shows no
+  sirve para medir asistencia y se descarta.
+- **Umbral:** 20 personas o más y diferencia clara con el resto; con pocos datos se escribe «Pista». Nunca una causa.
+- **Llamadas:** se usan los temas de las objeciones ya analizadas. Las llamadas sin analizar no cuentan.
+- **Para quién:** media buyer y marketing (a quién dirigir anuncios y mensajes), setter (a quién confirmar más), closer
+  (qué preparar), dirección. Closer y setter ven el patrón de sus citas; colaboradora no lo ve.
+
 ## Repaso por rol
 
 | Rol                                  | Qué cambia para esa persona                                      |

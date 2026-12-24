@@ -477,7 +477,7 @@ export default function ContenidoLanzamientoPage() {
                   <button
                     disabled={!form.titulo.trim() || guardando}
                     onClick={() => void guardar()}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-md bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
                   >
                     {guardando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
                     {editandoId ? 'Guardar cambios' : 'Añadir'}
@@ -713,7 +713,7 @@ function GenerarConIA({
               onClick={async () => {
                 if (await onUsar(sugerencia.texto)) setSugerencia(null)
               }}
-              className="rounded-md bg-brand-600 px-3 py-1 text-xs font-medium text-white hover:bg-brand-700"
+              className="rounded-md bg-primary px-3 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90"
             >
               Usar este texto
             </button>

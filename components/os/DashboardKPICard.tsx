@@ -1,49 +1,52 @@
 import type { ReactNode } from 'react'
+import { TrendingDown, TrendingUp, Minus } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
-import { TrendingUp, TrendingDown, Minus } from 'lucide-react'
-import type { LucideIcon } from 'lucide-react'
+
+// LA TARJETA DE UNA CIFRA. Una sola para toda la app (ficha M-06): nombre, cifra, nota, variación y estado.
+// No calcula ni decide el estado: se lo dan. Quien tenga una `MetricaMedida` usa `components/metrics/KpiCard`,
+// que se pinta con esta.
+
+type Tono = 'ok' | 'aviso' | 'mal'
+const COLOR: Record<Tono, string> = { ok: 'text-emerald-400', aviso: 'text-amber-400', mal: 'text-red-400' }
 
 interface KPICardProps {
-  title: string
-  value: string | number
+  title: ReactNode
+  /** `null`: no hay dato. Se dice, nunca se pinta un cero. */
+  value: string | number | null
+  /** Qué falta cuando no hay dato. */
+  sinDato?: string
+  /** Color de la cifra cuando ella misma es la noticia. */
+  tone?: Tono
+  /** Estado con palabras: el color solo no lo entiende todo el mundo. */
+  estado?: { texto: string; tono?: Tono }
   prefix?: string
   suffix?: string
   delta?: number
   deltaType?: 'up' | 'down' | 'neutral'
   deltaSentiment?: 'positive' | 'negative' | 'neutral'
-  icon?: LucideIcon
   loading?: boolean
-  description?: string
+  description?: ReactNode
   // Comparación explícita (punto 12: nunca mostrar "+23%" sin decir contra qué).
   compareLabel?: string
   // Sparkline opcional (recharts) — solo para KPIs donde la tendencia rápida aporta (punto 11).
   spark?: ReactNode
-  // TARGET vs ACTUAL (§29): estado (color + signo del gap), gap formateado y etiqueta con el
-  // objetivo. Opcional: sin target configurado la card se muestra limpia — nunca un falso
-  // "0% del objetivo" (§39: sin dato NO es cero).
+  // Sin objetivo configurado la tarjeta se muestra limpia, nunca un falso "0% del objetivo".
   target?: {
     status: 'verde' | 'ambar' | 'rojo'
     gap: string
     label: string
   }
+  /** Para filas de seis u ocho cifras. */
+  compact?: boolean
+  className?: string
+  children?: ReactNode
 }
 
-// Fila de TARGET vs ACTUAL (§29): punto de color + gap con signo + objetivo. Exportada para que
-// las cards custom (p. ej. LTV:CAC) pinten la MISMA fila sin duplicar el marcado — y sin inventar
-// colores nuevos: el signo del gap acompaña siempre al color (nunca solo color).
+// Diferencia con el objetivo: el signo acompaña siempre al color.
 export function TargetRow({ target }: { target: NonNullable<KPICardProps['target']> }) {
   return (
     <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
-      <span
-        className={cn(
-          'inline-block h-1.5 w-1.5 rounded-full',
-          target.status === 'verde' && 'bg-emerald-400',
-          target.status === 'ambar' && 'bg-amber-400',
-          target.status === 'rojo' && 'bg-red-400'
-        )}
-        aria-hidden
-      />
       <span
         className={cn(
           'font-medium tabular-nums',
@@ -62,73 +65,80 @@ export function TargetRow({ target }: { target: NonNullable<KPICardProps['target
 export function KPICard({
   title,
   value,
+  sinDato = 'Sin datos',
+  tone,
+  estado,
   prefix,
   suffix,
   delta,
   deltaType,
   deltaSentiment,
-  icon: Icon,
   loading = false,
   description,
   compareLabel,
   spark,
   target,
+  compact = false,
+  className,
+  children,
 }: KPICardProps) {
   return (
-    <div className="group relative overflow-hidden dashboard-card p-5">
-      <div className="flex items-start justify-between mb-4">
-        <p className="text-sm font-medium text-muted-foreground">{title}</p>
-        {Icon && (
-          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-400/15">
-            <Icon className="w-4 h-4 text-brand-300" />
-          </div>
+    <div className={cn('dashboard-card', compact ? 'p-4' : 'p-5', className)}>
+      <div className="flex items-start justify-between gap-2">
+        <div className={cn('text-muted-foreground', compact ? 'text-xs' : 'text-sm')}>{title}</div>
+        {estado && (
+          <span className={cn('shrink-0 text-xs', estado.tono ? COLOR[estado.tono] : 'text-muted-foreground')}>
+            {estado.texto}
+          </span>
         )}
       </div>
 
       {loading ? (
-        <div className="space-y-2">
-          <Skeleton className="h-8 w-32 bg-muted rounded" />
-          <Skeleton className="h-4 w-20 bg-muted rounded" />
-        </div>
+        <Skeleton className="mt-3 h-8 w-24 rounded bg-muted" />
       ) : (
         <>
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div className="flex items-baseline gap-1">
-              {prefix && <span className="text-lg text-muted-foreground">{prefix}</span>}
-              <span className="font-display text-[clamp(1.4rem,2.2vw,1.875rem)] font-semibold tracking-tight text-foreground tabular-nums">
+          <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
+            {value === null ? (
+              <span className="text-sm font-medium text-muted-foreground">{sinDato}</span>
+            ) : (
+              <span
+                className={cn(
+                  'font-semibold tracking-tight tabular-nums',
+                  compact ? 'text-xl' : 'text-[clamp(1.4rem,2.2vw,1.875rem)] leading-tight',
+                  tone ? COLOR[tone] : 'text-foreground'
+                )}
+              >
+                {prefix}
                 {value}
+                {suffix}
               </span>
-              {suffix && <span className="text-lg text-muted-foreground">{suffix}</span>}
-            </div>
+            )}
             {spark && <div className="h-10 w-20 shrink-0">{spark}</div>}
           </div>
 
-          {(delta !== undefined || description) && (
-            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          {(delta !== undefined || description || compareLabel) && (
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
               {delta !== undefined && deltaType && (
                 <span
                   className={cn(
-                    'inline-flex items-center gap-1 text-xs font-medium',
-                    (deltaSentiment ? deltaSentiment === 'positive' : deltaType === 'up') && 'text-emerald-400',
-                    (deltaSentiment ? deltaSentiment === 'negative' : deltaType === 'down') && 'text-red-400',
-                    (deltaSentiment === 'neutral' || (!deltaSentiment && deltaType === 'neutral')) &&
-                      'text-muted-foreground'
+                    'inline-flex items-center gap-1 font-medium',
+                    (deltaSentiment ? deltaSentiment === 'positive' : deltaType === 'up') && COLOR.ok,
+                    (deltaSentiment ? deltaSentiment === 'negative' : deltaType === 'down') && COLOR.mal
                   )}
                 >
-                  {deltaType === 'up' && <TrendingUp className="w-3 h-3" />}
-                  {deltaType === 'down' && <TrendingDown className="w-3 h-3" />}
-                  {deltaType === 'neutral' && <Minus className="w-3 h-3" />}
+                  {deltaType === 'up' && <TrendingUp className="h-3 w-3" />}
+                  {deltaType === 'down' && <TrendingDown className="h-3 w-3" />}
+                  {deltaType === 'neutral' && <Minus className="h-3 w-3" />}
                   {delta > 0 ? '+' : ''}
                   {delta}%
                 </span>
               )}
-              {(compareLabel ?? description) && (
-                <span className="text-xs text-muted-foreground">{compareLabel ?? description}</span>
-              )}
+              {(compareLabel ?? description) && <span>{compareLabel ?? description}</span>}
             </div>
           )}
 
           {target && <TargetRow target={target} />}
+          {children}
         </>
       )}
     </div>

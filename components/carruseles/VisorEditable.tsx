@@ -572,7 +572,7 @@ export function VisorEditable({
               <button
                 disabled={bloqueado || guardando || Object.keys(cambios).length === 0}
                 onClick={() => void guardarHtml(conTextosEditados(slide.html, cambios))}
-                className="w-full rounded-md bg-brand-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-500 disabled:opacity-50"
+                className="w-full rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
               >
                 Guardar textos
               </button>

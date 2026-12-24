@@ -313,7 +313,7 @@ export function CuentasApifyPanel({ tenant, open, onOpenChange, cuentas, onChang
               <button
                 type="submit"
                 disabled={enviando}
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-brand-500 disabled:opacity-50"
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition hover:bg-primary/90 disabled:opacity-50"
               >
                 {enviando ? (
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />

@@ -269,7 +269,7 @@ export function AgentLauncher() {
               type="submit"
               disabled={loading || !input.trim()}
               aria-label="Enviar"
-              className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-600 text-white disabled:opacity-40"
+              className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground disabled:opacity-40"
             >
               <ArrowUp className="h-4 w-4" />
             </button>

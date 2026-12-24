@@ -560,7 +560,7 @@ export default function EntrenamientoTab({ embebido = false }: { embebido?: bool
         </select>
         <button
           onClick={openAutotrain}
-          className="bg-brand-600 hover:bg-brand-700 text-white rounded-lg px-3 py-1.5 text-xs font-semibold flex items-center gap-1.5"
+          className="bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg px-3 py-1.5 text-xs font-semibold flex items-center gap-1.5"
         >
           <Sparkles className="w-3.5 h-3.5" /> Auto-entrenar
         </button>
@@ -581,7 +581,7 @@ export default function EntrenamientoTab({ embebido = false }: { embebido?: bool
           title={
             basePrompt === guionServidor ? 'El agente ya usa este guion' : 'Guarda este prompt como guion del agente'
           }
-          className="bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white rounded-lg px-3 py-1.5 text-xs font-semibold"
+          className="bg-primary hover:bg-primary/90 disabled:opacity-50 text-primary-foreground rounded-lg px-3 py-1.5 text-xs font-semibold"
         >
           {aplicando ? 'Aplicando…' : 'Aplicar al agente'}
         </button>
@@ -787,7 +787,7 @@ export default function EntrenamientoTab({ embebido = false }: { embebido?: bool
               <button
                 onClick={sendLead}
                 aria-label="Enviar mensaje"
-                className="self-end bg-brand-600 hover:bg-brand-700 text-white rounded-xl px-4 py-2.5 text-sm font-semibold flex items-center gap-1.5"
+                className="self-end bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl px-4 py-2.5 text-sm font-semibold flex items-center gap-1.5"
               >
                 <Send className="w-4 h-4" />
               </button>
@@ -884,7 +884,7 @@ export default function EntrenamientoTab({ embebido = false }: { embebido?: bool
             <div className="flex gap-2">
               <button
                 onClick={improve}
-                className="flex-1 bg-brand-600 hover:bg-brand-700 text-white rounded-lg py-2 text-xs font-semibold flex items-center justify-center gap-1.5"
+                className="flex-1 bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg py-2 text-xs font-semibold flex items-center justify-center gap-1.5"
               >
                 <Sparkles className="w-3.5 h-3.5" /> Exportar prompt mejorado
               </button>
@@ -936,7 +936,7 @@ export default function EntrenamientoTab({ embebido = false }: { embebido?: bool
                 </button>
                 <button
                   onClick={() => copy(improveText)}
-                  className="bg-brand-600 text-white rounded-lg px-3 py-2 text-xs flex items-center gap-1"
+                  className="bg-primary text-primary-foreground rounded-lg px-3 py-2 text-xs flex items-center gap-1"
                 >
                   {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />} Copiar
                 </button>
@@ -967,7 +967,7 @@ export default function EntrenamientoTab({ embebido = false }: { embebido?: bool
                 setEditOpen(false)
                 setStatus('Prompt base guardado.')
               }}
-              className="bg-brand-600 text-white rounded-lg px-3 py-2 text-xs"
+              className="bg-primary text-primary-foreground rounded-lg px-3 py-2 text-xs"
             >
               💾 Guardar
             </button>
@@ -1046,7 +1046,7 @@ export default function EntrenamientoTab({ embebido = false }: { embebido?: bool
                 </label>
                 <button
                   onClick={startAutotrain}
-                  className="bg-brand-600 hover:bg-brand-700 text-white rounded-lg px-4 py-2 text-sm font-semibold flex items-center gap-1.5"
+                  className="bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg px-4 py-2 text-sm font-semibold flex items-center gap-1.5"
                 >
                   <Play className="w-4 h-4" /> Empezar
                 </button>
@@ -1169,7 +1169,7 @@ export default function EntrenamientoTab({ embebido = false }: { embebido?: bool
                 </button>
                 <button
                   onClick={() => copy(atImproved)}
-                  className="bg-brand-600 text-white rounded-lg px-3 py-2 text-xs flex items-center gap-1"
+                  className="bg-primary text-primary-foreground rounded-lg px-3 py-2 text-xs flex items-center gap-1"
                 >
                   {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />} Copiar
                 </button>

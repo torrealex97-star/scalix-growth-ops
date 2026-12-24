@@ -13,18 +13,7 @@ import {
 import { metodoDePlan } from '@/lib/metrics/agregados'
 import { canonicalizeAppointments, canonicalizeLeads } from '@/lib/canonical/dedup'
 import { createClient } from '@/lib/supabase/client'
-import {
-  Megaphone,
-  Users,
-  Calendar,
-  ShoppingCart,
-  TrendingUp,
-  ArrowLeftRight,
-  Target,
-  Layers,
-  ClipboardList,
-  Globe,
-} from 'lucide-react'
+import { Megaphone, Calendar, ArrowLeftRight, Target, Layers, ClipboardList, Globe } from 'lucide-react'
 import { formatCurrency, formatDate, formatNumber } from '@/lib/utils'
 import { KPICard } from '@/components/os/DashboardKPICard'
 import { PeriodFilterBar } from '@/components/os/PeriodFilterBar'
@@ -37,7 +26,6 @@ import { QUALIFICATION_KEYS, labelFor, type QualificationAnswer } from '@/lib/qu
 import { countryISOForPhone, countryNameForISO } from '@/lib/phone'
 import { useTenant, useTenantId } from '@/lib/tenant-context'
 import { normalizeText } from '@/components/ui/search-box'
-import type { ContactAttribution } from '@/lib/types/database'
 
 type FunnelRow = { source: string; leads: number; appointments: number | null; sales: number; gross: number }
 type ModeloEmbudo = ModeloAtribucion | ModeloMultiToque
@@ -681,25 +669,21 @@ export default function AttributionPage() {
         <KPICard
           title="Leads"
           value={loading || globalError ? '—' : formatNumber(totals.leads, { maximumFractionDigits: 1 })}
-          icon={Users}
           loading={loading}
         />
         <KPICard
           title="Agendas"
           value={loading || globalError || modelo === 'reparto' || modelo === 'decaimiento' ? '—' : totals.appts}
-          icon={Calendar}
           loading={loading}
         />
         <KPICard
           title="Ventas"
           value={loading || globalError ? '—' : formatNumber(totals.sales, { maximumFractionDigits: 1 })}
-          icon={ShoppingCart}
           loading={loading}
         />
         <KPICard
           title="Facturación"
           value={loading || globalError ? '—' : formatCurrency(totals.gross)}
-          icon={TrendingUp}
           loading={loading}
         />
       </div>

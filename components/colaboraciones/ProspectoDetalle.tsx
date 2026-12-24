@@ -373,7 +373,7 @@ export function ProspectoDetalle({
                 {mailto && (
                   <a
                     href={mailto}
-                    className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-500"
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
                   >
                     <Mail className="h-3.5 w-3.5" aria-hidden="true" />
                     Abrir email
@@ -503,7 +503,7 @@ export function ProspectoDetalle({
                       notas: altaNotas.trim(),
                     })
                   }
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-2 text-xs font-medium text-white hover:bg-brand-500 disabled:opacity-50"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
                 >
                   Invitar y marcar como ganado
                 </button>
@@ -532,7 +532,7 @@ export function ProspectoDetalle({
               type="button"
               onClick={() => void guardarDatos()}
               disabled={guardando}
-              className="inline-flex min-h-10 items-center rounded-lg bg-brand-600 px-3 py-2 text-xs font-medium text-white hover:bg-brand-500 disabled:opacity-50"
+              className="inline-flex min-h-10 items-center rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
             >
               Guardar cambios
             </button>

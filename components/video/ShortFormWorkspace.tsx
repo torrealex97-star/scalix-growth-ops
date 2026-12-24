@@ -4,21 +4,11 @@
 // cuadrícula. Cada tarjeta enseña lo que importa sin abrir nada: views en cada red, nota del hook y
 // ritmo de montaje. «Ver estilo» abre el análisis por piezas; «Analizar» lo crea.
 
+import { KPICard } from '@/components/os/DashboardKPICard'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { toast } from 'sonner'
-import {
-  AlertTriangle,
-  Camera,
-  Clock,
-  Film,
-  Loader2,
-  MonitorPlay,
-  ScanLine,
-  Smartphone,
-  Sparkles,
-  Wand2,
-} from 'lucide-react'
+import { AlertTriangle, Camera, Film, Loader2, MonitorPlay, ScanLine, Smartphone, Wand2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { useTenant, useTenantId } from '@/lib/tenant-context'
 import { formatNumber, cn } from '@/lib/utils'
@@ -28,7 +18,7 @@ import { ReelAnalysisView, type AnalisisReelUI } from '@/components/social/ReelA
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Skeleton } from '@/components/ui/skeleton'
-import { CabeceraPagina, ChipNota, Kpi, TarjetaPlataforma, UMBRALES_HOOK } from '@/components/video/SeccionVideo'
+import { CabeceraPagina, ChipNota, TarjetaPlataforma, UMBRALES_HOOK } from '@/components/video/SeccionVideo'
 import { GraficaHookViews, GraficaViewsCortos, type PuntoCorto } from '@/components/video/GraficasVideo'
 
 type Reel = {
@@ -249,27 +239,17 @@ export function ShortFormWorkspace() {
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-        <Kpi
-          icon={ScanLine}
-          etiqueta="Analizados"
-          valor={`${formatNumber(analizados)}/${formatNumber(reels.length)}`}
-          pista="con hook, ritmo y montaje"
-          color="text-primary"
+        <KPICard
+          title="Analizados"
+          value={`${formatNumber(analizados)}/${formatNumber(reels.length)}`}
+          description="con hook, ritmo y montaje"
         />
-        <Kpi
-          icon={Sparkles}
-          etiqueta="Nota media del hook"
-          valor={notaMedia == null ? '—' : String(notaMedia)}
-          pista="heurística, sobre los analizados"
-          color="text-amber-400"
+        <KPICard
+          title="Nota media del hook"
+          value={notaMedia == null ? '—' : String(notaMedia)}
+          description="heurística, sobre los analizados"
         />
-        <Kpi
-          icon={Clock}
-          etiqueta="Shorts en cola"
-          valor={formatNumber(enCola)}
-          pista="saldrán solos en YouTube"
-          color="text-red-400"
-        />
+        <KPICard title="Shorts en cola" value={formatNumber(enCola)} description="saldrán solos en YouTube" />
       </div>
 
       {!cargando && serie.length >= 2 && (

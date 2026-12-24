@@ -294,7 +294,7 @@ export default function BibliotecaPage() {
               {filtered.map((c) => (
                 <div
                   key={c.id}
-                  className={`lift rounded-lg border p-4 flex flex-col gap-3 ${c.library_shared ? 'border-border bg-card/50 hover:border-brand-500/40' : 'border-amber-700/40 bg-card/30'}`}
+                  className={`card-interactive rounded-lg border p-4 flex flex-col gap-3 ${c.library_shared ? 'border-border bg-card/50 hover:border-brand-500/40' : 'border-amber-700/40 bg-card/30'}`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -379,7 +379,7 @@ export default function BibliotecaPage() {
               {roleplays.map((r) => (
                 <div
                   key={r.id}
-                  className="lift rounded-lg border border-border bg-card/50 p-4 flex flex-col gap-3 hover:border-brand-500/40"
+                  className="card-interactive rounded-lg border border-border bg-card/50 p-4 flex flex-col gap-3 hover:border-brand-500/40"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -523,7 +523,7 @@ export default function BibliotecaPage() {
                   <button
                     onClick={saveRoleplay}
                     disabled={savingRp}
-                    className="flex items-center gap-2 px-3 py-2 text-sm bg-brand-600 text-white rounded-lg disabled:opacity-50"
+                    className="flex items-center gap-2 px-3 py-2 text-sm bg-primary text-primary-foreground rounded-lg disabled:opacity-50"
                   >
                     {savingRp ? (
                       <>

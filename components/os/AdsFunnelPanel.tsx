@@ -13,6 +13,7 @@ import {
   Legend,
   ResponsiveContainer,
 } from 'recharts'
+import { KPICard } from './DashboardKPICard'
 import { formatCurrency, formatNumber, formatPercent } from '@/lib/utils'
 import type { Campaign } from '@/lib/types/database'
 import { computeAdFunnel, div, perCampaign } from '@/lib/ads/funnel'
@@ -38,21 +39,21 @@ const alertText: Record<'ok' | 'warn' | 'bad', string> = {
 }
 
 // Los mismos KPI canónicos, en tarjetas que se adaptan al ancho disponible.
+const TONO = { ok: 'ok', warn: 'aviso', bad: 'mal' } as const
+
 type HeroStat = { label: string; value: string; hint?: string; alert?: AlertState }
 
 function HeroRow({ stats }: { stats: HeroStat[] }) {
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
       {stats.map((s) => (
-        <div key={s.label} className="dashboard-card p-5">
-          <p className="text-xs text-muted-foreground">{s.label}</p>
-          <p
-            className={`mt-3 font-display text-3xl tabular-nums font-semibold tracking-tight ${s.alert ? alertText[s.alert] : 'text-foreground'}`}
-          >
-            {s.value}
-          </p>
-          {s.hint && <p className="text-2xs text-muted-foreground mt-0.5">{s.hint}</p>}
-        </div>
+        <KPICard
+          key={s.label}
+          title={s.label}
+          value={s.value}
+          description={s.hint}
+          tone={s.alert ? TONO[s.alert] : undefined}
+        />
       ))}
     </div>
   )

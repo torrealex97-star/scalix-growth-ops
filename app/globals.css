@@ -21,11 +21,6 @@
 }
 
 :root {
-  --pink-primary: #c9477a;
-  --pink-light: #e8729a;
-  --dark-bg: #0f0f1a;
-  --dark-card: #1a1a2e;
-  --dark-border: #2a2a3e;
   /* Neutro de marca para integraciones sin color propio (STD-02(b)): token en vez de hex suelto
      en el componente. Mismo gris que el fallback anterior (#8b8b93) para no cambiar el diseño. */
   --brand-fallback: 240 4% 56%;
@@ -49,8 +44,7 @@
 /* Fase 10 — branding por tenant: WDC (women-digital-closer) usa acento rosa en vez del azul por
    defecto. app/[tenant]/layout.tsx pone data-accent="pink" en <html> según
    tenants.settings.branding.accent (ver supabase/migrations/20260912110000_tenant_branding.sql).
-   Misma rampa de 11 pasos que --brand-*, derivada de los tokens --pink-primary/--pink-light ya
-   existentes (antes definidos pero sin usar en ningún componente). */
+   Misma rampa de 11 pasos que --brand-*, derivada del rosa de la marca. */
 [data-accent='pink'] {
   --brand-50: 338 73% 97%;
   --brand-100: 339 74% 94%;
@@ -102,71 +96,18 @@ body {
 .recharts-tooltip-wrapper .recharts-default-tooltip {
   background: hsl(var(--popover)) !important;
   border: 1px solid hsl(var(--border)) !important;
-  border-radius: 10px !important;
+  border-radius: var(--radius) !important;
   color: hsl(var(--popover-foreground)) !important;
 }
 
-/* ── Utilidades de marca Growth Ops ── */
-/* Texto "cromado" para titulares clave */
-.text-chrome {
-  background: linear-gradient(180deg, #ffffff 0%, #cfe6ff 45%, #7fbaf0 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  color: transparent;
-}
-/* Glow eléctrico sutil (usar con moderación en CTAs/tarjetas destacadas) */
-.brand-glow {
-  box-shadow:
-    0 0 0 1px hsl(var(--primary) / 0.25),
-    0 0 28px -6px hsl(var(--primary) / 0.5);
-}
-.font-display {
-  font-family: var(--font-display), 'Space Grotesk', Inter, sans-serif;
-  letter-spacing: -0.01em;
-}
-
 /* ── Microinteracciones (profesionalismo: hover/press/focus) ── */
-/* Tarjeta interactiva: se eleva y realza el borde al pasar el ratón. */
+/* Tarjeta que se puede pulsar o arrastrar: solo cambia el borde. */
 .card-interactive {
   cursor: pointer;
-  transition:
-    transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1),
-    box-shadow 0.22s ease,
-    border-color 0.2s ease,
-    background-color 0.2s ease;
-  will-change: transform;
+  transition: border-color 0.15s ease;
 }
 .card-interactive:hover {
-  transform: translateY(-3px);
-  border-color: hsl(var(--primary) / 0.45);
-  box-shadow:
-    0 12px 34px -16px rgba(0, 0, 0, 0.65),
-    0 0 0 1px hsl(var(--primary) / 0.12),
-    0 0 22px -10px hsl(var(--primary) / 0.35);
-}
-.card-interactive:active {
-  transform: translateY(-1px);
-}
-
-/* Elevación ligera sin cambiar borde (para stat-cards, etc.) */
-.lift {
-  transition:
-    transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1),
-    box-shadow 0.22s ease;
-  will-change: transform;
-}
-.lift:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 12px 30px -16px rgba(0, 0, 0, 0.6);
-}
-
-/* Micro "press" para botones/tarjetas pulsables */
-.press {
-  transition: transform 0.12s ease;
-}
-.press:active {
-  transform: scale(0.97);
+  border-color: hsl(var(--foreground) / 0.3);
 }
 
 /* Foco visible accesible (teclado) con color de marca */
@@ -174,7 +115,7 @@ body {
   outline: none;
   box-shadow:
     0 0 0 2px hsl(var(--background)),
-    0 0 0 4px hsl(var(--primary) / 0.55);
+    0 0 0 4px hsl(var(--ring));
   border-radius: 8px;
 }
 
@@ -196,66 +137,65 @@ label[for] {
     transition-duration: 0.001ms !important;
     scroll-behavior: auto !important;
   }
-  .card-interactive:hover,
-  .lift:hover {
-    transform: none;
-  }
 }
 
-/* Growth Ops design tokens. */
+/* Sistema visual (ficha M-01): neutros sin tinte, borde fino y esquinas de 8 px. El color de marca queda para
+   enlaces, foco y selección; el botón principal es negro o blanco según el tema. */
 :root {
-  --background: 210 40% 99%;
-  --foreground: 222 47% 11%;
+  --background: 0 0% 100%;
+  --foreground: 0 0% 9%;
   --card: 0 0% 100%;
-  --card-foreground: 222 47% 11%;
+  --card-foreground: 0 0% 9%;
   --popover: 0 0% 100%;
-  --popover-foreground: 222 47% 11%;
-  --primary: 205 100% 48%;
+  --popover-foreground: 0 0% 9%;
+  --primary: 0 0% 9%;
   --primary-foreground: 0 0% 100%;
-  --secondary: 210 40% 96%;
-  --secondary-foreground: 222 47% 11%;
-  --muted: 210 40% 96%;
-  --muted-foreground: 215 16% 47%;
-  --accent: 205 100% 96%;
-  --accent-foreground: 205 100% 30%;
+  --secondary: 0 0% 95%;
+  --secondary-foreground: 0 0% 9%;
+  --muted: 0 0% 95%;
+  --muted-foreground: 0 0% 40%;
+  --accent: 0 0% 95%;
+  --accent-foreground: 0 0% 9%;
   --destructive: 0 72% 51%;
   --destructive-foreground: 0 0% 100%;
-  --border: 214 32% 91%;
-  --input: 214 32% 91%;
-  --ring: 205 100% 48%;
-  --radius: 0.75rem;
+  --border: 0 0% 90%;
+  --input: 0 0% 90%;
+  --ring: var(--brand-600);
+  --radius: 0.5rem;
+  /* Estado. Un tono por tema para que se lean igual sobre blanco y sobre negro. */
+  --ok: 133 41% 32%;
+  --aviso: 31 100% 32%;
+  --mal: 358 66% 48%;
 }
 
 .dark {
-  --background: 240 5% 4%;
-  --foreground: 0 0% 100%;
-  --card: 240 4% 8%;
-  --card-foreground: 0 0% 100%;
-  --popover: 240 4% 8%;
-  --popover-foreground: 0 0% 100%;
-  --primary: 0 0% 100%;
-  --primary-foreground: 240 5% 4%;
-  --secondary: 240 4% 12%;
-  --secondary-foreground: 0 0% 100%;
-  --muted: 240 4% 12%;
-  --muted-foreground: 240 5% 63%;
-  --accent: 240 4% 15%;
-  --accent-foreground: 0 0% 100%;
+  --background: 0 0% 4%;
+  --foreground: 0 0% 93%;
+  --card: 0 0% 4%;
+  --card-foreground: 0 0% 93%;
+  --popover: 0 0% 7%;
+  --popover-foreground: 0 0% 93%;
+  --primary: 0 0% 93%;
+  --primary-foreground: 0 0% 4%;
+  --secondary: 0 0% 12%;
+  --secondary-foreground: 0 0% 93%;
+  --muted: 0 0% 12%;
+  --muted-foreground: 0 0% 63%;
+  --accent: 0 0% 12%;
+  --accent-foreground: 0 0% 93%;
   --destructive: 0 62.8% 40%;
   --destructive-foreground: 0 0% 98%;
-  --border: 240 5% 16%;
-  --input: 240 5% 16%;
-  --ring: 0 0% 100%;
-  --radius: 1rem;
+  --border: 0 0% 18%;
+  --input: 0 0% 18%;
+  --ring: var(--brand-400);
+  --ok: 131 43% 57%;
+  --aviso: 39 100% 57%;
+  --mal: 358 100% 69%;
 }
 
-.scalix-card {
-  border: 1px solid #26262a;
-  border-radius: 16px;
-  background: #141416;
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.03) inset,
-    0 8px 24px rgba(0, 0, 0, 0.3);
+/* Los enlaces de marca usan tonos claros pensados para fondo negro: sobre blanco se oscurecen. */
+html:not(.dark) :is(.text-brand-200, .text-brand-300, .text-brand-400, .text-brand-500) {
+  color: hsl(var(--brand-700));
 }
 
 /* Loading skeleton */
@@ -269,7 +209,7 @@ label[for] {
 }
 
 .skeleton {
-  background: linear-gradient(90deg, #1a1a2e 25%, #222238 50%, #1a1a2e 75%);
+  background: linear-gradient(90deg, hsl(var(--muted)) 25%, hsl(var(--border)) 50%, hsl(var(--muted)) 75%);
   background-size: 200% 100%;
   animation: shimmer 1.5s infinite;
   border-radius: 8px;
@@ -361,21 +301,11 @@ label[for] {
 
 /* Shared dashboard surfaces: typography and tenant accents remain inherited. */
 @layer components {
-  .dashboard-surface {
-    --card: 220 16% 98%;
-    --border: 220 12% 89%;
-  }
-  .dark .dashboard-surface {
-    --card: 225 12% 12%;
-    --border: 225 10% 19%;
-    --muted: 225 10% 16%;
-  }
   .dashboard-card {
     min-width: 0;
-    border: 1px solid hsl(var(--border) / 0.35);
-    border-radius: 1rem;
+    border: 1px solid hsl(var(--border));
+    border-radius: var(--radius);
     background: hsl(var(--card));
-    box-shadow: 0 2px 8px hsl(0 0% 0% / 0.025);
   }
   .dashboard-surface h1,
   .dashboard-surface h2,

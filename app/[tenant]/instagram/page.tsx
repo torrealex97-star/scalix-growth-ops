@@ -1,4 +1,5 @@
 'use client'
+import { KPICard } from '@/components/os/DashboardKPICard'
 import { useSesion, useTenant, useTenantId } from '@/lib/tenant-context'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -17,12 +18,10 @@ import {
   Eye,
   Users,
   UserPlus,
-  TrendingUp,
   Sparkles,
   FileText,
   ExternalLink,
   AlertTriangle,
-  Clock,
 } from 'lucide-react'
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, BarChart, Bar } from 'recharts'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -439,93 +438,33 @@ export default function InstagramPage() {
       {/* KPIs de la plataforma seleccionada */}
       {platform === 'all' && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <Kpi
-            icon={<Users className="w-4 h-4 text-pink-400" />}
-            label="Seguidores"
-            value={nf(latest?.followers_count)}
-          />
-          <Kpi
-            icon={<TrendingUp className="w-4 h-4 text-emerald-400" />}
-            label="Crecimiento 30d"
-            value={`${growth30 >= 0 ? '+' : ''}${nf(growth30)}`}
-          />
-          <Kpi
-            icon={<Eye className="w-4 h-4 text-sky-400" />}
-            label="Alcance acumulado por reel"
-            value={nf(totalReach)}
-          />
-          <Kpi
-            icon={<Sparkles className="w-4 h-4 text-brand-400" />}
-            label="Reels analizados"
-            value={`${analyzed}/${media.length}`}
-          />
+          <KPICard title="Seguidores" value={nf(latest?.followers_count)} />
+          <KPICard title="Crecimiento 30d" value={`${growth30 >= 0 ? '+' : ''}${nf(growth30)}`} />
+          <KPICard title="Alcance acumulado por reel" value={nf(totalReach)} />
+          <KPICard title="Reels analizados" value={`${analyzed}/${media.length}`} />
         </div>
       )}
       {platform === 'instagram' && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <Kpi
-            icon={<Users className="w-4 h-4 text-pink-400" />}
-            label="Seguidores"
-            value={nf(latest?.followers_count)}
-          />
-          <Kpi
-            icon={<TrendingUp className="w-4 h-4 text-emerald-400" />}
-            label="Crecimiento 30d"
-            value={`${growth30 >= 0 ? '+' : ''}${nf(growth30)}`}
-          />
-          <Kpi
-            icon={<Eye className="w-4 h-4 text-sky-400" />}
-            label="Alcance acumulado por reel"
-            value={nf(totalReach)}
-          />
-          <Kpi
-            icon={<Heart className="w-4 h-4 text-pink-400" />}
-            label="Likes totales"
-            value={nf(media.reduce((s, m) => s + m.likes, 0))}
-          />
+          <KPICard title="Seguidores" value={nf(latest?.followers_count)} />
+          <KPICard title="Crecimiento 30d" value={`${growth30 >= 0 ? '+' : ''}${nf(growth30)}`} />
+          <KPICard title="Alcance acumulado por reel" value={nf(totalReach)} />
+          <KPICard title="Likes totales" value={nf(media.reduce((s, m) => s + m.likes, 0))} />
         </div>
       )}
       {platform === 'facebook' && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <Kpi
-            icon={<Share2 className="w-4 h-4 text-blue-400" />}
-            label="Reels en Facebook"
-            value={nf(facebookMatchedCount)}
-          />
-          <Kpi
-            icon={<Eye className="w-4 h-4 text-blue-400" />}
-            label="Views Facebook (total)"
-            value={nf(fbMedia.reduce((s, f) => s + f.views, 0))}
-          />
-          <Kpi
-            icon={<Heart className="w-4 h-4 text-blue-400" />}
-            label="Likes Facebook (total)"
-            value={nf(fbMedia.reduce((s, f) => s + f.likes, 0))}
-          />
+          <KPICard title="Reels en Facebook" value={nf(facebookMatchedCount)} />
+          <KPICard title="Views Facebook (total)" value={nf(fbMedia.reduce((s, f) => s + f.views, 0))} />
+          <KPICard title="Likes Facebook (total)" value={nf(fbMedia.reduce((s, f) => s + f.likes, 0))} />
         </div>
       )}
       {platform === 'youtube' && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <Kpi
-            icon={<Play className="w-4 h-4 text-red-500" />}
-            label="Shorts en YouTube"
-            value={nf(youtubeUploadedCount)}
-          />
-          <Kpi
-            icon={<Eye className="w-4 h-4 text-red-400" />}
-            label="Views YouTube (total)"
-            value={nf(youtubeTotalViews)}
-          />
-          <Kpi
-            icon={<Heart className="w-4 h-4 text-red-400" />}
-            label="Likes YouTube (total)"
-            value={nf(youtube.reduce((s, y) => s + (y.likes || 0), 0))}
-          />
-          <Kpi
-            icon={<Clock className="w-4 h-4 text-amber-400" />}
-            label="Pendientes de subir (backfill)"
-            value={nf(youtubePendingCount)}
-          />
+          <KPICard title="Shorts en YouTube" value={nf(youtubeUploadedCount)} />
+          <KPICard title="Views YouTube (total)" value={nf(youtubeTotalViews)} />
+          <KPICard title="Likes YouTube (total)" value={nf(youtube.reduce((s, y) => s + (y.likes || 0), 0))} />
+          <KPICard title="Pendientes de subir (backfill)" value={nf(youtubePendingCount)} />
         </div>
       )}
       {platform === 'youtube' && <ShortsEnCola items={media.filter((m) => matchYoutube(m)?.status === 'pending')} />}
@@ -873,26 +812,10 @@ export default function InstagramPage() {
       {tab === 'conversaciones' && (
         <div className="space-y-4">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <Kpi
-              icon={<MessageCircle className="w-4 h-4 text-pink-400" />}
-              label="Conversaciones (últ. sync)"
-              value={nf(convos[convos.length - 1]?.total_conversations)}
-            />
-            <Kpi
-              icon={<Users className="w-4 h-4 text-sky-400" />}
-              label="Personas"
-              value={nf(convos[convos.length - 1]?.unique_people)}
-            />
-            <Kpi
-              icon={<MessageCircle className="w-4 h-4 text-brand-400" />}
-              label="Mensajes"
-              value={nf(convos[convos.length - 1]?.total_messages)}
-            />
-            <Kpi
-              icon={<UserPlus className="w-4 h-4 text-emerald-400" />}
-              label="Nuevos seguidores (hoy)"
-              value={`+${nf(latest?.new_follows)}`}
-            />
+            <KPICard title="Conversaciones (últ. sync)" value={nf(convos[convos.length - 1]?.total_conversations)} />
+            <KPICard title="Personas" value={nf(convos[convos.length - 1]?.unique_people)} />
+            <KPICard title="Mensajes" value={nf(convos[convos.length - 1]?.total_messages)} />
+            <KPICard title="Nuevos seguidores (hoy)" value={`+${nf(latest?.new_follows)}`} />
           </div>
           {convos.length > 0 && (
             <ChartCard title="Conversaciones en el tiempo">
@@ -1116,17 +1039,6 @@ export default function InstagramPage() {
   )
 }
 
-function Kpi({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
-  return (
-    <div className="dashboard-card bg-card/50 p-4">
-      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-        {icon}
-        {label}
-      </div>
-      <p className="text-2xl font-bold text-foreground mt-1">{value}</p>
-    </div>
-  )
-}
 const PLATFORM_COLORS = {
   brand: { active: 'border-brand-500 bg-brand-500/10', icon: 'text-brand-400' },
   pink: { active: 'border-pink-500 bg-pink-500/10', icon: 'text-pink-400' },

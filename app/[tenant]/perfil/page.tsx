@@ -128,7 +128,11 @@ export default function PerfilPage() {
           </div>
         </div>
         <div className="flex justify-end">
-          <Button onClick={changePassword} disabled={saving} className="bg-brand-600 hover:bg-brand-500 text-white">
+          <Button
+            onClick={changePassword}
+            disabled={saving}
+            className="bg-primary hover:bg-primary/90 text-primary-foreground"
+          >
             {saving ? (
               <>
                 <Loader2 className="w-4 h-4 mr-2 animate-spin" />

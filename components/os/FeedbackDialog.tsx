@@ -254,7 +254,7 @@ export function FeedbackDialog() {
                 <Button
                   onClick={submit}
                   disabled={submitting}
-                  className="bg-brand-600 hover:bg-brand-500 text-white gap-1.5"
+                  className="bg-primary hover:bg-primary/90 text-primary-foreground gap-1.5"
                 >
                   {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                   Enviar

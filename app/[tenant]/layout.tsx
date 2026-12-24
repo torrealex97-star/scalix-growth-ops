@@ -347,7 +347,7 @@ export default function TenantLayout({ children }: { children: React.ReactNode }
             <button
               type="button"
               onClick={() => setIntento((n) => n + 1)}
-              className="rounded-md bg-brand-600 px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               Reintentar
             </button>

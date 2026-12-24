@@ -1,5 +1,6 @@
 'use client'
 
+import { KPICard } from '@/components/os/DashboardKPICard'
 import { Skeleton } from '@/components/ui/skeleton'
 
 import { fetchAllRows } from '@/lib/supabase/paginate'
@@ -9,7 +10,7 @@ import { QualificationInsights } from '@/components/os/QualificationInsights'
 
 import { useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { BarChart3, PhoneCall, Wallet, Trophy, Undo2, Gauge, ClipboardList, ListChecks } from 'lucide-react'
+import { BarChart3 } from 'lucide-react'
 import { cuentaComoVenta } from '@/lib/analytics'
 import { formatCurrency, formatPercent } from '@/lib/utils'
 import { PeriodFilterBar } from '@/components/os/PeriodFilterBar'
@@ -86,34 +87,10 @@ function pct(curr: number, base: number): string {
 }
 
 const ACTIVE_APPT_STATUSES = ['scheduled', 'confirmed', 'show', 'completed', 'rescheduled']
-const CANCELLED_APPT_STATUSES = ['cancelled', 'cancelled_admin', 'cancelled_lead']
 // Agendadas: citas que todavía faltan por hacerse (no confundir con el status
 // 'reserva', que significa que el lead ya pagó la reserva/depósito).
 const PROGRAMADA_APPT_STATUSES = ['scheduled', 'confirmed', 'rescheduled', 'seguimiento']
 const REFUND_SALE_STATUSES = ['refunded', 'partial_refund', 'chargeback']
-
-function KPICard({
-  title,
-  value,
-  icon: Icon,
-  description,
-}: {
-  title: string
-  value: string
-  icon: React.ElementType
-  description?: string
-}) {
-  return (
-    <div className="min-w-0 border-b border-border/70 p-4 sm:border-r">
-      <div className="flex items-center gap-2 mb-2">
-        <Icon className="w-4 h-4 text-brand-400" />
-        <span className="text-xs uppercase tracking-wider text-muted-foreground">{title}</span>
-      </div>
-      <div className="font-display text-2xl font-semibold tracking-tight tabular-nums text-foreground">{value}</div>
-      {description && <p className="text-xs text-muted-foreground mt-1">{description}</p>}
-    </div>
-  )
-}
 
 function VentasMetricasCompleta() {
   const tenant = useTenant()
@@ -728,38 +705,30 @@ function VentasMetricasCompleta() {
             <h2 className="text-xs uppercase tracking-wider text-muted-foreground mb-3">
               Volúmenes — periodo seleccionado
             </h2>
-            <div className="grid grid-cols-1 overflow-hidden dashboard-card bg-card/30 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {tracking.pipe && (
                 <KPICard
                   title="Pipe Value"
                   value={formatCurrency(metrics.pipeValue)}
-                  icon={Gauge}
                   description="valor en citas activas"
                 />
               )}
               <KPICard
                 title="Pendientes de resolver"
                 value={String(metrics.programadas)}
-                icon={ClipboardList}
                 description="citas agendadas sin resolver"
               />
               {tracking.seguimientos && (
                 <KPICard
                   title="Seguimientos"
                   value={String(metrics.seguimientos)}
-                  icon={ListChecks}
                   description="agendas marcadas en seguimiento"
                 />
               )}
               {tracking.depositos && (
-                <KPICard
-                  title="Depósitos"
-                  value={String(metrics.deposits)}
-                  icon={Wallet}
-                  description="Resultado: depósito"
-                />
+                <KPICard title="Depósitos" value={String(metrics.deposits)} description="Resultado: depósito" />
               )}
-              {tracking.refunds && <KPICard title="Refunds" value={String(metrics.refunds)} icon={Undo2} />}
+              {tracking.refunds && <KPICard title="Refunds" value={String(metrics.refunds)} />}
             </div>
           </div>
 
@@ -769,41 +738,35 @@ function VentasMetricasCompleta() {
               <h2 className="text-xs uppercase tracking-wider text-muted-foreground">Tasas de conversión</h2>
               <CitasSinMarcar n={metrics.asistencia.sinMarcar} />
             </div>
-            <div className="grid grid-cols-1 overflow-hidden dashboard-card bg-card/30 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <KPICard
                 title="Asistencia"
                 value={tasa(metrics.asistencia.valor)}
-                icon={PhoneCall}
                 description={`${metrics.asistencia.asistidas} de ${metrics.asistencia.resueltas} con resultado${tipoNegocio ? ` · objetivo ≥ ${OBJETIVO_ASISTENCIA[tipoNegocio]} %` : ''}`}
               />
               <KPICard
                 title="No-show"
                 value={tasa(metrics.resultado.pctNoShow)}
-                icon={PhoneCall}
                 description={`${metrics.resultado.noPresentadas} de ${metrics.resultado.resueltas} con resultado`}
               />
               <KPICard
                 title="Cancelación"
                 value={tasa(metrics.resultado.pctCancelacion)}
-                icon={Undo2}
                 description={`${metrics.resultado.canceladas} de ${metrics.resultado.agendas} agendas`}
               />
               <KPICard
                 title="Cierre sobre asistidas"
                 value={tasa(metrics.cierre.sobreAsistidas)}
-                icon={Trophy}
                 description={`${metrics.cierre.ventas} ventas de ${metrics.cierre.asistidas} asistidas`}
               />
               <KPICard
                 title="Cierre sobre agendas"
                 value={tasa(metrics.cierre.sobreAgendas)}
-                icon={Trophy}
                 description={`${metrics.cierre.ventas} ventas de ${metrics.cierre.agendasTotales} agendas ya pasadas, canceladas incluidas`}
               />
               <KPICard
                 title="Cierre sobre ofertas"
                 value={tasa(metrics.cierre.sobreOfertas)}
-                icon={Trophy}
                 description={
                   metrics.cierre.motivoOfertas ?? `${metrics.cierre.ventas} ventas de ${metrics.cierre.ofertas} ofertas`
                 }
@@ -811,7 +774,6 @@ function VentasMetricasCompleta() {
               <KPICard
                 title="% del pipeline cerrado"
                 value={pct(metrics.closedValue, metrics.pipeValue)}
-                icon={Gauge}
                 description="valor cerrado / Pipe Value"
               />
             </div>
@@ -922,9 +884,9 @@ function VentasMetricasCompleta() {
                 Agendas por región — periodo seleccionado{' '}
                 <span className="normal-case text-muted-foreground/70">(solo visible para ti)</span>
               </h2>
-              <div className="grid grid-cols-1 overflow-hidden dashboard-card bg-card/30 sm:grid-cols-2 lg:grid-cols-5">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
                 {regionBreakdown.map((r) => (
-                  <KPICard key={r.region} title={r.region} value={String(r.count)} icon={BarChart3} />
+                  <KPICard key={r.region} title={r.region} value={String(r.count)} />
                 ))}
               </div>
               <p className="text-xs text-muted-foreground mt-2">

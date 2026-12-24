@@ -318,7 +318,7 @@ export default function DropsPage() {
           <SearchBox value={q} onChange={setQ} placeholder="Buscar alumno..." className="w-64" />
           <button
             onClick={() => setShowNew(true)}
-            className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm bg-brand-600 text-white hover:bg-brand-500 whitespace-nowrap"
+            className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm bg-primary text-primary-foreground hover:bg-primary/90 whitespace-nowrap"
           >
             <Plus className="w-4 h-4" /> Nueva cancelación
           </button>
@@ -546,7 +546,7 @@ export default function DropsPage() {
               <button onClick={() => setShowNew(false)} className="px-3 py-2 text-sm text-muted-foreground">
                 Cancelar
               </button>
-              <button onClick={create} className="px-3 py-2 text-sm bg-brand-600 text-white rounded-lg">
+              <button onClick={create} className="px-3 py-2 text-sm bg-primary text-primary-foreground rounded-lg">
                 Crear
               </button>
             </div>

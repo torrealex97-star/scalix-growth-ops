@@ -3,16 +3,17 @@
 // Vídeos cortos › Shorts en YouTube: qué reels ya están en YouTube, cuáles esperan en cola (con el
 // título y la descripción que llevarán) y cuáles fallaron y por qué.
 
+import { KPICard } from '@/components/os/DashboardKPICard'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, CheckCircle2, Clock, ExternalLink, Eye, Heart, MonitorPlay, XCircle } from 'lucide-react'
+import { AlertTriangle, ExternalLink, Eye, Heart, MonitorPlay, XCircle } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { useTenant, useTenantId } from '@/lib/tenant-context'
 import { formatNumber } from '@/lib/utils'
 import { ShortsEnCola } from '@/components/social/ShortsEnCola'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Skeleton } from '@/components/ui/skeleton'
-import { CabeceraPagina, Kpi } from '@/components/video/SeccionVideo'
+import { CabeceraPagina } from '@/components/video/SeccionVideo'
 import { GraficaViewsCortos } from '@/components/video/GraficasVideo'
 
 type Upload = {
@@ -104,15 +105,10 @@ export function ShortsYoutubeWorkspace() {
         </div>
       )}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi icon={CheckCircle2} etiqueta="Publicados" valor={formatNumber(subidos.length)} color="text-emerald-400" />
-        <Kpi
-          icon={Eye}
-          etiqueta="Views totales"
-          valor={compacto(subidos.reduce((s, u) => s + (u.views || 0), 0))}
-          color="text-red-400"
-        />
-        <Kpi icon={Clock} etiqueta="En cola" valor={formatNumber(enCola.length)} color="text-amber-400" />
-        <Kpi icon={XCircle} etiqueta="Fallidos" valor={formatNumber(fallidos.length)} color="text-red-400" />
+        <KPICard title="Publicados" value={formatNumber(subidos.length)} />
+        <KPICard title="Views totales" value={compacto(subidos.reduce((s, u) => s + (u.views || 0), 0))} />
+        <KPICard title="En cola" value={formatNumber(enCola.length)} />
+        <KPICard title="Fallidos" value={formatNumber(fallidos.length)} />
       </div>
 
       {cargando ? (

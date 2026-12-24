@@ -1,5 +1,6 @@
 'use client'
 
+import { KPICard } from '@/components/os/DashboardKPICard'
 import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
@@ -18,15 +19,6 @@ const dur = (ms: number | null) =>
       ? `${Math.round(ms / 1000)} s`
       : `${Math.floor(ms / 60_000)} min ${Math.round((ms % 60_000) / 1000)} s`
 
-function Kpi({ label, value, hint }: { label: string; value: string; hint?: string }) {
-  return (
-    <div className="dashboard-card p-4">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">{value}</p>
-      {hint && <p className="mt-0.5 text-2xs text-muted-foreground">{hint}</p>}
-    </div>
-  )
-}
 const Card = ({ title, children }: { title: string; children: React.ReactNode }) => (
   <section className="min-w-0 dashboard-card p-5">
     <h3 className="mb-4 text-sm font-semibold text-foreground">{title}</h3>
@@ -195,42 +187,42 @@ export default function AnaliticaPage() {
             </p>
           )}
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-6">
-            <Kpi label="Visitas" value={formatNumber(a.kpis.views)} />
-            <Kpi
-              label="Han empezado"
+            <KPICard title="Visitas" value={formatNumber(a.kpis.views)} />
+            <KPICard
+              title="Han empezado"
               value={formatNumber(a.kpis.starts)}
-              hint={a.kpis.startRate === null ? undefined : formatPercent(a.kpis.startRate * 100, 0)}
+              description={a.kpis.startRate === null ? undefined : formatPercent(a.kpis.startRate * 100, 0)}
             />
-            <Kpi
-              label="Completadas"
+            <KPICard
+              title="Completadas"
               value={formatNumber(a.kpis.completions)}
-              hint={
+              description={
                 a.kpis.completionRate === null
                   ? undefined
                   : `${formatPercent(a.kpis.completionRate * 100, 0)} de visitas`
               }
             />
-            <Kpi label="Abandonos" value={formatNumber(a.kpis.abandonments)} />
-            <Kpi
-              label="Tiempo medio"
+            <KPICard title="Abandonos" value={formatNumber(a.kpis.abandonments)} />
+            <KPICard
+              title="Tiempo medio"
               value={dur(a.kpis.avgCompletionMs)}
-              hint={`mediana ${dur(a.kpis.medianCompletionMs)}`}
+              description={`mediana ${dur(a.kpis.medianCompletionMs)}`}
             />
             {a.nps ? (
-              <Kpi
-                label="NPS"
+              <KPICard
+                title="NPS"
                 value={a.nps.score === null ? '—' : String(a.nps.score)}
-                hint={`${formatNumber(a.nps.responses)} respuestas`}
+                description={`${formatNumber(a.nps.responses)} respuestas`}
               />
             ) : a.rating ? (
-              <Kpi
-                label="Valoración media"
+              <KPICard
+                title="Valoración media"
                 value={(a.rating.average ?? 0).toFixed(1)}
-                hint={`${formatNumber(a.rating.responses)} respuestas`}
+                description={`${formatNumber(a.rating.responses)} respuestas`}
               />
             ) : (
-              <Kpi
-                label="Completan tras empezar"
+              <KPICard
+                title="Completan tras empezar"
                 value={
                   a.kpis.completionRateOfStarts === null ? '—' : formatPercent(a.kpis.completionRateOfStarts * 100, 0)
                 }
