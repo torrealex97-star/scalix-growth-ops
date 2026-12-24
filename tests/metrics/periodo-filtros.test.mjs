@@ -257,3 +257,10 @@ test('el juego estándar incluye los presets que pidió el usuario', () => {
   const r = getPeriodRange('3d', '', '')
   assert.equal(Math.round((r.to.getTime() - r.from.getTime() + 1) / 86400000), 3)
 })
+
+test('un filtro cambia la URL en el acto, sin pasar por el servidor (C-20)', () => {
+  // Con `router.replace`, recargar justo después de crear una campaña devolvía a la pestaña inicial.
+  const hook = readFileSync('lib/filters/use-url-filters.ts', 'utf8')
+  assert.match(hook, /window\.history\.replaceState\(/)
+  assert.doesNotMatch(hook, /useRouter/)
+})

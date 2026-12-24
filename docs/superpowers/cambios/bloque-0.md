@@ -197,3 +197,6 @@ van juntas.
 - **Antes:** la pantalla abre en atribución. Al crear una campaña seguías ahí y no veías la que acababas de crear.
 - **Después:** al crearla, pasa a la pestaña «Campañas», donde está la lista.
 - **Decisión:** aprobada por el dueño el 2026-12-24 y construida.
+- **Corrección tras la prueba en navegador:** la pestaña cambiaba después de pasar por el servidor, así que recargar justo
+  al ver «Campaña creada» devolvía a la inicial. Ahora la dirección cambia en el acto (`lib/filters/use-url-filters.ts`).
+  Reproducido antes y comprobado después con Next real en local.
