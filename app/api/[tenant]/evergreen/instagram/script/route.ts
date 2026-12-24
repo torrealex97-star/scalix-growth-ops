@@ -78,9 +78,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       testimonio,
       saveAsIdea,
       transcript: transcriptOverride,
+      caption: captionSuelto,
     } = await req.json()
-    if (!mediaId && !competitorMediaId && !socialPostId)
-      return NextResponse.json({ error: 'Falta mediaId, competitorMediaId o socialPostId' }, { status: 400 })
+    // Un vídeo del canal de YouTube no está en nuestras tablas: se trabaja solo con la transcripción pegada.
+    const conId = !!(mediaId || competitorMediaId || socialPostId)
+    if (!conId && !(typeof transcriptOverride === 'string' && transcriptOverride.trim()))
+      return NextResponse.json({ error: 'Pega antes la transcripción de la referencia' }, { status: 400 })
     const forcedCta = cta && CTA_CODES.includes(String(cta).toUpperCase()) ? String(cta).toUpperCase() : undefined
 
     const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
@@ -88,26 +91,36 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     if (!role || !ALLOWED_ROLES.includes(role)) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
     // Origen: reel propio (ig_media), de competencia (ig_competitor_media) o del radar (social_posts)
-    const source = mediaId
-      ? await sb
-          .from('ig_media')
-          .select('caption, transcript, ai_analysis, permalink')
-          .eq('id', mediaId)
-          .eq('tenant_id', t.tenantId)
-          .single()
-      : competitorMediaId
+    const source = !conId
+      ? {
+          data: {
+            caption: typeof captionSuelto === 'string' ? captionSuelto.slice(0, 2200) : null,
+            transcript: null,
+            ai_analysis: null,
+            permalink: null,
+          },
+          error: null,
+        }
+      : mediaId
         ? await sb
-            .from('ig_competitor_media')
+            .from('ig_media')
             .select('caption, transcript, ai_analysis, permalink')
-            .eq('id', competitorMediaId)
+            .eq('id', mediaId)
             .eq('tenant_id', t.tenantId)
             .single()
-        : await sb
-            .from('social_posts')
-            .select('caption, transcript, ai_analysis:analysis_json, permalink:post_url')
-            .eq('id', socialPostId)
-            .eq('tenant_id', t.tenantId)
-            .single()
+        : competitorMediaId
+          ? await sb
+              .from('ig_competitor_media')
+              .select('caption, transcript, ai_analysis, permalink')
+              .eq('id', competitorMediaId)
+              .eq('tenant_id', t.tenantId)
+              .single()
+          : await sb
+              .from('social_posts')
+              .select('caption, transcript, ai_analysis:analysis_json, permalink:post_url')
+              .eq('id', socialPostId)
+              .eq('tenant_id', t.tenantId)
+              .single()
     const media = source.data
     if (source.error || !media) return NextResponse.json({ error: 'Reel no encontrado' }, { status: 404 })
 

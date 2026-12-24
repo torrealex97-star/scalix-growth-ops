@@ -29,6 +29,9 @@ import {
   type Comprobacion,
   type VideoCanal,
 } from '@/lib/youtube/long-form'
+import { SacarClips } from '@/components/content/SacarClips'
+import { BotonVersion, EditorVersion, useReferenciasUsadas, type Referencia } from '@/components/social/HacerVersion'
+import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -64,6 +67,9 @@ export function LongFormWorkspace() {
   const [cargando, setCargando] = useState(true)
   const [orden, setOrden] = useState<Orden>('recientes')
   const [abierto, setAbierto] = useState<string | null>(null)
+  const [clipsDe, setClipsDe] = useState<VideoCanal | null>(null)
+  const [version, setVersion] = useState<Referencia | null>(null)
+  const { usadas, recargar } = useReferenciasUsadas()
 
   const cargar = useCallback(
     async (signal?: AbortSignal) => {
@@ -279,51 +285,76 @@ export function LongFormWorkspace() {
               const rev = revisiones.get(v.id)!
               const m = mult.get(v.id)
               return (
-                <button
+                <div
                   key={v.id}
-                  onClick={() => setAbierto(v.id)}
-                  className="flex flex-col overflow-hidden rounded-xl border border-border bg-card/50 text-left hover:border-brand-500/40"
+                  className="flex flex-col overflow-hidden rounded-xl border border-border bg-card/50 hover:border-brand-500/40"
                 >
-                  <div className="relative aspect-video w-full bg-muted">
-                    {v.miniatura && (
-                      // eslint-disable-next-line @next/next/no-img-element -- miniatura externa de YouTube, sin optimizar a propósito
-                      <img src={v.miniatura} alt="" className="h-full w-full object-cover" loading="lazy" />
-                    )}
-                    <span className="absolute bottom-1.5 right-1.5 rounded bg-black/75 px-1.5 py-0.5 text-3xs font-medium text-white">
-                      {formatoDuracion(v.duracionSeg)}
-                    </span>
-                  </div>
-                  <div className="flex flex-1 flex-col p-3">
-                    <p className="line-clamp-2 text-sm font-medium text-foreground">{v.titulo}</p>
-                    <p className="mt-0.5 text-3xs text-muted-foreground">{fecha(v.publicado)}</p>
-                    <div className="mt-2 flex flex-wrap gap-1.5 text-3xs">
-                      <span className="rounded-full bg-muted px-2 py-0.5 text-foreground">
-                        {compacto(v.views)} views
-                      </span>
-                      {m != null && (
-                        <span
-                          className={cn(
-                            'rounded-full px-2 py-0.5',
-                            m >= 2
-                              ? 'bg-emerald-500/15 text-emerald-400'
-                              : m < 0.5
-                                ? 'bg-red-500/10 text-red-300'
-                                : 'bg-muted text-muted-foreground'
-                          )}
-                          title="Views divididas entre la mediana del canal"
-                        >
-                          {multiplo(m)} tu mediana
-                        </span>
+                  <button onClick={() => setAbierto(v.id)} className="flex flex-1 flex-col text-left">
+                    <div className="relative aspect-video w-full bg-muted">
+                      {v.miniatura && (
+                        // eslint-disable-next-line @next/next/no-img-element -- miniatura externa de YouTube, sin optimizar a propósito
+                        <img src={v.miniatura} alt="" className="h-full w-full object-cover" loading="lazy" />
                       )}
-                      <ChipNota etiqueta="Packaging" nota={rev.nota} />
+                      <span className="absolute bottom-1.5 right-1.5 rounded bg-black/75 px-1.5 py-0.5 text-3xs font-medium text-white">
+                        {formatoDuracion(v.duracionSeg)}
+                      </span>
                     </div>
+                    <div className="flex flex-1 flex-col p-3">
+                      <p className="line-clamp-2 text-sm font-medium text-foreground">{v.titulo}</p>
+                      <p className="mt-0.5 text-3xs text-muted-foreground">{fecha(v.publicado)}</p>
+                      <div className="mt-2 flex flex-wrap gap-1.5 text-3xs">
+                        <span className="rounded-full bg-muted px-2 py-0.5 text-foreground">
+                          {compacto(v.views)} views
+                        </span>
+                        {m != null && (
+                          <span
+                            className={cn(
+                              'rounded-full px-2 py-0.5',
+                              m >= 2
+                                ? 'bg-emerald-500/15 text-emerald-400'
+                                : m < 0.5
+                                  ? 'bg-red-500/10 text-red-300'
+                                  : 'bg-muted text-muted-foreground'
+                            )}
+                            title="Views divididas entre la mediana del canal"
+                          >
+                            {multiplo(m)} lo normal
+                          </span>
+                        )}
+                        <ChipNota etiqueta="Packaging" nota={rev.nota} />
+                      </div>
+                    </div>
+                  </button>
+                  <div className="flex flex-wrap gap-2 px-3 pb-3">
+                    <Button variant="outline" size="sm" onClick={() => setClipsDe(v)}>
+                      Sacar clips
+                    </Button>
+                    <BotonVersion
+                      compacto
+                      usadas={usadas}
+                      onAbrir={setVersion}
+                      referencia={{
+                        origen: 'youtube',
+                        id: v.id,
+                        permalink: `https://www.youtube.com/watch?v=${v.id}`,
+                        autor: null,
+                        caption: v.titulo,
+                        thumbnail: v.miniatura,
+                        transcript: null,
+                        vistas: v.views,
+                        multiplo: m ?? null,
+                      }}
+                    />
                   </div>
-                </button>
+                </div>
               )
             })}
           </div>
         </>
       )}
+
+      {clipsDe && <SacarClips video={clipsDe} onCerrar={() => setClipsDe(null)} />}
+      {version && <EditorVersion referencia={version} recargarUsadas={recargar} onCerrar={() => setVersion(null)} />}
 
       {abiertoVideo && abiertoRev && (
         <Dialog open onOpenChange={(o) => !o && setAbierto(null)}>

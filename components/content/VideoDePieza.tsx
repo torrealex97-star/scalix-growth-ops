@@ -6,7 +6,7 @@ import { Play } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { bunnyConfigurado, subirVideoABunny } from '@/components/vsl/subirABunny'
-import { audioEnTrozos } from '@/components/content/audioDeVideo'
+import { pedirPalabras } from '@/components/content/pedirPalabras'
 import {
   duracionFinal,
   leerCortes,
@@ -15,10 +15,8 @@ import {
   proponerCortes,
   subtitulosSrt,
   TEXTO_MOTIVO,
-  unirTrozos,
   type CortesGuardados,
 } from '@/lib/content/cortes'
-import type { Palabra } from '@/lib/social/reel-style'
 import { createClient } from '@/lib/supabase/client'
 
 type Guardado = { video_url: string | null; video_thumbnail_url: string | null; cortes: CortesGuardados | null }
@@ -100,29 +98,14 @@ export function VideoDePieza({
   }, [ocupado])
 
   const guardar = async (cambios: Record<string, unknown>) => {
-    const { data, error: e } = await createClient().from('content_items').update(cambios).eq('id', piezaId).select('id')
+    const { data, error } = await createClient().from('content_items').update(cambios).eq('id', piezaId).select('id')
     // Sin permiso, la base de datos no da error: devuelve cero filas.
-    if (e || !data?.length) throw new Error('No se pudo guardar en la pieza. Revisa tu conexión o tus permisos.')
+    if (error || !data?.length) throw new Error('No se pudo guardar en la pieza. Revisa tu conexión o tus permisos.')
   }
 
   const buscarCortes = async (file: File) => {
-    setAnalisis('Escuchando el vídeo…')
     try {
-      const { duracion, trozos } = await audioEnTrozos(file)
-      const medidos: { desde: number; palabras: Palabra[] }[] = []
-      for (const [i, t] of trozos.entries()) {
-        if (trozos.length > 1) setAnalisis(`Escuchando el vídeo: parte ${i + 1} de ${trozos.length}…`)
-        const r = await fetch(`/api/${tenant}/evergreen/contenido/palabras`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'audio/wav' },
-          body: t.wav,
-        })
-        const j = (await r.json().catch(() => ({}))) as { palabras?: Palabra[]; error?: string }
-        if (!r.ok || !j.palabras) throw new Error(j.error || 'No se pudo transcribir el audio.')
-        medidos.push({ desde: t.desde, palabras: j.palabras })
-      }
-      const palabras = unirTrozos(medidos)
-      if (!palabras.length) throw new Error('No se oye a nadie hablando en este vídeo.')
+      const { duracion, palabras } = await pedirPalabras(tenant, file, setAnalisis)
       const cortes: CortesGuardados = { version: 1, duracion, palabras, cortes: proponerCortes(palabras, duracion) }
       await guardar({ video_cuts: cortes })
       setG((p) => p && { ...p, cortes })

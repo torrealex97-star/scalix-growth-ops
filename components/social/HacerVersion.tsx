@@ -21,7 +21,7 @@ import { activeUserNamesQuery } from '@/lib/users'
 import { cn, formatNumber } from '@/lib/utils'
 
 export type Referencia = {
-  origen: 'propio' | 'competidor' | 'radar'
+  origen: 'propio' | 'competidor' | 'radar' | 'youtube'
   id: string
   permalink: string | null
   autor: string | null
@@ -36,7 +36,9 @@ export type Referencia = {
 
 type Pieza = { id: string; status: string }
 const PAGINA = 1000
-const ID_API = { propio: 'mediaId', competidor: 'competitorMediaId', radar: 'socialPostId' } as const
+// Un vídeo del canal no está en nuestras tablas: al servidor solo se le manda su texto.
+const ID_API = { propio: 'mediaId', competidor: 'competitorMediaId', radar: 'socialPostId', youtube: null } as const
+const SIN_TRANSCRIBIR = new Set<Referencia['origen']>(['radar', 'youtube'])
 
 /** Referencias que ya tienen pieza en Contenido (las que esta persona puede ver). */
 export function useReferenciasUsadas() {
@@ -138,7 +140,7 @@ export function EditorVersion({
   const [gancho, setGancho] = useState('')
   const [guion, setGuion] = useState('')
   const [caption, setCaption] = useState('')
-  const [tipo, setTipo] = useState('reel')
+  const [tipo, setTipo] = useState(r.origen === 'youtube' ? 'video_largo' : 'reel')
   const [testimonio, setTestimonio] = useState('')
   const [editor, setEditor] = useState('')
   const [cta, setCta] = useState('')
@@ -175,10 +177,11 @@ export function EditorVersion({
   }
 
   const llamar = async (ruta: 'transcribe' | 'script', cuerpo: Record<string, unknown>) => {
+    const idApi = ID_API[r.origen]
     const res = await fetch(`/api/${tenant}/evergreen/instagram/${ruta}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ [ID_API[r.origen]]: r.id, ...cuerpo }),
+      body: JSON.stringify({ ...(idApi ? { [idApi]: r.id } : { caption: r.caption || undefined }), ...cuerpo }),
     })
     const json = await res.json()
     if (!res.ok) throw new Error(json.error || 'Error inesperado')
@@ -276,7 +279,13 @@ export function EditorVersion({
               </div>
               <div className="min-w-0">
                 <p className="truncate text-xs text-muted-foreground">
-                  {r.origen === 'propio' ? 'Reel propio' : r.autor ? `@${r.autor}` : 'Creador sin identificar'}
+                  {r.origen === 'propio'
+                    ? 'Reel propio'
+                    : r.origen === 'youtube'
+                      ? 'Vídeo de tu canal'
+                      : r.autor
+                        ? `@${r.autor}`
+                        : 'Creador sin identificar'}
                 </p>
                 <p className="mt-1 line-clamp-3 text-sm font-semibold leading-snug">
                   {r.caption || 'Sin texto de publicación'}
@@ -320,7 +329,7 @@ export function EditorVersion({
                   {!transcript && (
                     <p className="text-xs text-muted-foreground">
                       Esta referencia no tiene transcripción.{' '}
-                      {r.origen === 'radar'
+                      {SIN_TRANSCRIBIR.has(r.origen)
                         ? 'Pégala aquí si la tienes o escribe a partir del texto de la publicación.'
                         : 'Sácala del vídeo o pégala aquí.'}
                     </p>
@@ -333,7 +342,7 @@ export function EditorVersion({
                     placeholder="Transcripción de la referencia"
                     className={campo}
                   />
-                  {!transcript && r.origen !== 'radar' && (
+                  {!transcript && !SIN_TRANSCRIBIR.has(r.origen) && (
                     <button
                       type="button"
                       onClick={transcribir}
@@ -373,7 +382,8 @@ export function EditorVersion({
                 rel="noreferrer"
                 className="inline-flex items-center gap-1 text-xs font-medium text-brand-600 hover:underline dark:text-brand-300"
               >
-                Ver el reel original <ExternalLink className="h-3 w-3" />
+                {r.origen === 'youtube' ? 'Ver el vídeo original' : 'Ver el reel original'}{' '}
+                <ExternalLink className="h-3 w-3" />
               </a>
             )}
           </section>
