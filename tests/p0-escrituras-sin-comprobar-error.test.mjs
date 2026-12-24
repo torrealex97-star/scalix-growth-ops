@@ -102,10 +102,12 @@ test('erase-person: el audit log de borrado no usa entity_id null (columna NOT N
   assert.match(src, /if \(auditErr\) console\.error/)
 })
 
-test('campañas: el upsert de expenses lleva tenant_id (columna NOT NULL) — sin él el gasto de ads nunca llegaba a Gastos', () => {
-  const src = leer('app/[tenant]/marketing/adquisicion/campanas/page.tsx')
-  const idxFn = src.indexOf('const upsertAdExpense')
-  const idxUpsert = src.indexOf("from('expenses').upsert(")
-  const idxTenantId = src.indexOf('tenant_id: tenantId,', idxUpsert)
-  assert.ok(idxFn > -1 && idxUpsert > idxFn && idxTenantId > idxUpsert && idxTenantId < idxUpsert + 80)
+test('campañas: el gasto se apunta con tenant_id (columna NOT NULL) y solo desde el servidor', () => {
+  const ruta = leer('app/api/[tenant]/evergreen/campanas/gasto/route.ts')
+  const upsert = ruta.slice(ruta.indexOf("from('expenses').upsert("))
+  assert.match(upsert.slice(0, 120), /tenant_id: t\.tenantId/)
+  // C-16: la pantalla ya no escribe gastos. Con Meta ponía en el mes el total histórico de la campaña.
+  const pagina = leer('app/[tenant]/marketing/adquisicion/campanas/page.tsx')
+  assert.doesNotMatch(pagina, /from\('expenses'\)\s*\.(upsert|insert|update)/)
+  assert.match(pagina, /isMeta \? \(\s*<span[^>]*>Se apunta sola</)
 })

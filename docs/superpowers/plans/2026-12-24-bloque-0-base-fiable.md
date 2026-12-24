@@ -44,18 +44,20 @@ colaboradora · adscripción.
 
 ## Estado
 
-| Tarea | Estado |
-|---|---|
-| 1 · Medición de partida | Hecha: `docs/superpowers/informes/bloque-0-partida.md` |
-| 2 · Fichas de rol | Corregidas con las respuestas del dueño. Faltan los pasos 3 y 4 |
-| 3 · SOPs contra pantallas | Sin empezar |
-| 4 · Test de altas (C-10) | Hecha |
-| 5 · Altas | Las siete construidas. Falta pasar la prueba en navegador |
-| 6 · Avisos (C-08, C-09) | Aprobados y construidos. Falta pasar la prueba en navegador |
-| 7 · Cierre | Sin empezar |
+| Tarea                     | Estado                                                          |
+| ------------------------- | --------------------------------------------------------------- |
+| 1 · Medición de partida   | Hecha: `docs/superpowers/informes/bloque-0-partida.md`          |
+| 2 · Fichas de rol         | Corregidas con las respuestas del dueño. Faltan los pasos 3 y 4 |
+| 3 · SOPs contra pantallas | Sin empezar                                                     |
+| 4 · Test de altas (C-10)  | Hecha                                                           |
+| 5 · Altas                 | Las siete construidas. Falta pasar la prueba en navegador       |
+| 6 · Avisos (C-08, C-09)   | Aprobados y construidos. Falta pasar la prueba en navegador     |
+| 7 · Cierre                | Sin empezar                                                     |
 
-Fichas nuevas: C-11 a C-15 construidas, con sus dos migraciones aplicadas en producción el 2026-12-24. C-16 (botón de gasto
-en campañas de Meta), pendiente de aprobar la imagen.
+Fichas nuevas: C-11 a C-16 construidas, con sus dos migraciones aplicadas en producción el 2026-12-24. Queda decidir si
+adscripción deja de ver «Nueva campaña» (C-11).
+
+**El dueño pide un resumen del plan, lo hecho y lo que falta en cada mensaje.**
 
 **Pasa al bloque 1:** quitar los umbrales de asistencia repartidos por las pantallas (60, 65–70 y 70) y usar uno por
 subcuenta según sea B2B o B2C, dato que hoy la app no tiene; añadir el cierre sobre agendas totales; y ordenar las tres
@@ -77,10 +79,10 @@ tasas de cierre como ha decidido el dueño.
 
 - [x] **Step 1:** Ejecutar `npm ci`, `npm run quality` y `npm run build`. Anotar resultado, duración y fallos literales.
 - [x] **Step 2:** Leer el resultado del último E2E del CI. En este entorno no hay claves de la subcuenta de pruebas, así
-  que el recorrido local en navegador queda como «no ejecutado» hasta tenerlas.
+      que el recorrido local en navegador queda como «no ejecutado» hasta tenerlas.
 - [x] **Step 3:** Diagnosticar los errores de `social-radar` leyendo `integration_sync_runs` (solo lectura, agrupado por
-  mensaje y fecha). Escribir causa probable; no corregir. (Resultado: límite de gasto
-  del proveedor, no hay ficha de código.)
+      mensaje y fecha). Escribir causa probable; no corregir. (Resultado: límite de gasto
+      del proveedor, no hay ficha de código.)
 - [x] **Step 4:** Confirmar en GitHub Actions si la copia nocturna sigue fallando y anotar la fecha de la última correcta.
 - [x] **Step 5:** Commit: `docs(bloque-0): medición de partida`.
 
@@ -93,13 +95,13 @@ tasas de cierre como ha decidido el dueño.
 pasos 2 a 6 y los SOPs guardados en la sección Formación de la app. Los bloques 1 a 5 parten de aquí.
 
 - [x] **Step 1:** Leer las skills `sales-engineering`, `marketing-and-copywriting`, `scalix-ventas` y `scalix-kpis`, y los
-  SOPs del Drive sobre agendamiento, evergreen, webinars y equipo.
+      SOPs del Drive sobre agendamiento, evergreen, webinars y equipo.
 - [ ] **Step 2:** Para cada rol, listar lo que ve hoy (`ROLE_ALLOWED_PREFIXES` y `NAV_PAGES` en
-  `lib/auth/permissions.ts`) y describir un día normal, hora a hora, con las pantallas que abriría.
+      `lib/auth/permissions.ts`) y describir un día normal, hora a hora, con las pantallas que abriría.
 - [ ] **Step 3:** Contar los pasos de su tarea principal hoy, desde que entra hasta que la termina.
 - [ ] **Step 4:** Seguir un caso de anuncio a comisión y anotar cada relevo donde se pierde o se vuelve a escribir un dato.
 - [x] **Step 5:** Presentar al dueño las fichas con un máximo de cinco preguntas sobre hipótesis que cambien el diseño.
-  Corregir con sus respuestas.
+      Corregir con sus respuestas.
 - [ ] **Step 6:** Commit: `docs(bloque-0): fichas de rol`.
 
 ### Task 3: SOPs contra pantallas (no toca la app)
@@ -107,9 +109,9 @@ pasos 2 a 6 y los SOPs guardados en la sección Formación de la app. Los bloque
 **Files:** Create: `docs/superpowers/informes/sops-contra-pantallas.md` · Modify: `WISHLIST.md`
 
 - [ ] **Step 1:** Una tabla por módulo de la sección 8 del diseño, más Contenido: paso del proceso, rol que lo hace,
-  pantalla que lo cubre y «cubierto», «a medias» o «no».
+      pantalla que lo cubre y «cubierto», «a medias» o «no».
 - [ ] **Step 2:** Pasar a cada fila «cubierto» la prueba de sentido (sección 13.2). Si falla, marcarla «a medias» y decir
-  qué pregunta falla.
+      qué pregunta falla.
 - [ ] **Step 3:** Llevar a `WISHLIST.md` lo que exija funcionalidad nueva.
 - [ ] **Step 4:** `git diff` a mano: ningún nombre de cliente, persona ni enlace. Commit: `docs(bloque-0): SOPs contra pantallas`.
 
@@ -146,11 +148,11 @@ test('ninguna alta de la app olvida la subcuenta', () => {
 ```
 
 - [x] **Step 2:** `node --import ./tests/register.mjs --test tests/tenant-en-altas.test.mjs`. Esperado: fallan todos, no
-  existe `altasSinTenant`.
+      existe `altasSinTenant`.
 - [x] **Step 3:** Implementar `altasSinTenant` e `infractoresDelRepo`. Las tablas salen de los `Insert` con
-  `tenant_id: string` de `lib/types/database-generated.ts`, no de la foto de septiembre.
+      `tenant_id: string` de `lib/types/database-generated.ts`, no de la foto de septiembre.
 - [x] **Step 4:** Repetir. Esperado: pasan los siete casos y el último falla con las siete altas de la sección 4.1 del
-  diseño. Si aparece otra real, ficha nueva; no se añade a excepciones para pasar.
+      diseño. Si aparece otra real, ficha nueva; no se añade a excepciones para pasar.
 - [x] **Step 5:** No commitear en rojo. Se incluye en el commit de la tarea 5.
 
 ### Task 5: Enviar la subcuenta en las altas — fichas C-01 a C-07
@@ -159,6 +161,7 @@ test('ninguna alta de la app olvida la subcuenta', () => {
 > quedarían ocultos. Las campañas de prueba y su limpieza se añaden entonces.
 
 **Files:**
+
 - Modify: `app/[tenant]/marketing/contenido/page.tsx:314`, `components/os/ScriptQueue.tsx:209`,
   `app/[tenant]/contratos/page.tsx:115`, `app/[tenant]/marketing/adquisicion/campanas/page.tsx:518`,
   `components/crm/ContactsAllView.tsx:540`, `components/kpi/TargetEditor.tsx:181`, `app/[tenant]/dashboard/page.tsx:928`
@@ -168,19 +171,19 @@ test('ninguna alta de la app olvida la subcuenta', () => {
 importarlo y llamarlo.
 
 - [ ] **Step 1:** Escribir un E2E por alta: abrir la pantalla, rellenar con el prefijo `E2E alta`, guardar, **recargar** y
-  comprobar que sigue ahí. Para `ScriptQueue`, simular con `page.route` solo la respuesta de la IA, no el guardado.
-  Añadir: campaña con inversión 100 crea un gasto de 100, y con inversión 0 no crea ninguno.
+      comprobar que sigue ahí. Para `ScriptQueue`, simular con `page.route` solo la respuesta de la IA, no el guardado.
+      Añadir: campaña con inversión 100 crea un gasto de 100, y con inversión 0 no crea ninguno.
 - [ ] **Step 2:** Ampliar `limpiarActividadTenant` con `contact_notes`, `content_items`, `targets`,
-  `saved_dashboard_views`, y con las campañas y gastos cuyo nombre empiece por `E2E alta` o `Ads - E2E alta`. Nunca otra
-  subcuenta que la del CI.
+      `saved_dashboard_views`, y con las campañas y gastos cuyo nombre empiece por `E2E alta` o `Ads - E2E alta`. Nunca otra
+      subcuenta que la del CI.
 - [ ] **Step 3:** Ejecutar los E2E **antes** del arreglo, con `npm run test:e2e -- altas-subcuenta --trace off`. Esperado:
-  fallan los siete. Sin claves locales hace falta el CI y, por tanto, un PR: pedir permiso al dueño. Si alguno pasa,
-  parar y corregir su ficha.
+      fallan los siete. Sin claves locales hace falta el CI y, por tanto, un PR: pedir permiso al dueño. Si alguno pasa,
+      parar y corregir su ficha.
 - [ ] **Step 4:** Añadir `tenant_id: tenantId` a las siete altas. En `TargetEditor`, solo en el alta, no en `payload`, para
-  que editar no pueda mover un objetivo de subcuenta. Nada más en esos ficheros.
+      que editar no pueda mover un objetivo de subcuenta. Nada más en esos ficheros.
 - [ ] **Step 5:** Ejecutar `tests/tenant-en-altas.test.mjs`, `npm run quality` y los E2E. Esperado: todo en verde.
 - [ ] **Step 6:** En los E2E, comprobar en la base de datos que `tenant_id` es el de la subcuenta abierta y que la pieza
-  creada por un editor queda asignada a él.
+      creada por un editor queda asignada a él.
 - [ ] **Step 7:** Commit: `fix: las altas indican su subcuenta (C-01 a C-07, C-10)`.
 
 ### Task 6: Avisos que faltan y campañas — fichas C-04, C-08 y C-09
@@ -189,7 +192,7 @@ importarlo y llamarlo.
 Test: `tests/e2e/altas-subcuenta.spec.mjs`
 
 - [ ] **Step 1:** Imágenes en `docs/superpowers/cambios/img/`. **Esperar su sí.** Después, `tenant_id` en campañas y
-  quitar su excepción de `tests/tenant-en-altas.test.mjs`.
+      quitar su excepción de `tests/tenant-en-altas.test.mjs`.
 - [ ] **Step 2:** E2E con el guardado interceptado para devolver error. Esperado antes del arreglo: falla.
 
 ```js
@@ -199,7 +202,7 @@ await expect(page.getByText('Campaña creada, pero su gasto no está en Finanzas
 ```
 
 - [ ] **Step 3:** Añadir `toast.error` en `handleSaveView` y `toast.warning` cuando `expErr` tenga valor, en lugar del
-  «Campaña creada» simple. Textos exactos de las fichas C-08 y C-09.
+      «Campaña creada» simple. Textos exactos de las fichas C-08 y C-09.
 - [ ] **Step 4:** E2E en verde, captura real comparada con la imagen aprobada. Commit: `fix: avisar cuando un guardado falla (C-08, C-09)`.
 
 ### Task 7: Cierre del bloque

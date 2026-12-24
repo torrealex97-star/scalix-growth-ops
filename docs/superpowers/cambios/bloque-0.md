@@ -147,4 +147,4 @@ van juntas.
   Hasta la siguiente sincronización, el beneficio sale peor de lo real. No hay rastro de que haya pasado.
 - **Después:** el botón no sale en campañas de Meta, porque ya se apuntan solas.
 - **Imagen:** ![Antes y después de C-16](img/c-16.png)
-- **Decisión:** idea aprobada el 2026-12-24; pendiente de aprobar la imagen.
+- **Decisión:** imagen aprobada el 2026-12-24. Construido, sin publicar.
