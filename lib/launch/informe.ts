@@ -40,7 +40,11 @@ export function construirEmbudo(d: DatosEmbudo): PasoEmbudo[] {
   ]
   let anterior: number | null = null
   return pasos.map((p) => {
-    const pctSobreAnterior = p.n !== null && anterior !== null && anterior > 0 ? redondeo((p.n / anterior) * 100) : null
+    // «Invitados» no es un paso (se invita también a quien no confirmó): su % saldría por encima de 100.
+    const pctSobreAnterior =
+      p.id !== 'invitados' && p.n !== null && anterior !== null && anterior > 0
+        ? redondeo((p.n / anterior) * 100)
+        : null
     const pctSobreRegistrados = p.n !== null && d.registrados > 0 ? redondeo((p.n / d.registrados) * 100) : null
     // «anterior» solo avanza con pasos que tienen dato: un hueco no rompe la lectura de los demás.
     if (p.n !== null && p.id !== 'invitados') anterior = p.n

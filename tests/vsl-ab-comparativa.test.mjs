@@ -36,7 +36,7 @@ test('el filtro opcional `slugs` limita a vídeo(s) del tenant propio y a 5 como
 })
 
 test('el panel VSL muestra la comparativa y se recupera de un error de red', () => {
-  assert.match(dashboard, /<ComparativaHitos tenant=\{tenant\}/)
+  assert.match(dashboard, /<ComparativaHitos\s+tenant=\{tenant\}/)
   assert.match(dashboard, /fetch\(`\/api\/\$\{tenant\}\/evergreen\/vsl\/ab-comparativa`\)/)
   assert.match(dashboard, /setError\(true\)/)
   assert.match(dashboard, /No se pudo calcular la comparativa ahora mismo/)

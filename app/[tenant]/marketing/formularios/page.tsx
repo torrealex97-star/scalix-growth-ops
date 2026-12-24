@@ -3,10 +3,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Archive, ClipboardList, Copy, CopyPlus, ExternalLink, Loader2, Plus, Sparkles, Trash2 } from 'lucide-react'
+import { ClipboardList, Download, Loader2, Plus, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
+import { Chips, Estado, FilaFicha, FilaVacia, MenuFila, Persona, Tabla, type Tono } from '@/components/cobros/tabla'
+import { BarraPct } from '@/components/marketing/graficas'
+import { Button } from '@/components/ui/button'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useTenant } from '@/lib/tenant-context'
-import { formatNumber, formatPercent } from '@/lib/utils'
+import { formatNumber } from '@/lib/utils'
 
 interface Row {
   id: string
@@ -20,10 +24,10 @@ interface Row {
   updated_at: string
 }
 
-const STATUS: Record<Row['status'], { label: string; cls: string }> = {
-  published: { label: 'Publicado', cls: 'bg-emerald-500/15 text-emerald-400' },
-  draft: { label: 'Borrador', cls: 'bg-amber-500/15 text-amber-400' },
-  archived: { label: 'Archivado', cls: 'bg-muted text-muted-foreground' },
+const STATUS: Record<Row['status'], { label: string; tono: Tono }> = {
+  published: { label: 'Publicado', tono: 'verde' },
+  draft: { label: 'Borrador', tono: 'ambar' },
+  archived: { label: 'Archivado', tono: 'gris' },
 }
 const AUDIENCE: Record<string, string> = {
   captacion: 'Captación',
@@ -41,6 +45,7 @@ export default function FormulariosPage() {
   const [canDelete, setCanDelete] = useState(false)
   const [error, setError] = useState('')
   const [creating, setCreating] = useState(false)
+  const [estado, setEstado] = useState<'todos' | Row['status']>('todos')
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
@@ -112,48 +117,50 @@ export default function FormulariosPage() {
     toast.success('Enlace copiado')
   }
 
+  const cuenta = (e: Row['status']) => rows?.filter((f) => f.status === e).length ?? 0
+  const vistas = rows?.filter((f) => estado === 'todos' || f.status === estado) ?? []
+  const base = `/${tenant}/marketing/formularios`
+  const opcion =
+    'flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm hover:bg-muted disabled:opacity-50'
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-foreground">Formularios</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Captación y cualificación de clientes y empleados, y feedback de alumnos.
-          </p>
+          <p className="mt-1 text-sm text-muted-foreground">Cuál se termina y cuál se abandona.</p>
         </div>
         {canWrite && (
-          <div className="flex flex-wrap gap-2">
-            <Link
-              href={`/${tenant}/marketing/formularios/plantillas`}
-              className="rounded-md border border-border px-3 py-2 text-sm hover:border-brand-500"
-            >
-              Desde plantilla
-            </Link>
-            <Link
-              href={`/${tenant}/marketing/formularios/importar`}
-              className="rounded-md border border-border px-3 py-2 text-sm hover:border-brand-500"
-            >
-              Importar
-            </Link>
-            <Link
-              href={`/${tenant}/marketing/formularios/crear-ia`}
-              className="inline-flex items-center gap-1.5 rounded-md border border-brand-500/50 px-3 py-2 text-sm text-brand-400 hover:border-brand-500"
-            >
-              <Sparkles className="h-4 w-4" /> Crear con IA
-            </Link>
-            <button
-              type="button"
-              onClick={create}
-              disabled={creating}
-              className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-            >
-              {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} En blanco
-            </button>
-          </div>
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button disabled={creating}>
+                {creating ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Plus className="mr-1.5 h-4 w-4" />}
+                Nuevo formulario
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-52 p-1">
+              <button type="button" onClick={create} disabled={creating} className={opcion}>
+                <Plus className="h-4 w-4" /> En blanco
+              </button>
+              <Link href={`${base}/plantillas`} className={opcion}>
+                <ClipboardList className="h-4 w-4" /> Desde plantilla
+              </Link>
+              <Link href={`${base}/crear-ia`} className={opcion}>
+                <Sparkles className="h-4 w-4" /> Crear con IA
+              </Link>
+              <Link href={`${base}/importar`} className={opcion}>
+                <Download className="h-4 w-4" /> Importar
+              </Link>
+            </PopoverContent>
+          </Popover>
         )}
       </div>
 
-      {error && <p className="text-sm text-red-500">{error}</p>}
+      {error && (
+        <p role="alert" className="text-sm text-red-400">
+          {error}
+        </p>
+      )}
       {!rows && !error && (
         <div className="flex items-center gap-2 text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" /> Cargando…
@@ -167,7 +174,7 @@ export default function FormulariosPage() {
             Empieza con una plantilla, descríbeselo a la IA o impórtalo de Typeform, Calendly o GoHighLevel.
           </p>
           <Link
-            href={`/${tenant}/marketing/formularios/plantillas`}
+            href={`${base}/plantillas`}
             className="mt-4 inline-block rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
           >
             Ver plantillas
@@ -175,102 +182,64 @@ export default function FormulariosPage() {
         </div>
       )}
       {rows && rows.length > 0 && (
-        <div className="overflow-x-auto rounded-xl border border-border">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
-                <th className="px-4 py-3 font-medium">Formulario</th>
-                <th className="px-4 py-3 font-medium">Para</th>
-                <th className="px-4 py-3 font-medium">Estado</th>
-                <th className="px-4 py-3 text-right font-medium">Respuestas</th>
-                <th className="px-4 py-3 text-right font-medium">Conversión</th>
-                <th className="px-4 py-3" />
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((f) => (
-                <tr key={f.id} className="border-b border-border/60 last:border-0 hover:bg-card/50">
-                  <td className="px-4 py-3">
-                    <Link
-                      href={`/${tenant}/marketing/formularios/${f.id}/constructor`}
-                      className="font-medium text-foreground hover:text-brand-400"
-                    >
-                      {f.name}
-                    </Link>
-                    <p className="text-xs text-muted-foreground">/{f.slug}</p>
+        <>
+          <Chips
+            etiqueta="Estado del formulario"
+            valor={estado}
+            onCambio={setEstado}
+            opciones={[
+              { key: 'todos', label: 'Todos', n: rows.length },
+              { key: 'published', label: 'Publicados', n: cuenta('published') },
+              { key: 'draft', label: 'Borradores', n: cuenta('draft') },
+              { key: 'archived', label: 'Archivados', n: cuenta('archived') },
+            ]}
+          />
+          <Tabla
+            columnas={['Formulario', 'Lo abren', 'Lo terminan', 'De cada 100, terminan', 'Estado', '']}
+            minimo="min-w-[760px]"
+          >
+            {vistas.length === 0 && <FilaVacia columnas={6}>Ninguno en este estado.</FilaVacia>}
+            {vistas.map((f) => {
+              // Una respuesta importada puede no tener apertura registrada: nunca se pasa de 100.
+              const terminan = f.sessions > 0 ? Math.min(100, (f.responses / f.sessions) * 100) : null
+              const ficha = `${base}/${f.id}/constructor`
+              return (
+                <FilaFicha key={f.id} href={ficha}>
+                  <td className="p-3">
+                    <Persona href={ficha} nombre={f.name} detalle={AUDIENCE[f.audience] ?? f.audience} />
                   </td>
-                  <td className="px-4 py-3 text-muted-foreground">{AUDIENCE[f.audience] ?? f.audience}</td>
-                  <td className="px-4 py-3">
-                    <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${STATUS[f.status].cls}`}>
-                      {STATUS[f.status].label}
-                    </span>
+                  <td className="p-3 tabular-nums">{f.sessions > 0 ? formatNumber(f.sessions) : '—'}</td>
+                  <td className="p-3 tabular-nums">
+                    {f.responses > 0 || f.sessions > 0 ? formatNumber(f.responses) : '—'}
                   </td>
-                  <td className="px-4 py-3 text-right tabular-nums">{formatNumber(f.responses)}</td>
-                  <td className="px-4 py-3 text-right tabular-nums text-muted-foreground">
-                    {f.sessions > 0 ? formatPercent((f.responses / f.sessions) * 100, 0) : '—'}
+                  <td className="p-3">{terminan === null ? '—' : <BarraPct valor={terminan} />}</td>
+                  <td className="p-3">
+                    <Estado tono={STATUS[f.status].tono}>{STATUS[f.status].label}</Estado>
                   </td>
-                  <td className="px-4 py-3">
-                    <div className="flex justify-end gap-1">
-                      {f.status === 'published' && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => void copyLink(f.slug)}
-                            className="rounded p-1.5 text-muted-foreground hover:text-foreground"
-                            aria-label="Copiar enlace"
-                          >
-                            <Copy className="h-4 w-4" />
-                          </button>
-                          <a
-                            href={`/${tenant}/f/${f.slug}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="rounded p-1.5 text-muted-foreground hover:text-foreground"
-                            aria-label="Abrir formulario"
-                          >
-                            <ExternalLink className="h-4 w-4" />
-                          </a>
-                        </>
-                      )}
-                      {canWrite && (
-                        <button
-                          type="button"
-                          onClick={() => void duplicate(f.id)}
-                          className="rounded p-1.5 text-muted-foreground hover:text-foreground"
-                          aria-label="Duplicar"
-                          title="Duplicar"
-                        >
-                          <CopyPlus className="h-4 w-4" />
-                        </button>
-                      )}
-                      {canDelete && (
-                        <button
-                          type="button"
-                          onClick={() => void remove(f)}
-                          className="rounded p-1.5 text-muted-foreground hover:text-red-500"
-                          aria-label="Eliminar"
-                          title="Eliminar"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      )}
-                      {canWrite && (
-                        <button
-                          type="button"
-                          onClick={() => void archive(f.id, f.status === 'archived' ? 'draft' : 'archived')}
-                          className="rounded p-1.5 text-muted-foreground hover:text-foreground"
-                          aria-label={f.status === 'archived' ? 'Restaurar' : 'Archivar'}
-                        >
-                          <Archive className="h-4 w-4" />
-                        </button>
-                      )}
-                    </div>
+                  <td className="p-3 text-right">
+                    <MenuFila
+                      etiqueta={`Acciones de ${f.name}`}
+                      acciones={[
+                        { texto: 'Ver respuestas', href: `${base}/${f.id}/respuestas` },
+                        f.status === 'published' && { texto: 'Copiar enlace', onClick: () => void copyLink(f.slug) },
+                        f.status === 'published' && {
+                          texto: 'Abrir formulario',
+                          onClick: () => window.open(`/${tenant}/f/${f.slug}`, '_blank', 'noopener'),
+                        },
+                        canWrite && { texto: 'Duplicar', onClick: () => void duplicate(f.id) },
+                        canWrite && {
+                          texto: f.status === 'archived' ? 'Restaurar' : 'Archivar',
+                          onClick: () => void archive(f.id, f.status === 'archived' ? 'draft' : 'archived'),
+                        },
+                        canDelete && { texto: 'Eliminar', peligro: true, onClick: () => void remove(f) },
+                      ]}
+                    />
                   </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                </FilaFicha>
+              )
+            })}
+          </Tabla>
+        </>
       )}
     </div>
   )

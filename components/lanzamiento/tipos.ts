@@ -1,3 +1,6 @@
+import type { Tono } from '@/components/cobros/tabla'
+import { UMBRAL_LEAD_BUENO } from '@/lib/launch/calidad'
+
 // Tipos que comparten la pantalla de Lanzamientos y sus componentes. Reflejan la respuesta del GET
 // de /api/[tenant]/evergreen/lanzamiento (lib/launch/panel.ts y lib/launch/lanzamientos.ts).
 
@@ -73,7 +76,7 @@ export type PanelResponse = {
   metricas?: Metricas | null
   dias?: { fecha: string; leads: number; confirmados: number }[]
   anuncios?: Anuncio[]
-  recientes?: Lead[]
+  recientes?: LeadDetalle[]
   piden?: { tema: string; n: number; label: string }[]
   anunciosVistos?: string[]
 }
@@ -106,4 +109,24 @@ export const ETIQUETA_ESTADO: Record<EstadoLanzamiento, string> = {
   programado: 'Programado',
   abierto: 'Abierto',
   cerrado: 'Cerrado',
+}
+
+/** Días de calendario que faltan para el evento (negativo si ya pasó). */
+export function diasHasta(fecha: string, hoy = new Date()): number {
+  const [a, m, d] = fecha.split('-').map(Number)
+  return Math.round((Date.UTC(a, m - 1, d) - Date.UTC(hoy.getFullYear(), hoy.getMonth(), hoy.getDate())) / 86_400_000)
+}
+
+/** La nota de un lead: verde desde el mismo umbral que lo cuenta como bueno. */
+export const tonoNota = (nota: number): Tono => (nota >= UMBRAL_LEAD_BUENO ? 'verde' : nota >= 5 ? 'ambar' : 'rojo')
+
+type ConBuenos = { pctBuenos: number; conEncuesta: number; muestraCorta: boolean }
+
+/** Color de «buenos leads»: un anuncio se compara con la media de los demás, no con un número inventado. */
+export function tonoBuenos(a: ConBuenos, todos: ConBuenos[]): Tono {
+  if (a.muestraCorta) return 'gris'
+  const base = todos.reduce((n, x) => n + x.conEncuesta, 0)
+  if (!base) return 'gris'
+  const media = todos.reduce((n, x) => n + x.pctBuenos * x.conEncuesta, 0) / base
+  return a.pctBuenos >= media ? 'verde' : a.pctBuenos >= media / 2 ? 'ambar' : 'rojo'
 }

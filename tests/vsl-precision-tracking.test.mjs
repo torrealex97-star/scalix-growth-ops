@@ -55,7 +55,7 @@ test('métricas prefieren intervalos precisos y declaran el fallback histórico'
   assert.match(route, /precisionPlaybacks > 0 \? precisionRows : legacyRows/)
   assert.match(route, /Histórico aproximado anterior al tracking por intervalos/)
   assert.match(route, /generate_series/)
-  assert.match(dashboard, /Heatmaps recientes/)
+  assert.match(dashboard, /Qué trozos vio cada uno/)
   assert.match(dashboard, /los huecos son segundos no vistos/)
 })
 

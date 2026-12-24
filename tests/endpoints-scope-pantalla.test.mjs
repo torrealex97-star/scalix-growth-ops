@@ -89,5 +89,5 @@ test('el guardián deniega por defecto y no se salta con un rol desconocido', ()
 test('la pantalla de VSL explica que oculta personas en vez de enseñar un vacío', () => {
   const panel = leer('components/vsl/VslDashboard.tsx')
   assert.match(panel, /leadsOcultos/)
-  assert.match(panel, /requiere acceso a/)
+  assert.match(panel, /hace falta\s+acceso a Contactos/)
 })

@@ -53,7 +53,7 @@ test('customización del reproductor: botón central y fullscreen son configurab
 test('thumbnails dinámicos: las tarjetas muestran miniatura y preview animado al hover', () => {
   assert.ok(dash.includes('derivadosDeSource'), 'el dashboard deriva los artefactos de Bunny')
   assert.ok(dash.includes('derived.thumbnail') && dash.includes('derived.preview'), 'miniatura + preview en la tarjeta')
-  assert.ok(dash.includes('previewSlug === video.slug'), 'el preview solo se carga en hover')
+  assert.ok(dash.includes('(encima && derived.preview) || derived.thumbnail'), 'el preview solo se carga en hover')
   assert.ok(dash.includes('loading="lazy"'), 'las miniaturas no compiten con el contenido inicial')
 })
 
@@ -61,6 +61,8 @@ test('métricas conectadas: el resumen agregado existe, exige pantalla y usa los
   assert.ok(resumen.includes('requirePantalla'), 'autorización por pantalla, no por sesión suelta')
   assert.ok(resumen.includes('tenant_id = ${tenantId}'), 'filtro de tenant en TODAS las subconsultas')
   assert.ok(resumen.includes('max_position > 0'), 'play = reproducción real, mismo criterio que métricas')
-  assert.ok(dash.includes('/vsl/resumen') && dash.includes('setResumen'), 'el dashboard lo consume')
-  assert.ok(dash.includes('Play rate'), 'los KPIs agregados se pintan')
+  // Lo enseña Funnels, entre la visita y el registro. Como no lleva periodo, tiene que decirlo.
+  const funnels = readFileSync(join(root, 'app/[tenant]/funnels/page.tsx'), 'utf8')
+  assert.ok(funnels.includes('/vsl/resumen') && funnels.includes('video.playRate'), 'Funnels lo consume')
+  assert.ok(funnels.includes('desde siempre'), 'dice que no sigue el periodo elegido')
 })

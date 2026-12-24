@@ -1,9 +1,15 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, Info, Loader2 } from 'lucide-react'
+import { AlertTriangle, ChevronDown, Info, Loader2 } from 'lucide-react'
+import { Estado, TONO, Tabla, type Tono } from '@/components/cobros/tabla'
 import { NavLanzamiento } from '@/components/lanzamiento/NavLanzamiento'
+import { diaEvento, tonoBuenos } from '@/components/lanzamiento/tipos'
+import { BarraPct, EmbudoCinta, Plegado, Tarjeta, parteDe, type EtapaCinta } from '@/components/marketing/graficas'
+import { Button } from '@/components/ui/button'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useTenant } from '@/lib/tenant-context'
+import { formatDateTime, formatNumber, formatPercent } from '@/lib/utils'
 import type { PasoEmbudo, Veredicto, Accion, DatoFaltante, ItemDistribucion } from '@/lib/launch/informe'
 
 // INFORME DEL LANZAMIENTO: DATA (qué pasó, medido) y ACCIONES (qué cambiar por culpa de eso).
@@ -33,21 +39,35 @@ type Informe = {
   acciones: Accion[]
 }
 
-const ETIQUETA_VEREDICTO: Record<Veredicto, { texto: string; clase: string }> = {
-  escalar: { texto: 'Escalar', clase: 'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300' },
-  mantener: { texto: 'Mantener', clase: 'bg-muted text-muted-foreground' },
-  apagar: { texto: 'Apagar', clase: 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300' },
-  muestra_corta: { texto: 'Muestra corta', clase: 'bg-muted text-muted-foreground' },
+const VEREDICTO: Record<Veredicto, { texto: string; tono: Tono }> = {
+  escalar: { texto: 'Escalar', tono: 'verde' },
+  mantener: { texto: 'Mantener', tono: 'gris' },
+  apagar: { texto: 'Apagar', tono: 'rojo' },
+  muestra_corta: { texto: 'Pocos datos', tono: 'gris' },
 }
 
-const ETIQUETA_AREA: Record<Accion['area'], string> = {
-  anuncios: 'Anuncios',
-  embudo: 'Embudo',
-  audiencia: 'Audiencia',
-  datos: 'Datos',
+const TONO_AREA: Record<Accion['area'], Tono> = {
+  anuncios: 'violeta',
+  embudo: 'ambar',
+  audiencia: 'marca',
+  datos: 'gris',
 }
 
-const CAJA = 'rounded-lg border border-border bg-card p-4'
+/** Cada paso, y con qué se compara. */
+const PASOS: Record<string, { nombre: string; base?: string; de?: string }> = {
+  registrados: { nombre: 'Registrados' },
+  confirmados: { nombre: 'Confirmaron', base: 'registrados', de: 'de registrados' },
+  agendados: { nombre: 'Agendaron', base: 'registrados', de: 'de registrados' },
+  asistieron: { nombre: 'Asistieron', base: 'agendados', de: 'de agendas' },
+  ventas: { nombre: 'Compraron', base: 'asistieron', de: 'de asistentes' },
+}
+
+const MOMENTOS = [
+  { id: 'intermedio', nombre: 'Intermedio', cuando: 'A mitad del calentamiento' },
+  { id: 'final', nombre: 'Final', cuando: 'Al cerrar el carrito' },
+] as const
+
+const respuestas = (n: number) => `${formatNumber(n)} ${n === 1 ? 'respuesta' : 'respuestas'}`
 
 export default function InformeLanzamientoPage() {
   const tenant = useTenant()
@@ -60,6 +80,7 @@ export default function InformeLanzamientoPage() {
   const [guardados, setGuardados] = useState<{ id: string; momento: 'intermedio' | 'final'; generadoAt: string }[]>([])
   const [puedeGuardar, setPuedeGuardar] = useState(false)
   const [guardando, setGuardando] = useState(false)
+  const [menu, setMenu] = useState(false)
   const base = `/api/${tenant}/evergreen/lanzamiento`
 
   const cargarGuardados = async (id: string) => {
@@ -143,13 +164,61 @@ export default function InformeLanzamientoPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [base])
 
+  const pasos = informe?.embudo.filter((p) => p.id !== 'invitados') ?? []
+  const n = (id: string) => pasos.find((p) => p.id === id)?.n ?? null
+  const etapas = pasos.flatMap((p): EtapaCinta[] => {
+    if (p.n === null) return []
+    const paso = PASOS[p.id]
+    if (!paso) return []
+    const total = n('registrados') ?? 0
+    const previo = paso.base ? n(paso.base) : null
+    // Quien compró sin pasar por la llamada haría salir más de un 100 %: entonces se mide sobre los registrados.
+    const dentro = previo !== null && previo > 0 && p.n <= previo
+    const base = dentro ? previo : total
+    return [
+      {
+        nombre: paso.nombre,
+        valor: p.n,
+        detalle: !paso.base ? 'en total' : parteDe(p.n, base, dentro ? (paso.de ?? '') : 'de registrados'),
+      },
+    ]
+  })
+  const sinDato = pasos.filter((p) => p.n === null).map((p) => (PASOS[p.id]?.nombre ?? p.etiqueta).toLowerCase())
+  const cambios = informe?.acciones.filter((a) => a.area !== 'datos') ?? []
+  const maxFreno = Math.max(1, ...(informe?.frenos.items.map((f) => f.pct) ?? []))
+
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-foreground">Informe del lanzamiento</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Qué pasó, medido, y qué cambiar por culpa de eso. Lo que no se puede medir se dice.
-        </p>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-foreground">Informe del lanzamiento</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Qué pasó y qué cambiar en el próximo.</p>
+        </div>
+        {puedeGuardar && informe && !cargando && (
+          <Popover open={menu} onOpenChange={setMenu}>
+            <PopoverTrigger asChild>
+              <Button variant="outline" disabled={guardando}>
+                {guardando ? 'Guardando…' : 'Guardar informe'} <ChevronDown className="ml-1.5 h-4 w-4" />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-72 p-1">
+              {MOMENTOS.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => {
+                    setMenu(false)
+                    void guardar(m.id)
+                  }}
+                  className="block w-full rounded-md px-2.5 py-2 text-left hover:bg-muted"
+                >
+                  <span className="block text-sm text-foreground">{m.nombre}</span>
+                  <span className="block text-xs text-muted-foreground">{m.cuando}</span>
+                </button>
+              ))}
+            </PopoverContent>
+          </Popover>
+        )}
       </div>
 
       <NavLanzamiento tenant={tenant} />
@@ -162,11 +231,11 @@ export default function InformeLanzamientoPage() {
             setLaunchId(e.target.value)
             void cargar(e.target.value)
           }}
-          className="rounded-md border border-border bg-background px-2 py-1.5 text-sm"
+          className="h-9 max-w-full rounded-lg border border-border bg-card px-3 text-sm"
         >
           {cal.map((l) => (
             <option key={l.id} value={l.id}>
-              {l.label} · {l.fecha}
+              {l.label} · {diaEvento(l.fecha)}
             </option>
           ))}
         </select>
@@ -181,14 +250,16 @@ export default function InformeLanzamientoPage() {
       {error && (
         <p
           role="alert"
-          className="flex items-center gap-2 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-950 dark:text-red-300"
+          className="flex items-center gap-2 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-400"
         >
           <AlertTriangle className="h-4 w-4 shrink-0" /> {error}
         </p>
       )}
 
       {!cargando && !error && cal.length === 0 && (
-        <p className={`${CAJA} text-sm text-muted-foreground`}>Aún no hay lanzamientos que analizar.</p>
+        <p className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+          Aún no hay lanzamientos que analizar.
+        </p>
       )}
 
       {informe && !cargando && (
@@ -200,194 +271,156 @@ export default function InformeLanzamientoPage() {
             </p>
           )}
 
-          <section className={CAJA}>
-            <h2 className="font-semibold text-foreground">Informes guardados</h2>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Guarda una instantánea a mitad del calentamiento (intermedio) y otra al cerrar el carrito (final): no
-              cambia aunque los datos sí lo hagan.
+          <div className="grid gap-4 lg:grid-cols-[1.15fr_1fr]">
+            <Tarjeta titulo="De registrado a venta">
+              {informe.registrados > 0 ? (
+                <EmbudoCinta etapas={etapas} />
+              ) : (
+                <p className="py-14 text-center text-sm text-muted-foreground">
+                  Nadie se registró en este lanzamiento.
+                </p>
+              )}
+              <p className="mt-3 text-xs text-muted-foreground">
+                {sinDato.length > 0 && `Sin dato de quienes ${sinDato.join(' ni ')}: no es un cero. `}
+                Falta saber quién entró al directo, entre confirmar y agendar.
+              </p>
+            </Tarjeta>
+            <Tarjeta titulo="Qué cambiar en el próximo" nota="cada una con su dato">
+              {cambios.length === 0 ? (
+                <p className="py-10 text-center text-sm text-muted-foreground">
+                  Con los datos actuales no hay ningún cambio que se justifique con una cifra.
+                </p>
+              ) : (
+                <ol className="mt-2 divide-y divide-border">
+                  {cambios.map((a, i) => (
+                    <li key={i} className="flex gap-3 py-3">
+                      <span
+                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-xs font-bold"
+                        style={{
+                          color: TONO[TONO_AREA[a.area]],
+                          background: `color-mix(in srgb, ${TONO[TONO_AREA[a.area]]} 18%, transparent)`,
+                        }}
+                        aria-hidden
+                      >
+                        {i + 1}
+                      </span>
+                      <div>
+                        <p className="text-sm text-foreground">{a.texto}</p>
+                        <p className="mt-0.5 text-xs text-muted-foreground">{a.dato}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </Tarjeta>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <Tarjeta titulo="Qué les frena" nota={respuestas(informe.frenos.base)}>
+              {informe.frenos.base === 0 ? (
+                <p className="py-8 text-center text-sm text-muted-foreground">Nadie ha contestado esa pregunta.</p>
+              ) : (
+                <ul className="mt-4 space-y-3">
+                  {informe.frenos.items.map((f) => (
+                    <li
+                      key={f.texto}
+                      className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_3rem] items-center gap-3 text-sm"
+                      title={`${f.texto}: ${formatNumber(f.n)} personas`}
+                    >
+                      <span className="line-clamp-2 text-foreground">{f.texto}</span>
+                      <span className="h-3 overflow-hidden rounded-[4px] bg-foreground/5" aria-hidden>
+                        <span
+                          className="block h-full rounded-[4px]"
+                          style={{
+                            width: `${(f.pct / maxFreno) * 100}%`,
+                            background: `linear-gradient(90deg, color-mix(in srgb, ${TONO.violeta} 50%, black), ${TONO.violeta})`,
+                          }}
+                        />
+                      </span>
+                      <span className="text-right font-semibold tabular-nums">{formatPercent(f.pct, 0)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Tarjeta>
+            <Tarjeta titulo="Lo que dicen, con sus palabras" nota={respuestas(informe.frases.base)}>
+              {informe.frases.items.length === 0 ? (
+                <p className="py-8 text-center text-sm text-muted-foreground">
+                  {informe.frases.base > 0
+                    ? 'Ninguna frase la repiten al menos 3 personas.'
+                    : 'Nadie ha escrito texto libre.'}
+                </p>
+              ) : (
+                <ul className="mt-2 divide-y divide-border text-sm">
+                  {informe.frases.items.map((f) => (
+                    <li key={f.frase} className="flex items-baseline justify-between gap-3 py-2.5">
+                      <span className="text-foreground">«{f.frase}»</span>
+                      <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                        {formatNumber(f.personas)} personas
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Tarjeta>
+          </div>
+
+          {informe.anuncios.length === 0 ? (
+            <p className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
+              Ningún anuncio llega al mínimo de leads para compararse, o los leads no guardan de qué anuncio vienen.
             </p>
-            {puedeGuardar && (
-              <div className="mt-3 flex flex-wrap gap-2">
-                {(['intermedio', 'final'] as const).map((m) => (
-                  <button
-                    key={m}
-                    disabled={guardando}
-                    onClick={() => void guardar(m)}
-                    className="rounded-md border border-border bg-background px-3 py-1.5 text-sm hover:bg-muted disabled:opacity-50"
-                  >
-                    {guardando ? 'Guardando…' : `Guardar informe ${m}`}
-                  </button>
-                ))}
-              </div>
-            )}
-            {guardados.length === 0 ? (
-              <p className="mt-3 text-sm text-muted-foreground">Aún no hay informes guardados de este lanzamiento.</p>
-            ) : (
-              <ul className="mt-3 divide-y divide-border text-sm">
+          ) : (
+            <Tabla columnas={['Anuncio', 'Leads', 'Buenos leads', 'Agendaron', 'Qué hacer']} minimo="min-w-[680px]">
+              {informe.anuncios.map((a) => (
+                <tr key={a.anuncio} className="border-b border-border/50 last:border-0">
+                  <td className="max-w-[20rem] truncate p-3 font-medium text-foreground" title={a.anuncio}>
+                    {a.anuncio}
+                  </td>
+                  <td className="p-3 tabular-nums">{formatNumber(a.totalLeads)}</td>
+                  <td className="p-3" title={`Sobre ${formatNumber(a.conEncuesta)} encuestas`}>
+                    {a.conEncuesta > 0 ? <BarraPct valor={a.pctBuenos} tono={tonoBuenos(a, informe.anuncios)} /> : '—'}
+                  </td>
+                  <td className="p-3 tabular-nums">{n('agendados') === null ? '—' : formatNumber(a.citas)}</td>
+                  <td className="p-3">
+                    <Estado tono={VEREDICTO[a.veredicto].tono}>{VEREDICTO[a.veredicto].texto}</Estado>
+                  </td>
+                </tr>
+              ))}
+            </Tabla>
+          )}
+
+          <Plegado
+            titulo="Informes guardados"
+            resumen={
+              guardados.length === 0
+                ? 'Ninguno'
+                : `${guardados.length} · ${guardados[0].momento}, ${formatDateTime(guardados[0].generadoAt)}`
+            }
+          >
+            <div className="px-5 pb-5">
+              <p className="text-xs text-muted-foreground">Una foto fija: no cambia aunque los datos sí lo hagan.</p>
+              <ul className="mt-2 divide-y divide-border text-sm">
                 {guardados.map((g) => (
                   <li key={g.id} className="flex items-center justify-between gap-3 py-2">
                     <span className="text-foreground">
-                      {g.momento === 'final' ? 'Final' : 'Intermedio'} ·{' '}
-                      <span className="tabular-nums text-muted-foreground">
-                        {new Date(g.generadoAt).toLocaleString('es-ES', { dateStyle: 'medium', timeStyle: 'short' })}
-                      </span>
+                      {g.momento === 'final' ? 'Final' : 'Intermedio'}{' '}
+                      <span className="text-muted-foreground">· {formatDateTime(g.generadoAt)}</span>
                     </span>
                     <a
                       href={`${base}/informe/guardados?id=${g.id}&formato=html`}
-                      className="text-brand-600 underline underline-offset-2"
+                      className="text-brand-400 hover:underline"
                     >
-                      Descargar HTML
+                      Descargar
                     </a>
                   </li>
                 ))}
               </ul>
-            )}
-          </section>
-
-          <section className={CAJA}>
-            <h2 className="font-semibold text-foreground">Embudo</h2>
-            <ol className="mt-3 space-y-2">
-              {informe.embudo.map((p) => (
-                <li key={p.id} className="grid grid-cols-[1fr_auto] items-center gap-3 text-sm">
-                  <div>
-                    <p className="text-foreground">{p.etiqueta}</p>
-                    <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
-                      <div
-                        className="h-full bg-brand-600 transition-[width] duration-300 ease-out motion-reduce:transition-none"
-                        style={{ width: `${p.pctSobreRegistrados ?? 0}%` }}
-                      />
-                    </div>
-                  </div>
-                  <p className="text-right tabular-nums">
-                    {p.n === null ? (
-                      <span className="text-muted-foreground">Dato no disponible</span>
-                    ) : (
-                      <>
-                        <span className="font-medium text-foreground">{p.n.toLocaleString('es-ES')}</span>
-                        {p.pctSobreAnterior !== null && (
-                          <span className="ml-2 text-xs text-muted-foreground">
-                            {p.pctSobreAnterior}% del paso anterior
-                          </span>
-                        )}
-                      </>
-                    )}
-                  </p>
-                </li>
-              ))}
-            </ol>
-          </section>
-
-          <section className={CAJA}>
-            <h2 className="font-semibold text-foreground">Anuncios</h2>
-            {informe.anuncios.length === 0 ? (
-              <p className="mt-2 text-sm text-muted-foreground">
-                Ningún anuncio llega al mínimo de leads para compararse (o los leads no guardan el anuncio de origen).
-              </p>
-            ) : (
-              <div className="mt-3 overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="text-left text-xs text-muted-foreground">
-                      <th className="py-1 pr-3 font-medium">Anuncio</th>
-                      <th className="py-1 pr-3 text-right font-medium">Leads</th>
-                      <th className="py-1 pr-3 text-right font-medium">Buenos (n encuesta)</th>
-                      <th className="py-1 pr-3 text-right font-medium">Con cita</th>
-                      <th className="py-1 font-medium">Veredicto</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border tabular-nums">
-                    {informe.anuncios.map((a) => (
-                      <tr key={a.anuncio}>
-                        <td className="max-w-[16rem] truncate py-2 pr-3 text-foreground">{a.anuncio}</td>
-                        <td className="py-2 pr-3 text-right">{a.totalLeads}</td>
-                        <td className="py-2 pr-3 text-right">
-                          {a.conEncuesta > 0 ? `${a.pctBuenos}% (${a.conEncuesta})` : '—'}
-                        </td>
-                        <td className="py-2 pr-3 text-right">{a.citas}</td>
-                        <td className="py-2">
-                          <span className={`rounded px-2 py-0.5 text-xs ${ETIQUETA_VEREDICTO[a.veredicto].clase}`}>
-                            {ETIQUETA_VEREDICTO[a.veredicto].texto}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
-
-          <div className="grid gap-4 md:grid-cols-2">
-            <section className={CAJA}>
-              <h2 className="font-semibold text-foreground">Qué les frena</h2>
-              {informe.frenos.base === 0 ? (
-                <p className="mt-2 text-sm text-muted-foreground">
-                  Dato no disponible: nadie ha contestado esa pregunta.
-                </p>
-              ) : (
-                <ul className="mt-3 space-y-1.5 text-sm">
-                  {informe.frenos.items.map((f) => (
-                    <li key={f.texto} className="flex justify-between gap-3">
-                      <span className="text-foreground">{f.texto}</span>
-                      <span className="shrink-0 tabular-nums text-muted-foreground">
-                        {f.pct}% ({f.n})
-                      </span>
-                    </li>
-                  ))}
-                  <li className="pt-1 text-xs text-muted-foreground">Sobre {informe.frenos.base} respuestas.</li>
-                </ul>
-              )}
-            </section>
-            <section className={CAJA}>
-              <h2 className="font-semibold text-foreground">Sus frases</h2>
-              {informe.frases.items.length === 0 ? (
-                <p className="mt-2 text-sm text-muted-foreground">
-                  Sin frases repetidas por al menos 3 personas
-                  {informe.frases.base > 0
-                    ? ` (sobre ${informe.frases.base} respuestas).`
-                    : ': nadie ha escrito texto libre.'}
-                </p>
-              ) : (
-                <ul className="mt-3 space-y-1.5 text-sm">
-                  {informe.frases.items.map((f) => (
-                    <li key={f.frase} className="flex justify-between gap-3">
-                      <span className="text-foreground">«{f.frase}»</span>
-                      <span className="shrink-0 tabular-nums text-muted-foreground">
-                        {f.personas} personas ({f.pct}%)
-                      </span>
-                    </li>
-                  ))}
-                  <li className="pt-1 text-xs text-muted-foreground">Sobre {informe.frases.base} respuestas.</li>
-                </ul>
-              )}
-            </section>
-          </div>
-
-          <section className={CAJA}>
-            <h2 className="font-semibold text-foreground">Acciones</h2>
-            {informe.acciones.length === 0 ? (
-              <p className="mt-2 text-sm text-muted-foreground">
-                Con los datos actuales no hay ningún cambio que se justifique con una cifra.
-              </p>
-            ) : (
-              <ul className="mt-3 divide-y divide-border">
-                {informe.acciones.map((a, i) => (
-                  <li key={i} className="py-2.5 text-sm">
-                    <span className="mr-2 rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
-                      {ETIQUETA_AREA[a.area]}
-                    </span>
-                    <span className="text-foreground">{a.texto}</span>
-                    <p className="mt-0.5 text-xs text-muted-foreground">{a.dato}</p>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+            </div>
+          </Plegado>
 
           {informe.faltan.length > 0 && (
-            <section className={CAJA}>
-              <h2 className="font-semibold text-foreground">Datos que faltan ({informe.faltan.length})</h2>
-              <ul className="mt-3 space-y-2 text-sm">
+            <Plegado titulo="Datos que faltan" resumen={`${informe.faltan.length}, y cómo tenerlos`}>
+              <ul className="space-y-3 px-5 pb-5 text-sm">
                 {informe.faltan.map((f) => (
                   <li key={f.id}>
                     <p className="text-foreground">{f.mensaje}</p>
@@ -395,7 +428,7 @@ export default function InformeLanzamientoPage() {
                   </li>
                 ))}
               </ul>
-            </section>
+            </Plegado>
           )}
         </>
       )}

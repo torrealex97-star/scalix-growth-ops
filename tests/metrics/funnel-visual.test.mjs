@@ -152,15 +152,14 @@ test('los gráficos de Ads conservan todos los puntos sin amontonar sus etiqueta
 
 test('la pantalla de Funnels pinta el embudo visual, y la tabla queda como detalle', () => {
   const page = read('../../app/[tenant]/funnels/page.tsx')
-  // Esto es lo que faltaba para que "los funnels se vieran": la capa de datos y la API existían,
-  // pero la pantalla solo tenía una tabla.
-  assert.match(page, /<FunnelChart result=\{data\} tabla=\{false\}/)
-  assert.match(page, /from '@\/components\/os\/FunnelChart'/)
-  // La gráfica va ANTES de la tabla.
-  assert.ok(page.indexOf('<FunnelChart') < page.indexOf('<table'), 'la gráfica debe ir sobre la tabla')
-  // Y la tabla sigue ahí: es el detalle (coste unitario, fuente, motivo de cada hueco).
-  assert.match(page, /Coste unitario/)
-  assert.match(page, /Estado y fuente/)
+  // Dos cintas, una por unidad: clics y visitas por un lado, personas por otro. Nunca se dividen entre sí.
+  assert.match(page, /titulo="El tráfico" nota="clics y visitas, no personas"/)
+  assert.ok((page.match(/<EmbudoCinta/g) ?? []).length >= 2)
+  // La gráfica va ANTES de la tabla, y la tabla sigue ahí: coste, fuente y motivo de cada hueco.
+  assert.ok(page.indexOf('<EmbudoCinta') < page.indexOf('<Tabla'), 'la gráfica debe ir sobre la tabla')
+  assert.match(page, /Coste de cada uno/)
+  assert.match(page, /De dónde sale/)
+  assert.match(page, /s\.count\.error/)
 })
 
 test('la pantalla usa los tipos canónicos del funnel, sin copia local', () => {
