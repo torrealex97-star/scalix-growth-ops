@@ -1,3 +1,4 @@
+import { estaPagada, leerEstadoDeCuotas } from '@/lib/sales/cuotas-servidor'
 import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireTenant } from '@/lib/auth/requireTenant'
@@ -115,6 +116,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
           )
         }
         return NextResponse.json({ ok: true, status: 'collected', monitoring: true })
+      }
+      // El dinero de esta cuota puede haber entrado ya sin enlazar (MONEY D14): crear otro cobro duplicaría
+      // la caja y su comisión.
+      const estado = await leerEstadoDeCuotas(sb, t.tenantId, [inst.sale_id])
+      if (estaPagada(estado.get(inst.id))) {
+        return NextResponse.json(
+          {
+            error: 'Esta cuota ya está pagada: su cobro consta en la venta sin enlazar. No hace falta registrar otro.',
+          },
+          { status: 409 }
+        )
       }
       const now = new Date().toISOString()
       // La venta se lee UNA vez, ANTES de escribir: su plan decide el fee y sus reps deciden las

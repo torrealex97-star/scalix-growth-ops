@@ -2,6 +2,7 @@
 // Cliente service-role: TODA consulta filtra por `tenant_id` explícito. Las tablas tienen además
 // RLS RESTRICTIVE por subcuenta y ningún grant a anon/authenticated.
 
+import { ventasQueDeben } from '@/lib/sales/cuotas-servidor'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { fetchAllRows } from '@/lib/supabase/paginate'
 import { hubVisible } from './formaciones'
@@ -70,7 +71,7 @@ type ContactoFila = {
   notes: string | null
   contacted_at: string
 }
-type CuotaFila = { sale_id: string }
+type CuotaFila = { id: string; sale_id: string }
 type TareaFila = {
   id: string
   title: string
@@ -201,7 +202,7 @@ export async function cargarAtencion(
     fetchAllRows<CuotaFila>(() =>
       sb
         .from('sale_expected_installments')
-        .select('sale_id')
+        .select('id, sale_id')
         .eq('tenant_id', tenantId)
         .neq('status', 'collected')
         .or('status.eq.overdue,flagged_delinquent.eq.true')
@@ -250,7 +251,8 @@ export async function cargarAtencion(
     lista.push(c)
     contactosPorFormacion.set(c.formation_id, lista)
   }
-  const ventasConImpago = new Set(cuotasRes.rows.map((c) => c.sale_id))
+  // Una cuota marcada vencida puede estar pagada sin enlazar (MONEY D14): no es un alumno moroso.
+  const ventasConImpago = await ventasQueDeben(sb, tenantId, cuotasRes.rows)
   const tareasPorFormacion = new Map<string, TareaAtencion[]>()
   for (const tarea of tareasRes.rows) {
     if (tarea.stage === 'hecho') continue

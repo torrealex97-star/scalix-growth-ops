@@ -1,3 +1,4 @@
+import { estaPagada, leerEstadoDeCuotas } from '@/lib/sales/cuotas-servidor'
 import { createHash } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 import { encryptSecret } from '@/lib/config'
@@ -135,6 +136,24 @@ async function enLotes<T>(
   return out
 }
 
+/**
+ * Quita las cuotas cuyo dinero ya entró sin enlazar y deja en las demás solo lo que falta (MONEY D14): a una
+ * agencia nunca se le manda una deuda pagada.
+ */
+async function soloLoQueSeDebe(sb: Sb, tenantId: string, cuotas: CuotaDeuda[], hoy: string): Promise<CuotaDeuda[]> {
+  const estado = await leerEstadoDeCuotas(
+    sb,
+    tenantId,
+    cuotas.map((c) => c.sale_id),
+    hoy
+  )
+  return cuotas.flatMap((c) => {
+    const e = estado.get(c.id)
+    if (!e) return [c]
+    return estaPagada(e) ? [] : [{ ...c, expected_gross_amount: e.falta }]
+  })
+}
+
 export async function listarRecobro(sb: Sb, tenantId: string, hoy: string): Promise<DatosRecobro> {
   const [{ data: agencias, error: errAgencias }, { data: casos, error: errCasos }, { data: cuotas, error: errCuotas }] =
     await Promise.all([
@@ -175,7 +194,7 @@ export async function listarRecobro(sb: Sb, tenantId: string, hoy: string): Prom
     created_at: a.created_at,
   }))
   const listaCasos = (casos ?? []) as Array<Record<string, unknown>>
-  const listaCuotas = (cuotas ?? []) as CuotaDeuda[]
+  const listaCuotas = await soloLoQueSeDebe(sb, tenantId, (cuotas ?? []) as CuotaDeuda[], hoy)
 
   const resumenes = agruparDeudaPorVenta(listaCuotas, hoy)
 
@@ -354,7 +373,12 @@ export async function crearCaso(
   // Si la elegibilidad cambió desde que se pintó la lista, se recalcula aquí: nunca se envía una
   // deuda que ya no existe. Se excluye la monitorización de SeQura (la gestiona la financiera).
   const hoy = new Date().toISOString().slice(0, 10)
-  const propias = ((cuotas ?? []) as CuotaDeuda[]).filter((c) => !c.is_monitoring)
+  const propias = await soloLoQueSeDebe(
+    sb,
+    tenantId,
+    ((cuotas ?? []) as CuotaDeuda[]).filter((c) => !c.is_monitoring),
+    hoy
+  )
   const resumen = agruparDeudaPorVenta(propias, hoy)[0]
   if (!resumen) throw new ErrorRecobro('La venta no tiene deuda vencida elegible para recobro.')
 

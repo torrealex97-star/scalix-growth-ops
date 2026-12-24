@@ -26,12 +26,12 @@ marcado como decisión abierta, no como hecho.
 
 ## 1. Las cuatro palabras
 
-| Término | Qué es | Mapeo en este repo | Estado |
-|---|---|---|---|
-| **Booked** (contratado) | Valor de ventas activas cerradas en el periodo, por su fecha de venta | `Contracted Revenue` (`METRICS.md` §2) — `computeMonthlyPnl().contractedRevenue` | Existe. NO se crea un segundo nombre |
-| **Collected** (cobrado) | Dinero efectivamente entrado en el periodo, sea cual sea la venta que lo originó | `Cash Collected` (`METRICS.md` §3) + módulo canónico `lib/canonical/cash.ts` | Existe |
-| **Billed** (facturado) | Importe de facturas emitidas al cliente, por fecha de emisión, con o sin cobro | No existe como métrica | **Abierta** (A1) — no se calcula a medias |
-| **Recognized** (reconocido) | Reparto contable del booked a lo largo de la prestación del servicio | No existe como métrica | **Abierta** (A2) — no se calcula a medias |
+| Término                     | Qué es                                                                           | Mapeo en este repo                                                               | Estado                                    |
+| --------------------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ----------------------------------------- |
+| **Booked** (contratado)     | Valor de ventas activas cerradas en el periodo, por su fecha de venta            | `Contracted Revenue` (`METRICS.md` §2) — `computeMonthlyPnl().contractedRevenue` | Existe. NO se crea un segundo nombre      |
+| **Collected** (cobrado)     | Dinero efectivamente entrado en el periodo, sea cual sea la venta que lo originó | `Cash Collected` (`METRICS.md` §3) + módulo canónico `lib/canonical/cash.ts`     | Existe                                    |
+| **Billed** (facturado)      | Importe de facturas emitidas al cliente, por fecha de emisión, con o sin cobro   | No existe como métrica                                                           | **Abierta** (A1) — no se calcula a medias |
+| **Recognized** (reconocido) | Reparto contable del booked a lo largo de la prestación del servicio             | No existe como métrica                                                           | **Abierta** (A2) — no se calcula a medias |
 
 Reglas del cuadro:
 
@@ -238,7 +238,7 @@ contaminando `campaign_daily` y `expenses` de este tenant.
 nada y «por pagar» salió a cero sin ningún aviso. El % tampoco estaba en su ficha ni en su usuario.
 
 - **Origen del % (en este orden):** el de la venta → el de su ficha de colaborador (`collaborator_profiles.
-  default_commission_percent`, donde se gestiona) → el del usuario (`users.default_affiliate_commission_percent`). Sin
+default_commission_percent`, donde se gestiona) → el del usuario (`users.default_affiliate_commission_percent`). Sin
   % en ningún sitio no se inventa ninguno: la venta no comisiona y la pantalla lo avisa.
 - **`null` no es 0.** Un 0 % explícito es una decisión y no se toca; `null` es «sin decidir».
 - **Completar el % de una venta que ya tenía afiliado es RETROACTIVO** (genera comisión sobre cobros ya hechos donde
@@ -290,18 +290,30 @@ cuota de un cliente que luego dejaba de pagar quedaba lista para liquidar.
 - Solo cambia la vista del que paga (`pagoPasadoCuentaComoPagado`); el estado del libro (`status`) no se toca y cada
   persona ve lo suyo como antes.
 
+## 11e. Qué cuota está pagada — D14
+
+- **Manda la caja, no la marca de la cuota.** Los cobros de pasarela casi nunca se enlazan a su cuota, así que
+  `sale_expected_installments.status = 'overdue'` no prueba un impago.
+- **Reparto:** un cobro enlazado se queda en su cuota; el resto del dinero `collected` cubre primero la entrada
+  (precio − calendario) y después las cuotas por orden de vencimiento, con 1 € de tolerancia.
+- Una cuota cubierta sin enlazar se enseña como **pagada, falta enlazar**: no se reclama, no va a recobro, no marca al
+  alumno como moroso, no se proyecta como comisión futura y «Marcar pagada» no crea otro cobro (duplicaría caja y
+  comisión).
+- Vive en `lib/sales/cuotas-cubiertas.ts` (regla) y `lib/sales/cuotas-servidor.ts` (lectura). Ninguna pantalla decide
+  un impago leyendo `status` a secas.
+
 ---
 
 ## 12. Decisiones abiertas (requieren a Alex)
 
-| Id | Decisión | Qué bloquea | Riesgo de decidir mal |
-|---|---|---|---|
-| A1 | Existe "billed" como métrica y qué fuente la alimenta | Nada hoy; evita métrica a medias | Contar facturas emitidas como dinero |
-| A2 | Política de reconocimiento contable (recognized) | Nada hoy | Inventar un reparto mensual sin política |
-| A3 | Modo oficial del consolidado: bruto o atribuible | Etiqueta "oficial" de F9 | Publicar una cifra como oficial a las dos voces |
-| A4 | Fuente de tipos de cambio (ECB, pasarela, otra) y con qué frescura | Conversiones FX (D2) | Tipos fijados a mano sin fecha |
-| A5 | Clawback de comisiones tras refund | Liquidaciones de colaboradores | Comisiones pagadas sobre dinero devuelto |
-| A6 | Partida contable para el coste de financiación | P&L de financiación que paga neto | Margen inflado silenciosamente |
+| Id  | Decisión                                                           | Qué bloquea                       | Riesgo de decidir mal                           |
+| --- | ------------------------------------------------------------------ | --------------------------------- | ----------------------------------------------- |
+| A1  | Existe "billed" como métrica y qué fuente la alimenta              | Nada hoy; evita métrica a medias  | Contar facturas emitidas como dinero            |
+| A2  | Política de reconocimiento contable (recognized)                   | Nada hoy                          | Inventar un reparto mensual sin política        |
+| A3  | Modo oficial del consolidado: bruto o atribuible                   | Etiqueta "oficial" de F9          | Publicar una cifra como oficial a las dos voces |
+| A4  | Fuente de tipos de cambio (ECB, pasarela, otra) y con qué frescura | Conversiones FX (D2)              | Tipos fijados a mano sin fecha                  |
+| A5  | Clawback de comisiones tras refund                                 | Liquidaciones de colaboradores    | Comisiones pagadas sobre dinero devuelto        |
+| A6  | Partida contable para el coste de financiación                     | P&L de financiación que paga neto | Margen inflado silenciosamente                  |
 
 ---
 
@@ -332,6 +344,7 @@ cuota de un cliente que luego dejaba de pagar quedaba lista para liquidar.
 
 ## Changelog
 
+- **v1.6.0 (2026-12-24)** — D14 (una cuota está pagada cuando el dinero ha entrado, aunque su cobro no esté enlazado).
 - **v1.5.0 (2026-12-23)** — D13 (panel de comisiones del equipo: mes por actividad, meses con el pago ya llegado
   = pagados, previsión aparte).
 - **v1.4.1 (2026-12-21)** — D12 ampliada: guarda de pagables (venta no activa, cobro no cobrado o comisión ya
