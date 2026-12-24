@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
+import { PERMISSIONS, type AppRole } from '@/lib/auth/permissions'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { contactIdsDeScope, resolverScopeColaborador } from '@/lib/collaborators/scope'
 import { businessToday, businessYm } from '@/lib/dates/business'
@@ -53,6 +54,10 @@ export async function GET(_req: Request, { params }: { params: Promise<{ tenant:
   try {
     // SCOPE DE COLABORADOR: solo las personas de SUS contactos atribuidos (§16).
     const contactIds = await contactIdsDeScope(sb, t, await resolverScopeColaborador(sb, auth.userId, t))
+    // La leen quienes venden o cobran, y cada colaboradora con su alcance. Nadie más de la subcuenta.
+    if (!contactIds && !auth.isSuperAdmin && !PERMISSIONS.canViewPaymentPipeline(auth.role as AppRole)) {
+      return NextResponse.json({ error: 'Tu rol no tiene acceso a los cobros.' }, { status: 403 })
+    }
 
     const [ventas, cobros, cuotas, notas] = await Promise.all([
       fetchAllRows<VentaFila>(() =>
