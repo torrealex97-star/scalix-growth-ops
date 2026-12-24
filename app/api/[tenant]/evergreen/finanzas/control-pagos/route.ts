@@ -1,146 +1,171 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
+import { PERMISSIONS, type AppRole } from '@/lib/auth/permissions'
 import { requireTenant } from '@/lib/auth/requireTenant'
-import { controlPorPersona, type PagoEspejo, type ClienteStripe } from '@/lib/payments/control-personas'
+import { contactIdsDeScope, resolverScopeColaborador } from '@/lib/collaborators/scope'
+import { businessToday, businessYm } from '@/lib/dates/business'
+import { situacionDeVenta, type VentaCartera } from '@/lib/payments/cartera'
+import { fetchAllRows } from '@/lib/supabase/paginate'
+import type { CobroDeVenta, CuotaDeCalendario } from '@/lib/sales/cuotas-cubiertas'
 
 export const runtime = 'nodejs'
 
-// CONTROL DE PAGOS POR PERSONA. El dinero real vive en stripe_payments (espejo del cron); la
-// identidad, en stripe_customers (customer→contact) y en el cruce con collections por
-// payment_reference. La capa semántica (lib/payments/control-personas) reconstruye reservas,
-// planes, suscripciones e impagos POR PERSONA — el kanban por venta sigue en la pantalla.
+// CARTERA DE COBROS: cada venta viva con lo cobrado, lo vencido y lo que falta. La usan Cobros y Morosidad.
+// Va por servidor porque quien reclama (rol Cobros) no lee `sales` con su sesión: sin esto veía las cuotas
+// sin nombre.
+
+type Uno<T> = T | T[] | null
+const uno = <T>(v: Uno<T> | undefined): T | null => (Array.isArray(v) ? (v[0] ?? null) : (v ?? null))
+
+type VentaFila = {
+  id: string
+  contact_id: string | null
+  gross_amount: number | string
+  sale_date: string | null
+  setter_id: string | null
+  closer_id: string | null
+  status: string
+  reservation_completed_at: string | null
+  contacts: Uno<{ full_name: string | null; email: string | null; phone: string | null }>
+  products: Uno<{ name: string }>
+  payment_plans: Uno<{
+    name: string | null
+    method: string | null
+    number_of_payments: number | null
+    financing_provider: string | null
+  }>
+  closer: Uno<{ full_name: string | null }>
+}
+type CobroFila = CobroDeVenta & { sale_id: string; collected_at: string | null }
+type CuotaFila = CuotaDeCalendario & { sale_id: string; flagged_delinquent: boolean | null }
+type NotaFila = { sale_id: string; note: string; created_at: string; users: Uno<{ full_name: string | null }> }
+
+const VEN_TODO = ['admin', 'director', 'manager', 'cobros']
+const VIVAS = ['active', 'partial_refund']
+
 export async function GET(_req: Request, { params }: { params: Promise<{ tenant: string }> }) {
   const { tenant } = await params
   const auth = await requireTenant(tenant)
   if ('error' in auth) return auth.error
 
   const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
+  const t = auth.tenantId
 
   try {
-    const [espejoRes, clientesRes, contactosRes, ventasRes, cobrosRes] = await Promise.all([
-      sb
-        .from('stripe_payments')
-        .select('payment_id,charge_id,customer_id,amount,refunded_amount,status,paid_at')
-        .eq('tenant_id', auth.tenantId)
-        .order('paid_at', { ascending: true })
-        .limit(2000),
-      sb
-        .from('stripe_customers')
-        .select('stripe_customer_id,contact_id,email,name,status')
-        .eq('tenant_id', auth.tenantId)
-        .limit(1000),
-      sb.from('contacts').select('id,full_name,email').eq('tenant_id', auth.tenantId).limit(5000),
-      sb
-        .from('sales')
-        .select('id,contact_id,gross_amount,status,sale_date,product_id')
-        .eq('tenant_id', auth.tenantId)
-        .limit(2000),
-      sb
-        .from('collections')
-        .select('id,sale_id,gross_amount,status,payment_reference,collected_at')
-        .eq('tenant_id', auth.tenantId)
-        .limit(3000),
-    ])
-    if (espejoRes.error) return NextResponse.json({ error: espejoRes.error.message }, { status: 500 })
-
-    const espejo = (espejoRes.data ?? []) as Array<Record<string, unknown>>
-    const refsInternas = new Set(
-      ((cobrosRes.data ?? []) as Array<{ payment_reference: string | null }>)
-        .map((c) => (c.payment_reference || '').trim())
-        .filter((r) => r.startsWith('pi_') || r.startsWith('ch_'))
-    )
-    const pagos: PagoEspejo[] = espejo.map((p) => ({
-      payment_id: String(p.payment_id),
-      charge_id: (p.charge_id as string) ?? null,
-      customer_id: (p.customer_id as string) ?? null,
-      amount: Number(p.amount),
-      refunded_amount: Number(p.refunded_amount ?? 0),
-      status: String(p.status),
-      paid_at: (p.paid_at as string) ?? null,
-      ref_interna: refsInternas.has(String(p.payment_id))
-        ? String(p.payment_id)
-        : refsInternas.has(String(p.charge_id ?? ''))
-          ? String(p.charge_id)
-          : null,
-    }))
-
-    // SCOPE DE COLABORADOR: ver solo las personas de SUS contactos atribuidos (§16).
-    const { resolverScopeColaborador, contactIdsDeScope } = await import('@/lib/collaborators/scope')
-    const scope = await resolverScopeColaborador(sb, auth.userId, auth.tenantId)
-    const contactIds = await contactIdsDeScope(sb, auth.tenantId, scope)
-
-    // Producto por venta (precio/duración) para inferir planes y suscripciones.
-    const ventas = (ventasRes.data ?? []) as Array<{
-      id: string
-      product_id: string | null
-      gross_amount: number
-      [k: string]: unknown
-    }>
-    const productosRes = await sb.from('products').select('id,name,duration_months').eq('tenant_id', auth.tenantId)
-    const productoPorId = new Map<string, { name: string; duration_months: number | null }>()
-    for (const p of (productosRes.data ?? []) as Array<{ id: string; name: string; duration_months: number | null }>) {
-      productoPorId.set(p.id, { name: p.name, duration_months: p.duration_months })
+    // SCOPE DE COLABORADOR: solo las personas de SUS contactos atribuidos (§16).
+    const contactIds = await contactIdsDeScope(sb, t, await resolverScopeColaborador(sb, auth.userId, t))
+    // La leen quienes venden o cobran, y cada colaboradora con su alcance. Nadie más de la subcuenta.
+    if (!contactIds && !auth.isSuperAdmin && !PERMISSIONS.canViewPaymentPipeline(auth.role as AppRole)) {
+      return NextResponse.json({ error: 'Tu rol no tiene acceso a los cobros.' }, { status: 403 })
     }
 
-    let ventasFiltradas = ventas
-    if (contactIds) {
-      const permitidos = new Set(contactIds)
-      ventasFiltradas = ventas.filter((v) => permitidos.has(String(v.contact_id)))
-      // la identidad del pago (contact_id de stripe_customers) también se acota al scope
-    }
-
-    const personas = controlPorPersona(
-      pagos,
-      (clientesRes.data ?? []) as unknown as ClienteStripe[],
-      (contactosRes.data ?? []) as Array<{ id: string; full_name: string; email: string | null }>,
-      ventasFiltradas.map((v) => ({
-        id: v.id,
-        contact_id: (v.contact_id as string) ?? null,
-        gross_amount: Number(v.gross_amount),
-        status: String(v.status),
-        sale_date: (v.sale_date as string) ?? null,
-      })),
-      (cobrosRes.data ?? []) as Array<{
-        id: string
-        sale_id: string
-        gross_amount: number
-        status: string
-        payment_reference: string | null
-        collected_at: string | null
-      }>,
-      (productosRes.data ?? []) as Array<{ id: string; name: string; duration_months: number | null }>,
-      (() => {
-        const productoDeVenta = new Map<string, { name: string; duration_months: number | null }>()
-        for (const v of ventas) {
-          const prod = v.product_id ? productoPorId.get(String(v.product_id)) : undefined
-          if (prod) productoDeVenta.set(v.id, prod)
-        }
-        return productoDeVenta
-      })()
-    )
-
-    const personasFinales = contactIds
-      ? personas.filter((p) => p.contact_id && new Set(contactIds).has(p.contact_id))
-      : personas
-
-    return NextResponse.json({
-      personas: personasFinales,
-      resumen: {
-        totalPersonas: personasFinales.length,
-        clientes: personasFinales.filter((p) =>
-          ['cliente_activo', 'cliente_completado', 'suscripcion', 'plan_a_plazos', 'reserva_pendiente'].includes(
-            p.estadoCliente
+    const [ventas, cobros, cuotas, notas] = await Promise.all([
+      fetchAllRows<VentaFila>(() =>
+        sb
+          .from('sales')
+          .select(
+            'id, contact_id, gross_amount, sale_date, setter_id, closer_id, status, reservation_completed_at, contacts(full_name, email, phone), products(name), payment_plans(name, method, number_of_payments, financing_provider), closer:closer_id(full_name)'
           )
-        ).length,
-        suscripciones: personasFinales.filter((p) => p.estadoCliente === 'suscripcion').length,
-        conImpago: personasFinales.filter((p) => p.impagos > 0).length,
-        reservasPendientes: personasFinales.filter((p) => p.estadoCliente === 'reserva_pendiente').length,
-        reservasDevueltas: personasFinales.filter((p) => p.estadoCliente === 'reserva_devuelta').length,
-        netoTotal: personasFinales.reduce((s, p) => s + p.netoPagado, 0),
-      },
-    })
+          .eq('tenant_id', t)
+          .order('id')
+      ),
+      fetchAllRows<CobroFila>(() =>
+        sb
+          .from('collections')
+          .select('sale_id, gross_amount, status, collected_at, expected_installment_id')
+          .eq('tenant_id', t)
+          .eq('status', 'collected')
+          .order('id')
+      ),
+      fetchAllRows<CuotaFila>(() =>
+        sb
+          .from('sale_expected_installments')
+          .select(
+            'id, sale_id, installment_number, due_date, expected_gross_amount, status, is_monitoring, flagged_delinquent'
+          )
+          .eq('tenant_id', t)
+          .neq('status', 'cancelled')
+          .order('id')
+      ),
+      fetchAllRows<NotaFila>(() =>
+        sb
+          .from('payment_follow_ups')
+          .select('sale_id, note, created_at, users(full_name)')
+          .eq('tenant_id', t)
+          .order('created_at', { ascending: false })
+      ),
+    ])
+    // Un hueco leído como cero daría por moroso a quien ha pagado: si falta una fuente, no hay cartera.
+    const fallo = [ventas, cobros, cuotas, notas].find((r) => r.error || r.truncated)
+    if (fallo) throw new Error(fallo.error ?? 'Hay más registros de los que caben en una lectura.')
+
+    const cobrosDe = Map.groupBy(cobros.rows, (c) => c.sale_id)
+    const cuotasDe = Map.groupBy(cuotas.rows, (q) => q.sale_id)
+    const notaDe = new Map<string, NotaFila>()
+    for (const n of notas.rows) if (!notaDe.has(n.sale_id)) notaDe.set(n.sale_id, n)
+
+    const hoy = businessToday()
+    const permitidos = contactIds ? new Set(contactIds) : null
+    const alcance = ventas.rows.filter((v) => !permitidos || (v.contact_id && permitidos.has(v.contact_id)))
+    const veTodo = auth.isSuperAdmin || VEN_TODO.includes(auth.role ?? '')
+
+    const filas: VentaCartera[] = alcance
+      .filter((v) => VIVAS.includes(v.status))
+      .map((v) => {
+        const contacto = uno(v.contacts)
+        const plan = uno(v.payment_plans)
+        const suyos = cobrosDe.get(v.id) ?? []
+        const suyas = cuotasDe.get(v.id) ?? []
+        const nota = notaDe.get(v.id)
+        const propia = veTodo || !!permitidos || v.closer_id === auth.userId || v.setter_id === auth.userId
+        const cobradoPorMes: Record<string, number> = {}
+        for (const c of suyos) {
+          if (!c.collected_at) continue
+          const ym = businessYm(new Date(c.collected_at))
+          cobradoPorMes[ym] = (cobradoPorMes[ym] ?? 0) + Number(c.gross_amount || 0)
+        }
+        return {
+          ...situacionDeVenta({
+            precio: v.gross_amount,
+            cobros: suyos,
+            cuotas: suyas,
+            reservaAbierta: plan?.method === 'reserva' && !v.reservation_completed_at,
+            hoy,
+          }),
+          id: v.id,
+          contactId: v.contact_id,
+          contacto: contacto?.full_name?.trim() || contacto?.email || 'Sin nombre',
+          email: contacto?.email ?? null,
+          telefono: propia ? (contacto?.phone ?? null) : null,
+          producto: uno(v.products)?.name ?? '—',
+          plan: plan?.name ?? null,
+          financiera: plan?.financing_provider ?? null,
+          pagosDelPlan: plan?.number_of_payments ?? null,
+          closer: propia ? (uno(v.closer)?.full_name ?? null) : null,
+          fecha: v.sale_date,
+          precio: Number(v.gross_amount || 0),
+          propia,
+          morosas: suyas.filter((q) => q.flagged_delinquent).map((q) => q.id),
+          vigiladas: suyas
+            .filter((q) => q.is_monitoring && q.status !== 'collected')
+            .map((q) => ({
+              id: q.id,
+              numero: Number(q.installment_number || 0),
+              vence: q.due_date,
+              importe: Number(q.expected_gross_amount || 0),
+              vencida: q.status === 'overdue' || (!!q.due_date && q.due_date < hoy),
+            })),
+          cobradoPorMes,
+          ultimoIntento:
+            nota && propia
+              ? { nota: nota.note, cuando: nota.created_at, quien: uno(nota.users)?.full_name ?? 'Alguien' }
+              : null,
+        }
+      })
+
+    return NextResponse.json({ hoy, ventas: filas, fuera: alcance.length - filas.length })
   } catch (e) {
     console.error('[api/finanzas/control-pagos]', e)
-    return NextResponse.json({ error: e instanceof Error ? e.message : 'Error interno' }, { status: 500 })
+    return NextResponse.json({ error: 'No se pudo leer la cartera de cobros. Vuelve a intentarlo.' }, { status: 500 })
   }
 }

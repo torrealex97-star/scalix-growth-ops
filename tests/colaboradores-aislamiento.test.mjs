@@ -48,10 +48,17 @@ test('contactos y agendas de la vista CRM llevan el scope sin escapatoria', () =
 })
 
 test('ventas y pagos llevan el scope; la venta auxiliar de agendas también', () => {
-  for (const p of ['app/[tenant]/ventas/registro/page.tsx', 'app/[tenant]/ventas/pagos/page.tsx']) {
-    const codigo = sinComentarios(leer(p))
-    assert.match(codigo, /contactIds \? salesQuery\.in\('contact_id', contactIds\) : salesQuery/, p)
-  }
+  const registro = sinComentarios(leer('app/[tenant]/ventas/registro/page.tsx'))
+  assert.match(registro, /contactIds \? salesQuery\.in\('contact_id', contactIds\) : salesQuery/)
+  // Cobros lee por servidor: las filas salen del alcance ya acotado, y el navegador no consulta ventas por su cuenta.
+  const cartera = sinComentarios(leer('app/api/[tenant]/evergreen/finanzas/control-pagos/route.ts'))
+  assert.match(cartera, /!permitidos \|\| \(v\.contact_id && permitidos\.has\(v\.contact_id\)\)/)
+  assert.match(cartera, /VentaCartera\[\] = alcance/)
+  // La puerta va antes de la primera lectura de ventas.
+  const puerta = cartera.indexOf('!contactIds && !auth.isSuperAdmin && !PERMISSIONS.canViewPaymentPipeline')
+  assert.ok(puerta > 0 && puerta < cartera.indexOf(".from('sales')"))
+  assert.match(cartera.slice(puerta, puerta + 250), /status: 403/)
+  assert.doesNotMatch(sinComentarios(leer('app/[tenant]/ventas/pagos/page.tsx')), /createClient/)
   const agendas = sinComentarios(leer('app/[tenant]/crm/agendas/page.tsx'))
   // La consulta que pinta las citas con compra: sin scope, el navegador del colaborador recibiría
   // ventas de contactos ajenos (fuga indirecta §17/§49).
@@ -191,4 +198,12 @@ test('no existen tablas ni flujos paralelos de colaboradores', () => {
     const codigo = sinComentarios(leer(ruta))
     assert.doesNotMatch(codigo, prohibidos, `${ruta} menciona infraestructura paralela prohibida`)
   }
+})
+
+test('la cartera de cobros la leen quienes venden o cobran, y nadie más', async () => {
+  const { PERMISSIONS } = await import('../lib/auth/permissions.ts')
+  for (const r of ['admin', 'director', 'manager', 'closer', 'setter', 'cobros'])
+    assert.equal(PERMISSIONS.canViewPaymentPipeline(r), true, r)
+  for (const r of ['affiliate', 'csm', 'marketing', 'editor', 'triager', 'cold_caller', 'gestoria', undefined, null])
+    assert.equal(PERMISSIONS.canViewPaymentPipeline(r), false, String(r))
 })

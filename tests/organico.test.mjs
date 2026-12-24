@@ -1,7 +1,7 @@
 // CAPA ORGÁNICA (21-sep): métricas de las cuentas PROPIAS por APIs OFICIALES (ig_media /
 // ig_account_daily, poblados por lib/instagram/sync.ts con Graph API). Apify JAMÁS scrapea
 // cuentas propias: los tests del guard lo fijan. Los módulos puros se importan directo
-// (mismo patrón que tests/control-pagos-personas.test.mjs); los guards se verifican sobre
+// (mismo patrón que tests/cartera-cobros.test.mjs); los guards se verifican sobre
 // el fuente de las rutas (mismo patrón que tests/social-research.test.mjs).
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'

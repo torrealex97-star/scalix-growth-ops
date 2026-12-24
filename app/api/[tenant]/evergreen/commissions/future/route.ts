@@ -1,3 +1,4 @@
+import { estaPagada, leerEstadoDeCuotas } from '@/lib/sales/cuotas-servidor'
 import { createClient } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
 import { requireTenant } from '@/lib/auth/requireTenant'
@@ -54,7 +55,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ tenant:
     const HOY = new Date().toISOString().split('T')[0]
 
     // Cuotas aún no cobradas (pendientes/vencidas), sin monitorización, de ventas activas
-    const { data: insts, error: instsErr } = await sb
+    const { data: instsCrudas, error: instsErr } = await sb
       .from('sale_expected_installments')
       .select(
         'id, due_date, expected_commissionable_amount, sales!inner(id, setter_id, closer_id, affiliate_id, affiliate_commission_percent, status, tenant_id, contacts(full_name))'
@@ -64,12 +65,22 @@ export async function GET(_req: Request, { params }: { params: Promise<{ tenant:
       .eq('sales.status', 'active')
       .eq('sales.tenant_id', t.tenantId)
     if (instsErr) throw new Error(`No se pudieron leer las cuotas pendientes: ${instsErr.message}`)
+    // Una cuota pagada sin enlazar ya generó su comisión con el cobro: proyectarla otra vez la contaría doble
+    // y como impago (MONEY D14).
+    const estadoCuotas = await leerEstadoDeCuotas(
+      sb,
+      t.tenantId,
+      (instsCrudas ?? []).map((r) => (r as unknown as { sales: { id: string } }).sales.id)
+    )
+    const insts = (instsCrudas ?? []).filter((r) => !estaPagada(estadoCuotas.get(r.id)))
 
     // PREVISIÓN DERIVADA: la mayoría de ventas históricas no tiene calendario materializado
     // (sale_expected_installments vacío), pero SÍ cuotas mensuales reales por pagar. Se deriva
     // del plan de la venta (installments_count) cubierto FIFO por sus cobros reales — el mismo
     // criterio canónico de lib/sales/plan-cuotas.ts (planCuotasDeVenta, rama previsión).
-    const ventasConCalendario = new Set((insts ?? []).map((r) => (r as unknown as { sales: { id: string } }).sales.id))
+    const ventasConCalendario = new Set(
+      (instsCrudas ?? []).map((r) => (r as unknown as { sales: { id: string } }).sales.id)
+    )
     const { data: ventasSinCalendario, error: ventasErr } = await sb
       .from('sales')
       .select(

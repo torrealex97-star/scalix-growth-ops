@@ -75,15 +75,14 @@ test.describe('Reservas — alta desde cero (sin contacto preseleccionado)', () 
     await page.goto(`/${tenant}/ventas/reservas`)
     await expect(page.getByRole('heading', { name: 'Reservas', level: 1 })).toBeVisible()
 
-    // Las reservas abiertas se pintan como tarjetas. Con las corridas de los otros specs hay
-    // varias abiertas: verificamos la de ESTE flujo por su titular único (E2E Contacto Dos
-    // solo reserva desde este spec) sin depender de índices.
-    await expect(page.getByText('Reservas abiertas')).toBeVisible()
-    const tarjeta = page.locator('div.dashboard-card', { hasText: 'E2E Contacto Dos pagó 300,00 € de reserva' }).first()
-    await expect(tarjeta).toBeVisible({ timeout: 15_000 })
-    await expect(tarjeta.getByText('Producto: E2E Producto')).toBeVisible()
-    await expect(tarjeta.getByRole('button', { name: 'Completar pago' })).toBeVisible()
-    await expect(tarjeta.getByRole('button', { name: 'Editar reserva' })).toBeVisible()
-    await expect(tarjeta.getByRole('button', { name: 'Eliminar reserva' })).toBeVisible()
+    // Una fila por reserva. Otros specs crean reservas del mismo producto: basta con la primera de este contacto.
+    await expect(page.getByText(/reservas? abiertas?/).first()).toBeVisible()
+    const fila = page.getByRole('row', { name: /E2E Contacto Dos/i }).first()
+    await expect(fila).toBeVisible({ timeout: 15_000 })
+    await expect(fila.getByText('E2E Producto')).toBeVisible()
+    await expect(fila.getByRole('button', { name: 'Completar pago' })).toBeVisible()
+    await fila.getByRole('button', { name: /Más opciones/ }).click()
+    await expect(page.getByRole('button', { name: 'Editar reserva' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Eliminar reserva' })).toBeVisible()
   })
 })

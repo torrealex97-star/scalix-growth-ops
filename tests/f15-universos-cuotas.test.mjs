@@ -4,14 +4,17 @@ import test from 'node:test'
 
 const leer = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
 
-test('la proyección excluye canceladas y monitoring de lo "por cobrar"', () => {
+test('la proyección suma lo que falta de verdad, no las cuotas por su estado guardado', () => {
   const s = leer('app/[tenant]/finanzas/analitica/proyeccion/page.tsx')
-  assert.match(s, /\.not\('status', 'in', '\(collected,cancelled\)'\)/)
-  assert.match(s, /\.eq\('is_monitoring', false\)/)
+  // Canceladas, vigiladas y pagadas sin enlazar las descarta la cartera (cuotas-cubiertas.test.mjs).
+  assert.match(s, /useCartera\(\)/)
+  assert.match(s, /estado === 'vencida' \|\| q\.estado === 'pendiente'/)
+  assert.doesNotMatch(s, /sale_expected_installments/)
 })
 
 test('la morosidad calcula la deuda vencida sobre todas las cuotas, no sobre el periodo', () => {
   const s = leer('components/finanzas/InstallmentsMorosidadView.tsx')
-  assert.match(s, /const overdue = rows\.filter\(\(r\) => isOverdue/)
-  assert.doesNotMatch(s, /filteredRows\.filter\(\(r\) => isOverdue/)
+  // El recuento de listas y sus bordes se prueban en tests/cartera-cobros.test.mjs; aquí, que nadie le meta un periodo.
+  assert.match(s, /cuotasDeMorosidad\(ventas, hoy\)/)
+  assert.doesNotMatch(s, /inPeriod|getPeriodRange/)
 })

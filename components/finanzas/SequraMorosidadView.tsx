@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Chips } from '@/components/cobros/tabla'
 import { Skeleton } from '@/components/ui/skeleton'
 import { createClient } from '@/lib/supabase/client'
 import { formatCurrency, formatDate } from '@/lib/utils'
@@ -92,14 +93,7 @@ export function SequraMorosidadView() {
     )
   }, [rows, tab, q])
 
-  const kpis = useMemo(() => {
-    const pendientes = rows.filter((r) => r.status === 'pendiente')
-    return {
-      pendientesCount: pendientes.length,
-      pendientesAmount: pendientes.reduce((sum, r) => sum + (r.debt_amount || 0), 0),
-      totalCount: rows.length,
-    }
-  }, [rows])
+  const pendiente = rows.filter((r) => r.status === 'pendiente').reduce((t, r) => t + (r.debt_amount || 0), 0)
 
   const runSync = async () => {
     setSyncing(true)
@@ -150,7 +144,13 @@ export function SequraMorosidadView() {
             <AlertTriangle className="w-4 h-4 text-brand-400" /> seQura
           </h2>
           <p className="text-muted-foreground text-xs mt-1">
-            Clientes con cuotas de sequra realmente vencidas — para seguimiento de cobro
+            Clientes con cuotas de seQura vencidas
+            {pendiente > 0 && (
+              <>
+                {' '}
+                · <span className="font-medium text-foreground">{formatCurrency(pendiente)}</span> sin recuperar
+              </>
+            )}
           </p>
         </div>
         <div className="text-right shrink-0">
@@ -169,49 +169,20 @@ export function SequraMorosidadView() {
       </div>
 
       {loading ? (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className="h-24" />
-          ))}
-        </div>
+        <Skeleton className="h-40" />
       ) : (
         <>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="bg-card/50 border border-border rounded-lg p-4">
-              <p className="text-xs text-muted-foreground">Morosos pendientes</p>
-              <p className="text-2xl font-bold text-red-400 mt-1">{kpis.pendientesCount}</p>
-            </div>
-            <div className="bg-card/50 border border-border rounded-lg p-4">
-              <p className="text-xs text-muted-foreground">Deuda vencida pendiente</p>
-              <p className="text-2xl font-bold text-foreground mt-1">{formatCurrency(kpis.pendientesAmount)}</p>
-            </div>
-            <div className="bg-card/50 border border-border rounded-lg p-4">
-              <p className="text-xs text-muted-foreground">Total histórico</p>
-              <p className="text-2xl font-bold text-brand-400 mt-1">{kpis.totalCount}</p>
-            </div>
-          </div>
-
-          <div className="flex justify-end">
-            <SearchBox value={q} onChange={setQ} placeholder="Buscar por cliente, email o pedido..." />
-          </div>
-
-          <div className="flex gap-2 border-b border-border">
-            {TABS.map((t) => (
-              <button
-                key={t.key}
-                onClick={() => setTab(t.key)}
-                className={`px-3 py-2 text-sm border-b-2 -mb-px transition-colors ${
-                  tab === t.key
-                    ? 'border-brand-500 text-foreground font-medium'
-                    : 'border-transparent text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                {t.label}
-                <span className="ml-1.5 text-xs text-muted-foreground">
-                  ({t.key === 'todas' ? rows.length : rows.filter((r) => r.status === t.key).length})
-                </span>
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Chips
+              etiqueta="Estado del seguimiento"
+              valor={tab}
+              onCambio={setTab}
+              opciones={TABS.map((t) => ({
+                ...t,
+                n: t.key === 'todas' ? rows.length : rows.filter((r) => r.status === t.key).length,
+              }))}
+            />
+            <SearchBox value={q} onChange={setQ} placeholder="Cliente, email o pedido…" className="w-full sm:w-64" />
           </div>
 
           {visibleRows.length === 0 ? (

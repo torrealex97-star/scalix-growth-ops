@@ -3,6 +3,7 @@
 // RLS RESTRICTIVE por subcuenta y ningún grant a anon/authenticated.
 // Un fallo de lectura devuelve error completo: nunca se pintan cohorts vacías o ceros falsos.
 
+import { ventasQueDeben } from '@/lib/sales/cuotas-servidor'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { fetchAllRows } from '@/lib/supabase/paginate'
 import { getTenantConfigWithFallback } from '@/lib/config'
@@ -39,7 +40,7 @@ type FormacionKpiFila = FormacionSeguimiento & {
 type PasoFila = { id: string; category: string | null; name: string; is_terminal: boolean }
 type ProgresoFila = { sale_id: string; step_id: string | null; moved_at: string | null }
 type HitoFila = { formation_id: string; milestone: string; achieved_at: string }
-type CuotaFila = { sale_id: string }
+type CuotaFila = { id: string; sale_id: string }
 type ContactoFila = { formation_id: string; outcome: string }
 type ResenaFila = { formation_id: string; status: string; rating: number | null }
 type ValoracionFila = { formation_id: string; class_rating: number | null; teacher_rating: number | null }
@@ -132,7 +133,7 @@ export async function cargarPanelKpis(
     fetchAllRows<CuotaFila>(() =>
       sb
         .from('sale_expected_installments')
-        .select('sale_id')
+        .select('id, sale_id')
         .eq('tenant_id', tenantId)
         .neq('status', 'collected')
         .or('status.eq.overdue,flagged_delinquent.eq.true')
@@ -210,7 +211,8 @@ export async function cargarPanelKpis(
     lista.push({ milestone: h.milestone, achieved_at: h.achieved_at })
     hitosPorFormacion.set(h.formation_id, lista)
   }
-  const ventasConImpago = new Set(cuotasRes.rows.map((c) => c.sale_id))
+  // Una cuota marcada vencida puede estar pagada sin enlazar (MONEY D14): no es un alumno moroso.
+  const ventasConImpago = await ventasQueDeben(sb, tenantId, cuotasRes.rows)
   const reactivados = new Set(contactosRes.rows.map((c) => c.formation_id))
 
   const alumnos: AlumnoKpiEntrada[] = []

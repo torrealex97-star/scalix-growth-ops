@@ -7,21 +7,14 @@ import { useTenantId } from '@/lib/tenant-context'
 import { createClient } from '@/lib/supabase/client'
 import { TrendingUp, Download } from 'lucide-react'
 import { formatCurrency } from '@/lib/utils'
+import { useCartera } from '@/components/cobros/useCartera'
+import { diasDeRetraso } from '@/lib/payments/cartera'
 import { downloadCSV } from '@/lib/filters/period'
 
-// Proyección de caja (cash-flow) a 30/60/90 días a partir de las cuotas PENDIENTES de cobro de
-// ventas ya realizadas (sale_expected_installments), más las comisiones aprobadas que se liquidarán
-// en cada ventana (salida de caja). Solo lectura — para planificación financiera.
+// Proyección de caja a 30/60/90 días: lo que FALTA por entrar de las cuotas (docs/MONEY.md D14: una cuota cuyo
+// dinero ya entró no se proyecta aunque nadie la enlazara) menos las comisiones que se liquidarán en cada
+// ventana. Solo lectura. Las cuotas de la financiera no son caja nuestra y no entran.
 
-type ContactEmbed = { full_name: string } | { full_name: string }[] | null
-type SaleEmbed = { contacts: ContactEmbed } | { contacts: ContactEmbed }[] | null
-type InstallmentRow = {
-  id: string
-  due_date: string | null
-  expected_gross_amount: number | string
-  status: string
-  sales: SaleEmbed
-}
 type CommissionRow = {
   commission_amount: number | string
   direction: string
@@ -34,45 +27,30 @@ const num = (x: number | string | null | undefined) => Number(x ?? 0)
 
 export default function ProyeccionPage() {
   const tenantId = useTenantId()
-  const [loading, setLoading] = useState(true)
-  const [installments, setInstallments] = useState<InstallmentRow[]>([])
+  const cartera = useCartera()
+  const [loadingComisiones, setLoading] = useState(true)
   const [commissions, setCommissions] = useState<CommissionRow[]>([])
-  const [fuentesEnError, setFuentesEnError] = useState<string[]>([])
+  const [comisionesEnError, setComisionesEnError] = useState(false)
 
   useEffect(() => {
     let mounted = true
     const load = async () => {
       setLoading(true)
       const supabase = createClient()
-      const [instRes, commRes] = await Promise.all([
-        supabase
-          .from('sale_expected_installments')
-          .select('id, due_date, expected_gross_amount, status, is_monitoring, sales(contacts(full_name))')
-          .eq('tenant_id', tenantId)
-          // Ni cobradas ni canceladas son por cobrar; las de monitoring son cuotas del alumno con la
-          // financiera (no es cash nuestro) y se excluyen aquí.
-          .not('status', 'in', '(collected,cancelled)')
-          .eq('is_monitoring', false)
-          .order('due_date'),
-        supabase
-          .from('commissions')
-          .select('commission_amount, direction, status, liquidation_month')
-          .eq('tenant_id', tenantId)
-          .in('status', ['approved', 'pending']),
-      ])
+      const res = await supabase
+        .from('commissions')
+        .select('commission_amount, direction, status, liquidation_month')
+        .eq('tenant_id', tenantId)
+        .in('status', ['approved', 'pending'])
       if (!mounted) return
-      // Un fallo de lectura NO es "sin cuotas por cobrar": la proyección pintaría 0 € por
-      // cobrar con una fuente ilegible. Se declara el estado y la UI avisa.
-      if (instRes.error || commRes.error) {
-        setFuentesEnError([instRes.error && 'cuotas', commRes.error && 'comisiones'].filter(Boolean) as string[])
-        setInstallments([])
+      if (res.error) {
+        setComisionesEnError(true)
         setCommissions([])
         setLoading(false)
         return
       }
-      setFuentesEnError([])
-      setInstallments((instRes.data as unknown as InstallmentRow[]) ?? [])
-      setCommissions((commRes.data as CommissionRow[]) ?? [])
+      setComisionesEnError(false)
+      setCommissions((res.data as CommissionRow[]) ?? [])
       setLoading(false)
     }
     load()
@@ -81,19 +59,29 @@ export default function ProyeccionPage() {
     }
   }, [tenantId])
 
+  // Un fallo de lectura NO es «sin cuotas por cobrar»: se declara y la proyección no se pinta.
+  const loading = loadingComisiones || cartera.cargando
+  const fuentesEnError = [cartera.error && 'cuotas', comisionesEnError && 'comisiones'].filter(Boolean)
+  const hoy = cartera.hoy
+  const installments = useMemo(
+    () =>
+      cartera.ventas
+        .flatMap((v) => v.cuotas.map((q) => ({ ...q, alumno: v.contacto })))
+        .filter((q) => q.estado === 'vencida' || q.estado === 'pendiente')
+        .sort((a, b) => (a.vence ?? '9999').localeCompare(b.vence ?? '9999')),
+    [cartera.ventas]
+  )
+
   const proj = useMemo(() => {
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
-    const dayMs = 1000 * 60 * 60 * 24
-    const daysFromNow = (d: string | null) => (d ? Math.ceil((new Date(d).getTime() - today.getTime()) / dayMs) : null)
+    const daysFromNow = (d: string | null) => (d ? -diasDeRetraso(d.slice(0, 10), hoy) : null)
 
     const buckets = WINDOWS.map((w) => {
       const cobros = installments
         .filter((i) => {
-          const dd = daysFromNow(i.due_date)
+          const dd = daysFromNow(i.vence)
           return dd !== null && dd <= w // incluye vencidas (dd<=0) y las que vencen dentro de la ventana
         })
-        .reduce((a, i) => a + num(i.expected_gross_amount), 0)
+        .reduce((a, i) => a + i.falta, 0)
       // Comisiones a liquidar dentro de la ventana (por liquidation_month)
       const comisiones = commissions
         .filter((c) => {
@@ -106,30 +94,22 @@ export default function ProyeccionPage() {
 
     const overdue = installments
       .filter((i) => {
-        const dd = daysFromNow(i.due_date)
+        const dd = daysFromNow(i.vence)
         return dd !== null && dd < 0
       })
-      .reduce((a, i) => a + num(i.expected_gross_amount), 0)
+      .reduce((a, i) => a + i.falta, 0)
 
     return { buckets, overdue }
-  }, [installments, commissions])
-
-  const nameOf = (s: InstallmentRow['sales']) => {
-    const sale = Array.isArray(s) ? s[0] : s
-    const c = sale?.contacts
-    return (Array.isArray(c) ? c[0]?.full_name : c?.full_name) ?? '—'
-  }
+  }, [installments, commissions, hoy])
 
   const handleExport = () => {
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
     const rows = installments.map((i) => [
-      i.due_date ?? '',
-      nameOf(i.sales),
-      num(i.expected_gross_amount).toFixed(2),
-      i.status,
+      i.vence ?? '',
+      i.alumno,
+      i.falta.toFixed(2),
+      i.estado === 'vencida' ? 'Vencida' : 'Pendiente',
     ])
-    downloadCSV('proyeccion_cuotas.csv', ['Vencimiento', 'Alumno', 'Importe', 'Estado'], rows)
+    downloadCSV('proyeccion_cuotas.csv', ['Vencimiento', 'Alumno', 'Falta por cobrar', 'Estado'], rows)
   }
 
   return (

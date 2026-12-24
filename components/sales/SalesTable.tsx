@@ -1,236 +1,172 @@
 'use client'
 
-import { useMemo, useCallback } from 'react'
-import { useRouter } from 'next/navigation'
-import {
-  useReactTable,
-  getCoreRowModel,
-  getSortedRowModel,
-  flexRender,
-  createColumnHelper,
-  type SortingState,
-} from '@tanstack/react-table'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { ExternalLink, Trash2 } from 'lucide-react'
-import { formatDate, formatCurrency } from '@/lib/utils'
 import { toast } from 'sonner'
-import type { SaleWithRelations, SaleStatus } from '@/lib/types/database'
+import {
+  BarraPagos,
+  Estado,
+  EstadoCobro,
+  FilaFicha,
+  FilaVacia,
+  MenuFila,
+  Persona,
+  Tabla,
+  sinDecimales,
+  useFicha,
+  type Tono,
+} from '@/components/cobros/tabla'
+import { Button } from '@/components/ui/button'
+import { useMostrarMas } from '@/lib/hooks/useMostrarMas'
+import type { Situacion } from '@/lib/payments/cartera'
 import { useTenant } from '@/lib/tenant-context'
+import type { SaleStatus, SaleWithRelations } from '@/lib/types/database'
+import { formatDate } from '@/lib/utils'
 
-const STATUS_COLORS: Record<SaleStatus, string> = {
-  // Verde = dinero cobrado, coherente con la categoría "Comprado" del calendario de citas.
-  active: 'bg-green-500/20 text-green-400 border-green-500/30',
-  refunded: 'bg-red-500/20 text-red-400 border-red-500/30',
-  partial_refund: 'bg-amber-500/20 text-amber-400 border-amber-500/30',
-  chargeback: 'bg-red-500/20 text-red-400 border-red-500/30',
-  cancelled: 'bg-zinc-500/20 text-muted-foreground border-border/30',
+// Una venta activa no dice «Activa»: dice cómo va su cobro. Las demás, qué pasó con ella.
+const CERRADA: Partial<Record<SaleStatus, { texto: string; tono: Tono }>> = {
+  refunded: { texto: 'Devuelta', tono: 'rojo' },
+  partial_refund: { texto: 'Dev. parcial', tono: 'ambar' },
+  chargeback: { texto: 'Chargeback', tono: 'rojo' },
+  cancelled: { texto: 'Cancelada', tono: 'gris' },
 }
 
-const STATUS_LABELS: Record<SaleStatus, string> = {
-  active: 'Activa',
-  refunded: 'Devuelta',
-  partial_refund: 'Dev. Parcial',
-  chargeback: 'Chargeback',
-  cancelled: 'Cancelada',
-}
+const COLUMNAS = ['Fecha', 'Contacto', 'Producto', 'Cobrado', 'Equipo', 'Estado', '']
 
-const columnHelper = createColumnHelper<SaleWithRelations>()
-const coreRowModel = getCoreRowModel()
-const sortedRowModel = getSortedRowModel()
-
-interface SalesTableProps {
+export function SalesTable({
+  sales,
+  situaciones,
+  origenDe,
+  isAdmin = false,
+  onDeleted,
+}: {
   sales: SaleWithRelations[]
-  sorting?: SortingState
-  onSortingChange?: (sorting: SortingState) => void
+  /** Situación de cobro por venta. `null`: no se pudieron leer los cobros, y se dice en vez de pintar 0 €. */
+  situaciones: Map<string, Situacion> | null
+  origenDe: (s: SaleWithRelations) => string
   isAdmin?: boolean
   onDeleted?: (saleId: string) => void
-}
-
-export function SalesTable({ sales, sorting = [], onSortingChange, isAdmin = false, onDeleted }: SalesTableProps) {
+}) {
   const tenant = useTenant()
-  const router = useRouter()
+  const ficha = useFicha()
+  const { visibles, restantes, mostrarMas } = useMostrarMas(sales, sales)
 
-  const handleDelete = useCallback(
-    async (e: React.MouseEvent, saleId: string) => {
-      e.stopPropagation()
-      if (!confirm('¿Eliminar esta venta? Esta acción no se puede deshacer. La agenda enlazada NO se borra.')) return
-      // Server-side: borra comisiones/devoluciones/cobros y desenlaza contratos/eventos CSM/bajas
-      // en el orden correcto (el delete directo desde el cliente fallaba por violación de FK en
-      // cuanto la venta tenía algo colgando — cobro, comisión, contrato...).
-      const res = await fetch(`/api/${tenant}/evergreen/sales/delete`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ saleId }),
-      })
-      const data = await res.json()
-      if (!res.ok) {
-        toast.error(data.error || 'Error al eliminar')
-        return
-      }
-      toast.success('Venta eliminada')
-      onDeleted?.(saleId)
-    },
-    [onDeleted, tenant]
-  )
-
-  const columns = useMemo(
-    () => [
-      columnHelper.accessor('sale_date', {
-        header: 'Fecha',
-        cell: ({ getValue }) => <span className="text-foreground text-sm">{formatDate(getValue())}</span>,
-      }),
-      columnHelper.display({
-        id: 'contact',
-        header: 'Contacto',
-        cell: ({ row }) => {
-          const c = row.original.contacts as {
-            full_name?: string | null
-            email?: string | null
-            phone?: string | null
-          } | null
-          const contactInfo = [c?.email, c?.phone].filter(Boolean).join(' · ')
-          return (
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <button
-                  className="text-brand-400 hover:text-brand-300 text-sm font-medium truncate"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    router.push(`/${tenant}/crm/contactos/${row.original.contact_id}`)
-                  }}
-                >
-                  {c?.full_name || '—'}
-                </button>
-                {(row.original as { attribution_conflict?: boolean }).attribution_conflict && (
-                  <span
-                    className="px-1.5 py-0.5 rounded text-3xs font-semibold bg-amber-500/20 text-amber-400 border border-amber-500/40"
-                    title="Conflicto de atribución: revisar quién se lleva la comisión"
-                  >
-                    ⚠ atrib.
-                  </span>
-                )}
-              </div>
-              {contactInfo && <div className="text-xs text-muted-foreground truncate">{contactInfo}</div>}
-            </div>
-          )
-        },
-      }),
-      columnHelper.display({
-        id: 'plan',
-        header: 'Plan de Pago',
-        cell: ({ row }) => <span className="text-foreground text-sm">{row.original.payment_plans?.name || '—'}</span>,
-      }),
-      columnHelper.accessor('gross_amount', {
-        header: 'Importe Bruto',
-        cell: ({ getValue }) => <span className="text-foreground font-medium">{formatCurrency(getValue())}</span>,
-      }),
-      columnHelper.accessor('expected_commissionable_amount', {
-        header: 'Comisionable',
-        cell: ({ getValue }) => <span className="text-muted-foreground text-sm">{formatCurrency(getValue())}</span>,
-      }),
-      columnHelper.display({
-        id: 'setter',
-        header: 'Setter',
-        cell: ({ row }) => (
-          <span className="text-muted-foreground text-sm">{row.original.setter?.full_name || '—'}</span>
-        ),
-      }),
-      columnHelper.display({
-        id: 'closer',
-        header: 'Closer',
-        cell: ({ row }) => (
-          <span className="text-muted-foreground text-sm">{row.original.closer?.full_name || '—'}</span>
-        ),
-      }),
-      columnHelper.accessor('status', {
-        header: 'Estado',
-        cell: ({ getValue }) => {
-          const s = getValue()
-          return <Badge className={`border text-xs ${STATUS_COLORS[s]}`}>{STATUS_LABELS[s]}</Badge>
-        },
-      }),
-      columnHelper.display({
-        id: 'actions',
-        header: 'Acciones',
-        cell: ({ row }) => (
-          <div className="flex items-center gap-1">
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-8 text-brand-400 hover:text-brand-300"
-              onClick={(e) => {
-                e.stopPropagation()
-                router.push(`/${tenant}/ventas/registro/${row.original.id}`)
-              }}
-            >
-              <ExternalLink className="w-3 h-3 mr-1" />
-              Ver
-            </Button>
-            {isAdmin && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-8 text-red-400 hover:text-red-300 hover:bg-red-500/10"
-                onClick={(e) => handleDelete(e, row.original.id)}
-              >
-                <Trash2 className="w-3 h-3" />
-              </Button>
-            )}
-          </div>
-        ),
-      }),
-    ],
-    [isAdmin, handleDelete, router, tenant]
-  )
-
-  const table = useReactTable({
-    data: sales,
-    columns,
-    state: { sorting },
-    onSortingChange: onSortingChange as
-      ((updater: SortingState | ((old: SortingState) => SortingState)) => void) | undefined,
-    getCoreRowModel: coreRowModel,
-    getSortedRowModel: sortedRowModel,
-  })
+  const eliminar = async (saleId: string) => {
+    if (!confirm('¿Eliminar esta venta? Esta acción no se puede deshacer. La agenda enlazada NO se borra.')) return
+    // Server-side: borra comisiones/devoluciones/cobros y desenlaza contratos/eventos CSM/bajas
+    // en el orden correcto (el delete directo desde el cliente fallaba por violación de FK en
+    // cuanto la venta tenía algo colgando — cobro, comisión, contrato...).
+    const res = await fetch(`/api/${tenant}/evergreen/sales/delete`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ saleId }),
+    })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) {
+      toast.error(data.error || 'Error al eliminar')
+      return
+    }
+    toast.success('Venta eliminada')
+    onDeleted?.(saleId)
+  }
 
   return (
-    <div className="rounded-lg border border-border overflow-hidden">
-      <Table>
-        <TableHeader>
-          {table.getHeaderGroups().map((hg) => (
-            <TableRow key={hg.id} className="border-border hover:bg-transparent">
-              {hg.headers.map((h) => (
-                <TableHead key={h.id} className="text-muted-foreground">
-                  {flexRender(h.column.columnDef.header, h.getContext())}
-                </TableHead>
-              ))}
-            </TableRow>
-          ))}
-        </TableHeader>
-        <TableBody>
-          {table.getRowModel().rows.length === 0 ? (
-            <TableRow>
-              <TableCell colSpan={columns.length} className="text-center py-12 text-muted-foreground">
-                No se encontraron ventas
-              </TableCell>
-            </TableRow>
-          ) : (
-            table.getRowModel().rows.map((row) => (
-              <TableRow
-                key={row.id}
-                className="border-border hover:bg-card/50 cursor-pointer"
-                onClick={() => router.push(`/${tenant}/ventas/registro/${row.original.id}`)}
-              >
-                {row.getVisibleCells().map((cell) => (
-                  <TableCell key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</TableCell>
-                ))}
-              </TableRow>
-            ))
-          )}
-        </TableBody>
-      </Table>
+    <div className="space-y-3">
+      <Tabla columnas={COLUMNAS} minimo="min-w-[980px]">
+        {!visibles.length ? (
+          <FilaVacia columnas={COLUMNAS.length}>No hay ventas con estos filtros.</FilaVacia>
+        ) : (
+          visibles.map((s) => {
+            const venta = `/${tenant}/ventas/registro/${s.id}`
+            const href = ficha(s.contact_id)
+            const sit = situaciones?.get(s.id)
+            const cerrada = CERRADA[s.status]
+            return (
+              <FilaFicha key={s.id} href={href ?? venta}>
+                <td className="whitespace-nowrap p-3 text-muted-foreground">{formatDate(s.sale_date)}</td>
+                <td className="max-w-60 p-3">
+                  <Persona
+                    href={href ?? venta}
+                    nombre={
+                      <>
+                        {s.contacts?.full_name || '—'}
+                        {(s as { attribution_conflict?: boolean }).attribution_conflict && (
+                          <span
+                            className="ml-2 rounded border border-amber-500/40 bg-amber-500/20 px-1.5 py-0.5 text-3xs font-semibold text-amber-400"
+                            title="Conflicto de atribución: revisar quién se lleva la comisión"
+                          >
+                            ⚠ atrib.
+                          </span>
+                        )}
+                      </>
+                    }
+                    detalle={origenDe(s)}
+                  />
+                </td>
+                <td className="max-w-56 p-3">
+                  <p className="truncate font-medium">{s.products?.name || '—'}</p>
+                  <p className="truncate text-xs text-muted-foreground">{s.payment_plans?.name || 'Sin plan'}</p>
+                </td>
+                <td className="w-52 p-3">
+                  {sit ? (
+                    <>
+                      <BarraPagos
+                        tramos={sit.tramos}
+                        cobrado={sit.cobrado}
+                        precio={Number(s.gross_amount)}
+                        reserva={sit.etapa === 'reserva'}
+                      />
+                      <p className="mt-1.5 text-xs tabular-nums">
+                        <span className="font-semibold">{sinDecimales(sit.cobrado)}</span>{' '}
+                        <span className="text-muted-foreground">de {sinDecimales(Number(s.gross_amount))}</span>
+                      </p>
+                    </>
+                  ) : (
+                    <p className="tabular-nums" title="No se pudieron leer los cobros">
+                      {sinDecimales(Number(s.gross_amount))}{' '}
+                      <span className="text-muted-foreground">· cobro sin leer</span>
+                    </p>
+                  )}
+                </td>
+                <td className="max-w-48 p-3 text-xs">
+                  <p className="truncate" title="Closer">
+                    C · {s.closer?.full_name || '—'}
+                  </p>
+                  <p className="truncate text-muted-foreground" title="Setter">
+                    S · {s.setter?.full_name || '—'}
+                  </p>
+                </td>
+                <td className="p-3">
+                  {cerrada ? (
+                    <Estado tono={cerrada.tono}>{cerrada.texto}</Estado>
+                  ) : sit ? (
+                    <EstadoCobro
+                      etapa={sit.etapa}
+                      sinCuota={sit.sinCuota}
+                      vencidas={sit.cuotas.filter((c) => c.estado === 'vencida').length}
+                    />
+                  ) : (
+                    <Estado tono="gris">Activa</Estado>
+                  )}
+                </td>
+                <td className="w-12 p-3 text-right">
+                  <MenuFila
+                    etiqueta={`Más opciones de la venta de ${s.contacts?.full_name || 'esta persona'}`}
+                    acciones={[
+                      href ? { texto: 'Abrir ficha', href } : null,
+                      { texto: 'Ver la venta', href: venta },
+                      isAdmin && { texto: 'Eliminar venta', peligro: true, onClick: () => void eliminar(s.id) },
+                    ]}
+                  />
+                </td>
+              </FilaFicha>
+            )
+          })
+        )}
+      </Tabla>
+      {restantes > 0 && (
+        <Button variant="outline" size="sm" onClick={mostrarMas}>
+          Mostrar más ({restantes})
+        </Button>
+      )}
     </div>
   )
 }

@@ -7,7 +7,18 @@ import { resolverScopeColaborador, contactIdsDeScope } from '@/lib/collaborators
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
-import { CreditCard, Pencil, Plus, Trash2, RotateCcw } from 'lucide-react'
+import { CreditCard, Plus } from 'lucide-react'
+import {
+  BarraPagos,
+  FilaFicha,
+  FilaVacia,
+  MenuFila,
+  Persona,
+  Tabla,
+  sinDecimales,
+  useFicha,
+} from '@/components/cobros/tabla'
+import { diasDeRetraso } from '@/lib/payments/cartera'
 import { formatCurrency, formatDate, capitalizeName } from '@/lib/utils'
 import { SearchBox, normalizeText } from '@/components/ui/search-box'
 import { isLeadership, type AppRole } from '@/lib/auth/permissions'
@@ -24,7 +35,13 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { getPeriodRange, PERIOD_LABELS, PERIOD_PRESETS_STANDARD, type PeriodPreset } from '@/lib/filters/period'
+import {
+  getPeriodRange,
+  PERIOD_LABELS,
+  PERIOD_PRESETS_STANDARD,
+  toDateInputValue,
+  type PeriodPreset,
+} from '@/lib/filters/period'
 import { DateRangeCalendarPopover } from '@/components/ui/calendar-popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { patronContiene } from '@/lib/search/like'
@@ -50,6 +67,7 @@ export default function ReservasPage() {
   const tenantId = useTenantId()
   const sesion = useSesion()
   const router = useRouter()
+  const ficha = useFicha()
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [reload, setReload] = useState(0)
@@ -414,58 +432,49 @@ export default function ReservasPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center gap-3">
-        <div className="w-10 h-10 rounded-lg bg-brand-600/20 flex items-center justify-center">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="w-10 h-10 shrink-0 rounded-lg bg-brand-600/20 flex items-center justify-center">
           <CreditCard className="w-5 h-5 text-brand-400" />
         </div>
         <div className="flex-1">
           <h1 className="text-2xl font-bold text-foreground">Reservas</h1>
           <p className="text-sm text-muted-foreground">Reservas pendientes de iniciar el plan de pago</p>
         </div>
-        <Button
-          onClick={() => {
-            setNewContactId('')
-            setNewContactSearch('')
-            setNewProductId('')
-            setNewOpen(true)
-          }}
-        >
-          <Plus className="w-4 h-4 mr-2" />
-          Nueva reserva
-        </Button>
-        <SearchBox value={q} onChange={setQ} placeholder="Buscar por cliente o producto..." />
-      </div>
-
-      {/* Filtros de periodo */}
-      <div className="rounded-lg border border-border bg-card/50 p-4">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="space-y-1.5">
-            <Label className="text-xs text-muted-foreground">Periodo</Label>
-            <Select value={periodPreset} onValueChange={(v) => setPeriodPreset(v as PeriodPreset)}>
-              <SelectTrigger className="bg-muted border-border h-9">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent className="bg-card border-border">
-                {PERIOD_PRESETS_STANDARD.map((p) => (
-                  <SelectItem key={p} value={p}>
-                    {PERIOD_LABELS[p]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+        <div className="flex w-full flex-wrap items-center gap-2.5 md:w-auto">
+          <SearchBox value={q} onChange={setQ} placeholder="Cliente o producto…" className="w-full sm:w-52" />
+          <Select value={periodPreset} onValueChange={(v) => setPeriodPreset(v as PeriodPreset)}>
+            <SelectTrigger className="w-full sm:w-44" aria-label="Periodo">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {PERIOD_PRESETS_STANDARD.map((p) => (
+                <SelectItem key={p} value={p}>
+                  {PERIOD_LABELS[p]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           {periodPreset === 'custom' && (
-            <div className="space-y-1.5 sm:col-span-2">
-              <Label className="text-xs text-muted-foreground">Periodo personalizado</Label>
-              <DateRangeCalendarPopover
-                from={customFrom}
-                to={customTo}
-                onFromChange={setCustomFrom}
-                onToChange={setCustomTo}
-                className="h-9"
-              />
-            </div>
+            <DateRangeCalendarPopover
+              from={customFrom}
+              to={customTo}
+              onFromChange={setCustomFrom}
+              onToChange={setCustomTo}
+              className="w-full sm:w-72"
+            />
           )}
+          <Button
+            className="w-full sm:w-auto"
+            onClick={() => {
+              setNewContactId('')
+              setNewContactSearch('')
+              setNewProductId('')
+              setNewOpen(true)
+            }}
+          >
+            <Plus className="mr-2 h-4 w-4" aria-hidden />
+            Nueva reserva
+          </Button>
         </div>
       </div>
 
@@ -477,134 +486,133 @@ export default function ReservasPage() {
           </Button>
         </div>
       )}
-      {/* KPIs */}
-      {!loading && !loadError && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="dashboard-card p-4">
-            <p className="text-xs text-muted-foreground mb-1">Reservas abiertas</p>
-            <p className="text-2xl font-bold text-foreground">{kpis.count}</p>
-          </div>
-          <div className="dashboard-card p-4">
-            <p className="text-xs text-muted-foreground mb-1">Total reservado</p>
-            <p className="text-2xl font-bold text-emerald-400">{formatCurrency(kpis.totalReservado)}</p>
-          </div>
-          <div className="dashboard-card p-4">
-            <p className="text-xs text-muted-foreground mb-1">Total pendiente</p>
-            <p className="text-2xl font-bold text-amber-400">{formatCurrency(kpis.totalPendiente)}</p>
-          </div>
-        </div>
-      )}
-      {/* Loading */}
       {loading && (
-        <div className="space-y-3">
-          {[...Array(3)].map((_, i) => (
-            <Skeleton key={i} className="h-20" />
-          ))}
+        <div className="space-y-4">
+          <Skeleton className="h-28 rounded-xl" />
+          <Skeleton className="h-56" />
         </div>
       )}
 
-      {/* Empty state */}
-      {!loading && !loadError && openReservations.length === 0 && (
-        <div className="dashboard-card p-10 text-center">
-          <CreditCard className="w-8 h-8 text-muted-foreground mx-auto mb-3" />
-          <p className="text-muted-foreground">No hay reservas abiertas en el periodo seleccionado</p>
-        </div>
-      )}
-
-      {/* Open reservations */}
-      {!loading && !loadError && openReservations.length > 0 && (
-        <div className="space-y-3">
-          {openReservations.map((row) => {
-            const referencia = getReferencePrice(row)
-            const pendiente = getPending(row)
-            const nombrePersona = capitalizeName(row.contacts?.full_name || 'Sin nombre')
-            const nombreProducto = row.products?.name || 'Producto desconocido'
-
-            return (
-              <div key={row.id} className="dashboard-card p-4 flex flex-wrap items-center justify-between gap-4">
-                <div className="flex-1 min-w-0">
-                  <p className="text-foreground font-medium truncate">
-                    {nombrePersona} pagó {formatCurrency(row.gross_amount)} de reserva
-                    {pendiente != null && (
-                      <>
-                        {' '}
-                        · falta <span className="text-amber-400 font-semibold">{formatCurrency(pendiente)}</span> por
-                        pagar
-                      </>
-                    )}
-                  </p>
-                  <div className="flex flex-wrap gap-x-4 gap-y-1 mt-1 text-xs text-muted-foreground">
-                    <span>Producto: {nombreProducto}</span>
-                    {referencia != null && <span>Precio referencia: {formatCurrency(referencia)}</span>}
-                    <span>Fecha: {formatDate(row.sale_date)}</span>
-                  </div>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <Button
-                    size="sm"
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white whitespace-nowrap"
-                    onClick={() => handleCompletarPago(row)}
-                  >
-                    <CreditCard className="w-4 h-4 mr-2" />
-                    Completar pago
-                  </Button>
-                  {canRefund && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => {
-                        setRefundRow(row)
-                        setRefundPreview(null)
-                        setAllowOutsideWindow(false)
-                        void refundReservation(row)
-                      }}
-                    >
-                      <RotateCcw className="w-4 h-4 mr-2" />
-                      Reembolsar
-                    </Button>
-                  )}
-                  <Button size="sm" variant="ghost" title="Editar reserva" onClick={() => openEdit(row)}>
-                    <Pencil className="w-3.5 h-3.5" />
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="text-red-400 hover:text-red-300 hover:bg-red-500/10"
-                    title="Eliminar reserva"
-                    onClick={() => setDeleteRow(row)}
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </Button>
-                </div>
+      {!loading && !loadError && (
+        <>
+          <section className="dashboard-card grid items-center gap-x-9 gap-y-4 p-5 md:grid-cols-[auto_1fr]">
+            <div>
+              <h2 className="text-sm text-muted-foreground">Señas cobradas</h2>
+              <p className="text-3xl font-bold tracking-tight tabular-nums">{sinDecimales(kpis.totalReservado)}</p>
+              <p className="text-xs text-muted-foreground">
+                {kpis.count === 1 ? '1 reserva abierta' : `${kpis.count} reservas abiertas`} · no cuentan como venta ni
+                comisionan
+              </p>
+            </div>
+            <div>
+              <div className="flex h-4 gap-[3px]" aria-hidden>
+                {kpis.totalReservado > 0 && (
+                  <span
+                    className="min-w-2 rounded-[5px]"
+                    style={{ flexGrow: kpis.totalReservado, flexBasis: 0, background: 'hsl(var(--serie-4))' }}
+                  />
+                )}
+                <span
+                  className="rounded-[5px] bg-foreground/10"
+                  style={{ flexGrow: Math.max(kpis.totalPendiente, 1), flexBasis: 0 }}
+                />
               </div>
-            )
-          })}
-        </div>
-      )}
+              <p className="mt-2 flex justify-between gap-3 text-xs text-muted-foreground">
+                <span>Seña</span>
+                <span className="tabular-nums">{sinDecimales(kpis.totalPendiente)} más si completan</span>
+              </p>
+            </div>
+          </section>
 
-      {/* Completed reservations (secundario, atenuado) */}
-      {!loading && !loadError && completedReservations.length > 0 && (
-        <div className="pt-4">
-          <h2 className="text-sm font-medium text-muted-foreground mb-3">Reservas ya completadas</h2>
-          <div className="space-y-2">
-            {completedReservations.map((row) => (
-              <div
-                key={row.id}
-                className="bg-card/50 border border-border/50 rounded-lg p-3 flex items-center justify-between gap-4 opacity-60"
-              >
-                <div className="flex-1 min-w-0">
-                  <p className="text-muted-foreground text-sm truncate">
-                    {capitalizeName(row.contacts?.full_name || 'Sin nombre')} ·{' '}
-                    {row.products?.name || 'Producto desconocido'} · {formatCurrency(row.gross_amount)}
-                  </p>
-                </div>
-                <span className="text-xs text-muted-foreground">
-                  {formatDate(row.reservation_completed_at ?? row.sale_date)}
-                </span>
+          <Tabla columnas={['Cliente', 'Producto', 'Pagado', 'Abierta', '', '']}>
+            {!openReservations.length ? (
+              <FilaVacia columnas={6}>No hay reservas abiertas con estos filtros.</FilaVacia>
+            ) : (
+              openReservations.map((row) => {
+                const referencia = getReferencePrice(row)
+                const href = ficha(row.contact_id)
+                const dias = diasDeRetraso(row.sale_date, toDateInputValue())
+                const nombre = capitalizeName(row.contacts?.full_name || 'Sin nombre')
+                return (
+                  <FilaFicha key={row.id} href={href}>
+                    <td className="max-w-60 p-3">
+                      <Persona href={href} nombre={nombre} detalle={row.contacts?.email} />
+                    </td>
+                    <td className="max-w-60 truncate p-3">{row.products?.name || 'Producto desconocido'}</td>
+                    <td className="w-60 p-3">
+                      <BarraPagos
+                        tramos={[]}
+                        cobrado={row.gross_amount}
+                        precio={referencia ?? row.gross_amount}
+                        reserva
+                      />
+                      <p className="mt-1.5 text-xs tabular-nums">
+                        <span className="font-semibold">{sinDecimales(row.gross_amount)}</span>{' '}
+                        <span className="text-muted-foreground">
+                          {referencia != null ? `de ${sinDecimales(referencia)}` : '· sin precio de referencia'}
+                        </span>
+                      </p>
+                    </td>
+                    <td className="whitespace-nowrap p-3" title={formatDate(row.sale_date)}>
+                      {dias <= 0 ? 'Hoy' : dias === 1 ? '1 día' : `${dias} días`}
+                    </td>
+                    <td className="p-3 text-right">
+                      <Button size="sm" className="whitespace-nowrap" onClick={() => handleCompletarPago(row)}>
+                        Completar pago
+                      </Button>
+                    </td>
+                    <td className="w-12 p-3 text-right">
+                      <MenuFila
+                        etiqueta={`Más opciones de la reserva de ${nombre}`}
+                        acciones={[
+                          href ? { texto: 'Abrir ficha', href } : null,
+                          { texto: 'Editar reserva', onClick: () => openEdit(row) },
+                          canRefund && {
+                            texto: 'Reembolsar',
+                            onClick: () => {
+                              setRefundRow(row)
+                              setRefundPreview(null)
+                              setAllowOutsideWindow(false)
+                              void refundReservation(row)
+                            },
+                          },
+                          { texto: 'Eliminar reserva', peligro: true, onClick: () => setDeleteRow(row) },
+                        ]}
+                      />
+                    </td>
+                  </FilaFicha>
+                )
+              })
+            )}
+          </Tabla>
+
+          {completedReservations.length > 0 && (
+            <details className="group">
+              <summary className="cursor-pointer text-sm text-muted-foreground hover:text-foreground">
+                Reservas ya completadas ({completedReservations.length})
+              </summary>
+              <div className="mt-3">
+                <Tabla columnas={['Cliente', 'Producto', 'Importe', 'Completada']} minimo="min-w-[640px]">
+                  {completedReservations.map((row) => {
+                    const href = ficha(row.contact_id)
+                    return (
+                      <FilaFicha key={row.id} href={href}>
+                        <td className="max-w-60 p-3">
+                          <Persona href={href} nombre={capitalizeName(row.contacts?.full_name || 'Sin nombre')} />
+                        </td>
+                        <td className="p-3">{row.products?.name || 'Producto desconocido'}</td>
+                        <td className="p-3 tabular-nums">{sinDecimales(row.gross_amount)}</td>
+                        <td className="p-3 text-muted-foreground">
+                          {formatDate(row.reservation_completed_at ?? row.sale_date)}
+                        </td>
+                      </FilaFicha>
+                    )
+                  })}
+                </Tabla>
               </div>
-            ))}
-          </div>
-        </div>
+            </details>
+          )}
+        </>
       )}
 
       <Dialog

@@ -10,12 +10,13 @@
 // desde la fecha de venta (el resto, si lo hubo, entra como su propia cuota #1).
 //
 // Clasificación de cada cuota (la que pide el propietario, 22-sep):
-//   · Cobrada (verde)     → status 'collected' (o cuota derivada cubierta por cobros reales).
+//   · Cobrada (verde)     → status 'collected' o cubierta por el dinero cobrado (./cuotas-cubiertas).
 //   · Por recolectar      → 'pending' con vencimiento hoy o futuro.
 //   · Impago (rojo)       → 'overdue' / flagged_delinquent (real) o vencida sin cobrar (derivada).
 // Cuando una cuota impagada se marca cobrada (payments/mark), pasa a verde y vuelve a sumar.
 
 import type { PaymentPlan, SaleExpectedInstallment } from '@/lib/types/database'
+import { estadoRealDeCuotas } from './cuotas-cubiertas'
 
 // ── Fechas solo-día (YYYY-MM-DD) ─────────────────────────────────────────────
 // El calendario de cuotas trabaja con FECHAS DE CALENDARIO (sin hora). Anclarlas
@@ -90,9 +91,9 @@ export type PlanCuotas = {
   /** 'real' = calendario materializado; 'prevision' = derivado de plan+cobros */
   fuente: 'real' | 'prevision'
   cuotas: CuotaPlan[]
-  cobrado: number // suma bruto de cuotas cobradas
-  porCobrar: number // suma bruto de cuotas no cobradas (incluye impagos)
-  impagado: number // suma bruto de cuotas en impago
+  cobrado: number // dinero que ha entrado (con calendario real, entrada incluida)
+  porCobrar: number // lo que falta de las cuotas no cobradas (incluye impagos)
+  impagado: number // lo que falta de las cuotas en impago
   proximoVencimiento: string | null
 }
 
@@ -124,16 +125,16 @@ export function planCuotasDeVenta(
 
   // ── CALENDARIO REAL ── sale_expected_installments manda cuando existe.
   if (cuotasReales.length > 0) {
-    const cobrosPorCuota = new Map<string, number>()
-    for (const c of cobrosValidos) {
-      if (!c.expected_installment_id) continue
-      cobrosPorCuota.set(
-        c.expected_installment_id,
-        (cobrosPorCuota.get(c.expected_installment_id) ?? 0) + Number(c.gross_amount || 0)
-      )
-    }
     const hoy = hoyISO()
     const ordenadas = [...cuotasReales].sort((a, b) => a.installment_number - b.installment_number)
+    // Los cobros casi nunca están enlazados a su cuota: el estado sale de la caja (MONEY D14). Sin datos de la
+    // venta se toma el calendario como precio, es decir, sin entrada.
+    const real = estadoRealDeCuotas({
+      precio: meta?.grossAmount ?? 0,
+      cobros: cobrosValidos,
+      cuotas: cuotasReales,
+      hoy,
+    })
     let cobrado = 0
     let porCobrar = 0
     let impagado = 0
@@ -144,14 +145,16 @@ export function planCuotasDeVenta(
       // haya pasado a overdue — la vista nunca pinta verde-amarillo lo que ya venció).
       const vencidaSinCobrar = q.status === 'pending' && !!q.due_date && q.due_date < hoy
       const impago = q.status === 'overdue' || vencidaSinCobrar || (q.flagged_delinquent && q.status !== 'collected')
-      // Cobrada real: status collected O cubierta por cobros vinculados (fallback defensivo).
-      const cubierta = (cobrosPorCuota.get(q.id) ?? 0) >= Number(q.expected_gross_amount || 0) - 0.01
-      const estado: EstadoCuota = impago ? 'overdue' : q.status === 'collected' || cubierta ? 'collected' : 'pending'
+      // Cobrada: consta así, o el dinero ya entró aunque nadie lo enlazara. El dinero manda sobre la marca.
+      const e = real.get(q.id)
+      const cubierta = e?.estado === 'cobrada' || e?.estado === 'sin_enlazar'
+      const estado: EstadoCuota = q.status === 'collected' || cubierta ? 'collected' : impago ? 'overdue' : 'pending'
+      const falta = e?.falta ?? Number(q.expected_gross_amount || 0)
 
       if (estado === 'collected') cobrado += Number(q.expected_gross_amount || 0)
       else {
-        porCobrar += Number(q.expected_gross_amount || 0)
-        if (estado === 'overdue') impagado += Number(q.expected_gross_amount || 0)
+        porCobrar += falta
+        if (estado === 'overdue') impagado += falta
         else if (q.due_date && (!proximoVencimiento || q.due_date < proximoVencimiento)) proximoVencimiento = q.due_date
       }
       return {
@@ -168,7 +171,13 @@ export function planCuotasDeVenta(
     return {
       fuente: 'real',
       cuotas,
-      cobrado: redondear(cobrado),
+      // Lo que ha entrado de verdad, entrada incluida; nunca menos que las cuotas que constan cobradas.
+      cobrado: redondear(
+        Math.max(
+          cobrado,
+          cobrosValidos.reduce((t, c) => t + Number(c.gross_amount || 0), 0)
+        )
+      ),
       porCobrar: redondear(porCobrar),
       impagado: redondear(impagado),
       proximoVencimiento,

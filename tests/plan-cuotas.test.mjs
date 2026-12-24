@@ -274,3 +274,30 @@ test('PREVISIÓN derivada: un cobro DISPUTED no cubre nada de la cuota prevista'
   assert.equal(plan.porCobrar, 1497)
   assert.equal(plan.impagado, 1497)
 })
+
+test('calendario REAL: cobros sin enlazar cubren la entrada y después las cuotas (MONEY D14)', () => {
+  const cuota = (n, due_date, status) => ({
+    id: `q${n}`,
+    sale_id: 's1',
+    installment_number: n,
+    due_date,
+    expected_gross_amount: 500,
+    expected_commissionable_amount: 470,
+    status,
+    is_monitoring: false,
+    flagged_delinquent: false,
+  })
+  const suelto = { status: 'collected', gross_amount: 500, collected_at: '2026-09-05', expected_installment_id: null }
+  const plan = planCuotasDeVenta(
+    [cuota(1, '2026-10-05', 'overdue'), cuota(2, '2026-11-05', 'overdue')],
+    [suelto, suelto],
+    { ...metaBase, grossAmount: 1500 }
+  )
+  assert.deepEqual(
+    plan.cuotas.map((q) => q.estado),
+    ['collected', 'overdue']
+  )
+  assert.equal(plan.cobrado, 1000)
+  assert.equal(plan.porCobrar, 500)
+  assert.equal(plan.impagado, 500)
+})

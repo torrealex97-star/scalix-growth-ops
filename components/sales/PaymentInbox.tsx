@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useSesion, useTenant } from '@/lib/tenant-context'
+import { ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { formatCurrency, formatDate, capitalizeName } from '@/lib/utils'
@@ -82,6 +83,11 @@ export function PaymentInbox({ compact = false, onCount }: { compact?: boolean; 
   const [count, setCount] = useState('')
   const [start, setStart] = useState('')
   const [page, setPage] = useState(0)
+  // En el registro de ventas ocupa una línea hasta que alguien la abre. Un enlace a #cobros-pendientes la trae abierta.
+  const [abierta, setAbierta] = useState(false)
+  useEffect(() => {
+    if (window.location.hash === '#cobros-pendientes') setAbierta(true)
+  }, [])
   const reviewRef = useRef<HTMLElement>(null)
   useEffect(() => {
     if (detail) reviewRef.current?.scrollIntoView({ block: 'start' })
@@ -235,8 +241,36 @@ export function PaymentInbox({ compact = false, onCount }: { compact?: boolean; 
     }
   }
   if (!allowed) return null
+  // Sin nada pendiente no hay nada que enseñar en el registro; en la campana sí se dice.
+  if (!compact && !rows.length && !error && !detail) return null
   const visible = compact ? rows.slice(0, 3) : rows.slice(page * 10, page * 10 + 10)
   const selectClass = 'mt-1 w-full rounded-md border border-border bg-background p-2 text-sm'
+  if (!compact && !error && !abierta && !detail) {
+    const eur = rows.filter((p) => p.currency.toUpperCase() === 'EUR').reduce((t, p) => t + Number(p.amount), 0)
+    const antiguo = rows.reduce<string | null>((a, p) => (p.paid_at && (!a || p.paid_at < a) ? p.paid_at : a), null)
+    return (
+      <button
+        type="button"
+        id="cobros-pendientes"
+        aria-expanded={false}
+        onClick={() => setAbierta(true)}
+        className="flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl border border-amber-500/30 bg-amber-500/[0.08] px-4 py-2.5 text-left text-sm transition-colors hover:bg-amber-500/[0.13]"
+      >
+        <span>
+          <span className="font-semibold">
+            {rows.length === 1 ? '1 cobro de Stripe sin registrar' : `${rows.length} cobros de Stripe sin registrar`}
+          </span>
+          <span className="text-muted-foreground">
+            {eur > 0 && ` · ${formatCurrency(eur)}`}
+            {antiguo && ` · el más antiguo, del ${formatDate(antiguo)}`}
+          </span>
+        </span>
+        <span className="flex items-center gap-1 font-medium text-brand-400">
+          Revisar <ChevronDown className="h-4 w-4" aria-hidden />
+        </span>
+      </button>
+    )
+  }
   return (
     <section
       id={compact ? undefined : 'cobros-pendientes'}
@@ -246,9 +280,16 @@ export function PaymentInbox({ compact = false, onCount }: { compact?: boolean; 
         <h2 className="text-sm font-semibold">
           Cobros pendientes de registrar{!loading && !error ? ` · ${rows.length}` : ''}
         </h2>
-        <Button size="sm" variant="ghost" disabled={loading} onClick={() => void refresh()}>
-          Actualizar
-        </Button>
+        <div className="flex gap-1">
+          <Button size="sm" variant="ghost" disabled={loading} onClick={() => void refresh()}>
+            Actualizar
+          </Button>
+          {!compact && !detail && (
+            <Button size="sm" variant="ghost" onClick={() => setAbierta(false)}>
+              Plegar
+            </Button>
+          )}
+        </div>
       </div>
       {!compact && (
         <p className="text-sm text-muted-foreground">
