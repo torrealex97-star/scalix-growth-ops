@@ -1,9 +1,9 @@
 # App lista para vender — diseño del programa de mejora
 
-Fecha: 2026-12-24 · Estado: **pendiente de aprobación** · Tamaño: programa de 7 bloques, varios PR por bloque
+Fecha: 2026-12-24 · Estado: **pendiente de aprobación, con las condiciones del dueño añadidas (secciones 13 a 15)** · Tamaño: programa de 7 bloques, varios PR por bloque
 
 Prompt y orden de bloques aprobados por el dueño el 2026-12-24 (texto en el anexo). Las cifras de este documento
-son `INSPECTED` (lectura de código y tipos generados), salvo que se diga otra cosa. No se ha ejecutado la batería de
+son `INSPECTED` (lectura de código y del esquema de producción), salvo que se diga otra cosa. No se ha ejecutado la batería de
 tests ni se ha abierto la app en navegador para escribirlo.
 
 ## 1. Intención
@@ -57,8 +57,9 @@ módulos visibles, con los permisos que ya existen.
 
 ### 4.1 Altas que no envían la subcuenta
 
-Siete altas desde el navegador no incluyen `tenant_id`. La columna es obligatoria y los tipos generados del esquema
-vivo (22-dic) no le dan valor por defecto. En las migraciones no aparece ningún trigger que la rellene.
+Siete altas desde el navegador no incluyen `tenant_id`. Consultado el esquema de producción el 2026-12-24: en las seis
+tablas la columna es obligatoria, no tiene valor por defecto y ningún trigger la rellena. La base de datos rechaza esos
+guardados. Falta reproducirlo en navegador.
 
 | Acción del usuario | Tabla | Dónde |
 |---|---|---|
@@ -74,7 +75,7 @@ La vista del dashboard además falla **en silencio**: no enseña ningún error.
 
 Trabajo:
 
-1. Reproducir al menos una en la subcuenta de pruebas. Si no falla, averiguar por qué antes de tocar nada.
+1. Reproducirlas en la subcuenta de pruebas. Si alguna no falla, averiguar por qué antes de tocarla.
 2. Añadir `tenant_id` en las siete y mostrar el error al guardar una vista.
 3. Test de arquitectura que revise toda alta desde `app/` y `components/`, incluidas las que usan una variable
    (`payload`), para que el fallo no vuelva.
@@ -342,8 +343,112 @@ visuales, para poder deshacer uno sin el otro.
 consolidado entre negocios queda fuera; ventas y cobros abre el bloque 4; el programa va por delante de las fases de
 `docs/plan/`.
 
-**A criterio de quien implemente:** nombres internos, división de componentes, orden de los PR dentro de un bloque y
-forma de los datos de prueba.
+**A criterio de quien implemente:** solo lo que nadie nota al usar la app: nombres internos, división de componentes y
+datos de prueba. Todo lo demás pasa por la ficha de la sección 14.
+
+## 13. Analizar como piensa quien lo usa
+
+Condición del dueño: antes de juzgar una pantalla, función o métrica se analiza cómo piensa la persona que la usa, qué
+necesita y cómo la usaría en su día a día. Todo debe tener sentido para cada rol y en conjunto.
+
+### 13.1 Ficha de rol
+
+Se hace una vez por rol y se reutiliza en todos los módulos.
+
+| Campo | Pregunta |
+|---|---|
+| Momento | ¿Cuándo abre la app, con qué dispositivo y con cuánto tiempo? |
+| Pregunta en la cabeza | ¿Qué quiere saber al entrar, con sus palabras? |
+| Miedo | ¿Qué error le haría quedar mal, perder dinero o perder tiempo? |
+| Motivación | ¿Qué le hace sentir que va bien? |
+| Decisión | ¿Qué decide o hace después de mirar? |
+| Fricción | ¿Dónde duda, repite trabajo o se va a otra herramienta? |
+| Relevo | ¿De quién recibe el trabajo y a quién se lo pasa? |
+
+Punto de partida. Son **hipótesis**, sacadas de los permisos y pantallas actuales; se contrastan con los SOPs, con uso
+real y con el dueño antes de decidir nada con ellas.
+
+| Rol | Momento | Pregunta en la cabeza | Miedo | Necesita |
+|---|---|---|---|---|
+| Growth Operator / dirección | Primera hora y cierre del día; a ratos en móvil | «¿Vamos bien? ¿Dónde se escapa el dinero?» | Decidir con una cifra falsa o enterarse tarde | Tres o cuatro cifras fiables, un freno y a quién preguntar |
+| Manager | Antes de la reunión de equipo | «¿Quién necesita ayuda hoy?» | Señalar a alguien con un dato malo | Comparación justa, con muestra y llamadas para revisar |
+| Closer | Minutos antes y después de cada llamada | «¿Con quién hablo y qué le frena? ¿Cuánto llevo?» | Llegar sin contexto; que falte una comisión | Ficha rápida, marcar el resultado en un paso y comisión explicada |
+| Setter, triager y cold caller | Todo el día, en bloques de contactos | «¿A quién escribo o llamo ahora?» | Que se enfríe un lead o contactar dos veces | Una cola ordenada, no una tabla |
+| Marketing | Mañana, y al lanzar o parar anuncios | «¿Qué anuncio trae ventas de verdad?» | Escalar un anuncio que no vende | Gasto unido a cobrado, no solo clics |
+| Editor | Bloques largos de producción | «¿Qué edito ahora y qué quiere el guion?» | Rehacer por instrucciones poco claras | Pieza, guion, referencia y fecha juntos |
+| CSM | Mañana, repasando alumnos | «¿Quién está a punto de abandonar?» | Enterarse cuando piden el reembolso | Lista de riesgo con motivo y último contacto |
+| Cobros | A diario, y más a principio de mes | «¿Quién debe y qué le dije la última vez?» | Reclamar a quien ya pagó | Vencidos, historial y estado al día |
+| Gestoría | Una o dos veces al mes | «¿Está todo para cerrar?» | Factura que falta o importe que no cuadra | Lo que falta y una exportación limpia |
+| Colaboradora | De vez en cuando, en móvil | «¿Cuánto he generado y cuándo cobro?» | Sentir que no le cuentan todo | Ventas propias, comisión y fecha de pago |
+
+El manager de cold calling usa la ficha de manager; adscripción, la de marketing.
+
+### 13.2 Prueba de sentido
+
+Cada pantalla, función o métrica responde a esto para cada rol que la ve:
+
+1. ¿Qué pregunta suya contesta? Si ninguna, sobra para ese rol.
+2. ¿La contesta en cinco segundos, con palabras que él usa?
+3. ¿Qué hace después, y puede hacerlo desde ahí?
+4. ¿Encaja con lo que venía haciendo y con el paso siguiente?
+5. ¿Puede malinterpretarla y tomar una mala decisión?
+6. ¿Se contradice con lo que ve otro rol?
+
+**En conjunto:** se sigue un mismo caso de principio a fin (anuncio → lead → cita → venta → cobro → alumno → comisión)
+y se comprueba que cada relevo entre roles conserva los datos y el significado.
+
+El análisis psicológico sirve para reducir dudas y errores. No se usa para enganchar, presionar ni avergonzar al equipo.
+
+## 14. Aprobación previa de cada cambio
+
+Condición del dueño: **ningún cambio de la app se hace sin su aprobación previa.** Investigar, medir y escribir pruebas
+en la rama no cambia la app y no la necesita. Tampoco una maqueta fuera de la app.
+
+Cada cambio se presenta así, en lenguaje llano:
+
+| Campo | Contenido |
+|---|---|
+| Número y nombre | `C-01 · Crear una pieza de contenido` |
+| Quién lo usa | Rol y momento de su día (sección 13) |
+| **Antes** | Qué pasa hoy, con evidencia |
+| **Después** | Qué pasará, paso a paso |
+| Por qué | Qué duda, error o pérdida evita |
+| Efectos en otras partes | Cifras, permisos, avisos o dinero que cambian |
+| Imagen | Obligatoria si se ve algo distinto (sección 15) |
+| Riesgo y marcha atrás | Qué puede salir mal y cómo se deshace |
+| Decisión | Aprobado, con cambios o rechazado, y fecha |
+
+- Se aprueban por número. Un «sí» vale para las fichas enseñadas, no para lo que aparezca después.
+- Si al construir algo difiere de la ficha, se para y se presenta de nuevo.
+- Los arreglos técnicos invisibles también llevan ficha, corta.
+- Un fallo de seguridad o de dinero se avisa al momento, pero tampoco se corrige sin aprobación.
+- Publicar en producción es una aprobación aparte: aprobar la ficha permite construir, no publicar.
+- Las fichas viven en `docs/superpowers/cambios/`, sin datos reales.
+
+## 15. Estilo visual: Vercel
+
+Condición del dueño: imagen antes de cada cambio visual y estilo Vercel.
+
+**Fuentes.** El sistema visual publicado por Vercel (`vercel.com/design.md` y `vercel.com/geist`) para el aspecto, y su
+skill oficial `web-design-guidelines` para revisar foco, formularios, contraste y móvil. Se copia el criterio; no el
+logotipo ni la marca de Vercel.
+
+**Qué significa aquí:**
+
+- Blanco, negro y grises. El color de marca de cada subcuenta se reserva para la acción principal y la selección.
+- Verde, ámbar y rojo solo para estados, siempre con texto.
+- Geist para texto e interfaz. Cifras tabulares, alineadas a la derecha en las tablas.
+- Bordes finos en vez de sombras; nada de degradados, brillos ni tarjetas dentro de tarjetas.
+- Jerarquía por tamaño, peso y espacio. Una acción principal por pantalla.
+- Claro y oscuro con la misma calidad. Textos en español normal, sin mayúsculas al estilo inglés.
+- Gráficas con los tokens del proyecto y una sola idea por gráfica.
+
+**Proceso por cambio visual:** captura actual → maqueta con datos inventados, en escritorio y móvil → enseñar antes y
+después juntos → aprobación → construir → captura real comparada con la maqueta.
+
+La primera entrega visual es el **sistema base** (color, letra, botones, tabla, tarjeta de métrica y formulario) sobre
+una pantalla de ejemplo. Se aprueba una vez y las demás lo siguen; así no se decide el color de un botón cien veces.
+Va al empezar el bloque 1, antes de la tarjeta única de métricas.
 
 ## Anexo — Prompt aprobado
 
