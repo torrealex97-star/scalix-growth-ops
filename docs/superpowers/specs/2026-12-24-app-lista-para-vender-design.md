@@ -270,6 +270,8 @@ completo tiene prueba E2E y las 12 direcciones antiguas siguen funcionando.
 
 ## 8. Bloques 4 y 5 — Módulos
 
+Referencia para el CRM: [Twenty](../informes/referencia-crm.md). Ideas, no código.
+
 Cada módulo pasa por el mismo proceso: recorrido real por rol, comparación con 2 o 3 referentes, veredicto por
 pantalla (mantener, arreglar, fusionar o retirar), propuesta visual aprobada e implementación.
 
