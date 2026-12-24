@@ -4,7 +4,7 @@
 // Los datos vienen de las APIs oficiales de cada plataforma vía la sync ya existente
 // (Instagram Graph API → ig_media/ig_account_daily). NADA de scraping de las cuentas propias:
 // Apify queda reservado a la investigación de TERCEROS (regla del brief del 21-sep).
-// Fuente declarada en la UI; estados vacíos honestos (bg-primary text-primary-foreground hover:bg-primary/9025): si no hay sync oficial, se pide
+// Fuente declarada en la UI; estados vacíos honestos (§25): si no hay sync oficial, se pide
 // sincronizar, no se inventan ceros.
 
 import { useCallback, useEffect, useState } from 'react'

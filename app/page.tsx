@@ -29,7 +29,7 @@ export default function HomePage() {
   const [slug, setSlug] = useState('')
   // Atajo a la última subcuenta usada EN ESTE NAVEGADOR. Escribir el identificador a mano es la
   // fuente de errores que dejó a alguien fuera por una `s` de más, pero listar las subcuentas del
-  // sistema sin sesión sigue estando prohibido (bg-primary text-primary-foreground hover:bg-primary/9042, `tests/tenant-no-enumeration.test.mjs`): eso
+  // sistema sin sesión sigue estando prohibido (§42, `tests/tenant-no-enumeration.test.mjs`): eso
   // revelaría los nombres de los clientes. El historial del propio usuario no revela nada ajeno.
   const [ultima, setUltima] = useState<string | null>(null)
   const router = useRouter()

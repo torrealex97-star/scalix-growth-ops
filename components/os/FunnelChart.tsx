@@ -31,11 +31,11 @@ type FunnelChartState = 'loading' | 'not_connected' | 'error' | 'ok'
 
 type Props = {
   result: FunnelResult | null
-  /** Estado de la CARGA, distinto del estado de cada métrica (bg-primary text-primary-foreground hover:bg-primary/9045). */
+  /** Estado de la CARGA, distinto del estado de cada métrica (§45). */
   state?: FunnelChartState
   /** Mensaje cuando `state` es 'error' o 'not_connected'. */
   message?: string
-  /** Abre los registros que componen una etapa (bg-primary text-primary-foreground hover:bg-primary/9037). Solo se ofrece si la etapa sabe a dónde ir. */
+  /** Abre los registros que componen una etapa (§37). Solo se ofrece si la etapa sabe a dónde ir. */
   onStageClick?: (stage: StageResult) => void
   /** La tabla equivalente. Se puede apagar donde la pantalla ya tiene una debajo. */
   tabla?: boolean

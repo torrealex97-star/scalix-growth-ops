@@ -129,7 +129,7 @@ export default function SalesPage() {
       const supabase = createClient()
 
       // SCOPE DE COLABORADOR (capa de datos): el colaborador activo solo ve las
-      // ventas de SUS contactos atribuidos — sin selector que quitar (bg-primary text-primary-foreground hover:bg-primary/9016). Para
+      // ventas de SUS contactos atribuidos — sin selector que quitar (§16). Para
       // el resto de roles es un no-op. RLS como backstop.
       const scopeColab = sesion
         ? await resolverScopeColaborador(supabase, sesion.userId, tenantId)

@@ -61,7 +61,7 @@ import {
   type Dimension,
   type FiltrosAgendas,
 } from '@/components/appointments/DesgloseAgendas'
-import { agendasUnicas, fuenteDeAgenda } from '@/lib/metrics/resultado-agendas'
+import { agendasUnicas, citasConCompra, fuenteDeAgenda } from '@/lib/metrics/resultado-agendas'
 import { isLeadership, type AppRole } from '@/lib/auth/permissions'
 import { sugerirSetter } from '@/lib/appointments/sugerir-setter'
 import { resolverScopeColaborador, contactIdsDeScope } from '@/lib/collaborators/scope'
@@ -88,6 +88,7 @@ import {
 import { appointmentLeadScore } from '@/lib/appointments/lead-score'
 import { resolveAppointmentLeadOrigin } from '@/lib/appointments/lead-origin'
 import { patronContiene } from '@/lib/search/like'
+import { fechasDeCita } from '@/lib/metrics/fechas-cita'
 import { cuentaComoVenta } from '@/lib/analytics'
 import { metodoDePlan } from '@/lib/metrics/agregados'
 import { medirAsistencia, medirCierre } from '@/lib/metrics/tasas-ventas'
@@ -447,7 +448,7 @@ export default function AppointmentsPage() {
 
     // Consulta auxiliar de ventas (pinta las citas con compra). Para un colaborador, acotada a SUS
     // contactos: sin esto, su navegador recibiría ventas de contactos ajenos y podría inferir los
-    // importes del tenant entero (bg-primary text-primary-foreground hover:bg-primary/9017/bg-primary text-primary-foreground hover:bg-primary/9049 — también las fugas indirectas).
+    // importes del tenant entero (§17/§49 — también las fugas indirectas).
     let salesQuery = supabase
       .from('sales')
       .select(
@@ -1148,12 +1149,24 @@ export default function AppointmentsPage() {
   const enMetricas = view === 'metricas'
   const desglosadas = useMemo(() => {
     if (!enMetricas) return []
-    return agendasUnicas(appointments).map((a) => {
+    const unicas = agendasUnicas(appointments)
+    const conCompra = citasConCompra(
+      unicas,
+      sales.filter((s) =>
+        cuentaComoVenta({ ...s, payment_plan_method: metodoDePlan(s as { payment_plans?: unknown }) })
+      )
+    )
+    return unicas.map((a) => {
+      const fechas = fechasDeCita(a.appointment_datetime)
       const { ad, campaign } = metaAttributionFor(a)
       const contacto = a.utm_source ? undefined : fuenteDeContacto.get(a.contact_id)
       const colaboradora = collaboratorOrigins[a.contact_id]
       return {
         ...a,
+        compro: conCompra.has(a.id),
+        mes: fechas?.mes ?? 'Sin fecha',
+        dia: fechas?.dia ?? 'Sin fecha',
+        hora: fechas?.hora ?? 'Sin fecha',
         fuente: fuenteDeAgenda({
           utmSource: a.utm_source ?? contacto?.utm_source,
           utmMedium: contacto ? contacto.utm_medium : a.utm_medium,
@@ -1166,7 +1179,7 @@ export default function AppointmentsPage() {
         colaboradora: colaboradora ? (colaboradora.name ?? 'Colaboradora sin nombre') : 'Sin colaboradora',
       }
     })
-  }, [enMetricas, appointments, metaAttributionFor, fuenteDeContacto, collaboratorOrigins])
+  }, [enMetricas, appointments, sales, metaAttributionFor, fuenteDeContacto, collaboratorOrigins])
   const elegidas = useMemo(
     () => desglosadas.filter((a) => cumpleFiltros(a, filtrosAgendas)),
     [desglosadas, filtrosAgendas]

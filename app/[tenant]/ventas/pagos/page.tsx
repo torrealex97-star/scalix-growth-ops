@@ -132,7 +132,7 @@ export default function PaymentsPipelinePage() {
       const supabase = createClient()
 
       // SCOPE DE COLABORADOR (capa de datos): kanban de pagos acotado a las
-      // ventas de SUS contactos atribuidos (bg-primary text-primary-foreground hover:bg-primary/9016). No-op para el resto de roles.
+      // ventas de SUS contactos atribuidos (§16). No-op para el resto de roles.
       const scopeColab = sesion
         ? await resolverScopeColaborador(supabase, sesion.userId, tenantId)
         : ({ tipo: 'none' } as const)
@@ -402,7 +402,7 @@ export default function PaymentsPipelinePage() {
 
       {vista === 'persona' && (
         <>
-          {/* Filtros (bg-primary text-primary-foreground hover:bg-primary/904): búsqueda + periodo — los mismos que la vista por venta. */}
+          {/* Filtros (§4): búsqueda + periodo — los mismos que la vista por venta. */}
           <div className="rounded-lg border border-border bg-card/50 p-4 space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
               <div className="space-y-1.5 lg:col-span-2">

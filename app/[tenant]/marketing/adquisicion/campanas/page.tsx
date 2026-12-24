@@ -135,7 +135,7 @@ export default function CampaignsPage() {
   const [savingEdit, setSavingEdit] = useState(false)
   const [accountingIds, setAccountingIds] = useState<Record<string, boolean>>({})
   const [postingId, setPostingId] = useState<string | null>(null)
-  // Los filtros arrancan desde la URL (bg-primary text-primary-foreground hover:bg-primary/906): refrescar o mandar el enlace conserva el contexto, y
+  // Los filtros arrancan desde la URL (§6): refrescar o mandar el enlace conserva el contexto, y
   // antes volvía a "Todo / Todas las cuentas" sin avisar, así que dos personas podían creer que
   // miraban lo mismo con periodos distintos.
   const urlFilters = useUrlFilters(FILTROS_POR_DEFECTO)
@@ -184,7 +184,7 @@ export default function CampaignsPage() {
     return fechas.length ? fechas.sort()[0] : null
   }, [items])
 
-  // UN solo rango para KPIs, gráficas, funnel y tabla (bg-primary text-primary-foreground hover:bg-primary/905): si cada panel calculara el suyo,
+  // UN solo rango para KPIs, gráficas, funnel y tabla (§5): si cada panel calculara el suyo,
   // podrían discrepar sin que nada lo delate.
   const range = useMemo(
     () => getPeriodRange(periodPreset, customFrom, customTo, { launchDate }),

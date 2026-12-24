@@ -3,7 +3,7 @@
 // Las cinco suman siempre el total. Asistencia y no-show van sobre las citas con resultado; cancelación, sobre
 // todas las agendas. La reprogramada no cuenta aquí: cuenta en su nueva fecha.
 
-import { isRescheduled, summarizeAttendance } from '@/lib/appointments/status'
+import { isAttended, isRescheduled, summarizeAttendance } from '@/lib/appointments/status'
 import { esOrigenAnuncio } from '@/lib/appointments/lead-origin'
 import { canonicalizeAppointments } from '@/lib/canonical/dedup'
 import { esOrigenDeRegistro, etiquetaDeCanal } from '@/lib/contacts/canal-alias'
@@ -61,10 +61,49 @@ export function agendasUnicas<
   ).appointments.map((a) => porId.get(a.appointmentId)!)
 }
 
-export type FilaResultado = ResultadoAgendas & { clave: string }
+/**
+ * Las citas asistidas que acabaron en compra. Cada venta cuenta una vez: en su cita o, si no está enlazada, en la última
+ * a la que asistió esa persona. Pasa solo ventas de verdad (`cuentaComoVenta`, docs/MONEY.md D8).
+ */
+export function citasConCompra(
+  citas: readonly {
+    id: string
+    contact_id: string | null
+    status: string | null
+    appointment_datetime: string | null
+  }[],
+  ventas: readonly { contact_id: string | null; appointment_id?: string | null }[]
+): Set<string> {
+  const asistidas = new Set<string>()
+  const ultima = new Map<string, { id: string; cuando: string }>()
+  for (const c of citas) {
+    if (!isAttended(c.status)) continue
+    asistidas.add(c.id)
+    const cuando = c.appointment_datetime ?? ''
+    if (c.contact_id && cuando >= (ultima.get(c.contact_id)?.cuando ?? ''))
+      ultima.set(c.contact_id, { id: c.id, cuando })
+  }
+  const out = new Set<string>()
+  for (const v of ventas) {
+    const cita =
+      v.appointment_id && asistidas.has(v.appointment_id)
+        ? v.appointment_id
+        : v.contact_id && ultima.get(v.contact_id)?.id
+    if (cita) out.add(cita)
+  }
+  return out
+}
+
+export type FilaResultado = ResultadoAgendas & { clave: string; compras: number; pctCompra: number | null }
+
+export function medirConCompra(citas: readonly (CitaTasa & { compro?: boolean })[], ahora: Date = new Date()) {
+  const r = medirResultado(citas, ahora)
+  const compras = citas.filter((c) => c.compro).length
+  return { ...r, compras, pctCompra: pct(compras, r.asistidas) }
+}
 
 /** Una fila por valor, de más a menos agendas. La suma de las filas es el total. */
-export function desglosarResultado<T extends CitaTasa>(
+export function desglosarResultado<T extends CitaTasa & { compro?: boolean }>(
   citas: readonly T[],
   clave: (cita: T) => string,
   ahora: Date = new Date()
@@ -77,7 +116,7 @@ export function desglosarResultado<T extends CitaTasa>(
     else grupos.set(k, [cita])
   }
   return [...grupos]
-    .map(([k, suyas]) => ({ clave: k, ...medirResultado(suyas, ahora) }))
+    .map(([k, suyas]) => ({ clave: k, ...medirConCompra(suyas, ahora) }))
     .filter((f) => f.agendas > 0)
     .sort((a, b) => b.agendas - a.agendas || a.clave.localeCompare(b.clave, 'es'))
 }

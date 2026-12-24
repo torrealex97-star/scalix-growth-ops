@@ -2,7 +2,7 @@
 
 // Vista del dashboard Meta Ads (Marketing › Campañas). Combina los filtros (funnel, rango,
 // cuentas, campañas) con los datos diarios normalizados de Meta y renderiza KPIs, funnel visual,
-// tendencia y tablas. TODA métrica: de Meta o calculada solo con datos Meta (bg-primary text-primary-foreground hover:bg-primary/9045).
+// tendencia y tablas. TODA métrica: de Meta o calculada solo con datos Meta (§45).
 
 import { useEffect, useMemo, useState } from 'react'
 import { formatCurrency, formatNumber, formatPercent } from '@/lib/utils'
@@ -51,7 +51,7 @@ export function MetaAdsView({
   rangeTo: string | null
   periodActive: boolean
 }) {
-  // ── Filtro de FUNNEL (bg-primary text-primary-foreground hover:bg-primary/901): cambia KPIs, etapas, columnas y gráficos ─────────
+  // ── Filtro de FUNNEL (§1): cambia KPIs, etapas, columnas y gráficos ─────────
   const [funnel, setFunnel] = useState<SelectableFunnel>('todo')
   const [rows, setRows] = useState<DailyRow[]>([])
   const [cargando, setCargando] = useState(false)
@@ -113,7 +113,7 @@ export function MetaAdsView({
   // Filas de la selección: campaña visible + (fuera de "todo") funnel asignado.
   // Si NINGUNA campaña tiene el funnel asignado, no se filtra: un selector que devuelve siempre
   // vacío no es un filtro, es una pared — con asignaciones el filtro acota, sin ellas se ve todo
-  // y el aviso debajo invita a asignar (bg-primary text-primary-foreground hover:bg-primary/902: la clasificación es manual y corregible).
+  // y el aviso debajo invita a asignar (§2: la clasificación es manual y corregible).
   const filasSeleccion = useMemo(() => {
     const hayAsignadas = funnel === 'todo' || Object.values(asignaciones).some((f) => f === funnel)
     return rows.filter((r) => {
@@ -161,7 +161,7 @@ export function MetaAdsView({
       .map(([date, rs]) => ({ date, agg: aggregateRows(rs)! }))
   }, [filasSeleccion])
 
-  // ── KPI cards según funnel (bg-primary text-primary-foreground hover:bg-primary/909): gate de tracking — sin dato, sin card ──────
+  // ── KPI cards según funnel (§9): gate de tracking — sin dato, sin card ──────
   const config = funnel === 'todo' ? FUNNELS.vsl : FUNNELS[funnel]
   const kpiDefs = funnel === 'todo' ? TODO_UNIVERSAL : config.kpis
   const kpis = useMemo(() => {
@@ -171,7 +171,7 @@ export function MetaAdsView({
       .filter((k) => k.value != null)
   }, [kpiDefs, totalAgg])
 
-  // ── Performance by funnel (bg-primary text-primary-foreground hover:bg-primary/9026) ─────────────────────────────────────────────
+  // ── Performance by funnel (§26) ─────────────────────────────────────────────
   const byFunnelRows = useMemo<FunnelRowByFunnel[]>(() => {
     if (funnel !== 'todo') return []
     return (['vsl', 'dm', 'webinar'] as const)
@@ -195,7 +195,7 @@ export function MetaAdsView({
       .filter((x): x is FunnelRowByFunnel => x !== null)
   }, [funnel, rows, asignaciones])
 
-  // ── Tendencia (bg-primary text-primary-foreground hover:bg-primary/9030): métricas del funnel, selector día/semana/mes ──────────
+  // ── Tendencia (§30): métricas del funnel, selector día/semana/mes ──────────
   const [granularidad, setGranularidad] = useState<'dia' | 'semana' | 'mes'>('dia')
   const seriesPorGranularidad = useMemo(() => {
     const clave = (d: string) => {
@@ -225,7 +225,7 @@ export function MetaAdsView({
     return defs.find((d) => d.key === metricaTrend) ?? defs[0]
   }, [funnel, config, metricaTrend])
 
-  // ── Vista de comparación de campañas (bg-primary text-primary-foreground hover:bg-primary/9032) ──────────────────────────────────
+  // ── Vista de comparación de campañas (§32) ──────────────────────────────────
   const comparativa = useMemo(() => {
     if (campañasAgg.length < 2) return null
     const cols: MetricDef[] = funnel === 'todo' ? TODO_UNIVERSAL.slice(0, 6) : config.campaignColumns.slice(0, 8)
@@ -286,7 +286,7 @@ export function MetaAdsView({
         </div>
       )}
 
-      {/* TODO (bg-primary text-primary-foreground hover:bg-primary/9026): universales + performance por funnel */}
+      {/* TODO (§26): universales + performance por funnel */}
       {funnel === 'todo' && byFunnelRows.length > 0 && (
         <div>
           <h3 className="mb-3 text-xs uppercase tracking-wider text-muted-foreground">Performance por funnel</h3>
@@ -294,7 +294,7 @@ export function MetaAdsView({
         </div>
       )}
 
-      {/* KPI cards (bg-primary text-primary-foreground hover:bg-primary/909): primero resultado principal, luego tráfico. Sin dato → sin card. */}
+      {/* KPI cards (§9): primero resultado principal, luego tráfico. Sin dato → sin card. */}
       {totalAgg && (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {kpis.map((k) => (
@@ -303,10 +303,10 @@ export function MetaAdsView({
         </div>
       )}
 
-      {/* Funnel visual dinámico (bg-primary text-primary-foreground hover:bg-primary/9012/bg-primary text-primary-foreground hover:bg-primary/9014/bg-primary text-primary-foreground hover:bg-primary/9021) */}
+      {/* Funnel visual dinámico (§12/§14/§21) */}
       {totalAgg && funnel !== 'todo' && <MetaFunnelVisual config={config} calc={totalAgg.calc} base={totalAgg.base} />}
 
-      {/* Tendencia temporal (bg-primary text-primary-foreground hover:bg-primary/9030): selector de métrica + granularidad */}
+      {/* Tendencia temporal (§30): selector de métrica + granularidad */}
       {totalAgg && (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-3">
@@ -364,7 +364,7 @@ export function MetaAdsView({
         </div>
       )}
 
-      {/* Tabla de campañas por funnel (bg-primary text-primary-foreground hover:bg-primary/9028) */}
+      {/* Tabla de campañas por funnel (§28) */}
       {totalAgg && (
         <div>
           <h3 className="mb-3 text-xs uppercase tracking-wider text-muted-foreground">Campañas</h3>
@@ -372,7 +372,7 @@ export function MetaAdsView({
         </div>
       )}
 
-      {/* Tabla diaria (bg-primary text-primary-foreground hover:bg-primary/9031): filas diarias con su agregación propia */}
+      {/* Tabla diaria (§31): filas diarias con su agregación propia */}
       {totalAgg && (
         <div>
           <h3 className="mb-3 text-xs uppercase tracking-wider text-muted-foreground">Detalle diario</h3>

@@ -1,6 +1,6 @@
 'use client'
 
-// COBERTURA DE ATRIBUCIÓN (bg-primary text-primary-foreground hover:bg-primary/9021 de la spec del dashboard global): parte del negocio con origen
+// COBERTURA DE ATRIBUCIÓN (§21 de la spec del dashboard global): parte del negocio con origen
 // conocido. Vive en Marketing › Atribución — junto al resto del diagnóstico de atribución — no en
 // el dashboard de Métricas y KPIs, donde solo confundía la lectura del negocio.
 // Presentación pura: los porcentajes llegan calculados (coveragePct de lib/canonical/dedup).

@@ -4,14 +4,16 @@ import { useMemo, useState } from 'react'
 import { KPICard } from '@/components/os/DashboardKPICard'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { desglosarResultado, medirResultado, type ResultadoAgendas } from '@/lib/metrics/resultado-agendas'
+import { desglosarResultado, medirConCompra } from '@/lib/metrics/resultado-agendas'
 import type { CitaTasa } from '@/lib/metrics/tasas-ventas'
 import { OBJETIVO_ASISTENCIA, type TipoNegocio } from '@/lib/metrics/tipo-negocio'
 import { formatNumber, formatPercent } from '@/lib/utils'
 
 export type Dimension = 'fuente' | 'campana' | 'setter' | 'closer' | 'colaboradora'
 export type FiltrosAgendas = Record<Dimension, string>
-export type CitaDesglosada = CitaTasa & Record<Dimension, string>
+/** Solo para agrupar: para filtrar por fechas ya está el periodo. */
+type Agrupacion = Dimension | 'mes' | 'dia' | 'hora'
+export type CitaDesglosada = CitaTasa & Record<Agrupacion, string> & { compro: boolean }
 
 export const TODAS = '__todas__'
 export const SIN_FILTROS: FiltrosAgendas = {
@@ -29,6 +31,14 @@ const NOMBRE: Record<Dimension, { uno: string; todos: string }> = {
   closer: { uno: 'Closer', todos: 'Todos' },
   colaboradora: { uno: 'Colaboradora', todos: 'Todas' },
 }
+
+const AGRUPAR: Record<Agrupacion, string> = {
+  ...(Object.fromEntries(Object.entries(NOMBRE).map(([k, v]) => [k, v.uno])) as Record<Dimension, string>),
+  mes: 'Mes',
+  dia: 'Día',
+  hora: 'Hora',
+}
+const FECHAS = ['mes', 'dia', 'hora'] as const
 
 export const cumpleFiltros = (cita: CitaDesglosada, filtros: FiltrosAgendas) =>
   (Object.keys(filtros) as Dimension[]).every((d) => filtros[d] === TODAS || filtros[d] === cita[d])
@@ -70,7 +80,7 @@ export function FiltrosDeAgendas({
   )
 }
 
-function Fila({ nombre, r, total }: { nombre: string; r: ResultadoAgendas; total?: boolean }) {
+function Fila({ nombre, r, total }: { nombre: string; r: ReturnType<typeof medirConCompra>; total?: boolean }) {
   const celda = (n: number, tasa?: number | null) => (
     <td className="px-4 py-2.5 text-right">
       {formatNumber(n)}
@@ -86,6 +96,7 @@ function Fila({ nombre, r, total }: { nombre: string; r: ResultadoAgendas; total
       </th>
       {celda(r.agendas)}
       {celda(r.asistidas, r.pctAsistencia)}
+      {celda(r.compras, r.pctCompra)}
       {celda(r.noPresentadas, r.pctNoShow)}
       {celda(r.canceladas, r.pctCancelacion)}
       {celda(r.sinMarcar)}
@@ -103,8 +114,8 @@ export function DesgloseAgendas({
   dimensiones: Dimension[]
   tipoNegocio: TipoNegocio | null
 }) {
-  const [por, setPor] = useState<Dimension>('fuente')
-  const total = useMemo(() => medirResultado(citas), [citas])
+  const [por, setPor] = useState<Agrupacion>('fuente')
+  const total = useMemo(() => medirConCompra(citas), [citas])
   const filas = useMemo(() => desglosarResultado(citas, (c) => c[por]), [citas, por])
 
   return (
@@ -142,7 +153,7 @@ export function DesgloseAgendas({
             aria-label="Agrupar por"
             className="flex flex-wrap rounded-lg border border-border p-1 text-xs"
           >
-            {dimensiones.map((d) => (
+            {[...dimensiones, ...FECHAS].map((d) => (
               <button
                 key={d}
                 type="button"
@@ -150,7 +161,7 @@ export function DesgloseAgendas({
                 onClick={() => setPor(d)}
                 className="rounded-md px-3 py-1.5 text-muted-foreground hover:text-foreground aria-pressed:bg-muted aria-pressed:text-foreground"
               >
-                {NOMBRE[d].uno}
+                {AGRUPAR[d]}
               </button>
             ))}
           </div>
@@ -159,18 +170,20 @@ export function DesgloseAgendas({
           <table className="w-full whitespace-nowrap text-sm text-foreground tabular-nums">
             <thead>
               <tr className="border-b border-border text-xs text-muted-foreground">
-                <th className="px-4 py-2 text-left font-medium">{NOMBRE[por].uno}</th>
-                {['Agendas', 'Asistieron', 'No-show', 'Canceladas', 'Sin marcar', 'Por celebrar'].map((c) => (
-                  <th key={c} className="px-4 py-2 text-right font-medium">
-                    {c}
-                  </th>
-                ))}
+                <th className="px-4 py-2 text-left font-medium">{AGRUPAR[por]}</th>
+                {['Agendas', 'Asistieron', 'Compraron', 'No-show', 'Canceladas', 'Sin marcar', 'Por celebrar'].map(
+                  (c) => (
+                    <th key={c} className="px-4 py-2 text-right font-medium">
+                      {c}
+                    </th>
+                  )
+                )}
               </tr>
             </thead>
             <tbody>
               {filas.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-muted-foreground">
+                  <td colSpan={8} className="px-4 py-8 text-center text-muted-foreground">
                     No hay agendas con estos filtros.
                   </td>
                 </tr>
@@ -186,8 +199,8 @@ export function DesgloseAgendas({
           </table>
         </div>
         <p className="border-t border-border p-4 text-xs text-muted-foreground">
-          Asistencia y no-show: sobre las citas con resultado. Cancelación: sobre todas las agendas. Las reprogramadas
-          cuentan una vez, en su nueva fecha.
+          Asistencia y no-show: sobre las citas con resultado. Compra: sobre las asistidas, sin reservas abiertas.
+          Cancelación: sobre todas las agendas. Las reprogramadas cuentan una vez, en su nueva fecha.
         </p>
       </section>
     </div>

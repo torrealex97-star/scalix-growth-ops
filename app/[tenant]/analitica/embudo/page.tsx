@@ -900,7 +900,7 @@ function VentasMetricasCompleta() {
 
       {/* Qué responde la gente (respuestas del formulario de cualificación de leads):
           movida aquí desde el dashboard principal — es lectura de cierre de venta, no vista
-          general del negocio (bg-primary text-primary-foreground hover:bg-primary/90 jerarquía de lectura del dashboard). */}
+          general del negocio (§ jerarquía de lectura del dashboard). */}
       <QualificationInsights
         desde={range.from ? range.from.toISOString() : null}
         hasta={range.to ? range.to.toISOString() : null}

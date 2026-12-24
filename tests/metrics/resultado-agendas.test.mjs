@@ -89,3 +89,23 @@ test('la fuente se lee de la señal y no se supone', () => {
   assert.equal(f('calendly', null), SIN_FUENTE) // quién creó la cita no es de dónde vino
   assert.equal(f(null, null), SIN_FUENTE)
 })
+
+test('cada venta cuenta en una sola cita asistida', async () => {
+  const { citasConCompra } = await import('@/lib/metrics/resultado-agendas.ts')
+  const cita = (id, contact_id, status, dia) => ({
+    id,
+    contact_id,
+    status,
+    appointment_datetime: `2026-12-${dia}T10:00:00Z`,
+  })
+  const citas = [
+    cita('a1', 'a', 'show', '01'),
+    cita('a2', 'a', 'show', '05'),
+    cita('b1', 'b', 'no_show', '02'),
+    cita('c1', 'c', 'show', '03'),
+  ]
+  const ids = (ventas) => [...citasConCompra(citas, ventas)].sort()
+  assert.deepEqual(ids([{ contact_id: 'a' }]), ['a2'])
+  assert.deepEqual(ids([{ contact_id: 'a', appointment_id: 'a1' }]), ['a1'])
+  assert.deepEqual(ids([{ contact_id: 'b' }, { contact_id: 'c' }]), ['c1'])
+})

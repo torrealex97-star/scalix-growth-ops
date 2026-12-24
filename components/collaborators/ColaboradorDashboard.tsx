@@ -1,10 +1,10 @@
 'use client'
 
-// DASHBOARD DEL COLABORADOR (bg-primary text-primary-foreground hover:bg-primary/9023-25) — un MODO del dashboard real, no un portal aparte (bg-primary text-primary-foreground hover:bg-primary/9016).
+// DASHBOARD DEL COLABORADOR (§23-25) — un MODO del dashboard real, no un portal aparte (§16).
 //
 // Cuando el usuario logueado tiene un collaborator_profiles ACTIVO en esta subcuenta, DashboardPage hace
 // early-return a ESTE componente: mismo login, misma ruta, cero selectores de rol/persona ni widgets de empresa
-// (bg-primary text-primary-foreground hover:bg-primary/9051) — solo SUS datos.
+// (§51) — solo SUS datos.
 //
 // UN SOLO SELECTOR DE MES arriba rige TODO (comisiones, factura, embudo). Por defecto, el MES VENCIDO: el mes que
 // acaba de cerrar y que realmente está por cobrar (lo que sus clientes pagan en octubre lo cobra en noviembre).
@@ -17,7 +17,7 @@
 //   6. embudo del mes, que EMPIEZA en las agendas.
 //
 // Lógica de dinero y de embudo: lib/collaborators/panel.ts y lib/commissions/mensual.ts (puras y con tests).
-// SCOPE (bg-primary text-primary-foreground hover:bg-primary/9055-57): contactIdsDeScope acota contacts→appointments→sales; las comisiones van por user_id (SU ledger).
+// SCOPE (§55-57): contactIdsDeScope acota contacts→appointments→sales; las comisiones van por user_id (SU ledger).
 // Fail-closed: sin contactos, todo a cero.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'

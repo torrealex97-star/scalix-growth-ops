@@ -612,7 +612,7 @@ export default function AttributionPage() {
 
   const hasApptFilters = periodPreset !== 'all' || !!campaignFilter.trim() || sourceFilter !== 'all'
 
-  // COBERTURA DE ATRIBUCIÓN (bg-primary text-primary-foreground hover:bg-primary/9021): parte de leads/ventas/revenue con origen conocido, calculada
+  // COBERTURA DE ATRIBUCIÓN (§21): parte de leads/ventas/revenue con origen conocido, calculada
   // sobre los mismos totales de la RPC por fuente (coherente con las barras de arriba).
   const coverage = useMemo(() => {
     const pctOrNull = (attributed: number, total: number) => (total > 0 ? (attributed / total) * 100 : null)
@@ -688,7 +688,7 @@ export default function AttributionPage() {
         />
       </div>
 
-      {/* Cobertura de atribución (bg-primary text-primary-foreground hover:bg-primary/9021): movida aquí desde Métricas y KPIs — pertenece al panel
+      {/* Cobertura de atribución (§21): movida aquí desde Métricas y KPIs — pertenece al panel
           donde se diagnostica la atribución, no al resumen del negocio. */}
       <AttributionCoverage coverage={globalError ? { leads: null, sales: null, revenue: null } : coverage} />
 

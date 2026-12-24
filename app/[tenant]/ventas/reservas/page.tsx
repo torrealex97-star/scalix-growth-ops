@@ -98,7 +98,7 @@ export default function ReservasPage() {
   const [completed, setCompleted] = useState<ReservationRow[]>([])
   const [referencePriceByProduct, setReferencePriceByProduct] = useState<Record<string, number>>({})
 
-  // Filtro de periodo (bg-primary text-primary-foreground hover:bg-primary/904 del pipeline): mismo estándar que el resto de pantallas de ventas.
+  // Filtro de periodo (§4 del pipeline): mismo estándar que el resto de pantallas de ventas.
   const [periodPreset, setPeriodPreset] = useState<PeriodPreset>('all')
   const [customFrom, setCustomFrom] = useState('')
   const [customTo, setCustomTo] = useState('')

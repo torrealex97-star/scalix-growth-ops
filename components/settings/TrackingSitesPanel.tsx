@@ -19,7 +19,7 @@ type Site = {
   created_at: string
 }
 
-// Sección PIXEL DE TRACKING del brief de Data Health (bg-primary text-primary-foreground hover:bg-primary/9010): estado con datos REALES (eventos
+// Sección PIXEL DE TRACKING del brief de Data Health (§10): estado con datos REALES (eventos
 // últimas 24h, errores, último evento recibido), snippet/configuración para instalar el pixel,
 // y alta/toggle de sites. Nada de un "Connected" que no comprueba nada.
 export function TrackingSitesPanel() {

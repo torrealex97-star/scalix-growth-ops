@@ -144,7 +144,7 @@ export function EmailTemplatesPanel() {
     }
   }
 
-  // Enviar prueba (bg-primary text-primary-foreground hover:bg-primary/9014): renderiza esta plantilla con datos ficticios y la envía
+  // Enviar prueba (§14): renderiza esta plantilla con datos ficticios y la envía
   // al email indicado. La API NO ejecuta ningún flujo de negocio y el envío se
   // marca is_test en el historial.
   const enviarPrueba = async () => {

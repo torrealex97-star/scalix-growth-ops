@@ -1,8 +1,8 @@
 'use client'
 
-// Dashboard de análisis Meta Ads (Marketing › Campañas). REGLA DE ORO (bg-primary text-primary-foreground hover:bg-primary/9045):
+// Dashboard de análisis Meta Ads (Marketing › Campañas). REGLA DE ORO (§45):
 // toda métrica viene DIRECTAMENTE de la Insights API de Meta o se calcula SOLO con datos Meta.
-// Si Meta no devuelve una métrica para la selección: null → "—" con tooltip explicativo (bg-primary text-primary-foreground hover:bg-primary/907).
+// Si Meta no devuelve una métrica para la selección: null → "—" con tooltip explicativo (§7).
 // Nada de CRM, Stripe, Typeform, GA4 ni first-party en este panel.
 
 import { useMemo } from 'react'
@@ -30,7 +30,7 @@ const fmtX = (n: Metrica) =>
 
 const fmts = { eur: fmtEur, num: fmtNum2, int: fmtInt, pct: fmtPct, x: fmtX } as const
 
-// ── Tooltip CSS puro (bg-primary text-primary-foreground hover:bg-primary/9040): qué es, fórmula y origen ─────────────────────────
+// ── Tooltip CSS puro (§40): qué es, fórmula y origen ─────────────────────────
 function MetricHint({ text, calculated }: { text: string; calculated?: boolean }) {
   return (
     <InfoHint
@@ -39,7 +39,7 @@ function MetricHint({ text, calculated }: { text: string; calculated?: boolean }
   )
 }
 
-// Badge de origen (bg-primary text-primary-foreground hover:bg-primary/9041): pequeño, discreto, con tooltip.
+// Badge de origen (§41): pequeño, discreto, con tooltip.
 export function MetaSourceBadge() {
   return (
     <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-0.5 text-3xs font-medium uppercase tracking-wider text-muted-foreground">
@@ -89,7 +89,7 @@ export function aggregateRows(rows: DailyRow[]): Aggregated | null {
   return { base, calc: calcMeta({ ...base, actions, actionValues }) }
 }
 
-// ── KPI card (bg-primary text-primary-foreground hover:bg-primary/909/bg-primary text-primary-foreground hover:bg-primary/9011/bg-primary text-primary-foreground hover:bg-primary/9015/bg-primary text-primary-foreground hover:bg-primary/9022): solo con datos; null → la card no se muestra ──
+// ── KPI card (§9/§11/§15/§22): solo con datos; null → la card no se muestra ──
 export function KpiCard({ def, value }: { def: MetricDef; value: Metrica }) {
   if (value == null) return null
   return (
@@ -105,7 +105,7 @@ export function KpiCard({ def, value }: { def: MetricDef; value: Metrica }) {
   )
 }
 
-// ── Funnel visual dinámico (bg-primary text-primary-foreground hover:bg-primary/9012): cada etapa desaparece si Meta no la devuelve ──
+// ── Funnel visual dinámico (§12): cada etapa desaparece si Meta no la devuelve ──
 export function MetaFunnelVisual({
   config,
   calc,
@@ -191,7 +191,7 @@ function resolveStage(s: StageDef, calc: MetaCalc, base: Aggregated['base']): Me
   return map[s.key as MetaActionKey] ?? null
 }
 
-// ── Tabla de campañas por funnel (bg-primary text-primary-foreground hover:bg-primary/9028): columnas dinámicas, "—" si Meta no lo da ──
+// ── Tabla de campañas por funnel (§28): columnas dinámicas, "—" si Meta no lo da ──
 export function CampaignsTable({
   config,
   rows,
@@ -249,7 +249,7 @@ export function CampaignsTable({
   )
 }
 
-// ── Tabla diaria por funnel (bg-primary text-primary-foreground hover:bg-primary/9031) ────────────────────────────────────────────
+// ── Tabla diaria por funnel (§31) ────────────────────────────────────────────
 export function DailyTable({ config, rows }: { config: FunnelConfig; rows: (DailyRow & { agg: Aggregated })[] }) {
   if (rows.length === 0) {
     return (
@@ -298,7 +298,7 @@ export function DailyTable({ config, rows }: { config: FunnelConfig; rows: (Dail
   )
 }
 
-// ── Performance by funnel (bg-primary text-primary-foreground hover:bg-primary/9026): sin sumar peras con manzanas ────────────────
+// ── Performance by funnel (§26): sin sumar peras con manzanas ────────────────
 export function PerformanceByFunnel({ rows }: { rows: FunnelRowByFunnel[] }) {
   if (rows.length === 0) return null
   const cols = [
@@ -343,7 +343,7 @@ export function PerformanceByFunnel({ rows }: { rows: FunnelRowByFunnel[] }) {
   )
 }
 
-// ── Tendencia temporal (bg-primary text-primary-foreground hover:bg-primary/9030): LÍNEA estilo trading, no barras horizontales ────
+// ── Tendencia temporal (§30): LÍNEA estilo trading, no barras horizontales ────
 // La evolución de una métrica se lee en una línea: dirección, picos y caídas. Las barras
 // horizontales que había aquí son un ranking, no una serie temporal. Mismo criterio visual que
 // TrendChart (dashboard global): un eje, huecos como huecos (connectNulls=false) y variación de la

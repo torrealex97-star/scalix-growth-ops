@@ -259,7 +259,7 @@ export function ContactsAllView() {
   const [hotOnly, setHotOnly] = useState(false)
   const [sortByVsl, setSortByVsl] = useState(false)
   const [advancedOpen, setAdvancedOpen] = useState(false)
-  // Campos personalizados (bg-primary text-primary-foreground hover:bg-primary/901): catálogo + filtro por valor no vacío de un campo.
+  // Campos personalizados (§1): catálogo + filtro por valor no vacío de un campo.
   const [customDefs, setCustomDefs] = useState<CustomFieldDefLite[]>([])
   const [customFilterId, setCustomFilterId] = useState<string>('all')
 

@@ -95,8 +95,11 @@ Meta» se llama así porque es lo que declara Meta, no lo cobrado. El aviso de �
 - **Pedida por el dueño** el 2026-12-24: tarjetas que digan qué tienen en común quienes asisten y quienes compran, con el
   formulario y las llamadas. Aprobada para construir ese día.
 - **Antes:** hay porcentajes por fuente y persona, pero nada dice qué perfil hay detrás.
-- **Después:** en Agendas → Métricas, bajo el desglose y con sus mismos filtros: «Mejor perfil», «Asisten más / menos» y
-  «Compran más / menos». Cada línea lleva su %, el del resto y cuántas personas son.
+- **Después:** en Agendas → Métricas, con los mismos filtros, el mejor perfil en una línea y cuatro tarjetas pequeñas:
+  «Compran», «Asisten y no compran», «Asisten» y «No asisten nunca». Una línea por rasgo, con su % y el del resto; al
+  pulsarla salen la pregunta, la frase y cuántas personas son. Entran también fuente, campaña, mes, día, hora y
+  antelación de la reserva.
+- **Desglose de arriba:** gana la columna «Compraron» y se puede agrupar por mes, día de la semana y hora.
 - **Cuenta:** personas, no citas. Asistencia sobre citas con resultado; compra sobre quienes asistieron (`docs/MONEY.md`
   D8). Cada respuesta se compara solo con otras respuestas a la misma pregunta.
 - **Trampa medida:** en formularios antiguos solo hay respuestas de quien asistió (100 %). Una pregunta sin no-shows no

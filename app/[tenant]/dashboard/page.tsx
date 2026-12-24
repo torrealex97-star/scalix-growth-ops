@@ -117,7 +117,7 @@ const FILTER_ROLES = [
   { key: 'affiliate', label: 'Colaborador' },
 ]
 
-// GATE del dashboard (bg-primary text-primary-foreground hover:bg-primary/9016, bg-primary text-primary-foreground hover:bg-primary/9023-25): resuelve el scope de colaborador UNA VEZ y decide qué modo
+// GATE del dashboard (§16, §23-25): resuelve el scope de colaborador UNA VEZ y decide qué modo
 // del MISMO /dashboard renderizar. Va en un componente aparte —un early-return dentro del cuerpo
 // del equipo rompería el orden de sus hooks— y evita un portal aparte: misma ruta, mismo login.
 // La ruta /commissions/future contesta { ok: true, rows } con 200 y { error } con 500: el 500
@@ -142,7 +142,7 @@ export default function DashboardPage() {
     }
   }, [sesion, tenantId])
 
-  // DASHBOARD DEL COLABORADOR (bg-primary text-primary-foreground hover:bg-primary/9023-25): sus KPIs acotados a su scope con las mismas
+  // DASHBOARD DEL COLABORADOR (§23-25): sus KPIs acotados a su scope con las mismas
   // definiciones canónicas y el mismo filtro de periodo global que el equipo.
   if (sesion && colaboradorScope?.tipo === 'collaborator') {
     return <ColaboradorDashboard sesion={sesion} scope={colaboradorScope} />
@@ -170,7 +170,7 @@ function DashboardEquipo() {
   >([])
   // UN ERROR DE CARGA NO ES UN ESTADO VACÍO: si /commissions/future falla, la KPI «Comisión futura»
   // y el desglose mes a mes no pintan 0 (parecería que no hay nada por cobrar): se anuncia
-  // «fuente ilegible + reintentar» (regla #272; S1 bg-primary text-primary-foreground hover:bg-primary/906.8 P1 en el dual de la página de comisiones).
+  // «fuente ilegible + reintentar» (regla #272; S1 §6.8 P1 en el dual de la página de comisiones).
   const [futureError, setFutureError] = useState<string | null>(null)
   const [futureCommissions, setFutureCommissions] = useState<FilaFutura[]>([])
   const [users, setUsers] = useState<UserRow[]>([])

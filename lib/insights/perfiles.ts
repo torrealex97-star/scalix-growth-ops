@@ -18,7 +18,11 @@ export type PersonaPerfil = {
   /** null: aún no se sabe (por celebrar, cancelada o sin marcar). */
   asistio: boolean | null
   compro: boolean
+  /** Citas a las que faltó. */
+  faltas: number
   respuestas: Respuesta[]
+  /** Lo que se sabe de su cita: fuente, campaña, mes, día, hora y antelación. */
+  contexto: Respuesta[]
   /** Mensajes suyos ANTES de la cita. */
   chat: Dichos | null
   /** null: no hay llamada leída. */
@@ -27,7 +31,7 @@ export type PersonaPerfil = {
 
 export type Certeza = 'clara' | 'pista'
 export type Senal = {
-  /** Pregunta del formulario, o null si es algo que dijo. */
+  /** Pregunta del formulario o dato de la cita; null si es algo que dijo. */
   pregunta: string | null
   texto: string
   personas: number
@@ -43,17 +47,19 @@ export type Senal = {
 }
 
 export type InformePerfiles = {
+  /** Cada persona está en uno solo: suman quienes ya tienen resultado. */
+  grupos: { compran: number; asistenSinComprar: number; noAsisten: number; noAsistenVariasCitas: number }
   asistencia: { base: number; pct: number | null; mas: Senal[]; menos: Senal[] }
   compra: { base: number; pct: number | null; mas: Senal[]; menos: Senal[] }
   /** Quienes cumplen a la vez la mejor señal de asistencia y la mejor de compra. */
-  ambas: { asistencia: string; compra: string; personas: number; asisten: number; compran: number } | null
+  ambas: { rasgos: string[]; personas: number; asisten: number; compran: number } | null
   cobertura: { personas: number; formulario: number; chat: number; llamada: number }
 }
 
 export const MINIMO_PERSONAS = 20
 const P_CLARA = 0.01
 const P_PISTA = 0.05
-const MAX_SENALES = 4
+const MAX_SENALES = 6
 
 export const normalizar = (s: string) =>
   s
@@ -205,16 +211,18 @@ const opciones = (respuesta: string) =>
     .map((o) => o.trim())
     .filter((o) => o.length > 0 && o.length <= 160)
 
-function candidatasDeFormulario(personas: PersonaPerfil[]): Candidata[] {
+function candidatasDeRespuestas(personas: PersonaPerfil[], de: 'respuestas' | 'contexto'): Candidata[] {
   const preguntas = new Map<string, { titulo: string; quien: Map<PersonaPerfil, Map<string, string>> }>()
   for (const p of personas)
-    for (const r of p.respuestas) {
+    for (const r of p[de]) {
       const k = normalizar(r.pregunta)
       const q = preguntas.get(k) ?? { titulo: r.pregunta.trim(), quien: new Map() }
       preguntas.set(k, q)
       q.quien.set(p, new Map(opciones(r.respuesta).map((o) => [normalizar(o), o])))
     }
   const out: Candidata[] = []
+  // Lo que no se sabe cuenta en «el resto», pero no es un rasgo de nadie.
+  const desconocido = (texto: string) => de === 'contexto' && /^sin (campaña|fuente)$/i.test(texto)
   for (const { titulo, quien } of preguntas.values()) {
     const porOpcion = new Map<string, { texto: string; con: PersonaPerfil[] }>()
     for (const [p, suyas] of quien)
@@ -224,13 +232,14 @@ function candidatasDeFormulario(personas: PersonaPerfil[]): Candidata[] {
         e.con.push(p)
       }
     for (const { texto, con } of porOpcion.values()) {
+      if (desconocido(texto)) continue
       const dentro = new Set(con)
       out.push({
         pregunta: titulo,
         texto,
         con,
         sin: [...quien.keys()].filter((p) => !dentro.has(p)),
-        fuentes: { formulario: con.length, chat: 0, llamada: 0 },
+        fuentes: { formulario: de === 'respuestas' ? con.length : 0, chat: 0, llamada: 0 },
         cita: null,
       })
     }
@@ -305,36 +314,51 @@ function medir(candidatas: Candidata[], exito: (p: PersonaPerfil) => boolean) {
 const publica = ({ p: _p, con: _con, ...s }: Senal & { p: number; con: PersonaPerfil[] }): Senal => s
 const pct = (n: number, d: number) => (d > 0 ? (n / d) * 100 : null)
 
+/** Lo que se sabe antes de la llamada. */
+const conocidas = (personas: PersonaPerfil[]) => [
+  ...candidatasDeRespuestas(personas, 'respuestas'),
+  ...candidatasDeRespuestas(personas, 'contexto'),
+]
+
+const tiene = (p: PersonaPerfil, pregunta: string, texto: string) =>
+  [...p.respuestas, ...p.contexto].some(
+    (r) =>
+      normalizar(r.pregunta) === normalizar(pregunta) &&
+      opciones(r.respuesta).some((o) => normalizar(o) === normalizar(texto))
+  )
+
 export function informePerfiles(personas: PersonaPerfil[]): InformePerfiles {
   const conResultado = personas.filter((p) => p.asistio !== null)
   const asistieron = conResultado.filter((p) => p.asistio)
   const asistencia = medir(
-    [...candidatasDeFormulario(conResultado), ...candidatasDichas(conResultado, false)],
+    [...conocidas(conResultado), ...candidatasDichas(conResultado, false)],
     (p) => p.asistio === true
   )
-  const compra = medir([...candidatasDeFormulario(asistieron), ...candidatasDichas(asistieron, true)], (p) => p.compro)
+  const compra = medir([...conocidas(asistieron), ...candidatasDichas(asistieron, true)], (p) => p.compro)
 
-  // Solo con dos respuestas del formulario: lo dicho en la llamada solo se conoce de quien ya asistió.
+  // Solo con lo que se sabe de antemano: lo dicho en la llamada solo se conoce de quien ya asistió.
   const a = asistencia.mas.find((s) => s.pregunta !== null)
-  const c = compra.mas.find((s) => s.pregunta !== null)
+  const c = compra.mas.find((s) => s.pregunta !== null && s.pregunta !== a?.pregunta)
   let ambas: InformePerfiles['ambas'] = null
   if (a && c) {
-    const juntos = a.con.filter((p) =>
-      p.respuestas.some(
-        (r) =>
-          normalizar(r.pregunta) === normalizar(c.pregunta!) &&
-          opciones(r.respuesta).some((o) => normalizar(o) === normalizar(c.texto))
-      )
-    )
+    const juntos = a.con.filter((p) => tiene(p, c.pregunta!, c.texto))
+    const vinieron = juntos.filter((p) => p.asistio)
     ambas = {
-      asistencia: a.texto,
-      compra: c.texto,
+      rasgos: [a.texto, c.texto],
       personas: juntos.length,
-      asisten: juntos.filter((p) => p.asistio).length,
-      compran: juntos.filter((p) => p.asistio && p.compro).length,
+      asisten: vinieron.length,
+      compran: vinieron.filter((p) => p.compro).length,
     }
   }
+  const noAsisten = conResultado.filter((p) => !p.asistio)
+  const compran = asistieron.filter((p) => p.compro).length
   return {
+    grupos: {
+      compran,
+      asistenSinComprar: asistieron.length - compran,
+      noAsisten: noAsisten.length,
+      noAsistenVariasCitas: noAsisten.filter((p) => p.faltas > 1).length,
+    },
     asistencia: {
       base: conResultado.length,
       pct: pct(asistieron.length, conResultado.length),
@@ -343,7 +367,7 @@ export function informePerfiles(personas: PersonaPerfil[]): InformePerfiles {
     },
     compra: {
       base: asistieron.length,
-      pct: pct(asistieron.filter((p) => p.compro).length, asistieron.length),
+      pct: pct(compran, asistieron.length),
       mas: compra.mas.map(publica),
       menos: compra.menos.map(publica),
     },

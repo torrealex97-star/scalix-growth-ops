@@ -1,6 +1,6 @@
 'use client'
 
-// Asignación MANUAL de funnel por campaña (bg-primary text-primary-foreground hover:bg-primary/902 de la spec Meta Ads). La sugerencia por nombre se
+// Asignación MANUAL de funnel por campaña (§2 de la spec Meta Ads). La sugerencia por nombre se
 // ofrece editable; la asignación guardada (campaign_funnel_assignments) manda sobre ella.
 
 import { useEffect, useState } from 'react'

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { contextoDeCita } from '@/lib/insights/perfiles-datos.ts'
 import { dichosDe, frasesDelLead, informePerfiles, pFisher } from '@/lib/insights/perfiles.ts'
 
 let n = 0
@@ -8,6 +9,8 @@ const persona = (x) => ({
   asistio: null,
   compro: false,
   respuestas: [],
+  contexto: [],
+  faltas: 0,
   chat: null,
   llamada: null,
   ...x,
@@ -93,4 +96,36 @@ test('una persona que lo dice en el chat y en la llamada cuenta una vez', () => 
   ])
   assert.equal(i.compra.mas[0].personas, 25)
   assert.deepEqual(i.compra.mas[0].fuentes, { formulario: 0, chat: 25, llamada: 25 })
+})
+
+test('cuatro grupos sin solaparse, y quién falta más de una vez', () => {
+  const i = informePerfiles([
+    ...varias(3, () => ({ asistio: true, compro: true })),
+    ...varias(5, () => ({ asistio: true })),
+    ...varias(4, (k) => ({ asistio: false, faltas: k < 1 ? 3 : 1 })),
+    ...varias(9, () => ({})),
+  ])
+  assert.deepEqual(i.grupos, { compran: 3, asistenSinComprar: 5, noAsisten: 4, noAsistenVariasCitas: 1 })
+  assert.equal(i.asistencia.base, 12)
+})
+
+test('la fuente y la antelación también separan, y no se cuentan como formulario', () => {
+  const i = informePerfiles([
+    ...varias(30, (k) => ({ asistio: k < 27, contexto: r('Instagram orgánico', 'Fuente') })),
+    ...varias(30, (k) => ({ asistio: k < 10, contexto: r('Meta Ads (pago)', 'Fuente') })),
+  ])
+  assert.deepEqual([i.asistencia.mas[0].texto, i.asistencia.menos[0].texto], ['Instagram orgánico', 'Meta Ads (pago)'])
+  assert.equal(i.asistencia.mas[0].fuentes.formulario, 0)
+})
+
+test('contexto de la cita en hora de Madrid, sin rellenar lo que no se sabe', () => {
+  const c = contextoDeCita(
+    { appointment_datetime: '2026-07-01T22:30:00Z', reservada: '2026-06-30T12:00:00Z' },
+    { fuente: 'YouTube', campana: 'Sin campaña' }
+  )
+  assert.deepEqual(
+    c.map((x) => x.respuesta),
+    ['YouTube', 'Sin campaña', 'Julio de 2026', 'Jueves', 'Antes de las 12:00', 'Reserva de 1 a 3 días antes']
+  )
+  assert.equal(contextoDeCita({ appointment_datetime: '2026-07-01T10:00:00Z', reservada: null }, undefined).length, 3)
 })

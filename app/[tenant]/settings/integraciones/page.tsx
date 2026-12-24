@@ -1191,7 +1191,7 @@ export default function IntegracionesPage() {
     }
   }
 
-  // ESPEJO DE PAGOS (fuente primaria de Cash Collected, bg-primary text-primary-foreground hover:bg-primary/902): lee PaymentIntents liquidados con
+  // ESPEJO DE PAGOS (fuente primaria de Cash Collected, §2): lee PaymentIntents liquidados con
   // su devolución y hace upsert idempotente en stripe_payments. Idempotente: pulsar de nuevo
   // nunca duplica; con `truncated`, repetir continúa donde se quedó.
   async function syncStripePayments() {

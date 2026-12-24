@@ -33,7 +33,7 @@ const tooltipStyle = {
 
 type Slice = { label: string; amount: number }
 
-// Máximo de porciones del anillo (bg-primary text-primary-foreground hover:bg-primary/90 skill data-viz: pie con >5 porciones es anti-patrón):
+// Máximo de porciones del anillo (§ skill data-viz: pie con >5 porciones es anti-patrón):
 // top 4 + "Otros" = 5 porciones como tope, agregando por label para no duplicar categorías.
 const MAX_RING_SLICES = 5
 

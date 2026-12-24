@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { isAttended, isNoShow } from '@/lib/appointments/status'
 import { esReservaAbierta, metodoDePlan } from '@/lib/metrics/agregados'
+import { fechasDeCita } from '@/lib/metrics/fechas-cita'
 import { extraerRespuestas } from '@/lib/metrics/respuestas-formulario'
 import { anonimizar } from './voz-cliente'
 import {
@@ -10,6 +11,7 @@ import {
   type Dichos,
   type InformePerfiles,
   type PersonaPerfil,
+  type Respuesta,
 } from './perfiles'
 
 // Lectura de M-08. Se lee con la SESIÓN de quien pregunta (RLS decide qué citas ve) y además con `tenant_id`.
@@ -32,8 +34,13 @@ type FilaCita = {
   ai_analyzed_at: string | null
   preguntas: unknown
   typeform: unknown
+  /** Cuándo reservó, según Calendly. La fecha de alta de la fila puede ser la de una importación. */
+  reservada: string | null
   guardado: Guardado | null
 }
+
+/** La fuente y la campaña llegan ya resueltas de la pantalla: son las mismas del desglose y del filtro. */
+export type CitaPedida = { id: string; fuente: string; campana: string }
 
 export type RespuestaPerfiles = InformePerfiles & {
   /** Llamadas transcritas que aún no se han podido tener en cuenta. */
@@ -55,19 +62,52 @@ async function porTandas<T>(
   return partes.flatMap((p) => (p.data ?? []) as T[])
 }
 
+/** Lo que se sabe de una cita sin preguntar. Lo que falta no se rellena. */
+export function contextoDeCita(
+  cita: { appointment_datetime: string | null; reservada: string | null },
+  origen: { fuente: string; campana: string } | undefined
+): Respuesta[] {
+  const out: Respuesta[] = []
+  if (origen) {
+    out.push({ pregunta: 'Fuente', respuesta: origen.fuente })
+    out.push({ pregunta: 'Campaña', respuesta: origen.campana })
+  }
+  const fechas = fechasDeCita(cita.appointment_datetime)
+  if (!fechas) return out
+  out.push({ pregunta: 'Mes de la cita', respuesta: fechas.mes })
+  out.push({ pregunta: 'Día de la cita', respuesta: fechas.dia })
+  out.push({ pregunta: 'Hora de la cita', respuesta: fechas.hora })
+  const horas = cita.reservada ? (Date.parse(cita.appointment_datetime!) - Date.parse(cita.reservada)) / 3_600_000 : NaN
+  if (horas >= 0)
+    out.push({
+      pregunta: 'Antelación al reservar',
+      respuesta:
+        horas < 24
+          ? 'Reserva con menos de 24 horas'
+          : horas < 72
+            ? 'Reserva de 1 a 3 días antes'
+            : horas < 168
+              ? 'Reserva de 3 a 7 días antes'
+              : 'Reserva más de 7 días antes',
+    })
+  return out
+}
+
 export async function leerPerfiles(
   sesion: SupabaseClient,
   servicio: SupabaseClient,
   tenantId: string,
-  ids: readonly string[],
+  pedidas: readonly CitaPedida[],
   citasVisibles: boolean
 ): Promise<RespuestaPerfiles> {
   const errores: string[] = []
+  const ids = pedidas.map((c) => c.id)
+  const origen = new Map(pedidas.map((c) => [c.id, c]))
   const citas = await porTandas<FilaCita>(ids, (tanda) =>
     sesion
       .from('appointments')
       .select(
-        'id, contact_id, status, appointment_datetime, transcript_status, ai_analyzed_at, preguntas:raw_payload->invitee->questions_and_answers, typeform:raw_payload->form_response, guardado:ai_analysis->dichos_lead'
+        'id, contact_id, status, appointment_datetime, transcript_status, ai_analyzed_at, preguntas:raw_payload->invitee->questions_and_answers, typeform:raw_payload->form_response, reservada:raw_payload->invitee->>created_at, guardado:ai_analysis->dichos_lead'
       )
       .eq('tenant_id', tenantId)
       .in('id', tanda)
@@ -143,12 +183,14 @@ export async function leerPerfiles(
         const guardado: Guardado = { v: VERSION_DICHOS, dichos: frases && dichosDe(frases) }
         porId.get(f.id)!.guardado = guardado
         leidas++
-        const { error: alGuardar } = await servicio
+        const { data: escrita, error: alGuardar } = await servicio
           .from('appointments')
           .update({ ai_analysis: { ...(f.ai_analysis ?? {}), dichos_lead: guardado } })
           .eq('id', f.id)
           .eq('tenant_id', tenantId)
-        if (alGuardar) console.warn('[perfiles] no se guardaron las frases de una llamada', alGuardar.message)
+          .select('id')
+        if (alGuardar || !escrita?.length)
+          console.warn('[perfiles] no se guardaron las frases de una llamada', alGuardar?.message ?? 'sin filas')
       })
     )
   }
@@ -189,12 +231,24 @@ export async function leerPerfiles(
       asistio: null,
       compro: compradores.has(c.contact_id),
       respuestas: [],
+      contexto: [],
+      faltas: 0,
       chat: chats.has(c.contact_id) ? dichosDe(chats.get(c.contact_id)!) : null,
       llamada: null,
     }
     personas.set(c.contact_id, p)
-    if (isAttended(c.status)) p.asistio = true
-    else if (isNoShow(c.status) && p.asistio === null) p.asistio = false
+    // La fuente, el día y la hora son los de la cita que decide su resultado: la primera a la que vino o, si nunca
+    // vino, la última a la que faltó.
+    if (isAttended(c.status) && p.asistio !== true) {
+      p.asistio = true
+      p.contexto = contextoDeCita(c, origen.get(c.id))
+    } else if (isNoShow(c.status)) {
+      p.faltas++
+      if (p.asistio !== true) {
+        p.asistio = false
+        p.contexto = contextoDeCita(c, origen.get(c.id))
+      }
+    }
     // Si agendó varias veces, vale lo último que contestó a cada pregunta (el informe se queda con la última).
     p.respuestas.push(
       ...extraerRespuestas({ invitee: { questions_and_answers: c.preguntas }, form_response: c.typeform })

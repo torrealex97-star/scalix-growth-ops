@@ -1,6 +1,6 @@
 'use client'
 
-// OBJETIVOS DEL DASHBOARD (spec bg-primary text-primary-foreground hover:bg-primary/9027: los targets NO viven hardcodeados en el código).
+// OBJETIVOS DEL DASHBOARD (spec §27: los targets NO viven hardcodeados en el código).
 //
 // Edita la MISMA tabla `targets` que ya consumen el dashboard principal y el ranking vía
 // `targetCurrentValue` (lib/analytics.ts): scope_type='company', metric_key del catálogo
