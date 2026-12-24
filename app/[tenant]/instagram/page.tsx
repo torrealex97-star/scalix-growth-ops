@@ -27,6 +27,7 @@ import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tool
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { formatNumber, formatDateTime } from '@/lib/utils'
 import { ExternalThumbnail } from '@/components/social/ExternalThumbnail'
+import { BotonVersion, EditorVersion, useReferenciasUsadas, type Referencia } from '@/components/social/HacerVersion'
 import { ReelAnalysisView, type AnalisisReelUI } from '@/components/social/ReelAnalysisView'
 import { ShortsEnCola } from '@/components/social/ShortsEnCola'
 
@@ -125,15 +126,9 @@ export default function InstagramPage() {
   const [sortKey, setSortKey] = useState<SortKey>('views')
   const [busyId, setBusyId] = useState<string | null>(null)
   const [syncing, setSyncing] = useState(false)
+  const { usadas, recargar } = useReferenciasUsadas()
+  const [referencia, setReferencia] = useState<Referencia | null>(null)
   const [expanded, setExpanded] = useState<string | null>(null)
-  const [scriptModal, setScriptModal] = useState<{
-    mediaId: string
-    draft: ScriptDraft | null
-    loading: boolean
-  } | null>(null)
-  // Prueba social aplicada a los guiones generados desde esta página.
-  const [testimonios, setTestimonios] = useState<Testimonio[]>([])
-  const [testimonioPick, setTestimonioPick] = useState('')
 
   const isAdmin = role === 'admin' || role === 'director' || role === 'manager' || role === 'marketing'
 
@@ -191,11 +186,6 @@ export default function InstagramPage() {
 
   useEffect(() => {
     setRole(sesion?.rol ?? null)
-    // Catálogo de casos de éxito para el selector de prueba social.
-    fetch(`/api/${tenant}/evergreen/testimonios`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j) => j && setTestimonios((j.testimonios || []).filter((t: Testimonio) => t.active)))
-      .catch(() => {})
     load()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sesion, tenant, tenantId])
@@ -235,24 +225,6 @@ export default function InstagramPage() {
       toast.error('No se pudo transcribir', { description: e instanceof Error ? e.message : '' })
     } finally {
       setBusyId(null)
-    }
-  }
-
-  const genScript = async (id: string, saveAsIdea: boolean) => {
-    setScriptModal({ mediaId: id, draft: null, loading: true })
-    try {
-      const res = await fetch(`/api/${tenant}/evergreen/instagram/script`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mediaId: id, saveAsIdea, testimonio: testimonioPick || undefined }),
-      })
-      const json = await res.json()
-      if (!res.ok) throw new Error(json.error)
-      setScriptModal({ mediaId: id, draft: json.draft, loading: false })
-      if (saveAsIdea && json.ideaId) toast.success('Guión guardado como idea en Contenido')
-    } catch (e) {
-      toast.error('No se pudo generar el guión', { description: e instanceof Error ? e.message : '' })
-      setScriptModal(null)
     }
   }
 
@@ -512,27 +484,6 @@ export default function InstagramPage() {
                 {l}
               </button>
             ))}
-            {isAdmin && (
-              <label
-                className="flex items-center gap-1.5 ml-auto text-xs"
-                title="Prueba social que se añadirá a los guiones que generes desde aquí"
-              >
-                <span>Testimonio:</span>
-                <select
-                  value={testimonioPick}
-                  onChange={(e) => setTestimonioPick(e.target.value)}
-                  className="bg-muted border border-border rounded-lg px-2 py-1 text-xs text-foreground focus:outline-none focus:border-pink-500 max-w-[190px]"
-                >
-                  <option value="">Sin testimonio</option>
-                  <option value="auto">Auto — la IA elige</option>
-                  {testimonios.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
           </div>
           {sorted.length === 0 && (
             <p className="text-sm text-muted-foreground text-center py-10">
@@ -636,14 +587,7 @@ export default function InstagramPage() {
                         </button>
                       )
                     )}
-                    {isAdmin && (
-                      <button
-                        onClick={() => genScript(m.id, false)}
-                        className="text-xs text-pink-300 bg-pink-950/40 hover:bg-pink-900/40 px-2 py-1 rounded flex items-center gap-1"
-                      >
-                        <Sparkles className="w-3 h-3" /> Generar guión
-                      </button>
-                    )}
+                    <BotonVersion referencia={aReferencia(m)} usadas={usadas} onAbrir={setReferencia} compacto />
                   </div>
                 </div>
               </div>
@@ -975,69 +919,24 @@ export default function InstagramPage() {
           )
         })()}
 
-      {/* Modal de guión IA */}
-      {scriptModal && (
-        <Dialog open onOpenChange={(o) => !o && setScriptModal(null)}>
-          <DialogContent className="max-w-2xl w-full max-h-[85vh] overflow-y-auto gap-0 p-5">
-            <DialogHeader className="flex-row items-center justify-between space-y-0 mb-3">
-              <DialogTitle asChild>
-                <h3 className="text-lg font-bold text-foreground flex items-center gap-2">
-                  <Sparkles className="w-5 h-5 text-pink-400" /> Guión generado
-                </h3>
-              </DialogTitle>
-            </DialogHeader>
-            {scriptModal.loading ? (
-              <p className="text-muted-foreground py-8 text-center">Generando guión…</p>
-            ) : (
-              scriptModal.draft && (
-                <div className="space-y-3 text-sm">
-                  <p className="text-foreground font-semibold text-base">{scriptModal.draft.title}</p>
-                  <div>
-                    <span className="text-muted-foreground">Hook:</span>{' '}
-                    <span className="text-pink-300">{scriptModal.draft.hook}</span>
-                  </div>
-                  <div>
-                    <p className="text-muted-foreground mb-1">Guión:</p>
-                    <p className="text-foreground whitespace-pre-wrap bg-background/50 rounded-lg p-3">
-                      {scriptModal.draft.script}
-                    </p>
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground">Caption:</span>{' '}
-                    <span className="text-foreground">{scriptModal.draft.caption}</span>
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground">Por qué puede rendir mejor:</span>{' '}
-                    <span className="text-muted-foreground">{scriptModal.draft.notes}</span>
-                  </div>
-                  <div className="flex gap-2 pt-2">
-                    <button
-                      onClick={() => genScript(scriptModal.mediaId, true)}
-                      className="px-3 py-2 rounded-lg text-sm bg-pink-600 text-foreground hover:bg-pink-500"
-                    >
-                      Guardar como idea en Contenido
-                    </button>
-                    <button
-                      onClick={() => {
-                        navigator.clipboard.writeText(
-                          `${scriptModal.draft!.hook}\n\n${scriptModal.draft!.script}\n\n${scriptModal.draft!.caption}`
-                        )
-                        toast.success('Copiado')
-                      }}
-                      className="px-3 py-2 rounded-lg text-sm bg-muted text-foreground hover:bg-muted"
-                    >
-                      Copiar
-                    </button>
-                  </div>
-                </div>
-              )
-            )}
-          </DialogContent>
-        </Dialog>
+      {referencia && (
+        <EditorVersion referencia={referencia} recargarUsadas={recargar} onCerrar={() => setReferencia(null)} />
       )}
     </div>
   )
 }
+
+const aReferencia = (m: Media): Referencia => ({
+  origen: 'propio',
+  id: m.id,
+  permalink: m.permalink,
+  autor: null,
+  caption: m.caption,
+  thumbnail: m.thumbnail_url,
+  transcript: m.transcript,
+  beats: m.ai_analysis?.beats,
+  vistas: m.views,
+})
 
 const PLATFORM_COLORS = {
   brand: { active: 'border-brand-500 bg-brand-500/10', icon: 'text-brand-400' },
@@ -1104,5 +1003,3 @@ function ChartCard({ title, children }: { title: string; children: React.ReactEl
     </div>
   )
 }
-
-type ScriptDraft = { title: string; hook: string; script: string; caption: string; notes: string }

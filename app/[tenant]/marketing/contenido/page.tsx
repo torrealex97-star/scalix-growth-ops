@@ -16,6 +16,8 @@ import {
   SlidersHorizontal,
   Users,
   ArrowDownUp,
+  Check,
+  TrendingUp,
   ChevronUp,
   ChevronDown,
 } from 'lucide-react'
@@ -24,32 +26,22 @@ import Link from 'next/link'
 import { testimonioPitch, type Testimonio } from '@/lib/testimonios-shared'
 import { useSesion, useTenant, useTenantId } from '@/lib/tenant-context'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { formatCurrency } from '@/lib/utils'
+import { cn, formatCurrency, formatNumber } from '@/lib/utils'
+import { ExternalThumbnail } from '@/components/social/ExternalThumbnail'
+import { ESTADOS_PIEZA, TIPOS_PIEZA } from '@/lib/content/catalogo'
+import { queFalta, rendimientoPropio, type Falta, type ReelPropio } from '@/lib/content/piezas'
+import { useMostrarMas } from '@/lib/hooks/useMostrarMas'
 
-const STATUSES = [
-  { value: 'idea', label: 'Idea' },
-  { value: 'guionizado', label: 'Guionizado' },
-  { value: 'grabado', label: 'Grabado' },
-  { value: 'editando', label: 'Editando' },
-  { value: 'editado', label: 'Editado' },
-  { value: 'publicado', label: 'Publicado' },
-] as const
+const STATUSES = ESTADOS_PIEZA
+const TYPES = TIPOS_PIEZA
 const STATUS_COLORS: Record<string, string> = {
   idea: 'bg-muted/60 text-foreground',
-  guionizado: 'bg-sky-500/15 text-sky-300 border border-sky-500/30',
-  grabado: 'bg-amber-500/15 text-amber-300 border border-amber-500/30',
-  editando: 'bg-orange-500/15 text-orange-300 border border-orange-500/30',
-  editado: 'bg-brand-500/15 text-brand-300 border border-brand-500/30',
-  publicado: 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30',
+  guionizado: 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30',
+  grabado: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30',
+  editando: 'bg-orange-500/15 text-orange-700 dark:text-orange-300 border border-orange-500/30',
+  editado: 'bg-brand-500/15 text-brand-700 dark:text-brand-300 border border-brand-500/30',
+  publicado: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30',
 }
-const TYPES = [
-  { value: 'reel', label: 'Reel' },
-  { value: 'short', label: 'Short' },
-  { value: 'video_largo', label: 'Vídeo largo' },
-  { value: 'carrusel', label: 'Carrusel' },
-  { value: 'email', label: 'Email' },
-  { value: 'otro', label: 'Otro' },
-] as const
 
 // Columnas conmutables de la tabla (# y Reel/Idea van siempre). El orden aquí
 // también es el orden del selector de columnas.
@@ -98,6 +90,27 @@ const SORTS: { value: SortKey; label: string }[] = [
   { value: 'manual', label: 'Manual (arrastrar con flechas)' },
 ]
 
+// Los textos largos (guion y transcripción) NO viajan en la lista: aquí solo se sabe si existen y se piden al
+// abrir la pieza. Con cientos de piezas eran casi todo el peso de la pantalla.
+const COLUMNAS_LISTA =
+  'id, title, content_type, status, link_url, publish_date, assigned_to, notes, solution_explanation, solution_link, reference_reel_url, our_reel_url, testimonio_id, price, sort_order, created_at, assignee:assigned_to(full_name)'
+const PAGINA_BD = 1000
+
+const TONO_FALTA: Record<Falta['tono'], string> = {
+  pendiente: 'bg-amber-500/15 text-amber-800 dark:text-amber-300',
+  siguiente: 'bg-brand-500/10 text-brand-700 dark:text-brand-300',
+  lista: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
+  curso: 'bg-orange-500/15 text-orange-800 dark:text-orange-300',
+}
+const FASE_BORDE: Record<string, string> = {
+  idea: 'border-t-muted-foreground/50',
+  guionizado: 'border-t-sky-500',
+  grabado: 'border-t-amber-500',
+  editando: 'border-t-orange-500',
+  editado: 'border-t-brand-500',
+  publicado: 'border-t-emerald-500',
+}
+
 type Content = {
   id: string
   title: string
@@ -110,9 +123,11 @@ type Content = {
   solution_explanation: string | null
   solution_link: string | null
   reference_reel_url: string | null
-  reference_transcript: string | null
+  reference_transcript?: string | null
   our_reel_url: string | null
-  script: string | null
+  script?: string | null
+  tiene_guion: boolean
+  tiene_transcripcion: boolean
   testimonio_id: string | null
   price: number | null
   sort_order: number | null
@@ -133,6 +148,8 @@ export default function ContentPage() {
   const sesion = useSesion()
   const [items, setItems] = useState<Content[]>([])
   const [users, setUsers] = useState<DbUser[]>([])
+  const [reels, setReels] = useState<ReelPropio[]>([])
+  const [errorCarga, setErrorCarga] = useState(false)
   const [loading, setLoading] = useState(true)
   const [view, setView] = useState<View>('tabla')
   const [showNew, setShowNew] = useState(false)
@@ -160,16 +177,65 @@ export default function ContentPage() {
 
   const load = async () => {
     const supabase = createClient()
-    const [cRes, uRes] = await Promise.all([
-      supabase
-        .from('content_items')
-        .select('*, assignee:assigned_to(full_name)')
-        .eq('tenant_id', tenantId)
-        .order('created_at', { ascending: false }),
-      activeUserNamesQuery(supabase, tenantId),
-    ])
-    setItems((cRes.data as Content[]) || [])
-    setUsers((uRes.data as DbUser[]) || [])
+    // PostgREST corta en 1.000 filas: se pide por páginas para que los totales por fase y por mes sean reales.
+    const porPaginas = async <T,>(pedir: (desde: number) => PromiseLike<{ data: unknown; error: unknown }>) => {
+      const filas: T[] = []
+      for (let desde = 0; ; desde += PAGINA_BD) {
+        const { data, error } = await pedir(desde)
+        if (error) throw error
+        const pagina = (data as T[]) || []
+        filas.push(...pagina)
+        if (pagina.length < PAGINA_BD) return filas
+      }
+    }
+    const idsCon = async (columna: 'script' | 'reference_transcript') =>
+      new Set(
+        (
+          await porPaginas<{ id: string }>((desde) =>
+            supabase
+              .from('content_items')
+              .select('id')
+              .eq('tenant_id', tenantId)
+              .not(columna, 'is', null)
+              .neq(columna, '')
+              .order('id')
+              .range(desde, desde + PAGINA_BD - 1)
+          )
+        ).map((p) => p.id)
+      )
+    try {
+      const [piezas, conGuion, conTranscripcion, uRes] = await Promise.all([
+        porPaginas<Content>((desde) =>
+          supabase
+            .from('content_items')
+            .select(COLUMNAS_LISTA)
+            .eq('tenant_id', tenantId)
+            .order('created_at', { ascending: false })
+            .order('id')
+            .range(desde, desde + PAGINA_BD - 1)
+        ),
+        idsCon('script'),
+        idsCon('reference_transcript'),
+        activeUserNamesQuery(supabase, tenantId),
+      ])
+      setItems(
+        piezas.map((p) => ({ ...p, tiene_guion: conGuion.has(p.id), tiene_transcripcion: conTranscripcion.has(p.id) }))
+      )
+      setUsers((uRes.data as DbUser[]) || [])
+      setErrorCarga(false)
+      // El rendimiento solo se pide si hay algo publicado con enlace.
+      if (piezas.some((p) => p.our_reel_url)) {
+        const { data: reels, error } = await supabase
+          .from('ig_media')
+          .select('permalink, views')
+          .eq('tenant_id', tenantId)
+          .order('published_at', { ascending: false })
+          .limit(500)
+        if (!error) setReels((reels as ReelPropio[]) || [])
+      }
+    } catch {
+      setErrorCarga(true)
+    }
     setLoading(false)
     if (sesion) {
       setMyId(sesion.userId)
@@ -180,6 +246,18 @@ export default function ContentPage() {
     load()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sesion])
+  // Enlace directo a una pieza («Ya en Contenido» lleva aquí con ?pieza=).
+  useEffect(() => {
+    setDetailId(new URLSearchParams(window.location.search).get('pieza'))
+  }, [])
+  const cerrarDetalle = () => {
+    setDetailId(null)
+    const url = new URL(window.location.href)
+    if (url.searchParams.has('pieza')) {
+      url.searchParams.delete('pieza')
+      window.history.replaceState(null, '', url)
+    }
+  }
   // Catálogo de casos de éxito, para marcar qué testimonio lleva cada pieza.
   useEffect(() => {
     fetch(`/api/${tenant}/evergreen/testimonios`)
@@ -243,15 +321,22 @@ export default function ContentPage() {
     })
   }, [items, sort])
 
-  // Aplica los filtros (editor, estado, tipo) sobre el orden elegido.
-  const filtered = useMemo(() => {
+  // Editor y formato primero: las cantidades por fase cuentan lo mismo que se ve al pulsar en ellas.
+  const sinFase = useMemo(() => {
     return sorted.filter((c) => {
       if (editorFilter === 'none' ? !!c.assigned_to : editorFilter && c.assigned_to !== editorFilter) return false
-      if (statusFilter && c.status !== statusFilter) return false
       if (typeFilter && c.content_type !== typeFilter) return false
       return true
     })
-  }, [sorted, editorFilter, statusFilter, typeFilter])
+  }, [sorted, editorFilter, typeFilter])
+  const filtered = useMemo(
+    () => (statusFilter ? sinFase.filter((c) => c.status === statusFilter) : sinFase),
+    [sinFase, statusFilter]
+  )
+  const { visibles, restantes, mostrarMas } = useMostrarMas(
+    filtered,
+    `${editorFilter}|${statusFilter}|${typeFilter}|${sort}`
+  )
 
   // Edición inline: actualización optimista + persistencia.
   const patch = (id: string, field: keyof Content, value: string | number | null) => {
@@ -259,6 +344,8 @@ export default function ContentPage() {
       prev.map((c) => {
         if (c.id !== id) return c
         const next = { ...c, [field]: value }
+        if (field === 'script') next.tiene_guion = !!value
+        if (field === 'reference_transcript') next.tiene_transcripcion = !!value
         // Mantén el nombre del editor sincronizado al reasignar (para el orden/filtro/kanban).
         if (field === 'assigned_to')
           next.assignee = value ? { full_name: users.find((u) => u.id === value)?.full_name || '' } : null
@@ -374,6 +461,29 @@ export default function ContentPage() {
           </button>
         </div>
       </div>
+
+      {!loading && !errorCarga && (
+        <div className="grid grid-cols-3 gap-2 xl:grid-cols-6" role="group" aria-label="Piezas por fase">
+          {STATUSES.map((s) => (
+            <button
+              key={s.value}
+              type="button"
+              onClick={() => setStatusFilter((f) => (f === s.value ? '' : s.value))}
+              aria-pressed={statusFilter === s.value}
+              className={cn(
+                'dashboard-card border-t-[3px] px-3 py-2.5 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:px-4',
+                FASE_BORDE[s.value],
+                statusFilter === s.value && 'bg-muted/60 ring-1 ring-brand-500'
+              )}
+            >
+              <span className="block truncate text-xs text-muted-foreground">{s.label}</span>
+              <span className="text-xl font-semibold tabular-nums text-foreground">
+                {formatNumber(sinFase.filter((c) => c.status === s.value).length)}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Barra de filtros / vistas */}
       <div className="flex flex-wrap items-center gap-2">
@@ -493,12 +603,24 @@ export default function ContentPage() {
 
       {loading ? (
         <Skeleton className="h-64" />
+      ) : errorCarga ? (
+        <div role="alert" className="dashboard-card flex flex-wrap items-center gap-3 p-5 text-sm">
+          No se pudieron cargar las piezas.
+          <button
+            onClick={() => void load()}
+            className="font-semibold text-brand-600 hover:underline dark:text-brand-300"
+          >
+            Reintentar
+          </button>
+        </div>
       ) : view === 'kanban' ? (
-        <KanbanView items={filtered} users={users} patch={patch} persist={persist} onOpen={setDetailId} />
+        <KanbanView reels={reels} items={filtered} users={users} patch={patch} persist={persist} onOpen={setDetailId} />
       ) : (
         <>
           <TableView
-            items={filtered}
+            items={visibles}
+            total={filtered.length}
+            reels={reels}
             users={users}
             cols={cols}
             testimonios={testimonios}
@@ -507,6 +629,14 @@ export default function ContentPage() {
             onOpen={setDetailId}
             onMove={sort === 'manual' ? moveItem : undefined}
           />
+          {restantes > 0 && (
+            <button
+              onClick={mostrarMas}
+              className="w-full rounded-lg border border-border py-2.5 text-sm font-medium hover:bg-muted"
+            >
+              Mostrar más ({formatNumber(restantes)})
+            </button>
+          )}
           {cols.price && <MonthlyPriceSummary items={filtered} />}
         </>
       )}
@@ -514,12 +644,14 @@ export default function ContentPage() {
       {/* Tarjeta de detalle: leer/editar TODO el reel */}
       {detailItem && (
         <DetailCard
+          key={detailItem.id}
+          reels={reels}
           item={detailItem}
           users={users}
           testimonios={testimonios}
           patch={patch}
           persist={persist}
-          onClose={() => setDetailId(null)}
+          onClose={cerrarDetalle}
         />
       )}
 
@@ -598,8 +730,38 @@ export default function ContentPage() {
   )
 }
 
+/** Lo que falta para avanzar o, si está publicado en la cuenta conectada, cómo ha funcionado. */
+function SiguientePaso({ pieza, reels }: { pieza: Content; reels: ReelPropio[] }) {
+  const base = 'inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium'
+  const falta = queFalta(pieza)
+  if (falta)
+    return (
+      <span className={cn(base, TONO_FALTA[falta.tono])}>
+        {falta.tono === 'lista' && <Check className="h-3 w-3" />}
+        {falta.texto}
+      </span>
+    )
+  const r = pieza.status === 'publicado' ? rendimientoPropio(pieza.our_reel_url, reels) : null
+  if (!r) return <span className="text-xs text-muted-foreground">Sin datos de rendimiento</span>
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+      {r.multiplo != null && (
+        <span
+          title="Comparado con la mediana de visualizaciones de tu cuenta"
+          className={cn(base, r.multiplo >= 1 ? TONO_FALTA.lista : 'bg-muted text-muted-foreground')}
+        >
+          {r.multiplo >= 1 && <TrendingUp className="h-3 w-3" />}
+          {formatNumber(r.multiplo, { maximumFractionDigits: 1 })}× lo normal
+        </span>
+      )}
+      {formatNumber(r.views, { notation: 'compact', maximumFractionDigits: 1 })} visualizaciones
+    </span>
+  )
+}
+
 type EditProps = {
   items: Content[]
+  reels: ReelPropio[]
   users: DbUser[]
   patch: (id: string, field: keyof Content, value: string | number | null) => void
   persist: (id: string, field: keyof Content, value: string | number | null) => void
@@ -642,6 +804,8 @@ function MonthlyPriceSummary({ items }: { items: Content[] }) {
 // ── Vista tabla ───────────────────────────────────────────────────────────────
 function TableView({
   items,
+  total,
+  reels,
   users,
   cols,
   testimonios,
@@ -650,6 +814,7 @@ function TableView({
   onOpen,
   onMove,
 }: EditProps & {
+  total: number
   cols: Record<ColKey, boolean>
   testimonios: Testimonio[]
   onMove?: (id: string, direction: 'up' | 'down') => void
@@ -719,17 +884,13 @@ function TableView({
       </div>
     </td>
   )
-  const readCell = (id: string, value: string | null, placeholder: string) => (
-    <td className="px-2 py-1 align-middle min-w-[150px] max-w-[220px]">
+  const readCell = (id: string, existe: boolean, texto: string) => (
+    <td className="px-2 py-1 align-middle min-w-[130px]">
       <button
         onClick={() => onOpen(id)}
-        className="block text-left w-full text-sm text-foreground hover:text-foreground border border-transparent hover:border-border rounded px-2 py-1 truncate"
+        className="block w-full rounded border border-transparent px-2 py-1 text-left text-sm hover:border-border"
       >
-        {value ? (
-          <span className="truncate">{value.replace(/\s+/g, ' ')}</span>
-        ) : (
-          <span className="text-muted-foreground">{placeholder}</span>
-        )}
+        <span className={existe ? 'text-foreground' : 'text-muted-foreground'}>{existe ? texto : 'Añadir…'}</span>
       </button>
     </td>
   )
@@ -775,7 +936,7 @@ function TableView({
     </td>
   )
 
-  const colCount = 2 + COLUMNS.filter((c) => cols[c.key]).length
+  const colCount = 3 + COLUMNS.filter((c) => cols[c.key]).length
 
   return (
     <div className="overflow-x-auto rounded-xl border border-border">
@@ -784,6 +945,8 @@ function TableView({
           <tr className="text-left text-2xs uppercase tracking-wider text-muted-foreground border-b border-border bg-card/50">
             <th className="px-3 py-2 font-semibold w-10">#</th>
             <th className="px-3 py-2 font-semibold">Reel / Idea</th>
+            {cols.status && <th className="px-3 py-2 font-semibold">Estado</th>}
+            <th className="px-3 py-2 font-semibold">Qué falta</th>
             {cols.editor && <th className="px-3 py-2 font-semibold">Editor</th>}
             {cols.solution_explanation && <th className="px-3 py-2 font-semibold">Explicación solución</th>}
             {cols.solution_link && <th className="px-3 py-2 font-semibold">Link solución</th>}
@@ -792,7 +955,6 @@ function TableView({
             {cols.our_reel_url && <th className="px-3 py-2 font-semibold">Nuestro reel</th>}
             {cols.script && <th className="px-3 py-2 font-semibold">Guion</th>}
             {cols.testimonio && <th className="px-3 py-2 font-semibold">Testimonio</th>}
-            {cols.status && <th className="px-3 py-2 font-semibold">Estado</th>}
             {cols.price && <th className="px-3 py-2 font-semibold">Precio</th>}
             {cols.publish_date && <th className="px-3 py-2 font-semibold">Fecha</th>}
             {cols.created_at && <th className="px-3 py-2 font-semibold">Añadido</th>}
@@ -816,7 +978,7 @@ function TableView({
                       </button>
                       <button
                         onClick={() => onMove(c.id, 'down')}
-                        disabled={i === items.length - 1}
+                        disabled={i === total - 1}
                         className="text-muted-foreground hover:text-brand-400 disabled:opacity-20"
                         title="Bajar"
                       >
@@ -829,7 +991,7 @@ function TableView({
                 )}
               </td>
               {/* Título prominente + botón para abrir la tarjeta completa */}
-              <td className="px-2 py-1 align-middle min-w-[220px] max-w-[300px]">
+              <td className="px-2 py-1 align-middle min-w-[300px] max-w-[420px]">
                 <div className="flex items-center gap-1.5">
                   <button
                     onClick={() => onOpen(c.id)}
@@ -838,6 +1000,15 @@ function TableView({
                   >
                     <Maximize2 className="w-3.5 h-3.5" />
                   </button>
+                  {(c.our_reel_url || c.reference_reel_url) && (
+                    <span className="my-1 h-11 w-9 shrink-0 overflow-hidden rounded-md bg-muted" aria-hidden="true">
+                      <ExternalThumbnail
+                        src={null}
+                        permalink={c.our_reel_url || c.reference_reel_url}
+                        className="h-full w-full object-cover"
+                      />
+                    </span>
+                  )}
                   <input
                     defaultValue={c.title || ''}
                     onBlur={(e) => {
@@ -854,15 +1025,6 @@ function TableView({
                   </span>
                 </div>
               </td>
-              {cols.editor && editorCell(c)}
-              {cols.solution_explanation &&
-                cell(c.id, 'solution_explanation', c.solution_explanation, 'Qué resuelve…', 'min-w-[200px]')}
-              {cols.solution_link && linkCell(c.id, 'solution_link', c.solution_link)}
-              {cols.reference_reel_url && linkCell(c.id, 'reference_reel_url', c.reference_reel_url)}
-              {cols.reference_transcript && readCell(c.id, c.reference_transcript, 'Abrir…')}
-              {cols.our_reel_url && linkCell(c.id, 'our_reel_url', c.our_reel_url)}
-              {cols.script && readCell(c.id, c.script, 'Abrir…')}
-              {cols.testimonio && testimonioCell(c)}
               {cols.status && (
                 <td className="px-2 py-1 align-middle">
                   <select
@@ -881,6 +1043,18 @@ function TableView({
                   </select>
                 </td>
               )}
+              <td className="px-3 py-1 align-middle">
+                <SiguientePaso pieza={c} reels={reels} />
+              </td>
+              {cols.editor && editorCell(c)}
+              {cols.solution_explanation &&
+                cell(c.id, 'solution_explanation', c.solution_explanation, 'Qué resuelve…', 'min-w-[200px]')}
+              {cols.solution_link && linkCell(c.id, 'solution_link', c.solution_link)}
+              {cols.reference_reel_url && linkCell(c.id, 'reference_reel_url', c.reference_reel_url)}
+              {cols.reference_transcript && readCell(c.id, c.tiene_transcripcion, 'Ver texto')}
+              {cols.our_reel_url && linkCell(c.id, 'our_reel_url', c.our_reel_url)}
+              {cols.script && readCell(c.id, c.tiene_guion, 'Ver guion')}
+              {cols.testimonio && testimonioCell(c)}
               {cols.price && priceCell(c)}
               {cols.publish_date && (
                 <td className="px-2 py-1 align-middle">
@@ -912,7 +1086,7 @@ function TableView({
           {items.length === 0 && (
             <tr>
               <td colSpan={colCount} className="text-center text-muted-foreground py-10">
-                Aún no hay contenido. Crea una pieza o añádela desde Competencia.
+                Aún no hay contenido. Crea una pieza o usa «Hacer mi versión» en cualquier referencia.
               </td>
             </tr>
           )}
@@ -923,7 +1097,7 @@ function TableView({
 }
 
 // ── Vista kanban ───────────────────────────────────────────────────────────────
-function KanbanView({ items, users, patch, persist, onOpen }: EditProps) {
+function KanbanView({ items, reels, users, patch, persist, onOpen }: EditProps) {
   return (
     <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-6 gap-4">
       {STATUSES.map((col) => {
@@ -956,6 +1130,7 @@ function KanbanView({ items, users, patch, persist, onOpen }: EditProps) {
                   {c.notes && (
                     <p className="text-xs text-muted-foreground line-clamp-2 whitespace-pre-wrap">{c.notes}</p>
                   )}
+                  <SiguientePaso pieza={c} reels={reels} />
                   {c.publish_date && <p className="text-xs text-muted-foreground">📅 {c.publish_date}</p>}
                   {c.our_reel_url && (
                     <a
@@ -1017,6 +1192,7 @@ function KanbanView({ items, users, patch, persist, onOpen }: EditProps) {
 // ── Tarjeta de detalle: lee/edita todo el reel ─────────────────────────────────
 function DetailCard({
   item,
+  reels,
   users,
   testimonios,
   patch,
@@ -1024,6 +1200,7 @@ function DetailCard({
   onClose,
 }: {
   item: Content
+  reels: ReelPropio[]
   users: DbUser[]
   testimonios: Testimonio[]
   patch: (id: string, field: keyof Content, value: string | number | null) => void
@@ -1031,6 +1208,61 @@ function DetailCard({
   onClose: () => void
 }) {
   const tenant = useTenant()
+  // Guion y transcripción se piden al abrir. Hasta tenerlos no se pinta su campo: uno vacío podría guardarse
+  // encima del texto real.
+  const [textos, setTextos] = useState<{ script: string | null; reference_transcript: string | null } | null>(null)
+  const [falloTextos, setFalloTextos] = useState(false)
+  const [intento, setIntento] = useState(0)
+  useEffect(() => {
+    let vigente = true
+    setFalloTextos(false)
+    void createClient()
+      .from('content_items')
+      .select('script, reference_transcript')
+      .eq('id', item.id)
+      .single()
+      .then(({ data, error }) => {
+        if (!vigente) return
+        if (error || !data) setFalloTextos(true)
+        else setTextos(data)
+      })
+    return () => {
+      vigente = false
+    }
+  }, [item.id, intento])
+  const campoTexto = (label: string, key: 'script' | 'reference_transcript', rows: number, placeholder: string) => (
+    <div>
+      <label htmlFor={`pieza-${key}`} className="block text-2xs uppercase tracking-wider text-muted-foreground mb-1">
+        {label}
+      </label>
+      {textos ? (
+        <textarea
+          id={`pieza-${key}`}
+          defaultValue={textos[key] || ''}
+          onBlur={(e) => {
+            const v = e.target.value || null
+            if (v !== textos[key]) {
+              setTextos({ ...textos, [key]: v })
+              patch(item.id, key, v)
+              persist(item.id, key, v)
+            }
+          }}
+          rows={rows}
+          placeholder={placeholder}
+          className={cls + ' whitespace-pre-wrap'}
+        />
+      ) : falloTextos ? (
+        <p role="alert" className="text-sm text-muted-foreground">
+          No se pudo cargar el texto.{' '}
+          <button onClick={() => setIntento((n) => n + 1)} className="font-semibold underline">
+            Reintentar
+          </button>
+        </p>
+      ) : (
+        <Skeleton className="h-24" />
+      )}
+    </div>
+  )
   const testimonio = item.testimonio_id ? testimonios.find((t) => t.id === item.testimonio_id) : undefined
 
   const field = (label: string, key: keyof Content, rows: number, placeholder: string) => (
@@ -1096,6 +1328,7 @@ function DetailCard({
               <span className="text-3xs px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
                 {TYPES.find((t) => t.value === item.content_type)?.label}
               </span>
+              <SiguientePaso pieza={item} reels={reels} />
             </div>
             <input
               defaultValue={item.title || ''}
@@ -1176,9 +1409,9 @@ function DetailCard({
           {field('Explicación de la solución', 'solution_explanation', 3, 'Qué problema resuelve y cómo…')}
           {linkField('Link de la solución', 'solution_link')}
           {linkField('Reel de referencia', 'reference_reel_url')}
-          {field('Transcripción del reel de referencia', 'reference_transcript', 6, 'Transcripción…')}
+          {campoTexto('Transcripción del reel de referencia', 'reference_transcript', 6, 'Transcripción…')}
           {linkField('Nuestro reel', 'our_reel_url')}
-          {field('Guion de nuestro reel', 'script', 10, 'Escribe o pega el guion…')}
+          {campoTexto('Guion de nuestro reel', 'script', 10, 'Escribe o pega el guion…')}
 
           {/* Testimonio de la pieza: el editor coge de aquí la foto, la historia y el vídeo. */}
           <div>

@@ -102,7 +102,7 @@ export function ReelsWorkspace() {
       if (json.draft?.adapted_script !== undefined) {
         setScriptDrafts((prev) => ({ ...prev, [id]: json.draft.adapted_script || '' }))
       }
-      return json.draft as Draft
+      return { ...json.draft, pieza: json.pieza ?? null } as Draft & { pieza: { id: string; creada: boolean } | null }
     } catch (e) {
       toast.error('No se pudo actualizar', { description: e instanceof Error ? e.message : '' })
       return null
@@ -113,7 +113,18 @@ export function ReelsWorkspace() {
 
   const approve = async (id: string) => {
     const d = await patch(id, { status: 'aprobado', adapted_script: scriptDrafts[id] })
-    if (d) toast.success('Reel aprobado')
+    if (!d) return
+    toast.success(
+      !d.pieza || d.pieza.creada ? 'Aprobado: la pieza ya está en Contenido' : 'Aprobado: ya estaba en Contenido',
+      d.pieza
+        ? {
+            action: {
+              label: 'Abrir',
+              onClick: () => router.push(`/${tenant}/marketing/contenido?pieza=${d.pieza!.id}`),
+            },
+          }
+        : undefined
+    )
   }
   const discard = async (id: string) => {
     const d = await patch(id, { status: 'descartado' })

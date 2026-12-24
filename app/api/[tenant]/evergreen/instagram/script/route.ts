@@ -72,21 +72,22 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     const {
       mediaId,
       competitorMediaId,
+      socialPostId,
       instruction,
       cta,
       testimonio,
       saveAsIdea,
       transcript: transcriptOverride,
     } = await req.json()
-    if (!mediaId && !competitorMediaId)
-      return NextResponse.json({ error: 'Falta mediaId o competitorMediaId' }, { status: 400 })
+    if (!mediaId && !competitorMediaId && !socialPostId)
+      return NextResponse.json({ error: 'Falta mediaId, competitorMediaId o socialPostId' }, { status: 400 })
     const forcedCta = cta && CTA_CODES.includes(String(cta).toUpperCase()) ? String(cta).toUpperCase() : undefined
 
     const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
     const role = t.role
     if (!role || !ALLOWED_ROLES.includes(role)) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
-    // Origen: reel propio (ig_media) o de competencia (ig_competitor_media)
+    // Origen: reel propio (ig_media), de competencia (ig_competitor_media) o del radar (social_posts)
     const source = mediaId
       ? await sb
           .from('ig_media')
@@ -94,12 +95,19 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
           .eq('id', mediaId)
           .eq('tenant_id', t.tenantId)
           .single()
-      : await sb
-          .from('ig_competitor_media')
-          .select('caption, transcript, ai_analysis, permalink')
-          .eq('id', competitorMediaId)
-          .eq('tenant_id', t.tenantId)
-          .single()
+      : competitorMediaId
+        ? await sb
+            .from('ig_competitor_media')
+            .select('caption, transcript, ai_analysis, permalink')
+            .eq('id', competitorMediaId)
+            .eq('tenant_id', t.tenantId)
+            .single()
+        : await sb
+            .from('social_posts')
+            .select('caption, transcript, ai_analysis:analysis_json, permalink:post_url')
+            .eq('id', socialPostId)
+            .eq('tenant_id', t.tenantId)
+            .single()
     const media = source.data
     if (source.error || !media) return NextResponse.json({ error: 'Reel no encontrado' }, { status: 404 })
 
