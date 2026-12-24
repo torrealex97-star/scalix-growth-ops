@@ -27,6 +27,8 @@ import { Area, AreaChart, Bar, BarChart, Line, LineChart, ResponsiveContainer } 
 import { COLOR, Degradado, EjeX, EjeY, Globo, Leyenda, Rejilla, puntoActivo } from '@/components/os/grafica'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { formatNumber, formatDateTime } from '@/lib/utils'
+import { EnComunDeReels, SenalesDeReel, useAgendasPorReel } from '@/components/social/QueFunciona'
+import { enComun, vecesLoNormal } from '@/lib/social/que-funciona'
 import { ExternalThumbnail } from '@/components/social/ExternalThumbnail'
 import { BotonVersion, EditorVersion, useReferenciasUsadas, type Referencia } from '@/components/social/HacerVersion'
 import { ReelAnalysisView, type AnalisisReelUI } from '@/components/social/ReelAnalysisView'
@@ -271,15 +273,21 @@ export default function InstagramPage() {
     return media
   }, [media, platform, matchFb, matchYoutube])
 
+  // «Lo normal» y los mejores se miden sobre toda la cuenta, no sobre el filtro de plataforma.
+  const veces = useMemo(() => vecesLoNormal(media), [media])
+  const agendas = useAgendasPorReel(tenantId, media)
+  const [soloMejores, setSoloMejores] = useState(false)
+
   const sorted = useMemo(() => {
-    const arr = [...platformFiltered]
+    const mejores = soloMejores ? new Set(enComun(media).mejores) : null
+    const arr = platformFiltered.filter((m) => !mejores || mejores.has(m.id))
     arr.sort((a, b) =>
       sortKey === 'published_at'
         ? new Date(b.published_at || 0).getTime() - new Date(a.published_at || 0).getTime()
         : (b[sortKey] as number) - (a[sortKey] as number)
     )
     return arr
-  }, [platformFiltered, sortKey])
+  }, [platformFiltered, sortKey, soloMejores, media])
 
   const latest = daily[daily.length - 1]
   const first30 = daily.length > 1 ? daily[Math.max(0, daily.length - 30)] : null
@@ -465,7 +473,16 @@ export default function InstagramPage() {
       {/* ── Top Reels ── */}
       {tab === 'reels' && (
         <div className="space-y-3">
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <EnComunDeReels
+            tenant={tenant}
+            reels={media}
+            agendas={agendas}
+            puedeAnalizar={isAdmin}
+            soloMejores={soloMejores}
+            onVerMejores={() => setSoloMejores((v) => !v)}
+            onAnalizado={load}
+          />
+          <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             <span>Ordenar por:</span>
             {(
               [
@@ -552,6 +569,7 @@ export default function InstagramPage() {
                       )
                     })()}
                   </div>
+                  <SenalesDeReel reel={m} veces={veces} agendas={agendas} />
                   <div className="flex flex-wrap items-center gap-2 mt-2">
                     <button
                       onClick={() => setDetail(m)}

@@ -57,3 +57,15 @@ export function segundosDeGuion(guion: string | null | undefined): number | null
   const palabras = hablado.match(/[\p{L}\p{N}]+/gu)?.length ?? 0
   return palabras ? Math.max(1, Math.round(palabras / 2.5)) : null
 }
+
+export type FraseGuion = { texto: string; segundos: number }
+
+/** El guion en bloques cortos para leer a cámara, cada uno con lo que se tarda en decirlo a ritmo normal. */
+export function frasesParaLeer(guion: string | null | undefined): FraseGuion[] {
+  const hablado = (guion || '').split(/^\s*CAPTION\s*:/im)[0].replace(/^\s*(HOOK|GANCHO)\s*:/gim, '')
+  return hablado
+    .split(/\n\s*\n|(?<=[.!?…])\s+(?=[\p{Lu}¿¡«"])/u)
+    .map((t) => t.replace(/\s+/g, ' ').trim())
+    .filter((t) => /[\p{L}\p{N}]/u.test(t))
+    .map((texto) => ({ texto, segundos: Math.max(1, (texto.match(/[\p{L}\p{N}]+/gu)?.length ?? 0) / 2.5) }))
+}

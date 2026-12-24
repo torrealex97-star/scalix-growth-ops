@@ -38,6 +38,7 @@ import {
   type Falta,
   type ReelPropio,
 } from '@/lib/content/piezas'
+import { LeerGuion } from '@/components/content/LeerGuion'
 import { useMostrarMas } from '@/lib/hooks/useMostrarMas'
 
 const STATUSES = ESTADOS_PIEZA
@@ -1399,6 +1400,7 @@ function DetailCard({
       if (!sig.delete(clave)) sig.add(clave)
       return sig
     })
+  const [leyendo, setLeyendo] = useState(false)
   const editor = users.find((u) => u.id === item.assigned_to)?.full_name
   const gancho = partesDeReferencia(textos?.reference_transcript)[0]?.texto
   const segundos = segundosDeGuion(textos?.script)
@@ -1427,7 +1429,19 @@ function DetailCard({
     guion: (
       <>
         {campoTexto('Guion', 'script', 10, 'Escribe o pega el guion…')}
-        {segundos && <p className="text-xs text-muted-foreground">Unos {segundos} segundos hablando a ritmo normal.</p>}
+        {segundos && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-muted-foreground">Unos {segundos} segundos hablando a ritmo normal.</p>
+            <button
+              type="button"
+              onClick={() => setLeyendo(true)}
+              className="min-h-9 rounded-lg border border-border px-3 text-sm font-medium text-foreground hover:bg-muted"
+            >
+              Leer para grabar
+            </button>
+          </div>
+        )}
+        {leyendo && textos?.script && <LeerGuion guion={textos.script} onCerrar={() => setLeyendo(false)} />}
       </>
     ),
     video: (
