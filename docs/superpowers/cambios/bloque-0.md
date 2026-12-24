@@ -171,3 +171,16 @@ van juntas.
 - **Dinero:** no cambia ninguna regla de `docs/MONEY.md`. Marcar «Venta» sigue sin crear la venta ni la comisión.
 - **Imagen:** ![Antes y después de C-18](img/c-18.png)
 - **Decisión:** aprobada el 2026-12-24. Construida, sin publicar.
+
+## C-19 · Tarjeta de la agenda: tres pestañas en vez de todo seguido
+
+- **Quién:** closer, setter, cold caller y dirección.
+- **Antes:** una sola columna muy larga. El estado sale dos veces, el contacto tres, y los enlaces y datos de campaña se
+  mezclan con identificadores técnicos. Borrar y cancelar están junto a las acciones diarias.
+- **Después:** arriba, fecha, closer, estado y las acciones del momento. Debajo, «Preparar» (respuestas, palancas, llamadas
+  anteriores), «Resultado» (marcado, venta, notas, grabación) y «Datos» (contacto, equipo, origen; lo técnico plegado).
+- **Pestaña inicial:** «Preparar» hasta la hora de la llamada, «Resultado» después.
+- **No se pierde nada:** lo poco frecuente pasa al menú de tres puntos. Permisos y nombres de estados no cambian.
+- **Único añadido:** «Llamar», que abre el teléfono que ya se muestra.
+- **Imágenes:** [antes](img/c-19-antes.png), [después](img/c-19.png), [móvil y menú](img/c-19-movil.png)
+- **Decisión:** pedida por el dueño el 2026-12-24; pendiente de aprobar la imagen.
