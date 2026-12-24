@@ -177,7 +177,7 @@ export function ReelsWorkspace() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="flex items-center gap-2 font-display text-2xl font-semibold tracking-tight text-foreground">
-            <Clapperboard className="h-5 w-5 text-primary" /> Plan de producción
+            <Clapperboard className="h-5 w-5 text-brand-400" /> Plan de producción
           </h2>
           <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
             Convierte las oportunidades detectadas en guiones adaptados, testimonios y carruseles. Revisa, edita y

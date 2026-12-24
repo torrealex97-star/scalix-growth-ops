@@ -1,9 +1,24 @@
 'use client'
 
-import { KPICard } from '@/components/os/DashboardKPICard'
 import { useEffect, useState } from 'react'
-import { Activity, AlertTriangle, Wallet } from 'lucide-react'
+import {
+  AlertTriangle,
+  CalendarCheck,
+  CircleHelp,
+  ClipboardList,
+  Filter,
+  Globe,
+  Leaf,
+  Megaphone,
+  MessageSquare,
+  Wallet,
+} from 'lucide-react'
+import { PanelDinero, type DatosDinero } from '@/components/dashboard/PanelDinero'
+import { ConnectedFunnel } from '@/components/os/ConnectedFunnel'
+import { Anillo, Barras, Medidor, PanelGrafico, SinDatoPanel } from '@/components/os/PiezasPanel'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useTipoNegocio } from '@/lib/hooks/useTipoNegocio'
+import { OBJETIVO_ASISTENCIA } from '@/lib/metrics/tipo-negocio'
 import { formatCurrency, formatNumber, formatPercent } from '@/lib/utils'
 import { addDaysYmd } from '@/lib/dates/business'
 import type { Medicion } from '@/lib/metrics/agregados'
@@ -12,6 +27,7 @@ type Respuesta = {
   agregados: Record<string, Medicion>
   cash: { nuevo: number; recurrente: number; cobros: number } | null
   embudoPagado: {
+    impresiones: number
     cpm: Medicion | null
     ctr: Medicion | null
     clics: number
@@ -59,24 +75,37 @@ type Respuesta = {
   huecos: { fuente: string; motivo: string }[]
 }
 
-function Grupo({ titulo, children }: { titulo: string; children: React.ReactNode }) {
-  return (
-    <div className="space-y-2">
-      <p className="text-2xs font-semibold uppercase tracking-wider text-muted-foreground">{titulo}</p>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">{children}</div>
-    </div>
-  )
-}
-
 const eur = (v: number | null | undefined) => (v == null ? 'sin dato' : formatCurrency(v))
-const med = (m: Medicion | null | undefined, f: (n: number) => string) =>
-  !m || m.valor == null ? 'sin dato' : f(m.valor)
+const dato = (m: Medicion | null | undefined) => m?.valor ?? null
+const con = (nombre: string, m: Medicion | null | undefined, f: (n: number) => string) => {
+  const v = dato(m)
+  return v === null ? `${nombre}: sin dato` : `${nombre} ${f(v)}`
+}
+const dia = (ymd: string) =>
+  new Date(`${ymd}T12:00:00Z`).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', timeZone: 'UTC' })
+
+const PAGO = 'hsl(var(--serie-1))'
+const ORGANICO = 'hsl(var(--serie-3))'
+const SIN_ORIGEN = 'hsl(var(--serie-4))'
+const MENSAJES = 'hsl(var(--serie-5))'
+const CUOTAS = 'hsl(var(--serie-6))'
 
 /**
  * Resumen de escalado dentro del dashboard: la foto del negocio del periodo
  * (dinero, embudo pagado, tráfico, formularios y agenda) sin ir a otra pantalla.
  */
-export function ResumenEscalado({ tenant, desde, hasta }: { tenant: string; desde: string; hasta: string }) {
+export function ResumenEscalado({
+  tenant,
+  desde,
+  hasta,
+  dinero,
+}: {
+  tenant: string
+  desde: string
+  hasta: string
+  dinero: DatosDinero
+}) {
+  const tipoNegocio = useTipoNegocio()
   const [datos, setDatos] = useState<Respuesta | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [cargando, setCargando] = useState(true)
@@ -108,232 +137,265 @@ export function ResumenEscalado({ tenant, desde, hasta }: { tenant: string; desd
     return () => cancelar.abort()
   }, [tenant, desdeEfectivo, hasta, reintento])
 
-  if (cargando && !datos) return <Skeleton className="h-64 w-full" />
-  if (error && !datos) {
-    return (
-      <div className="dashboard-card p-5">
-        <div className="flex items-center gap-2">
-          <AlertTriangle className="h-4 w-4 text-amber-400" />
-          <h3 className="text-sm font-semibold text-foreground">Resumen de escalado</h3>
-        </div>
-        <p className="mt-2 text-xs text-muted-foreground">No se pudo leer el resumen: {error}</p>
-        <button
-          type="button"
-          onClick={() => setReintento((n) => n + 1)}
-          className="mt-3 rounded-md border border-border px-2.5 py-1 text-xs text-foreground hover:border-brand-500/60"
-        >
-          Reintentar
-        </button>
-      </div>
-    )
-  }
-  if (!datos) return null
+  const a = datos?.agregados
+  const e = datos?.embudoPagado
+  const o = datos?.origen
+  const f = datos?.typeform.porOrigen
+  const cash = datos?.cash
+  const asistencia = dato(a?.show_rate)
+  const agendas = dato(a?.agendas)
+  const objetivo = tipoNegocio ? OBJETIVO_ASISTENCIA[tipoNegocio] : undefined
+  const llega = dato(e?.clicsAVisita)
+  const registrado = cash ? cash.nuevo + cash.recurrente : 0
+  const enteros = (n: number) => formatNumber(n, { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 })
+  const problematicos = f ? f.porClase.prueba + f.porClase.roto : 0
 
-  const a = datos.agregados
-  const e = datos.embudoPagado
-  const t = datos.typeform
-  const o = datos.origen
   return (
-    <section className="dashboard-card space-y-5 p-5" aria-label="Resumen de escalado del negocio">
+    <section className="space-y-4" aria-label="Resumen de escalado del negocio">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Activity className="h-4 w-4 text-brand-400" />
-          <h3 className="text-sm font-semibold text-foreground">Resumen del negocio · escalado</h3>
-        </div>
+        <h3 className="text-base font-semibold text-foreground">Resumen del negocio · escalado</h3>
         <p className="text-xs text-muted-foreground">
-          {desdeEfectivo === hasta ? hasta : `${desdeEfectivo} → ${hasta}`} · dinero, embudo, tráfico, formularios y
-          agenda{recortado ? ' · últimos 92 días del periodo' : ' del periodo'}
+          Del {dia(desdeEfectivo)} al {dia(hasta)}
+          {recortado ? ' · tráfico, embudo y formularios: últimos 92 días del periodo' : ''}
         </p>
       </div>
 
-      {datos.huecos.length > 0 && (
-        <p className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-2.5 text-xs text-amber-400">
-          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          Hay datos incompletos en el periodo: {datos.huecos.map((h) => `${h.fuente} (${h.motivo})`).join(', ')}.
-        </p>
+      {error && !datos ? (
+        <div className="dashboard-card flex flex-wrap items-center gap-3 border-amber-400/40 p-4 text-sm">
+          <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" aria-hidden />
+          <span className="flex-1 text-foreground">No se pudo leer el embudo, el tráfico y las agendas: {error}</span>
+          <button
+            type="button"
+            onClick={() => setReintento((n) => n + 1)}
+            className="rounded-md border border-border px-2.5 py-1 text-xs text-foreground hover:border-brand-500/60"
+          >
+            Reintentar
+          </button>
+        </div>
+      ) : null}
+      {datos && datos.huecos.length > 0 ? (
+        <details className="rounded-lg border border-amber-400/40 bg-amber-400/5 px-3 py-2 text-xs text-muted-foreground">
+          <summary className="cursor-pointer text-amber-400">
+            {datos.huecos.length === 1 ? 'Falta un dato' : `Faltan ${datos.huecos.length} datos`} de este periodo
+          </summary>
+          <ul className="mt-2 list-disc space-y-1 pl-4">
+            {datos.huecos.map((h) => (
+              <li key={`${h.fuente}-${h.motivo}`}>
+                {h.fuente}: {h.motivo}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+        <PanelDinero
+          datos={dinero}
+          invertido={recortado ? null : dato(a?.ad_spend)}
+          cargandoInvertido={cargando && !datos}
+          className="xl:col-span-2"
+        />
+        {!datos ? (
+          cargando ? (
+            <Skeleton className="min-h-80 rounded-2xl" />
+          ) : null
+        ) : (
+          <PanelGrafico
+            icono={Wallet}
+            familia="dinero"
+            titulo="De dónde viene lo cobrado"
+            nota={cash ? `${formatNumber(cash.cobros)} cobros registrados, sin restar devoluciones` : undefined}
+          >
+            {cash && registrado > 0 ? (
+              <Anillo
+                grande
+                etiqueta="Reparto de lo cobrado entre ventas nuevas y cuotas"
+                centro={enteros(registrado)}
+                bajoCentro="registrado"
+                formato={enteros}
+                porciones={[
+                  { nombre: 'Ventas nuevas', valor: cash.nuevo, color: ORGANICO },
+                  { nombre: 'Cuotas anteriores', valor: cash.recurrente, color: CUOTAS },
+                ]}
+              />
+            ) : (
+              <SinDatoPanel>
+                {cash ? 'Sin cobros registrados en este periodo.' : 'Sin dato de los cobros.'}
+              </SinDatoPanel>
+            )}
+          </PanelGrafico>
+        )}
+      </div>
+
+      {!datos ? (
+        cargando ? (
+          <Skeleton className="h-56 w-full rounded-2xl" />
+        ) : null
+      ) : (
+        <>
+          <PanelGrafico
+            icono={Filter}
+            titulo="Del anuncio al lead"
+            nota="Meta y tu web. El tamaño es orientativo, no a escala"
+          >
+            {e ? (
+              <ConnectedFunnel
+                compact
+                nota={null}
+                stages={[
+                  { label: 'Impresiones', value: e.impresiones, detalle: con('CPM', e.cpm, formatCurrency) },
+                  {
+                    label: 'Clics en enlace',
+                    value: e.clics,
+                    paso: dato(e.ctr) === null ? undefined : con('CTR', e.ctr, (n) => formatPercent(n, 2)),
+                    detalle: con('CPC', e.cpc, formatCurrency),
+                  },
+                  {
+                    label: 'Visitas medidas',
+                    value: e.visitasPagina,
+                    paso: llega === null ? undefined : `${formatPercent(llega, 0)} llega`,
+                    detalle: 'Píxel propio, sin bots',
+                  },
+                  { label: 'Leads de Meta', value: e.leads, detalle: con('CPL', e.cpl, formatCurrency) },
+                ]}
+              />
+            ) : (
+              <SinDatoPanel>No hay campañas cargadas en este periodo. No es un cero: falta el dato.</SinDatoPanel>
+            )}
+          </PanelGrafico>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+            <PanelGrafico
+              icono={CalendarCheck}
+              familia="dinero"
+              titulo="Agendas y asistencia"
+              nota={
+                objetivo
+                  ? `Asistidas sobre asistidas y no-show. Objetivo: ${objetivo}%`
+                  : 'Asistidas sobre asistidas y no-show'
+              }
+            >
+              {asistencia === null ? (
+                <SinDatoPanel>Aún no hay citas con resultado en este periodo.</SinDatoPanel>
+              ) : (
+                <div className="my-auto py-2">
+                  <Medidor valor={asistencia} objetivo={objetivo} etiqueta="Asistencia" />
+                </div>
+              )}
+              <dl className="mt-auto grid grid-cols-2 divide-x divide-border border-t border-border pt-4 text-center">
+                <div>
+                  <dd className="text-xl font-semibold tabular-nums text-foreground">
+                    {agendas === null ? '—' : formatNumber(agendas)}
+                  </dd>
+                  <dt className="text-xs text-muted-foreground">agendas, canceladas incluidas</dt>
+                </div>
+                <div>
+                  <dd className="text-xl font-semibold tabular-nums text-foreground">
+                    {datos.agendas.sinUtm === null ? '—' : formatNumber(datos.agendas.sinUtm)}
+                  </dd>
+                  <dt className="text-xs text-muted-foreground">
+                    {datos.agendas.total === null
+                      ? 'reservas sin origen'
+                      : `de ${formatNumber(datos.agendas.total)} reservas, sin origen`}
+                  </dt>
+                </div>
+              </dl>
+            </PanelGrafico>
+
+            <PanelGrafico
+              icono={Globe}
+              familia="personas"
+              titulo="De dónde viene el tráfico"
+              nota={o ? `${formatNumber(o.total)} sesiones` : undefined}
+            >
+              {o && o.total > 0 ? (
+                <Anillo
+                  etiqueta="Reparto de las sesiones por origen"
+                  centro={formatPercent(o.pagoPct, 0)}
+                  bajoCentro="de pago"
+                  porciones={[
+                    { nombre: 'De pago', valor: o.pago, color: PAGO },
+                    { nombre: 'Orgánico', valor: o.organico, color: ORGANICO },
+                    { nombre: 'Sin origen (sin UTM)', valor: o.sinUtm, color: SIN_ORIGEN },
+                  ]}
+                />
+              ) : (
+                <SinDatoPanel>{o ? 'Sin sesiones web en este periodo.' : 'Sin dato del tráfico.'}</SinDatoPanel>
+              )}
+            </PanelGrafico>
+
+            <PanelGrafico
+              icono={ClipboardList}
+              familia="social"
+              titulo="Formularios por origen"
+              className="md:col-span-2 xl:col-span-1"
+              nota={
+                datos.typeform.envios === null
+                  ? undefined
+                  : `${f ? `${formatNumber(f.contactos)} personas, ` : ''}${formatNumber(datos.typeform.envios)} envíos`
+              }
+            >
+              {f && f.contactos > 0 ? (
+                <>
+                  <Barras
+                    total={f.contactos}
+                    filas={[
+                      { nombre: 'Anuncios de Meta', valor: f.porClase.pago, color: PAGO, icono: Megaphone },
+                      {
+                        nombre: 'Mensajes directos',
+                        valor: f.porClase.dm,
+                        color: MENSAJES,
+                        icono: MessageSquare,
+                        familia: 'social',
+                      },
+                      {
+                        nombre: 'Orgánico',
+                        valor: f.porClase.organico,
+                        color: ORGANICO,
+                        icono: Leaf,
+                        familia: 'dinero',
+                      },
+                      {
+                        nombre: 'Sin atribución',
+                        valor: f.porClase.sin_atribucion,
+                        color: SIN_ORIGEN,
+                        icono: CircleHelp,
+                        familia: 'coste',
+                      },
+                    ]}
+                  />
+                  {problematicos > 0 ? (
+                    <p className="mt-3 text-xs text-muted-foreground">
+                      {formatNumber(problematicos)} de prueba o con el enlace roto, fuera de las barras
+                    </p>
+                  ) : null}
+                </>
+              ) : (
+                <SinDatoPanel>
+                  {f ? 'Sin formularios en este periodo.' : 'No se pudo leer de dónde vienen los formularios.'}
+                </SinDatoPanel>
+              )}
+            </PanelGrafico>
+          </div>
+
+          {datos.consciencia || datos.cashNoConvertido.length > 0 ? (
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+              {datos.consciencia ? (
+                <span>
+                  Campañas de consciencia: {eur(datos.consciencia.gasto)} en {formatNumber(datos.consciencia.campanas)}{' '}
+                  campañas, alcance {formatNumber(datos.consciencia.alcance)}. Fuera del CPL.
+                </span>
+              ) : null}
+              {datos.cashNoConvertido.length > 0 ? (
+                <span className="text-amber-400">
+                  Cobros en otra moneda sin tipo de cambio, fuera de lo cobrado:{' '}
+                  {datos.cashNoConvertido.map((c) => `${c.pagos} en ${c.moneda}`).join(', ')}.
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+        </>
       )}
-
-      <Grupo titulo="Dinero y agenda">
-        <KPICard
-          compact
-          title="Inversión Meta"
-          value={med(a.ad_spend, (n) => formatCurrency(n))}
-          description="Cuentas seleccionadas"
-        />
-        <KPICard
-          compact
-          title="Facturación"
-          value={med(a.contracted_revenue, (n) => formatCurrency(n))}
-          description="Contratada (booked) por fecha de venta"
-        />
-        <KPICard
-          compact
-          title="Cash collected"
-          value={med(a.cash_collected, (n) => formatCurrency(n))}
-          description="Cobrado, devoluciones restadas"
-        />
-        <KPICard
-          compact
-          title="Ventas"
-          value={med(a.ventas, (n) => formatNumber(n))}
-          description="Sin reservas abiertas"
-        />
-        <KPICard
-          compact
-          title="Cash nuevo"
-          value={datos.cash ? eur(datos.cash.nuevo) : 'sin dato'}
-          description="Primer cobro de cada venta"
-        />
-        <KPICard
-          compact
-          title="Cash recurrente"
-          value={datos.cash ? eur(datos.cash.recurrente) : 'sin dato'}
-          description="Cuotas de ventas anteriores"
-        />
-        <KPICard
-          compact
-          title="Agendas"
-          value={med(a.agendas, (n) => formatNumber(n))}
-          description="Canceladas incluidas"
-        />
-        <KPICard
-          compact
-          title="Asistencia"
-          value={med(a.show_rate, (n) => formatPercent(n, 0))}
-          description="Asistidas / (asistidas + no presentadas)"
-        />
-      </Grupo>
-
-      <Grupo titulo="Embudo de pago (Meta → web)">
-        <KPICard
-          compact
-          title="CPM"
-          value={med(e?.cpm, (n) => formatCurrency(n))}
-          description="Coste por mil impresiones"
-        />
-        <KPICard
-          compact
-          title="CTR enlace"
-          value={med(e?.ctr, (n) => formatPercent(n, 2))}
-          description="Clics / impresiones"
-        />
-        <KPICard
-          compact
-          title="CPC"
-          value={med(e?.cpc, (n) => formatCurrency(n))}
-          description="Coste por clic en enlace"
-        />
-        <KPICard
-          compact
-          title="Clics en enlace"
-          value={e ? formatNumber(e.clics) : 'sin dato'}
-          description="Según Meta"
-        />
-        <KPICard
-          compact
-          title="Leads (Meta)"
-          value={e ? formatNumber(e.leads) : 'sin dato'}
-          description="Formularios de Meta"
-        />
-        <KPICard
-          compact
-          title="CPL"
-          value={med(e?.cpl, (n) => formatCurrency(n))}
-          description="Solo gasto de conversión"
-        />
-        <KPICard
-          compact
-          title="Visitas medidas"
-          value={e ? formatNumber(e.visitasPagina) : 'sin dato'}
-          description="Pixel propio, sin bots"
-        />
-        <KPICard
-          compact
-          title="Clics → visita"
-          value={med(e?.clicsAVisita, (n) => formatPercent(n, 0))}
-          description="Fuga entre anuncio y tracking"
-        />
-      </Grupo>
-
-      <Grupo titulo="Tráfico y formularios de cualificación">
-        <KPICard
-          compact
-          title="Tráfico de pago"
-          value={o ? formatPercent(o.pagoPct, 0) : 'sin dato'}
-          description={o ? `${formatNumber(o.pago)} de ${formatNumber(o.total)} sesiones` : undefined}
-        />
-        <KPICard
-          compact
-          title="Tráfico orgánico"
-          value={o ? formatPercent(o.organicoPct, 0) : 'sin dato'}
-          description={o ? `${formatNumber(o.organico)} sesiones` : undefined}
-        />
-        <KPICard
-          compact
-          title="Sin UTM"
-          value={o ? formatPercent(o.sinUtmPct, 0) : 'sin dato'}
-          description={o ? `${formatNumber(o.sinUtm)} sesiones sin origen` : undefined}
-        />
-        <KPICard
-          compact
-          title="Typeform enviados"
-          value={t.envios == null ? 'sin dato' : formatNumber(t.envios)}
-          description={t.porOrigen ? `${formatNumber(t.porOrigen.contactos)} personas distintas` : undefined}
-        />
-        <KPICard
-          compact
-          title="Form. de pago"
-          value={t.porOrigen ? formatNumber(t.porOrigen.porClase.pago) : 'sin dato'}
-          description="Meta"
-        />
-        <KPICard
-          compact
-          title="Form. de DM"
-          value={t.porOrigen ? formatNumber(t.porOrigen.porClase.dm) : 'sin dato'}
-          description="Instagram / TikTok"
-        />
-        <KPICard
-          compact
-          title="Form. orgánico"
-          value={t.porOrigen ? formatNumber(t.porOrigen.porClase.organico) : 'sin dato'}
-          description="Sin atribución no se esconde aquí"
-        />
-        <KPICard
-          compact
-          title="Form. sin atribución"
-          value={t.porOrigen ? formatNumber(t.porOrigen.porClase.sin_atribucion) : 'sin dato'}
-          description={
-            t.porOrigen ? `${formatPercent(t.porOrigen.sinAtribucionPct, 1)} de las personas` : 'Atribución ilegible'
-          }
-        />
-      </Grupo>
-
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
-        <span className="inline-flex items-center gap-1.5">
-          <Wallet className="h-3.5 w-3.5" />
-          {datos.cash
-            ? `${formatNumber(datos.cash.cobros)} cobros clasificados nuevo/recurrente`
-            : 'Cash nuevo/recurrente sin dato'}
-        </span>
-        {datos.consciencia ? (
-          <span>
-            Consciencia: {eur(datos.consciencia.gasto)} ({formatNumber(datos.consciencia.campanas)} campañas) · alcance{' '}
-            {formatNumber(datos.consciencia.alcance)}
-          </span>
-        ) : null}
-        {datos.agendas.total != null && datos.agendas.sinUtm != null ? (
-          <span>
-            Reservas hechas en el periodo sin utm_source: {formatNumber(datos.agendas.sinUtm)} de{' '}
-            {formatNumber(datos.agendas.total)}
-          </span>
-        ) : null}
-        {datos.cashNoConvertido.length > 0 ? (
-          <span className="text-amber-400">
-            Cobros en otra moneda sin tipo de cambio, fuera del cash:{' '}
-            {datos.cashNoConvertido.map((c) => `${c.pagos} en ${c.moneda}`).join(', ')}.
-          </span>
-        ) : null}
-      </div>
     </section>
   )
 }

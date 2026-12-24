@@ -34,7 +34,7 @@ type Props = {
 
 const COLORES = [1, 2, 3, 4, 5, 6].map((i) => `hsl(var(--serie-${i}))`)
 const RADIO = 52
-const GROSOR = 18
+const GROSOR = 12
 const CIRCUNFERENCIA = 2 * Math.PI * RADIO
 
 export function ShareDonut({ data, totalLabel = 'Total', format, maxSlices = 6, className }: Props) {
@@ -53,7 +53,7 @@ export function ShareDonut({ data, totalLabel = 'Total', format, maxSlices = 6, 
 
   if (total <= 0) {
     return (
-      <div className={`border-border bg-card rounded-2xl border p-5 ${className ?? ''}`}>
+      <div className={`dashboard-card p-5 ${className ?? ''}`}>
         <p className="text-sm font-medium">{totalLabel}</p>
         {/* Sin datos NO es un pastel vacío ni un 0 disfrazado: se dice. */}
         <p className="text-muted-foreground mt-1 text-sm">Sin datos en el periodo seleccionado.</p>
@@ -80,38 +80,42 @@ export function ShareDonut({ data, totalLabel = 'Total', format, maxSlices = 6, 
   const resaltada = arcos.find((a) => a.label === activa)
 
   return (
-    <div className={`border-border bg-card rounded-2xl border p-5 ${className ?? ''}`}>
+    <div className={`dashboard-card p-5 ${className ?? ''}`}>
       <p className="text-sm font-medium">{totalLabel}</p>
       <div className="mt-3 flex flex-wrap items-center gap-5">
-        <svg viewBox="0 0 120 120" className="h-32 w-32 shrink-0 -rotate-90" role="img" aria-label={totalLabel}>
-          {arcos.map((a) => (
-            <circle
-              key={a.label}
-              cx="60"
-              cy="60"
-              r={RADIO}
-              fill="none"
-              stroke={a.color}
-              strokeWidth={activa === a.label ? GROSOR + 4 : GROSOR}
-              strokeDasharray={a.dash}
-              strokeDashoffset={a.offset}
-              className="donut-arc"
-              onMouseEnter={() => setActiva(a.label)}
-              onMouseLeave={() => setActiva(null)}
-            />
-          ))}
-        </svg>
+        <div className="relative h-40 w-40 shrink-0">
+          <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90" role="img" aria-label={totalLabel}>
+            {arcos.map((a) => (
+              <circle
+                key={a.label}
+                cx="60"
+                cy="60"
+                r={RADIO}
+                fill="none"
+                stroke={a.color}
+                strokeWidth={activa === a.label ? GROSOR + 4 : GROSOR}
+                strokeDasharray={a.dash}
+                strokeDashoffset={a.offset}
+                className="donut-arc"
+                onMouseEnter={() => setActiva(a.label)}
+                onMouseLeave={() => setActiva(null)}
+              />
+            ))}
+          </svg>
 
-        {/* El centro del donut, fuera del SVG rotado para que el texto no gire. */}
-        <div className="pointer-events-none -ml-[8.5rem] w-32 text-center">
-          <p className="text-foreground text-lg font-semibold tabular-nums">
-            {fmt(resaltada ? resaltada.value : total)}
-          </p>
-          <p className="text-muted-foreground truncate text-xs">{resaltada ? resaltada.label : totalLabel}</p>
+          {/* El centro va fuera del SVG girado para que el texto no gire. */}
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
+            <p className="text-base font-semibold tabular-nums text-foreground">
+              {fmt(resaltada ? resaltada.value : total)}
+            </p>
+            <p className="max-w-full truncate text-xs text-muted-foreground">
+              {resaltada ? resaltada.label : 'en total'}
+            </p>
+          </div>
         </div>
 
         {/* Leyenda con valor y porcentaje: la identidad nunca depende solo del color. */}
-        <ul className="ml-[8.5rem] min-w-[10rem] flex-1 space-y-1">
+        <ul className="min-w-[10rem] flex-1 space-y-1">
           {arcos.map((a) => (
             <li
               key={a.label}
@@ -119,7 +123,7 @@ export function ShareDonut({ data, totalLabel = 'Total', format, maxSlices = 6, 
               onMouseEnter={() => setActiva(a.label)}
               onMouseLeave={() => setActiva(null)}
             >
-              <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: a.color }} aria-hidden />
+              <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: a.color }} aria-hidden />
               <span className="text-foreground flex-1 truncate">{a.label}</span>
               <span className="text-muted-foreground tabular-nums">{fmt(a.value)}</span>
               <span className="text-muted-foreground w-10 text-right tabular-nums">

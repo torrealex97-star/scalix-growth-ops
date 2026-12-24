@@ -88,7 +88,7 @@ test('el DELETE está acotado al tenant, así que no se puede borrar una anotaci
 test('TrendChart acepta anotaciones opcionales y las pinta como ReferenceLine sin romper cuando no se pasan', () => {
   const codigo = sinComentarios(leer('components/os/TrendChart.tsx'))
   assert.match(codigo, /annotations\?: TrendAnnotation\[\]/)
-  assert.match(codigo, /import \{ Area, AreaChart, CartesianGrid, ReferenceLine,/)
+  assert.match(codigo, /<ReferenceLine/)
   assert.match(codigo, /marcas\.map\(\(m\) =>/)
   // Solo se pintan las que caen dentro de la serie: una fecha fuera de rango no debe intentar dibujarse.
   assert.match(codigo, /fechas\.has\(a\.date\)/)

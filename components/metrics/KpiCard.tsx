@@ -73,6 +73,7 @@ export function KpiCard({
   return (
     <KPICard
       className={className}
+      nombre={metrica.name}
       title={
         <MetricTooltip
           contenido={{

@@ -282,7 +282,7 @@ export function LongFormWorkspace() {
                 <button
                   key={v.id}
                   onClick={() => setAbierto(v.id)}
-                  className="flex flex-col overflow-hidden rounded-xl border border-border bg-card/50 text-left hover:border-primary/40"
+                  className="flex flex-col overflow-hidden rounded-xl border border-border bg-card/50 text-left hover:border-brand-500/40"
                 >
                   <div className="relative aspect-video w-full bg-muted">
                     {v.miniatura && (

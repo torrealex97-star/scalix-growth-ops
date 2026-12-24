@@ -101,13 +101,23 @@ body {
 }
 
 /* ── Microinteracciones (profesionalismo: hover/press/focus) ── */
-/* Tarjeta que se puede pulsar o arrastrar: solo cambia el borde. */
+/* Tarjeta que se puede pulsar o arrastrar: se levanta un poco y el borde toma el color de la marca. */
 .card-interactive {
   cursor: pointer;
-  transition: border-color 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    transform 0.15s ease,
+    box-shadow 0.15s ease;
 }
 .card-interactive:hover {
-  border-color: hsl(var(--foreground) / 0.3);
+  border-color: hsl(var(--brand-500) / 0.5);
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px -14px hsl(var(--brand-500) / 0.45);
+}
+@media (prefers-reduced-motion: reduce) {
+  .card-interactive:hover {
+    transform: none;
+  }
 }
 
 /* Foco visible accesible (teclado) con color de marca */
@@ -139,7 +149,7 @@ label[for] {
   }
 }
 
-/* Sistema visual (ficha M-01): neutros sin tinte, borde fino y esquinas de 8 px. El color de marca queda para
+/* Sistema visual (ficha M-01, corregida en D-01): tarjetas con superficie propia, borde fino y esquinas de 14 px. El color de marca queda para
    enlaces, foco y selección; el botón principal es negro o blanco según el tema. */
 :root {
   --background: 0 0% 100%;
@@ -171,22 +181,23 @@ label[for] {
 .dark {
   --background: 0 0% 4%;
   --foreground: 0 0% 93%;
-  --card: 0 0% 4%;
+  /* Negro neutro, sin tinte. Las tarjetas se despegan del fondo por luz, no por color. */
+  --card: 0 0% 7%;
   --card-foreground: 0 0% 93%;
-  --popover: 0 0% 7%;
+  --popover: 0 0% 9%;
   --popover-foreground: 0 0% 93%;
   --primary: 0 0% 93%;
   --primary-foreground: 0 0% 4%;
-  --secondary: 0 0% 12%;
+  --secondary: 0 0% 13%;
   --secondary-foreground: 0 0% 93%;
-  --muted: 0 0% 12%;
+  --muted: 0 0% 13%;
   --muted-foreground: 0 0% 63%;
-  --accent: 0 0% 12%;
+  --accent: 0 0% 14%;
   --accent-foreground: 0 0% 93%;
   --destructive: 0 62.8% 40%;
   --destructive-foreground: 0 0% 98%;
-  --border: 0 0% 18%;
-  --input: 0 0% 18%;
+  --border: 0 0% 17%;
+  --input: 0 0% 19%;
   --ring: var(--brand-400);
   --ok: 131 43% 57%;
   --aviso: 39 100% 57%;
@@ -256,7 +267,7 @@ html:not(.dark) :is(.text-brand-200, .text-brand-300, .text-brand-400, .text-bra
    filtrar la lista no puede repintar a las que quedan. Con más de seis categorías, el resto se
    agrupa en "Otros" en vez de generar un séptimo tono.
    OJO: esto es para IDENTIDAD (categorías). Para magnitud (el ancho del embudo, una rampa) se usa
-   --primary, que además lleva el acento de la subcuenta. */
+   --brand-500, que además lleva el acento de la subcuenta. */
 :root {
   --serie-1: 211 68% 51%;
   --serie-2: 18 70% 53%;
@@ -267,12 +278,34 @@ html:not(.dark) :is(.text-brand-200, .text-brand-300, .text-brand-400, .text-bra
 }
 
 .dark {
-  --serie-1: 211 76% 56%;
-  --serie-2: 18 70% 50%;
-  --serie-3: 162 72% 36%;
-  --serie-4: 40 100% 39%;
-  --serie-5: 340 61% 58%;
-  --serie-6: 246 68% 72%;
+  --serie-1: 209 96% 58%;
+  --serie-2: 18 80% 56%;
+  --serie-3: 158 70% 40%;
+  --serie-4: 38 95% 42%;
+  --serie-5: 342 76% 63%;
+  --serie-6: 252 92% 72%;
+}
+
+/* CRISTAL en lo que flota (globos de las gráficas, menús y desplegables): deja intuir lo de detrás sin perder lectura.
+   Va fuera de capas para ganar a las clases de fondo de cada menú. */
+.vidrio,
+[data-radix-popper-content-wrapper] > :is([role='menu'], [role='listbox'], [role='dialog']) {
+  background-color: hsl(var(--popover) / 0.8);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+}
+.dark :is(.vidrio, [data-radix-popper-content-wrapper] > :is([role='menu'], [role='listbox'], [role='dialog'])) {
+  border-color: hsl(0 0% 100% / 0.12);
+  box-shadow:
+    inset 0 1px 0 hsl(0 0% 100% / 0.08),
+    0 16px 40px -12px hsl(0 0% 0% / 0.8);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .vidrio,
+  [data-radix-popper-content-wrapper] > :is([role='menu'], [role='listbox'], [role='dialog']) {
+    background-color: hsl(var(--popover));
+    backdrop-filter: none;
+  }
 }
 
 /* ACCESIBILIDAD DEL MOVIMIENTO — WCAG 2.2 AA (2.3.3 Animation from Interactions).
@@ -304,8 +337,17 @@ html:not(.dark) :is(.text-brand-200, .text-brand-300, .text-brand-400, .text-bra
   .dashboard-card {
     min-width: 0;
     border: 1px solid hsl(var(--border));
-    border-radius: var(--radius);
-    background: hsl(var(--card));
+    border-radius: calc(var(--radius) + 6px);
+    background-color: hsl(var(--card));
+    box-shadow: 0 1px 3px hsl(0 0% 0% / 0.05);
+  }
+  /* Cristal: luz que cae desde arriba y un filo claro en el borde superior. Sin color ni resplandores. */
+  .dark .dashboard-card {
+    border-color: hsl(0 0% 100% / 0.09);
+    background-image: linear-gradient(180deg, hsl(0 0% 100% / 0.045), hsl(0 0% 100% / 0.008) 45%);
+    box-shadow:
+      inset 0 1px 0 hsl(0 0% 100% / 0.07),
+      0 12px 32px -20px hsl(0 0% 0% / 0.9);
   }
   .dashboard-surface h1,
   .dashboard-surface h2,

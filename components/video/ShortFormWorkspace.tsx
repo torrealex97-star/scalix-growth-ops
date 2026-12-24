@@ -294,7 +294,7 @@ export function ShortFormWorkspace() {
           title="Todavía no hay vídeos cortos"
           description="Se llenan solos al sincronizar Instagram. Conecta la cuenta o lanza una sincronización desde Instagram › Rendimiento."
           action={
-            <Link href={`/${tenant}/instagram`} className="text-sm text-primary hover:underline">
+            <Link href={`/${tenant}/instagram`} className="text-sm text-brand-400 hover:underline">
               Ir a Instagram →
             </Link>
           }
@@ -334,7 +334,7 @@ export function ShortFormWorkspace() {
                     />
                   )}
                   {e.montaje && (
-                    <span className="rounded-full bg-primary/10 px-2 py-0.5 text-primary">Montaje {e.montaje}</span>
+                    <span className="rounded-full bg-brand-500/10 px-2 py-0.5 text-brand-400">Montaje {e.montaje}</span>
                   )}
                 </div>
                 <div className="mt-auto pt-2">
@@ -349,7 +349,7 @@ export function ShortFormWorkspace() {
                     <button
                       onClick={() => analizar(r)}
                       disabled={analizando === r.id}
-                      className="flex items-center gap-1 rounded-md bg-primary/15 px-2.5 py-1 text-xs text-primary hover:bg-primary/25 disabled:opacity-60"
+                      className="flex items-center gap-1 rounded-md bg-brand-500/15 px-2.5 py-1 text-xs text-brand-400 hover:bg-brand-500/25 disabled:opacity-60"
                     >
                       {analizando === r.id ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />

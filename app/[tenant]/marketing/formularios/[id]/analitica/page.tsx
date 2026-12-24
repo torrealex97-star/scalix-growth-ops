@@ -3,7 +3,8 @@
 import { KPICard } from '@/components/os/DashboardKPICard'
 import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Line, LineChart, ResponsiveContainer } from 'recharts'
+import { COLOR, EjeX, EjeY, Globo, Leyenda, Rejilla, puntoActivo } from '@/components/os/grafica'
 import { Loader2 } from 'lucide-react'
 import { useTenant } from '@/lib/tenant-context'
 import { formatNumber, formatPercent } from '@/lib/utils'
@@ -27,7 +28,13 @@ const Card = ({ title, children }: { title: string; children: React.ReactNode })
 )
 const Empty = () => <p className="py-6 text-center text-sm text-muted-foreground">Sin datos todavía</p>
 
-function HBars({ data }: { data: { label: string; count: number }[] }) {
+function HBars({
+  data,
+  formato = formatNumber,
+}: {
+  data: { label: string; count: number }[]
+  formato?: (n: number) => string
+}) {
   const max = Math.max(1, ...data.map((d) => d.count))
   const total = data.reduce((a, d) => a + d.count, 0) || 1
   return (
@@ -37,7 +44,7 @@ function HBars({ data }: { data: { label: string; count: number }[] }) {
           <div className="mb-1 flex justify-between gap-3">
             <span className="truncate text-foreground">{d.label}</span>
             <span className="shrink-0 tabular-nums text-muted-foreground">
-              {formatNumber(d.count)} · {formatPercent((d.count / total) * 100, 0)}
+              {formato(d.count)} · {formatPercent((d.count / total) * 100, 0)}
             </span>
           </div>
           <div className="h-2 overflow-hidden rounded-full bg-muted">
@@ -240,18 +247,26 @@ export default function AnaliticaPage() {
               {a.daily.length === 0 ? (
                 <Empty />
               ) : (
-                <div className="h-64">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <LineChart data={a.daily} margin={{ left: -10 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
-                      <XAxis dataKey="day" tick={{ fontSize: 11 }} tickFormatter={(d: string) => d.slice(5)} />
-                      <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-                      <Tooltip />
+                <div>
+                  <Leyenda
+                    className="mb-3"
+                    items={[
+                      { nombre: 'Visitas', color: COLOR.marca },
+                      { nombre: 'Completadas', color: COLOR.segunda },
+                    ]}
+                  />
+                  <ResponsiveContainer width="100%" height={224}>
+                    <LineChart data={a.daily} margin={{ top: 8, right: 8, left: -10 }}>
+                      <Rejilla />
+                      <EjeX dataKey="day" tickFormatter={(d: string) => d.slice(5).split('-').reverse().join('/')} />
+                      <EjeY allowDecimals={false} />
+                      <Globo etiqueta={(d) => d.split('-').reverse().join('/')} />
                       <Line
                         type="monotone"
                         dataKey="views"
                         name="Visitas"
-                        stroke={BRAND_SOFT}
+                        stroke={COLOR.marca}
+                        activeDot={puntoActivo(COLOR.marca)}
                         strokeWidth={2}
                         dot={false}
                       />
@@ -259,7 +274,8 @@ export default function AnaliticaPage() {
                         type="monotone"
                         dataKey="completions"
                         name="Completadas"
-                        stroke={BRAND}
+                        stroke={COLOR.segunda}
+                        activeDot={puntoActivo(COLOR.segunda)}
                         strokeWidth={2}
                         dot={false}
                       />
@@ -289,9 +305,8 @@ export default function AnaliticaPage() {
             {a.timePerQuestion.length > 0 && (
               <Card title="Tiempo medio por pregunta">
                 <HBars
-                  data={a.timePerQuestion
-                    .slice(0, 8)
-                    .map((t) => ({ label: `${t.title} · ${dur(t.avgMs)}`, count: t.avgMs }))}
+                  formato={dur}
+                  data={a.timePerQuestion.slice(0, 8).map((t) => ({ label: t.title, count: t.avgMs }))}
                 />
               </Card>
             )}

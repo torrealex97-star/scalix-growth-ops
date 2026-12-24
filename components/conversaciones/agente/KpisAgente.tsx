@@ -1,7 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Bar, BarChart, ResponsiveContainer } from 'recharts'
+import { COLOR, EjeX, EjeY, Globo, Rejilla } from '@/components/os/grafica'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ETIQUETA_ORIGEN, proporcion, type DiaEmbudo, type PasosEmbudo } from '@/lib/conversaciones/embudo'
 import { pct, SIN_DATOS } from '@/lib/conversaciones/formato-metricas'
@@ -20,10 +21,11 @@ const CANALES = [
   { valor: 'tiktok', texto: 'TikTok' },
 ] as const
 
-const COLOR_INICIADAS = 'hsl(var(--brand-300) / 0.9)'
-const COLOR_RESPONDIDOS = 'hsl(var(--brand-500) / 0.9)'
-const COLOR_ENLACES = 'hsl(var(--brand-700) / 0.9)'
-const COLOR_AGENDADOS = 'hsl(var(--brand-900) / 0.95)'
+// Los pasos son una rampa del acento; el resultado que se busca (agendar) va en verde.
+const COLOR_INICIADAS = 'hsl(var(--brand-700))'
+const COLOR_RESPONDIDOS = COLOR.marca
+const COLOR_ENLACES = 'hsl(var(--brand-300))'
+const COLOR_AGENDADOS = COLOR.segunda
 
 const diaCorto = (f: string) =>
   new Date(`${f}T12:00:00Z`).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })
@@ -188,43 +190,20 @@ function Contenido({ datos }: { datos: NonNullable<ReturnType<typeof useEmbudoAg
         <div className="h-56" aria-hidden="true">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={grafica} margin={{ top: 4, right: 8, bottom: 0, left: -16 }} barGap={1}>
-              <CartesianGrid vertical={false} stroke="hsl(var(--border))" />
-              <XAxis
-                dataKey="fecha"
-                tickFormatter={diaCorto}
-                tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }}
-                tickLine={false}
-                axisLine={false}
-                minTickGap={16}
-              />
-              <YAxis
-                allowDecimals={false}
-                tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }}
-                tickLine={false}
-                axisLine={false}
-              />
-              <Tooltip
-                cursor={{ fill: 'hsl(var(--muted) / 0.5)' }}
-                labelFormatter={(f) => diaCorto(String(f))}
-                formatter={(v, nombre) => [formatNumber(Number(v)), String(nombre)]}
-                contentStyle={{
-                  background: 'hsl(var(--card))',
-                  border: '1px solid hsl(var(--border))',
-                  borderRadius: 8,
-                  fontSize: 12,
-                  color: 'hsl(var(--foreground))',
-                }}
-              />
-              <Bar dataKey="iniciadas" name="Iniciadas" fill={COLOR_INICIADAS} radius={[3, 3, 0, 0]} maxBarSize={14} />
+              <Rejilla />
+              <EjeX dataKey="fecha" tickFormatter={diaCorto} />
+              <EjeY allowDecimals={false} />
+              <Globo barras etiqueta={diaCorto} />
+              <Bar dataKey="iniciadas" name="Iniciadas" fill={COLOR_INICIADAS} radius={[4, 4, 0, 0]} maxBarSize={14} />
               <Bar
                 dataKey="respondidos"
                 name="Respondidos"
                 fill={COLOR_RESPONDIDOS}
-                radius={[3, 3, 0, 0]}
+                radius={[4, 4, 0, 0]}
                 maxBarSize={14}
               />
-              <Bar dataKey="enlaces" name="Enlace enviado" fill={COLOR_ENLACES} radius={[3, 3, 0, 0]} maxBarSize={14} />
-              <Bar dataKey="agendados" name="Agendados" fill={COLOR_AGENDADOS} radius={[3, 3, 0, 0]} maxBarSize={14} />
+              <Bar dataKey="enlaces" name="Enlace enviado" fill={COLOR_ENLACES} radius={[4, 4, 0, 0]} maxBarSize={14} />
+              <Bar dataKey="agendados" name="Agendados" fill={COLOR_AGENDADOS} radius={[4, 4, 0, 0]} maxBarSize={14} />
             </BarChart>
           </ResponsiveContainer>
         </div>

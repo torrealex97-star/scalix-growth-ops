@@ -5,7 +5,8 @@
 // Encodings (skill data-visualization-pro): longitud/posición sobre color; el color nunca es la única señal
 // (cada barra y cada fila llevan su etiqueta/importe en texto); tokens de diseño, nada de hex.
 import { useState } from 'react'
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Bar, BarChart, ResponsiveContainer } from 'recharts'
+import { COLOR, EjeX, EjeY, Globo, Leyenda, Rejilla } from '@/components/os/grafica'
 import { AlertTriangle, CheckCircle2, ChevronDown, Clock, ExternalLink, FileText } from 'lucide-react'
 import { formatCurrency } from '@/lib/utils'
 import { etiquetaMesLarga, nombreDeMes } from '@/lib/commissions/meses'
@@ -38,20 +39,12 @@ export function GraficoMeses({
             Cada barra es un mes de actividad. Pulsa una barra para verlo arriba.
           </p>
         </div>
-        <div className="flex items-center gap-3 text-xs text-muted-foreground">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm" style={{ background: 'hsl(var(--brand-500))' }} aria-hidden />{' '}
-            Venta nueva
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span
-              className="h-2.5 w-2.5 rounded-sm"
-              style={{ background: 'hsl(var(--brand-500) / 0.35)' }}
-              aria-hidden
-            />{' '}
-            Recurrencia
-          </span>
-        </div>
+        <Leyenda
+          items={[
+            { nombre: 'Venta nueva', color: COLOR.marca },
+            { nombre: 'Recurrencia', color: COLOR.tercera },
+          ]}
+        />
       </div>
       {total === 0 ? (
         <p className="py-8 text-center text-sm text-muted-foreground">Aún no hay comisiones generadas.</p>
@@ -59,36 +52,25 @@ export function GraficoMeses({
         <div className="h-56" role="img" aria-label="Comisión generada por mes, venta nueva y recurrencia">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={datos} margin={{ top: 8, right: 4, left: 0, bottom: 0 }}>
-              <CartesianGrid stroke="hsl(var(--border))" strokeDasharray="3 3" vertical={false} />
-              <XAxis
-                dataKey="etiqueta"
-                tickLine={false}
-                axisLine={false}
-                tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }}
-              />
-              <YAxis
-                width={60}
-                tickLine={false}
-                axisLine={false}
-                tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }}
-                tickFormatter={(v: number) => `${v} €`}
-              />
-              <Tooltip
-                cursor={{ fill: 'hsl(var(--muted) / 0.4)' }}
-                contentStyle={{
-                  background: 'hsl(var(--popover))',
-                  border: '1px solid hsl(var(--border))',
-                  borderRadius: 8,
-                  fontSize: 12,
-                }}
-                labelFormatter={(_l, p) => mayus(etiquetaMesLarga(String(p?.[0]?.payload?.month ?? '')))}
-                formatter={(v, n) => [eur(Number(v)), n === 'nuevo' ? 'Venta nueva' : 'Recurrencia']}
+              <Rejilla />
+              <EjeX dataKey="etiqueta" />
+              <EjeY width={60} tickFormatter={(v: number) => `${v} €`} />
+              <Globo
+                barras
+                formato={eur}
+                etiqueta={(_e, p) =>
+                  mayus(etiquetaMesLarga(String((p as { month?: string } | undefined)?.month ?? '')))
+                }
               />
               <Bar
                 isAnimationActive={false}
                 dataKey="nuevo"
+                name="Venta nueva"
+                maxBarSize={24}
                 stackId="m"
-                fill="hsl(var(--brand-500))"
+                fill={COLOR.marca}
+                stroke="hsl(var(--card))"
+                strokeWidth={1.5}
                 radius={[0, 0, 0, 0]}
                 cursor="pointer"
                 onClick={(d) => {
@@ -99,8 +81,12 @@ export function GraficoMeses({
               <Bar
                 isAnimationActive={false}
                 dataKey="recurrente"
+                name="Recurrencia"
+                maxBarSize={24}
                 stackId="m"
-                fill="hsl(var(--brand-500) / 0.35)"
+                fill={COLOR.tercera}
+                stroke="hsl(var(--card))"
+                strokeWidth={1.5}
                 radius={[4, 4, 0, 0]}
                 cursor="pointer"
                 onClick={(d) => {

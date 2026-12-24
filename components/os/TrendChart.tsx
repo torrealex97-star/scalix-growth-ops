@@ -8,7 +8,7 @@
 //   doble eje deja que la forma de las curvas la decida la escala elegida, y con ella la conclusión.
 // · Una sola serie ⇒ sin leyenda (el título la nombra) y sin un número sobre cada punto: se etiqueta
 //   el último valor y el máximo, que son los que se buscan.
-// · El color es `--primary`, el token que lleva el acento de cada subcuenta.
+// · El color es `--brand-500`, el acento de cada subcuenta (`--primary` es neutro y la dejaba en blanco).
 // · La variación se compara contra el periodo INMEDIATAMENTE anterior de la misma duración, que es
 //   la única comparación honesta: medio mes contra un mes entero siempre "cae".
 // · HUECO ≠ CERO: un día sin dato deja la línea partida en vez de bajar a 0 y fingir una caída.
@@ -16,7 +16,8 @@
 
 import { summarizeTrend } from '@/lib/metrics/trend-summary'
 import { useMemo } from 'react'
-import { Area, AreaChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Area, AreaChart, ReferenceLine, ResponsiveContainer } from 'recharts'
+import { enEje, COLOR, Degradado, EjeX, EjeY, Globo, Rejilla, puntoActivo } from '@/components/os/grafica'
 import { ArrowDownRight, ArrowRight, ArrowUpRight } from 'lucide-react'
 import { formatNumber, formatPercent } from '@/lib/utils'
 
@@ -96,41 +97,19 @@ export function TrendChart({ title, data, format, previousTotal, aggregate = 'su
 
       <div className="mt-3 h-40 w-full">
         <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={data} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
+          <AreaChart data={data} margin={{ top: marcas.length ? 18 : 6, right: 6, left: 0, bottom: 0 }}>
             <defs>
-              <linearGradient id={`trend-${title.replace(/\W/g, '')}`} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="hsl(var(--primary))" stopOpacity={0.16} />
-                <stop offset="100%" stopColor="hsl(var(--primary))" stopOpacity={0.02} />
-              </linearGradient>
+              <Degradado id={`trend-${title.replace(/\W/g, '')}`} color={COLOR.marca} />
             </defs>
             {/* Rejilla recesiva: orienta sin competir con la serie. */}
-            <CartesianGrid stroke="hsl(var(--border))" strokeOpacity={0.4} vertical={false} />
-            <XAxis
-              dataKey="date"
-              tickFormatter={fmtFecha}
-              tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }}
-              axisLine={false}
-              tickLine={false}
-              minTickGap={24}
-            />
-            <YAxis
-              tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }}
-              axisLine={false}
-              tickLine={false}
-              width={84}
+            <Rejilla />
+            <EjeX dataKey="date" tickFormatter={fmtFecha} />
+            <EjeY
+              width={64}
               // El "0" en el origen es ruido: lo marca la geometría, no el eje.
-              tickFormatter={(v) => (v === 0 ? '' : fmt(Number(v)))}
+              tickFormatter={(v) => (v === 0 ? '' : enEje(fmt(Number(v))))}
             />
-            <Tooltip
-              contentStyle={{
-                background: 'hsl(var(--popover))',
-                border: '1px solid hsl(var(--border))',
-                borderRadius: 8,
-                fontSize: 12,
-              }}
-              labelFormatter={(l) => fmtFecha(String(l))}
-              formatter={(v) => [fmt(Number(v)), title]}
-            />
+            <Globo formato={(v) => fmt(v)} etiqueta={fmtFecha} />
             {marcas.map((m) => (
               <ReferenceLine
                 key={m.date + m.title}
@@ -139,21 +118,22 @@ export function TrendChart({ title, data, format, previousTotal, aggregate = 'su
                 strokeDasharray="3 3"
                 label={{
                   value: m.title,
-                  position: 'insideTopRight',
+                  position: 'top',
                   fontSize: 10,
-                  fill: 'hsl(var(--brand-500))',
+                  fill: 'hsl(var(--muted-foreground))',
                 }}
               />
             ))}
             <Area
               type="monotone"
               dataKey="value"
-              stroke="hsl(var(--primary))"
+              name={title}
+              stroke={COLOR.marca}
               strokeWidth={2}
               fill={`url(#trend-${title.replace(/\W/g, '')})`}
               // Sin puntos por defecto (serían un número por día); el activo aparece al pasar por encima.
               dot={false}
-              activeDot={{ r: 4, strokeWidth: 2 }}
+              activeDot={puntoActivo(COLOR.marca)}
               // connectNulls a false A PROPÓSITO: un día sin dato parte la línea en vez de inventar
               // una interpolación que se lee como si hubiera medición.
               isAnimationActive={false}

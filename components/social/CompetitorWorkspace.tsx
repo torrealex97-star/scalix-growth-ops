@@ -372,7 +372,7 @@ export function CompetitorWorkspace() {
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h2 className="flex items-center gap-2 text-xl font-semibold text-foreground">
-            <Radar className="h-5 w-5 text-primary" /> Competidores vigilados
+            <Radar className="h-5 w-5 text-brand-400" /> Competidores vigilados
           </h2>
           <p className="text-muted-foreground text-sm mt-1">
             Guarda referencias, detecta patrones y pásalos a producción con tu estilo y tus CTAs.

@@ -23,7 +23,8 @@ import {
   ExternalLink,
   AlertTriangle,
 } from 'lucide-react'
-import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, BarChart, Bar } from 'recharts'
+import { Area, AreaChart, Bar, BarChart, Line, LineChart, ResponsiveContainer } from 'recharts'
+import { COLOR, Degradado, EjeX, EjeY, Globo, Leyenda, Rejilla, puntoActivo } from '@/components/os/grafica'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { formatNumber, formatDateTime } from '@/lib/utils'
 import { ExternalThumbnail } from '@/components/social/ExternalThumbnail'
@@ -620,70 +621,68 @@ export default function InstagramPage() {
       {/* ── Crecimiento ── */}
       {tab === 'crecimiento' && (
         <div className="space-y-4">
-          <ChartCard title="Seguidores">
+          <ChartCard title="Seguidores (eje ajustado a tus datos, no empieza en cero)">
             <LineChart data={daily}>
-              <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-              <XAxis
-                dataKey="snapshot_date"
-                tickFormatter={fecha}
-                stroke="hsl(var(--muted-foreground))"
-                fontSize={11}
-              />
-              <YAxis stroke="hsl(var(--muted-foreground))" fontSize={11} width={50} />
-              <Tooltip
-                contentStyle={{
-                  background: 'hsl(var(--popover))',
-                  border: '1px solid hsl(var(--border))',
-                  borderRadius: 8,
-                }}
-                labelFormatter={fechaLabel}
-              />
+              <Rejilla />
+              <EjeX dataKey="snapshot_date" tickFormatter={fecha} />
+              <EjeY width={50} tickFormatter={(v) => nf(Number(v))} domain={['auto', 'auto']} />
+              <Globo formato={nf} etiqueta={fecha} />
               <Line
                 type="monotone"
                 dataKey="followers_count"
                 name="Seguidores"
-                stroke="hsl(var(--brand-500))"
+                stroke={COLOR.marca}
+                activeDot={puntoActivo(COLOR.marca)}
                 strokeWidth={2}
                 dot={false}
               />
             </LineChart>
           </ChartCard>
-          <ChartCard title="Reach y visitas al perfil (diario)">
-            <LineChart data={daily}>
-              <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-              <XAxis
-                dataKey="snapshot_date"
-                tickFormatter={fecha}
-                stroke="hsl(var(--muted-foreground))"
-                fontSize={11}
-              />
-              <YAxis stroke="hsl(var(--muted-foreground))" fontSize={11} width={50} />
-              <Tooltip
-                contentStyle={{
-                  background: 'hsl(var(--popover))',
-                  border: '1px solid hsl(var(--border))',
-                  borderRadius: 8,
-                }}
-                labelFormatter={fechaLabel}
-              />
-              <Line
-                type="monotone"
-                dataKey="reach"
-                name="Reach"
-                stroke="hsl(var(--brand-500))"
-                strokeWidth={2}
-                dot={false}
-              />
-              <Line
-                type="monotone"
-                dataKey="profile_views"
-                name="Visitas perfil"
-                stroke="hsl(var(--brand-300))"
-                strokeWidth={2}
-                dot={false}
-              />
-            </LineChart>
-          </ChartCard>
+          {/* Alcance y visitas difieren 20 veces: juntos, las visitas eran una línea pegada al cero. */}
+          <div className="grid gap-4 lg:grid-cols-2">
+            <ChartCard title="Alcance, por día">
+              <AreaChart data={daily}>
+                <defs>
+                  <Degradado id="ig-reach" color={COLOR.marca} />
+                </defs>
+                <Rejilla />
+                <EjeX dataKey="snapshot_date" tickFormatter={fecha} />
+                <EjeY width={50} tickFormatter={(v) => nf(Number(v))} />
+                <Globo formato={nf} etiqueta={fecha} />
+                <Area
+                  type="monotone"
+                  dataKey="reach"
+                  name="Alcance"
+                  stroke={COLOR.marca}
+                  fill="url(#ig-reach)"
+                  activeDot={puntoActivo(COLOR.marca)}
+                  strokeWidth={2}
+                  dot={false}
+                />
+              </AreaChart>
+            </ChartCard>
+            <ChartCard title="Visitas al perfil, por día">
+              <AreaChart data={daily}>
+                <defs>
+                  <Degradado id="ig-profile_views" color={COLOR.marca} />
+                </defs>
+                <Rejilla />
+                <EjeX dataKey="snapshot_date" tickFormatter={fecha} />
+                <EjeY width={50} tickFormatter={(v) => nf(Number(v))} />
+                <Globo formato={nf} etiqueta={fecha} />
+                <Area
+                  type="monotone"
+                  dataKey="profile_views"
+                  name="Visitas al perfil"
+                  stroke={COLOR.marca}
+                  fill="url(#ig-profile_views)"
+                  activeDot={puntoActivo(COLOR.marca)}
+                  strokeWidth={2}
+                  dot={false}
+                />
+              </AreaChart>
+            </ChartCard>
+          </div>
         </div>
       )}
 
@@ -723,22 +722,10 @@ export default function InstagramPage() {
               return (
                 <ChartCard key={dim} title={`Audiencia por ${label.toLowerCase()}`}>
                   <BarChart data={rows} layout="vertical">
-                    <XAxis type="number" hide />
-                    <YAxis
-                      type="category"
-                      dataKey="bucket"
-                      stroke="hsl(var(--muted-foreground))"
-                      fontSize={11}
-                      width={70}
-                    />
-                    <Tooltip
-                      contentStyle={{
-                        background: 'hsl(var(--popover))',
-                        border: '1px solid hsl(var(--border))',
-                        borderRadius: 8,
-                      }}
-                    />
-                    <Bar dataKey="value" fill="hsl(var(--brand-500))" radius={[0, 4, 4, 0]} />
+                    <EjeX type="number" hide />
+                    <EjeY type="category" dataKey="bucket" width={70} />
+                    <Globo barras formato={nf} />
+                    <Bar dataKey="value" name="Personas" fill={COLOR.marca} radius={[0, 4, 4, 0]} maxBarSize={14} />
                   </BarChart>
                 </ChartCard>
               )
@@ -763,53 +750,40 @@ export default function InstagramPage() {
           </div>
           {convos.length > 0 && (
             <ChartCard title="Conversaciones en el tiempo">
-              <LineChart data={convos}>
-                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                <XAxis
-                  dataKey="snapshot_date"
-                  tickFormatter={fecha}
-                  stroke="hsl(var(--muted-foreground))"
-                  fontSize={11}
-                />
-                <YAxis stroke="hsl(var(--muted-foreground))" fontSize={11} width={50} />
-                <Tooltip
-                  contentStyle={{
-                    background: 'hsl(var(--popover))',
-                    border: '1px solid hsl(var(--border))',
-                    borderRadius: 8,
-                  }}
-                  labelFormatter={fechaLabel}
-                />
-                <Line
+              <AreaChart data={convos}>
+                <defs>
+                  <Degradado id="ig-total_conversations" color={COLOR.marca} />
+                </defs>
+                <Rejilla />
+                <EjeX dataKey="snapshot_date" tickFormatter={fecha} />
+                <EjeY width={50} />
+                <Globo formato={nf} etiqueta={fecha} />
+                <Area
                   type="monotone"
                   dataKey="total_conversations"
                   name="Conversaciones"
-                  stroke="hsl(var(--brand-500))"
+                  stroke={COLOR.marca}
+                  fill="url(#ig-total_conversations)"
+                  activeDot={puntoActivo(COLOR.marca)}
                   strokeWidth={2}
                   dot={false}
                 />
-              </LineChart>
+              </AreaChart>
             </ChartCard>
           )}
           <ChartCard title="Nuevos seguidores por día">
             <BarChart data={daily}>
-              <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-              <XAxis
-                dataKey="snapshot_date"
-                tickFormatter={fecha}
-                stroke="hsl(var(--muted-foreground))"
-                fontSize={11}
+              <Rejilla />
+              <EjeX dataKey="snapshot_date" tickFormatter={fecha} />
+              <EjeY width={50} />
+              <Globo formato={nf} etiqueta={fecha} />
+              <Bar
+                dataKey="new_follows"
+                name="Nuevos seguidores"
+                fill={COLOR.marca}
+                radius={[4, 4, 0, 0]}
+                maxBarSize={20}
               />
-              <YAxis stroke="hsl(var(--muted-foreground))" fontSize={11} width={50} />
-              <Tooltip
-                contentStyle={{
-                  background: 'hsl(var(--popover))',
-                  border: '1px solid hsl(var(--border))',
-                  borderRadius: 8,
-                }}
-                labelFormatter={fechaLabel}
-              />
-              <Bar dataKey="new_follows" name="Nuevos seguidores" fill="hsl(var(--brand-500))" radius={[4, 4, 0, 0]} />
             </BarChart>
           </ChartCard>
           {convos.length === 0 && (
@@ -993,10 +967,21 @@ function Metric({ label, value }: { label: string; value: string }) {
     </div>
   )
 }
-function ChartCard({ title, children }: { title: string; children: React.ReactElement }) {
+function ChartCard({
+  title,
+  leyenda,
+  children,
+}: {
+  title: string
+  leyenda?: { nombre: string; color: string }[]
+  children: React.ReactElement
+}) {
   return (
     <div className="dashboard-card bg-card/50 p-4">
-      <h3 className="text-sm font-semibold text-foreground mb-3">{title}</h3>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold text-foreground">{title}</h3>
+        {leyenda && <Leyenda items={leyenda} />}
+      </div>
       <ResponsiveContainer width="100%" height={260}>
         {children}
       </ResponsiveContainer>

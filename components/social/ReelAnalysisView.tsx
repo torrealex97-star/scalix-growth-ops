@@ -101,7 +101,7 @@ function Tarjeta({ p, guardada, onToggle }: { p: PiezaEstilo; guardada: boolean;
           title={guardada ? 'Quitar de Mi estilo' : 'Guardar en Mi estilo'}
           aria-label={guardada ? 'Quitar de Mi estilo' : 'Guardar en Mi estilo'}
         >
-          {guardada ? <BookmarkCheck className="h-4 w-4 text-primary" /> : <Bookmark className="h-4 w-4" />}
+          {guardada ? <BookmarkCheck className="h-4 w-4 text-brand-400" /> : <Bookmark className="h-4 w-4" />}
         </button>
       </div>
       <p className="mt-2 text-sm font-semibold leading-snug text-foreground">{p.titular}</p>

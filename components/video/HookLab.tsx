@@ -67,7 +67,7 @@ export function HookLab({ formato }: { formato: 'corto' | 'largo' }) {
             value={texto}
             onChange={(e) => setTexto(e.target.value)}
             rows={10}
-            className="w-full rounded-lg border border-border bg-card p-3 text-sm text-foreground focus:border-primary focus:outline-none"
+            className="w-full rounded-lg border border-border bg-card p-3 text-sm text-foreground focus:border-brand-500 focus:outline-none"
           />
           <p className="text-3xs text-muted-foreground">
             Nota heurística (port de hookscore.py, léxico español aún sin calibrar): una nota baja es motivo para

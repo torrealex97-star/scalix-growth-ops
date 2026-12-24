@@ -1,5 +1,6 @@
 'use client'
 
+import { businessToday } from '@/lib/dates/business'
 import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { createClient } from '@/lib/supabase/client'
@@ -99,8 +100,7 @@ const safeDiv = (a: number, b: number): number | null => (b ? a / b : null)
 
 // PeriodRange guarda Date|null; la API de funnels quiere YYYY-MM-DD o nada.
 function rangoISO(d: Date | null): string | null {
-  if (!d) return null
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  return d ? businessToday(d) : null
 }
 
 // FILTROS DE ATRIBUCIÓN — jerarquía limpia: lo principal visible (origen, atribución), lo
@@ -916,7 +916,7 @@ export default function UnitEconomicsPage() {
           <p className="text-muted-foreground mt-1 text-sm">{errorCarga}</p>
           <button
             onClick={() => window.location.reload()}
-            className="text-primary mt-2 text-sm hover:underline"
+            className="text-brand-400 mt-2 text-sm hover:underline"
             type="button"
           >
             Reintentar
@@ -1004,7 +1004,7 @@ export default function UnitEconomicsPage() {
               <a
                 key={label}
                 href={`#departamento-${i}`}
-                className="rounded-full border border-border px-4 py-2 text-xs text-muted-foreground hover:text-primary"
+                className="rounded-full border border-border px-4 py-2 text-xs text-muted-foreground hover:text-brand-400"
               >
                 {label}
               </a>

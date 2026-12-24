@@ -392,7 +392,7 @@ export default function FinanzasPage() {
           <p className="text-muted-foreground mt-1 text-sm">{errorCarga}</p>
           <button
             onClick={() => window.location.reload()}
-            className="text-primary mt-3 text-sm hover:underline"
+            className="text-brand-400 mt-3 text-sm hover:underline"
             type="button"
           >
             Reintentar

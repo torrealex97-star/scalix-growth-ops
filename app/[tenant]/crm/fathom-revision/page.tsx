@@ -211,7 +211,7 @@ export default function FathomRevisionPage() {
                     <label
                       key={c.id}
                       className={`border-border flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm transition-colors ${
-                        choice[item.id] === c.id ? 'border-primary/60 bg-primary/5' : 'hover:bg-muted/40'
+                        choice[item.id] === c.id ? 'border-brand-500/60 bg-brand-500/5' : 'hover:bg-muted/40'
                       }`}
                     >
                       <input

@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react'
 import { TrendingDown, TrendingUp, Minus } from 'lucide-react'
+import { IconoMetrica } from '@/components/os/IconoMetrica'
 import { InfoHint } from '@/components/ui/info-hint'
 import { Skeleton } from '@/components/ui/skeleton'
+import { iconoDeMetrica } from '@/lib/metrics/icono'
 import { cn } from '@/lib/utils'
 
 // LA TARJETA DE UNA CIFRA. Una sola para toda la app (ficha M-06): nombre, cifra, nota, variación y estado.
@@ -13,6 +15,8 @@ const COLOR: Record<Tono, string> = { ok: 'text-emerald-400', aviso: 'text-amber
 
 interface KPICardProps {
   title: ReactNode
+  /** Nombre de la métrica cuando el título no es texto plano: de él sale el icono. */
+  nombre?: string
   /** `null`: no hay dato. Se dice, nunca se pinta un cero. */
   value: string | number | null
   /** Qué falta cuando no hay dato. */
@@ -68,6 +72,7 @@ export function TargetRow({ target }: { target: NonNullable<KPICardProps['target
 
 export function KPICard({
   title,
+  nombre = typeof title === 'string' ? title : undefined,
   value,
   sinDato = 'Sin datos',
   tone,
@@ -87,11 +92,13 @@ export function KPICard({
   className,
   children,
 }: KPICardProps) {
+  const visual = nombre ? iconoDeMetrica(nombre) : null
   return (
     <div className={cn('dashboard-card', compact ? 'p-4' : 'p-5', className)}>
       <div className="flex items-start justify-between gap-2">
-        <div className={cn('flex min-w-0 items-center gap-1 text-muted-foreground', compact ? 'text-xs' : 'text-sm')}>
-          {title}
+        <div className={cn('flex min-w-0 items-center gap-2 text-muted-foreground', compact ? 'text-xs' : 'text-sm')}>
+          {visual && <IconoMetrica icono={visual.Icono} familia={visual.familia} pequeno={compact} />}
+          <span className="min-w-0">{title}</span>
           {ayuda && <InfoHint text={ayuda} />}
         </div>
         {estado && (
@@ -129,9 +136,11 @@ export function KPICard({
               {delta !== undefined && deltaType && (
                 <span
                   className={cn(
-                    'inline-flex items-center gap-1 font-medium',
-                    (deltaSentiment ? deltaSentiment === 'positive' : deltaType === 'up') && COLOR.ok,
-                    (deltaSentiment ? deltaSentiment === 'negative' : deltaType === 'down') && COLOR.mal
+                    'inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 font-semibold tabular-nums',
+                    (deltaSentiment ? deltaSentiment === 'positive' : deltaType === 'up') &&
+                      cn('bg-emerald-400/15', COLOR.ok),
+                    (deltaSentiment ? deltaSentiment === 'negative' : deltaType === 'down') &&
+                      cn('bg-red-400/15', COLOR.mal)
                   )}
                 >
                   {deltaType === 'up' && <TrendingUp className="h-3 w-3" />}

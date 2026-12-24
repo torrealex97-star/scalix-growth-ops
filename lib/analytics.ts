@@ -1,6 +1,7 @@
 // Agregaciones puras para el centro de mando (dashboard, ranking, atribución, objetivos).
 // Sin I/O: reciben filas crudas de Supabase y devuelven datos listos para pintar.
 
+import { businessToday } from '@/lib/dates/business'
 import { esOrigenDeRegistro, etiquetaDeCanal, SIN_CANAL } from '@/lib/contacts/canal-alias'
 import { isAttended, isCancelled, isNoShow } from '@/lib/appointments/status'
 import { esReservaAbierta } from '@/lib/metrics/agregados'
@@ -235,13 +236,10 @@ export function financialTrend(
     .map((row) => isoDay(row.collected_at))
     .filter(Boolean)
   const availableDates = [...saleDates, ...(canonicalCashByDay ? [...canonicalCashByDay.keys()] : cashDates)].sort()
-  const from = range.from
-    ? `${range.from.getFullYear()}-${String(range.from.getMonth() + 1).padStart(2, '0')}-${String(range.from.getDate()).padStart(2, '0')}`
-    : availableDates[0]
-  const requestedTo = range.to
-    ? `${range.to.getFullYear()}-${String(range.to.getMonth() + 1).padStart(2, '0')}-${String(range.to.getDate()).padStart(2, '0')}`
-    : availableDates.at(-1)
-  const today = isoDay(new Date().toISOString())
+  // En la zona del negocio, no en la del navegador: fuera de la península el mes empezaba un día antes.
+  const from = range.from ? businessToday(range.from) : availableDates[0]
+  const requestedTo = range.to ? businessToday(range.to) : availableDates.at(-1)
+  const today = businessToday()
   const to = requestedTo && requestedTo > today ? today : requestedTo
   if (!from || !to || from > to) return { points: [], granularity: 'día' }
 

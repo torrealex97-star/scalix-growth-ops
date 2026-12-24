@@ -64,7 +64,7 @@ export function TitleLab() {
               value={titulos}
               onChange={(e) => setTitulos(e.target.value)}
               rows={8}
-              className="w-full rounded-lg border border-border bg-card p-3 text-sm text-foreground focus:border-primary focus:outline-none"
+              className="w-full rounded-lg border border-border bg-card p-3 text-sm text-foreground focus:border-brand-500 focus:outline-none"
             />
           </div>
           <div className="space-y-1">
@@ -75,7 +75,7 @@ export function TitleLab() {
               id="miniatura"
               value={miniatura}
               onChange={(e) => setMiniatura(e.target.value)}
-              className="w-full rounded-lg border border-border bg-card p-2.5 text-sm text-foreground focus:border-primary focus:outline-none"
+              className="w-full rounded-lg border border-border bg-card p-2.5 text-sm text-foreground focus:border-brand-500 focus:outline-none"
             />
           </div>
         </div>

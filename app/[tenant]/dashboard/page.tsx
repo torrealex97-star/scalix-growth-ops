@@ -34,7 +34,7 @@ import MiDia from '@/components/dashboard/MiDia'
 import { SaludTracking } from '@/components/dashboard/SaludTracking'
 import { ResumenEscalado } from '@/components/dashboard/ResumenEscalado'
 import { unirVistas } from '@/lib/dashboard/vistas'
-import { addDaysYmd, businessToday } from '@/lib/dates/business'
+import { addDaysYmd, businessToday, businessYm } from '@/lib/dates/business'
 import { EmpiezaAqui } from '@/components/formacion/EmpiezaAqui'
 import { promedioPrimerPago } from '@/lib/finance/nuevo-vs-recurrente'
 import { canonicalCash, serieCanonicaCash, type StripePaymentRow } from '@/lib/canonical/cash'
@@ -85,11 +85,6 @@ type TargetRow = {
   period_start: string
   period_end: string
   target_value: number | string
-}
-
-function nowYm() {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
 }
 
 type RoleUser = UserRow & { roles?: { key?: string } | null }
@@ -193,7 +188,7 @@ function DashboardEquipo() {
   // Perfiles de colaborador activos de la subcuenta (para el tab Colaboradores de agendas/ventas).
   const [collabProfiles, setCollabProfiles] = useState<{ id: string; name: string }[]>([])
   const [personaTab, setPersonaTab] = useState<PersonaTab>('closer')
-  const [ym, setYm] = useState(nowYm())
+  const [ym, setYm] = useState(businessYm())
 
   // --- Eficiencia de marketing (gasto real de Meta Ads del periodo, vía campaign_daily) ---
   // null = todavía sin sincronizar/gasto en el periodo; false en adSpendAllowed = el rol de este
@@ -504,10 +499,7 @@ function DashboardEquipo() {
 
   // El mes de las tarjetas KPI (este mes vs anterior) sigue al periodo elegido.
   useEffect(() => {
-    if (range.from) {
-      const d = range.from
-      setYm(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`)
-    }
+    if (range.from) setYm(businessYm(range.from))
   }, [range])
 
   // Gasto real de Meta Ads del periodo activo (campaign_daily, no el acumulado histórico de
@@ -824,7 +816,7 @@ function DashboardEquipo() {
       (f) => filteredSaleIds.has(f.saleId) && (member === 'all' || f.userId === member)
     )
     const mapa = new Map<string, { cobrado: number; porCobrar: number }>()
-    const ymActual = nowYm()
+    const ymActual = businessYm()
     for (const f of visibles) {
       // Impago real (vencida sin cobrar): no es ni cobrado ni futuro — vive en Cobros/morosidad.
       if (f.estado === 'overdue') continue
@@ -974,7 +966,7 @@ function DashboardEquipo() {
           <p className="text-muted-foreground mt-1 text-sm">{errorCarga}</p>
           <button
             onClick={() => window.location.reload()}
-            className="text-primary mt-2 text-sm hover:underline"
+            className="text-brand-400 mt-2 text-sm hover:underline"
             type="button"
           >
             Reintentar
@@ -1155,97 +1147,121 @@ function DashboardEquipo() {
           tenant={tenant}
           desde={range.from ? toDateInputValue(range.from) : addDaysYmd(businessToday(), -29)}
           hasta={range.to ? toDateInputValue(range.to) : businessToday()}
+          dinero={{
+            facturado: cur.gross,
+            facturadoAntes: prev.gross,
+            facturadoVar: delta(cur.gross, prev.gross),
+            cobrado: cur.cash,
+            cobradoVar: delta(cur.cash, prev.cash),
+            ventas: cur.count,
+            ventasVar: delta(cur.count, prev.count),
+            medio: showAverageTicket
+              ? { nombre: 'Ticket medio', valor: cur.avgTicket }
+              : { nombre: 'Primer pago', valor: cur.avgCash },
+            serieFacturado: series,
+            serieCobrado: cashSeries,
+            porMes: trend.granularity === 'mes',
+            persona: member === 'all' ? null : selectedMemberName || 'la persona elegida',
+            cargando: loading,
+          }}
         />
       )}
 
-      <div>
-        <h2 className="text-xs uppercase tracking-wider text-muted-foreground mb-3">
-          Resumen financiero · {PERIOD_LABELS[periodPreset]}
-        </h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <KPICard
-            title="Facturación"
-            value={loading ? '—' : fmt(cur.gross)}
-            loading={loading}
-            compareLabel="vs mes anterior"
-            {...delta(cur.gross, prev.gross)}
-          />
-          <KPICard
-            title="Cash Collected"
-            value={loading ? '—' : fmt(cur.cash)}
-            loading={loading}
-            description={
-              loading
-                ? 'Libro interno · cobros brutos'
-                : 'Cobros consolidados de Stripe y otros medios; devoluciones descontadas. Incluye ventas anteriores.'
-            }
-            compareLabel="vs mes anterior · cobrado real"
-            {...delta(cur.cash, prev.cash)}
-          />
-          <KPICard
-            title="Nº Ventas"
-            value={loading ? '—' : cur.count}
-            loading={loading}
-            compareLabel="vs mes anterior"
-            {...delta(cur.count, prev.count)}
-          />
-          <KPICard
-            title={showAverageTicket ? 'Ticket medio por cliente' : 'Cash Collected medio'}
-            value={
-              loading || (!showAverageTicket && cur.avgCash === null)
-                ? '—'
-                : fmt(showAverageTicket ? cur.avgTicket : cur.avgCash!)
-            }
-            loading={loading}
-            description={
-              showAverageTicket
-                ? `${productsInPeriod} productos vendidos`
-                : 'Promedio del primer pago confirmado por venta nueva; excluye cuotas posteriores. Sin dato si falta identificar algún primer pago.'
-            }
-            compareLabel="vs periodo anterior"
-            {...(showAverageTicket
-              ? delta(cur.avgTicket, prev.avgTicket)
-              : cur.avgCash !== null && prev.avgCash !== null
-                ? delta(cur.avgCash, prev.avgCash)
-                : {})}
-          />
+      {/* Dirección ya ve estas cifras, con su evolución, en el resumen de arriba: repetirlas confunde. */}
+      {!leadershipView && (
+        <div>
+          <h2 className="text-xs uppercase tracking-wider text-muted-foreground mb-3">
+            Resumen financiero · {PERIOD_LABELS[periodPreset]}
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <KPICard
+              title="Facturación"
+              value={loading ? '—' : fmt(cur.gross)}
+              loading={loading}
+              compareLabel="vs mes anterior"
+              {...delta(cur.gross, prev.gross)}
+            />
+            <KPICard
+              title="Cash Collected"
+              value={loading ? '—' : fmt(cur.cash)}
+              loading={loading}
+              description={
+                loading
+                  ? 'Libro interno · cobros brutos'
+                  : 'Cobros consolidados de Stripe y otros medios; devoluciones descontadas. Incluye ventas anteriores.'
+              }
+              compareLabel="vs mes anterior · cobrado real"
+              {...delta(cur.cash, prev.cash)}
+            />
+            <KPICard
+              title="Nº Ventas"
+              value={loading ? '—' : cur.count}
+              loading={loading}
+              compareLabel="vs mes anterior"
+              {...delta(cur.count, prev.count)}
+            />
+            <KPICard
+              title={showAverageTicket ? 'Ticket medio por cliente' : 'Cash Collected medio'}
+              value={
+                loading || (!showAverageTicket && cur.avgCash === null)
+                  ? '—'
+                  : fmt(showAverageTicket ? cur.avgTicket : cur.avgCash!)
+              }
+              loading={loading}
+              description={
+                showAverageTicket
+                  ? `${productsInPeriod} productos vendidos`
+                  : 'Promedio del primer pago confirmado por venta nueva; excluye cuotas posteriores. Sin dato si falta identificar algún primer pago.'
+              }
+              compareLabel="vs periodo anterior"
+              {...(showAverageTicket
+                ? delta(cur.avgTicket, prev.avgTicket)
+                : cur.avgCash !== null && prev.avgCash !== null
+                  ? delta(cur.avgCash, prev.avgCash)
+                  : {})}
+            />
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Evolución + Objetivos */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
-        <div className="lg:col-span-2">
-          <SalesChart
-            data={series}
-            cashData={cashSeries}
-            title={`Facturación vs Cash Collected · ${PERIOD_LABELS[periodPreset]} · por ${trend.granularity}`}
-            className="h-full"
-          />
-        </div>
+      <div className={leadershipView ? '' : 'grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch'}>
+        {!leadershipView && (
+          <div className="lg:col-span-2">
+            <SalesChart
+              data={series}
+              cashData={cashSeries}
+              title={`Facturación vs Cash Collected · ${PERIOD_LABELS[periodPreset]} · por ${trend.granularity}`}
+              className="h-full"
+            />
+          </div>
+        )}
         <div className="dashboard-card p-5 flex flex-col">
           <div className="flex items-center gap-2 mb-4">
             <TargetIcon className="w-4 h-4 text-brand-400" />
             <h3 className="text-sm font-semibold text-foreground">Objetivos de empresa</h3>
           </div>
           {targets.length === 0 ? (
-            <div className="py-6 text-center mt-auto mb-auto">
+            <div
+              className={
+                leadershipView ? 'flex flex-wrap items-center justify-between gap-3' : 'my-auto py-6 text-center'
+              }
+            >
               <p className="text-sm text-muted-foreground">No hay objetivos de empresa activos.</p>
               {leadershipView && (
                 <Link
                   href={`/${tenant}/kpi/templates?tab=objetivos`}
-                  className="mt-3 inline-flex rounded-md border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+                  className="inline-flex rounded-md border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
                 >
                   Añadir objetivos
                 </Link>
               )}
             </div>
           ) : (
-            <div className="space-y-4">
+            <div className={leadershipView ? 'grid gap-x-8 gap-y-4 sm:grid-cols-2' : 'space-y-4'}>
               {targets.slice(0, 4).map((t) => {
                 // Ventana móvil vigente (hoy/semana/mes…) sobre datos completos; ignora el filtro de periodo superior.
-                const now = new Date()
-                const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-                const current = targetCurrentValue(t, { sales, collections, appointments }, todayStr)
+                const current = targetCurrentValue(t, { sales, collections, appointments }, businessToday())
                 const goal = Number(t.target_value)
                 const pct = goal ? Math.min((current / goal) * 100, 100) : 0
                 const isMoney = ['revenue', 'cash_collected'].includes(t.metric_key)

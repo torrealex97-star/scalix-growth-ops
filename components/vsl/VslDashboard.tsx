@@ -4,7 +4,8 @@ import { useTenant } from '@/lib/tenant-context'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { upload } from '@vercel/blob/client'
 import { bunnyConfigurado, subirVideoABunny } from './subirABunny'
-import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts'
+import { Area, AreaChart, ResponsiveContainer } from 'recharts'
+import { Degradado, EjeX, EjeY, Globo, Rejilla, puntoActivo } from '@/components/os/grafica'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -488,47 +489,22 @@ export function VslDashboard() {
                       </div>
                       {metrics.totals.plays > 0 && metrics.retention.length > 1 ? (
                         <ResponsiveContainer width="100%" height={300}>
-                          <AreaChart data={metrics.retention} margin={{ top: 12, right: 8, left: -18, bottom: 0 }}>
+                          <AreaChart data={metrics.retention} margin={{ top: 12, right: 8, left: -8, bottom: 0 }}>
                             <defs>
-                              <linearGradient id="retention-fill" x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="0%" stopColor={BLUE} stopOpacity={0.28} />
-                                <stop offset="100%" stopColor={BLUE} stopOpacity={0} />
-                              </linearGradient>
+                              <Degradado id="retention-fill" color={BLUE} />
                             </defs>
-                            <CartesianGrid vertical={false} stroke="hsl(var(--border))" strokeOpacity={0.55} />
-                            <XAxis
-                              dataKey="sec"
-                              tickFormatter={fmt}
-                              stroke="hsl(var(--muted-foreground))"
-                              fontSize={11}
-                              minTickGap={44}
-                              tickLine={false}
-                              axisLine={false}
-                            />
-                            <YAxis
-                              domain={[0, 100]}
-                              tickFormatter={(value) => `${value}%`}
-                              stroke="hsl(var(--muted-foreground))"
-                              fontSize={11}
-                              tickLine={false}
-                              axisLine={false}
-                            />
-                            <Tooltip
-                              contentStyle={{
-                                background: 'hsl(var(--popover))',
-                                border: '1px solid hsl(var(--border))',
-                                borderRadius: 10,
-                                fontSize: 12,
-                              }}
-                              labelFormatter={(label) => `Min ${fmt(Number(label))}`}
-                              formatter={(value, _name, item) => [
-                                `${value}% · ${item.payload.viewers} personas`,
-                                'Retención',
-                              ]}
+                            <Rejilla />
+                            <EjeX dataKey="sec" tickFormatter={fmt} />
+                            <EjeY domain={[0, 100]} tickFormatter={(value) => `${value}%`} />
+                            <Globo
+                              formato={(v, _n, p) => `${v}% · ${(p as { viewers: number }).viewers} personas`}
+                              etiqueta={(l) => `Min ${fmt(Number(l))}`}
                             />
                             <Area
                               type="monotone"
                               dataKey="pct"
+                              name="Retención"
+                              activeDot={puntoActivo(BLUE)}
                               stroke={BLUE}
                               strokeWidth={2.5}
                               fill="url(#retention-fill)"

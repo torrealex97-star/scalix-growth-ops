@@ -113,6 +113,6 @@ test('SALESCHART (fuente): superpone facturación y cash como dos ÁREAS con ley
   assert.ok(src.includes('dataKey="amount"') && src.includes('dataKey="cash"'), 'dos series: facturación + cash')
   assert.ok(src.includes('name="Facturación"') && src.includes('name="Cash Collected"'), 'series con nombre legible')
   // Nunca solo color: leyenda (aquí custom en el header) + tooltip con ambas series.
-  assert.ok(src.includes('<Legend') || src.includes('Legend'), 'leyenda declarada (no confiar solo en color)')
-  assert.ok(src.includes('<Tooltip') || src.includes('CustomTooltip'), 'tooltip con detalle on demand')
+  assert.ok(src.includes('<Leyenda'), 'leyenda declarada (no confiar solo en color)')
+  assert.ok(src.includes('<Globo'), 'tooltip con detalle on demand')
 })

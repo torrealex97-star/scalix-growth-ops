@@ -6,7 +6,8 @@
 // Nada de CRM, Stripe, Typeform, GA4 ni first-party en este panel.
 
 import { useMemo } from 'react'
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Area, AreaChart, ResponsiveContainer } from 'recharts'
+import { enEje, COLOR, Degradado, EjeX, EjeY, Globo, Rejilla, puntoActivo } from './grafica'
 import { InfoHint } from '@/components/ui/info-hint'
 import { KPICard } from './DashboardKPICard'
 import { formatCurrency, formatNumber, formatPercent } from '@/lib/utils'
@@ -374,52 +375,25 @@ export function MetaTrend({ metric, rows }: { metric: MetricDef; rows: { date: s
       </div>
       <div className="mt-3 h-44 w-full">
         <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={data} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
+          <AreaChart data={data} margin={{ top: 6, right: 4, left: 0, bottom: 0 }}>
             <defs>
-              <linearGradient id={`meta-trend-${metric.key.replace(/\W/g, '')}`} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="hsl(var(--primary))" stopOpacity={0.16} />
-                <stop offset="100%" stopColor="hsl(var(--primary))" stopOpacity={0.02} />
-              </linearGradient>
+              <Degradado id={`meta-trend-${metric.key.replace(/\W/g, '')}`} color={COLOR.marca} />
             </defs>
-            <CartesianGrid stroke="hsl(var(--border))" strokeOpacity={0.4} vertical={false} />
-            <XAxis
-              dataKey="date"
-              tickFormatter={fmtFecha}
-              tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }}
-              axisLine={false}
-              tickLine={false}
-              minTickGap={24}
-            />
-            <YAxis
-              tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }}
-              axisLine={false}
-              tickLine={false}
-              width={52}
-              tickFormatter={(v) => (v === 0 ? '' : fmts[metric.fmt](Number(v)))}
-            />
-            <Tooltip
-              cursor={{ stroke: 'hsl(var(--border))' }}
-              content={({ active, payload, label }) => {
-                if (!active || !payload?.length) return null
-                const v = (payload[0]?.value as number | undefined) ?? null
-                return (
-                  <div className="rounded-lg border border-border bg-popover px-2.5 py-1.5 text-xs shadow-lg">
-                    <span className="text-muted-foreground">{fmtFecha(String(label))}</span>{' '}
-                    <span className="font-semibold tabular-nums text-foreground">{fmts[metric.fmt](v)}</span>
-                  </div>
-                )
-              }}
-            />
+            <Rejilla />
+            <EjeX dataKey="date" tickFormatter={fmtFecha} />
+            <EjeY width={52} tickFormatter={(v) => (v === 0 ? '' : enEje(fmts[metric.fmt](Number(v))))} />
+            <Globo formato={(v) => fmts[metric.fmt](v)} etiqueta={fmtFecha} />
             <Area
               type="monotone"
               dataKey="value"
-              stroke="hsl(var(--primary))"
+              name={metric.label}
+              stroke={COLOR.marca}
               strokeWidth={2}
               fill={`url(#meta-trend-${metric.key.replace(/\W/g, '')})`}
               isAnimationActive={false}
               connectNulls={false}
               dot={false}
-              activeDot={{ r: 3 }}
+              activeDot={puntoActivo(COLOR.marca)}
             />
           </AreaChart>
         </ResponsiveContainer>

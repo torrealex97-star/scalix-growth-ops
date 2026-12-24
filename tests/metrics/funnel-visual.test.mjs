@@ -144,8 +144,10 @@ test('los dos embudos comparten el suelo de visibilidad y el color de marca', ()
 
 test('los gráficos de Ads conservan todos los puntos sin amontonar sus etiquetas', () => {
   const panel = read('../../components/os/AdsFunnelPanel.tsx')
-  assert.match(panel, /const xAxisInterval = Math\.max\(0, Math\.ceil\(points\.length \/ 6\) - 1\)/)
-  assert.equal((panel.match(/interval=\{xAxisInterval\}/g) ?? []).length, 3)
+  // Todas las campañas llegan a las tres gráficas; el eje oculta las etiquetas que no caben y el globo da el nombre entero.
+  assert.equal((panel.match(/(datos|data)=\{points\}/g) ?? []).length, 3)
+  assert.equal((panel.match(/etiqueta=\{nombreCampana\}/g) ?? []).length, 3)
+  assert.match(read('../../components/os/grafica.tsx'), /minTickGap=\{24\}/)
 })
 
 test('la pantalla de Funnels pinta el embudo visual, y la tabla queda como detalle', () => {

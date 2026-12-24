@@ -1,35 +1,14 @@
 'use client'
 
-import {
-  Bar,
-  CartesianGrid,
-  Cell,
-  Line,
-  ComposedChart,
-  Legend,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts'
+import { Bar, Cell, ComposedChart, Line, Pie, PieChart, ResponsiveContainer } from 'recharts'
+import { COLOR, Degradado, EjeX, EjeY, Globo, Leyenda, Rejilla, puntoActivo } from '@/components/os/grafica'
 import { formatCurrency, formatNumber } from '@/lib/utils'
 
-const COLORS = [
-  'hsl(var(--brand-500))',
-  'hsl(var(--brand-300))',
-  'hsl(var(--brand-700))',
-  'hsl(var(--brand-200))',
-  'hsl(var(--brand-900))',
-  'hsl(var(--muted-foreground))',
-]
-const tooltipStyle = {
-  background: 'hsl(var(--popover))',
-  border: '1px solid hsl(var(--border))',
-  borderRadius: 12,
-  fontSize: 12,
-}
+// Paleta categórica validada, en orden fijo (globals.css). El resto de categorías va en gris.
+const COLORS = [1, 3, 4, 6, 5].map((n) => `hsl(var(--serie-${n}))`)
+
+const GRIS = 'hsl(var(--muted-foreground))'
+const colorDe = (label: string, i: number) => (i < 0 || label === 'Otros' ? GRIS : COLORS[i % COLORS.length])
 
 type Slice = { label: string; amount: number }
 
@@ -81,18 +60,18 @@ export function FinanceBreakdown({
                 data={ringSlices}
                 dataKey="amount"
                 nameKey="label"
-                innerRadius={46}
+                innerRadius={50}
                 outerRadius={65}
-                paddingAngle={ringSlices.length > 1 ? 4 : 0}
-                cornerRadius={6}
+                paddingAngle={ringSlices.length > 1 ? 3 : 0}
+                cornerRadius={4}
                 stroke="none"
                 isAnimationActive={false}
               >
                 {ringSlices.map((s, i) => (
-                  <Cell key={s.label} fill={COLORS[i % COLORS.length]} />
+                  <Cell key={s.label} fill={colorDe(s.label, i)} />
                 ))}
               </Pie>
-              <Tooltip formatter={(value) => formatCurrency(Number(value))} contentStyle={tooltipStyle} />
+              <Globo formato={formatCurrency} />
             </PieChart>
           </ResponsiveContainer>
         </div>
@@ -108,7 +87,7 @@ export function FinanceBreakdown({
                   aria-hidden="true"
                   className="h-2 w-2 shrink-0 rounded-full"
                   style={{
-                    background: enAnillo >= 0 ? COLORS[enAnillo % COLORS.length] : 'hsl(var(--muted-foreground))',
+                    background: colorDe(s.label, enAnillo),
                   }}
                 />
                 {s.label}
@@ -141,60 +120,43 @@ export function FinanceEvolution({
     <section className="dashboard-card p-5">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-sm font-medium">Evolución de cobros y gastos</h2>
-        <div className="flex gap-4 text-xs text-muted-foreground">
-          {conFacturacion && (
-            <span className="flex items-center gap-2">
-              <i className="h-2 w-2 rounded-full bg-emerald-400" />
-              Facturación
-            </span>
-          )}
-          <span className="flex items-center gap-2">
-            <i className="h-2 w-2 rounded-full bg-brand-500" />
-            Cash Collected (libro interno)
-          </span>
-          <span className="flex items-center gap-2">
-            <i className="h-2 w-2 rounded-full bg-brand-200" />
-            Gastos
-          </span>
-        </div>
+        <Leyenda
+          items={[
+            ...(conFacturacion ? [{ nombre: 'Facturación', color: COLOR.marca }] : []),
+            { nombre: 'Cash Collected (libro interno)', color: COLOR.cobrado },
+            { nombre: 'Gastos', color: COLOR.coste },
+          ]}
+        />
       </div>
       <div className="h-72" aria-hidden="true">
         <ResponsiveContainer width="100%" height="100%">
-          <ComposedChart data={data} barGap={6} margin={{ top: 12, right: 4, bottom: 0, left: 0 }}>
-            <CartesianGrid vertical={false} stroke="hsl(var(--border))" strokeOpacity={0.4} strokeDasharray="3 6" />
-            <XAxis
-              dataKey="label"
-              axisLine={false}
-              tickLine={false}
-              tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }}
-              tickMargin={12}
-            />
-            <YAxis
-              axisLine={false}
-              tickLine={false}
-              width={52}
-              tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }}
-              tickFormatter={(v: number) => formatNumber(v, { notation: 'compact' })}
-            />
-            <Tooltip
-              contentStyle={tooltipStyle}
-              cursor={{ fill: 'hsl(var(--muted) / 0.4)' }}
-              formatter={(v) => formatCurrency(Number(v))}
+          <ComposedChart data={data} barGap={3} margin={{ top: 12, right: 4, bottom: 0, left: 0 }}>
+            <defs>
+              <Degradado id="fin-cobros" color={COLOR.cobrado} barra />
+              <Degradado id="fin-gastos" color={COLOR.coste} barra />
+            </defs>
+            <Rejilla />
+            <EjeX dataKey="label" />
+            <EjeY width={52} tickFormatter={(v: number) => formatNumber(v, { notation: 'compact' })} />
+            <Globo
+              barras
+              formato={formatCurrency}
+              colores={{ 'Cash Collected (libro interno)': COLOR.cobrado, Gastos: COLOR.coste }}
             />
             <Bar
               dataKey="cash"
               name="Cash Collected (libro interno)"
-              fill="hsl(var(--brand-500))"
-              radius={[8, 8, 0, 0]}
-              maxBarSize={16}
+              fill="url(#fin-cobros)"
+              radius={[4, 4, 0, 0]}
+              maxBarSize={20}
               isAnimationActive={false}
             />
             <Bar
               dataKey="expenses"
               name="Gastos"
-              fill="hsl(var(--brand-200))"
-              radius={[8, 8, 0, 0]}
-              maxBarSize={16}
+              fill="url(#fin-gastos)"
+              radius={[4, 4, 0, 0]}
+              maxBarSize={20}
               isAnimationActive={false}
             />
             {conFacturacion && (
@@ -204,9 +166,10 @@ export function FinanceEvolution({
                 type="monotone"
                 dataKey="facturacion"
                 name="Facturación"
-                stroke="hsl(var(--brand-400))"
+                stroke={COLOR.marca}
                 strokeWidth={2}
-                dot={{ r: 2.5, fill: 'hsl(var(--brand-400))' }}
+                dot={{ r: 3, fill: COLOR.marca, strokeWidth: 0 }}
+                activeDot={puntoActivo(COLOR.marca)}
                 isAnimationActive={false}
               />
             )}
@@ -257,118 +220,6 @@ export function FinanceEvolution({
           </table>
         </div>
       </details>
-    </section>
-  )
-}
-
-// Dual de unidad: facturación y cash son € (comparten eje); el CAC es €/cliente y va en eje
-// propio a la derecha, SOLO si el helper lo considera legible (densidad de cubos con gasto).
-export type DualPoint = { label: string; facturacion: number; cash: number; cac: number | null }
-
-export function FinanceDual({ title, data, showCacAxis }: { title: string; data: DualPoint[]; showCacAxis: boolean }) {
-  // El CAC se mantiene SIEMPRE en los datos: con eje propio cuando hay densidad de gasto, y
-  // sobre el eje de € cuando no (lo verá bajo; pero el tooltip lo muestra — anularlo aquí
-  // dejaría la leyenda prometiendo un CAC que nunca aparece).
-  const conGasto = data.some((d) => d.cac != null)
-  return (
-    <section className="dashboard-card p-5">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-sm font-medium">{title}</h2>
-        <div className="flex gap-4 text-xs text-muted-foreground">
-          <span className="flex items-center gap-2">
-            <i className="h-2 w-2 rounded-full bg-emerald-400" />
-            Facturación
-          </span>
-          <span className="flex items-center gap-2">
-            <i className="h-2 w-2 rounded-full bg-brand-500" />
-            Cash Collected
-          </span>
-          {conGasto && (
-            <span className="flex items-center gap-2">
-              <i className="h-2 w-2 rounded-full" style={{ background: 'hsl(var(--brand-900))' }} />
-              CAC de medios {showCacAxis ? '· €/cliente (eje der.)' : '(solo tooltip)'}
-            </span>
-          )}
-        </div>
-      </div>
-      <div className="h-72" aria-hidden="true">
-        <ResponsiveContainer width="100%" height="100%">
-          <ComposedChart data={data} barGap={6} margin={{ top: 12, right: 4, bottom: 0, left: 0 }}>
-            <CartesianGrid vertical={false} stroke="hsl(var(--border))" strokeOpacity={0.4} strokeDasharray="3 6" />
-            <XAxis
-              dataKey="label"
-              axisLine={false}
-              tickLine={false}
-              tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }}
-              tickMargin={12}
-            />
-            <YAxis
-              yAxisId="eur"
-              axisLine={false}
-              tickLine={false}
-              width={52}
-              tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }}
-              tickFormatter={(v: number) => formatNumber(v, { notation: 'compact' })}
-            />
-            {showCacAxis && (
-              <YAxis
-                yAxisId="cac"
-                orientation="right"
-                axisLine={false}
-                tickLine={false}
-                width={44}
-                tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }}
-                tickFormatter={(v: number) => formatNumber(v, { notation: 'compact' })}
-              />
-            )}
-            <Tooltip
-              contentStyle={tooltipStyle}
-              cursor={{ fill: 'hsl(var(--muted) / 0.4)' }}
-              formatter={(v, name) => [formatCurrency(Number(v)), name]}
-            />
-            <Legend
-              wrapperStyle={{ fontSize: 11, color: 'hsl(var(--muted-foreground))' }}
-              formatter={(value) => <span style={{ color: 'hsl(var(--muted-foreground))' }}>{value}</span>}
-            />
-            <Bar
-              dataKey="facturacion"
-              name="Facturación"
-              fill="hsl(var(--brand-400))"
-              radius={[8, 8, 0, 0]}
-              maxBarSize={16}
-              yAxisId="eur"
-              isAnimationActive={false}
-            />
-            <Bar
-              dataKey="cash"
-              name="Cash Collected"
-              fill="hsl(var(--brand-500))"
-              radius={[8, 8, 0, 0]}
-              maxBarSize={16}
-              yAxisId="eur"
-              isAnimationActive={false}
-            />
-            {conGasto && (
-              <Line
-                type="monotone"
-                dataKey="cac"
-                name="CAC de medios"
-                stroke="hsl(var(--brand-900))"
-                strokeWidth={2}
-                strokeDasharray="4 3"
-                connectNulls={false}
-                dot={{ r: 2.5, fill: 'hsl(var(--brand-900))' }}
-                yAxisId={showCacAxis ? 'cac' : 'eur'}
-                isAnimationActive={false}
-              />
-            )}
-          </ComposedChart>
-        </ResponsiveContainer>
-      </div>
-      <p className="mt-3 text-xs text-muted-foreground">
-        La diferencia entre facturación y cobros del periodo no equivale a deuda pendiente. El CAC solo se traza donde
-        el cubo tuvo gasto publicitario y cierres: sin gasto detrás, un CAC no existe.
-      </p>
     </section>
   )
 }

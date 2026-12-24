@@ -38,6 +38,7 @@ export function FunnelStrip({ totals, loading }: FunnelStripProps) {
       </div>
       <ConnectedFunnel
         activityOnly
+        compact
         stages={STEPS.map((step) => ({
           label: step.label,
           value: totals[step.key],
