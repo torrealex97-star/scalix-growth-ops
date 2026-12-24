@@ -185,4 +185,12 @@ van juntas.
 - **No se pierde nada:** lo poco frecuente pasa al menú de tres puntos. Permisos y nombres de estados no cambian.
 - **Único añadido:** «Llamar», que abre el teléfono que ya se muestra.
 - **Imágenes:** [antes](img/c-19-antes.png), [después](img/c-19.png), [móvil y menú](img/c-19-movil.png)
-- **Decisión:** pedida por el dueño el 2026-12-24; pendiente de aprobar la imagen.
+- **Decisión:** aprobada por el dueño el 2026-12-24 y construida. El briefing ya no repite las respuestas, que están encima.
+- **Comprobado:** 16 usos de la tarjeta real en navegador con datos simulados: pestañas, menú, permisos, notas y móvil.
+
+## C-20 · Tras crear una campaña, verla
+
+- **Quién:** media buyer, marketing y dirección.
+- **Antes:** la pantalla abre en atribución. Al crear una campaña seguías ahí y no veías la que acababas de crear.
+- **Después:** al crearla, pasa a la pestaña «Campañas», donde está la lista.
+- **Decisión:** aprobada por el dueño el 2026-12-24 y construida.

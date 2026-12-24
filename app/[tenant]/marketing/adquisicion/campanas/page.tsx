@@ -546,6 +546,8 @@ export default function CampaignsPage() {
     else toast.success('Campaña creada')
     setShowNew(false)
     setNc(emptyForm)
+    // La lista está en su pestaña; la pantalla abre en atribución, donde lo recién creado no se ve (ficha C-20).
+    setView('campaigns')
     load()
   }
 

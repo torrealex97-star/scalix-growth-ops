@@ -1,21 +1,15 @@
 import { construirBriefing, type EntradaBriefing } from '@/lib/closer/briefing'
 
-// Briefing de la llamada: de dónde viene, qué contestó, qué le preocupa y qué palancas tocar. Se
-// calcula solo con lo que ya hay en la cita (sin consultas nuevas); si no hay nada, no se pinta.
-
-const NIVEL: Record<string, string> = { alto: 'Lead alto', medio: 'Lead medio', bajo: 'Lead bajo' }
+// Briefing de la llamada: de dónde viene, qué le preocupa y qué palancas tocar. Se calcula solo con lo que
+// ya hay en la cita (sin consultas nuevas). Las respuestas y el nivel del lead ya los enseña la tarjeta justo encima.
 
 export function BriefingCloser({ entrada }: { entrada: EntradaBriefing }) {
   const b = construirBriefing(entrada)
   if (!b.conDatos) return null
+  if (!b.angulo.anuncio && !b.angulo.campana && !b.palancas.length && !b.objeccionesPrevias.length) return null
   return (
     <section aria-label="Briefing de la llamada" className="rounded-lg border border-border bg-card p-4">
-      <div className="flex items-baseline justify-between gap-3">
-        <h3 className="text-sm font-semibold text-foreground">Briefing de la llamada</h3>
-        {b.leadNivel && NIVEL[b.leadNivel] && (
-          <span className="text-xs text-muted-foreground">{NIVEL[b.leadNivel]}</span>
-        )}
-      </div>
+      <h3 className="text-sm font-semibold text-foreground">Briefing de la llamada</h3>
 
       {(b.angulo.anuncio || b.angulo.campana) && (
         <p className="mt-2 text-sm text-muted-foreground">
@@ -50,22 +44,6 @@ export function BriefingCloser({ entrada }: { entrada: EntradaBriefing }) {
             ))}
           </ul>
         </div>
-      )}
-
-      {b.situacion.length > 0 && (
-        <details className="mt-3 text-sm">
-          <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Lo que contestó ({b.situacion.length})
-          </summary>
-          <dl className="mt-2 space-y-1.5">
-            {b.situacion.map((r, i) => (
-              <div key={i}>
-                <dt className="text-xs text-muted-foreground">{r.pregunta}</dt>
-                <dd className="text-foreground">{r.respuesta}</dd>
-              </div>
-            ))}
-          </dl>
-        </details>
       )}
     </section>
   )

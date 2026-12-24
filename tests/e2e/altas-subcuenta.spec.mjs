@@ -219,8 +219,8 @@ test.describe('Altas: se guardan en la subcuenta abierta', () => {
 
     const crear = async (page, campana) => {
       creadas.push(campana)
-      // La pantalla abre en atribución: la tabla está en la pestaña «Campañas».
-      await page.goto(`/${tenant}/marketing/adquisicion/campanas?view=campaigns`)
+      // Se entra por atribución, la pestaña inicial: al crear, la pantalla pasa sola a «Campañas» (ficha C-20).
+      await page.goto(`/${tenant}/marketing/adquisicion/campanas`)
       await page.getByRole('button', { name: 'Nueva campaña' }).first().click()
       await page.getByPlaceholder('Nombre de la campaña').fill(campana)
       // Las etiquetas de este formulario no están unidas a su campo: se llega por el hermano.
