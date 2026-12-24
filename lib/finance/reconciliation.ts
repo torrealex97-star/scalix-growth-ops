@@ -18,6 +18,8 @@ export type ConciliacionRow = {
   customer: string | null
   email: string | null
   saleId: string | null
+  /** Para abrir la ficha de la persona. Solo si la venta está identificada. */
+  contactId?: string | null
   collectionId: string | null
   internalAmount: number | null
   status: ConciliacionStatus
@@ -31,7 +33,7 @@ type CollectionForReconciliation = {
   status: string
   payment_method: string | null
   collected_at: string | null
-  sales: { contacts: { full_name: string | null; email: string | null } | null } | null
+  sales: { contacts: { id: string; full_name: string | null; email: string | null } | null } | null
 }
 
 type RefundForReconciliation = {
@@ -57,7 +59,7 @@ export async function buildConciliacion(
   ] = await Promise.all([
     sb
       .from('collections')
-      .select('id,sale_id,gross_amount,status,payment_method,collected_at,sales(contacts(full_name,email))')
+      .select('id,sale_id,gross_amount,status,payment_method,collected_at,sales(contacts(id,full_name,email))')
       .eq('tenant_id', tenantId)
       .order('collected_at', { ascending: false })
       .limit(1000),
@@ -246,6 +248,9 @@ export async function buildConciliacion(
         : 'Registro de plataforma sin cobro asociado',
     })
   }
+
+  const contactoDeVenta = new Map(allCollections.map((c) => [c.sale_id, c.sales?.contacts?.id ?? null]))
+  for (const r of rows) r.contactId = r.saleId ? (contactoDeVenta.get(r.saleId) ?? null) : null
 
   const summary = {
     total: rows.length,

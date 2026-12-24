@@ -2,11 +2,17 @@
 
 import { Skeleton } from '@/components/ui/skeleton'
 
+import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
-import { useTenantId } from '@/lib/tenant-context'
+import { Bar, BarChart, ResponsiveContainer } from 'recharts'
+import { TONO, sinDecimales } from '@/components/cobros/tabla'
+import { Aviso } from '@/components/marketing/graficas'
+import { Degradado, EjeX, EjeY, Globo, Rejilla } from '@/components/os/grafica'
+import { Button } from '@/components/ui/button'
+import { useTenant, useTenantId } from '@/lib/tenant-context'
 import { createClient } from '@/lib/supabase/client'
-import { TrendingUp, Download } from 'lucide-react'
-import { formatCurrency } from '@/lib/utils'
+import { Download } from 'lucide-react'
+import { cn, formatCurrency, formatNumber } from '@/lib/utils'
 import { useCartera } from '@/components/cobros/useCartera'
 import { diasDeRetraso } from '@/lib/payments/cartera'
 import { downloadCSV } from '@/lib/filters/period'
@@ -26,6 +32,7 @@ const WINDOWS = [30, 60, 90] as const
 const num = (x: number | string | null | undefined) => Number(x ?? 0)
 
 export default function ProyeccionPage() {
+  const tenant = useTenant()
   const tenantId = useTenantId()
   const cartera = useCartera()
   const [loadingComisiones, setLoading] = useState(true)
@@ -99,7 +106,34 @@ export default function ProyeccionPage() {
       })
       .reduce((a, i) => a + i.falta, 0)
 
-    return { buckets, overdue }
+    // Lo que vence cada semana de las próximas trece (90 días); lo vencido va aparte, nunca mezclado con lo previsto.
+    const semanas = Array.from({ length: 13 }, (_, n) => ({ n, importe: 0, cuotas: 0 }))
+    let sinFecha = 0
+    for (const i of installments) {
+      const dd = daysFromNow(i.vence)
+      if (dd === null) sinFecha += i.falta
+      else if (dd >= 0 && dd <= 90) {
+        const s = semanas[Math.min(12, Math.floor(dd / 7))]
+        s.importe += i.falta
+        s.cuotas += 1
+      }
+    }
+    const inicio = new Date(`${hoy}T12:00:00`)
+    const dia = (n: number) => {
+      const d = new Date(inicio)
+      d.setDate(d.getDate() + n)
+      return d.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })
+    }
+    return {
+      buckets,
+      overdue,
+      sinFecha,
+      semanas: semanas.map((s) => ({
+        ...s,
+        label: dia(s.n * 7),
+        hasta: dia(s.n === 12 ? 90 : s.n * 7 + 6),
+      })),
+    }
   }, [installments, commissions, hoy])
 
   const handleExport = () => {
@@ -112,26 +146,19 @@ export default function ProyeccionPage() {
     downloadCSV('proyeccion_cuotas.csv', ['Vencimiento', 'Alumno', 'Falta por cobrar', 'Estado'], rows)
   }
 
+  const [en30, en60, en90] = proj.buckets
   return (
-    <div className="dashboard-surface space-y-5 max-w-4xl">
-      <div className="flex items-end justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-brand-500/10 flex items-center justify-center">
-            <TrendingUp className="w-5 h-5 text-brand-400" />
-          </div>
-          <div>
-            <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">Proyección de caja</h1>
-            <p className="text-muted-foreground text-sm mt-1">
-              Cobros previstos a 30/60/90 días desde cuotas pendientes
-            </p>
-          </div>
+    <div className="dashboard-surface space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">Proyección de caja</h1>
+          <p className="text-muted-foreground text-sm mt-1">
+            Lo que debería entrar en los próximos 90 días si los clientes pagan sus cuotas
+          </p>
         </div>
-        <button
-          onClick={handleExport}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border bg-card text-foreground border-border hover:border-border"
-        >
-          <Download className="w-3.5 h-3.5" /> Exportar CSV
-        </button>
+        <Button variant="outline" onClick={handleExport} disabled={loading || fuentesEnError.length > 0}>
+          <Download /> Exportar CSV
+        </Button>
       </div>
 
       {fuentesEnError.length > 0 && (
@@ -144,51 +171,118 @@ export default function ProyeccionPage() {
       )}
 
       {loading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          {Array.from({ length: 3 }).map((_, i) => (
-            <Skeleton key={i} className="h-28 border border-border" />
-          ))}
+        <div className="space-y-4" aria-busy>
+          <Skeleton className="h-80" />
+          <Skeleton className="h-40" />
         </div>
-      ) : fuentesEnError.length > 0 ? null : (
+      ) : fuentesEnError.length > 0 ? null : installments.length === 0 ? (
+        <div className="dashboard-card p-10 text-center text-sm">
+          <p>No hay cuotas por cobrar apuntadas.</p>
+          <p className="mt-1 text-muted-foreground">
+            No quiere decir que nadie deba nada: solo aparecen las ventas con su calendario de cuotas.
+          </p>
+        </div>
+      ) : (
         <>
           {proj.overdue > 0 && (
-            <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-sm text-amber-200">
-              Cuotas ya vencidas pendientes de cobro: <strong>{formatCurrency(proj.overdue)}</strong> (incluidas en
-              todas las ventanas)
-            </div>
+            <Aviso
+              titulo={`${sinDecimales(proj.overdue)} ya deberían haber entrado`}
+              accion={
+                <Link href={`/${tenant}/finanzas/morosidad`} className="text-sm text-brand-400 hover:underline">
+                  Ver quién debe
+                </Link>
+              }
+            >
+              Son cuotas vencidas. Están sumadas en los totales, pero no en las barras.
+            </Aviso>
           )}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            {proj.buckets.map((b) => (
-              <div key={b.w} className="dashboard-card p-4">
-                <p className="text-xs uppercase tracking-wider text-muted-foreground">Próximos {b.w} días</p>
-                <p className="text-2xl font-bold text-emerald-400 mt-2">{formatCurrency(b.cobros)}</p>
-                <p className="text-xs text-muted-foreground mt-1">Cobros previstos</p>
-                <div className="mt-3 pt-3 border-t border-border space-y-1 text-xs">
-                  <div className="flex justify-between text-muted-foreground">
-                    <span>− Comisiones a liquidar</span>
-                    <span>{formatCurrency(b.comisiones)}</span>
-                  </div>
-                  <div className="flex justify-between text-foreground font-medium">
-                    <span>Neto proyectado</span>
-                    <span>{formatCurrency(b.neto)}</span>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
+          <section className="dashboard-card p-5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="text-sm font-semibold">Qué vence cada semana</h2>
+              <span className="text-xs text-muted-foreground">próximos 90 días</span>
+            </div>
+            <div className="mt-5 h-60" aria-hidden>
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={proj.semanas} margin={{ top: 8, right: 4, bottom: 0, left: 0 }}>
+                  <defs>
+                    <Degradado id="proy-semanas" color={TONO.marca} barra />
+                  </defs>
+                  <Rejilla />
+                  <EjeX dataKey="label" />
+                  <EjeY width={52} tickFormatter={(v: number) => formatNumber(v, { notation: 'compact' })} />
+                  <Globo
+                    barras
+                    formato={(v, _n, p) => {
+                      const n = (p as { cuotas?: number }).cuotas ?? 0
+                      return `${sinDecimales(v)} · ${n === 1 ? '1 cuota' : `${n} cuotas`}`
+                    }}
+                    etiqueta={(l, p) => `Del ${l} al ${(p as { hasta?: string }).hasta ?? ''}`}
+                    colores={{ Vence: TONO.marca }}
+                  />
+                  <Bar
+                    dataKey="importe"
+                    name="Vence"
+                    fill="url(#proy-semanas)"
+                    radius={[4, 4, 0, 0]}
+                    maxBarSize={34}
+                    isAnimationActive={false}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </section>
 
-          {installments.length === 0 && (
-            <div className="dashboard-card p-10 text-center">
-              <TrendingUp className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
-              <p className="text-muted-foreground">
-                No hay cuotas pendientes registradas. Esto no acredita ausencia de deuda: la proyección depende de que
-                los planes de pago estén completos.
-              </p>
-              <p className="text-muted-foreground text-sm mt-1">
-                Las ventas a plazos generan cuotas esperadas que alimentan esta proyección.
-              </p>
-            </div>
-          )}
+          <div className="dashboard-card overflow-x-auto">
+            <table className="w-full min-w-[520px] text-sm">
+              <thead>
+                <tr className="border-b border-border text-2xs uppercase tracking-wider text-muted-foreground">
+                  <th scope="col" className="px-5 py-3 text-left font-medium">
+                    De aquí a
+                  </th>
+                  {proj.buckets.map((b) => (
+                    <th key={b.w} scope="col" className="px-5 py-3 text-right font-medium">
+                      {b.w} días
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {(
+                  [
+                    ['Debería entrar', en30.cobros, en60.cobros, en90.cobros],
+                    ['Comisiones que pagar', -en30.comisiones, -en60.comisiones, -en90.comisiones],
+                    ['Te queda', en30.neto, en60.neto, en90.neto],
+                  ] as const
+                ).map(([nombre, ...v], i) => (
+                  <tr
+                    key={nombre}
+                    className={cn('border-b border-border/50 last:border-0', i === 2 && 'bg-foreground/[0.03]')}
+                  >
+                    <th scope="row" className={cn('px-5 py-3 text-left', i === 2 ? 'font-semibold' : 'font-normal')}>
+                      {nombre}
+                    </th>
+                    {v.map((n, k) => (
+                      <td
+                        key={k}
+                        className={cn(
+                          'px-5 py-3 text-right whitespace-nowrap tabular-nums',
+                          i === 1 && 'text-muted-foreground',
+                          i === 2 && 'text-base font-semibold',
+                          i === 2 && n < 0 && 'text-red-400'
+                        )}
+                      >
+                        {formatCurrency(n || 0)}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="border-t border-border px-5 py-3 text-xs text-muted-foreground">
+              Cada columna incluye la anterior. No resta sueldos, publicidad ni otros gastos, ni cuenta ventas nuevas.
+              {proj.sinFecha > 0 && ` Hay ${sinDecimales(proj.sinFecha)} en cuotas sin fecha que no están aquí.`}
+            </p>
+          </div>
         </>
       )}
     </div>

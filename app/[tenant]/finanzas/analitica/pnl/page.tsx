@@ -5,10 +5,9 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useEffect, useMemo, useState } from 'react'
 import { useTenantId } from '@/lib/tenant-context'
 import { createClient } from '@/lib/supabase/client'
-import { Receipt } from 'lucide-react'
 import { lastNMonths, monthLabel } from '@/lib/analytics'
 import { metodoDePlan } from '@/lib/metrics/agregados'
-import { formatCurrency } from '@/lib/utils'
+import { cn, formatCurrency, formatPercent } from '@/lib/utils'
 import { computeMonthlyPnl, FINANCE_QUERY_ROW_CAP } from '@/lib/finance/pnl'
 
 type SaleRow = {
@@ -43,45 +42,50 @@ function nowYm() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
 }
 
-function Line({
-  label,
-  value,
-  bold = false,
-  border = false,
-  indent = false,
-  negative = false,
+function Linea({
+  nombre,
+  nota,
+  importe,
+  base,
+  hija,
+  total,
+  resultado,
 }: {
-  label: string
-  value: string
-  bold?: boolean
-  border?: boolean
-  indent?: boolean
-  negative?: boolean
+  nombre: string
+  nota?: string
+  importe: number
+  /** Ingresos netos: sin ellos (o a cero) no hay porcentaje que dar. */
+  base?: number
+  hija?: boolean
+  total?: boolean
+  resultado?: boolean
 }) {
+  const valor = importe || 0 // -0 se pintaría «-0,00 €»
   return (
-    <div
-      className={`flex items-center justify-between py-2.5 ${border ? 'border-t border-border mt-1 pt-3' : ''} ${
-        indent ? 'pl-4' : ''
-      }`}
+    <tr
+      className={cn(
+        'border-b border-border/50 last:border-0',
+        (total || resultado) && 'bg-foreground/[0.03] font-semibold'
+      )}
     >
-      <span className={`${bold ? 'text-foreground font-semibold' : 'text-foreground'} text-sm`}>{label}</span>
-      <span
-        className={`${bold ? 'text-foreground font-semibold' : 'text-foreground'} text-sm tabular-nums ${
-          negative ? 'text-red-400' : ''
-        }`}
+      <th scope="row" className={cn('px-5 py-2.5 text-left', !total && !resultado && 'font-normal', hija && 'pl-9')}>
+        <span className={cn(hija && 'text-muted-foreground')}>{nombre}</span>
+        {nota && <span className="ml-1.5 text-xs text-muted-foreground">· {nota}</span>}
+      </th>
+      <td
+        className={cn(
+          'px-3 py-2.5 text-right whitespace-nowrap tabular-nums',
+          resultado && 'text-lg',
+          resultado && valor < 0 && 'text-red-400',
+          hija && valor === 0 && 'text-muted-foreground'
+        )}
       >
-        {value}
-      </span>
-    </div>
-  )
-}
-
-function PctLine({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex items-center justify-between py-1.5 pl-4">
-      <span className="text-xs text-muted-foreground">{label}</span>
-      <span className="text-xs text-muted-foreground tabular-nums">{value}</span>
-    </div>
+        {formatCurrency(valor)}
+      </td>
+      <td className="px-5 py-2.5 text-right tabular-nums text-muted-foreground">
+        {base && base > 0 ? formatPercent((Math.abs(valor) / base) * 100 * (valor < 0 && resultado ? -1 : 1), 1) : ''}
+      </td>
+    </tr>
   )
 }
 
@@ -182,26 +186,19 @@ export default function PnlPage() {
     [sales, collections, refunds, expenses, commissions, ym]
   )
 
-  const pct = (v: number | null) => (v === null || !isFinite(v) ? '—' : `${(v * 100).toFixed(1)}%`)
-  const money = (v: number) => formatCurrency(v)
+  const pct = (v: number | null) => (v === null || !isFinite(v) ? '—' : formatPercent(v * 100, 1))
 
   return (
-    <div className="dashboard-surface space-y-5 max-w-3xl">
+    <div className="dashboard-surface space-y-5 max-w-4xl">
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-brand-500/10 flex items-center justify-center">
-            <Receipt className="w-5 h-5 text-brand-400" />
-          </div>
-          <div>
-            <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">
-              I&amp;G — Ingresos y Gastos
-            </h1>
-            <p className="text-muted-foreground text-sm mt-1">
-              Cuenta de resultados mensual del libro interno. Incluye cobros de ventas anteriores; no es la caja
-              consolidada con Stripe.
-            </p>
-          </div>
+        <div className="max-w-2xl">
+          <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">
+            I&amp;G — Ingresos y Gastos
+          </h1>
+          <p className="text-muted-foreground text-sm mt-1">
+            La cuenta del mes, línea a línea, con los cobros apuntados en la app
+          </p>
         </div>
         <label className="flex items-center gap-2 text-sm">
           <span className="text-muted-foreground">Mes</span>
@@ -235,45 +232,48 @@ export default function PnlPage() {
           ))}
         </div>
       ) : fuentesEnError.length > 0 ? null : (
-        <div className="dashboard-card p-6 divide-y divide-border">
-          <Line label="Facturación" value={money(pnl.contractedRevenue)} />
-          <Line label="Cobros brutos (libro interno)" value={money(pnl.grossRevenue)} />
-          <PctLine label="Cobros del periodo / Facturación del periodo" value={pct(pnl.realizedCr)} />
-          <Line label="(−) Devoluciones" value={`− ${money(pnl.totalRefunds)}`} negative />
-          <Line label="(−) Descuentos" value={`− ${money(pnl.totalDiscounts)}`} negative />
-          <Line label="Ingresos netos (libro interno)" value={money(pnl.netRevenue)} bold border />
-
-          <Line label="Costes directos (COGS)" value={`− ${money(pnl.cogs)}`} negative />
-          <Line label="Margen bruto en euros" value={money(pnl.grossProfit)} bold border />
-          <PctLine label="Margen" value={pct(pnl.grossMargin)} />
-
-          <Line
-            label="Comisiones"
-            value={`${pnl.comisiones < 0 ? '+' : '−'} ${money(Math.abs(pnl.comisiones))}`}
-            indent
-            negative={pnl.comisiones >= 0}
-          />
-          <Line label="Salarios" value={`− ${money(pnl.salarios)}`} indent negative />
-          <Line label="Inversión publicitaria" value={`− ${money(pnl.adspend)}`} indent negative />
-          <Line label="Software" value={`− ${money(pnl.software)}`} indent negative />
-          <Line label="Comisiones plataforma" value={`− ${money(pnl.platformFees)}`} indent negative />
-          <Line label="Otros" value={`− ${money(pnl.otros)}`} indent negative />
-          <Line label="Gastos operativos" value={money(pnl.totalOpex)} bold border />
-
-          <div className="py-4">
-            <p className="text-sm text-muted-foreground">Resultado antes de impuestos · libro interno</p>
-            <p
-              className={`font-display text-2xl font-semibold ${pnl.preTaxProfit >= 0 ? 'text-emerald-400' : 'text-red-400'}`}
-            >
-              {pnl.preTaxProfit > 0 ? '+' : ''}
-              {money(pnl.preTaxProfit)}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {pnl.preTaxProfit > 0 ? 'Positivo' : pnl.preTaxProfit < 0 ? 'Negativo' : 'Equilibrado'}
-            </p>
-          </div>
-          <PctLine label="Margen" value={pct(pnl.preTaxMargin)} />
-          <PctLine label="ROI" value={pct(pnl.roi)} />
+        <div className="dashboard-card overflow-x-auto">
+          <table className="w-full text-sm">
+            <caption className="sr-only">Ingresos y gastos de {monthLabel(ym)}</caption>
+            <thead>
+              <tr className="border-b border-border text-2xs uppercase tracking-wider text-muted-foreground">
+                <th scope="col" className="px-5 py-3 text-left font-medium">
+                  Concepto
+                </th>
+                <th scope="col" className="px-3 py-3 text-right font-medium">
+                  Importe
+                </th>
+                <th
+                  scope="col"
+                  className="px-5 py-3 text-right font-medium"
+                  title="Qué parte es de lo que entró, quitadas devoluciones y descuentos"
+                >
+                  % de lo que entra
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <Linea nombre="Vendido en el mes" nota="aún sin cobrar del todo" importe={pnl.contractedRevenue} />
+              <Linea nombre="Cobrado" importe={pnl.grossRevenue} />
+              <Linea nombre="Devoluciones" importe={-pnl.totalRefunds} hija />
+              <Linea nombre="Descuentos" importe={-pnl.totalDiscounts} hija />
+              <Linea nombre="Ingresos netos" importe={pnl.netRevenue} base={pnl.netRevenue} total />
+              <Linea nombre="Costes directos (COGS)" importe={-pnl.cogs} base={pnl.netRevenue} hija />
+              <Linea nombre="Margen bruto" importe={pnl.grossProfit} base={pnl.netRevenue} total />
+              <Linea nombre="Comisiones del equipo" importe={-pnl.comisiones} base={pnl.netRevenue} hija />
+              <Linea nombre="Sueldos" importe={-pnl.salarios} base={pnl.netRevenue} hija />
+              <Linea nombre="Publicidad" importe={-pnl.adspend} base={pnl.netRevenue} hija />
+              <Linea nombre="Herramientas" importe={-pnl.software} base={pnl.netRevenue} hija />
+              <Linea nombre="Pasarelas de pago" importe={-pnl.platformFees} base={pnl.netRevenue} hija />
+              <Linea nombre="Otros" nota="incluye eventos" importe={-pnl.otros} base={pnl.netRevenue} hija />
+              <Linea nombre="Gastos operativos" importe={-pnl.totalOpex} base={pnl.netRevenue} total />
+              <Linea nombre="Resultado antes de impuestos" importe={pnl.preTaxProfit} base={pnl.netRevenue} resultado />
+            </tbody>
+          </table>
+          <p className="border-t border-border px-5 py-3 text-xs text-muted-foreground">
+            Cobrado frente a vendido: {pct(pnl.realizedCr)} (los cobros incluyen cuotas de ventas anteriores). Por cada
+            euro gastado se ganan {pnl.roi === null ? '—' : formatCurrency(pnl.roi)}.
+          </p>
         </div>
       )}
     </div>

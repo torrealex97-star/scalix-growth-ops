@@ -1,12 +1,13 @@
 'use client'
 
+import { TablaFacturas, nombreCategoria } from '@/components/finanzas/TablaFacturas'
 import { QueQueda } from '@/components/finanzas/QueQueda'
 import { Skeleton } from '@/components/ui/skeleton'
 
 import { useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { ExternalLink, Download } from 'lucide-react'
-import { formatCurrency, formatDate } from '@/lib/utils'
+import { Download } from 'lucide-react'
+import { formatCurrency } from '@/lib/utils'
 import { lastNMonths, monthLabel } from '@/lib/analytics'
 import { computeMonthlyPnl, FINANCE_QUERY_ROW_CAP, type PnlSaleRow, type PnlCommissionRow } from '@/lib/finance/pnl'
 import { useTenantId } from '@/lib/tenant-context'
@@ -40,17 +41,6 @@ const ymOf = (d: string | null | undefined) => (d ? String(d).slice(0, 7) : '')
 function nowYm() {
   const d = new Date()
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
-}
-
-const CATEGORY_LABELS: Record<string, string> = {
-  publicidad: 'Publicidad',
-  sueldos: 'Sueldos',
-  comisiones: 'Comisiones',
-  herramientas: 'Herramientas',
-  eventos: 'Eventos',
-  cogs: 'COGS',
-  impuestos: 'Impuestos',
-  otros: 'Otros',
 }
 
 // --- Utilidades CSV ---
@@ -212,14 +202,14 @@ export default function GestoriaPage() {
 
   const exportInvoicesCsv = () => {
     const rows: string[][] = [
-      ['Concepto', 'Proveedor', 'Categoria', 'Importe', 'Fecha', 'Enlace factura'],
+      ['Concepto', 'Proveedor', 'Categoria', 'Importe', 'Fecha', 'Archivo'],
       ...monthInvoices.map((e) => [
         e.concept || '',
         e.counterparty || '',
-        CATEGORY_LABELS[e.category] || e.category,
+        nombreCategoria(e.category),
         num(e.amount).toFixed(2),
         e.expense_date || '',
-        e.invoice_url || '',
+        e.invoice_url?.split('/').pop() || '',
       ]),
     ]
     downloadCsv(`facturas_${ym}.csv`, rows)
@@ -321,55 +311,7 @@ export default function GestoriaPage() {
                 <Download className="w-3.5 h-3.5 text-brand-400" /> Exportar CSV
               </button>
             </div>
-            <div className="bg-card/50 border border-border rounded-lg overflow-hidden">
-              {monthInvoices.length === 0 ? (
-                <div className="p-8 text-center text-muted-foreground text-sm">
-                  No hay facturas registradas para este mes
-                </div>
-              ) : (
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-border text-left text-xs text-muted-foreground uppercase tracking-wide">
-                      <th className="px-4 py-3 font-medium">Concepto</th>
-                      <th className="px-4 py-3 font-medium">Proveedor</th>
-                      <th className="px-4 py-3 font-medium">Categoría</th>
-                      <th className="px-4 py-3 font-medium">Importe</th>
-                      <th className="px-4 py-3 font-medium">Fecha</th>
-                      <th className="px-4 py-3 font-medium">Factura</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {monthInvoices.map((e) => (
-                      <tr key={e.id} className="border-b border-border/50 hover:bg-card/50">
-                        <td className="px-4 py-3 text-foreground">{e.concept}</td>
-                        <td className="px-4 py-3 text-muted-foreground">{e.counterparty || '—'}</td>
-                        <td className="px-4 py-3">
-                          <span className="text-xs px-2 py-1 rounded bg-muted text-foreground">
-                            {CATEGORY_LABELS[e.category] || e.category}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-foreground font-medium">{fmt(num(e.amount))}</td>
-                        <td className="px-4 py-3 text-muted-foreground">{formatDate(e.expense_date)}</td>
-                        <td className="px-4 py-3">
-                          {e.invoice_url ? (
-                            <a
-                              href={e.invoice_url}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="text-xs text-brand-400 hover:text-brand-300 inline-flex items-center gap-1"
-                            >
-                              Ver/Descargar <ExternalLink className="w-3 h-3" />
-                            </a>
-                          ) : (
-                            <span className="text-xs text-muted-foreground">—</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
+            <TablaFacturas facturas={monthInvoices} vacio="No hay facturas registradas para este mes" />
           </div>
         </>
       )}
