@@ -82,6 +82,12 @@ test('migración del manager: crea y edita, no borra, no toca gastos ni contrato
   assert.doesNotMatch(sql.replaceAll('(SELECT public.get_my_role())', ''), /get_my_role/, 'rol siempre en InitPlan')
 })
 
+test('«Nueva campaña» solo sale a quien la base de datos deja crearla: no a adscripción', () => {
+  const p = leer('app/[tenant]/marketing/adquisicion/campanas/page.tsx')
+  assert.match(p, /\['admin', 'director', 'manager', 'marketing'\]\.includes\(sesion\.rol/)
+  assert.match(p, /\{puedeCrear && \(\s*<button\s+onClick=\{\(\) => setShowNew\(true\)\}/)
+})
+
 test('customer success: ve contratos de alumnos, nunca los de equipo', () => {
   const menu = visibleNavItems(makeNavFilter('csm')).map((i) => i.href)
   assert.ok(allowedPrefixesFor('csm')?.includes('/contratos'))

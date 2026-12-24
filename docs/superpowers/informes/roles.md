@@ -218,9 +218,46 @@ Sin SOP. La app le da campañas, atribución y salud de datos. No se diseña nad
 | 6 | Facturación y cobro | Manda `docs/MONEY.md`: son distintos |
 | 7 | Triager | Resuelta: es un setter por llamada |
 
+## Un caso de principio a fin: del anuncio a la comisión
+
+Hecho el 2026-12-24 con el código [App] y totales agregados de producción (solo lectura). Las cifras se dieron al dueño
+en el chat: este repo es público y no llevan sitio aquí.
+
+| Relevo | Qué pasa hoy | Se conserva |
+|---|---|---|
+| Anuncio → contacto | Una parte importante de los contactos llega sin origen. No se ha comprobado cuántos son importados o manuales | A medias |
+| Contacto → cita | La cita casi nunca lleva setter. Su trabajo no se le puede medir ni pagar | No |
+| Cita → resultado | Quedan citas pasadas sin asistencia marcada, y asistidas sin decir si hubo oferta | A medias |
+| Resultado → venta | Marcar «Venta» **no abre el alta**. Hay que ir a Ventas, crearla y volver a buscar a la persona. Hay llamadas marcadas como venta sin venta, y muchas ventas cuya cita no quedó marcada como venta | No |
+| Venta → contrato | Se genera y envía al crearla. La mayoría de ventas no lo tiene enlazado; no se ha comprobado cuántas son importadas | A medias |
+| Cobro → comisión | Correcto. Los cobros sin comisión revisados son de una persona exenta (`docs/MONEY.md` D9) | Sí |
+
+## Pasos de la tarea principal de cada rol
+
+INSPECTED: contados leyendo el código, no usando la app. Un paso es un clic, una pantalla o un dato escrito.
+
+| Rol | Tarea | Hoy | Dónde se atasca |
+|---|---|---|---|
+| Closer | Cerrar la llamada y registrar la venta | Marcar «Venta» y, aparte, 4 pantallas de alta | Dos trabajos separados y busca dos veces a la misma persona. «¿Siguiente reunión?» guarda sí o no, **sin fecha** |
+| Setter | Saber a quién escribir ahora | Agendas, Pipeline, Contactos y Conversaciones, por separado | No hay una cola única. En Dashboard solo ve citas, no leads |
+| Triager | Lo mismo, por llamada | Agendas y Contactos | Sin panel, sin lista de llamadas y sin comisiones |
+| Cold caller | Siguiente llamada | Llamadas → resultado: 2 pasos | Es el mejor resuelto: lista ordenada y recordatorio con fecha |
+| Media buyer | Decidir si escalar un anuncio | Campañas y luego Atribución | Gasto en una y ventas en otra. Con un setter vacío y sin origen, la conclusión no es fiable |
+| Editor | Saber qué pieza empezar | Contenido | Ve 5 entradas de Instagram y Contenido aparece dos veces |
+| Customer success | Atender a quien espera | Atención → contacto o tarea: 2 pasos | Bien resuelto para alumnos en riesgo. No cubre respuesta de soporte en menos de 2 h |
+| Cobros | Seguir un impago | Morosidad → marcar | Tres botones de estado. No puede anotar intento, canal ni hora desde ahí; la nota está en otra pantalla que no está en su menú |
+| Gestoría | Reunir facturas | — | **Tiene permiso para Facturas y Gestoría, pero no salen en su menú** |
+| Colaboradora | Ver lo suyo | Dashboard | Bien resuelto |
+| Manager | A quién ayudar hoy | 87 entradas de menú | Demasiadas para encontrar nada |
+
+## Formación: casi vacía
+
+Leída el 2026-12-24. Solo hay un curso, para colaboradoras. Closer, setter, customer success y el resto abren Formación y
+no encuentran nada. Los SOPs existen en el Drive.
+
 ## Límites
 
-- El contenido de Formación no se ha podido leer: la conexión no tiene permiso sobre esas tablas. Si ya hay SOPs ahí, pueden cambiar estas fichas.
+- Formación, leída el 2026-12-24: solo hay un curso, para colaboradoras.
 - Leídos solo en parte: manual de objeciones, SOP de webinars, plan maestro, manual de marca y las skills de ventas y guion.
 - Sin leer: el playbook operativo de nurturing, un segundo SOP de agendamiento, el prompt del setter con IA y las skills de secuencias, VSL y producto.
-- Falta de la tarea 2 del plan: contar los pasos de la tarea principal de cada rol y seguir un caso de anuncio a comisión.
+- El recorrido y los pasos se han contado en el código, no usando la app.

@@ -54,8 +54,7 @@ colaboradora · adscripción.
 | 6 · Avisos (C-08, C-09)   | Aprobados y construidos. Falta pasar la prueba en navegador     |
 | 7 · Cierre                | Sin empezar                                                     |
 
-Fichas nuevas: C-11 a C-16 construidas, con sus dos migraciones aplicadas en producción el 2026-12-24. Queda decidir si
-adscripción deja de ver «Nueva campaña» (C-11).
+Fichas nuevas: C-11 a C-16 construidas, con sus dos migraciones aplicadas en producción el 2026-12-24. C-17 (menú de gestoría) y C-18 (de la llamada a la venta), pendientes de aprobar la imagen.
 
 **El dueño pide un resumen del plan, lo hecho y lo que falta en cada mensaje.**
 
@@ -98,8 +97,8 @@ pasos 2 a 6 y los SOPs guardados en la sección Formación de la app. Los bloque
       SOPs del Drive sobre agendamiento, evergreen, webinars y equipo.
 - [ ] **Step 2:** Para cada rol, listar lo que ve hoy (`ROLE_ALLOWED_PREFIXES` y `NAV_PAGES` en
       `lib/auth/permissions.ts`) y describir un día normal, hora a hora, con las pantallas que abriría.
-- [ ] **Step 3:** Contar los pasos de su tarea principal hoy, desde que entra hasta que la termina.
-- [ ] **Step 4:** Seguir un caso de anuncio a comisión y anotar cada relevo donde se pierde o se vuelve a escribir un dato.
+- [x] **Step 3:** Contar los pasos de su tarea principal hoy, desde que entra hasta que la termina.
+- [x] **Step 4:** Seguir un caso de anuncio a comisión y anotar cada relevo donde se pierde o se vuelve a escribir un dato.
 - [x] **Step 5:** Presentar al dueño las fichas con un máximo de cinco preguntas sobre hipótesis que cambien el diseño.
       Corregir con sus respuestas.
 - [ ] **Step 6:** Commit: `docs(bloque-0): fichas de rol`.

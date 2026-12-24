@@ -82,8 +82,8 @@ van juntas.
 - **Alcance de la migración:** crear y editar; no borrar. En contratos, solo los de alumno. Gastos no se toca. Además le
   deja **ver** las piezas de contenido, que hoy tampoco puede. Ensayada con reversión antes de aplicarla.
 - **Gasto de sus campañas:** aprobado; se apunta solo, como el de marketing. Sigue sin poder editar gastos.
-- **Decisión:** opción A aprobada para el manager el 2026-12-24. Migración **aplicada en producción** el mismo día. Lo de
-  adscripción sigue pendiente.
+- **Decisión:** opción A aprobada para el manager el 2026-12-24. Migración **aplicada en producción** el mismo día. «Nueva campaña»
+  oculta a adscripción y a cualquier rol al que la base de datos se la rechaza: aprobado y construido, sin publicar.
 
 ## C-12 · El editor puede guardar un guion como idea
 
@@ -148,3 +148,25 @@ van juntas.
 - **Después:** el botón no sale en campañas de Meta, porque ya se apuntan solas.
 - **Imagen:** ![Antes y después de C-16](img/c-16.png)
 - **Decisión:** imagen aprobada el 2026-12-24. Construido, sin publicar.
+
+## C-17 · Gestoría no ve Facturas en su menú
+
+- **Quién:** gestoría.
+- **Antes:** tiene permiso para Facturas y para el export, pero cuelgan de «Gastos & Facturas», cuyo enlace es Gastos, que
+  no puede abrir. Al ocultarse el grupo, se ocultan las dos.
+- **Después:** ve el grupo «Facturas y gestoría» con esas dos pantallas. Gastos sigue sin salirle.
+- **Resto de roles:** su menú no cambia.
+- **Imagen:** ![Antes y después de C-17](img/c-17.png)
+- **Decisión:** idea aprobada el 2026-12-24; pendiente de aprobar la imagen.
+
+## C-18 · De la llamada a la venta sin volver a buscar
+
+- **Quién:** closer y dirección; también setter si marca la llamada y puede registrar ventas.
+- **Antes:** marcar «Venta» solo cambia el resultado. La venta se registra aparte, buscando otra vez a la persona, y hay
+  llamadas marcadas como venta sin venta registrada.
+- **Después:** al marcar «Venta» se abre el alta en el paso 2, con la persona y la llamada vinculadas. Si se deja a
+  medias, la llamada enseña «Falta registrar la venta» y el botón.
+- **Si ya hay venta de esa llamada:** no se abre otra alta, para no duplicarla.
+- **Dinero:** no cambia ninguna regla de `docs/MONEY.md`. Marcar «Venta» sigue sin crear la venta ni la comisión.
+- **Imagen:** ![Antes y después de C-18](img/c-18.png)
+- **Decisión:** idea aprobada el 2026-12-24; pendiente de aprobar la imagen.

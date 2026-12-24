@@ -125,6 +125,9 @@ export default function CampaignsPage() {
   const [items, setItems] = useState<Campaign[]>([])
   const [loading, setLoading] = useState(true)
   const [showNew, setShowNew] = useState(false)
+  // Los roles a los que la base de datos deja crear campañas. A adscripción se las rechazaba (ficha C-11).
+  const puedeCrear =
+    !!sesion && (sesion.isSuperAdmin || ['admin', 'director', 'manager', 'marketing'].includes(sesion.rol ?? ''))
   const [nc, setNc] = useState<NewCampaign>(emptyForm)
   const [editing, setEditing] = useState<Campaign | null>(null)
   const [qe, setQe] = useState<QuickEdit>({ adspend: '', impressions: '', clicks: '', leads_generated: '' })
@@ -672,12 +675,14 @@ export default function CampaignsPage() {
               </button>
             </div>
           )}
-          <button
-            onClick={() => setShowNew(true)}
-            className="flex w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-brand-600 px-3 py-2 text-sm text-white hover:bg-brand-500 sm:w-auto"
-          >
-            <Plus className="w-4 h-4" /> Nueva campaña
-          </button>
+          {puedeCrear && (
+            <button
+              onClick={() => setShowNew(true)}
+              className="flex w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-brand-600 px-3 py-2 text-sm text-white hover:bg-brand-500 sm:w-auto"
+            >
+              <Plus className="w-4 h-4" /> Nueva campaña
+            </button>
+          )}
         </div>
       </div>
 
