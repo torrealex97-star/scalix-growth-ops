@@ -12,6 +12,7 @@ import { construirMensajeReactivacion, PLANTILLAS_ALUMNO, secuenciaReactivacion 
 
 const ahora = new Date('2026-12-24T12:00:00Z')
 const base = {
+  seguimiento: 'leido',
   estadoVenta: 'active',
   fechaVenta: '2026-10-01',
   onboarded: true,
@@ -30,6 +31,17 @@ const toque = (dia, extra = {}) => ({
   outcome: 'enviado',
   contacted_at: `2026-12-${dia}T10:00:00Z`,
   ...extra,
+})
+
+test('si no se pudo leer el seguimiento no se inventa ninguna alerta', () => {
+  const peor = { onboarded: false, fechaVenta: '2026-10-01', diasParaAcabar: 5, motivos: [parado] }
+  assert.equal(hoy(peor).pendiente, true)
+  for (const [seguimiento, texto] of [
+    ['ilegible', 'Sin datos'],
+    ['leyendo', 'Leyendo…'],
+  ])
+    assert.deepEqual([hoy({ ...peor, seguimiento }).texto, hoy({ ...peor, seguimiento }).pendiente], [texto, false])
+  assert.equal(hoy({ seguimiento: 'ilegible', estadoVenta: 'refunded' }).grupo, 'baja')
 })
 
 test('cada alumno tiene un motivo y una acción; sin dato no hay alerta', () => {

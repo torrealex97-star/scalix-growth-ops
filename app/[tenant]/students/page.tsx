@@ -753,6 +753,8 @@ export default function StudentsPage() {
 
   const sinPasoCount = porPasoCount[SIN_PASO] ?? 0
 
+  const lectura = journeyError || seguimiento === null ? 'ilegible' : seguimiento === undefined ? 'leyendo' : 'leido'
+
   // Un motivo y una acción por alumno. Se calcula sobre el periodo entero para que las cifras no cambien al buscar.
   const hoyPorVenta = useMemo(() => {
     const ahora = new Date()
@@ -763,6 +765,7 @@ export default function StudentsPage() {
       mapa.set(
         r.id,
         hoyDeAlumno({
+          seguimiento: lectura,
           estadoVenta: r.status,
           fechaVenta: r.sale_date,
           onboarded,
@@ -777,7 +780,7 @@ export default function StudentsPage() {
       )
     }
     return mapa
-  }, [periodRows, pasoPorId, progreso, seguimiento, progressById])
+  }, [periodRows, pasoPorId, progreso, seguimiento, lectura, progressById])
 
   // Mismo NPS que KPIs de alumnos (promotores − detractores), no una media de notas.
   const nps = useMemo(() => {
@@ -910,10 +913,15 @@ export default function StudentsPage() {
       <dl className="grid grid-cols-2 overflow-hidden rounded-xl border border-border bg-border gap-px sm:grid-cols-3 lg:grid-cols-5">
         {(
           [
-            ['Alumnos activos', cifras.activos, 'text-foreground', null],
-            ['Hay que escribirles', [...hoyPorVenta.values()].filter((h) => h.pendiente).length, 'text-red-400', null],
-            ['Sin onboarding a las 48 h', cifras.sinOnboarding, 'text-amber-400', null],
-            ['Próximos a renovar', cifras.renovar, 'text-foreground', null],
+            ['Alumnos activos', journeyError ? null : cifras.activos, 'text-foreground', null],
+            [
+              'Hay que escribirles',
+              lectura === 'leido' ? [...hoyPorVenta.values()].filter((h) => h.pendiente).length : null,
+              'text-red-400',
+              null,
+            ],
+            ['Sin onboarding a las 48 h', lectura === 'leido' ? cifras.sinOnboarding : null, 'text-amber-400', null],
+            ['Próximos a renovar', journeyError ? null : cifras.renovar, 'text-foreground', null],
             [
               'Satisfacción (NPS)',
               nps.valor,
@@ -947,9 +955,10 @@ export default function StudentsPage() {
           </button>
         </div>
       )}
-      {seguimiento === null && (
+      {lectura === 'ilegible' && !loading && (
         <p role="status" className="text-xs text-amber-400">
-          No se pudo leer el seguimiento: los motivos salen solo de las ventas y no se ve el último contacto.
+          No se pudo leer el seguimiento de los alumnos: no se puede decir a quién hay que escribir. Recarga la página;
+          si sigue igual, tu rol no tiene acceso a ese dato.
         </p>
       )}
 
@@ -970,7 +979,7 @@ export default function StudentsPage() {
               aria-pressed={vista === v}
               className={`min-h-11 rounded-full px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 sm:min-h-8 ${vista === v ? 'bg-foreground text-background' : 'bg-muted text-muted-foreground hover:text-foreground'}`}
             >
-              {etiqueta} {loading ? '' : formatNumber(contarVista(v))}
+              {etiqueta} {loading || (lectura !== 'leido' && v !== 'todos') ? '' : formatNumber(contarVista(v))}
             </button>
           ))}
         <div className="flex w-full items-center gap-2 lg:ml-auto lg:w-auto">

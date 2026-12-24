@@ -11,6 +11,8 @@ export type AccionHoy = 'escribir' | 'renovar' | 'testimonio' | 'ficha'
 export type GrupoHoy = 'activo' | 'terminado' | 'baja'
 
 export type EntradaHoy = {
+  /** Paso y contactos: sin leerlos no se puede decir que alguien no ha empezado ni que nadie le ha escrito. */
+  seguimiento: 'leido' | 'leyendo' | 'ilegible'
   estadoVenta: string
   fechaVenta: string
   onboarded: boolean
@@ -62,6 +64,7 @@ export function hoyDeAlumno(e: EntradaHoy): Hoy {
     pendiente: false,
   })
   if (esBaja(e.estadoVenta)) return nada('Baja o devolución', 'baja')
+  if (e.seguimiento !== 'leido') return nada(e.seguimiento === 'leyendo' ? 'Leyendo…' : 'Sin datos')
 
   const contactos = [...e.contactos].sort((a, b) => Date.parse(b.contacted_at) - Date.parse(a.contacted_at))
   if (e.terminado) {
