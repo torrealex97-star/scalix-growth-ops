@@ -39,7 +39,9 @@ async function persistReelVideo(
   }
 }
 
-const ALLOWED_ROLES = ['admin', 'director', 'manager', 'marketing']
+const ALLOWED_ROLES = ['admin', 'director', 'manager', 'marketing', 'editor']
+// Quitar un competidor borra sus reels para todo el equipo: el editor los usa, pero no los borra.
+const PUEDEN_BORRAR = ['admin', 'director', 'manager', 'marketing']
 
 function svc() {
   return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
@@ -279,6 +281,9 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ t
   const { tenant } = await params
   const auth = await requireRole(tenant)
   if ('error' in auth) return auth.error
+  if (!PUEDEN_BORRAR.includes(auth.role ?? '')) {
+    return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
+  }
   const id = req.nextUrl.searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'Falta id' }, { status: 400 })
   const { error } = await svc().from('ig_competitors').delete().eq('id', id).eq('tenant_id', auth.tenantId)

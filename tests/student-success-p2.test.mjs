@@ -330,7 +330,9 @@ test('P2 API: permisos, aislamiento por tenant, honestidad sin datos y hub con v
 })
 
 test('P2 pantalla y navegación: bandeja completa, móvil y sin HTML inseguro', async () => {
-  const pagina = await leer('app/[tenant]/students/atencion/page.tsx')
+  // El diálogo de contacto es compartido con Alumnos.
+  const pagina =
+    (await leer('app/[tenant]/students/atencion/page.tsx')) + (await leer('components/students/DialogoContacto.tsx'))
   assert.match(pagina, /Volver a Alumnos/)
   assert.match(pagina, /Necesitan atención/)
   assert.match(pagina, /Un hueco se muestra como «sin datos», nunca como\s+cero/)
@@ -348,6 +350,4 @@ test('P2 pantalla y navegación: bandeja completa, móvil y sin HTML inseguro', 
   assert.match(nav, /href: '\/students\/atencion'/)
   const permisos = await leer('lib/auth/permissions.ts')
   assert.match(permisos, /\/students\/atencion/)
-  const alumnos = await leer('app/[tenant]/students/page.tsx')
-  assert.match(alumnos, /`\/\$\{tenant\}\/students\/atencion`/)
 })

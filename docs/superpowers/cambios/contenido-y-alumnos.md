@@ -1,7 +1,9 @@
 # Fichas de cambio: Contenido de principio a fin y Alumnos
 
-Preparado el 2026-12-24. **Pendiente de aprobación del dueño; nada construido.** INSPECTED en el código y en la base de
-datos (solo lectura, cifras agregadas). El «después» es una propuesta montada sobre la app en local, con datos inventados.
+> **Primera tanda (L-01 a L-04, K-01 y K-07): aprobada y construida el 24-dic-2026, sin publicar.** TESTED con tests y
+> navegador simulado (admin, customer success y editor; móvil y oscuro). El resto sigue pendiente de aprobación.
+>
+> INSPECTED en el código y en la base de datos (solo lectura, cifras agregadas). El «después» es una propuesta montada sobre la app en local, con datos inventados.
 
 **Se conserva:** el menú y sus entradas, la tabla y el Kanban de Contenido, y el Kanban de Alumnos.
 
@@ -44,17 +46,23 @@ datos (solo lectura, cifras agregadas). El «después» es una propuesta montada
 - **Después:** se analizan los 10 mejores propios y los 10 mejores de referencia. Junto a cada uno, cuánto supera lo
   normal y, si hay dato, las agendas que trajo. Sin origen registrado, dice «sin dato».
 
+![Propuesta](img/k-03-que-funciona.png)
+
 ## K-03 · El vídeo largo, con el mismo recorrido
 
 - **Antes:** «Hacer mi versión» no existe en Long form.
 - **Después:** mismo botón y mismos pasos, con título, miniatura y capítulos. De un vídeo largo se proponen clips cortos
   con su minuto, siguiendo la skill de Shorts.
 
+![Propuesta](img/k-07-video-largo.png)
+
 ## K-04 · Leer el guion y subir el vídeo
 
 - **Antes:** se graba y se comparte por fuera.
 - **Después:** el guion se lee en grande para grabar con el móvil y el vídeo se sube a la pieza. Se reutiliza la subida
   de los VSL (Bunny), que ya admite vídeos grandes. Al subirlo, la pieza pasa a «Grabado».
+
+![Propuesta](img/k-06-leer-guion.png)
 
 ## K-05 · Editar con IA
 
@@ -64,12 +72,16 @@ datos (solo lectura, cifras agregadas). El «después» es una propuesta montada
   clave. Descript es el candidato; falta comprobar precio y condiciones.
 - La transcripción actual admite 25 MB: en vídeo largo hay que extraer antes el audio.
 
+![Propuesta](img/k-04-video-y-cortes.png)
+
 ## K-06 · Publicar en las redes
 
 - **Instagram:** el permiso consta como concedido y sin uso. Falta comprobarlo con la cuenta real.
 - **YouTube:** ya existe para Shorts; se amplía a vídeo largo y a vídeos subidos en la pieza.
 - **TikTok:** requiere que TikTok apruebe la aplicación. Queda fuera de la primera entrega.
 - Nada sale sin que una persona confirme cuenta, texto y hora.
+
+![Propuesta](img/k-05-publicar.png)
 
 ## K-07 · El editor entra donde trabaja
 
@@ -128,3 +140,12 @@ datos (solo lectura, cifras agregadas). El «después» es una propuesta montada
 2. K-02 a K-04 y la parte A de K-05.
 3. K-06, tras probar los permisos con la cuenta real.
 4. Parte B de K-05, cuando se elija el servicio.
+
+## Decisiones al construir la primera tanda
+
+- A quien se escribió hace menos de 3 días no se le vuelve a poner en «Hay que escribirles», salvo cuota vencida.
+- El NPS usa la fórmula de los KPIs (promotores − detractores). Antes esta pantalla enseñaba una media.
+- Sin enlace de acceso en la ficha, «no entra al hub» es «sin datos», no una alerta.
+- Los mensajes de empezar, renovar y testimonio no gastan los 3 toques de reactivación.
+- Las fichas que falten se crean con un botón. Ninguna se crea sola al abrir la pantalla.
+- K-01 no enseña subir, cortar ni publicar hasta K-04, K-05 y K-06.

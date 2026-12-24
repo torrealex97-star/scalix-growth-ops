@@ -33,7 +33,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import type { Testimonio } from '@/lib/testimonios-shared'
 import { createClient } from '@/lib/supabase/client'
 import { useScriptQueue } from '@/components/os/ScriptQueue'
-import { useTenant, useTenantId } from '@/lib/tenant-context'
+import { useSesion, useTenant, useTenantId } from '@/lib/tenant-context'
 import { formatNumber, formatDateTime } from '@/lib/utils'
 import { BotonVersion, EditorVersion, useReferenciasUsadas, type Referencia } from '@/components/social/HacerVersion'
 import { ExternalThumbnail } from '@/components/social/ExternalThumbnail'
@@ -85,6 +85,8 @@ const fecha = (s: string | null) =>
 export function CompetitorWorkspace() {
   const tenantId = useTenantId()
   const tenant = useTenant()
+  // El editor usa los competidores del equipo, pero no los borra (la ruta tampoco se lo permite).
+  const puedeBorrar = useSesion()?.rol !== 'editor'
   const { enqueue } = useScriptQueue()
   const [competitors, setCompetitors] = useState<Competitor[]>([])
   const [media, setMedia] = useState<CMedia[]>([])
@@ -496,13 +498,15 @@ export function CompetitorWorkspace() {
               >
                 <RefreshCw className={`w-3 h-3 ${refreshing.has(c.id) ? 'animate-spin' : ''}`} />
               </button>
-              <button
-                onClick={() => removeCompetitor(c.id)}
-                aria-label={`Eliminar @${c.username}`}
-                className="pr-2 pl-1 py-1.5 text-muted-foreground hover:text-red-400"
-              >
-                <Trash2 className="w-3 h-3" />
-              </button>
+              {puedeBorrar && (
+                <button
+                  onClick={() => removeCompetitor(c.id)}
+                  aria-label={`Eliminar @${c.username}`}
+                  className="pr-2 pl-1 py-1.5 text-muted-foreground hover:text-red-400"
+                >
+                  <Trash2 className="w-3 h-3" />
+                </button>
+              )}
             </span>
           ))}
           {competitors.length > 1 && (

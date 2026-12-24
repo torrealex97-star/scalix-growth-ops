@@ -9,6 +9,7 @@ import { buildCollection, buildSaleFromPayments, type ImportChoice } from '@/lib
 import { reconcileSaleCommissions } from '@/lib/commissions/generate'
 import { resolveSaleAppointment } from '@/lib/sales/appointment-link'
 import type { StripeIntent } from '@/lib/finance/stripeReconciliation'
+import { asegurarFichaSinBloquear } from '@/lib/students/fichas-auto'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -254,6 +255,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       continue
     }
     const saleId = (inserted.data[0] as { id: string }).id
+    await asegurarFichaSinBloquear(sb, session.tenantId, saleId, session.userId)
 
     const collection = await sb
       .from('collections')
