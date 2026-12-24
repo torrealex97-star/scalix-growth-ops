@@ -33,13 +33,9 @@ test('el menú y los permisos de marketing conocen las dos secciones nuevas', ()
   assert.match(nav, /label: 'Long form',\s*href: '\/long-form'/)
   const permisos = read('lib/auth/permissions.ts')
   for (const ruta of Object.keys(PAGINAS)) assert.match(permisos, new RegExp(`href: '${ruta}'`), `${ruta} fuera de ⌘K`)
-  assert.equal((permisos.match(/^\s+'\/videos-cortos',$/gm) || []).length, 2, 'departamento + rol marketing')
-  assert.equal((permisos.match(/^\s+'\/long-form',$/gm) || []).length, 2, 'departamento + rol marketing')
-  // Editor NO se amplía sin una decisión explícita (ver docs/CONTENIDO_ESTILO_REELS_YOUTUBE.md §7).
-  assert.match(
-    permisos,
-    /editor: \['\/instagram', '\/marketing\/contenido', '\/marketing\/adquisicion\/vsl', '\/recursos\/testimonios'\]/
-  )
+  assert.equal((permisos.match(/^\s+'\/videos-cortos',$/gm) || []).length, 3, 'departamento + marketing + editor')
+  assert.equal((permisos.match(/^\s+'\/long-form',$/gm) || []).length, 3, 'departamento + marketing + editor')
+  // El editor entra desde K-07 (decisión del dueño, 24-dic): mira y trabaja, pero no publica.
 })
 
 test('long form no publica nada: la ruta del canal solo lee y no pide el permiso de publicación', () => {

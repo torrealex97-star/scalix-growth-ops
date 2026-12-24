@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { resolveSaleAppointment } from '@/lib/sales/appointment-link'
+import { asegurarFichaSinBloquear } from '@/lib/students/fichas-auto'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -336,6 +337,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     }
     results.salesCreated++
     const saleId = insertedSale.data.id as string
+    await asegurarFichaSinBloquear(sb, auth.tenantId, saleId, ownerId)
 
     for (const payment of payments) {
       const already = await sb

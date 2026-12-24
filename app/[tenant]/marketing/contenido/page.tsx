@@ -29,7 +29,15 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { cn, formatCurrency, formatNumber } from '@/lib/utils'
 import { ExternalThumbnail } from '@/components/social/ExternalThumbnail'
 import { ESTADOS_PIEZA, TIPOS_PIEZA } from '@/lib/content/catalogo'
-import { queFalta, rendimientoPropio, type Falta, type ReelPropio } from '@/lib/content/piezas'
+import { pasoActual, pasosDePieza, segundosDeGuion, type ClavePaso, type PasoPieza } from '@/lib/content/pasos'
+import {
+  partesDeReferencia,
+  queFalta,
+  rendimientoPropio,
+  tituloDeGuion,
+  type Falta,
+  type ReelPropio,
+} from '@/lib/content/piezas'
 import { useMostrarMas } from '@/lib/hooks/useMostrarMas'
 
 const STATUSES = ESTADOS_PIEZA
@@ -1189,7 +1197,77 @@ function KanbanView({ items, reels, users, patch, persist, onOpen }: EditProps) 
   )
 }
 
-// ── Tarjeta de detalle: lee/edita todo el reel ─────────────────────────────────
+// ── Un paso de la pieza: cerrado enseña su resumen; abierto, sus campos ────────
+function PasoDePieza({
+  paso,
+  numero,
+  resumen,
+  abierto,
+  onAlternar,
+  children,
+}: {
+  paso: PasoPieza
+  numero: number
+  resumen: React.ReactNode
+  abierto: boolean
+  onAlternar: () => void
+  children: React.ReactNode
+}) {
+  return (
+    <li className="border-b border-border py-1 last:border-b-0">
+      <button
+        type="button"
+        onClick={onAlternar}
+        aria-expanded={abierto}
+        aria-controls={`paso-${paso.clave}`}
+        className="flex min-h-11 w-full items-start gap-3 rounded-md py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+      >
+        <span
+          className={cn(
+            'mt-px flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold',
+            paso.estado === 'hecho' && 'bg-emerald-600 text-white',
+            paso.estado === 'ahora' && 'bg-foreground text-background',
+            paso.estado === 'pendiente' && 'border border-border text-muted-foreground'
+          )}
+        >
+          {paso.estado === 'hecho' ? <Check className="h-3.5 w-3.5" aria-label="Hecho" /> : numero}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center justify-between gap-2">
+            <span className="text-sm font-semibold text-foreground">
+              {paso.titulo}
+              {paso.estado === 'ahora' && <span className="sr-only"> (ahora toca este paso)</span>}
+            </span>
+            {paso.etiqueta && (
+              <span
+                className={cn(
+                  'shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium',
+                  paso.tono ? TONO_FALTA[paso.tono] : 'bg-muted text-muted-foreground'
+                )}
+              >
+                {paso.etiqueta}
+              </span>
+            )}
+          </span>
+          {!abierto && resumen && (
+            <span className="mt-0.5 line-clamp-2 block text-sm text-muted-foreground">{resumen}</span>
+          )}
+        </span>
+        <ChevronDown
+          className={cn('mt-1 h-4 w-4 shrink-0 text-muted-foreground transition-transform', abierto && 'rotate-180')}
+          aria-hidden="true"
+        />
+      </button>
+      {abierto && (
+        <div id={`paso-${paso.clave}`} className="space-y-3 pb-3 pl-9 pt-1">
+          {children}
+        </div>
+      )}
+    </li>
+  )
+}
+
+// ── Tarjeta de detalle: la pieza en cinco pasos ────────────────────────────────
 function DetailCard({
   item,
   reels,
@@ -1313,24 +1391,115 @@ function DetailCard({
     </div>
   )
 
+  const pasos = pasosDePieza(item)
+  const [abiertos, setAbiertos] = useState<ReadonlySet<ClavePaso>>(() => new Set([pasoActual(item)]))
+  const alternar = (clave: ClavePaso) =>
+    setAbiertos((prev) => {
+      const sig = new Set(prev)
+      if (!sig.delete(clave)) sig.add(clave)
+      return sig
+    })
+  const editor = users.find((u) => u.id === item.assigned_to)?.full_name
+  const gancho = partesDeReferencia(textos?.reference_transcript)[0]?.texto
+  const segundos = segundosDeGuion(textos?.script)
+  const fecha = item.publish_date
+    ? new Date(`${item.publish_date}T12:00:00`).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })
+    : null
+  const resumenes: Record<ClavePaso, React.ReactNode> = {
+    referencia: gancho ? `«${gancho}»` : item.reference_reel_url || 'Un vídeo que ya funcionó, para partir de él.',
+    guion: textos?.script
+      ? `«${tituloDeGuion(textos.script, null)}»${segundos ? ` · unos ${segundos} segundos` : ''}`
+      : 'Lo que se dice en la pieza.',
+    video: editor ? `Lo edita ${editor}` : 'Sin editor asignado',
+    publicar: item.our_reel_url || (fecha ? `Sale el ${fecha}` : 'Sin fecha de publicación'),
+    resultado:
+      item.status === 'publicado' && item.our_reel_url
+        ? null
+        : 'Cuando se publique, se compara con el resto de tus reels.',
+  }
+  const contenidos: Record<ClavePaso, React.ReactNode> = {
+    referencia: (
+      <>
+        {linkField('Enlace de la referencia', 'reference_reel_url')}
+        {campoTexto('Transcripción de la referencia', 'reference_transcript', 6, 'Transcripción…')}
+      </>
+    ),
+    guion: (
+      <>
+        {campoTexto('Guion', 'script', 10, 'Escribe o pega el guion…')}
+        {segundos && <p className="text-xs text-muted-foreground">Unos {segundos} segundos hablando a ritmo normal.</p>}
+      </>
+    ),
+    video: (
+      <>
+        <div>
+          <label className="block text-2xs uppercase tracking-wider text-muted-foreground mb-1">Editor asignado</label>
+          <select
+            value={item.assigned_to || ''}
+            onChange={(e) => {
+              const v = e.target.value || null
+              patch(item.id, 'assigned_to', v)
+              persist(item.id, 'assigned_to', v)
+            }}
+            className={cls}
+          >
+            <option value="">— sin asignar —</option>
+            {users.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.full_name}
+              </option>
+            ))}
+          </select>
+        </div>
+      </>
+    ),
+    publicar: (
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div>
+          <label className="block text-2xs uppercase tracking-wider text-muted-foreground mb-1">
+            Fecha de publicación
+          </label>
+          <input
+            type="date"
+            defaultValue={item.publish_date || ''}
+            onBlur={(e) => {
+              const v = e.target.value || null
+              if (v !== item.publish_date) {
+                patch(item.id, 'publish_date', v)
+                persist(item.id, 'publish_date', v)
+              }
+            }}
+            className={cls}
+          />
+        </div>
+        {linkField('Enlace publicado', 'our_reel_url')}
+      </div>
+    ),
+    resultado:
+      item.status === 'publicado' && item.our_reel_url ? (
+        <SiguientePaso pieza={item} reels={reels} />
+      ) : (
+        <p className="text-sm text-muted-foreground">{resumenes.resultado}</p>
+      ),
+  }
+
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="w-full max-w-2xl p-0 max-h-[90vh] overflow-y-auto">
-        <div className="flex items-start justify-between gap-3 p-5 border-b border-border">
-          <div className="min-w-0">
-            <DialogTitle className="sr-only">Detalle de la pieza</DialogTitle>
-            <div className="flex items-center gap-2 mb-1">
-              <span
-                className={`text-3xs px-1.5 py-0.5 rounded ${STATUS_COLORS[item.status] || 'bg-muted text-muted-foreground'}`}
-              >
-                {STATUSES.find((s) => s.value === item.status)?.label}
-              </span>
-              <span className="text-3xs px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
-                {TYPES.find((t) => t.value === item.content_type)?.label}
-              </span>
-              <SiguientePaso pieza={item} reels={reels} />
-            </div>
+      <DialogContent
+        className="w-full max-w-2xl p-0 max-h-[90vh] overflow-y-auto focus:outline-none focus-visible:outline-none"
+        // Sin esto el foco caía en el título y lo dejaba seleccionado: una tecla lo borraba.
+        onOpenAutoFocus={(e) => {
+          e.preventDefault()
+          ;(e.currentTarget as HTMLElement).focus()
+        }}
+        // Los campos guardan al salir de ellos: cerrar con Escape sin esto perdía lo último escrito.
+        onEscapeKeyDown={() => (document.activeElement as HTMLElement | null)?.blur()}
+      >
+        <DialogTitle className="sr-only">Detalle de la pieza</DialogTitle>
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border p-5 pr-14">
+          <div className="min-w-0 flex-1 basis-56">
             <input
+              aria-label="Título de la pieza"
               defaultValue={item.title || ''}
               onBlur={(e) => {
                 const v = e.target.value || null
@@ -1340,177 +1509,161 @@ function DetailCard({
                 }
               }}
               placeholder="(sin título)"
-              className="w-full bg-transparent text-lg font-semibold text-foreground focus:outline-none focus:ring-1 focus:ring-brand-500/60 border-b border-transparent focus:border-brand-500"
+              className="w-full border-b border-transparent bg-transparent text-lg font-semibold text-foreground focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500/60"
             />
+            <p className="mt-1 text-sm text-muted-foreground">
+              {[
+                TYPES.find((t) => t.value === item.content_type)?.label,
+                editor,
+                fecha && `${item.status === 'publicado' ? 'salió' : 'sale'} el ${fecha}`,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
           </div>
+          <select
+            aria-label="Estado de la pieza"
+            value={item.status}
+            onChange={(e) => {
+              patch(item.id, 'status', e.target.value)
+              persist(item.id, 'status', e.target.value)
+              setAbiertos(new Set([pasoActual({ ...item, status: e.target.value })]))
+            }}
+            className={`min-h-11 rounded-md px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 sm:min-h-9 ${STATUS_COLORS[item.status] || 'border border-border bg-muted text-foreground'}`}
+          >
+            {STATUSES.map((s) => (
+              <option key={s.value} value={s.value} className="bg-muted text-foreground">
+                {s.label}
+              </option>
+            ))}
+          </select>
         </div>
 
-        <div className="p-5 space-y-4">
-          <div className="grid grid-cols-2 gap-4">
+        <ol className="px-5 pt-1">
+          {pasos.map((paso, i) => (
+            <PasoDePieza
+              key={paso.clave}
+              paso={paso}
+              numero={i + 1}
+              resumen={resumenes[paso.clave]}
+              abierto={abiertos.has(paso.clave)}
+              onAlternar={() => alternar(paso.clave)}
+            >
+              {contenidos[paso.clave]}
+            </PasoDePieza>
+          ))}
+        </ol>
+
+        {/* Mientras es una idea, las notas son el punto de partida: se ven sin abrir nada. */}
+        <details className="group border-t border-border px-5 pb-5" open={item.status === 'idea' && !!item.notes}>
+          <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
+            <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" aria-hidden="true" />
+            Más datos: notas, solución y testimonio
+          </summary>
+          <div className="space-y-4 pt-2">
+            {field('La idea / notas', 'notes', 5, 'Descripción completa de la idea…')}
+            {field('Explicación de la solución', 'solution_explanation', 3, 'Qué problema resuelve y cómo…')}
+            {linkField('Link de la solución', 'solution_link')}
+
+            {/* Testimonio de la pieza: el editor coge de aquí la foto, la historia y el vídeo. */}
             <div>
-              <label className="block text-2xs uppercase tracking-wider text-muted-foreground mb-1">Estado</label>
+              <label className="block text-2xs uppercase tracking-wider text-muted-foreground mb-1">
+                Testimonio que lleva
+              </label>
               <select
-                value={item.status}
+                value={item.testimonio_id || ''}
                 onChange={(e) => {
-                  patch(item.id, 'status', e.target.value)
-                  persist(item.id, 'status', e.target.value)
+                  const v = e.target.value || null
+                  patch(item.id, 'testimonio_id', v)
+                  persist(item.id, 'testimonio_id', v)
                 }}
-                className={`w-full text-sm rounded px-3 py-2 focus:outline-none ${STATUS_COLORS[item.status] || 'border border-border bg-muted text-foreground'}`}
+                className={cls}
               >
-                {STATUSES.map((s) => (
-                  <option key={s.value} value={s.value} className="bg-muted text-foreground">
-                    {s.label}
+                <option value="">— sin testimonio —</option>
+                {testimonios.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                    {t.sector ? ` — ${t.sector}` : ''}
                   </option>
                 ))}
               </select>
-            </div>
-            <div>
-              <label className="block text-2xs uppercase tracking-wider text-muted-foreground mb-1">
-                Fecha de publicación
-              </label>
-              <input
-                type="date"
-                defaultValue={item.publish_date || ''}
-                onBlur={(e) => {
-                  const v = e.target.value || null
-                  if (v !== item.publish_date) {
-                    patch(item.id, 'publish_date', v)
-                    persist(item.id, 'publish_date', v)
-                  }
-                }}
-                className={cls}
-              />
-            </div>
-          </div>
 
-          <div>
-            <label className="block text-2xs uppercase tracking-wider text-muted-foreground mb-1">
-              Editor asignado
-            </label>
-            <select
-              value={item.assigned_to || ''}
-              onChange={(e) => {
-                const v = e.target.value || null
-                patch(item.id, 'assigned_to', v)
-                persist(item.id, 'assigned_to', v)
-              }}
-              className={cls}
-            >
-              <option value="">— sin asignar —</option>
-              {users.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.full_name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {field('La idea / notas', 'notes', 5, 'Descripción completa de la idea…')}
-          {field('Explicación de la solución', 'solution_explanation', 3, 'Qué problema resuelve y cómo…')}
-          {linkField('Link de la solución', 'solution_link')}
-          {linkField('Reel de referencia', 'reference_reel_url')}
-          {campoTexto('Transcripción del reel de referencia', 'reference_transcript', 6, 'Transcripción…')}
-          {linkField('Nuestro reel', 'our_reel_url')}
-          {campoTexto('Guion de nuestro reel', 'script', 10, 'Escribe o pega el guion…')}
-
-          {/* Testimonio de la pieza: el editor coge de aquí la foto, la historia y el vídeo. */}
-          <div>
-            <label className="block text-2xs uppercase tracking-wider text-muted-foreground mb-1">
-              Testimonio que lleva
-            </label>
-            <select
-              value={item.testimonio_id || ''}
-              onChange={(e) => {
-                const v = e.target.value || null
-                patch(item.id, 'testimonio_id', v)
-                persist(item.id, 'testimonio_id', v)
-              }}
-              className={cls}
-            >
-              <option value="">— sin testimonio —</option>
-              {testimonios.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                  {t.sector ? ` — ${t.sector}` : ''}
-                </option>
-              ))}
-            </select>
-
-            {testimonio && (
-              <div className="mt-2 rounded-lg border border-brand-500/25 bg-brand-600/5 p-3">
-                <div className="flex gap-3">
-                  {testimonio.photoUrl && (
-                    /* eslint-disable-next-line @next/next/no-img-element */
-                    <img
-                      src={testimonio.photoUrl}
-                      alt={testimonio.name}
-                      className="w-28 h-20 object-cover rounded border border-border shrink-0"
-                    />
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <p className="text-xs font-semibold text-foreground">
-                      {testimonio.name}
-                      {!testimonio.hasRevenue && (
-                        <span className="ml-1.5 text-3xs font-normal text-amber-400">sin cifras</span>
-                      )}
-                      {testimonio.kind === 'cliente' && (
-                        <span className="ml-1.5 text-3xs font-normal text-muted-foreground">cliente, no alumno</span>
-                      )}
-                    </p>
-                    {testimonio.cifra && testimonio.hasRevenue && (
-                      <p className="text-2xs text-brand-300 mt-0.5">{testimonio.cifra}</p>
+              {testimonio && (
+                <div className="mt-2 rounded-lg border border-brand-500/25 bg-brand-600/5 p-3">
+                  <div className="flex gap-3">
+                    {testimonio.photoUrl && (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src={testimonio.photoUrl}
+                        alt={testimonio.name}
+                        className="w-28 h-20 object-cover rounded border border-border shrink-0"
+                      />
                     )}
-                    {testimonio.hook && <p className="text-2xs text-muted-foreground mt-0.5">{testimonio.hook}</p>}
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-semibold text-foreground">
+                        {testimonio.name}
+                        {!testimonio.hasRevenue && (
+                          <span className="ml-1.5 text-3xs font-normal text-amber-400">sin cifras</span>
+                        )}
+                        {testimonio.kind === 'cliente' && (
+                          <span className="ml-1.5 text-3xs font-normal text-muted-foreground">cliente, no alumno</span>
+                        )}
+                      </p>
+                      {testimonio.cifra && testimonio.hasRevenue && (
+                        <p className="text-2xs text-brand-300 mt-0.5">{testimonio.cifra}</p>
+                      )}
+                      {testimonio.hook && <p className="text-2xs text-muted-foreground mt-0.5">{testimonio.hook}</p>}
+                    </div>
+                  </div>
+                  <div className="text-2xs text-muted-foreground space-y-1 mt-2 leading-relaxed">
+                    {testimonio.puntoA && (
+                      <p>
+                        <span className="text-foreground/70 font-medium">Antes:</span> {testimonio.puntoA}
+                      </p>
+                    )}
+                    {testimonio.puntoB && (
+                      <p>
+                        <span className="text-foreground/70 font-medium">Ahora:</span> {testimonio.puntoB}
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3 mt-2.5">
+                    <Link
+                      href={`/${tenant}/recursos/testimonios/${testimonio.id}`}
+                      className="text-2xs text-brand-300 hover:underline"
+                    >
+                      Ver ficha completa
+                    </Link>
+                    {testimonio.youtubeUrl && (
+                      <a
+                        href={testimonio.youtubeUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-2xs text-sky-400 hover:underline flex items-center gap-1"
+                      >
+                        <ExternalLink className="w-3 h-3" /> Vídeo original
+                      </a>
+                    )}
+                    <button
+                      onClick={() => {
+                        navigator.clipboard.writeText(testimonioPitch(testimonio))
+                        toast.success('Testimonio copiado')
+                      }}
+                      className="text-2xs text-muted-foreground hover:text-foreground ml-auto"
+                    >
+                      Copiar historia
+                    </button>
+                    {!testimonio.youtubeUrl && (
+                      <p className="text-3xs text-amber-400/90 mt-2">
+                        Este testimonio todavía no tiene el vídeo cargado: añádelo desde su ficha.
+                      </p>
+                    )}
                   </div>
                 </div>
-                <div className="text-2xs text-muted-foreground space-y-1 mt-2 leading-relaxed">
-                  {testimonio.puntoA && (
-                    <p>
-                      <span className="text-foreground/70 font-medium">Antes:</span> {testimonio.puntoA}
-                    </p>
-                  )}
-                  {testimonio.puntoB && (
-                    <p>
-                      <span className="text-foreground/70 font-medium">Ahora:</span> {testimonio.puntoB}
-                    </p>
-                  )}
-                </div>
-                <div className="flex flex-wrap items-center gap-3 mt-2.5">
-                  <Link
-                    href={`/${tenant}/recursos/testimonios/${testimonio.id}`}
-                    className="text-2xs text-brand-300 hover:underline"
-                  >
-                    Ver ficha completa
-                  </Link>
-                  {testimonio.youtubeUrl && (
-                    <a
-                      href={testimonio.youtubeUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-2xs text-sky-400 hover:underline flex items-center gap-1"
-                    >
-                      <ExternalLink className="w-3 h-3" /> Vídeo original
-                    </a>
-                  )}
-                  <button
-                    onClick={() => {
-                      navigator.clipboard.writeText(testimonioPitch(testimonio))
-                      toast.success('Testimonio copiado')
-                    }}
-                    className="text-2xs text-muted-foreground hover:text-foreground ml-auto"
-                  >
-                    Copiar historia
-                  </button>
-                  {!testimonio.youtubeUrl && (
-                    <p className="text-3xs text-amber-400/90 mt-2">
-                      Este testimonio todavía no tiene el vídeo cargado: añádelo desde su ficha.
-                    </p>
-                  )}
-                </div>
-              </div>
-            )}
+              )}
+            </div>
           </div>
-        </div>
+        </details>
       </DialogContent>
     </Dialog>
   )

@@ -313,6 +313,4 @@ test('P4 pantalla, hub y navegación: puntos, racha, misiones, alias sin PII y S
   assert.match(nav, /href: '\/students\/gamificacion'/)
   const permisos = await leer('lib/auth/permissions.ts')
   assert.match(permisos, /\/students\/gamificacion/)
-  const alumnos = await leer('app/[tenant]/students/page.tsx')
-  assert.match(alumnos, /`\/\$\{tenant\}\/students\/gamificacion`/)
 })

@@ -4,21 +4,18 @@ import { Fragment, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import {
-  Award,
-  BarChart3,
   GraduationCap,
-  BookOpen,
   ChevronDown,
   ChevronUp,
   ExternalLink,
   LayoutGrid,
-  ListChecks,
-  MessageSquare,
   Settings2,
+  SlidersHorizontal,
   Table2,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { formatCurrency, formatDate, formatPercent } from '@/lib/utils'
+import { formatCurrency, formatDate, formatNumber, formatPercent } from '@/lib/utils'
+import { npsScoreOf } from '@/lib/forms/feedback'
 import { detalleMuestra, razon, type Razon } from '@/lib/metrics/razon'
 import { addMonthsUTC, parseFechaDia } from '@/lib/sales/plan-cuotas'
 import { PeriodFilterBar } from '@/components/os/PeriodFilterBar'
@@ -37,6 +34,10 @@ import {
   type PasoJourney,
 } from '@/lib/students/journey'
 import { StudentsJourneyStepsDialog } from '@/components/students/StudentsJourneyStepsDialog'
+import { DialogoContacto, type AlumnoParaEscribir } from '@/components/students/DialogoContacto'
+import { esBaja, hoyDeAlumno, sinEmpezar, type Hoy } from '@/lib/students/hoy'
+import type { ClavePlantilla } from '@/lib/students/seguimiento'
+import type { AlumnoAtencion } from '@/lib/students/seguimiento-servidor'
 import { ROLES_ELEVADOS } from '@/lib/auth/rol-efectivo'
 import type { AppRole } from '@/lib/auth/permissions'
 
@@ -61,6 +62,7 @@ type StudentContact = {
   id: string
   full_name: string
   email: string | null
+  phone: string | null
   engagement_score: EngagementScore | null
   ttfv_date: string | null
   nps: number | null
@@ -264,6 +266,53 @@ function subRazon(r: Razon, base: string): string {
   return r.valor === null ? `sin ${base}` : `${formatPercent(r.valor, 0)} de ${base} · ${detalleMuestra(r)}`
 }
 
+const TONO_HOY: Record<Hoy['tono'], string> = {
+  rojo: 'bg-red-500/10 text-red-400',
+  ambar: 'bg-amber-500/10 text-amber-400',
+  azul: 'bg-brand-500/10 text-brand-400',
+  verde: 'bg-emerald-500/10 text-emerald-400',
+  neutro: 'bg-muted text-muted-foreground',
+}
+const ETIQUETA_ACCION: Record<Hoy['accion'], string> = {
+  escribir: 'Escribir',
+  renovar: 'Proponer renovar',
+  testimonio: 'Pedir testimonio',
+  ficha: 'Ver ficha',
+}
+const BOTON_FILA =
+  'inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-md border border-border bg-card px-3 text-xs font-medium text-foreground transition-colors hover:border-brand-500/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 sm:min-h-9'
+
+type VistaHoy = 'pendientes' | 'todos' | 'al_dia' | 'terminados'
+
+const enVista = (h: Hoy | undefined, vista: VistaHoy) =>
+  vista === 'todos' ||
+  (!!h &&
+    (vista === 'pendientes'
+      ? h.pendiente
+      : vista === 'terminados'
+        ? h.grupo === 'terminado'
+        : h.grupo === 'activo' && !h.pendiente))
+
+function haceDias(iso: string): string {
+  const n = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 86_400_000))
+  return n === 0 ? 'Hoy' : n === 1 ? 'Ayer' : `Hace ${n} días`
+}
+
+/** Seguimiento por venta. `null` si no se pudo leer: la lista sigue sirviendo con lo que dicen las ventas. */
+async function cargarSeguimiento(tenant: string): Promise<Map<string, AlumnoAtencion> | null> {
+  try {
+    const res = await fetch(`/api/${tenant}/evergreen/students/attention`, { cache: 'no-store' })
+    if (!res.ok) return null
+    const { alumnos, muestra_completa } = (await res.json()) as {
+      alumnos: AlumnoAtencion[]
+      muestra_completa: boolean
+    }
+    return muestra_completa ? new Map(alumnos.map((a) => [a.sale_id, a])) : null
+  } catch {
+    return null
+  }
+}
+
 type PipelineJourney = { pasos: PasoJourney[]; progreso: Record<string, string> }
 
 /**
@@ -301,7 +350,7 @@ export default function StudentsPage() {
   // columna ni siquiera se pide a la base: no viaja al navegador. Se declara antes del primer
   // `useEffect` porque decide las columnas de esa consulta.
   const verImportes = !!sesion?.isSuperAdmin || ROLES_ELEVADOS.includes(sesion?.rol as AppRole)
-  const columnasTabla = verImportes ? 13 : 12
+  const columnasTabla = 5
   const [rows, setRows] = useState<StudentRow[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
@@ -326,6 +375,21 @@ export default function StudentsPage() {
   const [stepFilter, setStepFilter] = useState<string>('all')
   const [savingStepId, setSavingStepId] = useState<string | null>(null)
   const [stepsOpen, setStepsOpen] = useState(false)
+  // Seguimiento de cada alumno por venta (`undefined` cargando, `null` ilegible).
+  const [seguimiento, setSeguimiento] = useState<Map<string, AlumnoAtencion> | null | undefined>(undefined)
+  // Sin elegir nada se abre en quien necesita algo; si no hay nadie, en todos.
+  const [vistaElegida, setVistaElegida] = useState<VistaHoy | null>(null)
+  const [filtrosAbiertos, setFiltrosAbiertos] = useState(false)
+  const [aEscribir, setAEscribir] = useState<{ alumno: AlumnoParaEscribir; plantilla: ClavePlantilla } | null>(null)
+  const [creandoFichas, setCreandoFichas] = useState(false)
+
+  useEffect(() => {
+    let vigente = true
+    void cargarSeguimiento(tenant).then((s) => vigente && setSeguimiento(s))
+    return () => {
+      vigente = false
+    }
+  }, [tenant, reloadKey])
 
   const range = useMemo(() => getPeriodRange(periodPreset, customFrom, customTo), [periodPreset, customFrom, customTo])
 
@@ -338,7 +402,7 @@ export default function StudentsPage() {
       // tipos de Supabase explota (TS2590) con una lista de columnas armada en runtime; la fila real
       // se tipa a mano con `StudentRow`.
       const columnasVenta =
-        `id, sale_date, ${verImportes ? 'gross_amount, ' : ''}onboarding_date, onboarding_scheduled_at, onboarding_session_at, first_coaching_date, graduation_date, status, course_access_granted_at, course_access_revoked_at, contacts(id, full_name, email, engagement_score, ttfv_date, nps, promise_fulfilled), products(name, duration_months), payment_plans(method, name)` as '*'
+        `id, sale_date, ${verImportes ? 'gross_amount, ' : ''}onboarding_date, onboarding_scheduled_at, onboarding_session_at, first_coaching_date, graduation_date, status, course_access_granted_at, course_access_revoked_at, contacts(id, full_name, email, phone, engagement_score, ttfv_date, nps, promise_fulfilled), products(name, duration_months), payment_plans(method, name)` as '*'
       // Ventas, tracking de contratos y pipeline del journey, en paralelo.
       const [salesRes, contractsRes, journey] = await Promise.all([
         supabase.from('sales').select(columnasVenta).eq('tenant_id', tenantId).order('sale_date', { ascending: false }),
@@ -416,9 +480,8 @@ export default function StudentsPage() {
     setRows((prev) =>
       prev.map((r) => (r.contacts?.id === contactId ? { ...r, contacts: { ...r.contacts!, ...patch } } : r))
     )
-    // Vía API con service-role: contacts solo tiene política RLS de SELECT, un UPDATE directo
-    // desde el cliente se bloqueaba en silencio (0 filas, sin error).
-    const res = await fetch(`/api/${tenant}/evergreen/contacts/${contactId}`, {
+    // Ruta propia de alumnos: la del CRM no admite estos campos ni a customer success.
+    const res = await fetch(`/api/${tenant}/evergreen/students/valoracion/${contactId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(patch),
@@ -637,15 +700,6 @@ export default function StudentsPage() {
     return map
   }, [periodRows])
 
-  const renewalsCount = useMemo(
-    () =>
-      periodRows.filter((r) => {
-        const p = progressById.get(r.id)
-        return p?.renewalStatus === 'proxima' || p?.renewalStatus === 'vencido'
-      }).length,
-    [periodRows, progressById]
-  )
-
   const kpis = useMemo(() => {
     const total = periodRows.length
     const onboarded = periodRows.filter((r) => estadoAlumno(r, pasoPorId, progreso).onboarded).length
@@ -655,8 +709,6 @@ export default function StudentsPage() {
     ).length
     // Devoluciones = ventas devueltas/contracargo del periodo sobre las ventas reales (sin reservas ni canceladas).
     const devueltas = periodRows.filter((r) => r.status === 'refunded' || r.status === 'chargeback').length
-    const npsValues = periodRows.map((r) => r.contacts?.nps).filter((n): n is number => n !== null && n !== undefined)
-    const npsAvg = npsValues.length ? npsValues.reduce((a, b) => a + b, 0) / npsValues.length : null
     const engagementCounts: Record<EngagementScore, number> = { bajo: 0, medio: 0, alto: 0 }
     periodRows.forEach((r) => {
       const e = r.contacts?.engagement_score
@@ -668,7 +720,6 @@ export default function StudentsPage() {
       graduadosPct: razon(graduados, total),
       enCoachingPct: razon(enCoaching, total),
       devolucionesPct: razon(devueltas, total),
-      npsAvg,
       engagementCounts,
     }
   }, [periodRows, pasoPorId, progreso])
@@ -702,6 +753,103 @@ export default function StudentsPage() {
 
   const sinPasoCount = porPasoCount[SIN_PASO] ?? 0
 
+  // Un motivo y una acción por alumno. Se calcula sobre el periodo entero para que las cifras no cambien al buscar.
+  const hoyPorVenta = useMemo(() => {
+    const ahora = new Date()
+    const mapa = new Map<string, Hoy>()
+    for (const r of periodRows) {
+      const { onboarded, graduado } = estadoAlumno(r, pasoPorId, progreso)
+      const s = seguimiento?.get(r.id)
+      mapa.set(
+        r.id,
+        hoyDeAlumno({
+          estadoVenta: r.status,
+          fechaVenta: r.sale_date,
+          onboarded,
+          terminado: graduado,
+          sesionOnboarding: r.onboarding_session_at,
+          diasParaAcabar: progressById.get(r.id)?.daysToEnd ?? null,
+          promesa: r.contacts?.promise_fulfilled ?? null,
+          motivos: s?.evaluacion.motivos ?? [],
+          contactos: s?.ultimos_contactos ?? [],
+          ahora,
+        })
+      )
+    }
+    return mapa
+  }, [periodRows, pasoPorId, progreso, seguimiento, progressById])
+
+  // Mismo NPS que KPIs de alumnos (promotores − detractores), no una media de notas.
+  const nps = useMemo(() => {
+    const notas = periodRows.map((r) => r.contacts?.nps).filter((n): n is number => typeof n === 'number')
+    return { valor: npsScoreOf(notas), respuestas: notas.length }
+  }, [periodRows])
+
+  const cifras = useMemo(() => {
+    const ahora = new Date()
+    let activos = 0
+    let sinOnboarding = 0
+    let renovar = 0
+    for (const r of periodRows) {
+      if (hoyPorVenta.get(r.id)?.grupo !== 'activo') continue
+      activos++
+      const { onboarded, graduado } = estadoAlumno(r, pasoPorId, progreso)
+      const venta = { estadoVenta: r.status, fechaVenta: r.sale_date, onboarded, terminado: graduado, ahora }
+      if (sinEmpezar(venta)) sinOnboarding++
+      const quedan = progressById.get(r.id)?.daysToEnd
+      if (quedan != null && quedan <= 30) renovar++
+    }
+    return { activos, sinOnboarding, renovar }
+  }, [periodRows, hoyPorVenta, pasoPorId, progreso, progressById])
+
+  const contarVista = (v: VistaHoy) => filtered.filter((r) => enVista(hoyPorVenta.get(r.id), v)).length
+  const vista: VistaHoy = vistaElegida ?? (contarVista('pendientes') > 0 ? 'pendientes' : 'todos')
+  const visibles = filtered.filter((r) => enVista(hoyPorVenta.get(r.id), vista))
+  // Solo se cuenta con el seguimiento leído: sin él no se sabe a quién le falta la ficha.
+  const sinFicha = seguimiento ? rows.filter((r) => !esBaja(r.status) && !seguimiento.has(r.id)).length : 0
+  const filtrosActivos = [
+    periodPreset !== 'all',
+    filter !== 'all',
+    onbView !== 'all',
+    journeyFilter !== 'all',
+    categoryFilter !== 'all',
+    stepFilter !== 'all',
+  ].filter(Boolean).length
+
+  const crearFichas = async () => {
+    setCreandoFichas(true)
+    try {
+      const res = await fetch(`/api/${tenant}/evergreen/students/formations/auto`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ todas: true }),
+      })
+      const d = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(d?.error || 'Inténtalo de nuevo')
+      toast.success(d.creadas === 1 ? '1 ficha creada' : `${d.creadas} fichas creadas`)
+      setSeguimiento(await cargarSeguimiento(tenant))
+    } catch (e) {
+      toast.error('No se pudieron crear las fichas', { description: (e as Error).message })
+    } finally {
+      setCreandoFichas(false)
+    }
+  }
+
+  const escribirA = (r: StudentRow, plantilla: ClavePlantilla | null) => {
+    const s = seguimiento?.get(r.id)
+    setAEscribir({
+      alumno: {
+        formationId: s?.formation_id ?? null,
+        saleId: r.id,
+        nombre: r.contacts?.full_name || 'Alumno sin nombre',
+        email: r.contacts?.email ?? null,
+        telefono: r.contacts?.phone ?? null,
+        programa: s?.programa ?? r.products?.name ?? '',
+      },
+      plantilla: plantilla ?? s?.sugerencia?.plantilla ?? 'primer_contacto',
+    })
+  }
+
   if (loadError) {
     return (
       <div className="p-6 space-y-6">
@@ -709,9 +857,7 @@ export default function StudentsPage() {
           <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
             <GraduationCap className="w-6 h-6 text-brand-400" /> Alumnos
           </h1>
-          <p className="text-muted-foreground text-sm mt-1">
-            Journey del alumno — onboarding, coaching, graduación, engagement
-          </p>
+          <p className="text-muted-foreground text-sm mt-1">Quién necesita algo hoy y qué hacer con cada uno</p>
         </div>
         <div
           role="alert"
@@ -737,47 +883,9 @@ export default function StudentsPage() {
           <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
             <GraduationCap className="w-6 h-6 text-brand-400" /> Alumnos
           </h1>
-          <p className="text-muted-foreground text-sm mt-1">
-            Journey del alumno — pipeline de formación, onboarding, coaching y engagement
-          </p>
+          <p className="text-muted-foreground text-sm mt-1">Quién necesita algo hoy y qué hacer con cada uno</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href={`/${tenant}/students/formaciones`}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-brand-500/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 sm:min-h-9"
-          >
-            <BookOpen className="w-3.5 h-3.5" /> Formaciones y hubs
-          </Link>
-          <Link
-            href={`/${tenant}/students/atencion`}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-brand-500/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 sm:min-h-9"
-          >
-            <ListChecks className="w-3.5 h-3.5" /> Atención
-          </Link>
-          <Link
-            href={`/${tenant}/students/calidad`}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-brand-500/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 sm:min-h-9"
-          >
-            <Award className="w-3.5 h-3.5" /> Calidad
-          </Link>
-          <Link
-            href={`/${tenant}/students/gamificacion`}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-brand-500/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 sm:min-h-9"
-          >
-            <Award className="w-3.5 h-3.5" /> Gamificación
-          </Link>
-          <Link
-            href={`/${tenant}/students/resenas`}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-brand-500/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 sm:min-h-9"
-          >
-            <MessageSquare className="w-3.5 h-3.5" /> Reseñas
-          </Link>
-          <Link
-            href={`/${tenant}/students/kpis`}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-brand-500/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 sm:min-h-9"
-          >
-            <BarChart3 className="w-3.5 h-3.5" /> KPIs
-          </Link>
           <div className="flex items-center gap-1 rounded-lg border border-border bg-card p-1 shrink-0">
             <button
               type="button"
@@ -799,226 +907,262 @@ export default function StudentsPage() {
         </div>
       </div>
 
-      <PeriodFilterBar
-        preset={periodPreset}
-        onPresetChange={setPeriodPreset}
-        customFrom={customFrom}
-        customTo={customTo}
-        onCustomFromChange={setCustomFrom}
-        onCustomToChange={setCustomTo}
-        onClear={() => {
-          setPeriodPreset('all')
-          setCustomFrom('')
-          setCustomTo('')
-          setFilter('all')
-          setOnbView('all')
-          setJourneyFilter('all')
-          setCategoryFilter('all')
-          setStepFilter('all')
-          setQ('')
-        }}
-        hasActiveFilters={
-          periodPreset !== 'all' ||
-          filter !== 'all' ||
-          onbView !== 'all' ||
-          journeyFilter !== 'all' ||
-          categoryFilter !== 'all' ||
-          stepFilter !== 'all' ||
-          q.trim() !== ''
-        }
-      />
-
-      <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-4">
-        <div className="dashboard-card p-4">
-          <p className="text-xs text-muted-foreground">Total alumnos</p>
-          <p className="text-2xl font-bold text-foreground mt-1">{kpis.total}</p>
-        </div>
-        <div className="bg-card border border-amber-500/30 rounded-lg p-4">
-          <p className="text-xs text-muted-foreground">Próximos a renovar</p>
-          <p className="text-2xl font-bold text-amber-400 mt-1">{renewalsCount}</p>
-        </div>
-        <div className="dashboard-card p-4">
-          <p className="text-xs text-muted-foreground">% Onboarded</p>
-          <p className="text-2xl font-bold text-brand-400 mt-1">{formatPercent(kpis.onboardedPct.valor, 0)}</p>
-          <p className="text-3xs text-muted-foreground mt-1">{detalleMuestra(kpis.onboardedPct)}</p>
-        </div>
-        <div className="dashboard-card p-4">
-          <p className="text-xs text-muted-foreground">% Graduados</p>
-          <p className="text-2xl font-bold text-emerald-400 mt-1">{formatPercent(kpis.graduadosPct.valor, 0)}</p>
-          <p className="text-3xs text-muted-foreground mt-1">{detalleMuestra(kpis.graduadosPct)}</p>
-        </div>
-        <div className="dashboard-card p-4">
-          <p className="text-xs text-muted-foreground">% En coaching</p>
-          <p className="text-2xl font-bold text-blue-400 mt-1">{formatPercent(kpis.enCoachingPct.valor, 0)}</p>
-          <p className="text-3xs text-muted-foreground mt-1">{detalleMuestra(kpis.enCoachingPct)}</p>
-        </div>
-        <div className="dashboard-card p-4">
-          <p className="text-xs text-muted-foreground">% Devoluciones</p>
-          <p className="text-2xl font-bold text-red-400 mt-1">{formatPercent(kpis.devolucionesPct.valor, 0)}</p>
-          <p className="text-3xs text-muted-foreground mt-1">
-            {detalleMuestra(kpis.devolucionesPct)} · ventas devueltas o con contracargo
-          </p>
-        </div>
-        <div className="dashboard-card p-4">
-          <p className="text-xs text-muted-foreground">NPS medio</p>
-          <p className="text-2xl font-bold text-foreground mt-1">
-            {kpis.npsAvg !== null ? kpis.npsAvg.toFixed(1) : '—'}
-          </p>
-        </div>
-        <div className="dashboard-card p-4">
-          <p className="text-xs text-muted-foreground mb-1">Engagement</p>
-          {Object.values(kpis.engagementCounts).some((n) => n > 0) ? (
-            <div className="flex items-center gap-2 text-xs">
-              <span className="text-red-400">B {kpis.engagementCounts.bajo}</span>
-              <span className="text-amber-400">M {kpis.engagementCounts.medio}</span>
-              <span className="text-emerald-400">A {kpis.engagementCounts.alto}</span>
-            </div>
-          ) : (
-            <p className="text-2xl font-bold text-foreground mt-1">—</p>
-          )}
-        </div>
-      </div>
-
-      {/* Funnel de onboarding */}
-      <div className="dashboard-card p-4">
-        <div className="flex items-center justify-between mb-3">
-          <p className="text-sm font-semibold text-foreground">Funnel de onboarding</p>
-          {funnel.sinClick > 0 && (
-            <button
-              onClick={() => setOnbView(onbView === 'sin_click' ? 'all' : 'sin_click')}
-              className={`text-xs px-2 py-1 rounded-md border ${onbView === 'sin_click' ? 'bg-red-600 text-white border-red-600' : 'bg-red-500/10 text-red-400 border-red-500/30'}`}
-            >
-              {funnel.sinClick} sin abrir accesos — perseguir
-            </button>
-          )}
-        </div>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <FunnelStat label="Accesos enviados" value={funnel.enviados} sub="base del funnel" tone="muted" />
-          <FunnelStat
-            label="Han hecho click"
-            value={funnel.clicks}
-            sub={subRazon(funnel.clickPct, 'enviados')}
-            tone="sky"
-          />
-          <FunnelStat
-            label="Onboarding agendado"
-            value={funnel.agendados}
-            sub={subRazon(funnel.agendadoPct, 'enviados')}
-            tone="amber"
-          />
-          <FunnelStat
-            label="Onboarded"
-            value={funnel.onboarded}
-            sub={subRazon(funnel.onboardedPct, 'alumnos')}
-            tone="brand"
-          />
-        </div>
-        {funnel.onboarded > funnel.agendados && (
-          <p className="mt-3 text-2xs text-muted-foreground">
-            No todas las alumnas onboarded tienen cita de onboarding registrada: «Onboarded» se calcula con la fecha de
-            onboarding o el paso del journey.
-          </p>
-        )}
-      </div>
-
-      <SearchBox value={q} onChange={setQ} placeholder="Buscar alumno, email o programa" className="w-full sm:w-96" />
-
-      {/* Pipeline del journey: jornada, categoría y paso. El kanban pinta una columna por paso visible. */}
-      <div className="dashboard-card p-3">
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="min-w-[180px]">
-            <label htmlFor="journey-filtro" className="block text-2xs text-muted-foreground mb-1">
-              Journey
-            </label>
-            <select
-              id="journey-filtro"
-              value={journeyFilter}
-              onChange={(e) => {
-                setJourneyFilter(e.target.value)
-                setCategoryFilter('all')
-                setStepFilter('all')
-              }}
-              className={`${cls} w-full`}
-              disabled={journeyError || journeys.length === 0}
-            >
-              <option value="all">Todos los journeys</option>
-              {journeys.map((j) => (
-                <option key={j} value={j}>
-                  {j}
-                </option>
-              ))}
-            </select>
+      <dl className="grid grid-cols-2 overflow-hidden rounded-xl border border-border bg-border gap-px sm:grid-cols-3 lg:grid-cols-5">
+        {(
+          [
+            ['Alumnos activos', cifras.activos, 'text-foreground', null],
+            ['Hay que escribirles', [...hoyPorVenta.values()].filter((h) => h.pendiente).length, 'text-red-400', null],
+            ['Sin onboarding a las 48 h', cifras.sinOnboarding, 'text-amber-400', null],
+            ['Próximos a renovar', cifras.renovar, 'text-foreground', null],
+            [
+              'Satisfacción (NPS)',
+              nps.valor,
+              'text-foreground',
+              nps.respuestas === 0
+                ? 'sin respuestas'
+                : `${nps.respuestas} ${nps.respuestas === 1 ? 'respuesta' : 'respuestas'}`,
+            ],
+          ] as [string, number | null, string, string | null][]
+        ).map(([etiqueta, valor, color, detalle]) => (
+          <div key={etiqueta} className="bg-card p-4 last:col-span-2 lg:last:col-span-1">
+            <dt className="text-xs text-muted-foreground">{etiqueta}</dt>
+            <dd className={`mt-1 text-2xl font-semibold tabular-nums ${loading || !valor ? 'text-foreground' : color}`}>
+              {loading || valor === null ? '—' : formatNumber(valor)}
+            </dd>
+            {detalle && !loading && <dd className="mt-1 text-2xs text-muted-foreground">{detalle}</dd>}
           </div>
+        ))}
+      </dl>
 
-          <div className="min-w-[200px]">
-            <label htmlFor="journey-paso" className="block text-2xs text-muted-foreground mb-1">
-              Paso
-            </label>
-            <select
-              id="journey-paso"
-              value={stepFilter}
-              onChange={(e) => setStepFilter(e.target.value)}
-              className={`${cls} w-full`}
-              disabled={journeyError || pasosVisibles.length === 0}
+      {sinFicha > 0 && !loading && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3 text-sm">
+          <p className="text-muted-foreground">
+            <span className="font-medium text-foreground">
+              {sinFicha === 1 ? '1 alumno sin ficha.' : `${formatNumber(sinFicha)} alumnos sin ficha.`}
+            </span>{' '}
+            Sin ella no salen en Atención, Calidad ni KPIs. Crearla no les envía nada.
+          </p>
+          <button type="button" onClick={() => void crearFichas()} disabled={creandoFichas} className={BOTON_FILA}>
+            {creandoFichas ? 'Creando…' : sinFicha === 1 ? 'Crear su ficha' : 'Crear sus fichas'}
+          </button>
+        </div>
+      )}
+      {seguimiento === null && (
+        <p role="status" className="text-xs text-amber-400">
+          No se pudo leer el seguimiento: los motivos salen solo de las ventas y no se ve el último contacto.
+        </p>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2">
+        {view === 'listado' &&
+          (
+            [
+              ['pendientes', 'Hay que escribirles'],
+              ['todos', 'Todos'],
+              ['al_dia', 'Al día'],
+              ['terminados', 'Terminados'],
+            ] as [VistaHoy, string][]
+          ).map(([v, etiqueta]) => (
+            <button
+              key={v}
+              type="button"
+              onClick={() => setVistaElegida(v)}
+              aria-pressed={vista === v}
+              className={`min-h-11 rounded-full px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 sm:min-h-8 ${vista === v ? 'bg-foreground text-background' : 'bg-muted text-muted-foreground hover:text-foreground'}`}
             >
-              <option value="all">Todos los pasos</option>
-              <option value={SIN_PASO}>Sin paso ({sinPasoCount})</option>
-              {gruposVisibles.map((grupo) => (
-                <optgroup key={grupo.category} label={grupo.category}>
-                  {grupo.pasos.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} ({porPasoCount[p.id] ?? 0})
+              {etiqueta} {loading ? '' : formatNumber(contarVista(v))}
+            </button>
+          ))}
+        <div className="flex w-full items-center gap-2 lg:ml-auto lg:w-auto">
+          <SearchBox
+            value={q}
+            onChange={setQ}
+            placeholder="Buscar alumno, email o programa"
+            className="min-w-0 flex-1 lg:w-72"
+          />
+          <button
+            type="button"
+            onClick={() => setFiltrosAbiertos((v) => !v)}
+            aria-expanded={filtrosAbiertos}
+            aria-controls="alumnos-filtros"
+            className={`${BOTON_FILA} gap-1.5`}
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+            Filtros{filtrosActivos > 0 ? ` · ${filtrosActivos}` : ''}
+            <ChevronDown className={`h-3.5 w-3.5 ${filtrosAbiertos ? 'rotate-180' : ''}`} aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+
+      {filtrosAbiertos && (
+        <div id="alumnos-filtros" className="space-y-4">
+          <PeriodFilterBar
+            preset={periodPreset}
+            onPresetChange={setPeriodPreset}
+            customFrom={customFrom}
+            customTo={customTo}
+            onCustomFromChange={setCustomFrom}
+            onCustomToChange={setCustomTo}
+            onClear={() => {
+              setPeriodPreset('all')
+              setCustomFrom('')
+              setCustomTo('')
+              setFilter('all')
+              setOnbView('all')
+              setJourneyFilter('all')
+              setCategoryFilter('all')
+              setStepFilter('all')
+              setQ('')
+            }}
+            hasActiveFilters={
+              periodPreset !== 'all' ||
+              filter !== 'all' ||
+              onbView !== 'all' ||
+              journeyFilter !== 'all' ||
+              categoryFilter !== 'all' ||
+              stepFilter !== 'all' ||
+              q.trim() !== ''
+            }
+          />
+
+          {/* Pipeline del journey: jornada, categoría y paso. El kanban pinta una columna por paso visible. */}
+          <div className="dashboard-card p-3">
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="min-w-[180px]">
+                <label htmlFor="journey-filtro" className="block text-2xs text-muted-foreground mb-1">
+                  Journey
+                </label>
+                <select
+                  id="journey-filtro"
+                  value={journeyFilter}
+                  onChange={(e) => {
+                    setJourneyFilter(e.target.value)
+                    setCategoryFilter('all')
+                    setStepFilter('all')
+                  }}
+                  className={`${cls} w-full`}
+                  disabled={journeyError || journeys.length === 0}
+                >
+                  <option value="all">Todos los journeys</option>
+                  {journeys.map((j) => (
+                    <option key={j} value={j}>
+                      {j}
                     </option>
                   ))}
-                </optgroup>
-              ))}
-            </select>
+                </select>
+              </div>
+
+              <div className="min-w-[200px]">
+                <label htmlFor="journey-paso" className="block text-2xs text-muted-foreground mb-1">
+                  Paso
+                </label>
+                <select
+                  id="journey-paso"
+                  value={stepFilter}
+                  onChange={(e) => setStepFilter(e.target.value)}
+                  className={`${cls} w-full`}
+                  disabled={journeyError || pasosVisibles.length === 0}
+                >
+                  <option value="all">Todos los pasos</option>
+                  <option value={SIN_PASO}>Sin paso ({sinPasoCount})</option>
+                  {gruposVisibles.map((grupo) => (
+                    <optgroup key={grupo.category} label={grupo.category}>
+                      {grupo.pasos.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} ({porPasoCount[p.id] ?? 0})
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5 pb-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCategoryFilter('all')
+                    setStepFilter('all')
+                  }}
+                  className={`px-2.5 py-1 rounded-md text-xs font-medium border ${categoryFilter === 'all' ? 'bg-brand-600 text-white border-brand-600' : 'bg-card text-muted-foreground border-border'}`}
+                >
+                  Todas las categorías
+                </button>
+                {categorias.map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => {
+                      setCategoryFilter(categoryFilter === cat ? 'all' : cat)
+                      setStepFilter('all')
+                    }}
+                    aria-pressed={categoryFilter === cat}
+                    className={`px-2.5 py-1 rounded-md text-xs font-medium border ${categoryFilter === cat ? 'bg-brand-600 text-white border-brand-600' : 'bg-card text-muted-foreground border-border'}`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+
+              {puedeEditarPasos && (
+                <button
+                  type="button"
+                  onClick={() => setStepsOpen(true)}
+                  disabled={journeyError}
+                  className="ml-auto inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 disabled:opacity-50"
+                >
+                  <Settings2 className="h-3.5 w-3.5" /> Editar pasos
+                </button>
+              )}
+            </div>
+            {journeyError && (
+              <p role="alert" className="mt-3 text-xs text-amber-400">
+                No se pudo leer el journey (fuente ilegible). Los alumnos siguen visibles, pero el pipeline y el kanban
+                no.
+              </p>
+            )}
           </div>
 
-          <div className="flex flex-wrap gap-1.5 pb-0.5">
-            <button
-              type="button"
-              onClick={() => {
-                setCategoryFilter('all')
-                setStepFilter('all')
-              }}
-              className={`px-2.5 py-1 rounded-md text-xs font-medium border ${categoryFilter === 'all' ? 'bg-brand-600 text-white border-brand-600' : 'bg-card text-muted-foreground border-border'}`}
-            >
-              Todas las categorías
-            </button>
-            {categorias.map((cat) => (
+          {/* Filtros del funnel de onboarding */}
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                { v: 'all', label: 'Todos', n: periodRows.length },
+                { v: 'sin_click', label: 'Sin abrir accesos', n: funnel.sinClick },
+                { v: 'click', label: 'Han hecho click', n: funnel.clicks },
+                { v: 'agendado', label: 'Onboarding agendado', n: funnel.agendados },
+                { v: 'onboarded', label: 'Onboarded', n: funnel.onboarded },
+              ] as { v: OnbView; label: string; n: number }[]
+            ).map((o) => (
               <button
-                key={cat}
-                type="button"
-                onClick={() => {
-                  setCategoryFilter(categoryFilter === cat ? 'all' : cat)
-                  setStepFilter('all')
-                }}
-                aria-pressed={categoryFilter === cat}
-                className={`px-2.5 py-1 rounded-md text-xs font-medium border ${categoryFilter === cat ? 'bg-brand-600 text-white border-brand-600' : 'bg-card text-muted-foreground border-border'}`}
+                key={o.v}
+                onClick={() => setOnbView(o.v)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium border ${onbView === o.v ? 'bg-brand-600 text-white border-brand-600' : 'bg-card text-muted-foreground border-border'}`}
               >
-                {cat}
+                {o.label} ({o.n})
               </button>
             ))}
           </div>
 
-          {puedeEditarPasos && (
+          <div className="flex flex-wrap gap-2">
             <button
-              type="button"
-              onClick={() => setStepsOpen(true)}
-              disabled={journeyError}
-              className="ml-auto inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 disabled:opacity-50"
+              onClick={() => setFilter('all')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium border ${filter === 'all' ? 'bg-brand-600 text-white border-brand-600' : 'bg-card text-muted-foreground border-border'}`}
             >
-              <Settings2 className="h-3.5 w-3.5" /> Editar pasos
+              Todos ({periodRows.length})
             </button>
-          )}
+            {ENGAGEMENT.map((e) => (
+              <button
+                key={e.value}
+                onClick={() => setFilter(e.value)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium border ${filter === e.value ? 'bg-brand-600 text-white border-brand-600' : 'bg-card text-muted-foreground border-border'}`}
+              >
+                {e.label} ({kpis.engagementCounts[e.value]})
+              </button>
+            ))}
+          </div>
         </div>
-        {journeyError && (
-          <p role="alert" className="mt-3 text-xs text-amber-400">
-            No se pudo leer el journey (fuente ilegible). Los alumnos siguen visibles, pero el pipeline y el kanban no.
-          </p>
-        )}
-      </div>
+      )}
 
       <StudentsJourneyStepsDialog
         open={stepsOpen}
@@ -1028,45 +1172,6 @@ export default function StudentsPage() {
         pasos={pasos}
         onSaved={setPasos}
       />
-
-      {/* Filtros del funnel de onboarding */}
-      <div className="flex flex-wrap gap-2">
-        {(
-          [
-            { v: 'all', label: 'Todos', n: periodRows.length },
-            { v: 'sin_click', label: 'Sin abrir accesos', n: funnel.sinClick },
-            { v: 'click', label: 'Han hecho click', n: funnel.clicks },
-            { v: 'agendado', label: 'Onboarding agendado', n: funnel.agendados },
-            { v: 'onboarded', label: 'Onboarded', n: funnel.onboarded },
-          ] as { v: OnbView; label: string; n: number }[]
-        ).map((o) => (
-          <button
-            key={o.v}
-            onClick={() => setOnbView(o.v)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium border ${onbView === o.v ? 'bg-brand-600 text-white border-brand-600' : 'bg-card text-muted-foreground border-border'}`}
-          >
-            {o.label} ({o.n})
-          </button>
-        ))}
-      </div>
-
-      <div className="flex flex-wrap gap-2">
-        <button
-          onClick={() => setFilter('all')}
-          className={`px-3 py-1.5 rounded-lg text-xs font-medium border ${filter === 'all' ? 'bg-brand-600 text-white border-brand-600' : 'bg-card text-muted-foreground border-border'}`}
-        >
-          Todos ({periodRows.length})
-        </button>
-        {ENGAGEMENT.map((e) => (
-          <button
-            key={e.value}
-            onClick={() => setFilter(e.value)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium border ${filter === e.value ? 'bg-brand-600 text-white border-brand-600' : 'bg-card text-muted-foreground border-border'}`}
-          >
-            {e.label} ({kpis.engagementCounts[e.value]})
-          </button>
-        ))}
-      </div>
 
       {view === 'kanban' ? (
         <StudentsJourneyKanban
@@ -1080,19 +1185,11 @@ export default function StudentsPage() {
         <div className="rounded-lg border border-border overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="text-2xs uppercase tracking-wider text-muted-foreground border-b border-border">
+              <tr className="text-xs text-muted-foreground border-b border-border">
                 <th className="text-left font-medium p-3">Alumno</th>
-                <th className="text-left font-medium p-3">Programa</th>
-                {verImportes && <th className="text-right font-medium p-3">Importe</th>}
-                <th className="text-left font-medium p-3">Journey</th>
-                <th className="text-left font-medium p-3">Paso del journey</th>
-                <th className="text-left font-medium p-3">Onboarding</th>
-                <th className="text-left font-medium p-3">Inicio</th>
-                <th className="text-left font-medium p-3">Progreso</th>
-                <th className="text-left font-medium p-3">Fin</th>
-                <th className="text-left font-medium p-3">Engagement</th>
-                <th className="text-center font-medium p-3">NPS</th>
-                <th className="text-left font-medium p-3">Promesa</th>
+                <th className="hidden text-left font-medium p-3 md:table-cell">Paso</th>
+                <th className="hidden text-left font-medium p-3 md:table-cell">Por qué ahora</th>
+                <th className="hidden text-left font-medium p-3 md:table-cell">Último contacto</th>
                 <th className="p-3"></th>
               </tr>
             </thead>
@@ -1103,21 +1200,60 @@ export default function StudentsPage() {
                     Cargando…
                   </td>
                 </tr>
-              ) : filtered.length === 0 ? (
+              ) : visibles.length === 0 ? (
                 <tr>
                   <td colSpan={columnasTabla} className="p-8 text-center text-muted-foreground">
-                    Sin alumnos.
+                    {rows.length === 0
+                      ? 'Sin alumnos.'
+                      : vista === 'pendientes' && filtrosActivos === 0 && !q
+                        ? 'Nadie necesita nada ahora mismo.'
+                        : 'Ningún alumno coincide.'}
                     {/* Una alumna aparece cuando tiene una venta registrada: si hay clientes de Stripe
                       sincronizados, el vacío se explica y se enlaza a donde se resuelve. */}
-                    <StripePendientesAviso tenant={tenant} contexto="alumnas" />
+                    {rows.length === 0 && <StripePendientesAviso tenant={tenant} contexto="alumnas" />}
                   </td>
                 </tr>
               ) : (
-                filtered.map((r) => {
+                visibles.map((r) => {
                   const stage = journeyStage(r)
                   const isOpen = expanded === r.id
                   const contact = r.contacts
                   const progress = progressById.get(r.id)
+                  const hoy = hoyPorVenta.get(r.id)
+                  const contactado = seguimiento?.get(r.id)?.ultimos_contactos[0]
+                  const ultimoContacto = contactado
+                    ? haceDias(contactado.contacted_at)
+                    : seguimiento?.has(r.id)
+                      ? 'Nunca'
+                      : '—'
+                  // En móvil la fila se queda en alumno, motivo y acción; el resto baja al detalle.
+                  const motivo = hoy && (
+                    <span className={`inline-block rounded-full px-2.5 py-1 text-xs font-medium ${TONO_HOY[hoy.tono]}`}>
+                      {hoy.texto}
+                    </span>
+                  )
+                  const selectorPaso = (
+                    <select
+                      aria-label={`Paso del journey de ${contact?.full_name ?? 'el alumno'}`}
+                      value={progreso[r.id] ?? ''}
+                      disabled={journeyError || savingStepId === r.id}
+                      onChange={(e) => void moveJourneyStep(r.id, e.target.value || null)}
+                      className={`${cls} max-w-[220px] min-h-11 sm:min-h-8 ${pasoPorId.get(progreso[r.id] ?? '')?.is_terminal ? 'border-emerald-500/40 text-emerald-400' : ''}`}
+                    >
+                      <option value="" className="bg-card">
+                        Sin paso
+                      </option>
+                      {gruposDelJourney.map((grupo) => (
+                        <optgroup key={grupo.category} label={grupo.category}>
+                          {grupo.pasos.map((p) => (
+                            <option key={p.id} value={p.id} className="bg-card text-foreground">
+                              {p.name}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ))}
+                    </select>
+                  )
                   return (
                     <Fragment key={r.id}>
                       <tr className="border-b border-border/50 last:border-0 hover:bg-card/50">
@@ -1134,159 +1270,35 @@ export default function StudentsPage() {
                           ) : (
                             <div className="text-foreground">—</div>
                           )}
-                          {contact?.email && <div className="text-xs text-muted-foreground">{contact.email}</div>}
+                          <div className="text-xs text-muted-foreground">{r.products?.name ?? 'Sin programa'}</div>
+                          <div className="mt-1.5 md:hidden">{motivo}</div>
                         </td>
-                        <td className="p-3 text-muted-foreground">{r.products?.name ?? '—'}</td>
-                        {verImportes && (
-                          <td className="p-3 text-right text-foreground">
-                            {formatCurrency(Number(r.gross_amount) || 0)}
-                          </td>
-                        )}
+                        <td className="hidden p-3 md:table-cell">{selectorPaso}</td>
+                        <td className="hidden p-3 md:table-cell">{motivo}</td>
+                        <td className="hidden p-3 text-xs text-muted-foreground md:table-cell">{ultimoContacto}</td>
                         <td className="p-3">
-                          <span
-                            className={`inline-block text-xs px-2 py-1 rounded-md border ${JOURNEY_META[stage].color}`}
-                          >
-                            {JOURNEY_META[stage].label}
-                          </span>
-                        </td>
-                        <td className="p-3">
-                          <select
-                            aria-label={`Paso del journey de ${contact?.full_name ?? 'el alumno'}`}
-                            value={progreso[r.id] ?? ''}
-                            disabled={journeyError || savingStepId === r.id}
-                            onChange={(e) => void moveJourneyStep(r.id, e.target.value || null)}
-                            className={`${cls} max-w-[220px] ${pasoPorId.get(progreso[r.id] ?? '')?.is_terminal ? 'border-emerald-500/40 text-emerald-400' : ''}`}
-                          >
-                            <option value="" className="bg-card">
-                              Sin paso
-                            </option>
-                            {gruposDelJourney.map((grupo) => (
-                              <optgroup key={grupo.category} label={grupo.category}>
-                                {grupo.pasos.map((p) => (
-                                  <option key={p.id} value={p.id} className="bg-card text-foreground">
-                                    {p.name}
-                                  </option>
-                                ))}
-                              </optgroup>
-                            ))}
-                          </select>
-                        </td>
-                        <td className="p-3">
-                          <div className="flex flex-wrap gap-1">
-                            <TrackDot on={!!r.accesos_enviados_at} label="Enviado" />
-                            <TrackDot on={!!r.accesos_abiertos_at} label="Click" />
-                            <TrackDot on={!!r.onboarding_scheduled_at} label="Agenda" />
-                          </div>
-                        </td>
-                        <td className="p-3 text-muted-foreground text-xs">
-                          {progress?.startDate ? formatDate(progress.startDate.toISOString()) : '—'}
-                        </td>
-                        <td className="p-3">
-                          {progress?.totalMonths && progress.currentMonth ? (
-                            <div className="min-w-[110px]">
-                              <div className="flex items-center justify-between text-xs text-muted-foreground mb-1">
-                                <span>
-                                  Mes {Math.min(progress.currentMonth, progress.totalMonths)} de {progress.totalMonths}
-                                </span>
-                              </div>
-                              <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden">
-                                <div
-                                  className="h-full bg-brand-500"
-                                  style={{
-                                    width: `${Math.min(100, Math.round((progress.currentMonth / progress.totalMonths) * 100))}%`,
-                                  }}
-                                />
-                              </div>
-                              {(progress.renewalStatus === 'proxima' || progress.renewalStatus === 'vencido') && (
-                                <span
-                                  className={`inline-block mt-1 text-3xs px-1.5 py-0.5 rounded border ${
-                                    progress.renewalStatus === 'vencido'
-                                      ? 'bg-red-500/20 text-red-400 border-red-500/30'
-                                      : 'bg-amber-500/20 text-amber-400 border-amber-500/30'
-                                  }`}
-                                >
-                                  {progress.renewalStatus === 'vencido' ? 'Vencido' : 'Renovación próxima'}
-                                </span>
-                              )}
-                            </div>
-                          ) : (
-                            <span className="text-xs text-muted-foreground">—</span>
-                          )}
-                        </td>
-                        <td className="p-3 text-muted-foreground text-xs">
-                          {progress?.endDate ? formatDate(progress.endDate.toISOString()) : '—'}
-                        </td>
-                        <td className="p-3">
-                          <select
-                            value={contact?.engagement_score || ''}
-                            onChange={(e) =>
-                              contact &&
-                              updateContact(contact.id, {
-                                engagement_score: (e.target.value || null) as EngagementScore | null,
-                              })
-                            }
-                            className={`${cls} ${contact?.engagement_score ? engagementMeta(contact.engagement_score)?.color : ''}`}
-                          >
-                            <option value="" className="bg-card">
-                              —
-                            </option>
-                            {ENGAGEMENT.map((e) => (
-                              <option key={e.value} value={e.value} className="bg-card text-foreground">
-                                {e.label}
-                              </option>
-                            ))}
-                          </select>
-                        </td>
-                        <td className="p-3 text-center">
-                          <input
-                            type="number"
-                            min={0}
-                            max={10}
-                            value={contact?.nps ?? ''}
-                            onChange={(e) =>
-                              contact &&
-                              updateContact(contact.id, { nps: e.target.value === '' ? null : Number(e.target.value) })
-                            }
-                            className={`${cls} w-14 text-center`}
-                          />
-                        </td>
-                        <td className="p-3">
-                          <select
-                            value={contact?.promise_fulfilled || ''}
-                            onChange={(e) =>
-                              contact &&
-                              updateContact(contact.id, {
-                                promise_fulfilled: (e.target.value || null) as PromiseFulfilled | null,
-                              })
-                            }
-                            className={`${cls} ${contact?.promise_fulfilled ? promiseMeta(contact.promise_fulfilled)?.color : ''}`}
-                          >
-                            <option value="" className="bg-card">
-                              —
-                            </option>
-                            {PROMISE.map((p) => (
-                              <option key={p.value} value={p.value} className="bg-card text-foreground">
-                                {p.label}
-                              </option>
-                            ))}
-                          </select>
-                        </td>
-                        <td className="p-3 text-right">
-                          <div className="flex items-center justify-end gap-3">
-                            {contact?.id && (
+                          <div className="flex items-center justify-end gap-2">
+                            {hoy && hoy.accion !== 'ficha' ? (
+                              <button type="button" onClick={() => escribirA(r, hoy.plantilla)} className={BOTON_FILA}>
+                                {ETIQUETA_ACCION[hoy.accion]}
+                              </button>
+                            ) : contact?.id ? (
                               <Link
                                 href={`/${tenant}/crm/contactos/${contact.id}?tab=alumno`}
-                                className="text-brand-400 hover:text-brand-300 inline-flex items-center gap-1 text-xs"
+                                className={BOTON_FILA}
                                 title="Abrir su ficha: contacto, journey, pagos y feedback"
                               >
-                                Ficha <ExternalLink className="w-3 h-3" />
+                                Ver ficha
                               </Link>
-                            )}
+                            ) : null}
                             <button
+                              type="button"
                               onClick={() => setExpanded(isOpen ? null : r.id)}
-                              className="text-brand-400 hover:text-brand-300 inline-flex items-center gap-1 text-xs"
+                              aria-expanded={isOpen}
+                              aria-label={`Detalle de ${contact?.full_name ?? 'el alumno'}`}
+                              className="inline-flex h-11 w-11 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 sm:h-9 sm:w-9"
                             >
-                              Detalle {isOpen ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                              {isOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
                             </button>
                           </div>
                         </td>
@@ -1294,6 +1306,140 @@ export default function StudentsPage() {
                       {isOpen && (
                         <tr className="bg-card/30 border-b border-border/50">
                           <td colSpan={columnasTabla} className="p-4">
+                            <div className="mb-4 grid grid-cols-2 gap-4 border-b border-border/50 pb-4 md:grid-cols-4">
+                              <div className="md:hidden">
+                                <span className="text-xs text-muted-foreground block mb-1">Paso</span>
+                                {selectorPaso}
+                              </div>
+                              <div className="md:hidden">
+                                <span className="text-xs text-muted-foreground block mb-1">Último contacto</span>
+                                <span className="text-sm text-foreground">{ultimoContacto}</span>
+                              </div>
+                              <div>
+                                <span className="text-xs text-muted-foreground block mb-1">Situación</span>
+                                <span
+                                  className={`inline-block text-xs px-2 py-1 rounded-md border ${JOURNEY_META[stage].color}`}
+                                >
+                                  {JOURNEY_META[stage].label}
+                                </span>
+                              </div>
+                              <div>
+                                <span className="text-xs text-muted-foreground block mb-1">Accesos y onboarding</span>
+                                <div className="flex flex-wrap gap-1">
+                                  <TrackDot on={!!r.accesos_enviados_at} label="Enviado" />
+                                  <TrackDot on={!!r.accesos_abiertos_at} label="Click" />
+                                  <TrackDot on={!!r.onboarding_scheduled_at} label="Agenda" />
+                                </div>
+                              </div>
+                              <div>
+                                <span className="text-xs text-muted-foreground block mb-1">Programa</span>
+                                {progress?.totalMonths && progress.currentMonth ? (
+                                  <div className="min-w-[110px]">
+                                    <div className="flex items-center justify-between text-xs text-muted-foreground mb-1">
+                                      <span>
+                                        Mes {Math.min(progress.currentMonth, progress.totalMonths)} de{' '}
+                                        {progress.totalMonths}
+                                      </span>
+                                    </div>
+                                    <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden">
+                                      <div
+                                        className="h-full bg-brand-500"
+                                        style={{
+                                          width: `${Math.min(100, Math.round((progress.currentMonth / progress.totalMonths) * 100))}%`,
+                                        }}
+                                      />
+                                    </div>
+                                    {(progress.renewalStatus === 'proxima' || progress.renewalStatus === 'vencido') && (
+                                      <span
+                                        className={`inline-block mt-1 text-3xs px-1.5 py-0.5 rounded border ${
+                                          progress.renewalStatus === 'vencido'
+                                            ? 'bg-red-500/20 text-red-400 border-red-500/30'
+                                            : 'bg-amber-500/20 text-amber-400 border-amber-500/30'
+                                        }`}
+                                      >
+                                        {progress.renewalStatus === 'vencido' ? 'Vencido' : 'Renovación próxima'}
+                                      </span>
+                                    )}
+                                  </div>
+                                ) : (
+                                  <span className="text-xs text-muted-foreground">—</span>
+                                )}
+                                <p className="mt-1 text-2xs text-muted-foreground">
+                                  {progress?.startDate ? formatDate(progress.startDate.toISOString()) : 'sin inicio'} →{' '}
+                                  {progress?.endDate ? formatDate(progress.endDate.toISOString()) : 'sin fecha de fin'}
+                                </p>
+                              </div>
+                              {verImportes && (
+                                <div>
+                                  <span className="text-xs text-muted-foreground block mb-1">Importe</span>
+                                  <span className="text-sm text-foreground">
+                                    {formatCurrency(Number(r.gross_amount) || 0)}
+                                  </span>
+                                </div>
+                              )}
+                              <div>
+                                <span className="text-xs text-muted-foreground block mb-1">Engagement</span>
+                                <select
+                                  aria-label={`Engagement de ${contact?.full_name ?? 'el alumno'}`}
+                                  value={contact?.engagement_score || ''}
+                                  onChange={(e) =>
+                                    contact &&
+                                    updateContact(contact.id, {
+                                      engagement_score: (e.target.value || null) as EngagementScore | null,
+                                    })
+                                  }
+                                  className={`${cls} ${contact?.engagement_score ? engagementMeta(contact.engagement_score)?.color : ''}`}
+                                >
+                                  <option value="" className="bg-card">
+                                    —
+                                  </option>
+                                  {ENGAGEMENT.map((e) => (
+                                    <option key={e.value} value={e.value} className="bg-card text-foreground">
+                                      {e.label}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                              <div>
+                                <span className="text-xs text-muted-foreground block mb-1">NPS (0 a 10)</span>
+                                <input
+                                  key={contact?.nps ?? 'vacio'}
+                                  type="number"
+                                  min={0}
+                                  max={10}
+                                  aria-label={`NPS de ${contact?.full_name ?? 'el alumno'}`}
+                                  defaultValue={contact?.nps ?? ''}
+                                  onBlur={(e) => {
+                                    const nps = e.target.value === '' ? null : Number(e.target.value)
+                                    if (contact && nps !== contact.nps) void updateContact(contact.id, { nps })
+                                  }}
+                                  className={`${cls} w-16 text-center`}
+                                />
+                              </div>
+                              <div>
+                                <span className="text-xs text-muted-foreground block mb-1">Promesa cumplida</span>
+                                <select
+                                  aria-label={`Promesa cumplida de ${contact?.full_name ?? 'el alumno'}`}
+                                  value={contact?.promise_fulfilled || ''}
+                                  onChange={(e) =>
+                                    contact &&
+                                    updateContact(contact.id, {
+                                      promise_fulfilled: (e.target.value || null) as PromiseFulfilled | null,
+                                    })
+                                  }
+                                  className={`${cls} ${contact?.promise_fulfilled ? promiseMeta(contact.promise_fulfilled)?.color : ''}`}
+                                >
+                                  <option value="" className="bg-card">
+                                    —
+                                  </option>
+                                  {PROMISE.map((p) => (
+                                    <option key={p.value} value={p.value} className="bg-card text-foreground">
+                                      {p.label}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                            </div>
                             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                               <div>
                                 <label className="text-xs text-muted-foreground block mb-1">Onboarding</label>
@@ -1331,7 +1477,7 @@ export default function StudentsPage() {
                                 />
                               </div>
                               <div>
-                                <label className="text-xs text-muted-foreground block mb-1">TTFV (contacto)</label>
+                                <label className="text-xs text-muted-foreground block mb-1">Primer resultado</label>
                                 <input
                                   type="date"
                                   value={contact?.ttfv_date || ''}
@@ -1436,6 +1582,106 @@ export default function StudentsPage() {
             </tbody>
           </table>
         </div>
+      )}
+
+      <details className="group rounded-xl border border-border">
+        <summary className="flex min-h-11 cursor-pointer items-center gap-2 px-4 text-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
+          <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" aria-hidden="true" />
+          Más cifras: onboarding, coaching, devoluciones y engagement
+        </summary>
+        <div className="space-y-4 p-4 pt-1">
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+            <div className="dashboard-card p-4">
+              <p className="text-xs text-muted-foreground">% Onboarded</p>
+              <p className="text-2xl font-bold text-brand-400 mt-1">{formatPercent(kpis.onboardedPct.valor, 0)}</p>
+              <p className="text-3xs text-muted-foreground mt-1">{detalleMuestra(kpis.onboardedPct)}</p>
+            </div>
+            <div className="dashboard-card p-4">
+              <p className="text-xs text-muted-foreground">% Graduados</p>
+              <p className="text-2xl font-bold text-emerald-400 mt-1">{formatPercent(kpis.graduadosPct.valor, 0)}</p>
+              <p className="text-3xs text-muted-foreground mt-1">{detalleMuestra(kpis.graduadosPct)}</p>
+            </div>
+            <div className="dashboard-card p-4">
+              <p className="text-xs text-muted-foreground">% En coaching</p>
+              <p className="text-2xl font-bold text-blue-400 mt-1">{formatPercent(kpis.enCoachingPct.valor, 0)}</p>
+              <p className="text-3xs text-muted-foreground mt-1">{detalleMuestra(kpis.enCoachingPct)}</p>
+            </div>
+            <div className="dashboard-card p-4">
+              <p className="text-xs text-muted-foreground">% Devoluciones</p>
+              <p className="text-2xl font-bold text-red-400 mt-1">{formatPercent(kpis.devolucionesPct.valor, 0)}</p>
+              <p className="text-3xs text-muted-foreground mt-1">
+                {detalleMuestra(kpis.devolucionesPct)} · ventas devueltas o con contracargo
+              </p>
+            </div>
+            <div className="dashboard-card p-4">
+              <p className="text-xs text-muted-foreground mb-1">Engagement</p>
+              {Object.values(kpis.engagementCounts).some((n) => n > 0) ? (
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="text-red-400">B {kpis.engagementCounts.bajo}</span>
+                  <span className="text-amber-400">M {kpis.engagementCounts.medio}</span>
+                  <span className="text-emerald-400">A {kpis.engagementCounts.alto}</span>
+                </div>
+              ) : (
+                <p className="text-2xl font-bold text-foreground mt-1">—</p>
+              )}
+            </div>
+          </div>
+
+          {/* Funnel de onboarding */}
+          <div className="dashboard-card p-4">
+            <div className="flex items-center justify-between mb-3">
+              <p className="text-sm font-semibold text-foreground">Funnel de onboarding</p>
+              {funnel.sinClick > 0 && (
+                <button
+                  onClick={() => setOnbView(onbView === 'sin_click' ? 'all' : 'sin_click')}
+                  className={`text-xs px-2 py-1 rounded-md border ${onbView === 'sin_click' ? 'bg-red-600 text-white border-red-600' : 'bg-red-500/10 text-red-400 border-red-500/30'}`}
+                >
+                  {funnel.sinClick} sin abrir accesos — perseguir
+                </button>
+              )}
+            </div>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <FunnelStat label="Accesos enviados" value={funnel.enviados} sub="base del funnel" tone="muted" />
+              <FunnelStat
+                label="Han hecho click"
+                value={funnel.clicks}
+                sub={subRazon(funnel.clickPct, 'enviados')}
+                tone="sky"
+              />
+              <FunnelStat
+                label="Onboarding agendado"
+                value={funnel.agendados}
+                sub={subRazon(funnel.agendadoPct, 'enviados')}
+                tone="amber"
+              />
+              <FunnelStat
+                label="Onboarded"
+                value={funnel.onboarded}
+                sub={subRazon(funnel.onboardedPct, 'alumnos')}
+                tone="brand"
+              />
+            </div>
+            {funnel.onboarded > funnel.agendados && (
+              <p className="mt-3 text-2xs text-muted-foreground">
+                No todas las alumnas onboarded tienen cita de onboarding registrada: «Onboarded» se calcula con la fecha
+                de onboarding o el paso del journey.
+              </p>
+            )}
+          </div>
+        </div>
+      </details>
+
+      {aEscribir && (
+        <DialogoContacto
+          tenant={tenant}
+          alumno={aEscribir.alumno}
+          plantillaInicial={aEscribir.plantilla}
+          onClose={() => setAEscribir(null)}
+          onGuardado={() => {
+            setAEscribir(null)
+            void cargarSeguimiento(tenant).then(setSeguimiento)
+          }}
+        />
       )}
     </div>
   )

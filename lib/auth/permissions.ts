@@ -381,7 +381,14 @@ const ROLE_ALLOWED_PREFIXES: Partial<Record<AppRole, string[]>> = {
     '/recursos/testimonios',
   ],
   adscripcion: ['/marketing/adquisicion/campanas', '/marketing/adquisicion/atribucion', '/settings/data-health'],
-  editor: ['/instagram', '/marketing/contenido', '/marketing/adquisicion/vsl', '/recursos/testimonios'],
+  editor: [
+    '/instagram',
+    '/videos-cortos',
+    '/long-form',
+    '/marketing/contenido',
+    '/marketing/adquisicion/vsl',
+    '/recursos/testimonios',
+  ],
   csm: [
     '/students',
     '/students/atencion',

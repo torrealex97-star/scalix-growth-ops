@@ -335,6 +335,4 @@ test('P5 pantalla, hub y navegación: reseñas separadas del vídeo, permiso y s
   assert.match(nav, /href: '\/students\/resenas'/)
   const permisos = await leer('lib/auth/permissions.ts')
   assert.match(permisos, /\/students\/resenas/)
-  const alumnos = await leer('app/[tenant]/students/page.tsx')
-  assert.match(alumnos, /`\/\$\{tenant\}\/students\/resenas`/)
 })

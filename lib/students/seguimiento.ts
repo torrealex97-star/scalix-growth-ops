@@ -83,10 +83,38 @@ export const PLANTILLAS_REACTIVACION = [
   },
 ] as const
 
-export type ClavePlantilla = (typeof PLANTILLAS_REACTIVACION)[number]['clave']
+export type ClaveReactivacion = (typeof PLANTILLAS_REACTIVACION)[number]['clave']
+
+/** Mensajes de un momento concreto. No cuentan como toques de la secuencia de reactivación. */
+export const PLANTILLAS_MOMENTO = [
+  {
+    clave: 'onboarding',
+    etiqueta: 'Empezar',
+    asunto: 'Tu primer paso',
+    cuerpo:
+      'Hola {{nombre}}: ya tienes tu plaza en «{{formacion}}» y solo falta la llamada de onboarding para empezar. ¿Qué día te viene bien?',
+  },
+  {
+    clave: 'renovacion',
+    etiqueta: 'Renovación',
+    asunto: 'Tu siguiente etapa',
+    cuerpo:
+      'Hola {{nombre}}: tu programa «{{formacion}}» llega a su final. Me gustaría repasar contigo lo que has conseguido y ver si tiene sentido continuar. ¿Hablamos esta semana?',
+  },
+  {
+    clave: 'testimonio',
+    etiqueta: 'Testimonio',
+    asunto: '¿Nos cuentas tu experiencia?',
+    cuerpo:
+      'Hola {{nombre}}: has terminado «{{formacion}}», enhorabuena. ¿Nos cuentas en un par de minutos cómo estabas al empezar y qué ha cambiado? Nos ayuda mucho.',
+  },
+] as const
+
+export const PLANTILLAS_ALUMNO = [...PLANTILLAS_REACTIVACION, ...PLANTILLAS_MOMENTO] as const
+export type ClavePlantilla = (typeof PLANTILLAS_ALUMNO)[number]['clave']
 
 export function esClavePlantilla(valor: unknown): valor is ClavePlantilla {
-  return typeof valor === 'string' && PLANTILLAS_REACTIVACION.some((p) => p.clave === valor)
+  return typeof valor === 'string' && PLANTILLAS_ALUMNO.some((p) => p.clave === valor)
 }
 
 export const CANALES_REACTIVACION = ['email', 'whatsapp'] as const
@@ -128,7 +156,7 @@ export function construirMensajeReactivacion(
   clave: ClavePlantilla,
   datos: { nombre: string; formacion: string }
 ): string {
-  const plantilla = PLANTILLAS_REACTIVACION.find((p) => p.clave === clave)
+  const plantilla = PLANTILLAS_ALUMNO.find((p) => p.clave === clave)
   if (!plantilla) throw new Error('Plantilla de reactivación no válida')
   const nombre = limpiarTexto(datos.nombre, 80) || 'alumno'
   const formacion = limpiarTexto(datos.formacion, 120) || 'tu formación'
@@ -136,7 +164,7 @@ export function construirMensajeReactivacion(
 }
 
 export function asuntoReactivacion(clave: ClavePlantilla, formacion: string): string {
-  const plantilla = PLANTILLAS_REACTIVACION.find((p) => p.clave === clave)
+  const plantilla = PLANTILLAS_ALUMNO.find((p) => p.clave === clave)
   const asunto = plantilla?.asunto ?? 'Tu formación'
   const nombreFormacion = limpiarTexto(formacion, 80)
   return nombreFormacion ? `${asunto} · ${nombreFormacion}` : asunto
@@ -187,7 +215,7 @@ export type AccionReactivacion = {
 
 export type Secuencia = {
   estado: 'activa' | 'detenida' | 'completada'
-  plantilla: ClavePlantilla | null
+  plantilla: ClaveReactivacion | null
   motivo: string
 }
 
@@ -197,7 +225,9 @@ export type Secuencia = {
  * decide cuándo pulsar.
  */
 export function secuenciaReactivacion(acciones: readonly AccionReactivacion[]): Secuencia {
-  const ordenadas = [...acciones].sort((a, b) => Date.parse(b.contacted_at) - Date.parse(a.contacted_at))
+  const ordenadas = acciones
+    .filter((a) => !PLANTILLAS_MOMENTO.some((p) => p.clave === a.template_key))
+    .sort((a, b) => Date.parse(b.contacted_at) - Date.parse(a.contacted_at))
   const ultima = ordenadas[0]
   if (ultima && ['respondido', 'reactivado', 'no_interesado'].includes(ultima.outcome)) {
     return {
@@ -218,7 +248,7 @@ export function secuenciaReactivacion(acciones: readonly AccionReactivacion[]): 
       motivo: 'La secuencia de 3 toques está completa. Puedes registrar otro contacto manual si hace falta.',
     }
   }
-  const siguiente: ClavePlantilla =
+  const siguiente: ClaveReactivacion =
     ordenadas.length === 0 ? 'primer_contacto' : ordenadas.length === 1 ? 'seguimiento' : 'ultimo_aviso'
   return {
     estado: 'activa',
@@ -427,7 +457,17 @@ export function evaluarSeguimientoAlumno(entrada: EntradaEvaluacion): Evaluacion
     }
   } else {
     const diasTracking = diasDesde(f.hub_tracking_since, ahora)
-    if (diasTracking === null) {
+    if (!f.access_url) {
+      // La ficha se crea sola con la venta: sin acceso puesto, no entrar no es culpa del alumno.
+      senales.push({
+        clave: 'sin_entrar_hub',
+        etiqueta: 'Sin entrar al hub',
+        estado: 'sin_datos',
+        detalle: 'Su ficha aún no tiene enlace de acceso',
+        dias: null,
+        gravedad: null,
+      })
+    } else if (diasTracking === null) {
       senales.push({
         clave: 'sin_entrar_hub',
         etiqueta: 'Sin entrar al hub',

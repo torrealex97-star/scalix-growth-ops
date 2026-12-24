@@ -14,7 +14,7 @@ export const maxDuration = 60
 // Meta). §7: ejecución asíncrona — se crea el job y se devuelve; el resultado entra por webhook.
 // §25: sin token la feature responde 400 'apify_no_configurado' y no rompe nada.
 
-const ALLOWED_ROLES = ['admin', 'director', 'manager', 'marketing']
+const ALLOWED_ROLES = ['admin', 'director', 'manager', 'marketing', 'editor']
 
 function svc() {
   return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)

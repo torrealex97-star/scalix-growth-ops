@@ -153,7 +153,7 @@ test('los roles limitados no reciben prefijos amplios de configuración o adquis
   )
   assert.match(
     permissions,
-    /editor:\s*\['\/instagram', '\/marketing\/contenido', '\/marketing\/adquisicion\/vsl', '\/recursos\/testimonios'\]/
+    /editor:\s*\[\s*'\/instagram',\s*'\/videos-cortos',\s*'\/long-form',\s*'\/marketing\/contenido',\s*'\/marketing\/adquisicion\/vsl',\s*'\/recursos\/testimonios',?\s*\]/
   )
   assert.doesNotMatch(permissions, /adscripcion:\s*\['\/marketing',/)
   assert.doesNotMatch(permissions, /marketing:\s*\[[^\]]*'\/settings',/)

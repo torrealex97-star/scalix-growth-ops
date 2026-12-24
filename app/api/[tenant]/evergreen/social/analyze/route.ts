@@ -8,7 +8,7 @@ import { engagementRate } from '@/lib/social/intelligence'
 export const runtime = 'nodejs'
 export const maxDuration = 60
 
-const ALLOWED_ROLES = ['admin', 'director', 'manager', 'marketing']
+const ALLOWED_ROLES = ['admin', 'director', 'manager', 'marketing', 'editor']
 const svc = () => createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ tenant: string }> }) {

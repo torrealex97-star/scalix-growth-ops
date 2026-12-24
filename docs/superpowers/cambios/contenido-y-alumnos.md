@@ -1,7 +1,8 @@
 # Fichas de cambio: Contenido de principio a fin y Alumnos
 
-Preparado el 2026-12-24. **Pendiente de aprobación del dueño; nada construido.** INSPECTED en el código y en la base de
-datos (solo lectura, cifras agregadas). El «después» es una propuesta montada sobre la app en local, con datos inventados.
+> **Primera tanda (L-01 a L-04, K-01 y K-07): aprobada y construida el 24-dic-2026, sin publicar.** TESTED con tests y
+> navegador simulado (admin, customer success y editor; móvil y oscuro). El resto sigue pendiente de aprobación.
+> datos (solo lectura, cifras agregadas). El «después» es una propuesta montada sobre la app en local, con datos inventados.
 
 **Se conserva:** el menú y sus entradas, la tabla y el Kanban de Contenido, y el Kanban de Alumnos.
 
@@ -128,3 +129,12 @@ datos (solo lectura, cifras agregadas). El «después» es una propuesta montada
 2. K-02 a K-04 y la parte A de K-05.
 3. K-06, tras probar los permisos con la cuenta real.
 4. Parte B de K-05, cuando se elija el servicio.
+
+## Decisiones al construir la primera tanda
+
+- A quien se escribió hace menos de 3 días no se le vuelve a poner en «Hay que escribirles», salvo cuota vencida.
+- El NPS usa la fórmula de los KPIs (promotores − detractores). Antes esta pantalla enseñaba una media.
+- Sin enlace de acceso en la ficha, «no entra al hub» es «sin datos», no una alerta.
+- Los mensajes de empezar, renovar y testimonio no gastan los 3 toques de reactivación.
+- Las fichas que falten se crean con un botón. Ninguna se crea sola al abrir la pantalla.
+- K-01 no enseña subir, cortar ni publicar hasta K-04, K-05 y K-06.

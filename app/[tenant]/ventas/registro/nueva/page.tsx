@@ -811,6 +811,13 @@ export default function NewSalePage() {
         new_values: salePayload,
       })
       if (auditErr) console.error('[ventas/registro/nueva] no se pudo registrar audit_logs de la venta:', auditErr)
+      // La ficha del alumno se crea en el servidor. Si falla, la venta sigue bien y Alumnos avisa de que falta.
+      void fetch(`/api/${tenant}/evergreen/students/formations/auto`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ saleId }),
+        keepalive: true,
+      }).catch(() => {})
     }
 
     // Registra un cobro (cash collected) + genera comisiones pendientes vía endpoint server-side

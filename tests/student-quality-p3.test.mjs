@@ -406,6 +406,4 @@ test('P3 pantalla, hub y navegación: medias con muestra, «Sin datos», Skeleto
   assert.match(nav, /href: '\/students\/calidad'/)
   const permisos = await leer('lib/auth/permissions.ts')
   assert.match(permisos, /\/students\/calidad/)
-  const alumnos = await leer('app/[tenant]/students/page.tsx')
-  assert.match(alumnos, /`\/\$\{tenant\}\/students\/calidad`/)
 })

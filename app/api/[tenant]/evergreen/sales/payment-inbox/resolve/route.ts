@@ -13,6 +13,7 @@ import { generateCommissionsForCollection } from '@/lib/commissions/generate'
 import type { Sale, Collection } from '@/lib/types/database'
 import { resolveSaleAttribution } from '@/lib/commissions/attribution'
 import { ventasAbiertasDelContacto } from '@/lib/finance/integrityGuards'
+import { asegurarFichaSinBloquear } from '@/lib/students/fichas-auto'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -189,6 +190,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     // The committed receipt is recoverable even if commission processing fails.
     let warning: string | null = null
     if (!data.alreadyRecorded) {
+      if (newSale) await asegurarFichaSinBloquear(sb, session.tenantId, data.saleId, session.userId)
       try {
         const [saleResult, collectionResult] = await Promise.all([
           sb.from('sales').select('*').eq('tenant_id', session.tenantId).eq('id', data.saleId).single(),

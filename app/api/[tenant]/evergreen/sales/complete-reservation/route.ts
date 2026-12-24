@@ -1,3 +1,4 @@
+import { asegurarFichaSinBloquear } from '@/lib/students/fichas-auto'
 import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireTenant } from '@/lib/auth/requireTenant'
@@ -145,6 +146,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
         { status: 409 }
       )
     }
+    // La reserva ya es una venta: su alumno necesita ficha.
+    await asegurarFichaSinBloquear(sb, t.tenantId, saleId, t.userId)
     try {
       await reconcileSaleCommissions(sb, t.tenantId, saleId)
     } catch {
