@@ -47,11 +47,11 @@ módulos visibles, con los permisos que ya existen.
 
 ## 3. Enfoques considerados
 
-| # | Enfoque | A favor | En contra |
-|---|---|---|---|
-| 1 | Rehacer la app desde cero | Libertad total de diseño | Pone en riesgo ventas y comisiones reales; tira 556 ficheros de test y muchas reglas nacidas de bugs |
-| 2 | Pulir pantalla a pantalla | Resultado visible rápido | Repite 15 veces el mismo arreglo y deja las cifras sin cuadrar |
-| 3 | **Base común primero y luego módulo a módulo (elegido)** | Cada módulo hereda métricas, tarjetas y navegación ya resueltas | Los dos primeros bloques lucen menos |
+| #   | Enfoque                                                  | A favor                                                         | En contra                                                                                            |
+| --- | -------------------------------------------------------- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| 1   | Rehacer la app desde cero                                | Libertad total de diseño                                        | Pone en riesgo ventas y comisiones reales; tira 556 ficheros de test y muchas reglas nacidas de bugs |
+| 2   | Pulir pantalla a pantalla                                | Resultado visible rápido                                        | Repite 15 veces el mismo arreglo y deja las cifras sin cuadrar                                       |
+| 3   | **Base común primero y luego módulo a módulo (elegido)** | Cada módulo hereda métricas, tarjetas y navegación ya resueltas | Los dos primeros bloques lucen menos                                                                 |
 
 ## 4. Bloque 0 — Base fiable
 
@@ -61,15 +61,15 @@ Siete altas desde el navegador no incluyen `tenant_id`. Consultado el esquema de
 tablas la columna es obligatoria, no tiene valor por defecto y ningún trigger la rellena. La base de datos rechaza esos
 guardados. Falta reproducirlo en navegador.
 
-| Acción del usuario | Tabla | Dónde |
-|---|---|---|
-| Nueva pieza de contenido | `content_items` | `app/[tenant]/marketing/contenido/page.tsx:314` |
-| Guardar guion como idea | `content_items` | `components/os/ScriptQueue.tsx:209` |
-| Crear contrato de alumno | `contracts` | `app/[tenant]/contratos/page.tsx:115` |
-| Crear campaña a mano | `campaigns` | `app/[tenant]/marketing/adquisicion/campanas/page.tsx:518` |
-| Nota rápida en la lista de contactos | `contact_notes` | `components/crm/ContactsAllView.tsx:540` |
-| Crear objetivo | `targets` | `components/kpi/TargetEditor.tsx:181` |
-| Guardar vista del dashboard | `saved_dashboard_views` | `app/[tenant]/dashboard/page.tsx:928` |
+| Acción del usuario                   | Tabla                   | Dónde                                                      |
+| ------------------------------------ | ----------------------- | ---------------------------------------------------------- |
+| Nueva pieza de contenido             | `content_items`         | `app/[tenant]/marketing/contenido/page.tsx:314`            |
+| Guardar guion como idea              | `content_items`         | `components/os/ScriptQueue.tsx:209`                        |
+| Crear contrato de alumno             | `contracts`             | `app/[tenant]/contratos/page.tsx:115`                      |
+| Crear campaña a mano                 | `campaigns`             | `app/[tenant]/marketing/adquisicion/campanas/page.tsx:518` |
+| Nota rápida en la lista de contactos | `contact_notes`         | `components/crm/ContactsAllView.tsx:540`                   |
+| Crear objetivo                       | `targets`               | `components/kpi/TargetEditor.tsx:181`                      |
+| Guardar vista del dashboard          | `saved_dashboard_views` | `app/[tenant]/dashboard/page.tsx:928`                      |
 
 La vista del dashboard además falla **en silencio**: no enseña ningún error.
 
@@ -106,13 +106,13 @@ y la tabla de SOPs.
 
 La recomendación se aplica solo si el dueño la aprueba al empezar el bloque.
 
-| Métrica | Hoy en la app | `scalix-kpis` | Recomendación |
-|---|---|---|---|
-| LTV | Facturación / clientes, en Unit Economics | Margen bruto por cliente, con recompra | Renombrar lo actual a «Facturación por cliente». Reservar LTV para margen y enseñar «—» hasta tener costes de entrega |
-| LTV:CAC | Facturación por cliente / CAC | Margen / CAC, umbral 3:1 | Retirar el ratio actual: sale mejor de lo real. Dejar LTGP:CAC, ya definido en el registro |
-| ROAS | Cobrado en el registro; contratado en la tabla por canal | Cobrado atribuido / gasto | Cobrado en todas partes |
-| CAC | Solo inversión en anuncios | Anuncios + equipo + herramientas, o indicar que es de medios | Llamarlo «CAC de medios» |
-| Show rate | Asistidas / (asistidas + no-shows confirmados) | Asistidas / agendadas con fecha pasada | Mantener la fórmula y enseñar al lado las citas sin marcar. Contarlas como no-show castigaría al equipo por un dato que falta |
+| Métrica   | Hoy en la app                                            | `scalix-kpis`                                                | Recomendación                                                                                                                 |
+| --------- | -------------------------------------------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| LTV       | Facturación / clientes, en Unit Economics                | Margen bruto por cliente, con recompra                       | Renombrar lo actual a «Facturación por cliente». Reservar LTV para margen y enseñar «—» hasta tener costes de entrega         |
+| LTV:CAC   | Facturación por cliente / CAC                            | Margen / CAC, umbral 3:1                                     | Retirar el ratio actual: sale mejor de lo real. Dejar LTGP:CAC, ya definido en el registro                                    |
+| ROAS      | Cobrado en el registro; contratado en la tabla por canal | Cobrado atribuido / gasto                                    | Cobrado en todas partes                                                                                                       |
+| CAC       | Solo inversión en anuncios                               | Anuncios + equipo + herramientas, o indicar que es de medios | Llamarlo «CAC de medios»                                                                                                      |
+| Show rate | Asistidas / (asistidas + no-shows confirmados)           | Asistidas / agendadas con fecha pasada                       | Mantener la fórmula y enseñar al lado las citas sin marcar. Contarlas como no-show castigaría al equipo por un dato que falta |
 
 ### 5.3 Reglas de cálculo y presentación
 
@@ -131,14 +131,14 @@ etiqueta y unidad. Las demás se sustituyen por módulos y se borran al quedar s
 
 ### 5.5 Qué responde cada panel
 
-| Panel | Pregunta |
-|---|---|
-| Inicio | ¿Qué pasa y qué hago hoy? |
+| Panel                                    | Pregunta                                             |
+| ---------------------------------------- | ---------------------------------------------------- |
+| Inicio                                   | ¿Qué pasa y qué hago hoy?                            |
 | Métricas del negocio (`/unit-economics`) | ¿Gano dinero con cada cliente y dónde está el freno? |
-| Embudo comercial (`/analitica/embudo`) | ¿En qué paso se pierden las ventas? |
-| Campañas y atribución | ¿Qué anuncio trae dinero cobrado? |
-| Funnels | ¿Qué embudo convierte mejor? |
-| Finanzas | ¿Cuánto entra, cuánto sale y cuánto queda? |
+| Embudo comercial (`/analitica/embudo`)   | ¿En qué paso se pierden las ventas?                  |
+| Campañas y atribución                    | ¿Qué anuncio trae dinero cobrado?                    |
+| Funnels                                  | ¿Qué embudo convierte mejor?                         |
+| Finanzas                                 | ¿Cuánto entra, cuánto sale y cuánto queda?           |
 
 Una cifra puede salir en dos paneles, pero solo se explica en uno; el otro enlaza.
 
@@ -184,13 +184,13 @@ Misma dirección (`/dashboard`) y tres zonas, siempre en este orden:
 
 Cifras de ejemplo. El freno sale de `lib/metrics/cuello-botella.ts`; las tareas, de datos que ya existen.
 
-| Rol | Cómo va | Qué hacer hoy |
-|---|---|---|
-| Dirección | Cobrado, ventas, CAC de medios, show rate | Citas sin marcar, cuotas vencidas, integraciones caídas |
-| Closer y setter | Sus citas, cierres y comisión | Sus llamadas y seguimientos de hoy |
-| Marketing y editor | Gasto y agendas; o piezas en curso | Borradores por revisar, piezas con fecha vencida |
-| Alumnos (CSM) | Alumnos activos y en riesgo | Atenciones pendientes |
-| Cobros y gestoría | Cobrado y pendiente | Cuotas vencidas, facturas que faltan |
+| Rol                | Cómo va                                   | Qué hacer hoy                                           |
+| ------------------ | ----------------------------------------- | ------------------------------------------------------- |
+| Dirección          | Cobrado, ventas, CAC de medios, show rate | Citas sin marcar, cuotas vencidas, integraciones caídas |
+| Closer y setter    | Sus citas, cierres y comisión             | Sus llamadas y seguimientos de hoy                      |
+| Marketing y editor | Gasto y agendas; o piezas en curso        | Borradores por revisar, piezas con fecha vencida        |
+| Alumnos (CSM)      | Alumnos activos y en riesgo               | Atenciones pendientes                                   |
+| Cobros y gestoría  | Cobrado y pendiente                       | Cuotas vencidas, facturas que faltan                    |
 
 Un rol sin acceso a una cifra no la recibe del servidor. No basta con ocultarla. Los roles que hoy no tienen
 `/dashboard` siguen entrando en su pantalla actual hasta que el dueño apruebe dárselo.
@@ -211,12 +211,12 @@ un borrador solo le cambia el estado y «Analizar reel» termina en el análisis
 
 ### 7.2 De 12 entradas a 4
 
-| Sección | Qué reúne de lo que ya existe |
-|---|---|
-| **Descubrir** | Radar, Competidores, Analizar reel por enlace, Ideas de lo que dicen los clientes |
-| **Crear** | Borradores por revisar, guion, probar hooks, título y miniatura, carruseles, mi estilo |
-| **Producción** | Tablero editorial y Shorts en cola |
-| **Rendimiento** | Instagram, vídeos cortos, Shorts de YouTube y long form |
+| Sección         | Qué reúne de lo que ya existe                                                          |
+| --------------- | -------------------------------------------------------------------------------------- |
+| **Descubrir**   | Radar, Competidores, Analizar reel por enlace, Ideas de lo que dicen los clientes      |
+| **Crear**       | Borradores por revisar, guion, probar hooks, título y miniatura, carruseles, mi estilo |
+| **Producción**  | Tablero editorial y Shorts en cola                                                     |
+| **Rendimiento** | Instagram, vídeos cortos, Shorts de YouTube y long form                                |
 
 El contenido de lanzamientos se queda en Lanzamientos, con su guía y su calendario.
 
@@ -258,11 +258,11 @@ transcripción al abrir.
 
 ### 7.5 Fallos previstos
 
-| Caso | Qué ve el usuario |
-|---|---|
-| Sin transcripción | Puede pegarla o escribir su versión desde cero |
-| La IA falla | La pieza y el texto se conservan, con botón de reintentar |
-| Miniatura caducada | Imagen neutra y enlace al original |
+| Caso                           | Qué ve el usuario                                          |
+| ------------------------------ | ---------------------------------------------------------- |
+| Sin transcripción              | Puede pegarla o escribir su versión desde cero             |
+| La IA falla                    | La pieza y el texto se conservan, con botón de reintentar  |
+| Miniatura caducada             | Imagen neutra y enlace al original                         |
 | Radar sin datos o sin conectar | Qué falta y el botón para configurarlo; no una lista vacía |
 
 **Hecho cuando:** desde una referencia se llega a una pieza guionizada en 3 clics sin copiar y pegar, el recorrido
@@ -270,23 +270,23 @@ completo tiene prueba E2E y las 12 direcciones antiguas siguen funcionando.
 
 ## 8. Bloques 4 y 5 — Módulos
 
-Referencia para el CRM: [Twenty](../informes/referencia-crm.md). Ideas, no código.
+Referencias para el CRM: [Twenty y Frappe](../informes/referencia-crm.md). Ideas, no código.
 
 Cada módulo pasa por el mismo proceso: recorrido real por rol, comparación con 2 o 3 referentes, veredicto por
 pantalla (mantener, arreglar, fusionar o retirar), propuesta visual aprobada e implementación.
 
-| Bloque | Módulo | Trabajo principal | Criterio de las skills y SOPs |
-|---|---|---|---|
-| 4 | Evergreen: funnels, VSL, formularios | Ver qué paso del embudo pierde dinero | `scalix-vsl`, SOP de evergreen |
-| 4 | Campañas y atribución | Decidir qué anuncio escalar o parar | `scalix-meta-ads`, `scalix-kpis` |
-| 4 | Lanzamientos | Saber si se llega al objetivo y qué falta | SOP de webinars, `scalix-secuencias` |
-| 4 | Colaboraciones | De prospecto a colaboradora con ventas y comisión clara | `docs/MONEY.md` D11-D12 |
-| 4 | CRM, agenda, llamadas y conversaciones | Preparar, atender y seguir cada oportunidad | `scalix-ventas`, SOP de agendamiento |
-| 4 | Ventas y cobros | Registrar una venta sin errores ni dudas | `docs/MONEY.md`, `sales-engineering` |
-| 5 | Alumnos | Detectar quién está en riesgo y actuar | `scalix-product-audit`, `scalix-kpis` |
-| 5 | Equipo, comisiones, formación y tareas | Saber quién rinde y cuánto se le debe | `docs/MONEY.md` D7-D13 |
-| 5 | Finanzas | Cerrar el mes sin hojas aparte | `docs/MONEY.md`, `docs/METRICS.md` |
-| 5 | Integraciones y ajustes | Conectar una herramienta sin ayuda | Regla de guía de conexión de `CLAUDE.md` |
+| Bloque | Módulo                                 | Trabajo principal                                       | Criterio de las skills y SOPs            |
+| ------ | -------------------------------------- | ------------------------------------------------------- | ---------------------------------------- |
+| 4      | Evergreen: funnels, VSL, formularios   | Ver qué paso del embudo pierde dinero                   | `scalix-vsl`, SOP de evergreen           |
+| 4      | Campañas y atribución                  | Decidir qué anuncio escalar o parar                     | `scalix-meta-ads`, `scalix-kpis`         |
+| 4      | Lanzamientos                           | Saber si se llega al objetivo y qué falta               | SOP de webinars, `scalix-secuencias`     |
+| 4      | Colaboraciones                         | De prospecto a colaboradora con ventas y comisión clara | `docs/MONEY.md` D11-D12                  |
+| 4      | CRM, agenda, llamadas y conversaciones | Preparar, atender y seguir cada oportunidad             | `scalix-ventas`, SOP de agendamiento     |
+| 4      | Ventas y cobros                        | Registrar una venta sin errores ni dudas                | `docs/MONEY.md`, `sales-engineering`     |
+| 5      | Alumnos                                | Detectar quién está en riesgo y actuar                  | `scalix-product-audit`, `scalix-kpis`    |
+| 5      | Equipo, comisiones, formación y tareas | Saber quién rinde y cuánto se le debe                   | `docs/MONEY.md` D7-D13                   |
+| 5      | Finanzas                               | Cerrar el mes sin hojas aparte                          | `docs/MONEY.md`, `docs/METRICS.md`       |
+| 5      | Integraciones y ajustes                | Conectar una herramienta sin ayuda                      | Regla de guía de conexión de `CLAUDE.md` |
 
 Orden dentro del bloque 4: ventas y cobros, CRM, campañas, evergreen, lanzamientos y colaboraciones. Primero lo que
 toca dinero.
@@ -324,22 +324,22 @@ visuales, para poder deshacer uno sin el otro.
 
 ## 11. Riesgos
 
-| Riesgo | Respuesta |
-|---|---|
-| Cambiar cifras que el equipo ya usa | Aprobación previa, nota en la app y antes/después por periodo |
-| Otra sesión trabaja en los mismos ficheros | Alinear con `main` al empezar cada PR y avisar en `ACTIVE_HANDOFF.md` |
-| El programa crece sin fin | Cada bloque se cierra con su criterio; lo nuevo va a `WISHLIST.md` |
+| Riesgo                                          | Respuesta                                                                                     |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Cambiar cifras que el equipo ya usa             | Aprobación previa, nota en la app y antes/después por periodo                                 |
+| Otra sesión trabaja en los mismos ficheros      | Alinear con `main` al empezar cada PR y avisar en `ACTIVE_HANDOFF.md`                         |
+| El programa crece sin fin                       | Cada bloque se cierra con su criterio; lo nuevo va a `WISHLIST.md`                            |
 | Copia de seguridad nocturna fallando (`OPS-04`) | Bloquea cualquier migración hasta que el dueño añada los secretos o haya una copia comprobada |
 
 ## 12. Decisiones
 
 **Del dueño, con recomendación y momento:**
 
-| Decisión | Recomendación | Cuándo |
-|---|---|---|
-| Definiciones de la sección 5.2 | Las de la tabla | Antes del bloque 1 |
-| ¿El editor ve vídeos cortos y long form? Hoy no tiene acceso | Sí: es quien los produce | Antes del bloque 3 |
-| Pantallas a retirar | Se proponen por módulo, con su uso real | En cada módulo |
+| Decisión                                                     | Recomendación                           | Cuándo             |
+| ------------------------------------------------------------ | --------------------------------------- | ------------------ |
+| Definiciones de la sección 5.2                               | Las de la tabla                         | Antes del bloque 1 |
+| ¿El editor ve vídeos cortos y long form? Hoy no tiene acceso | Sí: es quien los produce                | Antes del bloque 3 |
+| Pantallas a retirar                                          | Se proponen por módulo, con su uso real | En cada módulo     |
 
 **Tomadas en este diseño, corregibles:** las direcciones no cambian; contenido sin migración en la primera versión; el
 consolidado entre negocios queda fuera; ventas y cobros abre el bloque 4; el programa va por delante de las fases de
@@ -357,15 +357,15 @@ necesita y cómo la usaría en su día a día. Todo debe tener sentido para cada
 
 Se hace una vez por rol y se reutiliza en todos los módulos.
 
-| Campo | Pregunta |
-|---|---|
-| Momento | ¿Cuándo abre la app, con qué dispositivo y con cuánto tiempo? |
-| Pregunta en la cabeza | ¿Qué quiere saber al entrar, con sus palabras? |
-| Miedo | ¿Qué error le haría quedar mal, perder dinero o perder tiempo? |
-| Motivación | ¿Qué le hace sentir que va bien? |
-| Decisión | ¿Qué decide o hace después de mirar? |
-| Fricción | ¿Dónde duda, repite trabajo o se va a otra herramienta? |
-| Relevo | ¿De quién recibe el trabajo y a quién se lo pasa? |
+| Campo                 | Pregunta                                                       |
+| --------------------- | -------------------------------------------------------------- |
+| Momento               | ¿Cuándo abre la app, con qué dispositivo y con cuánto tiempo?  |
+| Pregunta en la cabeza | ¿Qué quiere saber al entrar, con sus palabras?                 |
+| Miedo                 | ¿Qué error le haría quedar mal, perder dinero o perder tiempo? |
+| Motivación            | ¿Qué le hace sentir que va bien?                               |
+| Decisión              | ¿Qué decide o hace después de mirar?                           |
+| Fricción              | ¿Dónde duda, repite trabajo o se va a otra herramienta?        |
+| Relevo                | ¿De quién recibe el trabajo y a quién se lo pasa?              |
 
 **Norma del dueño:** antes de describir lo que hace un rol se buscan los SOPs propios y las skills. Orden: SOP propio,
 skill, código de la app, documento de tercero y, al final, deducción marcada como tal. Sin documento se escribe «sin
@@ -402,17 +402,17 @@ en la rama no cambia la app y no la necesita. Tampoco una maqueta fuera de la ap
 
 Cada cambio se presenta así, en lenguaje llano:
 
-| Campo | Contenido |
-|---|---|
-| Número y nombre | `C-01 · Crear una pieza de contenido` |
-| Quién lo usa | Rol y momento de su día (sección 13) |
-| **Antes** | Qué pasa hoy, con evidencia |
-| **Después** | Qué pasará, paso a paso |
-| Por qué | Qué duda, error o pérdida evita |
-| Efectos en otras partes | Cifras, permisos, avisos o dinero que cambian |
-| Imagen | Obligatoria si se ve algo distinto (sección 15) |
-| Riesgo y marcha atrás | Qué puede salir mal y cómo se deshace |
-| Decisión | Aprobado, con cambios o rechazado, y fecha |
+| Campo                   | Contenido                                       |
+| ----------------------- | ----------------------------------------------- |
+| Número y nombre         | `C-01 · Crear una pieza de contenido`           |
+| Quién lo usa            | Rol y momento de su día (sección 13)            |
+| **Antes**               | Qué pasa hoy, con evidencia                     |
+| **Después**             | Qué pasará, paso a paso                         |
+| Por qué                 | Qué duda, error o pérdida evita                 |
+| Efectos en otras partes | Cifras, permisos, avisos o dinero que cambian   |
+| Imagen                  | Obligatoria si se ve algo distinto (sección 15) |
+| Riesgo y marcha atrás   | Qué puede salir mal y cómo se deshace           |
+| Decisión                | Aprobado, con cambios o rechazado, y fecha      |
 
 - Se aprueban por número. Un «sí» vale para las fichas enseñadas, no para lo que aparezca después.
 - Si al construir algo difiere de la ficha, se para y se presenta de nuevo.
