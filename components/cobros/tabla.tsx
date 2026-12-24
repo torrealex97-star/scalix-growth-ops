@@ -24,18 +24,15 @@ export const TONO = {
 } as const
 export type Tono = keyof typeof TONO
 
-const mezcla = (c: string, pct: number) => `color-mix(in srgb, ${c} ${pct}%, transparent)`
-
+/** Texto y borde neutros: el color va solo en el punto, para que una tabla llena de estados no sea un arcoíris. */
 export function Estado({ tono, children }: { tono: Tono; children: ReactNode }) {
   const c = TONO[tono]
   return (
     <span
-      className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-[5px] border px-2 py-0.5 text-xs font-medium"
-      style={{
-        borderColor: mezcla(c, 38),
-        background: mezcla(c, 13),
-        color: `color-mix(in srgb, ${c} 82%, hsl(var(--foreground)))`,
-      }}
+      className={cn(
+        'inline-flex items-center gap-1.5 whitespace-nowrap rounded-[5px] border border-border bg-foreground/[0.03] px-2 py-0.5 text-xs font-medium',
+        tono === 'gris' ? 'text-muted-foreground' : 'text-foreground'
+      )}
     >
       <span className="h-1.5 w-1.5 rounded-full" style={{ background: c }} aria-hidden />
       {children}
@@ -45,7 +42,7 @@ export function Estado({ tono, children }: { tono: Tono; children: ReactNode }) 
 
 const TONO_ETAPA: Record<Etapa, Tono> = {
   impago: 'rojo',
-  al_dia: 'violeta',
+  al_dia: 'gris',
   falta: 'ambar',
   reserva: 'ambar',
   completado: 'verde',

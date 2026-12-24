@@ -300,15 +300,23 @@ test('P5 APIs admin y pública: permisos, aislamiento, moderación y webhook de 
 })
 
 test('P5 pantalla, hub y navegación: reseñas separadas del vídeo, permiso y sin text-[11px]', async () => {
-  const pagina = await leer('app/[tenant]/students/resenas/page.tsx')
+  const pagina = (
+    await Promise.all(
+      [
+        'app/[tenant]/students/resenas/page.tsx',
+        'components/students/resenas/FichaResena.tsx',
+        'components/students/resenas/Referidos.tsx',
+      ].map(leer)
+    )
+  ).join('\n')
   assert.match(pagina, /Volver a Alumnos/)
   assert.match(pagina, /Reseñas y referidos/)
   assert.match(pagina, /Reseñas escritas/)
   assert.match(pagina, /Vídeos testimoniales/)
-  assert.match(pagina, /Seguimiento de referidos/)
+  assert.match(pagina, /Personas que han traído tus alumnos/)
   assert.match(pagina, /Sin datos: aún no hay referidos registrados/)
   assert.match(pagina, /Sin datos: aún ningún alumno ha enviado su reseña/)
-  assert.match(pagina, /Publicar en landing/)
+  assert.match(pagina, /Publicar en tu página/)
   assert.match(pagina, /moderarVideo\(v, 'aprobado'\)/)
   assert.match(pagina, /moderarVideo\(v, 'rechazado'\)/)
   assert.doesNotMatch(pagina, /moderarVideo\(v, 'aprobada'\)/)

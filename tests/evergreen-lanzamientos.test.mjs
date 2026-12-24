@@ -105,7 +105,7 @@ test('lanzamiento: días que faltan por calendario y colores comparados con la m
   const ads = [60, 30, 5].map((pctBuenos) => ({ pctBuenos, conEncuesta: 100, muestraCorta: false }))
   assert.deepEqual(
     ads.map((a) => tonoBuenos(a, ads)),
-    ['verde', 'ambar', 'rojo']
+    ['marca', 'gris', 'gris']
   )
   assert.equal(tonoBuenos({ ...ads[2], muestraCorta: true }, ads), 'gris', 'con pocas encuestas no se acusa')
 })

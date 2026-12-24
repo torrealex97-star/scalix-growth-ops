@@ -61,13 +61,13 @@ export const ESTADOS_PROSPECTO = [
 export type EstadoProspecto = (typeof ESTADOS_PROSPECTO)[number]
 
 export const ESTADO_PROSPECTO_LABEL: Record<EstadoProspecto, string> = {
-  nuevo: 'Nuevo',
-  cualificado: 'Cualificado',
-  contactado: 'Contactado',
-  respondido: 'Respondido',
+  nuevo: 'Por escribir',
+  cualificado: 'Encaja · por escribir',
+  contactado: 'Escrita',
+  respondido: 'Responde',
   reunion: 'Reunión',
-  ganado: 'Ganado',
-  descartado: 'Descartado',
+  ganado: 'Entró',
+  descartado: 'Descartada',
 }
 
 export const CANALES_CONTACTO = ['email', 'instagram', 'tiktok', 'linkedin', 'whatsapp', 'telefono', 'otro'] as const

@@ -47,7 +47,7 @@ export type Dialogo =
   | { tipo: 'borrar'; l: Lanzamiento }
   | null
 
-const TONO_ESTADO: Record<Lanzamiento['estado'], Tono> = { programado: 'violeta', abierto: 'verde', cerrado: 'gris' }
+const TONO_ESTADO: Record<Lanzamiento['estado'], Tono> = { programado: 'gris', abierto: 'verde', cerrado: 'gris' }
 
 export function CalendarioLanzamientos({
   calendario,

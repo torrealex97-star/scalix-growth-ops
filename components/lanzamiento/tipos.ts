@@ -122,11 +122,11 @@ export const tonoNota = (nota: number): Tono => (nota >= UMBRAL_LEAD_BUENO ? 've
 
 type ConBuenos = { pctBuenos: number; conEncuesta: number; muestraCorta: boolean }
 
-/** Color de «buenos leads»: un anuncio se compara con la media de los demás, no con un número inventado. */
+/** «Buenos leads» en azul si iguala o supera la media y en gris si no: un anuncio se compara con la media de los demás, no con un número inventado. */
 export function tonoBuenos(a: ConBuenos, todos: ConBuenos[]): Tono {
   if (a.muestraCorta) return 'gris'
   const base = todos.reduce((n, x) => n + x.conEncuesta, 0)
   if (!base) return 'gris'
   const media = todos.reduce((n, x) => n + x.pctBuenos * x.conEncuesta, 0) / base
-  return a.pctBuenos >= media ? 'verde' : a.pctBuenos >= media / 2 ? 'ambar' : 'rojo'
+  return a.pctBuenos >= media ? 'marca' : 'gris'
 }

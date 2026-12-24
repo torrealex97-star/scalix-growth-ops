@@ -120,3 +120,10 @@ export function phoneMatches(phone: string | null | undefined, query: string): b
   if (qd.length < 3) return false
   return (phone ?? '').replace(/[^\d]/g, '').includes(qd)
 }
+
+/** «hoy», «ayer» o «hace N días», por días de calendario de quien mira. */
+export function haceDias(iso: string, ahora: Date = new Date()): string {
+  const dia = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())
+  const d = Math.max(0, Math.round((dia(ahora) - dia(new Date(iso))) / 86_400_000))
+  return d === 0 ? 'hoy' : d === 1 ? 'ayer' : `hace ${d} días`
+}

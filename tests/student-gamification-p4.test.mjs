@@ -287,7 +287,16 @@ test('P4 API admin y pública: permisos, aislamiento por tenant, 500 honesto y o
 })
 
 test('P4 pantalla, hub y navegación: puntos, racha, misiones, alias sin PII y Skeleton', async () => {
-  const pagina = await leer('app/[tenant]/students/gamificacion/page.tsx')
+  const pagina = (
+    await Promise.all(
+      [
+        'app/[tenant]/students/gamificacion/page.tsx',
+        'components/students/gamificacion/ConfiguracionPuntos.tsx',
+        'components/students/gamificacion/FichaProgreso.tsx',
+        'components/students/gamificacion/MisionDialog.tsx',
+      ].map(leer)
+    )
+  ).join('\n')
   assert.match(pagina, /Volver a Alumnos/)
   assert.match(pagina, /Gamificación/)
   assert.match(pagina, /Nueva misión/)

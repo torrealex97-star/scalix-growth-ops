@@ -3,7 +3,11 @@ import { formatDateTime, formatNumber } from '@/lib/utils'
 import { tonoNota, type LeadDetalle } from './tipos'
 
 const Hito = ({ v }: { v: boolean | null }) =>
-  v ? <Estado tono="verde">Sí</Estado> : <span className="text-muted-foreground">{v === null ? 'Sin dato' : '—'}</span>
+  v ? (
+    <span className="font-medium text-foreground">Sí</span>
+  ) : (
+    <span className="text-muted-foreground">{v === null ? 'Sin dato' : '—'}</span>
+  )
 
 /** Personas apuntadas: la fila entera abre su ficha. */
 export function FilasLeads({

@@ -479,7 +479,7 @@ export function VslDashboard() {
                             />
                           </td>
                           <td className="p-3">
-                            <BarraPct valor={lead.pct} tono={lead.reachedEnd ? 'verde' : 'marca'} />
+                            <BarraPct valor={lead.pct} />
                           </td>
                           <td className="p-3 tabular-nums">
                             {lead.reachedEnd ? <Estado tono="verde">Al final</Estado> : fmt(lead.maxPosition)}

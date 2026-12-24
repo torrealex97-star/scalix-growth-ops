@@ -3,39 +3,50 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { toast } from 'sonner'
+import { AlertTriangle, ChevronDown, KeyRound, Plus, RefreshCw } from 'lucide-react'
 import {
-  AlertTriangle,
-  ChevronDown,
-  ExternalLink,
-  Filter,
-  KeyRound,
-  Loader2,
-  Mail,
-  Plus,
-  RefreshCw,
-  Search,
-  SlidersHorizontal,
-  Users,
-} from 'lucide-react'
-import { useSesion, useTenant } from '@/lib/tenant-context'
+  Chips,
+  Estado,
+  FilaFicha,
+  FilaVacia,
+  MenuFila,
+  Persona,
+  Tabla,
+  type AccionFila,
+  type Tono,
+} from '@/components/cobros/tabla'
+import { CuentasApifyPanel } from '@/components/colaboraciones/CuentasApifyPanel'
+import { FormularioBusqueda } from '@/components/colaboraciones/FormularioBusqueda'
+import { ProspectoDetalle, type ProspectoDetalleDatos } from '@/components/colaboraciones/ProspectoDetalle'
+import {
+  BarraFila,
+  EmbudoCinta,
+  Iniciales,
+  Plegado,
+  PrimerPaso,
+  Tarjeta,
+  parteDe,
+} from '@/components/marketing/graficas'
+import { Button } from '@/components/ui/button'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { SearchBox } from '@/components/ui/search-box'
+import { Skeleton } from '@/components/ui/skeleton'
+import type { CuentaApifyPublica } from '@/lib/colaboraciones/apify-cuentas'
 import {
   CANALES_CONTACTO,
   CANAL_CONTACTO_LABEL,
   ESTADOS_PROSPECTO,
   ESTADO_PROSPECTO_LABEL,
-  LIMITES_COLAB,
   PLATAFORMAS_COLAB,
   PLATAFORMA_LABEL,
   TIPOS_COLABORADOR,
   TIPO_LABEL,
-  type CanalContacto,
   type EstadoProspecto,
   type PlataformaColab,
   type TipoColaborador,
 } from '@/lib/colaboraciones/tipos'
-import { ProspectoDetalle, type ProspectoDetalleDatos } from '@/components/colaboraciones/ProspectoDetalle'
-import { CuentasApifyPanel } from '@/components/colaboraciones/CuentasApifyPanel'
-import type { CuentaApifyPublica } from '@/lib/colaboraciones/apify-cuentas'
+import { useSesion, useTenant } from '@/lib/tenant-context'
+import { formatNumber, haceDias } from '@/lib/utils'
 
 type FilaMetrica = {
   plataforma: PlataformaColab
@@ -74,14 +85,14 @@ type DatosListado = {
 
 const ROLES_PERMITIDOS = ['admin', 'director', 'manager', 'marketing']
 
-const ESTADO_BADGE: Record<EstadoProspecto, string> = {
-  nuevo: 'border-border bg-muted/40 text-foreground',
-  cualificado: 'border-brand-500/40 bg-brand-500/10 text-brand-300',
-  contactado: 'border-amber-500/40 bg-amber-500/10 text-amber-300',
-  respondido: 'border-sky-500/40 bg-sky-500/10 text-sky-300',
-  reunion: 'border-violet-500/40 bg-violet-500/10 text-violet-300',
-  ganado: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300',
-  descartado: 'border-border bg-muted/20 text-muted-foreground',
+const TONO_ESTADO: Record<EstadoProspecto, Tono> = {
+  nuevo: 'gris',
+  cualificado: 'gris',
+  contactado: 'gris',
+  respondido: 'marca',
+  reunion: 'marca',
+  ganado: 'verde',
+  descartado: 'gris',
 }
 
 const JOB_ESTADO_LABEL: Record<JobBusqueda['estado'], string> = {
@@ -92,13 +103,18 @@ const JOB_ESTADO_LABEL: Record<JobBusqueda['estado'], string> = {
   abortada: 'Abortada',
 }
 
-const JOB_ESTADO_BADGE: Record<JobBusqueda['estado'], string> = {
-  pendiente: 'border-border bg-muted/40 text-muted-foreground',
-  procesando: 'border-brand-500/40 bg-brand-500/10 text-brand-300',
-  completada: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300',
-  fallida: 'border-rose-500/40 bg-rose-500/10 text-rose-300',
-  abortada: 'border-border bg-muted/20 text-muted-foreground',
+const TONO_JOB: Record<JobBusqueda['estado'], Tono> = {
+  pendiente: 'gris',
+  procesando: 'marca',
+  completada: 'gris',
+  fallida: 'rojo',
+  abortada: 'gris',
 }
+
+/** Los dos estados anteriores a escribir a la persona. El servidor los admite juntos. */
+const POR_ESCRIBIR = 'nuevo,cualificado'
+/** Con menos escritas, el porcentaje de respuesta cambia demasiado con una sola persona. */
+const MUESTRA_CORTA = 10
 
 type FiltrosListado = {
   estado: string
@@ -132,18 +148,58 @@ function formatoFecha(iso: string | null): string {
   return d.toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: '2-digit' })
 }
 
-function porcentaje(parte: number, total: number): string | null {
-  if (!total) return null
-  return `${Math.round((parte / total) * 100)}%`
+const ultimoPaso = (p: ProspectoDetalleDatos) => p.alta_at ?? p.reunion_at ?? p.respondido_at ?? p.fecha_contacto
+
+function fechaPaso(iso: string | null): string {
+  if (!iso) return '—'
+  return Date.now() - new Date(iso).getTime() > 7 * 86_400_000 ? formatoFecha(iso) : haceDias(iso)
 }
 
-const inputClass =
-  'w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-brand-500/50'
-
 const filtroClass =
-  'min-h-10 rounded-lg border border-border bg-background px-2.5 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-brand-500/50'
+  'min-h-10 w-full rounded-lg border border-border bg-background px-2.5 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-brand-500/50'
 
-const labelClass = 'flex flex-col gap-1.5'
+function SelectorEstado({
+  prospecto,
+  disabled,
+  onCambio,
+}: {
+  prospecto: ProspectoDetalleDatos
+  disabled: boolean
+  onCambio: (e: EstadoProspecto) => void
+}) {
+  const [abierto, setAbierto] = useState(false)
+  return (
+    <Popover open={abierto} onOpenChange={setAbierto}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          disabled={disabled}
+          aria-label={`Estado de ${prospecto.nombre}: ${ESTADO_PROSPECTO_LABEL[prospecto.estado]}. Cambiar`}
+          className="inline-flex items-center gap-1 rounded-md disabled:opacity-60"
+        >
+          <Estado tono={TONO_ESTADO[prospecto.estado]}>{ESTADO_PROSPECTO_LABEL[prospecto.estado]}</Estado>
+          <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-52 p-1">
+        {ESTADOS_PROSPECTO.map((e) => (
+          <button
+            key={e}
+            type="button"
+            aria-pressed={e === prospecto.estado}
+            onClick={() => {
+              setAbierto(false)
+              if (e !== prospecto.estado) onCambio(e)
+            }}
+            className="block w-full rounded-md px-2.5 py-2 text-left text-sm hover:bg-muted aria-pressed:text-brand-400"
+          >
+            {ESTADO_PROSPECTO_LABEL[e]}
+          </button>
+        ))}
+      </PopoverContent>
+    </Popover>
+  )
+}
 
 export default function BuscarColaboracionesPage() {
   const tenant = useTenant()
@@ -159,30 +215,17 @@ export default function BuscarColaboracionesPage() {
   const [detalle, setDetalle] = useState<ProspectoDetalleDatos | null>(null)
   const [guardando, setGuardando] = useState(false)
   const [cuentasAbierto, setCuentasAbierto] = useState(false)
-  const [formAbierto, setFormAbierto] = useState(true)
-  const [masFiltros, setMasFiltros] = useState(false)
-  const formAutoCerrado = useRef(false)
-
-  const [form, setForm] = useState({
-    tipo: 'influencer' as TipoColaborador,
-    plataforma: 'instagram' as PlataformaColab,
-    palabrasClave: '',
-    nicho: '',
-    cargo: '',
-    pais: '',
-    ciudad: '',
-    idioma: 'es',
-    seguidoresMin: '',
-    seguidoresMax: '',
-    limite: String(LIMITES_COLAB.resultadosDefault),
-  })
-  const [enviando, setEnviando] = useState(false)
-  const [formError, setFormError] = useState<string | null>(null)
+  const [formAbierto, setFormAbierto] = useState(false)
+  const [estadosAbierto, setEstadosAbierto] = useState(false)
   const primeraCarga = useRef(true)
+  const pedido = useRef<AbortController | null>(null)
 
   const cargar = useCallback(
     async (reconciliar = false) => {
       if (!permitido) return
+      pedido.current?.abort()
+      const ac = new AbortController()
+      pedido.current = ac
       setCargando(true)
       try {
         const params = new URLSearchParams()
@@ -197,21 +240,20 @@ export default function BuscarColaboracionesPage() {
         if (busqueda.trim()) params.set('q', busqueda.trim())
         const res = await fetch(`/api/${tenant}/evergreen/colaboraciones/buscar?${params.toString()}`, {
           cache: 'no-store',
+          signal: ac.signal,
         })
         const payload = (await res.json().catch(() => null)) as (DatosListado & { error?: string }) | null
         if (!res.ok || !payload || payload.error) {
           throw new Error(payload?.error || `HTTP ${res.status}`)
         }
+        if (ac.signal.aborted) return
         setDatos(payload)
         setError(null)
-        if (!formAutoCerrado.current && (payload.total > 0 || payload.jobs.length > 0)) {
-          formAutoCerrado.current = true
-          setFormAbierto(false)
-        }
       } catch (e) {
+        if (ac.signal.aborted) return
         setError(e instanceof Error ? e.message : 'No se pudo leer la búsqueda de colaboraciones')
       } finally {
-        setCargando(false)
+        if (pedido.current === ac) setCargando(false)
       }
     },
     [permitido, tenant, filtros, busqueda]
@@ -233,49 +275,7 @@ export default function BuscarColaboracionesPage() {
     return () => clearTimeout(timer)
   }, [cargar, permitido])
 
-  const lanzarBusqueda = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setFormError(null)
-    if (form.palabrasClave.trim().length < 2) {
-      setFormError('Escribe al menos una palabra clave o tema')
-      return
-    }
-    const min = form.seguidoresMin === '' ? null : Number(form.seguidoresMin)
-    const max = form.seguidoresMax === '' ? null : Number(form.seguidoresMax)
-    if (min !== null && max !== null && min > max) {
-      setFormError('El mínimo de seguidores no puede superar al máximo')
-      return
-    }
-    setEnviando(true)
-    try {
-      const res = await fetch(`/api/${tenant}/evergreen/colaboraciones/buscar`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          tipo: form.tipo,
-          plataforma: form.plataforma,
-          palabrasClave: form.palabrasClave,
-          nicho: form.nicho,
-          cargo: form.cargo,
-          pais: form.pais,
-          ciudad: form.ciudad,
-          idioma: form.idioma,
-          seguidoresMin: min,
-          seguidoresMax: max,
-          limite: Number(form.limite) || LIMITES_COLAB.resultadosDefault,
-        }),
-      })
-      const payload = (await res.json().catch(() => null)) as { error?: string; reutilizado?: boolean } | null
-      if (!res.ok || payload?.error) throw new Error(payload?.error || `HTTP ${res.status}`)
-      toast.success(payload?.reutilizado ? 'Búsqueda ya en marcha' : 'Búsqueda lanzada en Apify')
-      setFormAbierto(false)
-      await cargar(true)
-    } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'No se pudo lanzar la búsqueda')
-    } finally {
-      setEnviando(false)
-    }
-  }
+  useEffect(() => () => pedido.current?.abort(), [])
 
   const actualizarProspecto = async (
     id: string,
@@ -453,15 +453,6 @@ export default function BuscarColaboracionesPage() {
   const totalFiltrado = datos?.totalFiltrado ?? datos?.prospects.length ?? 0
   const cuentas = useMemo(() => datos?.cuentasApify ?? [], [datos?.cuentasApify])
   const cuentasActivas = cuentas.filter((c) => c.estado === 'activa' && !c.indescifrable).length
-  const hayAvanzados = Boolean(
-    form.nicho.trim() ||
-    form.cargo.trim() ||
-    form.ciudad.trim() ||
-    form.seguidoresMin ||
-    form.seguidoresMax ||
-    form.idioma !== 'es'
-  )
-
   const abrirNuevaBusqueda = () => {
     setFormAbierto(true)
     setTimeout(() => {
@@ -492,41 +483,46 @@ export default function BuscarColaboracionesPage() {
     )
   }
 
+  const cambiarEstado = (estado: string) => setFiltros((f) => ({ ...f, estado }))
+  const contestan = porPlataforma
+    .filter((f) => f.contactados > 0)
+    .map((f) => ({ ...f, tasa: (f.respondidos / f.contactados) * 100 }))
+    .sort((a, b) => b.tasa - a.tasa)
+  const mejorTasa = Math.max(1, ...contestan.map((f) => f.tasa))
+  const filtrosPuestos = [
+    filtros.plataforma !== 'todas',
+    filtros.tipo !== 'todos',
+    filtros.canal !== 'todos',
+    filtros.pais.trim() !== '',
+    filtros.conEmail,
+    filtros.orden !== 'recientes',
+  ].filter(Boolean).length
+  const otrosEstados = ESTADOS_PROSPECTO.filter((e) => ['reunion', 'ganado', 'descartado'].includes(e))
+  const enOtroEstado = otrosEstados.find((e) => e === filtros.estado)
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold text-foreground">
-            <Search className="h-6 w-6 text-brand-400" aria-hidden="true" />
-            Buscar colaboraciones
-          </h1>
-          <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-            Encuentra influencers, empresas, podcasts, canales, trabajadores y partners por país y nicho. Los resultados
-            entran en el pipeline de contacto de colaboradores.
-          </p>
+          <h1 className="text-2xl font-bold text-foreground">Buscar colaboraciones</h1>
+          <p className="mt-1 text-sm text-muted-foreground">¿A quién escribo hoy y quién acaba entrando?</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setCuentasAbierto(true)}
-            disabled={!datos}
-            className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border px-3 py-2 text-xs font-medium text-foreground transition hover:bg-muted/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 disabled:opacity-50"
-          >
-            <KeyRound className="h-3.5 w-3.5 text-brand-400" aria-hidden="true" />
-            Cuentas de Apify
-            <span className="rounded-full border border-border bg-muted/40 px-1.5 py-0.5 font-mono text-2xs text-muted-foreground">
-              {cuentasActivas}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => void cargar(true)}
-            disabled={cargando}
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-xs font-medium text-foreground transition hover:bg-muted/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 disabled:opacity-50"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${cargando ? 'animate-spin' : ''}`} aria-hidden="true" />
-            Actualizar
-          </button>
+        <div className="flex items-center gap-2">
+          <MenuFila
+            etiqueta="Más opciones"
+            className="h-9 w-9 border border-border bg-card"
+            acciones={[
+              {
+                texto: `Cuentas de Apify (${cuentasActivas})`,
+                onClick: () => setCuentasAbierto(true),
+                disabled: !datos,
+              },
+              { texto: 'Actualizar', onClick: () => void cargar(true), disabled: cargando },
+            ]}
+          />
+          <Button onClick={abrirNuevaBusqueda}>
+            <Plus className="h-4 w-4" aria-hidden /> Nueva búsqueda
+          </Button>
         </div>
       </div>
 
@@ -569,737 +565,379 @@ export default function BuscarColaboracionesPage() {
       {error && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-500/30 bg-rose-500/5 p-4 text-sm"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-500/30 bg-red-500/5 p-4 text-sm text-red-400"
         >
-          <span className="text-rose-300">
-            No se pudo leer el pipeline de colaboradores: {error}. No se muestran cifras parciales.
-          </span>
-          <button
-            type="button"
-            onClick={() => void cargar(true)}
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted/40"
-          >
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            Reintentar
-          </button>
+          No se pudo leer la búsqueda de colaboraciones: {error}. No se muestran cifras parciales.
+          <Button size="sm" variant="outline" onClick={() => void cargar(true)}>
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden /> Reintentar
+          </Button>
         </div>
       )}
 
-      <section id="busqueda-colab" className="dashboard-card scroll-mt-24 p-4 sm:p-5" aria-labelledby="busqueda-titulo">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 id="busqueda-titulo" className="text-sm font-semibold text-foreground">
-              Nueva búsqueda
-            </h2>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              Elige el tipo de colaborador y la plataforma. La búsqueda gasta créditos de Apify; empieza con pocos
-              resultados.
-            </p>
+      {formAbierto && (
+        <FormularioBusqueda
+          tenant={tenant}
+          configurado={Boolean(datos?.configurado)}
+          cuentasActivas={cuentasActivas}
+          onOcultar={() => setFormAbierto(false)}
+          onLanzada={() => {
+            setFormAbierto(false)
+            void cargar(true)
+          }}
+        />
+      )}
+
+      {!datos && cargando && (
+        <div className="space-y-4">
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Skeleton className="h-64 w-full" />
+            <Skeleton className="h-64 w-full" />
           </div>
-          <button
-            type="button"
-            onClick={() => setFormAbierto((v) => !v)}
-            aria-expanded={formAbierto}
-            aria-controls="busqueda-form"
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-foreground transition hover:bg-muted/40"
-          >
-            {formAbierto ? 'Ocultar' : 'Abrir búsqueda'}
-            <ChevronDown
-              className={`h-3.5 w-3.5 transition-transform ${formAbierto ? 'rotate-180' : ''}`}
-              aria-hidden="true"
-            />
-          </button>
+          <Skeleton className="h-64 w-full" />
         </div>
-        {formAbierto && (
-          <form id="busqueda-form" onSubmit={lanzarBusqueda} className="mt-4 space-y-5">
-            <fieldset className="space-y-3">
-              <legend className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Qué buscar
-              </legend>
-              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-                <label className="flex flex-col gap-1.5">
-                  <span className="text-xs font-medium text-foreground">Tipo de colaborador</span>
-                  <select
-                    value={form.tipo}
-                    onChange={(e) => setForm((f) => ({ ...f, tipo: e.target.value as TipoColaborador }))}
-                    className={inputClass}
-                  >
-                    {TIPOS_COLABORADOR.map((t) => (
-                      <option key={t} value={t}>
-                        {TIPO_LABEL[t]}
-                      </option>
+      )}
+
+      {datos && !error && total === 0 && datos.configurado && !formAbierto && (
+        <PrimerPaso
+          titulo={datos.jobs.length > 0 ? 'Tus búsquedas aún no han traído a nadie' : 'Todavía no has buscado a nadie'}
+          accion={<Button onClick={abrirNuevaBusqueda}>Abrir nueva búsqueda</Button>}
+        >
+          Elige una plataforma, un tema y un país. Los perfiles que encuentre aparecerán aquí para que decidas a quién
+          escribir.
+        </PrimerPaso>
+      )}
+
+      {datos && !error && total > 0 && (
+        <>
+          <div className="grid gap-4 lg:grid-cols-[1.35fr_1fr]">
+            <Tarjeta titulo="De encontrada a colaboradora" nota="todas tus búsquedas">
+              <EmbudoCinta
+                etapas={[
+                  { nombre: 'Perfiles', valor: totales.total, detalle: 'encontrados' },
+                  {
+                    nombre: 'Escritas',
+                    valor: totales.contactados,
+                    detalle: parteDe(totales.contactados, totales.total, 'del total'),
+                  },
+                  {
+                    nombre: 'Responden',
+                    valor: totales.respondidos,
+                    detalle: parteDe(totales.respondidos, totales.contactados, 'de escritas'),
+                  },
+                  {
+                    nombre: 'Reunión',
+                    valor: totales.reuniones,
+                    detalle: parteDe(totales.reuniones, totales.contactados, 'de escritas'),
+                  },
+                  {
+                    nombre: 'Entraron',
+                    valor: totales.altas,
+                    detalle: parteDe(totales.altas, totales.contactados, 'de escritas'),
+                  },
+                ]}
+              />
+            </Tarjeta>
+            <Tarjeta titulo="Dónde contestan más" nota="de cada 100 escritas">
+              {contestan.length === 0 ? (
+                <p className="py-14 text-center text-sm text-muted-foreground">Aún no has escrito a nadie.</p>
+              ) : (
+                <>
+                  <ul className="mt-5 space-y-3.5">
+                    {contestan.map((f) => (
+                      <BarraFila
+                        key={f.plataforma}
+                        etiqueta={PLATAFORMA_LABEL[f.plataforma]}
+                        pct={(f.tasa / mejorTasa) * 100}
+                        apagada={f.contactados < MUESTRA_CORTA}
+                      >
+                        <b className="text-foreground">{Math.round(f.tasa)}</b> · {formatNumber(f.respondidos)} de{' '}
+                        {formatNumber(f.contactados)}
+                      </BarraFila>
                     ))}
-                  </select>
-                </label>
-                <label className="flex flex-col gap-1.5">
-                  <span className="text-xs font-medium text-foreground">Plataforma</span>
-                  <select
-                    value={form.plataforma}
-                    onChange={(e) => setForm((f) => ({ ...f, plataforma: e.target.value as PlataformaColab }))}
-                    className={inputClass}
+                  </ul>
+                  {contestan.some((f) => f.contactados < MUESTRA_CORTA) && (
+                    <p className="mt-4 text-xs text-muted-foreground">
+                      En gris, con menos de {MUESTRA_CORTA} escritas: tómalo con calma.
+                    </p>
+                  )}
+                </>
+              )}
+            </Tarjeta>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <Chips
+                etiqueta="Filtrar por estado"
+                valor={filtros.estado}
+                onCambio={cambiarEstado}
+                opciones={[
+                  { key: 'todos', label: 'Todas', n: total },
+                  {
+                    key: POR_ESCRIBIR,
+                    label: 'Por escribir',
+                    n: (conteos.nuevo ?? 0) + (conteos.cualificado ?? 0),
+                  },
+                  { key: 'contactado', label: 'Escritas', n: conteos.contactado ?? 0 },
+                  { key: 'respondido', label: 'Responden', n: conteos.respondido ?? 0 },
+                ]}
+              />
+              <Popover open={estadosAbierto} onOpenChange={setEstadosAbierto}>
+                <PopoverTrigger asChild>
+                  <button
+                    type="button"
+                    className={`inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs ${
+                      enOtroEstado
+                        ? 'border-brand-600 bg-brand-600 font-medium text-white'
+                        : 'border-border text-muted-foreground hover:text-foreground'
+                    }`}
                   >
+                    {enOtroEstado
+                      ? `${ESTADO_PROSPECTO_LABEL[enOtroEstado]} (${conteos[enOtroEstado] ?? 0})`
+                      : 'Más estados'}
+                    <ChevronDown className="h-3 w-3" aria-hidden />
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent align="start" className="w-48 p-1">
+                  {otrosEstados.map((e) => (
+                    <button
+                      key={e}
+                      type="button"
+                      onClick={() => {
+                        setEstadosAbierto(false)
+                        cambiarEstado(e)
+                      }}
+                      className="flex w-full justify-between rounded-md px-2.5 py-2 text-left text-sm hover:bg-muted"
+                    >
+                      {ESTADO_PROSPECTO_LABEL[e]}
+                      <span className="tabular-nums text-muted-foreground">{conteos[e] ?? 0}</span>
+                    </button>
+                  ))}
+                </PopoverContent>
+              </Popover>
+            </div>
+            <div className="flex w-full gap-2 sm:w-auto">
+              <SearchBox
+                value={busqueda}
+                onChange={setBusqueda}
+                placeholder="Nombre, usuario o nicho"
+                className="min-w-0 flex-1 sm:w-64"
+              />
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button variant="outline">
+                    Filtros{filtrosPuestos > 0 && ` (${filtrosPuestos})`}
+                    <ChevronDown className="h-3.5 w-3.5" aria-hidden />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent align="end" className="w-72 space-y-2.5 p-3">
+                  <select
+                    value={filtros.plataforma}
+                    onChange={(e) => setFiltros((f) => ({ ...f, plataforma: e.target.value }))}
+                    aria-label="Filtrar por plataforma"
+                    className={filtroClass}
+                  >
+                    <option value="todas">Todas las plataformas</option>
                     {PLATAFORMAS_COLAB.map((p) => (
                       <option key={p} value={p}>
                         {PLATAFORMA_LABEL[p]}
                       </option>
                     ))}
                   </select>
-                </label>
-                <label className="flex flex-col gap-1.5 md:col-span-2">
-                  <span className="text-xs font-medium text-foreground">Tema o palabras clave</span>
-                  <input
-                    value={form.palabrasClave}
-                    onChange={(e) => setForm((f) => ({ ...f, palabrasClave: e.target.value }))}
-                    placeholder="Ej.: bienestar femenino, nutrición, mentoría"
-                    className={inputClass}
-                    required
-                  />
-                  <span className="text-2xs text-muted-foreground">
-                    Obligatorio. Cuanto más concreto, mejor encaje.
-                  </span>
-                </label>
-                <label className={masFiltros ? 'flex flex-col gap-1.5 md:col-span-1 xl:col-span-2' : 'hidden'}>
-                  <span className="text-xs font-medium text-foreground">Nicho</span>
-                  <input
-                    value={form.nicho}
-                    onChange={(e) => setForm((f) => ({ ...f, nicho: e.target.value }))}
-                    placeholder="Ej.: salud, fitness, finanzas"
-                    className={inputClass}
-                  />
-                </label>
-                <label className={masFiltros ? 'flex flex-col gap-1.5 md:col-span-1 xl:col-span-2' : 'hidden'}>
-                  <span className="text-xs font-medium text-foreground">Cargo o rol</span>
-                  <input
-                    value={form.cargo}
-                    onChange={(e) => setForm((f) => ({ ...f, cargo: e.target.value }))}
-                    placeholder="Ej.: fundadora, marketing manager"
-                    className={inputClass}
-                  />
-                </label>
-              </div>
-            </fieldset>
-
-            <fieldset className="space-y-3">
-              <legend className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Dónde y a quién
-              </legend>
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                <label className="flex flex-col gap-1.5 xl:col-span-2">
-                  <span className="text-xs font-medium text-foreground">País</span>
-                  <input
-                    value={form.pais}
-                    onChange={(e) => setForm((f) => ({ ...f, pais: e.target.value }))}
-                    placeholder="Ej.: España, México"
-                    className={inputClass}
-                  />
-                </label>
-                <label className={masFiltros ? labelClass : 'hidden'}>
-                  <span className="text-xs font-medium text-foreground">Ciudad</span>
-                  <input
-                    value={form.ciudad}
-                    onChange={(e) => setForm((f) => ({ ...f, ciudad: e.target.value }))}
-                    placeholder="Ej.: Madrid"
-                    className={inputClass}
-                  />
-                </label>
-                <label className={masFiltros ? labelClass : 'hidden'}>
-                  <span className="text-xs font-medium text-foreground">Seguidores mínimos</span>
-                  <input
-                    type="number"
-                    min={0}
-                    inputMode="numeric"
-                    value={form.seguidoresMin}
-                    onChange={(e) => setForm((f) => ({ ...f, seguidoresMin: e.target.value }))}
-                    placeholder="Ej.: 5000"
-                    className={inputClass}
-                  />
-                </label>
-                <label className={masFiltros ? labelClass : 'hidden'}>
-                  <span className="text-xs font-medium text-foreground">Seguidores máximos</span>
-                  <input
-                    type="number"
-                    min={0}
-                    inputMode="numeric"
-                    value={form.seguidoresMax}
-                    onChange={(e) => setForm((f) => ({ ...f, seguidoresMax: e.target.value }))}
-                    placeholder="Ej.: 100000"
-                    className={inputClass}
-                  />
-                </label>
-                <label className={masFiltros ? labelClass : 'hidden'}>
-                  <span className="text-xs font-medium text-foreground">Idioma</span>
-                  <input
-                    value={form.idioma}
-                    onChange={(e) => setForm((f) => ({ ...f, idioma: e.target.value }))}
-                    placeholder="es"
-                    className={inputClass}
-                  />
-                </label>
-                <label className="flex flex-col gap-1.5 xl:col-span-2">
-                  <span className="text-xs font-medium text-foreground">Cuántos resultados quieres</span>
-                  <input
-                    type="number"
-                    min={LIMITES_COLAB.resultadosMin}
-                    max={LIMITES_COLAB.resultadosMax}
-                    inputMode="numeric"
-                    value={form.limite}
-                    onChange={(e) => setForm((f) => ({ ...f, limite: e.target.value }))}
-                    className={inputClass}
-                  />
-                  <span className="text-2xs text-muted-foreground">
-                    Entre {LIMITES_COLAB.resultadosMin} y {LIMITES_COLAB.resultadosMax} por búsqueda.
-                  </span>
-                </label>
-              </div>
-            </fieldset>
-
-            <button
-              type="button"
-              onClick={() => setMasFiltros((v) => !v)}
-              aria-expanded={masFiltros}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground transition hover:text-foreground"
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-              {masFiltros
-                ? 'Ocultar filtros avanzados'
-                : `Más filtros (nicho, cargo, ciudad, seguidores, idioma)${hayAvanzados ? ' ·' : ''}`}
-              {!masFiltros && hayAvanzados && (
-                <span className="h-1.5 w-1.5 rounded-full bg-brand-400" aria-hidden="true" />
-              )}
-            </button>
-
-            {formError && (
-              <p role="alert" className="text-sm text-rose-300">
-                {formError}
-              </p>
-            )}
-
-            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-              <button
-                type="submit"
-                disabled={enviando || !datos?.configurado}
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition hover:bg-primary/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {enviando ? (
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Search className="h-4 w-4" aria-hidden="true" />
-                )}
-                Lanzar búsqueda
-              </button>
-              <span className="max-w-xl text-xs text-muted-foreground">
-                {cuentasActivas > 0
-                  ? `Se usará la cuenta activa con menos uso reciente (${cuentasActivas} disponible(s)). Si falla o agota créditos, se prueba con la siguiente. El resultado se añade al pipeline.`
-                  : 'El resultado llega de forma asíncrona y se añade al pipeline de abajo.'}
-              </span>
-            </div>
-          </form>
-        )}
-      </section>
-
-      {datos && !error && (
-        <section aria-labelledby="metricas-titulo" className="space-y-3">
-          <div className="flex flex-wrap items-end justify-between gap-2">
-            <div>
-              <h2 id="metricas-titulo" className="text-sm font-semibold text-foreground">
-                Contabilidad del pipeline
-              </h2>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                Totales de toda la subcuenta. Las tasas solo se calculan si hay base suficiente.
-              </p>
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-            {[
-              { label: 'Prospectos', value: totales.total, detail: 'en el pipeline' },
-              {
-                label: 'Contactados',
-                value: totales.contactados,
-                detail: porcentaje(totales.contactados, totales.total)
-                  ? `${porcentaje(totales.contactados, totales.total)} del total`
-                  : 'sin base',
-              },
-              {
-                label: 'Respondidos',
-                value: totales.respondidos,
-                detail: porcentaje(totales.respondidos, totales.contactados)
-                  ? `${porcentaje(totales.respondidos, totales.contactados)} de contactados`
-                  : 'sin base',
-              },
-              {
-                label: 'Reuniones',
-                value: totales.reuniones,
-                detail: porcentaje(totales.reuniones, totales.respondidos)
-                  ? `${porcentaje(totales.reuniones, totales.respondidos)} de respondidos`
-                  : 'sin base',
-              },
-              {
-                label: 'Altas colaborador',
-                value: totales.altas,
-                detail: porcentaje(totales.altas, totales.contactados)
-                  ? `${porcentaje(totales.altas, totales.contactados)} de contactados`
-                  : 'sin base',
-              },
-              {
-                label: 'Descartados',
-                value: totales.descartados,
-                detail: porcentaje(totales.descartados, totales.total)
-                  ? `${porcentaje(totales.descartados, totales.total)} del total`
-                  : 'sin base',
-              },
-            ].map((kpi) => (
-              <div key={kpi.label} className="dashboard-card p-4">
-                <p className="text-xs text-muted-foreground">{kpi.label}</p>
-                <p className="mt-1 font-mono text-2xl font-semibold text-foreground">{kpi.value}</p>
-                <p className="mt-1 text-2xs text-muted-foreground">{kpi.detail}</p>
-              </div>
-            ))}
-          </div>
-
-          {porPlataforma.length > 0 && (
-            <div className="dashboard-card overflow-hidden">
-              <div className="border-b border-border px-4 py-3">
-                <h3 className="text-sm font-semibold text-foreground">Por plataforma</h3>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  Cada etapa cuenta a quien llegó ahí, aunque después haya avanzado o se haya descartado.
-                </p>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[720px] text-sm">
-                  <thead>
-                    <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                      <th className="px-4 py-2 font-medium">Plataforma</th>
-                      <th className="px-4 py-2 text-right font-medium">Prospectos</th>
-                      <th className="px-4 py-2 text-right font-medium">Contactados</th>
-                      <th className="px-4 py-2 text-right font-medium">Respondidos</th>
-                      <th className="px-4 py-2 text-right font-medium">Reuniones</th>
-                      <th className="px-4 py-2 text-right font-medium">Altas</th>
-                      <th className="px-4 py-2 text-right font-medium">Descartados</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {porPlataforma.map((f) => (
-                      <tr key={f.plataforma} className="hover:bg-muted/20">
-                        <td className="px-4 py-2 font-medium text-foreground">{PLATAFORMA_LABEL[f.plataforma]}</td>
-                        <td className="px-4 py-2 text-right font-mono text-xs">{f.total}</td>
-                        <td className="px-4 py-2 text-right font-mono text-xs">{f.contactados}</td>
-                        <td className="px-4 py-2 text-right font-mono text-xs">{f.respondidos}</td>
-                        <td className="px-4 py-2 text-right font-mono text-xs">{f.reuniones}</td>
-                        <td className="px-4 py-2 text-right font-mono text-xs">{f.altas}</td>
-                        <td className="px-4 py-2 text-right font-mono text-xs">{f.descartados}</td>
-                      </tr>
+                  <select
+                    value={filtros.tipo}
+                    onChange={(e) => setFiltros((f) => ({ ...f, tipo: e.target.value }))}
+                    aria-label="Filtrar por tipo de colaborador"
+                    className={filtroClass}
+                  >
+                    <option value="todos">Todos los tipos</option>
+                    {TIPOS_COLABORADOR.map((t) => (
+                      <option key={t} value={t}>
+                        {TIPO_LABEL[t]}
+                      </option>
                     ))}
-                  </tbody>
-                </table>
-              </div>
+                  </select>
+                  <select
+                    value={filtros.canal}
+                    onChange={(e) => setFiltros((f) => ({ ...f, canal: e.target.value }))}
+                    aria-label="Filtrar por canal de contacto"
+                    className={filtroClass}
+                  >
+                    <option value="todos">Todos los canales</option>
+                    {CANALES_CONTACTO.map((c) => (
+                      <option key={c} value={c}>
+                        {CANAL_CONTACTO_LABEL[c]}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    value={filtros.pais}
+                    onChange={(e) => setFiltros((f) => ({ ...f, pais: e.target.value }))}
+                    placeholder="País…"
+                    aria-label="Filtrar por país"
+                    className={filtroClass}
+                  />
+                  <select
+                    value={filtros.orden}
+                    onChange={(e) => setFiltros((f) => ({ ...f, orden: e.target.value }))}
+                    aria-label="Ordenar"
+                    className={filtroClass}
+                  >
+                    <option value="recientes">Más recientes primero</option>
+                    <option value="nombre">Por nombre</option>
+                    <option value="seguidores">Más seguidores primero</option>
+                  </select>
+                  <label className="flex min-h-9 items-center gap-2 text-sm text-foreground">
+                    <input
+                      type="checkbox"
+                      checked={filtros.conEmail}
+                      onChange={(e) => setFiltros((f) => ({ ...f, conEmail: e.target.checked }))}
+                      className="h-4 w-4 accent-brand-600"
+                    />
+                    Solo con email
+                  </label>
+                </PopoverContent>
+              </Popover>
             </div>
-          )}
-        </section>
-      )}
-
-      {datos && datos.jobs.length > 0 && (
-        <section className="dashboard-card overflow-hidden" aria-labelledby="buscas-titulo">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
-            <div>
-              <h2 id="buscas-titulo" className="text-sm font-semibold text-foreground">
-                Búsquedas recientes
-              </h2>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                Una búsqueda fallida se muestra como fallida, no como cero resultados. El resultado entra solo en el
-                pipeline; pulsa Actualizar para verlo en pantalla.
-              </p>
-            </div>
           </div>
-          <div className="divide-y divide-border">
-            {datos.jobs.slice(0, 6).map((job) => (
-              <div key={job.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 text-xs">
-                <span className="font-medium text-foreground">
-                  {PLATAFORMA_LABEL[job.plataforma] ?? job.plataforma}
-                </span>
-                <span className="text-muted-foreground">{TIPO_LABEL[job.tipo] ?? job.tipo}</span>
-                <span className="min-w-0 flex-1 truncate text-muted-foreground">
-                  {job.input_json?.palabrasClave || 'Sin tema'}
-                  {job.input_json?.pais ? ` · ${job.input_json.pais}` : ''}
-                </span>
-                {job.estado === 'completada' && (
-                  <span className="text-muted-foreground">{job.resultados} prospecto(s)</span>
-                )}
-                <span
-                  className={`rounded-full border px-2 py-0.5 text-2xs font-medium ${JOB_ESTADO_BADGE[job.estado]}`}
-                >
-                  {JOB_ESTADO_LABEL[job.estado]}
-                </span>
-                <span className="text-muted-foreground">{formatoFecha(job.created_at)}</span>
-                {job.error && <span className="w-full text-rose-300">{job.error}</span>}
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
 
-      <section className="dashboard-card overflow-hidden" aria-labelledby="pipeline-titulo">
-        <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border px-4 py-3">
-          <div>
-            <h2 id="pipeline-titulo" className="flex items-center gap-2 text-sm font-semibold text-foreground">
-              <Users className="h-4 w-4 text-brand-400" aria-hidden="true" />
-              Pipeline de contacto de colaboradores
-            </h2>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              {datos
-                ? hayFiltrosActivos
-                  ? `${totalFiltrado} prospecto(s) con los filtros activos · ${total} en total en la subcuenta`
-                  : `${total} prospecto(s) en total en la subcuenta`
-                : 'Cargando…'}
-              {datos && totalFiltrado > datos.limiteListado
-                ? ` · se muestran los ${LIMITES_COLAB.maxProspectosListado} más recientes; afina con los filtros`
-                : ''}
-            </p>
-          </div>
-        </div>
-
-        <div className="space-y-3 border-b border-border px-4 py-3">
-          <div className="flex flex-wrap gap-1.5" aria-label="Filtrar por estado (totales generales de la subcuenta)">
-            <button
-              type="button"
-              onClick={() => setFiltros((f) => ({ ...f, estado: 'todos' }))}
-              title={`Total general de la subcuenta: ${total} prospecto(s)`}
-              className={`inline-flex min-h-9 items-center rounded-full border px-2.5 py-1 text-2xs font-medium transition ${
-                filtros.estado === 'todos'
-                  ? 'border-brand-500/50 bg-brand-500/15 text-brand-200'
-                  : 'border-border text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              Todos · {total}
-            </button>
-            {ESTADOS_PROSPECTO.map((estado) => (
-              <button
-                key={estado}
-                type="button"
-                onClick={() => setFiltros((f) => ({ ...f, estado: estado }))}
-                className={`inline-flex min-h-9 items-center rounded-full border px-2.5 py-1 text-2xs font-medium transition ${
-                  filtros.estado === estado
-                    ? ESTADO_BADGE[estado]
-                    : 'border-border text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                {ESTADO_PROSPECTO_LABEL[estado]} · {conteos[estado] ?? 0}
-              </button>
-            ))}
-          </div>
-          <p className="text-2xs text-muted-foreground">
-            Los contadores por estado son totales generales de la subcuenta y no cambian con los filtros.
-          </p>
-
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-            <div className="relative sm:col-span-2 lg:col-span-2">
-              <Search
-                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
-                aria-hidden="true"
-              />
-              <input
-                value={busqueda}
-                onChange={(e) => setBusqueda(e.target.value)}
-                placeholder="Buscar nombre, handle, nicho o bio…"
-                aria-label="Buscar prospectos"
-                className="min-h-10 w-full rounded-lg border border-border bg-background py-2 pl-8 pr-3 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-brand-500/50"
-              />
-            </div>
-            <select
-              value={filtros.plataforma}
-              onChange={(e) => setFiltros((f) => ({ ...f, plataforma: e.target.value }))}
-              aria-label="Filtrar por plataforma"
-              className={filtroClass}
-            >
-              <option value="todas">Todas las plataformas</option>
-              {PLATAFORMAS_COLAB.map((p) => (
-                <option key={p} value={p}>
-                  {PLATAFORMA_LABEL[p]}
-                </option>
-              ))}
-            </select>
-            <select
-              value={filtros.tipo}
-              onChange={(e) => setFiltros((f) => ({ ...f, tipo: e.target.value }))}
-              aria-label="Filtrar por tipo de colaborador"
-              className={filtroClass}
-            >
-              <option value="todos">Todos los tipos</option>
-              {TIPOS_COLABORADOR.map((t) => (
-                <option key={t} value={t}>
-                  {TIPO_LABEL[t]}
-                </option>
-              ))}
-            </select>
-            <select
-              value={filtros.canal}
-              onChange={(e) => setFiltros((f) => ({ ...f, canal: e.target.value }))}
-              aria-label="Filtrar por canal de contacto"
-              className={filtroClass}
-            >
-              <option value="todos">Todos los canales</option>
-              {CANALES_CONTACTO.map((c) => (
-                <option key={c} value={c}>
-                  {CANAL_CONTACTO_LABEL[c]}
-                </option>
-              ))}
-            </select>
-            <input
-              value={filtros.pais}
-              onChange={(e) => setFiltros((f) => ({ ...f, pais: e.target.value }))}
-              placeholder="País…"
-              aria-label="Filtrar por país"
-              className={filtroClass}
-            />
-            <div className="flex flex-wrap items-center gap-2 sm:col-span-2 lg:col-span-3 xl:col-span-4">
-              <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
-                <input
-                  type="checkbox"
-                  checked={filtros.conEmail}
-                  onChange={(e) => setFiltros((f) => ({ ...f, conEmail: e.target.checked }))}
-                  className="h-4 w-4 rounded border-border accent-brand-500"
-                />
-                Solo con email
-              </label>
-              <select
-                value={filtros.orden}
-                onChange={(e) => setFiltros((f) => ({ ...f, orden: e.target.value }))}
-                aria-label="Ordenar prospectos"
-                className={filtroClass}
-              >
-                <option value="recientes">Más recientes</option>
-                <option value="nombre">Por nombre</option>
-                <option value="seguidores">Más seguidores</option>
-              </select>
+          {(hayFiltrosActivos || totalFiltrado > datos.limiteListado) && (
+            <p className="text-xs text-muted-foreground">
+              {hayFiltrosActivos &&
+                `${formatNumber(totalFiltrado)} con estos filtros, de ${formatNumber(total)} en total. `}
+              {totalFiltrado > datos.limiteListado &&
+                `Se muestran ${formatNumber(datos.limiteListado)}: afina con los filtros. `}
               {hayFiltrosActivos && (
-                <button
-                  type="button"
-                  onClick={limpiarFiltros}
-                  className="inline-flex min-h-9 items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-                >
-                  <Filter className="h-3.5 w-3.5" aria-hidden="true" />
+                <button type="button" onClick={limpiarFiltros} className="text-brand-400 hover:underline">
                   Limpiar filtros
                 </button>
               )}
-              {cargando && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" aria-hidden="true" />}
-            </div>
-          </div>
-        </div>
-
-        {!datos && cargando ? (
-          <div className="p-6 text-sm text-muted-foreground">Cargando pipeline…</div>
-        ) : datos && datos.prospects.length === 0 ? (
-          <div className="space-y-3 p-8 text-center text-sm text-muted-foreground">
-            <p>
-              {datos.configurado
-                ? hayFiltrosActivos
-                  ? 'No hay prospectos con estos filtros. Prueba a limpiarlos o lanza otra búsqueda.'
-                  : 'Aún no hay prospectos. Lanza una búsqueda para llenar el pipeline.'
-                : 'Sin una cuenta de Apify activa no hay búsquedas ni prospectos que mostrar.'}
             </p>
-            {datos.configurado && hayFiltrosActivos && (
-              <button
-                type="button"
-                onClick={limpiarFiltros}
-                className="inline-flex min-h-10 items-center justify-center rounded-lg border border-border px-3 py-2 text-xs font-medium text-foreground hover:bg-muted/40"
-              >
-                Limpiar filtros
-              </button>
-            )}
-            {datos.configurado && !hayFiltrosActivos && (
-              <button
-                type="button"
-                onClick={abrirNuevaBusqueda}
-                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:bg-primary/90"
-              >
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                Abrir nueva búsqueda
-              </button>
-            )}
-          </div>
-        ) : datos ? (
-          <>
-            <div className="hidden overflow-x-auto lg:block">
-              <table className="w-full min-w-[980px] text-sm">
-                <thead>
-                  <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                    <th className="px-4 py-2 font-medium">Colaborador</th>
-                    <th className="px-4 py-2 font-medium">Contacto</th>
-                    <th className="px-4 py-2 font-medium">Nicho / país</th>
-                    <th className="px-4 py-2 text-right font-medium">Seguidores</th>
-                    <th className="px-4 py-2 font-medium">Estado</th>
-                    <th className="px-4 py-2 font-medium">Último avance</th>
-                    <th className="px-4 py-2 text-right font-medium">Ficha</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {datos.prospects.map((p) => (
-                    <tr key={p.id} className="align-top hover:bg-muted/20">
-                      <td className="max-w-[280px] px-4 py-3">
-                        <button
-                          type="button"
-                          onClick={() => setDetalle(p)}
-                          className="text-left font-medium text-foreground underline-offset-4 hover:text-brand-300 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50"
-                        >
-                          {p.nombre}
-                        </button>
-                        <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-2xs text-muted-foreground">
-                          <span>{PLATAFORMA_LABEL[p.plataforma]}</span>
-                          <span aria-hidden="true">·</span>
-                          <span>{TIPO_LABEL[p.tipo]}</span>
-                          {p.handle && (
-                            <>
-                              <span aria-hidden="true">·</span>
-                              <span>@{p.handle}</span>
-                            </>
-                          )}
-                        </p>
-                        {p.bio && (
-                          <p className="mt-1 line-clamp-2 text-xs text-muted-foreground" title={p.bio}>
-                            {p.bio}
-                          </p>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-xs">
-                        {p.email ? (
-                          <a
-                            href={`mailto:${p.email}`}
-                            title={p.email}
-                            className="inline-flex max-w-[190px] items-center gap-1 text-brand-300 underline-offset-4 hover:underline"
-                          >
-                            <Mail className="h-3 w-3 shrink-0" aria-hidden="true" />
-                            <span className="min-w-0 truncate">{p.email}</span>
-                          </a>
-                        ) : (
-                          <span className="text-muted-foreground">Sin email</span>
-                        )}
-                        <p className="mt-1 flex flex-wrap gap-1.5 text-2xs text-muted-foreground">
-                          {p.url_perfil && <span className="text-emerald-300">Con perfil</span>}
-                          {p.telefono && <span>Teléfono</span>}
-                          {p.crm_contact_id && <span className="text-brand-300">En CRM</span>}
-                          {p.colaborador_id && <span className="text-emerald-300">Colaborador</span>}
-                        </p>
-                      </td>
-                      <td className="max-w-[180px] px-4 py-3 text-xs text-muted-foreground">
-                        <p>{p.nicho || '—'}</p>
-                        <p className="text-2xs">{p.pais || p.ciudad || '—'}</p>
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono text-xs text-foreground">
-                        {formatoSeguidores(p.seguidores)}
-                      </td>
-                      <td className="px-4 py-3">
-                        <select
-                          value={p.estado}
-                          aria-label={`Estado de ${p.nombre}`}
-                          onChange={(e) =>
-                            void actualizarProspecto(p.id, { estado: e.target.value as EstadoProspecto }, true)
-                          }
-                          className={`rounded-full border px-2 py-1 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-brand-500/50 ${ESTADO_BADGE[p.estado]}`}
-                        >
-                          {ESTADOS_PROSPECTO.map((est) => (
-                            <option key={est} value={est} className="bg-background text-foreground">
-                              {ESTADO_PROSPECTO_LABEL[est]}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-xs text-muted-foreground">
-                        {p.alta_at
-                          ? `Alta ${formatoFecha(p.alta_at)}`
-                          : p.reunion_at
-                            ? `Reunión ${formatoFecha(p.reunion_at)}`
-                            : p.respondido_at
-                              ? `Resp. ${formatoFecha(p.respondido_at)}`
-                              : p.fecha_contacto
-                                ? `Cont. ${formatoFecha(p.fecha_contacto)}`
-                                : '—'}
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => setDetalle(p)}
-                          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-brand-500/40 bg-brand-500/10 px-3 py-1.5 text-xs font-medium text-brand-300 transition hover:bg-brand-500/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50"
-                        >
-                          Gestionar
-                          <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+          )}
 
-            <div className="divide-y divide-border lg:hidden">
-              {datos.prospects.map((p) => (
-                <div key={p.id} className="space-y-3 p-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <button
-                        type="button"
-                        onClick={() => setDetalle(p)}
-                        className="text-left text-sm font-semibold text-foreground underline-offset-4 hover:text-brand-300 hover:underline"
-                      >
-                        {p.nombre}
-                      </button>
-                      <p className="mt-0.5 text-2xs text-muted-foreground">
-                        {PLATAFORMA_LABEL[p.plataforma]} · {TIPO_LABEL[p.tipo]}
-                        {p.handle ? ` · @${p.handle}` : ''}
-                      </p>
-                      <p className="mt-0.5 text-2xs text-muted-foreground">
-                        {p.nicho || 'Sin nicho'} · {formatoSeguidores(p.seguidores)} seg. · {p.pais || '—'}
-                      </p>
+          <Tabla
+            columnas={['Perfil', 'Seguidores', 'Nicho y país', 'Cómo escribirle', 'Estado', 'Último paso', '']}
+            minimo="min-w-[980px]"
+          >
+            {datos.prospects.length === 0 && (
+              <FilaVacia columnas={7}>
+                No hay nadie con estos filtros. Prueba a limpiarlos o lanza otra búsqueda.
+              </FilaVacia>
+            )}
+            {datos.prospects.map((p) => {
+              const abrir = () => setDetalle(p)
+              const vias = [
+                p.email && { texto: 'Email', href: `mailto:${p.email}`, titulo: p.email },
+                p.telefono && { texto: 'Teléfono', href: `tel:${p.telefono}`, titulo: p.telefono },
+                p.url_perfil && { texto: 'Perfil', href: p.url_perfil, titulo: 'Abrir su perfil' },
+              ].filter((v): v is { texto: string; href: string; titulo: string } => !!v)
+              const acciones: (AccionFila | false)[] = [
+                { texto: 'Abrir', onClick: abrir },
+                !!p.crm_contact_id && {
+                  texto: 'Ver su ficha en Contactos',
+                  href: `/${tenant}/crm/contactos/${p.crm_contact_id}`,
+                },
+                !p.crm_contact_id && {
+                  texto: 'Pasar a Contactos',
+                  onClick: () => void enviarAlCrm(p),
+                  disabled: guardando,
+                },
+                p.estado !== 'descartado' && {
+                  texto: 'Descartar',
+                  onClick: () => void actualizarProspecto(p.id, { estado: 'descartado' }, true),
+                  peligro: true,
+                  disabled: guardando,
+                },
+              ]
+              return (
+                <FilaFicha key={p.id} href={null} onAbrir={abrir}>
+                  <td className="max-w-[18rem] p-3">
+                    <div className="flex items-center gap-3">
+                      <Iniciales nombre={p.nombre} />
+                      <Persona
+                        href={null}
+                        onAbrir={abrir}
+                        nombre={p.nombre}
+                        detalle={[
+                          PLATAFORMA_LABEL[p.plataforma],
+                          p.handle ? `@${p.handle.replace(/^@/, '')}` : TIPO_LABEL[p.tipo],
+                        ].join(' · ')}
+                      />
                     </div>
-                    <select
-                      value={p.estado}
-                      aria-label={`Estado de ${p.nombre}`}
-                      onChange={(e) =>
-                        void actualizarProspecto(p.id, { estado: e.target.value as EstadoProspecto }, true)
-                      }
-                      className={`shrink-0 rounded-full border px-2 py-1 text-2xs font-medium focus:outline-none focus:ring-2 focus:ring-brand-500/50 ${ESTADO_BADGE[p.estado]}`}
-                    >
-                      {ESTADOS_PROSPECTO.map((est) => (
-                        <option key={est} value={est} className="bg-background text-foreground">
-                          {ESTADO_PROSPECTO_LABEL[est]}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  {p.bio && <p className="line-clamp-2 text-xs text-muted-foreground">{p.bio}</p>}
-                  <div className="flex flex-wrap items-center gap-2">
-                    {p.email && (
-                      <a
-                        href={`mailto:${p.email}`}
-                        className="inline-flex min-h-9 max-w-full items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-2xs text-brand-300"
-                      >
-                        <Mail className="h-3 w-3 shrink-0" aria-hidden="true" />
-                        <span className="min-w-0 break-all">{p.email}</span>
-                      </a>
-                    )}
-                    {p.url_perfil && (
-                      <a
-                        href={p.url_perfil}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-2xs text-foreground"
-                      >
-                        Perfil
-                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                      </a>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => setDetalle(p)}
-                      className="ml-auto inline-flex min-h-9 items-center rounded-lg bg-primary px-3 py-1.5 text-2xs font-medium text-primary-foreground hover:bg-primary/90"
-                    >
-                      Gestionar
-                    </button>
-                  </div>
-                </div>
+                  </td>
+                  <td className="whitespace-nowrap p-3 tabular-nums">{formatoSeguidores(p.seguidores)}</td>
+                  <td className="max-w-[14rem] p-3">
+                    <span className="line-clamp-1">
+                      {[p.nicho, p.pais || p.ciudad].filter(Boolean).join(' · ') || '—'}
+                    </span>
+                  </td>
+                  <td className="whitespace-nowrap p-3">
+                    {vias.length === 0
+                      ? '—'
+                      : vias.slice(0, 2).map((v, i) => (
+                          <span key={v.texto}>
+                            {i > 0 && ' · '}
+                            <a
+                              href={v.href}
+                              title={v.titulo}
+                              {...(v.texto === 'Perfil' && { target: '_blank', rel: 'noopener noreferrer' })}
+                              className="hover:text-brand-400 hover:underline"
+                            >
+                              {v.texto}
+                            </a>
+                          </span>
+                        ))}
+                  </td>
+                  <td className="p-3">
+                    <SelectorEstado
+                      prospecto={p}
+                      disabled={guardando}
+                      onCambio={(estado) => void actualizarProspecto(p.id, { estado }, true)}
+                    />
+                  </td>
+                  <td className="whitespace-nowrap p-3 text-muted-foreground">{fechaPaso(ultimoPaso(p))}</td>
+                  <td className="p-3 text-right">
+                    <MenuFila etiqueta={`Más de ${p.nombre}`} acciones={acciones} />
+                  </td>
+                </FilaFicha>
+              )
+            })}
+          </Tabla>
+        </>
+      )}
+
+      {datos && datos.jobs.length > 0 && (
+        <Plegado
+          titulo="Búsquedas hechas"
+          resumen={`Última ${fechaPaso(datos.jobs[0].created_at)}${datos.jobs[0].estado === 'completada' ? ` · ${formatNumber(datos.jobs[0].resultados)} perfiles` : ` · ${JOB_ESTADO_LABEL[datos.jobs[0].estado].toLowerCase()}`}`}
+        >
+          <div className="p-4 pt-0">
+            <p className="pb-3 text-xs text-muted-foreground">
+              Los resultados entran solos en la lista. Pulsa Actualizar en el menú de arriba para verlos.
+            </p>
+            <ul className="divide-y divide-border">
+              {datos.jobs.map((job) => (
+                <li key={job.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5 text-sm">
+                  <span className="min-w-0 flex-1 basis-56">
+                    <span className="block truncate text-foreground">
+                      {[job.input_json?.palabrasClave || 'Sin tema', job.input_json?.pais].filter(Boolean).join(' · ')}
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      {PLATAFORMA_LABEL[job.plataforma] ?? job.plataforma} · {TIPO_LABEL[job.tipo] ?? job.tipo} ·{' '}
+                      {formatoFecha(job.created_at)}
+                    </span>
+                  </span>
+                  {job.estado === 'completada' && (
+                    <span className="tabular-nums text-muted-foreground">{formatNumber(job.resultados)} perfiles</span>
+                  )}
+                  <Estado tono={TONO_JOB[job.estado]}>{JOB_ESTADO_LABEL[job.estado]}</Estado>
+                  {job.error && <span className="w-full text-xs text-red-400">{job.error}</span>}
+                </li>
               ))}
-            </div>
-          </>
-        ) : null}
-      </section>
+            </ul>
+          </div>
+        </Plegado>
+      )}
 
       <ProspectoDetalle
         key={detalle?.id ?? 'sin-detalle'}

@@ -34,6 +34,13 @@ const BASE = {
   limite: 25,
 }
 
+const leerPantalla = async () =>
+  (
+    await Promise.all(
+      ['app/[tenant]/marketing/afiliados/buscar/page.tsx', 'components/colaboraciones/FormularioBusqueda.tsx'].map(leer)
+    )
+  ).join('\n')
+
 test('búsqueda de colaboraciones: valida vocabulario, límites y coincide con la BD', async () => {
   const ok = validarBusquedaColaborador(BASE)
   assert.equal(ok.ok, true)
@@ -174,9 +181,9 @@ test('búsqueda de colaboraciones: rutas, webhook, pantalla y sin datos inventad
   assert.match(webhook, /procesarResultadoColab/)
   assert.match(webhook, /APIFY_WEBHOOK_SECRET/)
 
-  const pagina = await leer('app/[tenant]/marketing/afiliados/buscar/page.tsx')
+  const pagina = await leerPantalla()
   assert.match(pagina, /Buscar colaboraciones/)
-  assert.match(pagina, /Pipeline de contacto de colaboradores/)
+  assert.match(pagina, /De encontrada a colaboradora/)
   assert.match(pagina, /Apify no está configurado/)
   assert.match(pagina, /significa que la fuente no está conectada/)
   assert.match(pagina, /No se muestran cifras parciales/)
@@ -280,9 +287,9 @@ test('búsqueda de colaboraciones: pipeline, métricas acumuladas, CRM y alta de
   assert.match(detalle, /SheetContent/)
   assert.doesNotMatch(detalle, /dangerouslySetInnerHTML/)
 
-  const pagina = await leer('app/[tenant]/marketing/afiliados/buscar/page.tsx')
-  assert.match(pagina, /Contabilidad del pipeline/)
-  assert.match(pagina, /Por plataforma/)
+  const pagina = await leerPantalla()
+  assert.match(pagina, /nombre: 'Perfiles'/)
+  assert.match(pagina, /Dónde contestan más/)
   assert.match(pagina, /Solo con email/)
   assert.match(pagina, /ProspectoDetalle/)
   assert.match(pagina, /enviarAlCrm/)
@@ -290,9 +297,8 @@ test('búsqueda de colaboraciones: pipeline, métricas acumuladas, CRM y alta de
   assert.match(pagina, /Seguidores mínimos/)
   assert.match(pagina, /key=\{detalle\?\.id \?\? 'sin-detalle'\}/)
   assert.match(pagina, /\/evergreen\/colaboradores`/)
-  assert.match(pagina, /hidden overflow-x-auto lg:block/) // tabla en escritorio
-  assert.match(pagina, /divide-y divide-border lg:hidden/) // tarjetas en móvil
-  assert.match(pagina, /sin base/) // no inventa tasas sin denominador
+  assert.match(pagina, /<FilaFicha key=\{p\.id\} href=\{null\} onAbrir=\{abrir\}>/) // la fila entera abre la ficha
+  assert.match(pagina, /parteDe\(totales\.altas, totales\.contactados/) // `parteDe` no inventa tasas sin denominador
   assert.doesNotMatch(pagina, /dangerouslySetInnerHTML/)
 })
 
@@ -399,7 +405,7 @@ test('colaboraciones: varias cuentas de Apify por subcuenta, rotación y token c
   assert.match(panel, /SheetContent/)
   assert.doesNotMatch(panel, /dangerouslySetInnerHTML/)
 
-  const pagina = await leer('app/[tenant]/marketing/afiliados/buscar/page.tsx')
+  const pagina = await leerPantalla()
   assert.match(pagina, /CuentasApifyPanel/)
   assert.match(pagina, /Cuentas de Apify/)
   assert.match(pagina, /Conectar cuenta de Apify/)
@@ -411,10 +417,7 @@ test('colaboraciones: varias cuentas de Apify por subcuenta, rotación y token c
   assert.match(pagina, /Abrir nueva búsqueda/)
   assert.match(pagina, /min-h-10/)
   assert.match(pagina, /scroll-mt-24/) // el salto a Nueva búsqueda no queda bajo la cabecera fija
-  assert.match(pagina, /min-w-0 truncate">\{p\.email\}/) // email con elipsis en la tabla
-  assert.match(pagina, /max-w-full items-center gap-1 rounded-lg border border-border px-2\.5 py-1\.5 text-2xs/) // email largo sin desbordar en móvil
   assert.match(pagina, /No hay ninguna cuenta de Apify activa en esta subcuenta/)
   assert.match(pagina, /totalFiltrado/) // distingue coincidencias filtradas del total global
-  assert.match(pagina, /con los filtros activos · \$\{total\} en total en la subcuenta/)
-  assert.match(pagina, /Los contadores por estado son totales generales de la subcuenta y no cambian con los filtros\./)
+  assert.match(pagina, /con estos filtros, de/) // el total no se confunde con lo filtrado
 })

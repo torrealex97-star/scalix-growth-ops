@@ -46,13 +46,6 @@ const VEREDICTO: Record<Veredicto, { texto: string; tono: Tono }> = {
   muestra_corta: { texto: 'Pocos datos', tono: 'gris' },
 }
 
-const TONO_AREA: Record<Accion['area'], Tono> = {
-  anuncios: 'violeta',
-  embudo: 'ambar',
-  audiencia: 'marca',
-  datos: 'gris',
-}
-
 /** Cada paso, y con qué se compara. */
 const PASOS: Record<string, { nombre: string; base?: string; de?: string }> = {
   registrados: { nombre: 'Registrados' },
@@ -295,11 +288,7 @@ export default function InformeLanzamientoPage() {
                   {cambios.map((a, i) => (
                     <li key={i} className="flex gap-3 py-3">
                       <span
-                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-xs font-bold"
-                        style={{
-                          color: TONO[TONO_AREA[a.area]],
-                          background: `color-mix(in srgb, ${TONO[TONO_AREA[a.area]]} 18%, transparent)`,
-                        }}
+                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-border text-xs font-medium text-muted-foreground"
                         aria-hidden
                       >
                         {i + 1}
@@ -328,12 +317,12 @@ export default function InformeLanzamientoPage() {
                       title={`${f.texto}: ${formatNumber(f.n)} personas`}
                     >
                       <span className="line-clamp-2 text-foreground">{f.texto}</span>
-                      <span className="h-3 overflow-hidden rounded-[4px] bg-foreground/5" aria-hidden>
+                      <span className="h-2 overflow-hidden rounded-full bg-foreground/[0.06]" aria-hidden>
                         <span
-                          className="block h-full rounded-[4px]"
+                          className="block h-full rounded-full"
                           style={{
                             width: `${(f.pct / maxFreno) * 100}%`,
-                            background: `linear-gradient(90deg, color-mix(in srgb, ${TONO.violeta} 50%, black), ${TONO.violeta})`,
+                            background: `linear-gradient(90deg, color-mix(in srgb, ${TONO.marca} 60%, hsl(var(--card))), ${TONO.marca})`,
                           }}
                         />
                       </span>

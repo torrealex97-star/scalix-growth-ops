@@ -137,6 +137,7 @@ export type ReferidoAdmin = {
 
 export type AlumnoResenasAdmin = {
   formation_id: string
+  contact_id: string | null
   alumno: string
   programa: string
   cohorte: string | null
@@ -217,6 +218,7 @@ export async function cargarResenasAdmin(sb: SupabaseClient, tenantId: string): 
 
   type AlumnoBase = {
     formation_id: string
+    contact_id: string | null
     alumno: string
     programa: string
     cohorte: string | null
@@ -228,6 +230,7 @@ export async function cargarResenasAdmin(sb: SupabaseClient, tenantId: string): 
     const contacto = primero(venta?.contacts)
     return {
       formation_id: f.id,
+      contact_id: contacto?.id ?? null,
       alumno: contacto?.full_name?.trim() || 'Alumno',
       programa: f.program_name,
       cohorte: f.cohort,
