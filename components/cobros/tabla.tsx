@@ -16,11 +16,11 @@ import { cn, formatCurrency } from '@/lib/utils'
 export const TONO = {
   verde: 'hsl(var(--serie-3))',
   ambar: 'hsl(var(--serie-4))',
-  violeta: 'hsl(var(--serie-6))',
-  naranja: 'hsl(var(--serie-2))',
   rojo: 'hsl(var(--impago))',
   marca: 'hsl(var(--brand-500))',
   gris: 'hsl(var(--muted-foreground))',
+  /** Relleno de lo que aún no ha pasado: por vencer, previsto. */
+  tenue: 'hsl(var(--foreground) / 0.28)',
 } as const
 export type Tono = keyof typeof TONO
 

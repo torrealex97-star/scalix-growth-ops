@@ -8,7 +8,7 @@ import { repartoCobrado, type FilaCampana } from '@/lib/marketing/retorno'
 
 // Un solo color, el de la marca. Lo secundario va en gris; ámbar y rojo quedan para avisar.
 const DEGRADADO = `linear-gradient(90deg, color-mix(in srgb, ${TONO.marca} 60%, hsl(var(--card))), ${TONO.marca})`
-const SECUNDARIO = 'hsl(var(--foreground) / 0.28)'
+const SECUNDARIO = TONO.tenue
 
 /** Un coste medio: desde 10 € los céntimos solo estorban al comparar. */
 export const costeMedio = (n: number) => sinDecimales(n >= 10 ? Math.round(n) : n)

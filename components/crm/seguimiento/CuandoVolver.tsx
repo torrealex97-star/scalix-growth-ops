@@ -15,7 +15,7 @@ import { pedir } from '@/lib/ui/pedir'
 import { cn, formatDateTime } from '@/lib/utils'
 
 const tonoDe = (c: CuboSeguimiento): Tono =>
-  c === 'atrasado' ? 'rojo' : c === 'hoy' ? 'marca' : c === 'sin_fecha' ? 'ambar' : 'violeta'
+  c === 'atrasado' ? 'rojo' : c === 'hoy' ? 'marca' : c === 'sin_fecha' ? 'ambar' : 'gris'
 
 const MAX_PUNTOS = 9
 
