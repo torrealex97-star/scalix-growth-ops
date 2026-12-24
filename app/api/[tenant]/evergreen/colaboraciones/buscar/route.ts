@@ -95,7 +95,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     }
   }
 
-  const estado = url.searchParams.get('estado')
+  // Uno o varios separados por comas: «por escribir» son los nuevos y los que encajan.
+  const estados = (url.searchParams.get('estado') || '').split(',').filter((estado) => esEstadoProspecto(estado))
   const plataforma = url.searchParams.get('plataforma')
   const tipo = url.searchParams.get('tipo')
   const canal = url.searchParams.get('canal')
@@ -105,7 +106,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
   const orden = url.searchParams.get('orden') || 'recientes'
 
   let query = sb.from('colab_prospects').select(COLUMNAS_PROSPECTO, { count: 'exact' }).eq('tenant_id', auth.tenantId)
-  if (esEstadoProspecto(estado)) query = query.eq('estado', estado)
+  if (estados.length > 0) query = query.in('estado', estados)
   if (esPlataformaColab(plataforma)) query = query.eq('plataforma', plataforma)
   if (esTipoColaborador(tipo)) query = query.eq('tipo', tipo)
   if (esCanalContacto(canal)) query = query.eq('canal_contacto', canal)

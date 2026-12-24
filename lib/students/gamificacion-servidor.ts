@@ -52,6 +52,7 @@ export type MisionAdmin = {
 
 export type AlumnoGamificacion = {
   formation_id: string
+  contact_id: string | null
   alumno: string
   programa: string
   cohorte: string | null
@@ -185,6 +186,7 @@ export async function cargarGamificacionAdmin(
     const completadas = completadasPor.get(f.id) ?? []
     return {
       formation_id: f.id,
+      contact_id: contacto?.id ?? null,
       alumno: contacto?.full_name?.trim() || 'Alumno',
       programa: f.program_name,
       cohorte: f.cohort,

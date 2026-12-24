@@ -15,7 +15,7 @@ export function QueHaEntrado({ ventas }: { ventas: VentaCartera[] }) {
   const partes = [
     { nombre: 'Cobrado', valor: r.cobrado, color: TONO.verde },
     { nombre: 'Vencido', valor: r.vencido, color: TONO.rojo },
-    { nombre: 'Por vencer', valor: r.porVencer, color: TONO.violeta },
+    { nombre: 'Por vencer', valor: r.porVencer, color: TONO.tenue },
     { nombre: 'Sin cuota puesta', valor: r.sinCuota, color: TONO.ambar },
   ]
   // Con un sobrecobro las partes pasan de lo vendido: el reparto se mide sobre lo que de verdad suman.
@@ -82,7 +82,7 @@ export function GraficasCargando() {
 const SERIES = [
   { clave: 'cobrado', nombre: 'Cobrado', color: TONO.verde },
   { clave: 'vencido', nombre: 'Vencido', color: TONO.rojo },
-  { clave: 'previsto', nombre: 'Previsto', color: TONO.violeta },
+  { clave: 'previsto', nombre: 'Previsto', color: TONO.tenue },
 ] as const
 
 export function QueEntraCadaMes({ ventas, hoy }: { ventas: VentaCartera[]; hoy: string }) {

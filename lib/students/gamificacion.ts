@@ -326,3 +326,7 @@ export function validarCompletada(input: unknown): Resultado<{ missionId: string
   if (!esUuid(raw.formationId)) return { ok: false, error: 'Formación no válida' }
   return { ok: true, data: { missionId: raw.missionId, formationId: raw.formationId } }
 }
+
+/** Venía varios días seguidos y ya no. Un solo día suelto no era una racha. */
+export const rachaCortada = (a: { racha_actual: number; racha_maxima: number }): boolean =>
+  a.racha_actual === 0 && a.racha_maxima >= 2

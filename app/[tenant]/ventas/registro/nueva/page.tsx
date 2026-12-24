@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useRef, useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { isSetterRoleKey, isCloserRoleKey, isAffiliateRoleKey, tenantUsersQuery } from '@/lib/users'
@@ -63,6 +63,8 @@ export default function NewSalePage() {
   // Step 2
   const [products, setProducts] = useState<Product[]>([])
   const [paymentPlans, setPaymentPlans] = useState<PaymentPlan[]>([])
+  const [estadoPlanes, setEstadoPlanes] = useState<'listo' | 'cargando' | 'error'>('listo')
+  const pedidoPlanes = useRef(0)
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null)
   const [selectedPlan, setSelectedPlan] = useState<PaymentPlan | null>(null)
   const [pendingPlanId, setPendingPlanId] = useState<string | null>(null)
@@ -256,8 +258,13 @@ export default function NewSalePage() {
   }, [contactSearch, searchContacts])
 
   const loadPaymentPlans = async (productId: string) => {
+    // Si se cambia de producto a media carga, la respuesta del anterior ya no cuenta.
+    const pedido = ++pedidoPlanes.current
+    setPaymentPlans([])
+    setSelectedPlan(null)
+    setEstadoPlanes('cargando')
     const supabase = createClient()
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('payment_plans')
       .select('*')
       .eq('product_id', productId)
@@ -265,8 +272,9 @@ export default function NewSalePage() {
       .eq('tenant_id', tenantId)
       .order('sort_order')
 
+    if (pedido !== pedidoPlanes.current) return
     setPaymentPlans(data ?? [])
-    setSelectedPlan(null)
+    setEstadoPlanes(error ? 'error' : 'listo')
   }
 
   const searchAppointments = useCallback(
@@ -1202,6 +1210,23 @@ export default function NewSalePage() {
                 ))}
               </div>
             </div>
+
+            {selectedProduct && estadoPlanes === 'cargando' && (
+              <p role="status" className="text-sm text-muted-foreground">
+                Cargando planes de pago…
+              </p>
+            )}
+            {selectedProduct && estadoPlanes === 'error' && (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-500/30 bg-red-500/5 p-4 text-sm text-red-400"
+              >
+                No se han podido cargar los planes de pago.
+                <Button type="button" variant="outline" size="sm" onClick={() => loadPaymentPlans(selectedProduct.id)}>
+                  Reintentar
+                </Button>
+              </div>
+            )}
 
             {paymentPlans.length > 0 && (
               <div>

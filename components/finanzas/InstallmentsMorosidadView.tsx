@@ -10,6 +10,7 @@ import {
   FilaVacia,
   MenuFila,
   Persona,
+  TONO,
   Tabla,
   sinDecimales,
   useFicha,
@@ -33,22 +34,12 @@ import { useSesion, useTenant } from '@/lib/tenant-context'
 import { pedir } from '@/lib/ui/pedir'
 import { cn, formatDate } from '@/lib/utils'
 
-const COLOR_PASO: Record<PasoReclamacion['key'], string> = {
-  recordatorio: 'hsl(var(--serie-6))',
-  aviso: 'hsl(var(--brand-500))',
-  amistoso: 'hsl(var(--serie-4))',
-  formal: 'hsl(var(--serie-2))',
-  suspension: 'hsl(var(--serie-2))',
-  accesos: 'hsl(var(--impago))',
-  expediente: 'hsl(var(--impago))',
-  legal: 'hsl(var(--impago))',
-}
 const TONO_PASO: Record<PasoReclamacion['key'], Tono> = {
-  recordatorio: 'violeta',
+  recordatorio: 'gris',
   aviso: 'marca',
   amistoso: 'ambar',
-  formal: 'naranja',
-  suspension: 'naranja',
+  formal: 'ambar',
+  suspension: 'ambar',
   accesos: 'rojo',
   expediente: 'rojo',
   legal: 'rojo',
@@ -85,13 +76,13 @@ function QueTocaHoy({ cuotas }: { cuotas: CuotaMorosidad[] }) {
           aria-hidden
           className="absolute left-[6%] right-[6%] top-[21px] hidden h-[3px] rounded-full opacity-50 lg:block"
           style={{
-            background: `linear-gradient(90deg, ${COLOR_PASO.recordatorio}, ${COLOR_PASO.aviso}, ${COLOR_PASO.amistoso}, ${COLOR_PASO.formal}, ${COLOR_PASO.legal})`,
+            background: 'hsl(var(--border))',
           }}
         />
         <ol className="relative grid grid-cols-4 gap-x-2 gap-y-5 lg:grid-cols-8">
           {PASOS_RECLAMACION.map((p) => {
             const suyas = cuotas.filter((q) => q.paso?.key === p.key)
-            const c = COLOR_PASO[p.key]
+            const c = TONO[TONO_PASO[p.key]]
             return (
               <li key={p.key} className="text-center">
                 <span

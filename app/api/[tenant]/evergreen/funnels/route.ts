@@ -79,6 +79,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     return NextResponse.json({
       ...computeFunnel({ family, counts, inversion, denominadoresCoste }),
       cohorte,
+      conciliacionVisitas,
       range: { from, to },
       // null = no aplicable a esta familia; número = eventos de tracking recibidos en 90 días.
       trackingEventsSeen,

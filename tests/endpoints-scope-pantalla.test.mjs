@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import test from 'node:test'
+import { puedeGestionarLanzamiento } from '../lib/launch/permisos.ts'
 import { fileURLToPath } from 'node:url'
 
 import { allowedPrefixesFor, PERMISSIONS } from '../lib/auth/permissions.ts'
@@ -34,10 +35,15 @@ test('quien no entra a la pantalla tampoco puede pedir sus datos', () => {
   for (const rol of ['admin', 'director', 'manager']) {
     assert.equal(puedeEntrar(rol, '/funnels'), true, `${rol} sí trabaja con el funnel`)
   }
-  // El rol `marketing` TAMPOCO llega hoy: '/funnels' está en los prefijos del departamento, pero no
-  // en la lista propia del rol. Se deja constancia en vez de ampliarlo por el camino: un arreglo de
-  // seguridad no es el sitio para dar acceso nuevo a nadie.
-  assert.equal(puedeEntrar('marketing', '/funnels'), false)
+  // Marketing también, por decisión de dirección (24-dic-2026): Funnels y Lanzamientos son su trabajo diario.
+  for (const ruta of ['/funnels', '/lanzamiento', '/lanzamiento/informe']) {
+    assert.equal(puedeEntrar('marketing', ruta), true, `marketing trabaja con ${ruta}`)
+    assert.equal(puedeEntrar('editor', ruta), false)
+    assert.equal(puedeEntrar('adscripcion', ruta), false)
+  }
+  // Verlo no es gestionarlo, y su pantalla de inicio no cambia.
+  assert.equal(puedeGestionarLanzamiento({ role: 'marketing', administraTenant: false }), false)
+  assert.equal(allowedPrefixesFor('marketing')[0], '/marketing/adquisicion')
 })
 
 test('VSL: el editor de contenido entra, el equipo de ventas no', () => {
@@ -89,5 +95,5 @@ test('el guardián deniega por defecto y no se salta con un rol desconocido', ()
 test('la pantalla de VSL explica que oculta personas en vez de enseñar un vacío', () => {
   const panel = leer('components/vsl/VslDashboard.tsx')
   assert.match(panel, /leadsOcultos/)
-  assert.match(panel, /requiere acceso a/)
+  assert.match(panel, /hace falta\s+acceso a Contactos/)
 })

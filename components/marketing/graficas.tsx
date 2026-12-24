@@ -2,14 +2,23 @@
 
 import { useId, type ReactNode } from 'react'
 import { ChevronDown } from 'lucide-react'
-import { TONO, sinDecimales } from '@/components/cobros/tabla'
-import { formatNumber } from '@/lib/utils'
+import { TONO, sinDecimales, type Tono } from '@/components/cobros/tabla'
+import { formatNumber, formatPercent } from '@/lib/utils'
 import { repartoCobrado, type FilaCampana } from '@/lib/marketing/retorno'
 
-const DEGRADADO = `linear-gradient(90deg, color-mix(in srgb, ${TONO.verde} 55%, black), ${TONO.verde})`
+// Un solo color, el de la marca. Lo secundario va en gris; ámbar y rojo quedan para avisar.
+const DEGRADADO = `linear-gradient(90deg, color-mix(in srgb, ${TONO.marca} 60%, hsl(var(--card))), ${TONO.marca})`
+const SECUNDARIO = TONO.tenue
 
 /** Un coste medio: desde 10 € los céntimos solo estorban al comparar. */
 export const costeMedio = (n: number) => sinDecimales(n >= 10 ? Math.round(n) : n)
+
+/** «36% de quien entró». Por debajo de 10 se enseña un decimal: 1,5% y 2% no son lo mismo. */
+export const parteDe = (n: number, base: number, de: string) => {
+  if (base <= 0) return '—'
+  const pct = Math.round((n / base) * 1000) / 10
+  return `${formatPercent(pct, pct < 10 && !Number.isInteger(pct) ? 1 : 0)} ${de}`
+}
 
 export function Tarjeta({ titulo, nota, children }: { titulo: string; nota?: ReactNode; children: ReactNode }) {
   return (
@@ -99,7 +108,7 @@ export function CuantoHaVuelto({ filas }: { filas: FilaCampana[] }) {
       </ul>
       <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
         <span className="flex items-center gap-1.5">
-          <Muestra color={TONO.verde} /> Cobrado
+          <Muestra color={TONO.marca} /> Cobrado
         </span>
         <span className="flex items-center gap-1.5">
           <span className="h-3 w-0.5 bg-foreground" aria-hidden /> Lo gastado
@@ -115,7 +124,12 @@ export function CuantoHaVuelto({ filas }: { filas: FilaCampana[] }) {
   )
 }
 
-export type EtapaCinta = { nombre: string; valor: number; detalle: string }
+export type EtapaCinta = {
+  nombre: string
+  valor: number
+  detalle: string
+  /** Paso flojo: el detalle en ámbar. */ aviso?: boolean
+}
 
 /** Embudo en cinta. El alto va con la raíz del valor para que la última etapa se vea: la cifra exacta es la de debajo. */
 export function EmbudoCinta({ etapas }: { etapas: EtapaCinta[] }) {
@@ -140,9 +154,8 @@ export function EmbudoCinta({ etapas }: { etapas: EtapaCinta[] }) {
       <svg viewBox={`0 0 ${W} 156`} preserveAspectRatio="none" className="h-36 w-full" aria-hidden>
         <defs>
           <linearGradient id={id} gradientUnits="userSpaceOnUse" x1="0" x2={W}>
-            <stop stopColor={TONO.violeta} />
-            <stop offset=".55" stopColor={TONO.marca} />
-            <stop offset="1" stopColor={TONO.verde} />
+            <stop stopColor={`color-mix(in srgb, ${TONO.marca} 38%, hsl(var(--card)))`} />
+            <stop offset="1" stopColor={TONO.marca} />
           </linearGradient>
         </defs>
         {trozos.map((d, i) => (
@@ -152,9 +165,16 @@ export function EmbudoCinta({ etapas }: { etapas: EtapaCinta[] }) {
       <dl className="grid" style={{ gridTemplateColumns: `repeat(${etapas.length}, minmax(0, 1fr))` }}>
         {etapas.map((e) => (
           <div key={e.nombre} className="flex min-w-0 flex-col pr-2">
-            <dt className="order-2 text-xs text-foreground sm:text-sm">{e.nombre}</dt>
+            <dt className={`order-2 text-foreground sm:text-sm ${etapas.length > 4 ? 'text-3xs' : 'text-xs'}`}>
+              {e.nombre}
+            </dt>
             <dd className="order-1 text-xl font-bold tabular-nums text-foreground">{formatNumber(e.valor)}</dd>
-            <dd className="order-3 text-2xs text-muted-foreground sm:text-xs">{e.detalle}</dd>
+            <dd
+              className={`order-3 text-2xs sm:text-xs ${e.aviso ? '' : 'text-muted-foreground'}`}
+              style={e.aviso ? { color: TONO.ambar } : undefined}
+            >
+              {e.detalle}
+            </dd>
           </div>
         ))}
       </dl>
@@ -171,6 +191,59 @@ const iniciales = (n: string) =>
     .map((p) => p[0] ?? '')
     .join('')
     .toUpperCase()
+
+/** Iniciales en un círculo neutro. */
+export function Iniciales({ nombre }: { nombre: string }) {
+  return (
+    <span
+      className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-border bg-foreground/[0.06] text-2xs font-semibold text-foreground/80"
+      aria-hidden
+    >
+      {iniciales(nombre)}
+    </span>
+  )
+}
+
+/** Una fila de barras horizontales: qué es, cuánto se llena y la cifra. */
+export function BarraFila({
+  etiqueta,
+  pct,
+  apagada = false,
+  children,
+}: {
+  etiqueta: ReactNode
+  pct: number
+  /** En gris: la cifra existe pero no pesa lo mismo. */
+  apagada?: boolean
+  children: ReactNode
+}) {
+  return (
+    <li className="grid grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)_auto] items-center gap-3 text-sm sm:grid-cols-[minmax(0,9rem)_minmax(0,1fr)_6rem]">
+      <span className="truncate text-foreground">{etiqueta}</span>
+      <span className="h-2 overflow-hidden rounded-full bg-foreground/[0.06]" aria-hidden>
+        <span
+          className="block h-full rounded-full"
+          style={{
+            width: `${Math.min(100, Math.max(0, pct))}%`,
+            background: apagada ? SECUNDARIO : DEGRADADO,
+          }}
+        />
+      </span>
+      <span className="whitespace-nowrap text-right tabular-nums text-muted-foreground">{children}</span>
+    </li>
+  )
+}
+
+/** Pantalla sin datos todavía: qué falta y el primer paso, en vez de gráficas a cero. */
+export function PrimerPaso({ titulo, children, accion }: { titulo: string; children: ReactNode; accion?: ReactNode }) {
+  return (
+    <section className="dashboard-card flex flex-col items-center gap-2 px-6 py-10 text-center">
+      <h2 className="text-base font-semibold text-foreground">{titulo}</h2>
+      <p className="max-w-lg text-sm text-muted-foreground">{children}</p>
+      {accion && <div className="mt-3">{accion}</div>}
+    </section>
+  )
+}
 
 export function QuienTraeDinero({ personas, onAbrir }: { personas: FilaPersona[]; onAbrir: (id: string) => void }) {
   const orden = personas
@@ -209,7 +282,7 @@ export function QuienTraeDinero({ personas, onAbrir }: { personas: FilaPersona[]
                   {p.comision > 0 && (
                     <span
                       className="min-w-[3px]"
-                      style={{ flexGrow: p.comision, flexBasis: 0, background: TONO.violeta }}
+                      style={{ flexGrow: p.comision, flexBasis: 0, background: SECUNDARIO }}
                     />
                   )}
                 </span>
@@ -222,10 +295,10 @@ export function QuienTraeDinero({ personas, onAbrir }: { personas: FilaPersona[]
       </ul>
       <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
         <span className="flex items-center gap-1.5">
-          <Muestra color={TONO.verde} /> Cobrado, sin su comisión
+          <Muestra color={TONO.marca} /> Cobrado, sin su comisión
         </span>
         <span className="flex items-center gap-1.5">
-          <Muestra color={TONO.violeta} /> Su comisión
+          <Muestra color={SECUNDARIO} /> Su comisión
         </span>
         {orden.length > MAX_BARRAS && <span className="ml-auto">y {orden.length - MAX_BARRAS} más en la tabla</span>}
       </div>
@@ -239,9 +312,22 @@ export function QuienTraeDinero({ personas, onAbrir }: { personas: FilaPersona[]
 }
 
 /** Bloque plegado: título, resumen a la derecha y el contenido al abrir. */
-export function Plegado({ titulo, resumen, children }: { titulo: string; resumen?: ReactNode; children: ReactNode }) {
+export function Plegado({
+  titulo,
+  resumen,
+  children,
+  abierto,
+  id,
+}: {
+  titulo: string
+  resumen?: ReactNode
+  children: ReactNode
+  /** Cómo empieza. Después lo abre y lo cierra quien mira. */
+  abierto?: boolean
+  id?: string
+}) {
   return (
-    <details className="group rounded-xl border border-border">
+    <details id={id} open={abierto} className="group scroll-mt-24 rounded-xl border border-border">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 py-3 text-sm hover:bg-card/60 [&::-webkit-details-marker]:hidden">
         <h2 className="font-medium text-foreground">{titulo}</h2>
         <span className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -251,5 +337,34 @@ export function Plegado({ titulo, resumen, children }: { titulo: string; resumen
       </summary>
       <div className="border-t border-border">{children}</div>
     </details>
+  )
+}
+
+/** Porcentaje con su barra: se compara de un vistazo y la cifra va al lado. */
+export function BarraPct({ valor, tono = 'marca' }: { valor: number; tono?: Tono }) {
+  return (
+    <span className="flex items-center gap-2.5 whitespace-nowrap">
+      <span className="h-1.5 w-[74px] overflow-hidden rounded-full bg-foreground/10" aria-hidden>
+        <span
+          className="block h-full rounded-full"
+          style={{ width: `${Math.min(100, Math.max(0, valor))}%`, background: TONO[tono] }}
+        />
+      </span>
+      <span className="tabular-nums">{formatPercent(valor, 0)}</span>
+    </span>
+  )
+}
+
+/** Una sola cosa que mirar primero, con su porqué y a dónde ir. */
+export function Aviso({ titulo, children, accion }: { titulo: string; children: ReactNode; accion?: ReactNode }) {
+  return (
+    <section className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-border bg-card px-4 py-3.5">
+      <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: TONO.ambar }} aria-hidden />
+      <div className="min-w-0 flex-1 basis-60">
+        <h2 className="text-sm font-semibold text-foreground">{titulo}</h2>
+        <p className="text-xs text-muted-foreground sm:text-sm">{children}</p>
+      </div>
+      {accion}
+    </section>
   )
 }

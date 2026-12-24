@@ -60,8 +60,8 @@ test('los hitos de visión se calculan desde max_position y cubren 25/50/75/95/1
 })
 
 test('el dashboard renderiza los hitos y el editor del CTA', () => {
-  assert.ok(dash.includes('Hitos de visión'))
-  assert.ok(dash.includes('milestones.map'))
+  // Los hitos se leen en la tabla de vídeos: un cuarto, la mitad y casi todo.
+  for (const hito of ['visto25Pct', 'visto50Pct', 'visto95Pct']) assert.ok(dash.includes(`hito(f?.${hito})`), hito)
   assert.ok(dash.includes('ctaEnabled') && dash.includes('ctaAtPercent') && dash.includes('ctaPause'))
 })
 

@@ -303,3 +303,43 @@ export function fechaCorta(fecha: string | null | undefined): string {
     d
   )
 }
+
+export type TocaResena = {
+  clave:
+    | 'pedir'
+    | 'esperando'
+    | 'hablar'
+    | 'revisar'
+    | 'revisar_video'
+    | 'publicar'
+    | 'publicada'
+    | 'sin_permiso'
+    | 'rechazada'
+  texto: string
+}
+
+type ResenaMinima = { status: string; rating: number | null; use_permission: boolean; publish_landing: boolean }
+
+/** Publicada de verdad: aprobada, con permiso y marcada para la página. */
+export const enTuPagina = (r: ResenaMinima | null | undefined): boolean =>
+  !!r && r.status === 'aprobada' && r.use_permission && r.publish_landing
+
+/** Lo siguiente que hay que hacer con un alumno. Una nota baja pide hablar con la persona antes que aprobar nada. */
+export function queTocaResena(
+  nombre: string,
+  resena: ResenaMinima | null | undefined,
+  videoPorRevisar = false
+): TocaResena {
+  if (resena?.status === 'recibida') {
+    return resena.rating !== null && resena.rating <= 3
+      ? { clave: 'hablar', texto: `Hablar con ${nombre.trim().split(/\s+/)[0] || 'el alumno'}` }
+      : { clave: 'revisar', texto: 'Revisar reseña' }
+  }
+  if (videoPorRevisar) return { clave: 'revisar_video', texto: 'Revisar vídeo' }
+  if (!resena) return { clave: 'pedir', texto: 'Pedir reseña' }
+  if (resena.status === 'solicitada') return { clave: 'esperando', texto: 'Esperando' }
+  if (resena.status === 'rechazada') return { clave: 'rechazada', texto: 'Rechazada' }
+  if (enTuPagina(resena)) return { clave: 'publicada', texto: 'En tu página' }
+  if (!resena.use_permission) return { clave: 'sin_permiso', texto: 'Aprobada · sin permiso' }
+  return { clave: 'publicar', texto: 'Publicar' }
+}

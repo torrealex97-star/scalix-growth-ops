@@ -2,15 +2,26 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, Filter, Info, Loader2, Settings2, TrendingDown } from 'lucide-react'
-import { useTenant } from '@/lib/tenant-context'
+import { AlertTriangle, ArrowRight, Info, Loader2, Settings2 } from 'lucide-react'
+import { Tabla, sinDecimales } from '@/components/cobros/tabla'
+import {
+  Aviso,
+  EmbudoCinta,
+  Plegado,
+  Tarjeta,
+  costeMedio,
+  parteDe,
+  type EtapaCinta,
+} from '@/components/marketing/graficas'
+import { isLeadership, type AppRole } from '@/lib/auth/permissions'
+import { useSesion, useTenant } from '@/lib/tenant-context'
 import { FUNNEL_DEFS, FUNNEL_FAMILIES, type FunnelFamily } from '@/lib/funnels/definitions'
 import { STATUS_LABELS, type MetricStatus } from '@/lib/funnels/types'
 import type { FunnelResult } from '@/lib/funnels/compute'
 import type { Cohorte } from '@/lib/funnels/cohorte'
 import type { Conciliacion } from '@/lib/tracking/conciliacion'
-import { formatCurrency, formatNumber } from '@/lib/utils'
-import { FunnelChart } from '@/components/os/FunnelChart'
+import { pasoFlojo, tramoTrafico } from '@/lib/funnels/paso-flojo'
+import { formatNumber, formatPercent } from '@/lib/utils'
 import { DateRangeCalendarPopover } from '@/components/ui/calendar-popover'
 
 // La respuesta ES el FunnelResult que calcula `lib/funnels/compute.ts`, más el rango que se pidió.
@@ -35,7 +46,11 @@ const STATUS_STYLES: Record<MetricStatus, { dot: string; text: string }> = {
 }
 
 const num = (n: number) => formatNumber(n)
-const pctText = (n: number | null) => (n === null ? '—' : `${n.toFixed(1)} %`)
+const FUENTE: Record<string, string> = { meta: 'Meta', crm: 'CRM', vsl: 'Tu píxel', ga4: 'Google Analytics' }
+
+const VERBO: Record<string, string> = { clics: 'hace clic', visitas: 'carga la página' }
+
+type ResumenVideo = { plays: number; playRate: number; avgPercent: number; completionRate: number }
 
 function todayIso() {
   return new Date().toISOString().slice(0, 10)
@@ -48,6 +63,9 @@ function daysAgoIso(days: number) {
 
 export default function FunnelsPage() {
   const tenant = useTenant()
+  const sesion = useSesion()
+  // El mapeo de eventos es configuración: a Marketing le daría un formulario que no puede guardar.
+  const veMapeo = sesion?.isSuperAdmin || isLeadership((sesion?.rol ?? '') as AppRole)
   const [family, setFamily] = useState<FunnelFamily>('vsl')
   const [from, setFrom] = useState(daysAgoIso(29))
   const [to, setTo] = useState(todayIso())
@@ -55,73 +73,88 @@ export default function FunnelsPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      const r = await fetch(`/api/${tenant}/evergreen/funnels?family=${family}&from=${from}&to=${to}`)
-      const j = await r.json()
-      if (!r.ok) {
-        setError(j.error || 'No se pudo cargar el funnel')
+  const [video, setVideo] = useState<ResumenVideo | null>(null)
+
+  const load = useCallback(
+    async (signal?: AbortSignal) => {
+      setLoading(true)
+      setError(null)
+      try {
+        const r = await fetch(`/api/${tenant}/evergreen/funnels?family=${family}&from=${from}&to=${to}`, { signal })
+        const j = await r.json()
+        if (!r.ok) throw new Error(j.error || 'No se pudo cargar el funnel')
+        setData(j as FunnelResponse)
+      } catch (e) {
+        if (signal?.aborted) return
+        setError(e instanceof Error ? e.message : 'Error de conexión')
         setData(null)
-        return
       }
-      setData(j as FunnelResponse)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Error de conexión')
-      setData(null)
-    } finally {
       setLoading(false)
-    }
-  }, [tenant, family, from, to])
+    },
+    [tenant, family, from, to]
+  )
 
   useEffect(() => {
-    void load()
+    const ac = new AbortController()
+    void load(ac.signal)
+    return () => ac.abort()
   }, [load])
 
-  const def = FUNNEL_DEFS[family]
-  const resumen = (() => {
-    if (!data || data.stages.length === 0) return null
-    const ultimo = data.stages[data.stages.length - 1]
-    const comparable = ultimo.conversionFromTop !== null
-    const caida = [...data.stages]
-      .filter((s) => s.conversionFromPrevious !== null)
-      .sort((a, b) => (a.conversionFromPrevious ?? 100) - (b.conversionFromPrevious ?? 100))[0]
+  // El vídeo está entre la visita y el registro. Quien no puede ver VSL recibe un 403 y no ve esta línea.
+  useEffect(() => {
+    if (family !== 'vsl') return
+    const ac = new AbortController()
+    fetch(`/api/${tenant}/evergreen/vsl/resumen`, { signal: ac.signal })
+      .then(async (r) => {
+        if (r.ok) setVideo((await r.json()) as ResumenVideo)
+      })
+      .catch(() => {})
+    return () => ac.abort()
+  }, [tenant, family])
+
+  const cohorte = data?.cohorte && data.cohorte.leads > 0 ? data.cohorte : null
+  const { flojo, juzgados } = data ? pasoFlojo(data.stages, cohorte) : { flojo: null, juzgados: 0 }
+  const trafico = data ? tramoTrafico(data.stages) : { legibles: [], huecos: [] }
+  const etapasTrafico: EtapaCinta[] = trafico.legibles.map((s, i) => {
+    const previa = trafico.legibles[i - 1]
     return {
-      conversionTotal: ultimo.conversionFromTop,
-      comparable,
-      caida,
-      inversion: data.inversion,
-      costeFinal: ultimo.costPerUnit,
+      nombre: s.stage.label,
+      valor: s.count.value ?? 0,
+      detalle: !previa
+        ? s.costPerUnit === null
+          ? 'en el periodo'
+          : `${costeMedio(s.costPerUnit)} cada una`
+        : parteDe(s.count.value ?? 0, previa.count.value ?? 0, VERBO[s.stage.id] ?? 'del anterior'),
+      aviso: flojo?.paso === s.stage.id,
     }
-  })()
+  })
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0">
           <h1 className="text-2xl font-bold text-foreground">Funnels</h1>
-          <p className="text-muted-foreground text-sm mt-1">
-            Actividad desde la captación hasta el cierre. Los totales del CRM son hechos del periodo, no una cohorte
-            enlazada. Cada etapa dice de qué fuente sale y si ese número es de fiar.
-          </p>
+          <p className="mt-1 text-sm text-muted-foreground">¿En qué paso se pierde la gente, y cuánto cuesta?</p>
         </div>
-        <Link
-          href={`/${tenant}/funnels/eventos`}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-brand-500/60"
-        >
-          <Settings2 className="h-3.5 w-3.5" /> Mapear eventos
-        </Link>
+        {veMapeo && (
+          <Link
+            href={`/${tenant}/funnels/eventos`}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-sm text-foreground transition-colors hover:border-brand-500/60"
+          >
+            <Settings2 className="h-4 w-4" /> Mapear eventos
+          </Link>
+        )}
       </div>
 
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="flex gap-1 rounded-lg bg-muted p-1">
+      <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex max-w-full gap-1 overflow-x-auto rounded-lg bg-muted p-1">
           {FUNNEL_FAMILIES.map((f) => (
             <button
               key={f}
               onClick={() => setFamily(f)}
               aria-current={family === f ? 'page' : undefined}
-              className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+              title={FUNNEL_DEFS[f].description}
+              className={`whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
                 family === f ? 'bg-card text-foreground shadow' : 'text-muted-foreground hover:text-foreground'
               }`}
             >
@@ -134,11 +167,6 @@ export default function FunnelsPage() {
         </div>
       </div>
 
-      <p className="flex items-start gap-2 text-sm text-muted-foreground">
-        <Info className="mt-0.5 h-4 w-4 shrink-0" />
-        {def.description}
-      </p>
-
       {loading && (
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" /> Calculando…
@@ -146,7 +174,12 @@ export default function FunnelsPage() {
       )}
 
       {error && (
-        <div className="rounded-lg border border-red-500/30 bg-red-500/5 p-4 text-sm text-red-400">{error}</div>
+        <div role="alert" className="rounded-lg border border-red-500/30 bg-red-500/5 p-4 text-sm text-red-400">
+          {error}{' '}
+          <button type="button" onClick={() => void load()} className="underline">
+            Reintentar
+          </button>
+        </div>
       )}
 
       {data && !loading && (
@@ -155,8 +188,8 @@ export default function FunnelsPage() {
             <div className="flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/5 p-3 text-sm text-red-400">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>
-                Este funnel está incompleto: no se pudo leer {data.failedSources.join(', ')}. Los huecos NO son ceros —
-                son datos desconocidos, así que no interpretes las conversiones de alrededor como caídas.
+                No se pudo leer {data.failedSources.map((f) => FUENTE[f] ?? f).join(', ')}. Los huecos NO son ceros: son
+                datos que faltan.
               </span>
             </div>
           )}
@@ -164,260 +197,247 @@ export default function FunnelsPage() {
             <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm text-amber-400">
               <Settings2 className="mt-0.5 h-4 w-4 shrink-0" />
               <span>
-                Faltan fuentes por configurar ({data.unconfiguredSources.join(', ')}). No hay nada roto: son etapas que
-                todavía no tienen de dónde leer. Cada fila de abajo dice qué le falta.
-                {data.unconfiguredSources.includes('vsl') ? (
+                Falta conectar {data.unconfiguredSources.map((f) => FUENTE[f] ?? f).join(', ')}. No hay nada roto: esos
+                pasos aún no tienen de dónde leer.
+                {data.unconfiguredSources.includes('vsl') && (
                   <>
                     {' '}
-                    Las etapas de landing y VSL solo necesitan que digas qué nombre de evento usa tu tracking:{' '}
+                    Solo falta decir qué evento usa tu página:{' '}
                     <Link href={`/${tenant}/funnels/eventos`} className="underline">
                       mapear eventos
                     </Link>
                     .
                   </>
-                ) : null}
+                )}
               </span>
             </div>
           )}
-          {/* Distingue "pixel funciona, falta el mapeo" de "no llega nada": el mismo aviso ámbar es
-              acción distinta según qué lado falte, y sin esto el usuario no puede saberlo. */}
+          {/* «El píxel funciona, falta el mapeo» y «no llega nada» piden acciones distintas. */}
           {typeof data.trackingEventsSeen === 'number' &&
             (data.trackingEventsSeen === 0 || data.unconfiguredSources.includes('vsl')) && (
               <p className="flex items-start gap-2 text-xs text-muted-foreground">
                 <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 {data.trackingEventsSeen === 0
-                  ? 'El pixel no ha enviado ningún evento de tracking en los últimos 90 días: si esperabas visitas de la landing, revisa que el snippet esté instalado y el dominio autorizado en Configuración › Data Health.'
-                  : data.unconfiguredSources.includes('vsl')
-                    ? `Tu pixel está funcionando: ha enviado ${num(data.trackingEventsSeen)} eventos en los últimos 90 días. Las etapas de tracking salen vacías SOLO porque no están mapeadas todavía.`
-                    : ''}
+                  ? 'El píxel no ha enviado nada en los últimos 90 días. Revisa que el código esté en tu página y el dominio autorizado en Configuración › Data Health.'
+                  : `Tu píxel funciona: ha enviado ${num(data.trackingEventsSeen)} eventos en 90 días. Solo falta mapearlos.`}
               </p>
             )}
 
-          {resumen && (
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <div className="dashboard-card p-4">
-                <p className="text-xs uppercase tracking-wider text-muted-foreground">Conversión total</p>
-                <p className="mt-1 text-2xl font-semibold tabular-nums text-foreground">
-                  {resumen.conversionTotal === null ? '—' : pctText(resumen.conversionTotal)}
-                </p>
-                <p className="mt-0.5 text-2xs text-muted-foreground">
-                  {resumen.comparable ? 'Primera etapa → última etapa' : 'No comparable: cambia la unidad entre etapas'}
-                </p>
-              </div>
-              <div className="dashboard-card p-4">
-                <p className="text-xs uppercase tracking-wider text-muted-foreground">Mayor caída</p>
-                <p className="mt-1 text-lg font-semibold text-foreground truncate">
-                  {resumen.caida
-                    ? `${resumen.caida.stage.label} → ${pctText(resumen.caida.conversionFromPrevious)}`
-                    : '—'}
-                </p>
-                <p className="mt-0.5 text-2xs text-muted-foreground">La etapa que menos convierte desde la anterior</p>
-              </div>
-              <div className="dashboard-card p-4">
-                <p className="text-xs uppercase tracking-wider text-muted-foreground">Inversión</p>
-                <p className="mt-1 text-2xl font-semibold tabular-nums text-foreground">
-                  {resumen.inversion === null ? 'sin dato' : formatCurrency(resumen.inversion)}
-                </p>
-                <p className="mt-0.5 text-2xs text-muted-foreground">Meta Ads del periodo</p>
-              </div>
-              <div className="dashboard-card p-4">
-                <p className="text-xs uppercase tracking-wider text-muted-foreground">Coste de la última etapa</p>
-                <p className="mt-1 text-2xl font-semibold tabular-nums text-foreground">
-                  {resumen.costeFinal === null ? '—' : formatCurrency(resumen.costeFinal)}
-                </p>
-                <p className="mt-0.5 text-2xs text-muted-foreground">
-                  {data.stages[data.stages.length - 1]?.stage.label}
-                </p>
-              </div>
-            </div>
-          )}
-
-          {/* El embudo VISUAL va primero: la caída entre etapas se ve, y la tabla de debajo queda
-              como el detalle (coste unitario, fuente, motivo de cada hueco). La tabla interna del
-              componente se apaga aquí para no repetir la que ya hay. */}
-          <FunnelChart result={data} tabla={false} className="mb-4" />
-
-          <div className="overflow-x-auto rounded-lg border border-border">
-            <table className="w-full min-w-[760px] text-sm">
-              <thead className="bg-muted/50 text-left text-xs uppercase text-muted-foreground">
-                <tr>
-                  <th className="p-3">Etapa</th>
-                  <th className="p-3 text-right">Cantidad</th>
-                  <th className="p-3 text-right">% desde la anterior</th>
-                  <th className="p-3 text-right">% desde el inicio</th>
-                  <th className="p-3 text-right">Coste unitario</th>
-                  <th className="p-3">Estado y fuente</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.stages.map((s) => {
-                  const style = STATUS_STYLES[s.count.status]
-                  const biggestDrop =
-                    s.conversionFromPrevious !== null && s.conversionFromPrevious < 30 ? 'bg-amber-500/5' : ''
-                  return (
-                    <tr key={s.stage.id} className={`border-t border-border ${biggestDrop}`}>
-                      <td className="p-3">
-                        <span className="font-medium text-foreground">{s.stage.label}</span>
-                        <span className="ml-2 text-xs text-muted-foreground">
-                          {s.stage.counts === 'personas' ? 'personas' : 'eventos'}
-                        </span>
-                      </td>
-                      <td className={`p-3 text-right font-mono ${style.text}`}>
-                        {s.count.value === null ? '—' : num(s.count.value)}
-                      </td>
-                      <td className="p-3 text-right font-mono">
-                        {s.blockedBy === 'unidades_incompatibles' || s.blockedBy === 'poblacion_no_enlazada' ? (
-                          <span
-                            className="cursor-help text-muted-foreground"
-                            title="Esta etapa cuenta personas y la anterior eventos (o al revés). Dividir una por otra daría un porcentaje sin sentido, que puede pasar del 100 %."
-                          >
-                            no comparable
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1">
-                            {s.conversionFromPrevious !== null && s.conversionFromPrevious < 30 && (
-                              <TrendingDown className="h-3.5 w-3.5 text-amber-400" />
-                            )}
-                            {pctText(s.conversionFromPrevious)}
-                          </span>
-                        )}
-                      </td>
-                      <td className="p-3 text-right font-mono text-muted-foreground">{pctText(s.conversionFromTop)}</td>
-                      <td className="p-3 text-right font-mono text-muted-foreground">
-                        {s.costPerUnit === null ? '—' : formatCurrency(s.costPerUnit)}
-                        {s.costPerUnit !== null && s.stage.source === 'crm' && (
-                          <span
-                            className="ml-1 font-sans text-3xs"
-                            title={
-                              s.baseCoste === 'ads'
-                                ? 'Inversión de Meta entre lo atribuido a anuncios: comparable con el gasto.'
-                                : 'Inversión de Meta entre TODA la actividad del CRM (orgánico incluido): queda por debajo del coste real de captar con anuncios.'
-                            }
-                          >
-                            {s.baseCoste === 'ads' ? 'ads' : 'todo CRM'}
-                          </span>
-                        )}
-                      </td>
-                      <td className="p-3">
-                        <span className="flex items-center gap-2">
-                          <span className={`h-2 w-2 shrink-0 rounded-full ${style.dot}`} aria-hidden />
-                          <span className={`text-xs ${style.text}`}>{STATUS_LABELS[s.count.status]}</span>
-                          <span className="text-xs text-muted-foreground">· {s.count.source}</span>
-                        </span>
-                        {s.count.error && (
-                          <p className="mt-1 max-w-md text-xs text-muted-foreground">{s.count.error}</p>
-                        )}
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-
-          {data.conciliacionVisitas && data.conciliacionVisitas.estado !== 'sin_datos' && (
-            <section
-              aria-label="Conciliación de visitas"
-              className={`rounded-lg border p-4 ${
-                data.conciliacionVisitas.estado === 'ok'
-                  ? 'border-emerald-500/30 bg-emerald-500/5'
-                  : data.conciliacionVisitas.estado === 'critico'
-                    ? 'border-red-500/30 bg-red-500/5'
-                    : 'border-amber-500/30 bg-amber-500/5'
-              }`}
+          {flojo?.paso === 'visitas' && (
+            <Aviso
+              titulo={`Mira primero la página: de cada 100 clics, ${Math.round(100 - flojo.tasa)} no llegan a verla`}
+              accion={
+                <Link
+                  href={`/${tenant}/marketing/adquisicion/trafico-web`}
+                  className="inline-flex items-center gap-1 text-sm text-brand-400 hover:underline"
+                >
+                  Ver tráfico web <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              }
             >
-              <h3 className="text-sm font-semibold text-foreground">Visitas: píxel frente a Meta</h3>
-              <dl className="mt-2 flex flex-wrap gap-x-8 gap-y-1 text-sm">
-                <div>
-                  <dt className="text-xs text-muted-foreground">Píxel (page_view)</dt>
-                  <dd className="font-mono text-foreground">
-                    {data.conciliacionVisitas.pixel === null ? '—' : num(data.conciliacionVisitas.pixel)}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-muted-foreground">Meta (landing_page_view)</dt>
-                  <dd className="font-mono text-foreground">
-                    {data.conciliacionVisitas.meta === null ? '—' : num(data.conciliacionVisitas.meta)}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-muted-foreground">Coinciden</dt>
-                  <dd className="font-mono text-foreground">
-                    {data.conciliacionVisitas.ratio === null ? '—' : pctText(data.conciliacionVisitas.ratio * 100)}
-                  </dd>
-                </div>
-              </dl>
-              <p className="mt-2 text-xs leading-5 text-muted-foreground">{data.conciliacionVisitas.mensaje}</p>
-            </section>
+              {formatPercent(flojo.tasa, 0)} de los clics cargan la página; el mínimo sano es{' '}
+              {formatPercent(flojo.minimo, 0)}. Son {num(flojo.perdidos)} clics que se pierden.
+            </Aviso>
+          )}
+          {flojo?.paso === 'ventas' && (
+            <Aviso
+              titulo={`Mira primero la llamada: compran ${Math.round(flojo.tasa)} de cada 100 que asisten`}
+              accion={
+                <Link
+                  href={`/${tenant}/llamadas`}
+                  className="inline-flex items-center gap-1 text-sm text-brand-400 hover:underline"
+                >
+                  Ver llamadas <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              }
+            >
+              El mínimo sano es {formatPercent(flojo.minimo, 0)}. Son {num(flojo.perdidos)} personas que asistieron y no
+              compraron.
+            </Aviso>
           )}
 
-          {data.cohorte && data.cohorte.leads > 0 && (
-            <section className="rounded-lg border border-border p-4" aria-label="Cohorte de leads del periodo">
-              <h3 className="text-sm font-semibold text-foreground">
-                Cohorte: qué ha pasado con los leads que entraron
-              </h3>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Sigue a las {num(data.cohorte.leads)} personas que entraron en el periodo, sea cuando sea que agendaron
-                o compraron. La tabla de arriba cuenta hechos del periodo y no es comparable con esto.
-                {data.cohorte.enMaduracion
-                  ? ' Cohorte en maduración: los últimos leads aún no han tenido 30 días, así que estas tasas irán subiendo y no deben juzgarse todavía.'
-                  : ''}
-              </p>
-              <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
-                {[
-                  ['Con agenda', data.cohorte.conAgenda],
-                  ['Con asistencia', data.cohorte.conAsistencia],
-                  ['Con venta', data.cohorte.conVenta],
-                  ['Sin atribuir (sin campaña)', data.cohorte.sinAtribuir],
-                ].map(([etiqueta, n]) => (
-                  <div key={etiqueta as string}>
-                    <dt className="text-xs text-muted-foreground">{etiqueta}</dt>
-                    <dd className="font-mono text-lg text-foreground">
-                      {num(n as number)}
-                      <span className="ml-1 text-xs text-muted-foreground">
-                        {pctText(((n as number) / (data.cohorte as Cohorte).leads) * 100)} de{' '}
-                        {num((data.cohorte as Cohorte).leads)}
-                      </span>
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-              {data.cohorte.ads && data.cohorte.ads.leads > 0 && (
-                <div className="mt-4 border-t border-border/60 pt-3">
-                  <p className="text-xs font-medium text-foreground">
-                    Solo de anuncios: {num(data.cohorte.ads.leads)} leads con campaña
-                    {data.inversion !== null && data.inversion > 0
-                      ? ` · ${formatCurrency(data.inversion / data.cohorte.ads.leads)} por lead de anuncios`
-                      : ''}
-                  </p>
-                  <dl className="mt-2 grid grid-cols-3 gap-3">
-                    {[
-                      ['Con agenda', data.cohorte.ads.conAgenda],
-                      ['Con asistencia', data.cohorte.ads.conAsistencia],
-                      ['Con venta', data.cohorte.ads.conVenta],
-                    ].map(([etiqueta, n]) => (
-                      <div key={etiqueta as string}>
-                        <dt className="text-xs text-muted-foreground">{etiqueta}</dt>
-                        <dd className="font-mono text-lg text-foreground">
-                          {num(n as number)}
-                          <span className="ml-1 text-xs text-muted-foreground">
-                            {pctText(((n as number) / (data.cohorte as Cohorte).ads.leads) * 100)}
-                          </span>
-                        </dd>
-                      </div>
-                    ))}
-                  </dl>
-                </div>
+          <div className="grid gap-4 lg:grid-cols-[1fr_1.25fr]">
+            <Tarjeta titulo="El tráfico" nota="clics y visitas, no personas">
+              {etapasTrafico.length > 0 ? (
+                <EmbudoCinta etapas={etapasTrafico} />
+              ) : (
+                <p className="py-14 text-center text-sm text-muted-foreground">
+                  Este funnel aún no tiene de dónde leer su tráfico.
+                </p>
               )}
+              {trafico.huecos.length > 0 && (
+                <p className="mt-3 text-xs text-muted-foreground">
+                  Sin dato: {trafico.huecos.map((s) => s.stage.label.toLowerCase()).join(', ')}. No es un cero.
+                </p>
+              )}
+            </Tarjeta>
+            <Tarjeta
+              titulo={cohorte ? `Las ${num(cohorte.leads)} personas que entraron` : 'Las personas que entraron'}
+              nota={
+                data.inversion === null ? 'sin inversión en anuncios' : `${sinDecimales(data.inversion)} invertidos`
+              }
+            >
+              {cohorte ? (
+                <>
+                  <EmbudoCinta
+                    etapas={[
+                      { nombre: 'Entraron', valor: cohorte.leads, detalle: 'dejaron sus datos' },
+                      {
+                        nombre: 'Agendaron',
+                        valor: cohorte.conAgenda,
+                        detalle: parteDe(cohorte.conAgenda, cohorte.leads, 'de quien entró'),
+                      },
+                      {
+                        nombre: 'Asistieron',
+                        valor: cohorte.conAsistencia,
+                        detalle: parteDe(cohorte.conAsistencia, cohorte.conAgenda, 'de quien agendó'),
+                      },
+                      {
+                        nombre: 'Compraron',
+                        valor: cohorte.conVenta,
+                        detalle: parteDe(cohorte.conVenta, cohorte.conAsistencia, 'de quien asistió'),
+                        aviso: flojo?.paso === 'ventas',
+                      },
+                    ]}
+                  />
+                  <p className="mt-3 text-xs text-muted-foreground">
+                    {cohorte.enMaduracion
+                      ? 'Los últimos aún no han tenido 30 días para comprar: estas cifras subirán.'
+                      : 'Qué ha hecho cada una desde que entró, aunque haya sido después del periodo.'}
+                  </p>
+                </>
+              ) : (
+                <p className="py-14 text-center text-sm text-muted-foreground">Nadie ha entrado en este periodo.</p>
+              )}
+            </Tarjeta>
+          </div>
+          {!flojo && juzgados > 0 && (
+            <p className="text-xs text-muted-foreground">
+              Los pasos que se pueden juzgar están por encima de su mínimo.
+            </p>
+          )}
+
+          {family === 'vsl' && video && video.plays > 0 && (
+            <section className="dashboard-card flex flex-wrap items-center gap-x-8 gap-y-3 px-5 py-3.5">
+              <div>
+                <h2 className="text-sm font-semibold text-foreground">El vídeo, en medio</h2>
+                <p className="text-xs text-muted-foreground">todos tus vídeos, desde siempre</p>
+              </div>
+              {[
+                [formatPercent(video.playRate, 0), 'le da al play'],
+                [formatPercent(video.avgPercent, 0), 'del vídeo, de media'],
+                [formatPercent(video.completionRate, 0), 'lo termina'],
+              ].map(([n, t]) => (
+                <p key={t} className="text-sm text-muted-foreground">
+                  <span className="text-lg font-bold tabular-nums text-foreground">{n}</span> {t}
+                </p>
+              ))}
+              <Link
+                href={`/${tenant}/marketing/adquisicion/vsl`}
+                className="ml-auto inline-flex items-center gap-1 text-sm text-brand-400 hover:underline"
+              >
+                Ver los vídeos <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
             </section>
           )}
 
-          <p className="flex items-start gap-2 text-xs text-muted-foreground">
-            <Filter className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            {data.inversion === null
-              ? 'Sin inversión publicitaria en el periodo, así que no se puede calcular coste por etapa.'
-              : `Inversión del periodo: ${formatCurrency(data.inversion)}. El coste unitario es esa inversión dividida entre la cantidad de cada etapa.`}
-          </p>
+          {/* Clics y personas no se dividen entre sí: cada paso enseña su total y su coste, sin un % no comparable. */}
+          <Tabla columnas={['Paso', 'En el periodo', 'Coste de cada uno', 'De dónde sale']} minimo="min-w-[640px]">
+            {data.stages.map((s) => {
+              const style = STATUS_STYLES[s.count.status]
+              const conciliacion = s.stage.id === 'visitas' ? data.conciliacionVisitas : null
+              return (
+                <tr key={s.stage.id} className="border-b border-border/50 last:border-0">
+                  <td className="p-3 font-medium text-foreground">{s.stage.label}</td>
+                  <td className={`p-3 tabular-nums ${style.text}`}>
+                    {s.count.value === null ? '—' : num(s.count.value)}
+                  </td>
+                  <td className="p-3 tabular-nums text-muted-foreground">
+                    {s.costPerUnit === null ? '—' : costeMedio(s.costPerUnit)}
+                    {s.costPerUnit !== null && s.stage.source === 'crm' && (
+                      <span
+                        className="ml-1.5 text-3xs"
+                        title={
+                          s.baseCoste === 'ads'
+                            ? 'Lo invertido en Meta entre lo que vino de anuncios.'
+                            : 'Lo invertido en Meta entre toda la actividad, también la que no vino de anuncios: el coste real es mayor.'
+                        }
+                      >
+                        {s.baseCoste === 'ads' ? 'solo anuncios' : 'todo el CRM'}
+                      </span>
+                    )}
+                  </td>
+                  <td className="p-3">
+                    <span className="flex items-center gap-2">
+                      <span className={`h-2 w-2 shrink-0 rounded-full ${style.dot}`} aria-hidden />
+                      <span className="text-foreground">{FUENTE[s.count.source] ?? s.count.source}</span>
+                      {s.count.status !== 'ok' && (
+                        <span className={`text-xs ${style.text}`}>· {STATUS_LABELS[s.count.status]}</span>
+                      )}
+                    </span>
+                    {s.count.error && <p className="mt-1 max-w-md text-xs text-muted-foreground">{s.count.error}</p>}
+                    {/* Visitas: píxel frente a Meta */}
+                    {conciliacion && conciliacion.estado !== 'sin_datos' && (
+                      <p
+                        className={`mt-1 max-w-md text-xs ${
+                          conciliacion.estado === 'critico'
+                            ? 'text-red-400'
+                            : conciliacion.estado === 'revisar'
+                              ? 'text-amber-400'
+                              : 'text-muted-foreground'
+                        }`}
+                        title={conciliacion.mensaje}
+                      >
+                        {conciliacion.estado === 'ok' && conciliacion.ratio !== null
+                          ? `Coincide al ${formatPercent(conciliacion.ratio * 100, 0)} con Meta`
+                          : conciliacion.mensaje}
+                      </p>
+                    )}
+                  </td>
+                </tr>
+              )
+            })}
+          </Tabla>
+
+          {cohorte && cohorte.ads.leads > 0 && (
+            <Plegado
+              titulo="Solo los que vinieron de anuncios"
+              resumen={`${num(cohorte.ads.leads)} personas · ${num(cohorte.ads.conVenta)} compraron`}
+            >
+              <div className="px-5 pb-5">
+                <EmbudoCinta
+                  etapas={[
+                    {
+                      nombre: 'Entraron',
+                      valor: cohorte.ads.leads,
+                      detalle:
+                        data.inversion !== null && data.inversion > 0
+                          ? `${costeMedio(data.inversion / cohorte.ads.leads)} cada una`
+                          : 'con campaña',
+                    },
+                    {
+                      nombre: 'Agendaron',
+                      valor: cohorte.ads.conAgenda,
+                      detalle: parteDe(cohorte.ads.conAgenda, cohorte.ads.leads, 'de quien entró'),
+                    },
+                    {
+                      nombre: 'Asistieron',
+                      valor: cohorte.ads.conAsistencia,
+                      detalle: parteDe(cohorte.ads.conAsistencia, cohorte.ads.conAgenda, 'de quien agendó'),
+                    },
+                    {
+                      nombre: 'Compraron',
+                      valor: cohorte.ads.conVenta,
+                      detalle: parteDe(cohorte.ads.conVenta, cohorte.ads.conAsistencia, 'de quien asistió'),
+                    },
+                  ]}
+                />
+                <p className="mt-3 text-xs text-muted-foreground">
+                  {num(cohorte.sinAtribuir)} personas entraron sin campaña y no están aquí.
+                </p>
+              </div>
+            </Plegado>
+          )}
         </>
       )}
     </div>

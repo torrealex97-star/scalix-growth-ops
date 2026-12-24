@@ -1,7 +1,8 @@
 'use client'
 
-import { useState } from 'react'
-import { Archive, CalendarPlus, Loader2, Pencil, Rocket, Trash2 } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { ChevronDown, Loader2 } from 'lucide-react'
+import { Estado, MenuFila, type Tono } from '@/components/cobros/tabla'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -12,7 +13,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -24,8 +24,9 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { formatDateTime } from '@/lib/utils'
-import { diaEvento, ETIQUETA_ESTADO, type Lanzamiento } from './tipos'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { cn, formatNumber } from '@/lib/utils'
+import { diaEvento, diasHasta, ETIQUETA_ESTADO, type Lanzamiento } from './tipos'
 
 // CALENDARIO Y SUS ACCIONES. Toda acción que cambia algo pasa por un diálogo que dice qué va a pasar
 // antes de hacerlo. "Abrir" en particular mueve gente de un lanzamiento a otro y cambia a dónde van
@@ -38,7 +39,7 @@ export type AccionCalendario =
   | { accion: 'cerrar'; id: string }
   | { accion: 'borrar'; id: string }
 
-type Dialogo =
+export type Dialogo =
   | { tipo: 'programar' }
   | { tipo: 'abrir' }
   | { tipo: 'editar'; l: Lanzamiento }
@@ -46,7 +47,7 @@ type Dialogo =
   | { tipo: 'borrar'; l: Lanzamiento }
   | null
 
-const VARIANTE = { programado: 'secondary', abierto: 'success', cerrado: 'outline' } as const
+const TONO_ESTADO: Record<Lanzamiento['estado'], Tono> = { programado: 'gris', abierto: 'verde', cerrado: 'gris' }
 
 export function CalendarioLanzamientos({
   calendario,
@@ -58,7 +59,7 @@ export function CalendarioLanzamientos({
   ejecutando,
   onAccion,
   onVer,
-  abrirDialogo,
+  dialogo,
   onDialogo,
 }: {
   calendario: Lanzamiento[]
@@ -71,126 +72,132 @@ export function CalendarioLanzamientos({
   /** Devuelve true si la acción salió bien (para cerrar el diálogo) o false si falló (se queda abierto). */
   onAccion: (a: AccionCalendario) => Promise<boolean>
   onVer: (id: string) => void
-  /** El asistente de activación puede pedir que se abra "programar" o "abrir" desde fuera. */
-  abrirDialogo: 'programar' | 'abrir' | null
-  onDialogo: (d: 'programar' | 'abrir' | null) => void
+  /** Lo abren también la cabecera y el asistente de activación: por eso lo guarda la pantalla. */
+  dialogo: Dialogo
+  onDialogo: (d: Dialogo) => void
 }) {
-  const [local, setLocal] = useState<Dialogo>(null)
   const [fecha, setFecha] = useState('')
   const [nombre, setNombre] = useState('')
 
-  const dialogo: Dialogo = local ?? (abrirDialogo ? { tipo: abrirDialogo } : null)
+  const [lista, setLista] = useState(false)
+
+  useEffect(() => {
+    if (dialogo?.tipo !== 'editar') return
+    setFecha(dialogo.l.fecha)
+    setNombre(dialogo.l.label)
+  }, [dialogo])
+
   const cerrar = () => {
-    setLocal(null)
     onDialogo(null)
     setFecha('')
     setNombre('')
   }
+  const abrir = (d: Dialogo) => {
+    setLista(false)
+    onDialogo(d)
+  }
   const lanzar = async (a: AccionCalendario) => {
     if (await onAccion(a)) cerrar()
   }
-  const editar = (l: Lanzamiento) => {
-    setFecha(l.fecha)
-    setNombre(l.label)
-    setLocal({ tipo: 'editar', l })
-  }
-
   const minFecha = activo ? activo.fecha : undefined
 
-  return (
-    <section aria-labelledby="titulo-calendario" className="rounded-lg border border-border bg-card p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 id="titulo-calendario" className="font-semibold text-foreground">
-            Calendario
-          </h2>
-          <p className="text-xs text-muted-foreground">
-            Programado no recibe leads. Abierto es el que recibe los leads nuevos de GHL. Cerrado queda como histórico.
-          </p>
-        </div>
-        {puedeEditar ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => onDialogo('programar')}>
-              <CalendarPlus className="mr-1.5 h-4 w-4" /> Programar fecha
-            </Button>
-            <Button
-              size="sm"
-              disabled={!siguiente}
-              title={siguiente ? undefined : 'Programa una fecha primero'}
-              onClick={() => onDialogo('abrir')}
-            >
-              <Rocket className="mr-1.5 h-4 w-4" />
-              {siguiente ? `Abrir ${siguiente.label}` : 'Abrir siguiente'}
-            </Button>
-          </div>
-        ) : (
-          motivoSoloLectura && <p className="max-w-sm text-xs text-muted-foreground">{motivoSoloLectura}</p>
-        )}
-      </div>
+  // Sin nada abierto, lo que importa es la próxima fecha.
+  const foco = visto ?? siguiente
+  const dias = foco ? diasHasta(foco.fecha) : 0
+  const despues = siguiente && siguiente.id !== foco?.id ? siguiente : null
 
-      {calendario.length === 0 ? (
-        <p className="mt-4 rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">
-          Todavía no hay ninguna fecha. {puedeEditar ? 'Empieza por «Programar fecha».' : ''}
-        </p>
+  return (
+    <section aria-label="Lanzamiento" className="dashboard-card flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4">
+      {foco ? (
+        <>
+          <p className="flex items-baseline gap-1 whitespace-nowrap text-sm text-muted-foreground">
+            {dias < 0 && 'hace'}
+            <span className="text-3xl font-bold tabular-nums tracking-tight text-foreground">
+              {dias === 0 ? 'Hoy' : formatNumber(Math.abs(dias))}
+            </span>
+            {dias !== 0 && (Math.abs(dias) === 1 ? 'día' : 'días')}
+          </p>
+          <div className="min-w-0 flex-1 basis-52">
+            <h2 className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm font-semibold text-foreground">
+              {foco.label}
+              <Estado tono={TONO_ESTADO[foco.estado]}>
+                {activo?.id === foco.id ? 'Abierto · recibe leads' : ETIQUETA_ESTADO[foco.estado]}
+              </Estado>
+            </h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Evento el {diaEvento(foco.fecha)}
+              {despues && ` · después, ${despues.label} (${diaEvento(despues.fecha)})`}
+            </p>
+            {motivoSoloLectura && <p className="mt-1 text-xs text-muted-foreground">{motivoSoloLectura}</p>}
+          </div>
+        </>
       ) : (
-        <ul className="mt-3 divide-y divide-border">
-          {calendario.map((l) => (
-            <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
-              <div className="min-w-0">
-                <span className="font-medium text-foreground">{l.label}</span>
-                <span className="text-muted-foreground"> · {diaEvento(l.fecha)}</span>
-                <Badge variant={VARIANTE[l.estado]} className="ml-2">
-                  {activo?.id === l.id ? 'Abierto · recibe leads' : ETIQUETA_ESTADO[l.estado]}
-                </Badge>
-                {l.estado !== 'programado' && l.abiertoAt && (
-                  <span className="block text-xs text-muted-foreground">
-                    Abierto el {formatDateTime(l.abiertoAt)}
-                    {l.cerradoAt ? ` · cerrado el ${formatDateTime(l.cerradoAt)}` : ''}
-                  </span>
-                )}
-              </div>
-              <div className="flex flex-wrap items-center gap-1">
-                {l.estado !== 'programado' && (
-                  <Button
-                    variant={visto?.id === l.id ? 'secondary' : 'ghost'}
-                    size="sm"
-                    aria-pressed={visto?.id === l.id}
-                    onClick={() => onVer(l.id)}
-                  >
-                    {visto?.id === l.id ? 'Viendo sus datos' : 'Ver datos'}
-                  </Button>
-                )}
-                {puedeEditar && (
+        <p className="flex-1 text-sm text-muted-foreground">
+          {calendario.length > 0
+            ? 'No hay ninguna fecha por delante.'
+            : `Todavía no hay ninguna fecha.${puedeEditar ? ' Empieza por «Programar fecha».' : ''}`}
+        </p>
+      )}
+
+      {calendario.length > 0 && (
+        <Popover open={lista} onOpenChange={setLista}>
+          <PopoverTrigger asChild>
+            <Button variant="outline" size="sm">
+              Cambiar de lanzamiento <ChevronDown className="ml-1.5 h-4 w-4" />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="end" className="max-h-80 w-80 overflow-y-auto p-1">
+            <ul>
+              {calendario.map((l) => {
+                const datos = (
                   <>
-                    <Button variant="ghost" size="sm" aria-label={`Editar ${l.label}`} onClick={() => editar(l)}>
-                      <Pencil className="h-3.5 w-3.5" />
-                    </Button>
-                    {l.estado === 'abierto' && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        aria-label={`Cerrar ${l.label}`}
-                        onClick={() => setLocal({ tipo: 'cerrar', l })}
-                      >
-                        <Archive className="h-3.5 w-3.5" />
-                      </Button>
-                    )}
-                    {l.estado === 'programado' && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        aria-label={`Borrar ${l.label}`}
-                        onClick={() => setLocal({ tipo: 'borrar', l })}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
-                    )}
+                    <span className="block truncate text-sm font-medium text-foreground">{l.label}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      {diaEvento(l.fecha)} · {ETIQUETA_ESTADO[l.estado].toLowerCase()}
+                    </span>
                   </>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
+                )
+                return (
+                  <li key={l.id} className={cn('flex items-center rounded-md', visto?.id === l.id && 'bg-muted')}>
+                    {/* Programado no recibe leads: no tiene datos que ver. */}
+                    {l.estado === 'programado' ? (
+                      <div className="min-w-0 flex-1 px-2.5 py-2">{datos}</div>
+                    ) : (
+                      <button
+                        type="button"
+                        aria-pressed={visto?.id === l.id}
+                        onClick={() => {
+                          setLista(false)
+                          onVer(l.id)
+                        }}
+                        className="min-w-0 flex-1 rounded-md px-2.5 py-2 text-left hover:bg-muted"
+                      >
+                        {datos}
+                      </button>
+                    )}
+                    {puedeEditar && (
+                      <MenuFila
+                        etiqueta={`Acciones de ${l.label}`}
+                        acciones={[
+                          { texto: 'Editar', onClick: () => abrir({ tipo: 'editar', l }) },
+                          l.estado === 'abierto' && {
+                            texto: 'Cerrar',
+                            onClick: () => abrir({ tipo: 'cerrar', l }),
+                          },
+                          l.estado === 'programado' && {
+                            texto: 'Borrar',
+                            peligro: true,
+                            onClick: () => abrir({ tipo: 'borrar', l }),
+                          },
+                        ]}
+                      />
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          </PopoverContent>
+        </Popover>
       )}
 
       {/* ── Programar / editar ─────────────────────────────────────────── */}

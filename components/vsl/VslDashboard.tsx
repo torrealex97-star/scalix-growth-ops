@@ -1,10 +1,22 @@
 'use client'
 import { useTenant } from '@/lib/tenant-context'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
 import { upload } from '@vercel/blob/client'
 import { bunnyConfigurado, subirVideoABunny } from './subirABunny'
-import { Area, AreaChart, ResponsiveContainer } from 'recharts'
+import { Area, AreaChart, ReferenceLine, ResponsiveContainer } from 'recharts'
+import {
+  Estado,
+  FilaFicha,
+  FilaVacia,
+  MenuFila,
+  Persona,
+  TONO,
+  Tabla,
+  type AccionFila,
+} from '@/components/cobros/tabla'
+import { BarraPct, EmbudoCinta, Plegado, Tarjeta } from '@/components/marketing/graficas'
 import { Degradado, EjeX, EjeY, Globo, Rejilla, puntoActivo } from '@/components/os/grafica'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -12,9 +24,11 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { MUESTRA_CAIDAS, mayoresCaidas } from '@/lib/vsl/caidas'
 import { DEFAULT_CONFIG, derivadosDeSource, type VslConfig } from '@/lib/vsl/types'
 import { VslPlayer } from '@/components/vsl/VslPlayer'
+import { formatDateTime, formatNumber, formatPercent } from '@/lib/utils'
 import {
   Plus,
   Copy,
@@ -56,8 +70,6 @@ interface Metrics {
     completionRate: number
   }
   retention: { sec: number; viewers: number; pct: number }[]
-  milestones: { pct: number; sessions: number; rate: number }[]
-  drops: { sec: number; from: number; to: number; delta: number }[]
   devices: { device: string; n: number }[]
   leads: {
     email: string
@@ -85,18 +97,6 @@ interface Metrics {
   }
 }
 
-// KPIs agregados de TODOS los vídeos de la subcuenta (criterios idénticos a las métricas por vídeo).
-interface Resumen {
-  videos: number
-  impressions: number
-  plays: number
-  completed: number
-  identified: number
-  playRate: number
-  completionRate: number
-  avgPercent: number
-}
-
 function fmt(sec: number): string {
   const m = Math.floor(sec / 60)
   const s = Math.floor(sec % 60)
@@ -115,9 +115,8 @@ export function VslDashboard() {
   const [metrics, setMetrics] = useState<Metrics | null>(null)
   const [metricsLoading, setMetricsLoading] = useState(false)
   const [metricsError, setMetricsError] = useState(false)
-  const [resumen, setResumen] = useState<Resumen | null>(null)
-  const [copied, setCopied] = useState(false)
-  const [previewSlug, setPreviewSlug] = useState<string | null>(null) // hover: preview animado
+  const [viendo, setViendo] = useState(false)
+  const cajaForm = useRef<HTMLDivElement>(null)
 
   const origin = typeof window !== 'undefined' ? window.location.origin : ''
 
@@ -142,85 +141,99 @@ export function VslDashboard() {
 
   useEffect(() => {
     loadVideos()
-    // Resumen agregado de la subcuenta (error ≠ vacío: se muestra aviso, no ceros).
-    fetch(`/api/${tenant}/evergreen/vsl/resumen`)
-      .then(async (r) => {
-        if (r.ok) setResumen(await r.json())
-      })
-      .catch(() => {})
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadMetrics = useCallback(
-    async (slug: string) => {
+    async (slug: string, signal?: AbortSignal) => {
       setMetrics(null)
       setMetricsError(false)
       setMetricsLoading(true)
       try {
-        const r = await fetch(`/api/${tenant}/evergreen/vsl/metrics/${slug}`)
+        const r = await fetch(`/api/${tenant}/evergreen/vsl/metrics/${slug}`, { signal })
         if (!r.ok) throw new Error('No se pudieron cargar las métricas')
         setMetrics(await r.json())
       } catch {
-        setMetricsError(true)
+        // Al cambiar de vídeo se cancela la lectura anterior: no es un fallo.
+        if (!signal?.aborted) setMetricsError(true)
       } finally {
-        setMetricsLoading(false)
+        if (!signal?.aborted) setMetricsLoading(false)
       }
     },
     [tenant]
   )
 
   useEffect(() => {
-    if (selected) loadMetrics(selected)
+    if (!selected) return
+    const ac = new AbortController()
+    void loadMetrics(selected, ac.signal)
+    return () => ac.abort()
   }, [selected, loadMetrics])
 
-  const snippet = useMemo(() => {
-    if (!selected) return ''
-    return `<!-- VSL -->
-<iframe src="${origin}/embed/vsl/${selected}?tenant=${encodeURIComponent(tenant)}"
+  // «Configurar» se pulsa también desde la tabla de abajo: el formulario se trae a la vista.
+  const formulario = editing ? (editing.id ?? 'nuevo') : null
+  useEffect(() => {
+    if (formulario) cajaForm.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [formulario])
+
+  const snippet = (slug: string) => `<!-- VSL -->
+<iframe src="${origin}/embed/vsl/${slug}?tenant=${encodeURIComponent(tenant)}"
   style="width:100%;aspect-ratio:16/9;border:0;border-radius:12px"
   allow="autoplay; fullscreen" allowfullscreen></iframe>
 <script src="${origin}/embed/loader.js"></script>
 <!-- Tras enviar el formulario, llama a: window.tccVSL.identify('EMAIL_DEL_LEAD') -->`
-  }, [selected, origin, tenant])
 
-  const copySnippet = () => {
-    navigator.clipboard.writeText(snippet)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1800)
+  const copiarCodigo = async (slug: string) => {
+    try {
+      await navigator.clipboard.writeText(snippet(slug))
+      toast.success('Código copiado. Pégalo en tu página.')
+    } catch {
+      toast.error('No se pudo copiar. Cópialo a mano desde «Código para tu página».')
+    }
   }
 
   // Recibe el vídeo completo (no solo su id): si el borrado es de otro vídeo de la lista, la
   // selección actual no se toca. Solo si se borra el que está abierto se limpia la selección.
-  const del = async (video: { id: string; slug: string }) => {
+  const del = async (video: Video) => {
     if (
-      !confirm(`¿Borrar «${video.slug}», sus configuraciones y todas sus métricas? Esta acción no recupera el vídeo.`)
+      !confirm(
+        `¿Borrar vídeo ${video.name}, sus configuraciones y todas sus métricas? Esta acción no recupera el vídeo.`
+      )
     )
       return
-    await fetch(`/api/${tenant}/evergreen/vsl/videos?id=${video.id}`, { method: 'DELETE' })
+    const ok = await fetch(`/api/${tenant}/evergreen/vsl/videos?id=${video.id}`, { method: 'DELETE' })
+      .then((r) => r.ok)
+      .catch(() => false)
+    if (!ok) {
+      toast.error('No se pudo borrar el vídeo')
+      return
+    }
+    toast.success('Vídeo borrado')
     if (selected === video.slug) setSelected(null)
     loadVideos()
   }
 
   const selectedVideo = videos.find((video) => video.slug === selected) ?? null
 
+  const totales = metrics?.totals
+  const caidas = metrics && metrics.totals.plays >= MUESTRA_CAIDAS ? mayoresCaidas(metrics.retention) : []
+  const finVideo = metrics?.retention.at(-1)?.sec ?? 0
+  const dispositivos = metrics?.devices ?? []
+  const totalDispositivos = dispositivos.reduce((n, d) => n + d.n, 0)
+  const porcion = (n: number) => (totalDispositivos > 0 ? (n / totalDispositivos) * 100 : 0)
+  const conNombre = metrics ? (metrics.leadsOcultos ?? 0) || metrics.leads.length : 0
+
   return (
-    <div className="dashboard-surface mx-auto max-w-7xl space-y-6 pb-12">
-      <header className="flex flex-col gap-4 border-b border-border/70 pb-5 sm:flex-row sm:items-end sm:justify-between">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-[0.16em] text-brand-400">
-            <BarChart3 className="h-3.5 w-3.5" /> Video intelligence
-          </div>
-          <h1 className="text-3xl font-semibold tracking-tight text-foreground">VSL Analytics</h1>
-          <p className="max-w-2xl text-sm text-muted-foreground">
-            Reproduce, configura y entiende dónde mantiene la atención cada vídeo.
-          </p>
+    <div className="space-y-4 pb-12">
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-foreground">VSL</h1>
+          <p className="mt-1 text-sm text-muted-foreground">¿Dónde deja de mirar la gente cada vídeo?</p>
         </div>
-        <div className="flex items-center gap-3">
-          {resumen && (
-            <div className="hidden items-center gap-3 text-xs text-muted-foreground md:flex">
-              <span>{resumen.videos} vídeos</span>
-              <span className="h-1 w-1 rounded-full bg-border" />
-              <span>{resumen.plays} reproducciones</span>
-            </div>
+        <div className="flex items-center gap-2">
+          {selectedVideo && (
+            <Button variant="outline" onClick={() => setEditing(selectedVideo)}>
+              Configurar
+            </Button>
           )}
           <Button onClick={() => setEditing({ config: { ...DEFAULT_CONFIG } })}>
             <Plus className="mr-1.5 h-4 w-4" /> Nuevo vídeo
@@ -228,25 +241,18 @@ export function VslDashboard() {
         </div>
       </header>
 
-      <ComparativaHitos tenant={tenant} />
-
-      {loading && (
-        <div className="grid gap-5 lg:grid-cols-[248px_minmax(0,1fr)]" aria-label="Cargando vídeos">
+      {loading && videos.length === 0 && (
+        <div className="grid gap-4 lg:grid-cols-[1fr_1.55fr]" aria-label="Cargando vídeos">
           <Skeleton className="h-28 rounded-xl lg:h-[430px]" />
-          <div className="space-y-4">
-            <Skeleton className="aspect-video w-full rounded-xl" />
-            <Skeleton className="h-28 w-full rounded-xl" />
-          </div>
+          <Skeleton className="h-72 rounded-xl lg:h-full" />
         </div>
       )}
 
       {!loading && loadError && (
         <div className="flex min-h-72 flex-col items-center justify-center rounded-xl border border-destructive/30 bg-destructive/5 px-6 text-center">
           <AlertTriangle className="mb-3 h-7 w-7 text-destructive" />
-          <h2 className="font-semibold text-foreground">No pudimos cargar la biblioteca</h2>
-          <p className="mt-1 max-w-md text-sm text-muted-foreground">
-            La conexión falló antes de recibir los vídeos. No se ha interpretado el error como una biblioteca vacía.
-          </p>
+          <h2 className="font-semibold text-foreground">No se han podido cargar los vídeos</h2>
+          <p className="mt-1 max-w-md text-sm text-muted-foreground">Falló la conexión. No significa que no haya.</p>
           <Button className="mt-4" variant="outline" onClick={loadVideos}>
             <RefreshCw className="mr-2 h-4 w-4" /> Reintentar
           </Button>
@@ -254,13 +260,11 @@ export function VslDashboard() {
       )}
 
       {!loading && !loadError && videos.length === 0 && (
-        <div className="flex min-h-80 flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card/40 px-6 text-center">
-          <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-brand-500/10 text-brand-400">
-            <Video className="h-5 w-5" />
-          </div>
+        <div className="flex min-h-80 flex-col items-center justify-center rounded-xl border border-dashed border-border px-6 text-center">
+          <Video className="mb-3 h-7 w-7 text-muted-foreground" />
           <h2 className="text-lg font-semibold text-foreground">Crea tu primera VSL</h2>
           <p className="mt-1 max-w-md text-sm text-muted-foreground">
-            Sube el vídeo, revisa el reproductor real y copia el embed cuando esté listo.
+            Sube el vídeo, mira cómo queda y copia el código en tu página.
           </p>
           <Button className="mt-5" onClick={() => setEditing({ config: { ...DEFAULT_CONFIG } })}>
             <Plus className="mr-2 h-4 w-4" /> Añadir vídeo
@@ -269,329 +273,242 @@ export function VslDashboard() {
       )}
 
       {editing && (
-        <VideoForm
-          initial={editing}
-          onClose={() => setEditing(null)}
-          onSaved={(v) => {
-            setEditing(null)
-            setSelected(v.slug)
-            loadVideos()
-          }}
-        />
+        <div ref={cajaForm} className="scroll-mt-24">
+          <VideoForm
+            key={editing.id ?? 'nuevo'}
+            initial={editing}
+            onClose={() => setEditing(null)}
+            onSaved={(v) => {
+              setEditing(null)
+              setSelected(v.slug)
+              loadVideos()
+            }}
+          />
+        </div>
       )}
 
-      {!loading && !loadError && selectedVideo && (
-        <div className="grid items-start gap-5 lg:grid-cols-[248px_minmax(0,1fr)]">
-          <aside className="rounded-xl border border-border/70 bg-card/35 p-2 lg:sticky lg:top-20">
-            <div className="flex items-center justify-between px-2 pb-2 pt-1">
-              <span className="text-xs font-medium uppercase tracking-[0.12em] text-muted-foreground">Biblioteca</span>
-              <span className="text-xs tabular-nums text-muted-foreground">{videos.length}</span>
-            </div>
-            <div className="space-y-1" role="list" aria-label="Vídeos disponibles">
-              {videos.map((video) => {
-                const derived = derivadosDeSource(video.source_url)
-                const active = selected === video.slug
-                return (
-                  <div
-                    key={video.id}
-                    role="listitem"
-                    className={`group flex w-full items-center gap-1 rounded-lg transition-colors focus-within:outline-none focus-within:ring-2 focus-within:ring-brand-500 ${
-                      active ? 'bg-brand-500/10' : 'hover:bg-muted/50 focus-within:bg-muted/50'
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setSelected(video.slug)}
-                      onMouseEnter={() => derived.preview && setPreviewSlug(video.slug)}
-                      onMouseLeave={() => setPreviewSlug((slug) => (slug === video.slug ? null : slug))}
-                      className={`flex min-w-0 flex-1 gap-3 rounded-lg p-2 text-left transition-colors ${
-                        active ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
-                      }`}
-                      aria-current={active ? 'true' : undefined}
-                    >
-                      <div className="relative aspect-video w-20 shrink-0 overflow-hidden rounded-md bg-black">
-                        {derived.thumbnail || video.poster_url ? (
-                          // Miniatura de 80px en panel interno: el pipeline de next/image no añade
-                          // nada a este tamaño y el src alterna según hover entre thumbnail y preview.
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={
-                              derived.preview && previewSlug === video.slug
-                                ? derived.preview
-                                : derived.thumbnail || video.poster_url || ''
-                            }
-                            alt=""
-                            loading="lazy"
-                            className="h-full w-full object-cover"
-                          />
-                        ) : (
-                          <div className="flex h-full items-center justify-center text-white/35">
-                            <Video className="h-4 w-4" />
-                          </div>
-                        )}
-                        {!video.source_url && <span className="absolute inset-y-0 left-0 w-0.5 bg-destructive" />}
-                      </div>
-                      <div className="min-w-0 flex-1 py-0.5">
-                        <p className="truncate text-sm font-medium">{video.name}</p>
-                        <p className="mt-1 truncate text-xs text-muted-foreground">
-                          {video.source_url
-                            ? video.duration_seconds > 0
-                              ? fmt(video.duration_seconds)
-                              : 'Lista'
-                            : 'Sin fuente'}
-                        </p>
-                      </div>
-                    </button>
-                    {/* Borrado directo desde la lista (no solo el vídeo seleccionado). Deja de
-                          anidar un botón dentro de otro: aquí es un hermano, envuelto en hover. */}
-                    <button
-                      type="button"
-                      onClick={() => del(video)}
-                      aria-label={`Borrar vídeo ${video.name}`}
-                      className="mr-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-0 transition hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                )
-              })}
-            </div>
-          </aside>
+      {!loadError && selectedVideo && (
+        <>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <select
+              aria-label="Vídeo"
+              value={selectedVideo.slug}
+              onChange={(e) => setSelected(e.target.value)}
+              className="h-9 max-w-full rounded-lg border border-border bg-card px-3 text-sm"
+            >
+              {videos.map((v) => (
+                <option key={v.id} value={v.slug}>
+                  {v.name}
+                </option>
+              ))}
+            </select>
+            <p className="text-sm text-muted-foreground">
+              {!selectedVideo.source_url
+                ? 'Falta subir el archivo del vídeo'
+                : [
+                    selectedVideo.duration_seconds > 0 && fmt(selectedVideo.duration_seconds),
+                    totales && `${formatNumber(totales.impressions)} visitas a la página del vídeo`,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+            </p>
+          </div>
 
-          <main className="min-w-0 space-y-5">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <h2 className="truncate text-xl font-semibold tracking-tight text-foreground">
-                    {selectedVideo.name}
-                  </h2>
-                  <span
-                    className={`h-2 w-2 shrink-0 rounded-full ${selectedVideo.source_url ? 'bg-emerald-400' : 'bg-destructive'}`}
-                  />
-                </div>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {selectedVideo.source_url
-                    ? 'Vista previa segura · no altera las métricas'
-                    : 'Falta conectar el archivo de vídeo'}
-                </p>
-              </div>
-              <Button size="sm" variant="outline" onClick={() => setEditing(selectedVideo)}>
-                <Settings2 className="mr-2 h-4 w-4" /> Configurar
+          {metricsLoading && (
+            <div className="grid gap-4 lg:grid-cols-[1fr_1.55fr]" aria-label="Cargando análisis">
+              <Skeleton className="h-96 rounded-xl" />
+              <Skeleton className="h-96 rounded-xl" />
+            </div>
+          )}
+
+          {metricsError && (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-destructive/30 bg-destructive/5 p-4"
+            >
+              <p className="text-sm text-foreground">No se han podido leer las métricas de este vídeo.</p>
+              <Button variant="outline" size="sm" onClick={() => loadMetrics(selectedVideo.slug)}>
+                <RefreshCw className="mr-2 h-4 w-4" /> Reintentar
               </Button>
             </div>
+          )}
 
-            <div className="overflow-hidden rounded-xl border border-border/70 bg-black shadow-2xl shadow-black/20">
-              <VslPlayer
-                key={selectedVideo.id}
-                preview
-                video={{
-                  tenant,
-                  slug: selectedVideo.slug,
-                  source_url: selectedVideo.source_url,
-                  poster_url: selectedVideo.poster_url,
-                  duration_seconds: selectedVideo.duration_seconds,
-                  config: selectedVideo.config,
-                }}
-              />
-            </div>
+          {metrics && totales && !metricsLoading && (
+            <div className="grid gap-4 lg:grid-cols-[1fr_1.55fr]">
+              <Tarjeta titulo="Quién lo ve" nota="desde que se publicó">
+                {totales.impressions > 0 ? (
+                  <EmbudoCinta
+                    etapas={[
+                      { nombre: 'Llegan', valor: totales.impressions, detalle: 'a la página' },
+                      {
+                        nombre: 'Le dan al play',
+                        valor: totales.plays,
+                        detalle: `${formatPercent(totales.playRate, 0)} de quien llega`,
+                      },
+                      {
+                        nombre: 'Lo terminan',
+                        valor: totales.completed,
+                        detalle: totales.plays > 0 ? `${formatPercent(totales.completionRate, 0)} de los plays` : '—',
+                      },
+                    ]}
+                  />
+                ) : (
+                  <p className="py-14 text-center text-sm text-muted-foreground">
+                    Aún no ha llegado nadie. Copia el código en tu página para empezar a medir.
+                  </p>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setViendo(true)}
+                  disabled={!selectedVideo.source_url}
+                  className="mt-4 flex w-full items-center gap-4 rounded-xl border border-border p-3 text-left transition-colors hover:border-brand-500/60 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <Miniatura video={selectedVideo} />
+                  <span>
+                    <span className="block text-sm text-foreground">Ver el vídeo</span>
+                    <span className="block text-xs text-muted-foreground">
+                      {selectedVideo.source_url ? 'No altera las métricas' : 'Sin fuente: súbelo en Configurar'}
+                    </span>
+                  </span>
+                </button>
+              </Tarjeta>
 
-            {metricsLoading && (
-              <div className="space-y-4" aria-label="Cargando análisis">
-                <Skeleton className="h-10 w-80 max-w-full rounded-lg" />
-                <Skeleton className="h-36 w-full rounded-xl" />
-                <Skeleton className="h-80 w-full rounded-xl" />
-              </div>
-            )}
-
-            {metricsError && (
-              <div className="flex items-center justify-between gap-4 rounded-xl border border-destructive/30 bg-destructive/5 p-4">
-                <div>
-                  <p className="font-medium text-foreground">El vídeo carga, pero sus métricas no</p>
-                  <p className="mt-1 text-sm text-muted-foreground">Reintenta sin recargar toda la página.</p>
-                </div>
-                <Button variant="outline" size="sm" onClick={() => loadMetrics(selectedVideo.slug)}>
-                  <RefreshCw className="mr-2 h-4 w-4" /> Reintentar
-                </Button>
-              </div>
-            )}
-
-            {metrics && !metricsLoading && (
-              <Tabs defaultValue="engagement" className="space-y-5">
-                <TabsList className="h-auto w-full justify-start overflow-x-auto rounded-none border-b border-border bg-transparent p-0">
-                  <TabsTrigger
-                    value="engagement"
-                    className="rounded-none border-b-2 border-transparent px-4 py-3 shadow-none data-[state=active]:border-brand-500 data-[state=active]:bg-transparent data-[state=active]:shadow-none"
-                  >
-                    Engagement
-                  </TabsTrigger>
-                  <TabsTrigger
-                    value="audience"
-                    className="rounded-none border-b-2 border-transparent px-4 py-3 shadow-none data-[state=active]:border-brand-500 data-[state=active]:bg-transparent data-[state=active]:shadow-none"
-                  >
-                    Audiencia
-                  </TabsTrigger>
-                  <TabsTrigger
-                    value="embed"
-                    className="rounded-none border-b-2 border-transparent px-4 py-3 shadow-none data-[state=active]:border-brand-500 data-[state=active]:bg-transparent data-[state=active]:shadow-none"
-                  >
-                    Embed
-                  </TabsTrigger>
-                </TabsList>
-
-                <TabsContent value="engagement" className="space-y-5">
-                  <section className="grid gap-4 rounded-xl border border-border/70 bg-card/35 p-5 xl:grid-cols-[minmax(220px,0.85fr)_minmax(0,2fr)]">
-                    <div className="flex flex-col justify-between border-b border-border pb-5 xl:border-b-0 xl:border-r xl:pb-0 xl:pr-5">
-                      <div>
-                        <p className="text-xs font-medium uppercase tracking-[0.12em] text-muted-foreground">
-                          Promedio visto
-                        </p>
-                        <p className="mt-2 text-5xl font-semibold tracking-tight tabular-nums text-foreground">
-                          {metrics.totals.plays > 0 ? `${metrics.totals.avgPercent}%` : '—'}
-                        </p>
-                      </div>
-                      <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
-                        {metrics.totals.plays > 0
-                          ? 'Cuánto consume, de media, cada reproducción registrada.'
-                          : 'Aún no hay reproducciones válidas para medir engagement.'}
-                      </p>
-                    </div>
-                    <div className="grid grid-cols-2 gap-x-6 gap-y-5 xl:grid-cols-4">
-                      <Metric label="Impresiones" value={metrics.totals.impressions} icon={Eye} />
-                      <Metric label="Reproducciones" value={metrics.totals.plays} icon={Play} />
-                      <Metric
-                        label="Play rate"
-                        value={metrics.totals.impressions > 0 ? `${metrics.totals.playRate}%` : '—'}
-                        icon={Percent}
-                      />
-                      <Metric
-                        label="Completado"
-                        value={metrics.totals.plays > 0 ? `${metrics.totals.completionRate}%` : '—'}
-                        icon={Flag}
-                      />
-                    </div>
-                  </section>
-
-                  <Card className="border-border/70 bg-card/35 shadow-none">
-                    <CardHeader className="pb-2">
-                      <CardTitle className="text-base text-foreground">Retención a lo largo del vídeo</CardTitle>
-                      <p className="text-sm text-muted-foreground">¿En qué momento deja de mirar la audiencia?</p>
-                    </CardHeader>
-                    <CardContent>
-                      <div className="mb-4 flex items-start gap-2 rounded-lg bg-muted/35 px-3 py-2 text-xs text-muted-foreground">
-                        <span
-                          className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${
-                            metrics.trackingHealth?.mode === 'precise' ? 'bg-emerald-400' : 'bg-amber-400'
-                          }`}
-                        />
-                        <span>
-                          {metrics.trackingHealth?.note ?? 'Histórico aproximado anterior al tracking por intervalos.'}
-                        </span>
-                      </div>
-                      {metrics.totals.plays > 0 && metrics.retention.length > 1 ? (
-                        <ResponsiveContainer width="100%" height={300}>
-                          <AreaChart data={metrics.retention} margin={{ top: 12, right: 8, left: -8, bottom: 0 }}>
-                            <defs>
-                              <Degradado id="retention-fill" color={BLUE} />
-                            </defs>
-                            <Rejilla />
-                            <EjeX dataKey="sec" tickFormatter={fmt} />
-                            <EjeY domain={[0, 100]} tickFormatter={(value) => `${value}%`} />
-                            <Globo
-                              formato={(v, _n, p) => `${v}% · ${(p as { viewers: number }).viewers} personas`}
-                              etiqueta={(l) => `Min ${fmt(Number(l))}`}
-                            />
-                            <Area
-                              type="monotone"
-                              dataKey="pct"
-                              name="Retención"
-                              activeDot={puntoActivo(BLUE)}
-                              stroke={BLUE}
-                              strokeWidth={2.5}
-                              fill="url(#retention-fill)"
-                            />
-                          </AreaChart>
-                        </ResponsiveContainer>
-                      ) : (
-                        <EmptyAnalysis
-                          title="Sin curva todavía"
-                          description="La retención aparecerá cuando existan reproducciones con progreso registrado."
-                        />
-                      )}
-                    </CardContent>
-                  </Card>
-
-                  <details className="group rounded-xl border border-border/70 bg-card/20">
-                    <summary className="cursor-pointer list-none px-5 py-4 text-sm font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
-                      Ver hitos y puntos de caída
-                      <span className="ml-2 text-xs font-normal text-muted-foreground">Detalle avanzado</span>
-                    </summary>
-                    <div className="grid gap-5 border-t border-border p-5 lg:grid-cols-2">
-                      <div>
-                        <h3 className="mb-3 text-sm font-medium text-foreground">Hitos de visión</h3>
-                        <div className="grid grid-cols-5 gap-2">
-                          {metrics.milestones.map((milestone) => (
-                            <div key={milestone.pct} className="rounded-lg bg-muted/45 px-2 py-3 text-center">
-                              <p className="font-semibold tabular-nums text-foreground">
-                                {metrics.totals.plays > 0 ? `${milestone.rate}%` : '—'}
-                              </p>
-                              <p className="mt-1 text-2xs text-muted-foreground">al {milestone.pct}%</p>
-                            </div>
+              <Tarjeta
+                titulo="Dónde se van"
+                nota={totales.plays > 0 ? `ven de media el ${formatPercent(totales.avgPercent, 0)}` : undefined}
+              >
+                {totales.plays > 0 && metrics.retention.length > 1 ? (
+                  <>
+                    <div className="mt-4 h-72 lg:h-[21rem]">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <AreaChart data={metrics.retention} margin={{ top: 12, right: 18, left: -8, bottom: 0 }}>
+                          <defs>
+                            <Degradado id="retention-fill" color={BLUE} />
+                          </defs>
+                          <Rejilla />
+                          <EjeX
+                            dataKey="sec"
+                            type="number"
+                            domain={[0, finVideo]}
+                            ticks={[0, 0.25, 0.5, 0.75, 1].map((x) => Math.round(x * finVideo))}
+                            interval={0}
+                            tickFormatter={fmt}
+                          />
+                          <EjeY domain={[0, 100]} ticks={[0, 50, 100]} tickFormatter={(value) => `${value}%`} />
+                          <Globo
+                            formato={(v, _n, p) =>
+                              `${v}% · ${formatNumber((p as { viewers: number }).viewers)} reproducciones`
+                            }
+                            etiqueta={(l) => `Min ${fmt(Number(l))}`}
+                          />
+                          {caidas.map((c) => (
+                            <ReferenceLine key={c.sec} x={c.sec} stroke={TONO.ambar} strokeDasharray="4 4" />
                           ))}
-                        </div>
-                      </div>
-                      <div>
-                        <h3 className="mb-3 text-sm font-medium text-foreground">Mayores caídas</h3>
-                        <div className="space-y-2">
-                          {metrics.drops.length === 0 ? (
-                            <p className="text-sm text-muted-foreground">
-                              Sin caídas relevantes con la muestra actual.
-                            </p>
-                          ) : (
-                            metrics.drops.map((drop) => (
-                              <div
-                                key={`${drop.sec}-${drop.delta}`}
-                                className="flex items-center justify-between rounded-lg bg-muted/45 px-3 py-2 text-sm"
-                              >
-                                <span className="font-medium text-foreground">{fmt(drop.sec)}</span>
-                                <span className="text-muted-foreground">
-                                  {drop.from}% → {drop.to}%
-                                </span>
-                                <span className="font-medium text-brand-400">−{drop.delta}%</span>
-                              </div>
-                            ))
-                          )}
-                        </div>
-                      </div>
+                          <Area
+                            type="monotone"
+                            dataKey="pct"
+                            name="Siguen mirando"
+                            activeDot={puntoActivo(BLUE)}
+                            stroke={BLUE}
+                            strokeWidth={2.5}
+                            fill="url(#retention-fill)"
+                          />
+                        </AreaChart>
+                      </ResponsiveContainer>
                     </div>
-                  </details>
-                </TabsContent>
+                    {caidas.length > 0 && (
+                      <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm" style={{ color: TONO.ambar }}>
+                        {caidas.map((c) => (
+                          <span key={c.sec}>
+                            De {fmt(c.desde)} a {fmt(c.sec)} se van {Math.round(c.perdidos)} de cada 100
+                          </span>
+                        ))}
+                      </p>
+                    )}
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      {metrics.trackingHealth?.note ?? 'Histórico aproximado anterior al tracking por intervalos.'}
+                    </p>
+                  </>
+                ) : (
+                  <p className="py-24 text-center text-sm text-muted-foreground">
+                    La curva aparece con las primeras reproducciones.
+                  </p>
+                )}
+              </Tarjeta>
+            </div>
+          )}
 
-                <TabsContent value="audience" className="space-y-5">
+          <ComparativaHitos
+            tenant={tenant}
+            videos={videos}
+            selected={selectedVideo.slug}
+            onSelect={setSelected}
+            acciones={(video) => [
+              { texto: 'Configurar', onClick: () => setEditing(video) },
+              { texto: 'Copiar código', disabled: !video.source_url, onClick: () => void copiarCodigo(video.slug) },
+              { texto: 'Borrar', peligro: true, onClick: () => void del(video) },
+            ]}
+          />
+
+          {metrics && !metricsLoading && (
+            <>
+              <Plegado
+                titulo="Personas que lo vieron"
+                resumen={conNombre > 0 ? `${formatNumber(conNombre)} con nombre` : 'nadie con nombre todavía'}
+              >
+                <div className="space-y-5 px-5 pb-5">
+                  {(metrics.leadsOcultos ?? 0) > 0 ? (
+                    <p className="text-sm text-muted-foreground">
+                      Hay {formatNumber(metrics.leadsOcultos ?? 0)} personas con nombre. Para ver quiénes son hace falta
+                      acceso a Contactos.
+                    </p>
+                  ) : metrics.leads.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">
+                      Para saber quién lo vio, tu página tiene que avisar cuando alguien deja su email: mira la última
+                      línea del código.
+                    </p>
+                  ) : (
+                    <Tabla columnas={['Persona', 'Visto', 'Hasta dónde llegó']} minimo="min-w-[480px]">
+                      {metrics.leads.map((lead) => (
+                        <tr key={`${lead.email}-${lead.updatedAt}`} className="border-b border-border/50 last:border-0">
+                          <td className="p-3">
+                            <Persona
+                              href={null}
+                              nombre={lead.name || lead.email}
+                              detalle={lead.name ? lead.email : undefined}
+                            />
+                          </td>
+                          <td className="p-3">
+                            <BarraPct valor={lead.pct} />
+                          </td>
+                          <td className="p-3 tabular-nums">
+                            {lead.reachedEnd ? <Estado tono="verde">Al final</Estado> : fmt(lead.maxPosition)}
+                          </td>
+                        </tr>
+                      ))}
+                    </Tabla>
+                  )}
                   {(metrics.heatmaps?.length ?? 0) > 0 && (
-                    <Card className="border-border/70 bg-card/35 shadow-none">
-                      <CardHeader className="pb-3">
-                        <CardTitle className="text-base text-foreground">Heatmaps recientes</CardTitle>
-                        <p className="mt-1 text-sm text-muted-foreground">
-                          Qué fragmentos reprodujo cada espectador; los huecos son segundos no vistos.
-                        </p>
-                      </CardHeader>
-                      <CardContent className="space-y-4">
+                    <div>
+                      <h3 className="text-sm font-semibold text-foreground">Qué trozos vio cada uno</h3>
+                      <p className="text-xs text-muted-foreground">
+                        Las últimas reproducciones; los huecos son segundos no vistos.
+                      </p>
+                      <ul className="mt-3 space-y-3">
                         {(metrics.heatmaps ?? []).map((heatmap) => (
-                          <div key={heatmap.playbackId} className="space-y-2">
-                            <div className="flex items-center justify-between gap-3 text-sm">
-                              <div className="min-w-0">
-                                <p className="truncate font-medium text-foreground">{heatmap.viewer}</p>
-                                <p className="text-xs text-muted-foreground">
-                                  {new Date(heatmap.startedAt).toLocaleString('es-ES')}
-                                </p>
-                              </div>
-                              <span className="shrink-0 font-medium tabular-nums text-foreground">
-                                {heatmap.watchedPercent}% visto
+                          <li key={heatmap.playbackId}>
+                            <p className="flex items-baseline justify-between gap-3 text-sm">
+                              <span className="min-w-0 truncate text-foreground">
+                                {heatmap.viewer}{' '}
+                                <span className="text-xs text-muted-foreground">
+                                  · {formatDateTime(heatmap.startedAt)}
+                                </span>
                               </span>
-                            </div>
+                              <span className="shrink-0 tabular-nums">{heatmap.watchedPercent}% visto</span>
+                            </p>
                             <div
-                              className="relative h-3 overflow-hidden rounded-full bg-muted"
-                              aria-label={`${heatmap.watchedPercent}% visto`}
+                              className="relative mt-1.5 h-2.5 overflow-hidden rounded-full bg-foreground/10"
+                              aria-hidden
                             >
                               {heatmap.intervals.map((interval, index) => {
                                 const duration = Math.max(1, heatmap.duration)
@@ -609,185 +526,117 @@ export function VslDashboard() {
                                 )
                               })}
                             </div>
-                          </div>
+                          </li>
                         ))}
-                      </CardContent>
-                    </Card>
-                  )}
-                  <div className="grid gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(240px,0.7fr)]">
-                    <Card className="border-border/70 bg-card/35 shadow-none">
-                      <CardHeader className="flex flex-row items-start justify-between gap-4 pb-3">
-                        <div>
-                          <CardTitle className="text-base text-foreground">Espectadores identificados</CardTitle>
-                          <p className="mt-1 text-sm text-muted-foreground">¿Quién vio el vídeo y hasta dónde llegó?</p>
-                        </div>
-                        <span className="text-sm tabular-nums text-muted-foreground">
-                          {(metrics.leadsOcultos ?? 0) > 0 ? metrics.leadsOcultos : metrics.leads.length}
-                        </span>
-                      </CardHeader>
-                      <CardContent>
-                        {(metrics.leadsOcultos ?? 0) > 0 ? (
-                          <EmptyAnalysis
-                            title="Datos protegidos"
-                            description={`Hay ${metrics.leadsOcultos} espectadores identificados. Ver sus datos personales requiere acceso a Contactos.`}
-                          />
-                        ) : metrics.leads.length === 0 ? (
-                          <EmptyAnalysis
-                            title="Nadie identificado todavía"
-                            description="Conecta identify(email) después del formulario para enlazar la visualización con el CRM."
-                          />
-                        ) : (
-                          <div className="overflow-x-auto">
-                            <table className="w-full min-w-[520px] text-sm">
-                              <thead className="text-left text-xs text-muted-foreground">
-                                <tr>
-                                  <th className="pb-3 font-medium">Espectador</th>
-                                  <th className="pb-3 font-medium">Visto</th>
-                                  <th className="pb-3 text-right font-medium">Último punto</th>
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {metrics.leads.map((lead) => (
-                                  <tr key={`${lead.email}-${lead.updatedAt}`} className="border-t border-border/60">
-                                    <td className="py-3">
-                                      <p className="font-medium text-foreground">{lead.name || lead.email}</p>
-                                      {lead.name && <p className="text-xs text-muted-foreground">{lead.email}</p>}
-                                    </td>
-                                    <td className="py-3">
-                                      <div className="flex items-center gap-3">
-                                        <div className="h-1.5 w-28 overflow-hidden rounded-full bg-muted">
-                                          <div
-                                            className={`h-full rounded-full ${lead.reachedEnd ? 'bg-emerald-400' : 'bg-brand-500'}`}
-                                            style={{ width: `${lead.pct}%` }}
-                                          />
-                                        </div>
-                                        <span className="text-xs tabular-nums text-foreground">{lead.pct}%</span>
-                                      </div>
-                                    </td>
-                                    <td className="py-3 text-right tabular-nums text-foreground">
-                                      {lead.reachedEnd ? 'Final' : fmt(lead.maxPosition)}
-                                    </td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
-                        )}
-                      </CardContent>
-                    </Card>
-                    <Card className="border-border/70 bg-card/35 shadow-none">
-                      <CardHeader className="pb-3">
-                        <CardTitle className="text-base text-foreground">Dispositivos</CardTitle>
-                      </CardHeader>
-                      <CardContent className="space-y-4">
-                        {metrics.devices.length === 0 ? (
-                          <p className="text-sm text-muted-foreground">Sin datos de dispositivo.</p>
-                        ) : (
-                          metrics.devices.map((device) => {
-                            const total = metrics.devices.reduce((sum, current) => sum + current.n, 0) || 1
-                            const share = Math.round((device.n / total) * 100)
-                            return (
-                              <div key={device.device}>
-                                <div className="mb-1.5 flex justify-between text-xs">
-                                  <span className="capitalize text-foreground">{device.device}</span>
-                                  <span className="tabular-nums text-muted-foreground">{share}%</span>
-                                </div>
-                                <div className="h-1.5 overflow-hidden rounded-full bg-muted">
-                                  <div className="h-full rounded-full bg-brand-500" style={{ width: `${share}%` }} />
-                                </div>
-                              </div>
-                            )
-                          })
-                        )}
-                      </CardContent>
-                    </Card>
-                  </div>
-                </TabsContent>
-
-                <TabsContent value="embed" className="space-y-5">
-                  <Card className="border-border/70 bg-card/35 shadow-none">
-                    <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                      <div>
-                        <CardTitle className="flex items-center gap-2 text-base text-foreground">
-                          <Code2 className="h-4 w-4 text-brand-400" /> Código para tu landing
-                        </CardTitle>
-                        <p className="mt-1 text-sm text-muted-foreground">
-                          Inserta este reproductor en una página del mismo tenant.
-                        </p>
-                      </div>
-                      <Button size="sm" variant="outline" onClick={copySnippet} disabled={!selectedVideo.source_url}>
-                        {copied ? <Check className="mr-2 h-4 w-4" /> : <Copy className="mr-2 h-4 w-4" />}
-                        {copied ? 'Copiado' : 'Copiar código'}
-                      </Button>
-                    </CardHeader>
-                    <CardContent className="space-y-4">
-                      {!selectedVideo.source_url && (
-                        <div className="flex gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-muted-foreground">
-                          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
-                          <p>Sube o conecta una fuente antes de publicar el embed.</p>
-                        </div>
-                      )}
-                      <pre className="max-h-56 overflow-auto rounded-lg border border-border bg-background/70 p-4 text-xs leading-relaxed text-foreground">
-                        <code>{snippet}</code>
-                      </pre>
-                    </CardContent>
-                  </Card>
-                  <div className="flex flex-col gap-3 rounded-xl border border-border/70 p-4 sm:flex-row sm:items-center sm:justify-between">
-                    <div>
-                      <p className="font-medium text-foreground">Configuración del reproductor</p>
-                      <p className="mt-1 text-sm text-muted-foreground">
-                        Miniatura, autoplay, progreso, CTA y comportamiento de salida.
-                      </p>
+                      </ul>
                     </div>
-                    <Button variant="outline" onClick={() => setEditing(selectedVideo)}>
-                      <Settings2 className="mr-2 h-4 w-4" /> Editar reproductor
-                    </Button>
-                  </div>
-                  <div className="flex justify-end">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => del(selectedVideo)}
-                      className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                    >
-                      <Trash2 className="mr-2 h-4 w-4" /> Borrar vídeo
-                    </Button>
-                  </div>
-                </TabsContent>
-              </Tabs>
-            )}
-          </main>
-        </div>
+                  )}
+                </div>
+              </Plegado>
+
+              <Plegado
+                titulo="Móvil y ordenador"
+                resumen={
+                  dispositivos[0]
+                    ? `${formatPercent(porcion(dispositivos[0].n), 0)} ${DISPOSITIVO[dispositivos[0].device]?.toLowerCase() ?? dispositivos[0].device}`
+                    : 'sin datos'
+                }
+              >
+                <ul className="space-y-3 px-5 pb-5 text-sm">
+                  {dispositivos.map((d) => (
+                    <li key={d.device} className="flex items-center justify-between gap-3">
+                      <span className="text-foreground">{DISPOSITIVO[d.device] ?? d.device}</span>
+                      <BarraPct valor={porcion(d.n)} />
+                    </li>
+                  ))}
+                </ul>
+              </Plegado>
+            </>
+          )}
+
+          <Plegado
+            titulo="Código para tu página"
+            resumen={selectedVideo.source_url ? selectedVideo.name : 'primero sube el vídeo'}
+          >
+            <div className="space-y-3 px-5 pb-5">
+              {!selectedVideo.source_url && (
+                <p className="text-sm text-amber-400">
+                  Sube antes el vídeo: si pegas ya el código, tu página enseñará un aviso en vez del vídeo.
+                </p>
+              )}
+              <pre className="max-h-56 overflow-auto rounded-lg border border-border bg-background/70 p-4 text-xs leading-relaxed text-foreground">
+                <code>{snippet(selectedVideo.slug)}</code>
+              </pre>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => void copiarCodigo(selectedVideo.slug)}
+                disabled={!selectedVideo.source_url}
+              >
+                <Copy className="mr-2 h-4 w-4" /> Copiar código
+              </Button>
+            </div>
+          </Plegado>
+
+          <Dialog open={viendo} onOpenChange={setViendo}>
+            <DialogContent className="sm:max-w-3xl">
+              <DialogHeader>
+                <DialogTitle>{selectedVideo.name}</DialogTitle>
+                <DialogDescription>Así lo ve la gente. Verlo aquí no altera las métricas.</DialogDescription>
+              </DialogHeader>
+              <div className="overflow-hidden rounded-xl bg-black">
+                <VslPlayer
+                  key={selectedVideo.id}
+                  preview
+                  video={{
+                    tenant,
+                    slug: selectedVideo.slug,
+                    source_url: selectedVideo.source_url,
+                    poster_url: selectedVideo.poster_url,
+                    duration_seconds: selectedVideo.duration_seconds,
+                    config: selectedVideo.config,
+                  }}
+                />
+              </div>
+            </DialogContent>
+          </Dialog>
+        </>
       )}
     </div>
   )
 }
 
-function Metric({ icon: Icon, label, value }: { icon: typeof Eye; label: string; value: string | number }) {
+const DISPOSITIVO: Record<string, string> = {
+  mobile: 'En móvil',
+  desktop: 'En ordenador',
+  tablet: 'En tableta',
+  desconocido: 'Sin identificar',
+}
+
+/** Miniatura del vídeo; al pasar por encima se mueve, si el proveedor da una versión animada. */
+function Miniatura({ video }: { video: Video }) {
+  const [encima, setEncima] = useState(false)
+  const derived = derivadosDeSource(video.source_url)
+  const imagen = (encima && derived.preview) || derived.thumbnail || video.poster_url
   return (
-    <div className="min-w-0">
-      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <Icon className="h-3.5 w-3.5" />
-        {label}
-      </div>
-      <p className="mt-1.5 text-2xl font-semibold tracking-tight tabular-nums text-foreground">{value}</p>
-    </div>
+    <span
+      className="relative flex aspect-video w-20 shrink-0 items-center justify-center overflow-hidden rounded-md bg-gradient-to-br from-brand-500/35 to-card"
+      onMouseEnter={() => setEncima(true)}
+      onMouseLeave={() => setEncima(false)}
+    >
+      {imagen ? (
+        // Miniatura de 80px: next/image no añade nada a este tamaño y el src cambia al pasar por encima.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={imagen} alt="" loading="lazy" className="h-full w-full object-cover" />
+      ) : (
+        <Play className="h-4 w-4 fill-current text-foreground/60" />
+      )}
+    </span>
   )
 }
 
-function EmptyAnalysis({ title, description }: { title: string; description: string }) {
-  return (
-    <div className="flex min-h-44 flex-col items-center justify-center px-4 text-center">
-      <BarChart3 className="mb-3 h-6 w-6 text-muted-foreground/60" />
-      <p className="font-medium text-foreground">{title}</p>
-      <p className="mt-1 max-w-md text-sm leading-relaxed text-muted-foreground">{description}</p>
-    </div>
-  )
-}
-
-// Comparativa semanal de hitos (25/50/95 %) entre vídeos de la subcuenta. Fue el SQL a mano de
-// docs/VSL_AB_OCT26.md; desde el 26-oct vive en la ruta `vsl/ab-comparativa` y aquí se lee cada
-// visita al panel. «—» no es cero: sin reproducciones el hito no tiene muestra.
+// Todos los vídeos, con sus hitos (25/50/95 %) al lado. Fue el SQL a mano de docs/VSL_AB_OCT26.md; vive en la ruta
+// `vsl/ab-comparativa`. «—» no es cero: sin reproducciones el hito no tiene muestra.
 interface ComparativaFila {
   slug: string
   name: string
@@ -800,107 +649,102 @@ interface ComparativaFila {
   pctMedio: number | null
 }
 
-function ComparativaHitos({ tenant }: { tenant: string }) {
+function ComparativaHitos({
+  tenant,
+  videos,
+  selected,
+  onSelect,
+  acciones,
+}: {
+  tenant: string
+  videos: Video[]
+  selected: string
+  onSelect: (slug: string) => void
+  acciones: (video: Video) => AccionFila[]
+}) {
   const [filas, setFilas] = useState<ComparativaFila[] | null>(null)
   const [error, setError] = useState(false)
-  const [loading, setLoading] = useState(true)
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    setError(false)
-    try {
-      const r = await fetch(`/api/${tenant}/evergreen/vsl/ab-comparativa`)
-      if (!r.ok) throw new Error('No se pudo calcular la comparativa')
-      const d = await r.json()
-      setFilas(d.videos || [])
-    } catch {
-      setError(true)
-    } finally {
-      setLoading(false)
-    }
-  }, [tenant])
+  const load = useCallback(
+    async (signal?: AbortSignal) => {
+      setError(false)
+      try {
+        const r = await fetch(`/api/${tenant}/evergreen/vsl/ab-comparativa`)
+        if (!r.ok) throw new Error('No se pudo calcular la comparativa')
+        const d = await r.json()
+        if (!signal?.aborted) setFilas(d.videos || [])
+      } catch {
+        if (!signal?.aborted) setError(true)
+      }
+    },
+    [tenant]
+  )
 
   useEffect(() => {
-    load()
+    const ac = new AbortController()
+    void load(ac.signal)
+    return () => ac.abort()
   }, [load])
 
+  const hito = (n: number | null | undefined) => (n === undefined || n === null ? '—' : formatPercent(n, 0))
+
   return (
-    <details className="group rounded-xl border border-border/70 bg-card/20">
-      <summary className="cursor-pointer list-none px-5 py-4 text-sm font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
-        Comparativa de hitos entre vídeos{' '}
-        <span className="ml-2 text-xs font-normal text-muted-foreground">25 / 50 / 95 %</span>
-      </summary>
-      <div className="border-t border-border p-5">
-        {loading && <Skeleton className="h-24 w-full rounded-lg" />}
-
-        {error && (
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-muted-foreground">No se pudo calcular la comparativa ahora mismo.</p>
-            <Button variant="outline" size="sm" onClick={load}>
-              <RefreshCw className="mr-2 h-4 w-4" /> Reintentar
-            </Button>
-          </div>
-        )}
-
-        {filas && filas.length === 0 && (
-          <p className="text-sm text-muted-foreground">Aún no hay vídeos en la subcuenta.</p>
-        )}
-
-        {filas && filas.length > 0 && (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[560px] text-sm">
-              <thead className="text-left text-xs text-muted-foreground">
-                <tr>
-                  <th className="pb-3 font-medium">Vídeo</th>
-                  <th className="pb-3 text-right font-medium">Impresiones</th>
-                  <th className="pb-3 text-right font-medium">Plays</th>
-                  <th className="pb-3 text-right font-medium">Play rate</th>
-                  <th className="pb-3 text-right font-medium">≥25 %</th>
-                  <th className="pb-3 text-right font-medium">≥50 %</th>
-                  <th className="pb-3 text-right font-medium">≥95 %</th>
-                  <th className="pb-3 text-right font-medium">Medio visto</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filas.map((fila) => (
-                  <tr
-                    key={fila.slug}
-                    className={`border-t border-border/60 ${fila.slug.includes('vsl-ab-') ? 'bg-brand-500/5' : ''}`}
-                  >
-                    <td className="py-3 pr-4">
-                      <p className="font-medium text-foreground">{fila.name}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {fila.slug}
-                        {fila.slug.includes('vsl-ab-') && (
-                          <span className="ml-2 rounded bg-brand-500/15 px-1.5 py-0.5 text-brand-400">experimento</span>
-                        )}
-                      </p>
-                    </td>
-                    <td className="py-3 text-right tabular-nums text-foreground">{fila.impresiones}</td>
-                    <td className="py-3 text-right tabular-nums text-foreground">{fila.plays}</td>
-                    <td className="py-3 text-right tabular-nums text-foreground">
-                      {fila.playRatePct === null ? '—' : `${fila.playRatePct}%`}
-                    </td>
-                    <td className="py-3 text-right tabular-nums text-foreground">
-                      {fila.visto25Pct === null ? '—' : `${fila.visto25Pct}%`}
-                    </td>
-                    <td className="py-3 text-right tabular-nums text-foreground">
-                      {fila.visto50Pct === null ? '—' : `${fila.visto50Pct}%`}
-                    </td>
-                    <td className="py-3 text-right tabular-nums text-foreground">
-                      {fila.visto95Pct === null ? '—' : `${fila.visto95Pct}%`}
-                    </td>
-                    <td className="py-3 text-right tabular-nums text-foreground">
-                      {fila.pctMedio === null ? '—' : `${fila.pctMedio}%`}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-    </details>
+    <div className="space-y-2">
+      <Tabla
+        columnas={['Vídeo', 'Llegan', 'Le dan al play', 'Ven un cuarto', 'La mitad', 'Casi todo', '']}
+        minimo="min-w-[820px]"
+      >
+        {videos.length === 0 && <FilaVacia columnas={7}>Aún no hay vídeos.</FilaVacia>}
+        {videos.map((video) => {
+          const f = filas?.find((x) => x.slug === video.slug)
+          return (
+            <FilaFicha
+              key={video.id}
+              href={null}
+              onAbrir={() => onSelect(video.slug)}
+              className={video.slug === selected ? 'bg-card/60' : undefined}
+            >
+              <td className="p-3">
+                <div className="flex items-center gap-3">
+                  <Miniatura video={video} />
+                  <Persona
+                    href={null}
+                    onAbrir={() => onSelect(video.slug)}
+                    nombre={video.name}
+                    detalle={
+                      !video.source_url
+                        ? 'Sin fuente'
+                        : [
+                            video.duration_seconds > 0 && fmt(video.duration_seconds),
+                            video.slug.includes('vsl-ab-') && 'experimento',
+                          ]
+                            .filter(Boolean)
+                            .join(' · ') || undefined
+                    }
+                  />
+                </div>
+              </td>
+              <td className="p-3 tabular-nums">{f ? formatNumber(f.impresiones) : '—'}</td>
+              <td className="p-3">{f && f.playRatePct !== null ? <BarraPct valor={f.playRatePct} /> : '—'}</td>
+              <td className="p-3 tabular-nums">{hito(f?.visto25Pct)}</td>
+              <td className="p-3 tabular-nums">{hito(f?.visto50Pct)}</td>
+              <td className="p-3 tabular-nums">{hito(f?.visto95Pct)}</td>
+              <td className="p-3 text-right">
+                <MenuFila etiqueta={`Acciones de ${video.name}`} acciones={acciones(video)} />
+              </td>
+            </FilaFicha>
+          )
+        })}
+      </Tabla>
+      {error && (
+        <p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+          No se pudo calcular la comparativa ahora mismo.
+          <Button variant="outline" size="sm" onClick={() => void load()}>
+            <RefreshCw className="mr-2 h-4 w-4" /> Reintentar
+          </Button>
+        </p>
+      )}
+    </div>
   )
 }
 

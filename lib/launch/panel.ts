@@ -141,7 +141,7 @@ export function agregarPanel(
   const edades: number[] = []
   const piden: Record<string, number> = {}
   const porDia = new Map<string, { leads: number; confirmados: number }>()
-  const recientes: LeadPanel[] = []
+  const recientes: LeadDetalle[] = []
   const anunciosVistos = new Set<string>()
 
   for (const f of filas) {
@@ -182,7 +182,7 @@ export function agregarPanel(
         piden[tema] = (piden[tema] ?? 0) + 1
       }
     }
-    if (recientes.length < MAX_RECIENTES) recientes.push(aLead(f, fields, c))
+    if (recientes.length < MAX_RECIENTES) recientes.push(leadDetalle(f, c))
   }
 
   const contactos = new Set(filas.map((f) => f.contact_id))

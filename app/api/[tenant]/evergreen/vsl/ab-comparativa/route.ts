@@ -44,6 +44,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ tenant: 
       FROM vsl_videos v
       LEFT JOIN vsl_sessions s ON s.video_id = v.id AND s.tenant_id = v.tenant_id
       WHERE v.tenant_id = ${tenantId}
+        AND v.deleted_at IS NULL
         AND (${listaSlugs}::text[] IS NULL OR v.slug = ANY(${listaSlugs}::text[]))
       GROUP BY v.slug, v.name
       ORDER BY v.slug

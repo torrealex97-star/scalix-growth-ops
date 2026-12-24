@@ -3,13 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AlertTriangle, Download, Loader2, RefreshCw, Users } from 'lucide-react'
 import { toast } from 'sonner'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { SearchBox } from '@/components/ui/search-box'
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
-import { formatDateTime, formatNumber } from '@/lib/utils'
+import { formatNumber } from '@/lib/utils'
+import { FichaLead } from './FichaLead'
+import { FilasLeads } from './FilasLeads'
 import type { LeadDetalle } from './tipos'
 
 // TABLA DE LEADS DE UN LANZAMIENTO. Búsqueda y filtros se resuelven en el servidor (paginado de 50):
@@ -18,16 +18,6 @@ import type { LeadDetalle } from './tipos'
 
 type Respuesta = { leads: LeadDetalle[]; total: number; pagina: number; porPagina: number }
 type Estado = 'todos' | 'confirmados' | 'sin_confirmar'
-
-const DESGLOSE: { clave: keyof NonNullable<LeadDetalle['desglose']>; label: string }[] = [
-  { clave: 'independencia', label: 'Independencia' },
-  { clave: 'ingresos', label: 'Ingresos' },
-  { clave: 'ambicion', label: 'Ambición' },
-  { clave: 'edad', label: 'Edad' },
-  { clave: 'relacionIA', label: 'Experiencia previa' },
-]
-
-const siNo = (v: boolean | null) => (v === null ? '—' : v ? 'Sí' : 'No')
 
 export function TablaLeads({
   tenant,
@@ -219,70 +209,14 @@ export function TablaLeads({
           description={
             hayFiltro
               ? 'Prueba con otro texto o quita los filtros.'
-              : 'Los leads entran por el webhook de GHL. Revisa la pestaña Conexión para ver las direcciones y si ha llegado algún evento.'
+              : 'Los leads entran por el webhook de GHL. Abre «Conexión con GHL», más abajo, para ver las direcciones y si ha llegado algún evento.'
           }
         />
       )}
 
       {!error && data && data.leads.length > 0 && (
-        <div className={`overflow-x-auto rounded-lg border border-border bg-card ${cargando ? 'opacity-60' : ''}`}>
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                <th scope="col" className="px-3 py-2 font-medium">
-                  Lead
-                </th>
-                <th scope="col" className="px-3 py-2 font-medium">
-                  Se apuntó
-                </th>
-                <th scope="col" className="px-3 py-2 font-medium">
-                  Calidad
-                </th>
-                <th scope="col" className="px-3 py-2 font-medium">
-                  Confirmó
-                </th>
-                <th scope="col" className="px-3 py-2 font-medium">
-                  Agendó
-                </th>
-                <th scope="col" className="px-3 py-2 font-medium">
-                  Compró
-                </th>
-                <th scope="col" className="px-3 py-2 font-medium">
-                  Anuncio
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {data.leads.map((l) => (
-                <tr key={l.id} className="hover:bg-muted/40">
-                  <td className="px-3 py-2">
-                    <button
-                      type="button"
-                      onClick={() => setDetalle(l)}
-                      className="text-left font-medium text-foreground underline-offset-2 hover:underline focus-visible:underline"
-                    >
-                      {l.nombre || 'Sin nombre'}
-                    </button>
-                    <span className="block text-xs text-muted-foreground">{l.email ?? l.phone ?? 'Sin contacto'}</span>
-                  </td>
-                  <td className="px-3 py-2 whitespace-nowrap text-muted-foreground">{formatDateTime(l.fecha)}</td>
-                  <td className="px-3 py-2 whitespace-nowrap">
-                    {l.quality === null ? (
-                      <span className="text-muted-foreground">Sin encuesta</span>
-                    ) : (
-                      `${formatNumber(l.quality, { maximumFractionDigits: 1 })}/10`
-                    )}
-                  </td>
-                  <td className="px-3 py-2">{l.confirmado ? <Badge variant="success">Sí</Badge> : 'No'}</td>
-                  <td className="px-3 py-2">{siNo(l.agendo)}</td>
-                  <td className="px-3 py-2">{l.compro ? <Badge variant="success">Sí</Badge> : siNo(l.compro)}</td>
-                  <td className="max-w-[14rem] truncate px-3 py-2 text-muted-foreground" title={l.anuncio ?? undefined}>
-                    {l.anuncio ?? '—'}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className={cargando ? 'opacity-60' : ''}>
+          <FilasLeads leads={data.leads} titulo="Lead" onAbrir={setDetalle} />
         </div>
       )}
 
@@ -310,81 +244,7 @@ export function TablaLeads({
         </div>
       )}
 
-      <Sheet open={Boolean(detalle)} onOpenChange={(o) => !o && setDetalle(null)}>
-        <SheetContent className="w-full overflow-y-auto sm:max-w-md">
-          {detalle && (
-            <>
-              <SheetHeader>
-                <SheetTitle>{detalle.nombre || 'Sin nombre'}</SheetTitle>
-                <SheetDescription>
-                  {[detalle.email, detalle.phone].filter(Boolean).join(' · ') || 'Sin datos de contacto'}
-                </SheetDescription>
-              </SheetHeader>
-              <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
-                <div>
-                  <dt className="text-xs text-muted-foreground">Se apuntó</dt>
-                  <dd className="text-foreground">{formatDateTime(detalle.fecha)}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-muted-foreground">Confirmó asistencia</dt>
-                  <dd className="text-foreground">{siNo(detalle.confirmado)}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-muted-foreground">Agendó llamada</dt>
-                  <dd className="text-foreground">{siNo(detalle.agendo)}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-muted-foreground">Compró</dt>
-                  <dd className="text-foreground">{siNo(detalle.compro)}</dd>
-                </div>
-                <div className="col-span-2">
-                  <dt className="text-xs text-muted-foreground">Anuncio · campaña</dt>
-                  <dd className="break-words text-foreground">
-                    {detalle.anuncio ?? '—'} · {detalle.campana ?? '—'}
-                  </dd>
-                </div>
-              </dl>
-
-              <h4 className="mt-6 text-sm font-semibold text-foreground">
-                Calidad{' '}
-                {detalle.quality !== null && (
-                  <span className="font-normal text-muted-foreground">
-                    {formatNumber(detalle.quality, { maximumFractionDigits: 1 })}/10
-                  </span>
-                )}
-              </h4>
-              {detalle.desglose ? (
-                <ul className="mt-2 space-y-1 text-sm">
-                  {DESGLOSE.map((d) => (
-                    <li key={d.clave} className="flex justify-between gap-2">
-                      <span className="text-muted-foreground">{d.label}</span>
-                      <span className="text-foreground">
-                        {formatNumber(detalle.desglose![d.clave], { maximumFractionDigits: 1 })}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="mt-2 text-sm text-muted-foreground">No ha contestado la encuesta: no tiene nota.</p>
-              )}
-
-              <h4 className="mt-6 text-sm font-semibold text-foreground">Respuestas de la encuesta</h4>
-              {detalle.respuestas.length === 0 ? (
-                <p className="mt-2 text-sm text-muted-foreground">Sin respuestas guardadas.</p>
-              ) : (
-                <dl className="mt-2 space-y-3 text-sm">
-                  {detalle.respuestas.map((r, i) => (
-                    <div key={i}>
-                      <dt className="text-xs text-muted-foreground">{r.q}</dt>
-                      <dd className="whitespace-pre-wrap break-words text-foreground">{r.a}</dd>
-                    </div>
-                  ))}
-                </dl>
-              )}
-            </>
-          )}
-        </SheetContent>
-      </Sheet>
+      <FichaLead lead={detalle} onCerrar={() => setDetalle(null)} />
     </div>
   )
 }
