@@ -5,9 +5,14 @@
  */
 export function anexarMotivoDescualificacion(notasActuales: string | null | undefined, motivo: string): string {
   const m = motivo.trim()
+  return anexarNota(notasActuales, m && `Descualificado: ${m}`)
+}
+
+/** Añade un texto al final de las notas; si ya está, no lo repite. */
+export function anexarNota(notasActuales: string | null | undefined, texto: string): string {
+  const t = texto.trim()
   const previas = (notasActuales ?? '').trim()
-  if (!m) return previas
-  const linea = `Descualificado: ${m}`
-  if (previas.includes(linea)) return previas
-  return previas ? `${previas}\n\n${linea}` : linea
+  // Se compara la nota entera, no un trozo: «no» no está repetida porque antes ponga «no asistió».
+  if (!t || `\n\n${previas}\n\n`.includes(`\n\n${t}\n\n`)) return previas
+  return previas ? `${previas}\n\n${t}` : t
 }

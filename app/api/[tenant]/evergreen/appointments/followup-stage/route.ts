@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
+import { ETAPAS_TERMINADAS } from '@/lib/agenda/cuando-volver'
 import { anexarMotivoDescualificacion } from '@/lib/agenda/notas'
 import { requireTenant } from '@/lib/auth/requireTenant'
 
@@ -61,6 +62,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ te
     }
 
     const update: Record<string, unknown> = { followup_stage: stage, last_contacted_at: new Date().toISOString() }
+    // Terminada: ya no hay cuándo volver a hablar, y la campana no debe avisar.
+    if (stage && ETAPAS_TERMINADAS.includes(stage)) update.followup_at = null
     // Motivo de descualificación (lead sin teléfono real, datos falsos, etc): se guarda en las
     // notas de la agenda, que ya son visibles en la columna "Notas" del pipeline de seguimiento.
     if (stage === 'descualificado' && typeof reason === 'string' && reason.trim()) {

@@ -235,6 +235,8 @@ export type Appointment = {
   followup_stage:
     'pendiente_recontacto' | 'en_seguimiento_pago' | 'reagendado_pendiente' | 'cerrado' | 'descualificado' | null
   last_contacted_at: string | null
+  /** Cuándo volver a hablar (lib/agenda/cuando-volver.ts). */
+  followup_at: string | null
   // v61 — status que tenía la cita justo antes de reagendarla (para distinguir en el historial
   // si la reagenda viene de un no_show o de un show)
   rescheduled_from_status: string | null

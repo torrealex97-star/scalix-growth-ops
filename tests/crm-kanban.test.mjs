@@ -9,8 +9,10 @@ test('el Kanban permite mover oportunidades con drag and drop y con un control a
   assert.match(page, /draggable=\{canChangeStatus && savingStageId !== a\.id\}/)
   assert.match(page, /onDrop=\{\(event\) =>/)
   assert.match(page, /handleKanbanDrop\(stage\)/)
-  assert.match(page, /aria-label=\{`Mover \$\{a\.contacts\?\.full_name \|\| 'contacto'\} a otra etapa`\}/)
-  assert.match(page, /<Select[\s\S]*?handleFollowupStageChange\(/)
+  assert.match(page, /etiqueta=\{`Mover \$\{a\.contacts\?\.full_name \|\| 'contacto'\} a otra etapa`\}/)
+  assert.match(page, /<Select[\s\S]*?onValueChange=\{\(v\) => moverA\(a, v as KanbanStage\)\}/)
+  assert.match(page, /onClick: \(\) => moverA\(a, e\)/)
+  assert.match(page, /const moverA = [\s\S]*?handleFollowupStageChange\(a\.id/)
 })
 
 test('el movimiento reutiliza la persistencia optimista y revierte ante un fallo', () => {
@@ -25,7 +27,7 @@ test('el Kanban no monta las 551 tarjetas a la vez y deja columnas legibles con 
   assert.match(page, /stageAppts\.slice\(0, visibles\)\.map/)
   assert.match(page, /Mostrar \{Math\.min\(KANBAN_PAGE_SIZE, restantes\)\} más/)
   assert.match(page, /overflow-x-auto pb-2" style=\{\{ scrollSnapType: 'x mandatory' \}\}/)
-  assert.match(page, /w-72 shrink-0 rounded-lg/)
+  assert.match(page, /min-w-72 flex-1 rounded-2xl/)
   assert.match(page, /style=\{\{ scrollSnapAlign: 'start' \}\}/)
   assert.match(page, /flex flex-wrap items-start justify-between gap-3/)
 })
@@ -33,8 +35,8 @@ test('el Kanban no monta las 551 tarjetas a la vez y deja columnas legibles con 
 test('la vista Tabla no monta las 551 filas a la vez y crece de 20 en 20', () => {
   assert.match(page, /const TABLE_PAGE_SIZE = 20/)
   assert.match(page, /const \[visiblesTabla, setVisiblesTabla\] = useState\(TABLE_PAGE_SIZE\)/)
-  assert.match(page, /filtered\.slice\(0, visiblesTabla\)\.map\(\(a\) =>/)
-  assert.match(page, /const restantesTabla = Math\.max\(0, filtered\.length - visiblesTabla\)/)
+  assert.match(page, /filasTabla\.slice\(0, visiblesTabla\)\.map\(\(a\) =>/)
+  assert.match(page, /const restantesTabla = Math\.max\(0, filasTabla\.length - visiblesTabla\)/)
   assert.match(page, /onClick=\{mostrarMasTabla\}/)
   assert.match(page, /Mostrar \{Math\.min\(TABLE_PAGE_SIZE, restantesTabla\)\} más/)
 })

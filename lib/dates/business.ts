@@ -100,6 +100,17 @@ function calcularInicioDeDia(value: string): Date | null {
   return new Date(instant)
 }
 
+/** El instante de una fecha y hora (YYYY-MM-DD, HH:MM) escritas en la zona del negocio. */
+export function businessInstant(ymd: string, hora: string): Date | null {
+  const p = parseYmd(ymd)
+  const h = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(hora)
+  if (!p || !h) return null
+  const guess = Date.UTC(p.y, p.m - 1, p.d, Number(h[1]), Number(h[2]))
+  const primera = guess - businessOffsetMs(new Date(guess))
+  // Segunda pasada: el desfase puede cambiar entre la estimación y el instante real (cambio de hora).
+  return new Date(guess - businessOffsetMs(new Date(primera)))
+}
+
 /** El último milisegundo de ese día en la zona del negocio (el día siguiente empieza 1 ms después). */
 export function businessEndOfDay(value: string): Date | null {
   const next = businessStartOfDay(addDaysYmd(value, 1))

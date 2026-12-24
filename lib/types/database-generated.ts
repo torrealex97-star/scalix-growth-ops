@@ -647,6 +647,7 @@ export type EsquemaPublico = {
         needs_followup: boolean
         calendly_cleanup_pending: boolean | null
         calendly_cleanup_event_uuid: string | null
+        followup_at: string | null
         followup_stage: string | null
         last_contacted_at: string | null
         rescheduled_from_status: string | null
@@ -716,6 +717,7 @@ export type EsquemaPublico = {
         needs_followup: boolean | undefined
         calendly_cleanup_pending: boolean | null | undefined
         calendly_cleanup_event_uuid: string | null | undefined
+        followup_at: string | null | undefined
         followup_stage: string | null | undefined
         last_contacted_at: string | null | undefined
         rescheduled_from_status: string | null | undefined
@@ -785,6 +787,7 @@ export type EsquemaPublico = {
         needs_followup: boolean | undefined
         calendly_cleanup_pending: boolean | undefined
         calendly_cleanup_event_uuid: string | undefined
+        followup_at: string | undefined
         followup_stage: string | undefined
         last_contacted_at: string | undefined
         rescheduled_from_status: string | undefined

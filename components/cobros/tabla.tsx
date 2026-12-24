@@ -174,7 +174,8 @@ export function FilaFicha({ href, className, children, ...resto }: { href: strin
   const abrir = (e: MouseEvent<HTMLTableRowElement>) => {
     const donde = e.target as HTMLElement
     // Un desplegable se pinta fuera de la fila, pero React le sube el clic igualmente.
-    if (!href || !e.currentTarget.contains(donde) || donde.closest('a, button, input, [role="button"]')) return
+    if (!href || !e.currentTarget.contains(donde) || donde.closest('a, button, input, textarea, [role="button"]'))
+      return
     if (window.getSelection()?.toString()) return
     if (e.metaKey || e.ctrlKey) window.open(href, '_blank', 'noopener')
     else router.push(href)
