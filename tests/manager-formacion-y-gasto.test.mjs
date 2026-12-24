@@ -24,6 +24,7 @@ test('API gasto: el importe sale de la campaña guardada, con subcuenta en cada 
   const api = leer('app/api/[tenant]/evergreen/campanas/gasto/route.ts')
   assert.match(api, /requirePantalla\(tenant, '\/marketing\/adquisicion\/campanas'\)/)
   assert.match(api, /const ROLES = \['admin', 'director', 'marketing'\]/)
+  assert.match(api, /t\.role === 'manager' && t\.rolGlobal === 'manager'/, 'manager sí; director recortado, no')
   assert.doesNotMatch(api, /body\??\.(adspend|amount|importe|period|tenant)/, 'nada de importes en la petición')
   assert.match(api, /provider === 'meta'/)
   assert.equal(api.split(".eq('tenant_id', t.tenantId)").length - 1, 2)
@@ -79,6 +80,23 @@ test('migración del manager: crea y edita, no borra, no toca gastos ni contrato
   assert.doesNotMatch(sql, /expenses|FOR ALL|FOR DELETE|DROP|ALTER/i)
   for (const p of sql.split(';').filter((s) => /ON public\.contracts/.test(s))) assert.match(p, /'equipo'/)
   assert.doesNotMatch(sql.replaceAll('(SELECT public.get_my_role())', ''), /get_my_role/, 'rol siempre en InitPlan')
+})
+
+test('customer success: ve contratos de alumnos, nunca los de equipo', () => {
+  const menu = visibleNavItems(makeNavFilter('csm')).map((i) => i.href)
+  assert.ok(allowedPrefixesFor('csm')?.includes('/contratos'))
+  assert.ok(menu.includes('/contratos'))
+  assert.ok(!menu.includes('/contratos/equipo') && !menu.includes('/contratos/plantillas'))
+  assert.match(leer('app/[tenant]/contratos/page.tsx'), /\.neq\('kind', 'equipo'\)/)
+  assert.match(
+    leer('app/[tenant]/layout.tsx'),
+    /LEADERSHIP_ONLY_PREFIXES = \['\/contratos\/equipo', '\/contratos\/plantillas'\]/
+  )
+  assert.ok(!allowedPrefixesFor('closer', null, null, true)?.includes('/contratos'), 'a un closer le saldría vacía')
+  const sql = leer('supabase/migrations/20261224101000_csm_sin_contratos_de_equipo.sql').replace(/--.*$/gm, '')
+  const politicas = sql.split(';').filter((s) => /CREATE POLICY/.test(s))
+  assert.equal(politicas.length, 4)
+  for (const p of politicas) assert.match(p, /AS RESTRICTIVE/)
 })
 
 test('guion de un editor: la pieza nace a su nombre', () => {

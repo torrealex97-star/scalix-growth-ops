@@ -9,11 +9,11 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 // Lleva a Finanzas el gasto de una campaña MANUAL (fichas C-04, C-09 y C-15). La base de datos solo deja escribir
-// gastos a dirección, y así sigue: marketing no puede tocar Gastos. Esta ruta apunta una única cosa, el gasto de una
+// gastos a dirección, y así sigue: marketing y el manager no pueden tocar Gastos. Esta ruta apunta una única cosa, el gasto de una
 // campaña que ya existe en ESTA subcuenta, y el importe sale de la campaña guardada, nunca de la petición.
 // El cliente es service-role: `tenant_id` va explícito en todas las consultas.
 
-// Los mismos roles que pueden escribir campañas (política `campaigns_modify`).
+// Con el manager (abajo), los mismos roles que pueden escribir campañas en la base de datos.
 const ROLES = ['admin', 'director', 'marketing']
 const esUuid = (v: unknown): v is string =>
   typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)
@@ -23,7 +23,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
   const t = await requirePantalla(tenant, '/marketing/adquisicion/campanas')
   if ('error' in t) return t.error
   const error = (msg: string, status: number) => NextResponse.json({ error: msg }, { status })
-  if (!t.isSuperAdmin && !ROLES.includes(t.role ?? '')) return error('Tu rol no puede apuntar gastos de campañas', 403)
+  // Manager de verdad, no un director recortado a `manager`: a ese la base de datos le niega los gastos de aquí.
+  const esManager = t.role === 'manager' && t.rolGlobal === 'manager'
+  if (!t.isSuperAdmin && !esManager && !ROLES.includes(t.role ?? ''))
+    return error('Tu rol no puede apuntar gastos de campañas', 403)
 
   const body = (await req.json().catch(() => null)) as { campaignId?: unknown } | null
   if (!esUuid(body?.campaignId)) return error('Campaña no válida', 400)

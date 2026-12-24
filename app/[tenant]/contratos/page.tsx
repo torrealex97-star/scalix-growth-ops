@@ -66,6 +66,8 @@ export default function ContratosPage() {
         .from('contracts')
         .select('*, contacts(full_name), sales(id)')
         .eq('tenant_id', tenantId)
+        // Los de equipo son confidenciales y tienen su propia pantalla (Contratos de equipo).
+        .neq('kind', 'equipo')
         .order('created_at', { ascending: false }),
       supabase.from('contacts').select('id, full_name').eq('tenant_id', tenantId).order('full_name'),
     ])

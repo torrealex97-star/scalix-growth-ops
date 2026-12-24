@@ -242,6 +242,8 @@ const normalizeAllowedPrefixes = (prefixes: string[]) =>
 /** Pantallas a las que entra cualquier miembro del equipo, con o sin permisos a medida. */
 export const PREFIJOS_UNIVERSALES: readonly string[] = ['/formacion']
 
+const RUTA_CONTRATOS_ALUMNOS = '/contratos'
+
 const PERSONAL_HOME_ROLES: ReadonlySet<AppRole> = new Set<AppRole>(['setter', 'closer', 'affiliate'])
 
 /**
@@ -257,7 +259,9 @@ export function allowedPrefixesFor(
 ): string[] | undefined {
   const base = prefijosBase(role, deptOverrides, pageOverrides)
   if (!tambienCsm || !base || base.length === 0) return base
-  return Array.from(new Set([...base, ...normalizeAllowedPrefixes(ROLE_ALLOWED_PREFIXES.csm ?? [])]))
+  // Sin Contratos: la base de datos los entrega por rol, y a un closer que «también es CSM» le saldría vacío.
+  const deCsm = (ROLE_ALLOWED_PREFIXES.csm ?? []).filter((p) => p !== RUTA_CONTRATOS_ALUMNOS)
+  return Array.from(new Set([...base, ...normalizeAllowedPrefixes(deCsm)]))
 }
 
 /** ¿Puede ver y mover el seguimiento de alumnos? Rol de gestión o capacidad «también CSM». */
@@ -386,6 +390,9 @@ const ROLE_ALLOWED_PREFIXES: Partial<Record<AppRole, string[]>> = {
     '/students/resenas',
     '/students/kpis',
     '/drops',
+    // Solo los de alumno. '/contratos/equipo' y '/contratos/plantillas' cuelgan de este prefijo, pero el layout las
+    // reserva a liderazgo y la base de datos no entrega contratos de equipo a este rol.
+    RUTA_CONTRATOS_ALUMNOS,
     '/recursos/testimonios',
   ],
   // cobros ganó acceso a la pestaña Conciliación (antes inexistente): cotejar SUS PROPIOS cobros
