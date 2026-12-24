@@ -52,6 +52,12 @@ export function proponerCortes(palabras: Palabra[], duracion: number): Corte[] {
     const antes = i ? ps[i].t0 - ps[i - 1].t1 : ps[i].t0
     const despues = (i < ps.length - 1 ? ps[i + 1].t0 : duracion) - ps[i].t1
     const w = limpia(ps[i].w)
+    // «O sea» son dos palabras: solo cuenta si va suelto, como el resto de las que también se usan de verdad.
+    const sea = w === 'o' && i < ps.length - 1 && limpia(ps[i + 1].w) === 'sea' ? ps[i + 1] : null
+    if (sea && antes >= 0.25 && (i + 2 < ps.length ? ps[i + 2].t0 : duracion) - sea.t1 >= 0.25) {
+      cortes.push({ desde: ps[i].t0, hasta: sea.t1, motivo: 'muletilla', texto: 'o sea', aplicar: true })
+      continue
+    }
     if (DUDAS.has(w) || (MULETILLAS.has(w) && antes >= 0.25 && despues >= 0.25)) {
       cortes.push({ desde: ps[i].t0, hasta: ps[i].t1, motivo: 'muletilla', texto: ps[i].w.trim(), aplicar: true })
     }
@@ -148,4 +154,34 @@ export function listaDeMontaje(cortes: Corte[], duracion: number, titulo: string
     t += b - a
   })
   return lineas.join('\n') + '\n'
+}
+
+/** Lo que se guarda con la pieza: las palabras medidas y los cortes con lo que la persona marcó. */
+export type CortesGuardados = { version: 1; duracion: number; palabras: Palabra[]; cortes: Corte[] }
+
+/** Viene de una columna libre: lo que no cuadra se descarta entero, nunca se pinta a medias. */
+export function leerCortes(raw: unknown): CortesGuardados | null {
+  const g = raw as Partial<CortesGuardados> | null
+  if (!g || g.version !== 1 || !(Number(g.duracion) > 0) || !Array.isArray(g.palabras) || !Array.isArray(g.cortes))
+    return null
+  const ok = g.cortes.every(
+    (c) => c && Number.isFinite(c.desde) && Number.isFinite(c.hasta) && c.motivo in TEXTO_MOTIVO
+  )
+  return ok ? (g as CortesGuardados) : null
+}
+
+export const TEXTO_MOTIVO: Record<MotivoCorte, string> = {
+  silencio: 'Silencio',
+  muletilla: 'Muletilla',
+  repetida: 'Frase repetida',
+  pausa_final: 'Pausa antes del cierre',
+}
+
+/** 72 → «1:12». */
+export const minutoSegundo = (s: number) => `${Math.floor(Math.round(s) / 60)}:${dos(Math.round(s) % 60)}`
+
+/** Une las palabras de varios trozos de audio, cada uno medido desde su propio cero. */
+export function unirTrozos(trozos: { desde: number; palabras: Palabra[] }[]): Palabra[] {
+  const r2 = (n: number) => Math.round(n * 100) / 100
+  return trozos.flatMap((t) => t.palabras.map((p) => ({ w: p.w, t0: r2(p.t0 + t.desde), t1: r2(p.t1 + t.desde) })))
 }

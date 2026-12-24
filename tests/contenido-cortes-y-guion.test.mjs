@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { frasesParaLeer } from '@/lib/content/pasos'
-import { duracionFinal, listaDeMontaje, proponerCortes, subtitulosSrt, tramosQueQuedan } from '@/lib/content/cortes'
+import {
+  duracionFinal,
+  leerCortes,
+  listaDeMontaje,
+  minutoSegundo,
+  unirTrozos,
+  proponerCortes,
+  subtitulosSrt,
+  tramosQueQuedan,
+} from '@/lib/content/cortes'
 
 // Una palabra cada 0,4 s que dura 0,3 s; los números son segundos de silencio extra.
 const decir = (xs) => {
@@ -95,4 +104,38 @@ test('los subtítulos siguen al vídeo cortado', () => {
   const segundo = srt.split('\n\n')[1]
   assert.match(segundo, /cuatro cinco seis/)
   assert.match(segundo, /00:00:01,\d{3} -->/)
+})
+
+test('«o sea» suelto es una muletilla; dentro de una frase no', () => {
+  const a = decir(['vale', 0.3, 'o sea', 0.3, 'que sí'])
+  assert.deepEqual(
+    proponerCortes(a.ps, a.fin).map((x) => x.texto),
+    ['o sea']
+  )
+  const b = decir(['uno o sea el que sea'])
+  assert.equal(proponerCortes(b.ps, b.fin).length, 0)
+})
+
+test('los trozos de audio se unen en el tiempo del vídeo completo', () => {
+  const p = [{ w: 'hola', t0: 1, t1: 1.3 }]
+  assert.deepEqual(
+    unirTrozos([
+      { desde: 0, palabras: p },
+      { desde: 118.4, palabras: p },
+    ])[1],
+    { w: 'hola', t0: 119.4, t1: 119.7 }
+  )
+})
+
+test('unos cortes guardados que no cuadran no se pintan', () => {
+  const bien = { version: 1, duracion: 10, palabras: [], cortes: [] }
+  assert.ok(leerCortes(bien))
+  for (const mal of [
+    null,
+    'x',
+    { ...bien, duracion: 0 },
+    { ...bien, cortes: [{ desde: 1, hasta: 2, motivo: 'otro' }] },
+  ])
+    assert.equal(leerCortes(mal), null)
+  assert.equal(minutoSegundo(59.7), '1:00')
 })

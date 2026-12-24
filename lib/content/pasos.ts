@@ -12,7 +12,7 @@ export type PasoPieza = {
 
 type Pieza = Parameters<typeof queFalta>[0] & { reference_reel_url: string | null; tiene_transcripcion: boolean }
 
-const DE_VIDEO = new Set(['reel', 'short', 'video_largo'])
+export const DE_VIDEO = new Set(['reel', 'short', 'video_largo'])
 
 /** Paso en el que está el trabajo. La referencia nunca lo es: una pieza puede nacer sin ella. */
 export function pasoActual(p: Pieza): ClavePaso {

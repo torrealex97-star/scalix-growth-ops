@@ -29,7 +29,14 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { cn, formatCurrency, formatNumber } from '@/lib/utils'
 import { ExternalThumbnail } from '@/components/social/ExternalThumbnail'
 import { ESTADOS_PIEZA, TIPOS_PIEZA } from '@/lib/content/catalogo'
-import { pasoActual, pasosDePieza, segundosDeGuion, type ClavePaso, type PasoPieza } from '@/lib/content/pasos'
+import {
+  pasoActual,
+  pasosDePieza,
+  segundosDeGuion,
+  type ClavePaso,
+  type PasoPieza,
+  DE_VIDEO,
+} from '@/lib/content/pasos'
 import {
   partesDeReferencia,
   queFalta,
@@ -39,6 +46,7 @@ import {
   type ReelPropio,
 } from '@/lib/content/piezas'
 import { LeerGuion } from '@/components/content/LeerGuion'
+import { VideoDePieza } from '@/components/content/VideoDePieza'
 import { useMostrarMas } from '@/lib/hooks/useMostrarMas'
 
 const STATUSES = ESTADOS_PIEZA
@@ -1419,6 +1427,27 @@ function DetailCard({
         ? null
         : 'Cuando se publique, se compara con el resto de tus reels.',
   }
+  const selectorEditor = (
+    <div>
+      <label className="block text-2xs uppercase tracking-wider text-muted-foreground mb-1">Editor asignado</label>
+      <select
+        value={item.assigned_to || ''}
+        onChange={(e) => {
+          const v = e.target.value || null
+          patch(item.id, 'assigned_to', v)
+          persist(item.id, 'assigned_to', v)
+        }}
+        className={cls}
+      >
+        <option value="">— sin asignar —</option>
+        {users.map((u) => (
+          <option key={u.id} value={u.id}>
+            {u.full_name}
+          </option>
+        ))}
+      </select>
+    </div>
+  )
   const contenidos: Record<ClavePaso, React.ReactNode> = {
     referencia: (
       <>
@@ -1444,28 +1473,22 @@ function DetailCard({
         {leyendo && textos?.script && <LeerGuion guion={textos.script} onCerrar={() => setLeyendo(false)} />}
       </>
     ),
-    video: (
-      <>
-        <div>
-          <label className="block text-2xs uppercase tracking-wider text-muted-foreground mb-1">Editor asignado</label>
-          <select
-            value={item.assigned_to || ''}
-            onChange={(e) => {
-              const v = e.target.value || null
-              patch(item.id, 'assigned_to', v)
-              persist(item.id, 'assigned_to', v)
-            }}
-            className={cls}
-          >
-            <option value="">— sin asignar —</option>
-            {users.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.full_name}
-              </option>
-            ))}
-          </select>
-        </div>
-      </>
+    video: DE_VIDEO.has(item.content_type) ? (
+      <VideoDePieza
+        tenant={tenant}
+        piezaId={item.id}
+        titulo={item.title}
+        alSubir={() => {
+          // Subir lo grabado es decir que está grabado. Una pieza que ya iba más adelante no retrocede.
+          if (statusIndex(item.status) >= statusIndex('grabado')) return
+          patch(item.id, 'status', 'grabado')
+          persist(item.id, 'status', 'grabado')
+        }}
+      >
+        {selectorEditor}
+      </VideoDePieza>
+    ) : (
+      selectorEditor
     ),
     publicar: (
       <div className="grid gap-3 sm:grid-cols-2">
