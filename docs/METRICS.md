@@ -91,6 +91,9 @@ del embudo, no la asistencia del equipo.
 - **Sin marcar** (ya pasó) y **por celebrar** van aparte. Las cinco cantidades suman el total.
 - La misma llamada recibida por dos vías cuenta una vez y manda la que tiene resultado.
 - **Fuente**: señal de la cita; si no trae, la del contacto; si no hay ninguna, «Sin fuente».
+- **Compraron** (M-08): citas asistidas que acabaron en venta / asistidas. Cada venta cuenta en una sola cita: la enlazada
+  o, sin enlace, la última a la que asistió esa persona. Solo ventas de verdad (`cuentaComoVenta`, MONEY.md D8).
+- **Mes, día y hora**: los de la cita, en hora de Madrid.
 
 ## 6. CAC de medios y facturación por cliente — Unit Economics
 
