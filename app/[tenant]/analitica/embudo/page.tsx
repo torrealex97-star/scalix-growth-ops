@@ -17,6 +17,10 @@ import { TrendChart } from '@/components/os/TrendChart'
 import { DEFAULT_PERIOD, getPeriodRange, inPeriod, type PeriodPreset } from '@/lib/filters/period'
 import { originLabel } from '@/lib/ads/funnel'
 import { isAttended } from '@/lib/appointments/status'
+import { CitasSinMarcar } from '@/components/metrics/CitasSinMarcar'
+import { COLOR_TASA, estadoAsistencia } from '@/lib/metrics/tasas-ventas'
+import { OBJETIVO_ASISTENCIA } from '@/lib/metrics/tipo-negocio'
+import { useTipoNegocio } from '@/lib/hooks/useTipoNegocio'
 import { countryISOForPhone, regionForISO } from '@/lib/phone'
 import { metodoDePlan } from '@/lib/metrics/agregados'
 import { canonicalizeAppointments } from '@/lib/canonical/dedup'
@@ -73,6 +77,8 @@ type PersonRow = {
 function num(x: number | string | null | undefined) {
   return Number(x ?? 0)
 }
+
+const tasa = (v: number | null) => (v === null ? '—' : formatPercent(v, 1))
 
 function pct(curr: number, base: number): string {
   if (!base) return '—'
@@ -322,6 +328,8 @@ function VentasMetricasCompleta() {
 
     return {
       pipeValue,
+      asistencia: period.asistencia,
+      cierre: period.cierre,
       bookedSalesCalls,
       liveSalesCalls,
       cancelledSalesCalls,
@@ -369,8 +377,7 @@ function VentasMetricasCompleta() {
   const periodSales = useMemo(() => sales.filter((s) => inPeriod(s.sale_date, range)), [sales, range])
 
   // Comparativa de equipo: cada persona con los mismos pasos y el mismo periodo que el embudo.
-  // Los % son caídas entre pasos consecutivos (asistencias / agendadas y cierres / asistencias),
-  // calculados con el mismo buildPeriodFunnel y nunca con un literal fijo.
+  // Las tasas salen de buildPeriodFunnel (regla única), nunca de dividir los conteos aquí.
   const teamComparison = useMemo(() => {
     return people
       .map((p) => {
@@ -386,15 +393,17 @@ function VentasMetricasCompleta() {
           bookedSC,
           liveSC,
           noShows: funnel.noShows,
-          showRate: bookedSC > 0 ? pct(liveSC, bookedSC) : '—',
+          asistencia: funnel.asistencia,
           closes,
-          closeRate: liveSC > 0 ? pct(closes, liveSC) : '—',
+          cierre: funnel.cierre,
           revenue: funnel.facturacion,
         }
       })
       .filter((r) => r.bookedSC > 0 || r.closes > 0)
       .sort((a, b) => b.revenue - a.revenue)
   }, [people, periodAppointments, periodSales, range])
+
+  const tipoNegocio = useTipoNegocio()
 
   // Agendas por región (LATAM/USA-Canadá/España/Europa), inferida del prefijo del teléfono del
   // contacto. Solo la ve el director (petición explícita: "unicamente para verlo yo").
@@ -611,8 +620,7 @@ function VentasMetricasCompleta() {
                   {
                     label: 'Asistencias',
                     value: metrics.liveSalesCalls,
-                    conversion:
-                      metrics.bookedSalesCalls > 0 ? (metrics.liveSalesCalls / metrics.bookedSalesCalls) * 100 : null,
+                    conversion: metrics.asistencia.valor,
                   },
                   {
                     label: 'Oferta',
@@ -622,13 +630,13 @@ function VentasMetricasCompleta() {
                   {
                     label: 'Cierre',
                     value: metrics.closes,
-                    conversion: metrics.offers > 0 ? (metrics.closes / metrics.offers) * 100 : null,
+                    conversion: metrics.cierre.sobreOfertas,
                   },
                 ]}
               />
               <p className="mt-2 text-xs text-muted-foreground">
-                Todas las etapas y sus % de caída corresponden al periodo seleccionado. Cada % es la etapa actual
-                dividida por la anterior (asistencias / agendadas, ofertas / asistencias y cierres / ofertas).
+                Todo corresponde al periodo seleccionado. Asistencia: asistidas / (asistidas + no presentadas); las
+                canceladas y las que están sin marcar no cuentan.
               </p>
             </div>
           </section>
@@ -758,13 +766,16 @@ function VentasMetricasCompleta() {
 
           {/* Tasas */}
           <div>
-            <h2 className="text-xs uppercase tracking-wider text-muted-foreground mb-3">Tasas de conversión</h2>
+            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="text-xs uppercase tracking-wider text-muted-foreground">Tasas de conversión</h2>
+              <CitasSinMarcar n={metrics.asistencia.sinMarcar} />
+            </div>
             <div className="grid grid-cols-1 overflow-hidden dashboard-card bg-card/30 sm:grid-cols-2 lg:grid-cols-4">
               <KPICard
-                title="% de asistencia"
-                value={pct(metrics.liveSalesCalls, metrics.bookedSalesCalls)}
+                title="Asistencia"
+                value={tasa(metrics.asistencia.valor)}
                 icon={PhoneCall}
-                description="Asistencias / agendas"
+                description={`${metrics.asistencia.asistidas} de ${metrics.asistencia.resueltas} con resultado${tipoNegocio ? ` · objetivo ≥ ${OBJETIVO_ASISTENCIA[tipoNegocio]} %` : ''}`}
               />
               <KPICard
                 title="% de cancelación"
@@ -773,22 +784,24 @@ function VentasMetricasCompleta() {
                 description="Llamadas canceladas / llamadas agendadas"
               />
               <KPICard
-                title="% oferta → cierre"
-                value={pct(metrics.closes, metrics.offers)}
+                title="Cierre sobre asistidas"
+                value={tasa(metrics.cierre.sobreAsistidas)}
                 icon={Trophy}
-                description="Cierres / ofertas del periodo"
+                description={`${metrics.cierre.ventas} ventas de ${metrics.cierre.asistidas} asistidas`}
               />
               <KPICard
-                title="% atendidas → cierre"
-                value={pct(metrics.closes, metrics.liveSalesCalls)}
+                title="Cierre sobre agendas"
+                value={tasa(metrics.cierre.sobreAgendas)}
                 icon={Trophy}
-                description="Cierres / asistencias del periodo"
+                description={`${metrics.cierre.ventas} ventas de ${metrics.cierre.agendasTotales} agendas ya pasadas, canceladas incluidas`}
               />
               <KPICard
-                title="% agendadas → cierre"
-                value={pct(metrics.closes, metrics.bookedSalesCalls)}
+                title="Cierre sobre ofertas"
+                value={tasa(metrics.cierre.sobreOfertas)}
                 icon={Trophy}
-                description="Cierres / agendas del periodo"
+                description={
+                  metrics.cierre.motivoOfertas ?? `${metrics.cierre.ventas} ventas de ${metrics.cierre.ofertas} ofertas`
+                }
               />
               <KPICard
                 title="% del pipeline cerrado"
@@ -868,16 +881,18 @@ function VentasMetricasCompleta() {
                         <td className="px-4 py-2 text-right text-foreground">{r.liveSC}</td>
                         <td className="px-4 py-2 text-right text-foreground">{r.noShows}</td>
                         <td className="px-4 py-2 text-right text-muted-foreground">
-                          <div>{r.showRate}</div>
+                          <div className={COLOR_TASA[estadoAsistencia(r.asistencia.valor, tipoNegocio)]}>
+                            {tasa(r.asistencia.valor)}
+                          </div>
                           <div className="text-3xs text-muted-foreground/80">
-                            {r.liveSC} de {r.bookedSC}
+                            {r.asistencia.asistidas} de {r.asistencia.resueltas} con resultado
                           </div>
                         </td>
                         <td className="px-4 py-2 text-right text-foreground">{r.closes}</td>
                         <td className="px-4 py-2 text-right text-muted-foreground">
-                          <div>{r.closeRate}</div>
+                          <div className="text-foreground">{tasa(r.cierre.sobreAsistidas)}</div>
                           <div className="text-3xs text-muted-foreground/80">
-                            {r.closes} de {r.liveSC}
+                            {r.cierre.ventas} de {r.cierre.asistidas} asistidas
                           </div>
                         </td>
                         <td className="px-4 py-2 text-right text-foreground">{formatCurrency(r.revenue)}</td>
@@ -887,9 +902,10 @@ function VentasMetricasCompleta() {
                 </table>
               </div>
               <p className="text-xs text-muted-foreground mt-2">
-                Tasa de asistencia = asistencias / llamadas agendadas del periodo (las citas futuras o sin marcar
-                cuentan en el denominador y no se asumen como no-show). Tasa de cierre = cierres / asistencias del
-                periodo.
+                Asistencia = asistidas / (asistidas + no presentadas). Cierre = ventas con closer / asistidas.
+                {metrics.cierre.ventasSinCita > 0
+                  ? ` ${metrics.cierre.ventasSinCita} de ${metrics.cierre.ventas} ventas no tienen la cita enlazada.`
+                  : ''}
               </p>
             </div>
           )}

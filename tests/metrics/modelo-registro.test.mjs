@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { conObjetivoDelNegocio } from '../../lib/metrics/tipo-negocio.ts'
 import test from 'node:test'
 import { calcularEstado, calcularVariacion, esMejora, medir, textoObjetivo } from '../../lib/metrics/modelo.ts'
 import {
@@ -229,7 +230,8 @@ test('facturación contratada y cash collected son métricas separadas', () => {
 test('el texto del objetivo se lee según su tipo', () => {
   assert.equal(textoObjetivo(buscarMetrica('cash_roas')), '≥ 2')
   assert.equal(textoObjetivo(buscarMetrica('speed_to_lead')), '≤ 5')
-  assert.equal(textoObjetivo(buscarMetrica('show_rate')), '65% – 70%')
+  assert.equal(textoObjetivo(conObjetivoDelNegocio(buscarMetrica('show_rate'), 'b2c')), '≥ 50%')
+  assert.equal(textoObjetivo(buscarMetrica('show_rate')), null)
   assert.equal(textoObjetivo(buscarMetrica('ctr')), null)
 })
 

@@ -12,6 +12,8 @@ import { buildContactTimeline, type TimelineEvent } from '@/lib/contact-timeline
 import { cuentaComoVenta } from '@/lib/analytics'
 import { parseAccountIds } from '@/lib/meta/accounts'
 import { metodoDePlan } from '@/lib/metrics/agregados'
+import { medirAsistencia, medirCierre, type CitaTasa, type VentaTasa } from '@/lib/metrics/tasas-ventas'
+import { fetchAllRows } from '@/lib/supabase/paginate'
 import { getMetricDefinition as lookupMetricDefinition } from '@/lib/ai/metrics/registry'
 import {
   searchKnowledge as buscarKnowledgeChunks,
@@ -561,12 +563,56 @@ export async function comparePeriods(ctx: ToolContext, current: Period, previous
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// getTasasVentas — asistencia y cierre del CRM con la regla única. El embudo de anuncios solo trae
+// conteos de campaña (sin no presentadas), así que no puede dar la misma asistencia que las pantallas.
+// Lectura fallida = `null`, nunca cero.
+// ─────────────────────────────────────────────────────────────────────────────
+export async function getTasasVentas(
+  { tenantId, sb }: ToolContext,
+  period: Period
+): Promise<{ asistencia: number | null; cierre: number | null }> {
+  const desde = period.from || '1970-01-01'
+  const hasta = (period.to || '2999-12-31').slice(0, 10)
+  const [citas, ventas] = await Promise.all([
+    fetchAllRows<CitaTasa>(() =>
+      sb
+        .from('appointments')
+        .select('id, status, appointment_datetime, offered')
+        .eq('tenant_id', tenantId)
+        .gte('appointment_datetime', desde)
+        .lte('appointment_datetime', `${hasta}T23:59:59.999Z`)
+        .order('id')
+    ),
+    fetchAllRows<VentaTasa & Parameters<typeof metodoDePlan>[0] & { status: string }>(() =>
+      sb
+        .from('sales')
+        .select('id, closer_id, appointment_id, status, reservation_completed_at, payment_plans(method)')
+        .eq('tenant_id', tenantId)
+        .gte('sale_date', desde)
+        .lte('sale_date', hasta)
+        .order('id')
+    ),
+  ])
+  const citasOk = !citas.error && !citas.truncated
+  const activas = ventas.rows.filter((s) => cuentaComoVenta({ ...s, payment_plan_method: metodoDePlan(s) }))
+  return {
+    asistencia: citasOk ? medirAsistencia(citas.rows).valor : null,
+    cierre: citasOk && !ventas.error && !ventas.truncated ? medirCierre(citas.rows, activas).sobreAsistidas : null,
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // analyzeFunnelChange — Root Cause Analysis determinista: descompone el funnel completo entre
 // dos periodos y señala en qué ETAPA está el mayor movimiento relativo, para que el agente no
 // diga "las ventas bajaron" sino "el show rate cayó del 67% al 49%, el resto se mantuvo estable".
 // ─────────────────────────────────────────────────────────────────────────────
 export async function analyzeFunnelChange(ctx: ToolContext, current: Period, previous: Period) {
-  const [now, prev] = await Promise.all([getFunnel(ctx, current), getFunnel(ctx, previous)])
+  const [now, prev, tasasNow, tasasPrev] = await Promise.all([
+    getFunnel(ctx, current),
+    getFunnel(ctx, previous),
+    getTasasVentas(ctx, current),
+    getTasasVentas(ctx, previous),
+  ])
   // Un fallo de lectura en cualquiera de los dos periodos NO es un cero: construir el análisis
   // de causa raíz sobre datos parciales inventaría en qué etapa "cambió" el funnel.
   if (now.error || prev.error) {
@@ -582,8 +628,8 @@ export async function analyzeFunnelChange(ctx: ToolContext, current: Period, pre
       now: now.pctConversionVSL ?? null,
       previous: prev.pctConversionVSL ?? null,
     },
-    { stage: '% show up (llamadas/agendas)', now: now.pctShowUp ?? null, previous: prev.pctShowUp ?? null },
-    { stage: '% de cierre (cierres/llamadas)', now: now.pctCierre ?? null, previous: prev.pctCierre ?? null },
+    { stage: 'Asistencia (CRM)', now: tasasNow.asistencia, previous: tasasPrev.asistencia },
+    { stage: 'Cierre sobre asistidas (CRM)', now: tasasNow.cierre, previous: tasasPrev.cierre },
     { stage: 'ROAS', now: now.roas ?? null, previous: prev.roas ?? null },
   ]
   const withDelta = stages
@@ -649,7 +695,7 @@ export async function compareClosers({ tenantId, sb }: ToolContext, period: Peri
   const [{ data: appointments }, { data: sales }, { data: users }] = await Promise.all([
     sb
       .from('appointments')
-      .select('closer_id, ai_call_score, status, appointment_datetime')
+      .select('closer_id, ai_call_score, status, appointment_datetime, offered')
       .eq('tenant_id', tenantId)
       .not('closer_id', 'is', null)
       .gte('appointment_datetime', period.from || '1970-01-01')
@@ -657,7 +703,9 @@ export async function compareClosers({ tenantId, sb }: ToolContext, period: Peri
       .limit(3000),
     sb
       .from('sales')
-      .select('closer_id, gross_amount, status, sale_date, reservation_completed_at, payment_plans(method)')
+      .select(
+        'closer_id, appointment_id, gross_amount, status, sale_date, reservation_completed_at, payment_plans(method)'
+      )
       .eq('tenant_id', tenantId)
       .not('closer_id', 'is', null)
       .gte('sale_date', period.from || '1970-01-01')
@@ -669,15 +717,23 @@ export async function compareClosers({ tenantId, sb }: ToolContext, period: Peri
   const nameById = new Map((users || []).map((u) => [u.id as string, u.full_name as string]))
   const byCloser = new Map<
     string,
-    { llamadas: number; scoreSum: number; scoreCount: number; ventas: number; ingresos: number }
+    {
+      citas: CitaTasa[]
+      vendidas: VentaTasa[]
+      scoreSum: number
+      scoreCount: number
+      ventas: number
+      ingresos: number
+    }
   >()
   const ensure = (id: string) => {
-    if (!byCloser.has(id)) byCloser.set(id, { llamadas: 0, scoreSum: 0, scoreCount: 0, ventas: 0, ingresos: 0 })
+    if (!byCloser.has(id))
+      byCloser.set(id, { citas: [], vendidas: [], scoreSum: 0, scoreCount: 0, ventas: 0, ingresos: 0 })
     return byCloser.get(id)!
   }
-  for (const a of (appointments || []) as Array<{ closer_id: string; ai_call_score: number | null; status: string }>) {
+  for (const a of (appointments || []) as Array<CitaTasa & { closer_id: string; ai_call_score: number | null }>) {
     const e = ensure(a.closer_id)
-    e.llamadas++
+    e.citas.push(a)
     if (a.ai_call_score !== null) {
       e.scoreSum += a.ai_call_score
       e.scoreCount++
@@ -685,6 +741,7 @@ export async function compareClosers({ tenantId, sb }: ToolContext, period: Peri
   }
   for (const s of (sales || []) as Array<{
     closer_id: string
+    appointment_id?: string | null
     gross_amount: number
     status: string
     reservation_completed_at?: string | null
@@ -693,6 +750,7 @@ export async function compareClosers({ tenantId, sb }: ToolContext, period: Peri
     if (!cuentaComoVenta(conMetodo(s))) continue
     const e = ensure(s.closer_id)
     e.ventas++
+    e.vendidas.push(s)
     e.ingresos += s.gross_amount || 0
   }
 
@@ -700,11 +758,16 @@ export async function compareClosers({ tenantId, sb }: ToolContext, period: Peri
     period,
     closers: Array.from(byCloser.entries()).map(([id, v]) => ({
       closer: nameById.get(id) || id,
-      llamadas: v.llamadas,
+      llamadas: v.citas.length,
       score_medio_llamada: v.scoreCount > 0 ? v.scoreSum / v.scoreCount : null,
       ventas: v.ventas,
       ingresos: v.ingresos,
-      close_rate: v.llamadas > 0 ? (v.ventas / v.llamadas) * 100 : null,
+      asistencia: medirAsistencia(v.citas).valor,
+      ...(({ sobreAsistidas, sobreAgendas, sobreOfertas }) => ({
+        cierre_sobre_asistidas: sobreAsistidas,
+        cierre_sobre_agendas: sobreAgendas,
+        cierre_sobre_ofertas: sobreOfertas,
+      }))(medirCierre(v.citas, v.vendidas)),
     })),
   }
 }

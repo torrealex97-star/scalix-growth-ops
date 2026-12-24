@@ -1,7 +1,16 @@
 # Bloque 1 — Fichas de cambio: métricas y sistema visual
 
-Preparado el 2026-12-24. **Nada construido: todas esperan el sí del dueño.** Evidencia: INSPECTED en código y una lectura
-agregada de producción. Las cifras de las imágenes son inventadas.
+Preparado y **aprobado entero el 2026-12-24**. Publicarlo en producción necesita su propio sí. Las cifras de las imágenes
+son inventadas.
+
+| Ficha                               | Estado                                                                                           |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------ |
+| M-02, M-03, M-04                    | Construidas y TESTED con el test de cuadre (`tests/metrics/cuadre-tasas.test.mjs`). Sin publicar |
+| M-05, M-01, M-06 (una sola tarjeta) | Pendientes                                                                                       |
+
+**Encontrado al construir:** la pestaña Métricas de Agendas filtraba las ventas por fecha sin pedir la fecha a la base de
+datos. Con cualquier periodo elegido, los cierres de cada closer salían a cero. Corregido. Además contaba como cierre las
+reservas sin completar, contra `docs/MONEY.md` D8.
 
 ## M-01 · Sistema visual base
 

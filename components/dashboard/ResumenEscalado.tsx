@@ -186,7 +186,11 @@ export function ResumenEscalado({ tenant, desde, hasta }: { tenant: string; desd
           nota="Cuotas de ventas anteriores"
         />
         <Cifra titulo="Agendas" valor={med(a.agendas, (n) => formatNumber(n))} nota="Sin canceladas" />
-        <Cifra titulo="Show rate" valor={med(a.show_rate, (n) => formatPercent(n, 0))} nota="Asistidas / agendadas" />
+        <Cifra
+          titulo="Asistencia"
+          valor={med(a.show_rate, (n) => formatPercent(n, 0))}
+          nota="Asistidas / (asistidas + no presentadas)"
+        />
       </Grupo>
 
       <Grupo titulo="Embudo de pago (Meta → web)">

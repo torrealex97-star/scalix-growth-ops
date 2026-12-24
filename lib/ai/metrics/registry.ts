@@ -97,8 +97,10 @@ const METRIC_REGISTRY: Record<string, MetricDefinition> = {
   },
   close_rate: {
     name: 'Close Rate',
-    definition: '% de llamadas/reuniones atendidas que terminan en venta.',
-    formula: 'cierres / llamadas atendidas × 100',
+    definition: '% de llamadas asistidas que terminan en venta. Es el cierre principal.',
+    formula: 'ventas activas con closer / llamadas asistidas × 100',
+    notes:
+      'Hay otras dos: sobre agendas ya pasadas (canceladas incluidas) y sobre ofertas (solo si la oferta está marcada en el 80 % de las asistidas). Di siempre sobre qué se mide.',
     source: 'sales, appointments',
   },
   lead_to_sale_rate: {

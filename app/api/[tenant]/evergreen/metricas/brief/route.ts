@@ -6,6 +6,7 @@ import { coberturaMarcado } from '@/lib/metrics/agregados'
 import { entradasDiagnostico, entradasSalud } from '@/lib/metrics/entradas'
 import { diagnosticarCuelloBotella, evaluarEscalado } from '@/lib/metrics/cuello-botella'
 import { calcularSalud } from '@/lib/metrics/salud'
+import { leerTipoNegocio } from '@/lib/metrics/tipo-negocio'
 import { construirBrief } from '@/lib/metrics/brief'
 import { depurarPorFiabilidad } from '@/lib/metrics/fiabilidad'
 import { alertaCalidadDato, alertaKpi, type Alerta } from '@/lib/metrics/alertas'
@@ -86,11 +87,15 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     volumenBase: consulta.agregados.agendas?.valor ?? null,
   }
 
+  const tipoNegocio = leerTipoNegocio(contexto?.tipoNegocio)
   const marcado = coberturaMarcado(consulta.citas, periodo)
   // Lo provisional (asistencia sin marcar, muestra mínima) no se diagnostica ni alerta: se dice aparte.
-  const { fiables: metricas, provisionales } = depurarPorFiabilidad(entradasDiagnostico(consulta.agregados), marcado)
+  const { fiables: metricas, provisionales } = depurarPorFiabilidad(
+    entradasDiagnostico(consulta.agregados, tipoNegocio),
+    marcado
+  )
   const diagnostico = diagnosticarCuelloBotella(metricas, config)
-  const salud = calcularSalud(entradasSalud(consulta.agregados))
+  const salud = calcularSalud(entradasSalud(consulta.agregados, tipoNegocio))
 
   // Las alertas de KPI salen de las mismas métricas, no de un segundo cálculo: si se recalcularan aquí,
   // el panel podría avisar de algo que el diagnóstico no ve.
@@ -293,6 +298,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
 
   return NextResponse.json({
     periodo,
+    tipoNegocio,
     brief,
     objetivos,
     prevision,

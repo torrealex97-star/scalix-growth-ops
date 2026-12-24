@@ -2,9 +2,12 @@
 
 import { CalendarCheck } from 'lucide-react'
 import type { SetterAgendaRow } from '@/lib/analytics'
+import { useTipoNegocio } from '@/lib/hooks/useTipoNegocio'
+import { COLOR_TASA, estadoAsistencia } from '@/lib/metrics/tasas-ventas'
 import { formatNumber, formatPercent } from '@/lib/utils'
 
 export function SetterAgendas({ rows }: { rows: SetterAgendaRow[] }) {
+  const tipoNegocio = useTipoNegocio()
   const withData = rows.filter((r) => r.total > 0)
   return (
     <div className="dashboard-card p-5">
@@ -31,8 +34,8 @@ export function SetterAgendas({ rows }: { rows: SetterAgendaRow[] }) {
                   {r.showRate === null ? (
                     <span className="text-amber-400">sin marcar</span>
                   ) : (
-                    <span className={r.showRate >= 60 ? 'text-emerald-400' : 'text-muted-foreground'}>
-                      {formatPercent(r.showRate, 0)} show
+                    <span className={COLOR_TASA[estadoAsistencia(r.showRate, tipoNegocio)]}>
+                      {formatPercent(r.showRate, 0)} asistencia
                     </span>
                   )}
                   {r.sinResolver > 0 ? (

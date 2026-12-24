@@ -7,22 +7,18 @@ test('la analítica del embudo calcula los % del periodo con numerador y denomin
 
   // Comparativa de equipo: los % salen de las mismas etapas del embudo y del periodo filtrado.
   assert.match(page, /const funnel = buildPeriodFunnel\(\[\], appts, pSales, true, range\)/)
-  assert.match(page, /bookedSC > 0 \? pct\(liveSC, bookedSC\) : '—'/)
-  assert.match(page, /liveSC > 0 \? pct\(closes, liveSC\) : '—'/)
-  assert.doesNotMatch(page, /closeRate: '—'/)
-  assert.match(page, /\{r\.liveSC\} de \{r\.bookedSC\}/)
-  assert.match(page, /\{r\.closes\} de \{r\.liveSC\}/)
+  assert.match(page, /asistencia: funnel\.asistencia/)
+  assert.match(page, /cierre: funnel\.cierre/)
+  // Las tasas salen de la regla única: la página no divide asistencias entre agendas por su cuenta.
+  assert.doesNotMatch(page, /liveSalesCalls \/ metrics\.bookedSalesCalls/)
+  assert.doesNotMatch(page, /pct\((liveSC|closes|metrics\.closes|metrics\.liveSalesCalls),/)
 
-  // El embudo enseña la caída entre pasos consecutivos y no la oculta con activityOnly.
-  assert.match(page, /metrics\.liveSalesCalls \/ metrics\.bookedSalesCalls/)
   assert.match(page, /metrics\.offers \/ metrics\.liveSalesCalls/)
-  assert.match(page, /metrics\.closes \/ metrics\.offers/)
   assert.doesNotMatch(page, /<ConnectedFunnel[\s\S]{0,120}activityOnly/)
 
-  // Las tasas antes fijas en «—» se calculan con los cierres del periodo.
-  assert.match(page, /value=\{pct\(metrics\.closes, metrics\.offers\)\}/)
-  assert.match(page, /value=\{pct\(metrics\.closes, metrics\.liveSalesCalls\)\}/)
-  assert.match(page, /value=\{pct\(metrics\.closes, metrics\.bookedSalesCalls\)\}/)
+  // Tres cierres, en el orden aprobado: asistidas, agendas y ofertas.
+  const orden = ['Cierre sobre asistidas', 'Cierre sobre agendas', 'Cierre sobre ofertas'].map((t) => page.indexOf(t))
+  assert.ok(orden[0] > 0 && orden[0] < orden[1] && orden[1] < orden[2], String(orden))
 })
 
 test('«Qué responde la gente» respeta el rango de fechas y la persona del filtro de la página', () => {

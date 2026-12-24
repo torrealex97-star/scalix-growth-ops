@@ -492,7 +492,7 @@ export default function ProspectingPage() {
                 title="Depósitos"
                 value={fmtNum(kpis.depositos)}
                 icon={Wallet}
-                description={`% de cierre: ${fmtPct(kpis.pctClose)}`}
+                description={`% sobre citas: ${fmtPct(kpis.pctClose)}`}
               />
             </div>
           </div>

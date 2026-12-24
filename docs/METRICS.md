@@ -64,6 +64,24 @@ la función/tabla indicada aquí — no reimplementar el cálculo.
 - **Ratios derivados**: "Cobros/LSC" (÷ Live Sales Calls), "Cobros/BSC"
   (÷ Booked Sales Calls).
 
+## 5 bis. Asistencia y cierre — regla única
+
+Código: `lib/metrics/tasas-ventas.ts`. Ninguna pantalla lo recalcula; `tests/metrics/cuadre-tasas.test.mjs` compara
+embudo, panel de growth, Unit Economics, agendas por persona y Mi día con los mismos datos.
+
+- **Asistencia** = asistidas / (asistidas + no presentadas). Canceladas, reprogramadas y sin marcar no cuentan. Al lado se
+  enseñan las pasadas sin marcar.
+- **Objetivo de asistencia**: mínimo del 50 % en B2C y del 70 % en B2B, según Ajustes → Tipo de negocio. Sin tipo elegido no
+  hay objetivo ni color.
+- **Cierre sobre asistidas** = ventas / asistidas. Es el principal.
+- **Cierre sobre agendas** = ventas / agendas cuya hora ya pasó, canceladas incluidas y reprogramadas fuera.
+- **Cierre sobre ofertas** = ventas / ofertas presentadas, solo si la oferta está marcada en al menos el 80 % de las
+  asistidas. Si no, «—» con el motivo.
+- **Ventas**: activas y con closer (`cuentaComoVenta`). Se avisa de las que no tienen la cita enlazada.
+
+El embudo de anuncios (`lib/ads/funnel.ts`) trabaja con conteos de campaña, sin no presentadas: sus porcentajes son pasos
+del embudo, no la asistencia del equipo.
+
 ## 6. CAC y LTV — Unit Economics
 
 - **Clientes**: **contactos únicos** (`contact_id` distinto) con al menos una

@@ -7,6 +7,7 @@
 // POR QUÉ IMPORTA QUE ESTÉ AQUÍ Y NO EN LA PANTALLA. Si cada pantalla decidiera a qué nivel de la
 // jerarquía pertenece el CAC, dos pantallas darían dos diagnósticos distintos con los mismos datos.
 
+import { conObjetivoDelNegocio, type TipoNegocio } from './tipo-negocio'
 import type { EntradaMetrica, NivelDiagnostico } from './cuello-botella'
 import type { DimensionSalud } from './salud'
 import type { Agregados } from './agregados'
@@ -93,13 +94,12 @@ export const INVESTIGAR_POR_METRICA: Record<string, string[]> = {
  *
  * EL BUG QUE ESTO EVITA, y era grande: el registro declara los objetivos de cuatro formas distintas
  * (`minimo`, `maximo`, `rango` y `ninguno`), pero solo TRES métricas tienen un `target` escalar. Leer
- * únicamente `def.target` dejaba fuera el Show Rate —que va por rango 65-70— y con él a cualquier
- * métrica de rango futura: el motor de cuello de botella habría mirado tres métricas de veinte y no
+ * únicamente `def.target` dejaba fuera a cualquier métrica que vaya por rango: el motor de cuello de botella habría mirado tres métricas de veinte y no
  * habría fallado, simplemente no habría diagnosticado nada. Un motor que calla no se distingue de un
  * negocio sano.
  *
  * Para un rango, el objetivo relevante es el EXTREMO QUE DUELE: el suelo si más es mejor, el techo si
- * menos es mejor. Estar por encima de 70 en Show Rate no es un problema que haya que arreglar.
+ * menos es mejor. Quedarse por encima del suelo no es un problema que haya que arreglar.
  */
 export function objetivoDe(def: {
   targetType?: string
@@ -126,12 +126,13 @@ export function objetivoDe(def: {
  * Solo entran las métricas que están en `NIVEL_POR_METRICA`: una métrica sin nivel no se puede ordenar
  * en la jerarquía, y colocarla "donde sea" produciría un diagnóstico que depende del orden del objeto.
  */
-export function entradasDiagnostico(agregados: Agregados): EntradaMetrica[] {
+export function entradasDiagnostico(agregados: Agregados, tipo: TipoNegocio | null = null): EntradaMetrica[] {
   const entradas: EntradaMetrica[] = []
   for (const [key, medicion] of Object.entries(agregados)) {
     const nivel = NIVEL_POR_METRICA[key]
     if (!nivel) continue
-    const def = buscarMetrica(key)
+    const base = buscarMetrica(key)
+    const def = base && conObjetivoDelNegocio(base, tipo)
     entradas.push({
       key,
       nombre: def?.name ?? key,
@@ -150,9 +151,12 @@ export function entradasDiagnostico(agregados: Agregados): EntradaMetrica[] {
 }
 
 /** Agrupa las mediciones por dimensión de salud, listas para `calcularSalud`. */
-export function entradasSalud(agregados: Agregados): Partial<Record<DimensionSalud, EntradaMetrica[]>> {
+export function entradasSalud(
+  agregados: Agregados,
+  tipo: TipoNegocio | null = null
+): Partial<Record<DimensionSalud, EntradaMetrica[]>> {
   const porDimension: Partial<Record<DimensionSalud, EntradaMetrica[]>> = {}
-  for (const entrada of entradasDiagnostico(agregados)) {
+  for (const entrada of entradasDiagnostico(agregados, tipo)) {
     const dimension = DIMENSION_POR_METRICA[entrada.key]
     if (!dimension) continue
     ;(porDimension[dimension] ??= []).push(entrada)

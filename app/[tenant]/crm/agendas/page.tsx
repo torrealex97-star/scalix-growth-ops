@@ -78,6 +78,10 @@ import {
 import { appointmentLeadScore } from '@/lib/appointments/lead-score'
 import { resolveAppointmentLeadOrigin } from '@/lib/appointments/lead-origin'
 import { patronContiene } from '@/lib/search/like'
+import { cuentaComoVenta } from '@/lib/analytics'
+import { metodoDePlan } from '@/lib/metrics/agregados'
+import { medirAsistencia, medirCierre } from '@/lib/metrics/tasas-ventas'
+import { useTipoNegocio } from '@/lib/hooks/useTipoNegocio'
 import { useParamUrl } from '@/lib/hooks/useParamUrl'
 import {
   collectMetaAttributionSignals,
@@ -200,6 +204,8 @@ export default function AppointmentsPage() {
       setWeekStart(startOfDay(new Date()))
     }
   }, [])
+
+  const tipoNegocio = useTipoNegocio()
 
   // Filters
   const [statusFilter, setStatusFilter] = useParamUrl<string>('estado', 'all')
@@ -422,7 +428,9 @@ export default function AppointmentsPage() {
     // importes del tenant entero (§17/§49 — también las fugas indirectas).
     let salesQuery = supabase
       .from('sales')
-      .select('id, contact_id, appointment_id, closer_id, setter_id, status, gross_amount')
+      .select(
+        'id, contact_id, appointment_id, closer_id, setter_id, status, gross_amount, sale_date, reservation_completed_at, payment_plans(method)'
+      )
       .eq('tenant_id', tenantId)
     if (scopeColab.tipo === 'collaborator') {
       const contactIdsVentas = await contactIdsDeScope(supabase, tenantId, scopeColab)
@@ -476,7 +484,7 @@ export default function AppointmentsPage() {
       }
     }
     setUsers(usersRes.data ?? [])
-    setSales((salesRes.data as Sale[]) ?? [])
+    setSales((salesRes.data as unknown as Sale[]) ?? [])
     setLoading(false)
   }, [sesion, tenantId, fetchCloserConflicts, fetchDevueltos, fetchMetaAttributionCatalog])
 
@@ -794,7 +802,9 @@ export default function AppointmentsPage() {
     return appointments.filter((a) => {
       if (onlyDuplicates && !duplicateIds.has(a.id)) return false
       if (onlyFollowUp && !a.needs_followup) return false
-      if (statusFilter !== 'all' && a.status !== statusFilter) return false
+      if (statusFilter === 'sin_marcar') {
+        if (medirAsistencia([a]).sinMarcar === 0) return false
+      } else if (statusFilter !== 'all' && a.status !== statusFilter) return false
       if (channelFilter === 'instagram' && a.utm_source !== 'instagram-setting') return false
       if (channelFilter === 'facebook' && a.utm_source !== 'facebook-setting') return false
       if (channelFilter === 'other' && ['instagram-setting', 'facebook-setting'].includes(a.utm_source || ''))
@@ -1042,15 +1052,15 @@ export default function AppointmentsPage() {
   const computeSetterMetrics = (source: AppointmentWithRelations[]) =>
     setters.map((u) => {
       const agendas = source.filter((a) => a.setter_id === u.id)
-      const attendance = summarizeAttendance(agendas)
-      const shows = attendance.attended
-      const noShows = attendance.noShows
+      const asistencia = medirAsistencia(agendas)
+      const shows = asistencia.asistidas
+      const noShows = asistencia.noPresentadas
       const programadas = agendas.filter((a) => {
         const category = getAppointmentCategory(a.status, hasPurchased(a))
         return category === 'programada' || category === 'confirmada'
       }).length
       const seguimientos = agendas.filter((a) => a.needs_followup).length
-      const showRate = attendance.showRate
+      const showRate = asistencia.valor
       return {
         id: u.id,
         name: u.full_name,
@@ -1066,23 +1076,30 @@ export default function AppointmentsPage() {
   const computeCloserMetrics = (apptSource: AppointmentWithRelations[], salesSource: Sale[]) =>
     closers.map((u) => {
       const asignadas = apptSource.filter((a) => a.closer_id === u.id)
-      const showsAtendidos = summarizeAttendance(asignadas).attended
+      const ventasCloser = salesSource.filter(
+        (s) =>
+          s.closer_id === u.id &&
+          cuentaComoVenta({ ...s, payment_plan_method: metodoDePlan(s as { payment_plans?: unknown }) })
+      )
+      const cierre = medirCierre(asignadas, ventasCloser)
+      const showsAtendidos = cierre.asistidas
       const programadas = asignadas.filter((a) => {
         const category = getAppointmentCategory(a.status, hasPurchased(a))
         return category === 'programada' || category === 'confirmada'
       }).length
       const seguimientos = asignadas.filter((a) => a.needs_followup).length
-      const ventasCloser = salesSource.filter((s) => s.closer_id === u.id && s.status === 'active')
       const cierres = ventasCloser.length
       const ingresos = ventasCloser.reduce((sum, s) => sum + (s.gross_amount || 0), 0)
-      const closeRate = showsAtendidos > 0 ? (cierres / showsAtendidos) * 100 : null
       return {
         id: u.id,
         name: u.full_name,
         asignadas: asignadas.length,
         showsAtendidos,
         cierres,
-        closeRate,
+        closeRate: cierre.sobreAsistidas,
+        closeRateAgendas: cierre.sobreAgendas,
+        closeRateOfertas: cierre.sobreOfertas,
+        motivoOfertas: cierre.motivoOfertas,
         ingresos,
         programadas,
         seguimientos,
@@ -1685,6 +1702,7 @@ export default function AppointmentsPage() {
               </SelectTrigger>
               <SelectContent className="bg-card border-border">
                 <SelectItem value="all">Todos los estados</SelectItem>
+                <SelectItem value="sin_marcar">Pasadas sin marcar</SelectItem>
                 {Object.entries(STATUS_LABELS).map(([v, l]) => (
                   <SelectItem key={v} value={v}>
                     {l}
@@ -2285,6 +2303,8 @@ export default function AppointmentsPage() {
           closerMetrics={closerMetrics}
           prevCloserMetrics={prevCloserMetrics}
           hasPrevPeriod={hasPrevPeriod}
+          tipoNegocio={tipoNegocio}
+          sinMarcar={medirAsistencia(metricsAppointments).sinMarcar}
         />
       )}
 

@@ -202,6 +202,13 @@ const CONTRATOS: Record<string, Omit<DefinicionVersionada, keyof DefinicionMetri
     lineage: { fuentes: ['appointments'], dependeDe: ['agendas'] },
   },
   close_rate_llamadas: {
+    version: 2,
+    grain: 'period',
+    ventanaMaduracionDias: VENTANA_MARCADO_HUMANO,
+    muestraMinima: MUESTRA_MINIMA_RATIO,
+    lineage: { fuentes: ['appointments', 'sales'], dependeDe: ['agendas', 'ventas'] },
+  },
+  close_rate_agendas: {
     version: 1,
     grain: 'period',
     ventanaMaduracionDias: VENTANA_MARCADO_HUMANO,
@@ -209,7 +216,7 @@ const CONTRATOS: Record<string, Omit<DefinicionVersionada, keyof DefinicionMetri
     lineage: { fuentes: ['appointments', 'sales'], dependeDe: ['agendas', 'ventas'] },
   },
   close_rate_ofertas: {
-    version: 1,
+    version: 2,
     grain: 'period',
     ventanaMaduracionDias: VENTANA_MARCADO_HUMANO,
     muestraMinima: MUESTRA_MINIMA_RATIO,

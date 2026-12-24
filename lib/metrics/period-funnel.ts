@@ -2,6 +2,7 @@ import { cuentaComoVenta, leadDate } from '@/lib/analytics'
 import { isAttended, isCancelled, isNoShow } from '@/lib/appointments/status'
 import { canonicalizeLeads, canonicalizeAppointments } from '@/lib/canonical/dedup'
 import { inPeriod, type PeriodRange } from '@/lib/filters/period'
+import { medirAsistencia, medirCierre } from '@/lib/metrics/tasas-ventas'
 import { resolverOferta } from '@/lib/metrics/oferta'
 import type { ContactRow, SaleRow } from '@/lib/unit-economics'
 
@@ -62,6 +63,9 @@ export function buildPeriodFunnel(
       return acc
     }, {}),
     asistencias: attended.length,
+    /** Tasas de la regla única: ninguna pantalla las recalcula con los conteos de arriba. */
+    asistencia: medirAsistencia(booked, now),
+    cierre: medirCierre(booked, active, now),
     cierres: active.length,
     facturacion: active.reduce((sum, s) => sum + Number(s.gross_amount ?? 0), 0),
     offers: offers.filter((o) => o.valor === true).length,

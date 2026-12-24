@@ -23,6 +23,9 @@ export type SaleRow = {
   gross_amount: number | string | null
   status: string
   contact_id: string | null
+  /** Quien cerró y la cita de la que salió. Sin pedirlos no hay tasa de cierre. */
+  closer_id?: string | null
+  appointment_id?: string | null
   sale_date?: string | null
   payment_plan_method?: string | null
   reservation_completed_at?: string | null
