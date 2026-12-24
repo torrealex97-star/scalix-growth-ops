@@ -135,7 +135,7 @@ export default function PaymentsPipelinePage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-600/20">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-600/20">
             <Wallet className="h-5 w-5 text-brand-400" aria-hidden />
           </div>
           <div>

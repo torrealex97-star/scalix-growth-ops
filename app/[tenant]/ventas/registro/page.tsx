@@ -413,7 +413,12 @@ export default function SalesPage() {
 
       {/* Filters */}
       <div className="flex flex-wrap gap-3 items-center">
-        <SearchBox value={search} onChange={setSearch} placeholder="Nombre, email o teléfono…" />
+        <SearchBox
+          value={search}
+          onChange={setSearch}
+          placeholder="Nombre, email o teléfono…"
+          className="w-full sm:w-72"
+        />
 
         {esColab ? (
           <SelectorMes value={mesColab} onChange={setMesColab} />
@@ -444,7 +449,7 @@ export default function SalesPage() {
         )}
 
         <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="w-40 bg-card border-border">
+          <SelectTrigger className="w-full sm:w-40" aria-label="Estado">
             <SelectValue placeholder="Estado" />
           </SelectTrigger>
           <SelectContent className="bg-card border-border">
@@ -509,7 +514,7 @@ export default function SalesPage() {
 
         {!esColab && (
           <Select value={productFilter} onValueChange={setProductFilter}>
-            <SelectTrigger className="w-44 bg-card border-border">
+            <SelectTrigger className="w-full sm:w-44" aria-label="Producto">
               <SelectValue placeholder="Producto" />
             </SelectTrigger>
             <SelectContent className="bg-card border-border">

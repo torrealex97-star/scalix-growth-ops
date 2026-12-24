@@ -229,7 +229,6 @@ export function InstallmentsMorosidadView() {
             const v = c.venta
             const href = ficha(v.contactId)
             const debe = c.estado === 'vencida' || c.estado === 'pendiente'
-            const total = v.cuotas.length
             return (
               <FilaFicha key={c.id} href={href}>
                 <td className="max-w-64 p-3">
@@ -239,7 +238,7 @@ export function InstallmentsMorosidadView() {
                     detalle={
                       c.vigilada
                         ? `${v.producto} · cuota del alumno con ${v.financiera ?? 'la financiera'}`
-                        : `${v.producto} · cuota ${c.numero}${total > 1 ? ` · ${total} en total` : ''}`
+                        : `${v.producto} · cuota ${c.numero}`
                     }
                   />
                 </td>
@@ -283,7 +282,7 @@ export function InstallmentsMorosidadView() {
                   )}
                 </td>
                 <td className="p-3 text-right">
-                  {debe && <RegistrarIntento ventaId={v.id} onGuardado={(i) => anotar(v.id, i)} />}
+                  {debe && v.propia && <RegistrarIntento ventaId={v.id} onGuardado={(i) => anotar(v.id, i)} />}
                 </td>
                 <td className="w-12 p-3 text-right">
                   <MenuFila

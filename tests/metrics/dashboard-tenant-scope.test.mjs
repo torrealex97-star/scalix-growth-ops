@@ -21,6 +21,7 @@ for (const page of pages) {
     const source = readFileSync(new URL(`../../app/[tenant]/${page}/page.tsx`, import.meta.url), 'utf8')
     const ast = ts.createSourceFile('page.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
     let batch
+    let suelta
     function visit(node) {
       if (
         ts.isCallExpression(node) &&
@@ -28,10 +29,12 @@ for (const page of pages) {
         node.getText(ast).includes('supabase')
       )
         batch ??= node
+      // Una página con una sola lectura directa la espera sin Promise.all.
+      if (ts.isAwaitExpression(node) && node.expression.getText(ast).startsWith('supabase')) suelta ??= node.expression
       ts.forEachChild(node, visit)
     }
     visit(ast)
-    assert.ok(batch, 'page must have its data query batch')
+    assert.ok(batch ?? suelta, 'page must have its data query batch')
     for (const tenantId of ['tenant-a', 'tenant-b']) {
       let requests = 0
       const supabase = createClient('https://example.supabase.co', 'public-test-key', {
@@ -57,7 +60,7 @@ for (const page of pages) {
         'FINANCE_QUERY_ROW_CAP',
         'sesion',
         'cancelar',
-        `return ${batch.getText(ast)}`
+        `return ${batch ? batch.getText(ast) : `Promise.all([${suelta.getText(ast)}])`}`
       )
       const responses = await run(supabase, tenantId, 49999, { userId: 'user-fixture' }, new AbortController())
       assert.ok(requests > 0)

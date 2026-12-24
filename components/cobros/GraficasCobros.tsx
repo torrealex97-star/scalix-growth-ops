@@ -98,38 +98,40 @@ export function QueEntraCadaMes({ ventas, hoy }: { ventas: VentaCartera[]; hoy: 
       {vacio ? (
         <p className="m-auto py-12 text-sm text-muted-foreground">Ni cobros ni cuotas en estos seis meses.</p>
       ) : (
-        <div className="mt-4 h-56 flex-1">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={datos} margin={{ top: 6, right: 4, bottom: 0, left: 0 }}>
-              <defs>
-                {SERIES.map((s) => (
-                  <Degradado key={s.clave} id={`${s.clave}${id}`} color={s.color} barra />
-                ))}
-              </defs>
-              <Rejilla />
-              <EjeX dataKey="mes" interval={0} />
-              <EjeY width={62} tickCount={4} tickFormatter={(v) => enEje(formatCurrency(Number(v)))} />
-              <Globo
-                barras
-                formato={(v) => formatCurrency(v)}
-                colores={Object.fromEntries(SERIES.map((s) => [s.nombre, s.color]))}
-              />
-              {SERIES.map((s, i) => (
-                <Bar
-                  key={s.clave}
-                  dataKey={s.clave}
-                  name={s.nombre}
-                  stackId="mes"
-                  fill={`url(#${s.clave}${id})`}
-                  stroke="hsl(var(--card))"
-                  strokeWidth={1}
-                  radius={i === SERIES.length - 1 ? [4, 4, 0, 0] : 0}
-                  maxBarSize={56}
-                  isAnimationActive={false}
+        <div className="relative mt-4 min-h-56 flex-1">
+          <div className="absolute inset-0">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={datos} margin={{ top: 6, right: 4, bottom: 0, left: 0 }}>
+                <defs>
+                  {SERIES.map((s) => (
+                    <Degradado key={s.clave} id={`${s.clave}${id}`} color={s.color} barra />
+                  ))}
+                </defs>
+                <Rejilla />
+                <EjeX dataKey="mes" interval={0} />
+                <EjeY width={62} tickCount={4} tickFormatter={(v) => enEje(formatCurrency(Number(v)))} />
+                <Globo
+                  barras
+                  formato={(v) => formatCurrency(v)}
+                  colores={Object.fromEntries(SERIES.map((s) => [s.nombre, s.color]))}
                 />
-              ))}
-            </BarChart>
-          </ResponsiveContainer>
+                {SERIES.map((s, i) => (
+                  <Bar
+                    key={s.clave}
+                    dataKey={s.clave}
+                    name={s.nombre}
+                    stackId="mes"
+                    fill={`url(#${s.clave}${id})`}
+                    stroke="hsl(var(--card))"
+                    strokeWidth={1}
+                    radius={i === SERIES.length - 1 ? [4, 4, 0, 0] : 0}
+                    maxBarSize={56}
+                    isAnimationActive={false}
+                  />
+                ))}
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
         </div>
       )}
     </section>
