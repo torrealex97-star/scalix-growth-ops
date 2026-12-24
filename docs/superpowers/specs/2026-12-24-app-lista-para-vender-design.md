@@ -430,7 +430,9 @@ Cada cambio se presenta así, en lenguaje llano:
 Condición del dueño: imagen antes de cada cambio visual y estilo Vercel.
 
 **Fuentes.** Geist, el sistema de Vercel para interfaces de producto (`vercel.com/geist`), para color, letra y
-componentes; y su skill oficial `web-design-guidelines` para revisar foco, formularios, contraste y móvil.
+componentes. Tres skills de Vercel, instaladas en `.claude/skills/`, para el trabajo: `building-components` al diseñar
+cada componente, `web-design-guidelines` al revisar foco, formularios, contraste y móvil, y
+`vercel-react-best-practices` al construir, para que no vaya más lenta. Si una choca con `CLAUDE.md`, manda `CLAUDE.md`.
 `vercel.com/design.md` no se aplica a la app: el propio documento la reserva para informes y páginas firmadas por
 Vercel, no para interfaces. Se toma el criterio visual; no el logotipo ni la marca de Vercel.
 
