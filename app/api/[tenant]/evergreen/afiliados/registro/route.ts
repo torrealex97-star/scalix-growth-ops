@@ -1,15 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { generateUniqueTrackingCode } from '@/lib/tracking'
-import { crearContratoEquipo } from '@/lib/contracts/team-contract'
 import type { AffiliateFormField } from '@/lib/types/database'
 
 // Columnas propias de affiliate_profiles; cualquier otro campo del formulario va a `extra`.
 const PROFILE_KEYS = ['instagram', 'audience_size', 'niche', 'source', 'motivation'] as const
 
 // Registro PÚBLICO de afiliados con ALTA AUTOMÁTICA.
-// Crea el usuario (rol affiliate) con su código de tracking = affiliate_code, aplica el % de
-// comisión por defecto del programa y le envía invitación por email para crear su contraseña.
+// Crea el usuario (rol affiliate) con su código de tracking = affiliate_code y le envía
+// invitación por email para crear su contraseña.
 export async function POST(req: NextRequest, { params }: { params: Promise<{ tenant: string }> }) {
   const { tenant } = await params
   try {
@@ -47,16 +46,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       return { ok: !error, error: error?.message }
     }
 
-    // 1) Config del programa (campos + % por defecto + mensaje)
+    // 1) Config del programa (campos + mensaje)
     const { data: settings } = await supabase
       .from('affiliate_program_settings')
-      .select('default_commission_percent, success_message, form_fields')
+      .select('success_message, form_fields')
       .eq('id', 1)
       .eq('tenant_id', tenantId)
       .maybeSingle()
 
     const fields = ((settings?.form_fields as AffiliateFormField[] | null) ?? []).filter((f) => f.enabled)
-    const commissionPct = Number(settings?.default_commission_percent ?? 20)
 
     const str = (k: string) => (typeof body[k] === 'string' ? (body[k] as string).trim() : '')
     const fullName = str('full_name')
@@ -162,7 +160,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
         phone: str('phone') || null,
         tracking_code: code,
         affiliate_code: code,
-        default_affiliate_commission_percent: commissionPct,
       },
       { onConflict: 'id' }
     )
@@ -202,8 +199,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       console.error('[afiliados/registro] no se pudo guardar el perfil de afiliado:', affiliateProfileErr.message)
 
     // 7-c) PERFIL DE COLABORADOR (migración 20260918150000): identidad estructurada
-    // del colaborador (UUID + código + estado). Nace 'active' y, si el contrato
-    // (7-d) se envía bien, pasa a 'pending_contract' hasta la firma. Idempotente:
+    // del colaborador (UUID + código + estado). Nace 'pending_contract' y se activa
+    // al firmar. Idempotente:
     // si ya existía, no se pisa nada.
     // Sin esta fila el afiliado no tiene scope de colaborador (lib/collaborators/scope.ts) ni
     // carril de ledger correcto: sus ventas se atribuirían al carril equivocado o a ninguno.
@@ -213,8 +210,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
         user_id: invited.user.id,
         code,
         name: fullName,
-        status: 'active',
-        default_commission_percent: commissionPct,
+        status: 'pending_contract',
+        // Se acuerda con cada persona: null es «sin pactar», nunca un % general.
+        default_commission_percent: null,
       },
       { onConflict: 'tenant_id,user_id' }
     )
@@ -235,51 +233,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       )
     }
 
-    // 7d) CADENA AUTOMÁTICA DEL CONTRATO (hallazgo E2E 19-sep): el alta pública
-    // también deja el contrato de equipo creado y enviado — estado
-    // 'pending_contract', activación definitiva al FIRMAR. No bloquea el alta:
-    // si falla, el perfil queda 'active' como hasta ahora y el admin envía el
-    // contrato manualmente desde Contratos › Equipo.
-    let contratoEnviado = false
-    const contrato = await crearContratoEquipo({
-      sb: supabase,
-      tenantId,
-      userId: invited.user.id,
-      createdBy: null,
-      baseUrl: siteUrl,
-      roleKey: 'affiliate',
-      affiliatePercent: commissionPct,
-    })
-    if (contrato.ok) {
-      if (contrato.estado === 'enviado' || contrato.estado === 'ya_enviado') {
-        contratoEnviado = contrato.estado === 'enviado'
-        const { error } = await supabase
-          .from('collaborator_profiles')
-          .update({ status: 'pending_contract' })
-          .eq('tenant_id', tenantId)
-          .eq('user_id', invited.user.id)
-        if (error) console.error('[afiliados/registro] no se pudo marcar pending_contract:', error.message)
-      } else if (contrato.estado === 'ya_firmado') {
-        // Ya tiene un contrato firmado: nace directamente activo.
-        const { error } = await supabase
-          .from('collaborator_profiles')
-          .update({ status: 'active' })
-          .eq('tenant_id', tenantId)
-          .eq('user_id', invited.user.id)
-        if (error) console.error('[afiliados/registro] no se pudo marcar active:', error.message)
-      }
-    }
+    // El contrato NO se envía aquí: lleva el % y todavía no se ha pactado (MONEY.md D11). Dirección lo
+    // pone en la persona y lo envía desde Contratos › Equipo; al firmarlo, la ficha pasa a 'active'.
 
     // 8) Asignación a la campaña del enlace (si venía una)
     await assignToCampaign(invited.user.id)
 
     const baseMessage = settings?.success_message || '¡Listo! Revisa tu email para crear tu contraseña.'
-    let mensaje = campaign
+    const mensaje = campaign
       ? `¡Listo! Te has dado de alta y quedas asignado a la campaña "${campaign.name}". Revisa tu email para crear tu contraseña.`
       : baseMessage
-    if (contratoEnviado && contrato.emailed) {
-      mensaje += ' También te hemos enviado el contrato de colaboración para que lo firmes.'
-    }
     return NextResponse.json({ ok: true, message: mensaje })
   } catch (err) {
     return NextResponse.json({ error: String(err) }, { status: 500 })

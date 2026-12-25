@@ -53,11 +53,12 @@ test('el alta admin de colaboradores encadena el contrato y pasa a pending_contr
   assert.match(src, /No bloquea el alta/)
 })
 
-test('el registro público de afiliados encadena el contrato igual que el alta admin', () => {
+test('el registro público no inventa un % ni envía un contrato sin pactarlo (D11)', () => {
   const src = read('app/api/[tenant]/evergreen/afiliados/registro/route.ts')
-  assert.match(src, /crearContratoEquipo/)
-  assert.match(src, /pending_contract/)
-  assert.match(src, /affiliatePercent: commissionPct/)
+  assert.match(src, /default_commission_percent: null/)
+  assert.match(src, /status: 'pending_contract'/)
+  assert.doesNotMatch(src, /crearContratoEquipo/)
+  assert.doesNotMatch(src, /\?\? 20/)
 })
 
 test('el POST de colaboradores define status (regresión #83: el TDZ rompía todo el alta)', () => {

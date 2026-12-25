@@ -168,7 +168,11 @@ export function EmbudoCinta({ etapas }: { etapas: EtapaCinta[] }) {
             <dt className={`order-2 text-foreground sm:text-sm ${etapas.length > 4 ? 'text-3xs' : 'text-xs'}`}>
               {e.nombre}
             </dt>
-            <dd className="order-1 text-xl font-bold tabular-nums text-foreground">{formatNumber(e.valor)}</dd>
+            <dd
+              className={`order-1 font-bold tabular-nums text-foreground ${etapas.length > 4 ? 'text-xl max-sm:text-sm' : 'text-xl'}`}
+            >
+              {formatNumber(e.valor)}
+            </dd>
             <dd
               className={`order-3 text-2xs sm:text-xs ${e.aviso ? '' : 'text-muted-foreground'}`}
               style={e.aviso ? { color: TONO.ambar } : undefined}

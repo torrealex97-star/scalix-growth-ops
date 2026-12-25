@@ -1,16 +1,16 @@
 'use client'
 
-import { EmptyState } from '@/components/ui/empty-state'
 import { Skeleton } from '@/components/ui/skeleton'
 
 import { useEffect, useMemo, useState } from 'react'
 import { useTenantId } from '@/lib/tenant-context'
 import { metodoDePlan } from '@/lib/metrics/agregados'
 import { createClient } from '@/lib/supabase/client'
-import { KPICard } from '@/components/os/DashboardKPICard'
-import { PhoneCall } from 'lucide-react'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Persona, Tabla } from '@/components/cobros/tabla'
+import { Aviso, EmbudoCinta, PrimerPaso, Tarjeta } from '@/components/marketing/graficas'
 import { lastNMonths, monthLabel, cuentaComoVenta } from '@/lib/analytics'
-import { formatCurrency, formatNumber } from '@/lib/utils'
+import { formatCurrency, formatNumber, formatPercent } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { KPIReportPanel } from '@/components/kpi/KPIReportPanel'
@@ -42,6 +42,7 @@ type SaleRow = {
   sale_date: string | null
 }
 
+const ROLES: Record<string, string> = { setter: 'Setter', cold_caller: 'Cold caller', triager: 'Triaje' }
 const PROSPECTING_ROLES = new Set(['setter', 'cold_caller', 'triager'])
 
 function nowYm() {
@@ -56,7 +57,7 @@ const num = (data: Record<string, unknown>, key: string) => Number(data?.[key]) 
 const safeDiv = (a: number, b: number): number | null => (b ? a / b : null)
 
 function fmtPct(v: number | null): string {
-  return v !== null ? `${(v * 100).toFixed(1)}%` : '—'
+  return formatPercent(v === null ? null : v * 100, 0)
 }
 
 function fmtNum(v: number | null): string {
@@ -116,7 +117,6 @@ type MemberRow = {
   depositos: number
   netRevenue: number
   pctResponse: number | null
-  pctConvo: number | null
   pctBooked: number | null
   nrPerHr: number | null
 }
@@ -277,44 +277,25 @@ export default function ProspectingPage() {
     [personAttributedSales]
   )
 
-  const daysInMonth = useMemo(() => {
-    const [y, m] = ym.split('-').map(Number)
-    return new Date(y, m, 0).getDate()
-  }, [ym])
-
   const kpis = useMemo(() => {
     const a = globalAgg
     const pctValid = safeDiv(a.leadsValidos, a.leadsAsignados)
-    const intentosPerDay = safeDiv(a.intentos, daysInMonth)
     const intentosPerHr = safeDiv(a.intentos, a.horas)
-    const pctResponse = safeDiv(a.respuestas, a.intentos)
-    const pctConvo = safeDiv(a.conversaciones, a.respuestas)
-    const pctOffer = safeDiv(a.ofertas, a.conversaciones)
-    const pctBooked = safeDiv(a.citas, a.ofertas)
-    const pctClose = safeDiv(a.depositos, a.citas)
     const nrPerHr = safeDiv(totalNetRevenue, a.horas)
     return {
       horas: a.horas,
       leadsAsignados: a.leadsAsignados,
-      leadsValidos: a.leadsValidos,
       pctValid,
       intentos: a.intentos,
-      intentosPerDay,
       intentosPerHr,
       respuestas: a.respuestas,
-      pctResponse,
       conversaciones: a.conversaciones,
-      pctConvo,
-      ofertas: a.ofertas,
-      pctOffer,
       citas: a.citas,
-      pctBooked,
       depositos: a.depositos,
-      pctClose,
       netRevenue: totalNetRevenue,
       nrPerHr,
     }
-  }, [globalAgg, daysInMonth, totalNetRevenue])
+  }, [globalAgg, totalNetRevenue])
 
   // Leaderboard por miembro
   const memberRows = useMemo<MemberRow[]>(() => {
@@ -342,13 +323,12 @@ export default function ProspectingPage() {
         depositos: agg.depositos,
         netRevenue: nr,
         pctResponse: safeDiv(agg.respuestas, agg.intentos),
-        pctConvo: safeDiv(agg.conversaciones, agg.respuestas),
-        pctBooked: safeDiv(agg.citas, agg.ofertas || agg.conversaciones),
+        pctBooked: safeDiv(agg.citas, agg.conversaciones),
         nrPerHr: safeDiv(nr, agg.horas),
       })
     }
 
-    return rows.sort((a, b) => b.intentos - a.intentos)
+    return rows.sort((a, b) => b.citas - a.citas || b.intentos - a.intentos)
   }, [prospectingReports, roleUsers, netRevenueBySetter])
 
   const hasData = filteredReports.length > 0
@@ -358,192 +338,157 @@ export default function ProspectingPage() {
     [roleUsers, prospectingUserIds]
   )
 
+  const de = (a: number, b: number, texto: string) => (b ? `${fmtPct(a / b)} ${texto}` : 'Sin datos')
+  const etapas = [
+    { nombre: 'Intentos', valor: kpis.intentos, detalle: 'Total' },
+    {
+      nombre: 'Responden',
+      valor: kpis.respuestas,
+      detalle: de(kpis.respuestas, kpis.intentos, 'contesta'),
+    },
+    {
+      nombre: 'Conversan',
+      valor: kpis.conversaciones,
+      detalle: de(kpis.conversaciones, kpis.respuestas, 'sigue'),
+    },
+    { nombre: 'Citas', valor: kpis.citas, detalle: de(kpis.citas, kpis.conversaciones, 'agenda') },
+    { nombre: 'Depósitos', valor: kpis.depositos, detalle: de(kpis.depositos, kpis.citas, 'paga') },
+  ]
+  const filas = personId === 'all' ? memberRows : memberRows.filter((r) => r.userId === personId)
+  const maximo = Math.max(1, ...memberRows.map((r) => r.citas))
+
   return (
     <div className="dashboard-surface space-y-5">
-      {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2">
-            <PhoneCall className="w-6 h-6 text-brand-400" />
-            <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">Prospección</h1>
-          </div>
-          <p className="text-muted-foreground text-sm mt-1">
-            Outreach y actividad diaria de setters, cold callers y triagers
-          </p>
+          <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">Prospección</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Cuánto contacta cada persona y cuántas citas saca</p>
         </div>
-
-        <div className="flex flex-wrap items-end gap-3">
-          <Button onClick={() => setKpiModalOpen(true)}>
-            <Plus className="w-4 h-4 mr-2" />
-            KPI de hoy
-          </Button>
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="text-muted-foreground text-xs">Persona</span>
-            <select
-              value={personId}
-              onChange={(e) => setPersonId(e.target.value)}
-              className="bg-background border border-border rounded-lg px-3 py-1.5 text-foreground focus:outline-none focus:border-brand-500"
-            >
-              <option value="all">Toda la empresa</option>
+        <div className="flex flex-wrap items-center gap-3">
+          <Select value={personId} onValueChange={setPersonId}>
+            <SelectTrigger className="w-44" aria-label="Persona">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Todo el equipo</SelectItem>
               {selectablePeople.map((u) => (
-                <option key={u.id} value={u.id}>
+                <SelectItem key={u.id} value={u.id}>
                   {u.full_name}
-                </option>
+                </SelectItem>
               ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="text-muted-foreground text-xs">Mes</span>
-            <select
-              value={ym}
-              onChange={(e) => setYm(e.target.value)}
-              className="bg-background border border-border rounded-lg px-3 py-1.5 text-foreground focus:outline-none focus:border-brand-500"
-            >
+            </SelectContent>
+          </Select>
+          <Select value={ym} onValueChange={setYm}>
+            <SelectTrigger className="w-32" aria-label="Mes">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
               {monthOptions.map((m) => (
-                <option key={m} value={m}>
+                <SelectItem key={m} value={m}>
                   {monthLabel(m)}
-                </option>
+                </SelectItem>
               ))}
-            </select>
-          </label>
+            </SelectContent>
+          </Select>
+          <Button onClick={() => setKpiModalOpen(true)}>
+            <Plus /> KPI de hoy
+          </Button>
         </div>
       </div>
 
       {loadError || reportError ? (
-        <div role="alert" className="dashboard-card p-6">
-          No se pudo cargar la fuente completa. No se muestran totales parciales.
-          <button className="ml-3 underline" onClick={() => setRetry((n) => n + 1)}>
-            Reintentar
-          </button>
+        <div role="alert">
+          <Aviso
+            titulo="No se ha podido cargar la actividad"
+            accion={
+              <Button variant="outline" onClick={() => setRetry((n) => n + 1)}>
+                Reintentar
+              </Button>
+            }
+          >
+            No se enseñan totales a medias.
+          </Aviso>
         </div>
       ) : loading || reportsLoading ? (
-        <div className="space-y-6">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {[...Array(8)].map((_, i) => (
-              <Skeleton key={i} className="h-32 border border-border" />
-            ))}
-          </div>
-          <Skeleton className="h-64 border border-border" />
+        <div className="space-y-5">
+          <Skeleton className="h-56" />
+          <Skeleton className="h-48" />
         </div>
       ) : !hasData ? (
-        <EmptyState
-          icon={PhoneCall}
-          title="Aún no hay reportes de KPI diarios"
-          description={'El equipo los rellena en "KPI Diario".'}
-          className="py-24 dashboard-card [&>p]:max-w-none"
-        />
+        <PrimerPaso
+          titulo={personId === 'all' ? 'Nadie ha rellenado su KPI este mes' : 'No ha rellenado su KPI este mes'}
+          accion={<Button onClick={() => setKpiModalOpen(true)}>Rellenar el de hoy</Button>}
+        >
+          Esta pantalla se hace con el KPI diario de setters, cold callers y triaje.
+        </PrimerPaso>
       ) : (
         <>
-          {/* KPIs globales */}
-          <div>
-            <h2 className="text-xs uppercase tracking-wider text-muted-foreground mb-3">
-              Actividad de {monthLabel(ym)}
-            </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <KPICard title="Horas" value={fmtNum(kpis.horas)} />
-              <KPICard
-                title="Leads asignados"
-                value={fmtNum(kpis.leadsAsignados)}
-                description={`Válidos: ${fmtNum(kpis.leadsValidos)} (${fmtPct(kpis.pctValid)})`}
-              />
-              <KPICard
-                title="Intentos"
-                value={fmtNum(kpis.intentos)}
-                description={`${fmtNum(kpis.intentosPerDay)}/día · ${fmtNum(kpis.intentosPerHr)}/h`}
-              />
-              <KPICard
-                title="Respuestas"
-                value={fmtNum(kpis.respuestas)}
-                description={`% Response: ${fmtPct(kpis.pctResponse)}`}
-              />
-              <KPICard
-                title="Conversaciones"
-                value={fmtNum(kpis.conversaciones)}
-                description={`% Convo: ${fmtPct(kpis.pctConvo)}`}
-              />
-              <KPICard
-                title="Ofertas"
-                value={fmtNum(kpis.ofertas)}
-                description={`% de oferta: ${fmtPct(kpis.pctOffer)}`}
-              />
-              <KPICard
-                title="Citas agendadas"
-                value={fmtNum(kpis.citas)}
-                description={`% agendadas: ${fmtPct(kpis.pctBooked)}`}
-              />
-              <KPICard
-                title="Depósitos"
-                value={fmtNum(kpis.depositos)}
-                description={`% sobre citas: ${fmtPct(kpis.pctClose)}`}
-              />
-            </div>
-          </div>
-
-          {/* Net Revenue + NR/Hr */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <KPICard
-              title="Net Revenue"
-              value={formatCurrency(kpis.netRevenue)}
-              description="Ventas activas atribuidas al equipo de prospección"
-            />
-            <KPICard
-              title="NR / Hr"
-              value={kpis.nrPerHr !== null ? formatCurrency(kpis.nrPerHr) : '—'}
-              description="Net revenue por hora invertida"
-            />
-          </div>
-
-          {/* Leaderboard */}
-          <div className="dashboard-card p-5">
-            <h3 className="text-sm font-semibold text-foreground mb-4">Leaderboard de prospección</h3>
-            {memberRows.length === 0 ? (
-              <p className="text-sm text-muted-foreground py-6 text-center">Sin datos por miembro este mes.</p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="text-left text-muted-foreground text-xs uppercase tracking-wider border-b border-border">
-                      <th className="py-2 pr-4">Miembro</th>
-                      <th className="py-2 pr-4">Rol</th>
-                      <th className="py-2 pr-4">Horas</th>
-                      <th className="py-2 pr-4">Intentos</th>
-                      <th className="py-2 pr-4">Respuestas</th>
-                      <th className="py-2 pr-4">% Response</th>
-                      <th className="py-2 pr-4">Convos</th>
-                      <th className="py-2 pr-4">% Convo</th>
-                      <th className="py-2 pr-4">Citas</th>
-                      <th className="py-2 pr-4">% agendadas</th>
-                      <th className="py-2 pr-4">NR/Hr</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {memberRows.map((row) => (
-                      <tr
-                        key={row.userId}
-                        className={`border-b border-border/50 text-foreground ${
-                          personId !== 'all' && row.userId === personId ? 'bg-brand-500/10' : ''
-                        }`}
-                      >
-                        <td className="py-2.5 pr-4 font-medium text-foreground">{row.name}</td>
-                        <td className="py-2.5 pr-4 text-muted-foreground capitalize">
-                          {row.roleKey.replace('_', ' ')}
-                        </td>
-                        <td className="py-2.5 pr-4">{fmtNum(row.horas)}</td>
-                        <td className="py-2.5 pr-4">{fmtNum(row.intentos)}</td>
-                        <td className="py-2.5 pr-4">{fmtNum(row.respuestas)}</td>
-                        <td className={`py-2.5 pr-4 font-medium text-foreground`}>{fmtPct(row.pctResponse)}</td>
-                        <td className="py-2.5 pr-4">{fmtNum(row.conversaciones)}</td>
-                        <td className={`py-2.5 pr-4 font-medium text-foreground`}>{fmtPct(row.pctConvo)}</td>
-                        <td className="py-2.5 pr-4">{fmtNum(row.citas)}</td>
-                        <td className={`py-2.5 pr-4 font-medium text-foreground`}>{fmtPct(row.pctBooked)}</td>
-                        <td className="py-2.5 pr-4">{row.nrPerHr !== null ? formatCurrency(row.nrPerHr) : '—'}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+          <Tarjeta titulo="Del intento al depósito" nota={monthLabel(ym)}>
+            <EmbudoCinta etapas={etapas} />
+          </Tarjeta>
+          <dl className="grid grid-cols-2 gap-x-6 gap-y-4 px-1 sm:grid-cols-4">
+            {[
+              ['Horas', fmtNum(kpis.horas), `${fmtNum(kpis.intentosPerHr)} intentos por hora`],
+              [
+                'Leads recibidos',
+                fmtNum(kpis.leadsAsignados),
+                kpis.leadsAsignados ? `${fmtPct(kpis.pctValid)} válidos` : 'Sin apuntar',
+              ],
+              ['Vendido con sus citas', formatCurrency(kpis.netRevenue), 'Precio total, no lo cobrado'],
+              [
+                'Vendido por hora',
+                kpis.nrPerHr !== null ? formatCurrency(kpis.nrPerHr) : '—',
+                'Entre las horas apuntadas',
+              ],
+            ].map(([titulo, valor, detalle]) => (
+              <div key={titulo}>
+                <dt className="text-xs text-muted-foreground">{titulo}</dt>
+                <dd className="mt-0.5 text-lg font-semibold tabular-nums text-foreground">{valor}</dd>
+                <dd className="text-xs text-muted-foreground">{detalle}</dd>
               </div>
-            )}
-          </div>
+            ))}
+          </dl>
+          <Tabla
+            columnas={[
+              'Persona',
+              'Citas',
+              'Intentos',
+              'Le responden',
+              'Conversaciones',
+              'Acaban en cita',
+              'Vendido por hora',
+            ]}
+            minimo="min-w-[880px]"
+          >
+            {filas.map((row) => (
+              <tr key={row.userId} className="border-b border-border/50 last:border-0">
+                <td className="max-w-56 p-3">
+                  <Persona href={null} nombre={row.name} detalle={ROLES[row.roleKey] ?? row.roleKey} />
+                </td>
+                <td className="p-3">
+                  <span className="flex items-center gap-3">
+                    <span className="w-8 font-medium tabular-nums text-foreground">{fmtNum(row.citas)}</span>
+                    <span className="h-1.5 w-24 overflow-hidden rounded-full bg-muted" aria-hidden>
+                      <span
+                        className="block h-full rounded-full bg-brand-500"
+                        style={{ width: `${(row.citas / maximo) * 100}%` }}
+                      />
+                    </span>
+                  </span>
+                </td>
+                <td className="p-3 tabular-nums">
+                  {fmtNum(row.intentos)}
+                  {row.horas > 0 && (
+                    <span className="block text-xs text-muted-foreground">en {fmtNum(row.horas)} h</span>
+                  )}
+                </td>
+                <td className="p-3 tabular-nums">{fmtPct(row.pctResponse)}</td>
+                <td className="p-3 tabular-nums">{fmtNum(row.conversaciones)}</td>
+                <td className="p-3 tabular-nums">{fmtPct(row.pctBooked)}</td>
+                <td className="p-3 tabular-nums">{row.nrPerHr !== null ? formatCurrency(row.nrPerHr) : '—'}</td>
+              </tr>
+            ))}
+          </Tabla>
         </>
       )}
 

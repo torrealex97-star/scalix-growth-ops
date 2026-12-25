@@ -53,7 +53,7 @@ export function normalizarCanal<T extends string | null | undefined>(valor: T): 
 // salía como «typeform» y todo lead de una colaboradora como «tiktok». Estas etiquetas se descartan al
 // elegir canal y se usa el toque (utm_source), que es la evidencia de adquisición.
 //
-// La lista está medida en producción (10-dic-2026, subcuenta Women Digital Closer): no lleva valores
+// La lista está medida en producción (10-dic-2026): no lleva valores
 // que nadie escribe ni que existan en la tabla. Conteo sobre `contact_attributions` primarias:
 //   ghl 50 · ghl_import 129 · typeform 115 · calendly (webhook y reserva) · manual (alta en la app)
 //   admin_override 3 (reasignación desde el CRM) · CRM UI 2 · test 4 · host del formulario LeadConnector 1

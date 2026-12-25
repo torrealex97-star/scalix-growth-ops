@@ -8,7 +8,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { Building2, ImageUp, Loader2, Save, Trash2 } from 'lucide-react'
+import { ImageUp, Loader2, Save, Trash2 } from 'lucide-react'
+import { Aviso } from '@/components/marketing/graficas'
 import { toast } from 'sonner'
 import { useTenant, useTenantBranding, useTenantId } from '@/lib/tenant-context'
 import { BusinessContextCard } from '@/components/settings/BusinessContextCard'
@@ -52,6 +53,8 @@ export default function EmpresaSettingsPage() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [logoSaving, setLogoSaving] = useState(false)
+  const [fallo, setFallo] = useState(false)
+  const [intento, setIntento] = useState(0)
 
   useEffect(() => {
     const sb = createClient()
@@ -60,12 +63,13 @@ export default function EmpresaSettingsPage() {
       .eq('id', 1)
       .eq('tenant_id', tenantId)
       .maybeSingle()
-      .then(({ data }) => {
+      .then(({ data, error }) => {
+        setFallo(!!error)
         if (data)
           setC({ ...EMPTY, ...Object.fromEntries(Object.entries(data).map(([k, v]) => [k, v ?? ''])) } as Company)
         setLoading(false)
       })
-  }, [tenantId])
+  }, [tenantId, intento])
 
   const set = (k: keyof Company) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setC((prev) => ({ ...prev, [k]: e.target.value }))
@@ -142,18 +146,27 @@ export default function EmpresaSettingsPage() {
 
   return (
     <div className="space-y-6 max-w-2xl">
-      <div className="flex items-center gap-3">
-        <div className="w-10 h-10 rounded-lg bg-indigo-500/10 flex items-center justify-center">
-          <Building2 className="w-5 h-5 text-indigo-400" />
-        </div>
-        <div>
-          <h1 className="text-2xl font-bold text-foreground">Datos de empresa</h1>
-          <p className="text-muted-foreground text-sm">
-            Se mapean automáticamente en los contratos ({'{{empresa}}'}, {'{{cif}}'}, {'{{empresa_direccion}}'},{' '}
-            {'{{representante}}'}), en los emails y en los contenidos que genera la IA.
-          </p>
-        </div>
+      <div>
+        <h1 className="text-2xl font-bold text-foreground">Datos de empresa</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Se ponen solos en los contratos, los correos y lo que escribe la IA
+        </p>
       </div>
+
+      {fallo && (
+        <div role="alert">
+          <Aviso
+            titulo="No se han podido cargar los datos"
+            accion={
+              <Button variant="outline" onClick={() => setIntento((n) => n + 1)}>
+                Reintentar
+              </Button>
+            }
+          >
+            Hasta entonces no se puede guardar, para no borrar los que ya tengas.
+          </Aviso>
+        </div>
+      )}
 
       <section className="rounded-lg border border-border bg-card/50 p-6" aria-labelledby="tenant-logo-title">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
@@ -220,7 +233,7 @@ export default function EmpresaSettingsPage() {
           <p className="text-xs text-muted-foreground">Aparece al final del email de envío del contrato.</p>
         </div>
         <div className="flex justify-end pt-2">
-          <Button onClick={save} disabled={saving}>
+          <Button onClick={save} disabled={saving || fallo}>
             {saving ? (
               <>
                 <Loader2 className="w-4 h-4 mr-2 animate-spin" />
