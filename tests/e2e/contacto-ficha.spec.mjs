@@ -71,11 +71,9 @@ test.describe('Ficha de contacto — actividad, datos y campos personalizados', 
     await page.goto(`/${tenant}/crm/contactos`)
     await expect(page.getByRole('button', { name: 'Nuevo contacto' })).toBeVisible()
 
-    // El dropdown de campos es hover-only (group-hover): hover sobre el trigger del filtro
-    // (el que muestra el label de la def activa) despliega el menú con las defs.
-    const triggerFiltro = page.locator('div.group > button', { hasText: 'Campos' }).first()
-    await triggerFiltro.hover()
-    const opcion = page.locator('div.group div.absolute button', { hasText: 'E2E Campo Texto' }).first()
+    // El filtro se abre pulsando (Popover), no al pasar el ratón: así funciona igual con el dedo.
+    await page.locator('button[aria-haspopup="dialog"]', { hasText: 'Campos' }).click()
+    const opcion = page.locator('[data-radix-popper-content-wrapper] button', { hasText: 'E2E Campo Texto' }).first()
     await opcion.click()
 
     // Refetch tras el filtro: el contacto fixture debe aparecer.
