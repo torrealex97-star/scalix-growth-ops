@@ -317,7 +317,8 @@ cuota de un cliente que luego dejaba de pagar quedaba lista para liquidar.
 - **Lo cerrado deja de reclamarse en todas partes** (`lib/payments/ventas-cerradas.ts`): recobro, avisos de alumnos y
   auditoría financiera, no solo Morosidad.
 - Sin calendario, la decisión caduca a los **7 días** y el caso vuelve a revisión. Una venta de menos de 7 días aún no entra.
-- Decide solo quien gestiona cobros (`canManagePayments`), comprobado en el servidor. Vive en
+- Decide y añade notas o intentos de cobro solo quien gestiona cobros (`canManagePayments`: administración, dirección y
+  cobros), comprobado en el servidor y en la RLS. Si cambian esos roles, cambian los dos. Vive en
   `lib/payments/revision-cobro.ts`; se guarda en `payment_follow_ups`, donde manda la última revisión.
 
 ---

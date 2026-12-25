@@ -15,7 +15,7 @@ qué ha sucedido».
 ## Por rol
 
 - **CEO, director y cobros:** entran por «Por revisar» y deciden.
-- **Manager:** ve qué se decidió y registra intentos; no decide.
+- **Manager:** ve qué se decidió y los intentos; no decide ni anota (decisión del dueño, 25-dic-2026).
 - **Closer, setter y colaboradora:** no entran en Finanzas; en Pagos ven la última nota de sus ventas.
 
 Reglas del dinero: `docs/MONEY.md` D15.

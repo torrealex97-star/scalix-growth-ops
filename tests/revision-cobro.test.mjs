@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 
+import { PERMISSIONS } from '../lib/auth/permissions.ts'
 import { cuotasDeMorosidad, enLista, situacionDeVenta } from '../lib/payments/cartera.ts'
 import { auditarIntegridad } from '../lib/finance/integrityAudit.ts'
 import {
@@ -85,13 +86,28 @@ test('una cuota que vence después de decidir vuelve a revisión', () => {
   assert.equal(cubierta(decide('mas_tarde', '2026-12-10'), '2026-12-20', hoy), false)
 })
 
-test('solo revisa quien gestiona los cobros, y lo comprueba el servidor', () => {
+test('solo anota y revisa quien gestiona los cobros: servidor, base de datos y botones', () => {
   const s = readFileSync(
     new URL('../app/api/[tenant]/evergreen/sales/[id]/follow-ups/route.ts', import.meta.url),
     'utf8'
   )
-  assert.match(s, /revision !== undefined[\s\S]{0,200}canManagePayments[\s\S]{0,200}status: 403/)
+  const post = s.slice(s.indexOf('export async function POST'))
+  const veto = post.search(/canManagePayments[\s\S]{0,200}status: 403/)
+  assert.ok(veto > 0 && veto < post.indexOf('await req.json()'), 'se comprueba antes de leer la nota')
   assert.match(s, /pareceRevision\(texto\)[\s\S]{0,200}status: 400/)
+  const leer = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
+  const roles = ['admin', 'director', 'cobros']
+  const sql = leer('supabase/migrations/20261225210000_notas_de_cobro_quien_anota.sql')
+  assert.ok(sql.includes(`IN (${roles.map((r) => `'${r}'`).join(', ')})`), 'la base de datos usa los mismos roles')
+  assert.deepEqual(
+    ['admin', 'director', 'manager', 'closer', 'setter', 'cobros', 'csm', 'affiliate', 'marketing'].filter((r) =>
+      PERMISSIONS.canManagePayments(r)
+    ),
+    roles
+  )
+  assert.match(leer('components/finanzas/InstallmentsMorosidadView.tsx'), /puedeMarcar && <RegistrarIntento/)
+  assert.match(leer('app/[tenant]/ventas/pagos/page.tsx'), /puedeAnotar \? \{ texto: 'Registrar intento'/)
+  assert.match(leer('app/[tenant]/ventas/registro/[id]/page.tsx'), /\{puedeAnotar && \(/)
 })
 
 test('sin calendario, lo que se sigue reclamando vuelve a revisión a los 7 días; cerrar el caso es definitivo', () => {

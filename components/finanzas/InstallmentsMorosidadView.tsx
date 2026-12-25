@@ -312,7 +312,7 @@ export function InstallmentsMorosidadView() {
                       ¿Qué ha pasado?
                     </Button>
                   ) : (
-                    debe && v.propia && <RegistrarIntento ventaId={v.id} onGuardado={(i) => anotar(v.id, i)} />
+                    debe && puedeMarcar && <RegistrarIntento ventaId={v.id} onGuardado={(i) => anotar(v.id, i)} />
                   )}
                 </td>
                 <td className="w-12 p-3 text-right">

@@ -56,6 +56,7 @@ import type {
   SaleStatus,
   CommissionRule,
 } from '@/lib/types/database'
+import { PERMISSIONS, type AppRole } from '@/lib/auth/permissions'
 import { useSesion, useTenant, useTenantId } from '@/lib/tenant-context'
 
 type AppointmentCallInfo = {
@@ -560,6 +561,7 @@ export default function SaleDetailPage() {
   )
 
   // Aprobar cuotas en revisión (plan personalizado): mismo alcance que payments/mark (cobros incluido).
+  const puedeAnotar = !!sesion && (sesion.isSuperAdmin || PERMISSIONS.canManagePayments(sesion.rol as AppRole))
   const canApproveReview = isAdminOrDirector || userRole === 'cobros'
 
   const isReservation = sale?.payment_plans?.method === 'reserva'
@@ -1325,20 +1327,22 @@ export default function SaleDetailPage() {
 
         {/* Historial */}
         <TabsContent value="seguimiento" className="mt-4 space-y-4">
-          <div className="dashboard-card p-4 space-y-3">
-            <Label className="text-xs text-muted-foreground">Añadir nota de seguimiento</Label>
-            <Textarea
-              value={newNote}
-              onChange={(e) => setNewNote(e.target.value)}
-              placeholder="Ej: hablé con el cliente, promete pagar el viernes..."
-              className="bg-muted border-border min-h-[80px]"
-            />
-            <div className="flex justify-end">
-              <Button onClick={handleAddNote} disabled={savingNote || !newNote.trim()}>
-                {savingNote ? 'Guardando...' : 'Añadir nota'}
-              </Button>
+          {puedeAnotar && (
+            <div className="dashboard-card p-4 space-y-3">
+              <Label className="text-xs text-muted-foreground">Añadir nota de seguimiento</Label>
+              <Textarea
+                value={newNote}
+                onChange={(e) => setNewNote(e.target.value)}
+                placeholder="Ej: hablé con el cliente, promete pagar el viernes..."
+                className="bg-muted border-border min-h-[80px]"
+              />
+              <div className="flex justify-end">
+                <Button onClick={handleAddNote} disabled={savingNote || !newNote.trim()}>
+                  {savingNote ? 'Guardando...' : 'Añadir nota'}
+                </Button>
+              </div>
             </div>
-          </div>
+          )}
 
           <div className="space-y-3">
             {loadingFollowUps ? (
