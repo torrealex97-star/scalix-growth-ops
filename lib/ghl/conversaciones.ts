@@ -12,6 +12,7 @@
 //  · Un error de carga NO es un estado vacío: la ruta sirve el último snapshot correcto
 //    (con su edad declarada) y, si nunca lo hubo, `configured:false` con motivo accionable.
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { leerTodas } from '@/lib/supabase/paginate'
 
 const GHL_BASE = 'https://services.leadconnectorhq.com'
 const GHL_VERSION = '2021-07-28'
@@ -613,12 +614,14 @@ export async function vincularConContactos(
 
   const porGhlId = new Map<string, ContactoVinculo>()
   if (ghlIds.length) {
-    const { data, error } = await sb
-      .from('contacts')
-      .select('id, full_name, email, phone, ghl_contact_id')
-      .eq('tenant_id', tenantId)
-      .in('ghl_contact_id', ghlIds)
-      .limit(1000)
+    const { data, error } = await leerTodas(() =>
+      sb
+        .from('contacts')
+        .select('id, full_name, email, phone, ghl_contact_id')
+        .eq('tenant_id', tenantId)
+        .in('ghl_contact_id', ghlIds)
+        .order('id')
+    )
     if (error) throw new Error(`contacts por ghl_contact_id: ${error.message}`)
     for (const row of (data ?? []) as ContactoVinculo[]) {
       if (row.ghl_contact_id) porGhlId.set(row.ghl_contact_id, row)
@@ -626,12 +629,14 @@ export async function vincularConContactos(
   }
   const porEmail = new Map<string, ContactoVinculo>()
   if (emails.length) {
-    const { data, error } = await sb
-      .from('contacts')
-      .select('id, full_name, email, phone, ghl_contact_id')
-      .eq('tenant_id', tenantId)
-      .in('email', emails)
-      .limit(1000)
+    const { data, error } = await leerTodas(() =>
+      sb
+        .from('contacts')
+        .select('id, full_name, email, phone, ghl_contact_id')
+        .eq('tenant_id', tenantId)
+        .in('email', emails)
+        .order('id')
+    )
     if (error) throw new Error(`contacts por email: ${error.message}`)
     for (const row of (data ?? []) as ContactoVinculo[]) {
       if (row.email) porEmail.set(row.email.toLowerCase(), row)
@@ -639,12 +644,14 @@ export async function vincularConContactos(
   }
   const porTelefono = new Map<string, ContactoVinculo>()
   if (phones.length) {
-    const { data, error } = await sb
-      .from('contacts')
-      .select('id, full_name, email, phone, ghl_contact_id')
-      .eq('tenant_id', tenantId)
-      .in('phone', phones)
-      .limit(1000)
+    const { data, error } = await leerTodas(() =>
+      sb
+        .from('contacts')
+        .select('id, full_name, email, phone, ghl_contact_id')
+        .eq('tenant_id', tenantId)
+        .in('phone', phones)
+        .order('id')
+    )
     if (error) throw new Error(`contacts por teléfono: ${error.message}`)
     for (const row of (data ?? []) as ContactoVinculo[]) {
       if (row.phone) porTelefono.set(row.phone, row)

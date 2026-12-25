@@ -162,7 +162,8 @@ test('segmentos: lectura fallida de ventas deja el segmento como no fiable', asy
       in: () => o,
       not: () => o,
       gte: () => o,
-      limit: () => o,
+      order: () => o,
+      range: () => o,
       then: (f) => f(res),
     }
     return o

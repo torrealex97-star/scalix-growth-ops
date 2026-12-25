@@ -24,6 +24,12 @@ function client(contactCount) {
         limit() {
           return query
         },
+        order() {
+          return query
+        },
+        range() {
+          return query
+        },
         then(resolve, reject) {
           return Promise.resolve({
             data: head ? null : [],

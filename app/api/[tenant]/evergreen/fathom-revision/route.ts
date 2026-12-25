@@ -3,6 +3,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { findMeetingById, meetingSummary, meetingTranscript } from '@/lib/fathom/meetings'
+import { leerTodas } from '@/lib/supabase/paginate'
 
 export const runtime = 'nodejs'
 // Resolver puede tener que recorrer varias páginas de la API de Fathom para recuperar la
@@ -94,11 +95,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     const appointments = await loadAppointments(sb, session.tenantId, appointmentIds)
 
     // Recuento de los tres estados para que la pantalla no tenga que pedir tres veces lo mismo.
-    const { data: totals, error: totalsError } = await sb
-      .from('fathom_match_review')
-      .select('status')
-      .eq('tenant_id', session.tenantId)
-      .limit(5000)
+    const { data: totals, error: totalsError } = await leerTodas(() =>
+      sb.from('fathom_match_review').select('status').eq('tenant_id', session.tenantId).order('id')
+    )
     if (totalsError) throw totalsError
     const counts = { pendiente: 0, resuelta: 0, descartada: 0 }
     for (const row of (totals ?? []) as { status: keyof typeof counts }[]) {

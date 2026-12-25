@@ -4,6 +4,7 @@ import { requireTenant } from '@/lib/auth/requireTenant'
 import { ROLES_GESTION } from '@/lib/conversaciones/acciones'
 import { resumirAnalisis } from '@/lib/conversaciones/analisis'
 import { diaMadrid } from '@/lib/conversaciones/embudo'
+import { leerHasta } from '@/lib/supabase/paginate'
 
 export const runtime = 'nodejs'
 export const maxDuration = 30
@@ -45,34 +46,41 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
 
   const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
   const tenantId = sesion.tenantId
-  const { data: analisis, error } = await sb
-    .from('conversation_analyses')
-    .select('conversation_id,dia,es_perfil,motivo_perfil,agendo,motivo_agenda,fase,resumen,recomendacion')
-    .eq('tenant_id', tenantId)
-    .gte('dia', desde)
-    .order('dia', { ascending: false })
-    .limit(TOPE_ANALISIS)
+  const {
+    data: analisis,
+    error,
+    truncado,
+  } = await leerHasta(
+    () =>
+      sb
+        .from('conversation_analyses')
+        .select('conversation_id,dia,es_perfil,motivo_perfil,agendo,motivo_agenda,fase,resumen,recomendacion')
+        .eq('tenant_id', tenantId)
+        .gte('dia', desde)
+        .order('dia', { ascending: false })
+        .order('id'),
+    TOPE_ANALISIS
+  )
   if (tablaAusente(error))
     return NextResponse.json({ error: 'El análisis diario aún no está activo en la base de datos.' }, { status: 503 })
   if (error) return NextResponse.json({ error: 'No se pudieron leer los análisis' }, { status: 500 })
   const filas = (analisis ?? []) as Omit<FilaAnalisisApi, 'canal' | 'setter' | 'contacto'>[]
-  let parcial = filas.length >= TOPE_ANALISIS
+  let parcial = truncado
   if (filas.length === 0)
     return NextResponse.json({ dias, parcial, resumen: resumirAnalisis([]), filas: [] as FilaAnalisisApi[] })
 
   const ids = [...new Set(filas.map((f) => f.conversation_id))]
-  const { data: convs, error: errConv } = await sb
-    .from('conversations')
-    .select('id,channel,assignee_name,contact_id')
-    .eq('tenant_id', tenantId)
-    .in('id', ids)
-    .limit(ids.length)
-  if (errConv) return NextResponse.json({ error: 'No se pudieron leer las conversaciones' }, { status: 500 })
-  const convPorId = new Map(
-    (
-      (convs ?? []) as { id: string; channel: string | null; assignee_name: string | null; contact_id: string | null }[]
-    ).map((c) => [c.id, c])
-  )
+  const convs: { id: string; channel: string | null; assignee_name: string | null; contact_id: string | null }[] = []
+  for (let i = 0; i < ids.length; i += 150) {
+    const { data, error: errConv } = await sb
+      .from('conversations')
+      .select('id,channel,assignee_name,contact_id')
+      .eq('tenant_id', tenantId)
+      .in('id', ids.slice(i, i + 150))
+    if (errConv) return NextResponse.json({ error: 'No se pudieron leer las conversaciones' }, { status: 500 })
+    convs.push(...((data ?? []) as typeof convs))
+  }
+  const convPorId = new Map(convs.map((c) => [c.id, c]))
   const contactIds = [...new Set([...convPorId.values()].map((c) => c.contact_id).filter((id): id is string => !!id))]
   if (contactIds.length > TOPE_CONTACTOS) parcial = true
   const nombrePorContacto = new Map<string, string>()

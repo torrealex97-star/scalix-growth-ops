@@ -87,7 +87,8 @@ function fakeSb(registros = []) {
         eq: () => q,
         in: () => q,
         gte: () => q,
-        limit: async () => ({ data: registros.map((r) => ({ ...r, destino_id: r.destinoId })), error: null }),
+        order: () => q,
+        range: async () => ({ data: registros.map((r) => ({ ...r, destino_id: r.destinoId })), error: null }),
         upsert: async (filas) => (upserts.push(...filas), { error: null }),
       }
       consultas.push(tabla)
@@ -176,7 +177,9 @@ test('barrido: si no se puede leer el registro de envíos se detiene (es lo úni
     from: () => ({
       select: () => ({
         eq: () => ({
-          in: () => ({ gte: () => ({ limit: async () => ({ data: null, error: { message: 'caída' } }) }) }),
+          in: () => ({
+            gte: () => ({ order: () => ({ range: async () => ({ data: null, error: { message: 'caída' } }) }) }),
+          }),
         }),
       }),
     }),

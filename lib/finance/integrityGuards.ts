@@ -4,6 +4,7 @@
 // de un pago de Stripe ya registrado, y una venta NUEVA creada por cada cuota de una suscripción que
 // ya tenía su venta. Son funciones puras (sin I/O) salvo `ventasAbiertasDelContacto`, que solo lee.
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { leerTodas } from '@/lib/supabase/paginate'
 
 const CENT = 0.01
 const VENTANA_DUPLICADO_MS = 36 * 60 * 60 * 1000
@@ -77,16 +78,18 @@ export async function ventasAbiertasDelContacto(
     .limit(50)
   if (error) throw new Error(`No se pudieron leer las ventas del contacto: ${error.message}`)
   if (!ventas?.length) return []
-  const { data: cobros, error: cobrosError } = await sb
-    .from('collections')
-    .select('sale_id,gross_amount')
-    .eq('tenant_id', tenantId)
-    .eq('status', 'collected')
-    .in(
-      'sale_id',
-      ventas.map((v) => v.id)
-    )
-    .limit(1000)
+  const { data: cobros, error: cobrosError } = await leerTodas(() =>
+    sb
+      .from('collections')
+      .select('sale_id,gross_amount')
+      .eq('tenant_id', tenantId)
+      .eq('status', 'collected')
+      .in(
+        'sale_id',
+        ventas.map((v) => v.id)
+      )
+      .order('id')
+  )
   if (cobrosError) throw new Error(`No se pudieron leer los cobros: ${cobrosError.message}`)
   const cobrado = new Map<string, number>()
   for (const c of cobros ?? []) cobrado.set(c.sale_id, (cobrado.get(c.sale_id) ?? 0) + Number(c.gross_amount))

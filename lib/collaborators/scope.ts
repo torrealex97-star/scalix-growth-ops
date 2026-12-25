@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { leerTodas } from '@/lib/supabase/paginate'
 
 // SCOPE DE COLABORADOR — la capa de datos, no de UI (§16, §55, §56, §57).
 //
@@ -132,12 +133,14 @@ export async function contactIdsDeScope(
 ): Promise<string[] | null> {
   if (scope.tipo === 'error') return []
   if (scope.tipo !== 'collaborator') return null
-  const { data, error } = await sb
-    .from('contact_attributions')
-    .select('contact_id')
-    .eq('tenant_id', tenantId)
-    .eq('collaborator_id', scope.collaboratorId)
-    .limit(50_000)
+  const { data, error } = await leerTodas(() =>
+    sb
+      .from('contact_attributions')
+      .select('contact_id')
+      .eq('tenant_id', tenantId)
+      .eq('collaborator_id', scope.collaboratorId)
+      .order('id')
+  )
   if (error) {
     console.error('[collaborators/scope] no se pudo leer el scope:', error.message)
     return []

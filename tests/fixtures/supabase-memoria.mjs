@@ -74,11 +74,16 @@ export class Q {
     return this
   }
   order(c, o) {
-    this.orden = [c, o?.ascending !== false]
+    // Como en la base real, el primer orden manda y los siguientes solo desempatan.
+    this.orden ??= [c, o?.ascending !== false]
     return this
   }
   limit(n) {
     this.lim = n
+    return this
+  }
+  range(a, b) {
+    this.tramo = [a, b + 1]
     return this
   }
   maybeSingle() {
@@ -129,6 +134,7 @@ export class Q {
           (a, b) => (String(a[this.orden[0]]) < String(b[this.orden[0]]) ? -1 : 1) * (this.orden[1] ? 1 : -1)
         )
       if (this.lim != null) filas = filas.slice(0, this.lim)
+      if (this.tramo) filas = filas.slice(...this.tramo)
     }
     if (this.cab) return { data: null, count: filas.length, error: null }
     if (this.uno) return { data: filas[0] ?? null, error: null }

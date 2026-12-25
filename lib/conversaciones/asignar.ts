@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { elegirResponsable, type Candidato } from './reparto'
+import { leerTodas } from '@/lib/supabase/paginate'
 
 // Asigna una conversación SIN responsable a un setter activo de la subcuenta (round-robin). Solo rellena un hueco:
 // jamás pisa una asignación hecha por una persona (`assignee_id is null` en el propio update).
@@ -30,13 +31,15 @@ export async function asignarRoundRobin(
     const elegibles = ((activos ?? []) as { id: string }[]).map((u) => u.id)
     if (!elegibles.length) return null
 
-    const { data: vivas } = await sb
-      .from('conversations')
-      .select('assignee_id')
-      .eq('tenant_id', tenantId)
-      .in('assignee_id', elegibles)
-      .in('status', ['abierta', 'pendiente'])
-      .limit(2000)
+    const { data: vivas } = await leerTodas(() =>
+      sb
+        .from('conversations')
+        .select('assignee_id')
+        .eq('tenant_id', tenantId)
+        .in('assignee_id', elegibles)
+        .in('status', ['abierta', 'pendiente'])
+        .order('id')
+    )
     const carga = new Map<string, number>()
     for (const f of (vivas ?? []) as { assignee_id: string }[])
       carga.set(f.assignee_id, (carga.get(f.assignee_id) ?? 0) + 1)

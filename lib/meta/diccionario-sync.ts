@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { inferirClase, type FilaEntidad, type NivelEntidad } from '@/lib/meta/diccionario'
+import { leerTodas } from '@/lib/supabase/paginate'
 
 // ESCRITURA DEL DICCIONARIO (servidor): cada sync declara QUÉ columnas son suyas por nivel. Una fila nueva se
 // proyecta exactamente a esas columnas (null explícito si no hay dato): así un sync que no conoce, por ejemplo,
@@ -50,13 +51,15 @@ export async function registrarEntidades(
   // deshacer una decisión de una persona).
   let manuales: Set<string> | null = new Set()
   if (filas.some((f) => f.nivel === 'campana')) {
-    const { data, error } = await sb
-      .from('meta_entidades')
-      .select('external_id')
-      .eq('tenant_id', tenantId)
-      .eq('nivel', 'campana')
-      .eq('clase_origen', 'manual')
-      .limit(1000)
+    const { data, error } = await leerTodas(() =>
+      sb
+        .from('meta_entidades')
+        .select('external_id')
+        .eq('tenant_id', tenantId)
+        .eq('nivel', 'campana')
+        .eq('clase_origen', 'manual')
+        .order('id')
+    )
     if (error) {
       fallos.push(`No se pudo leer la clase manual de las campañas (no se infiere ninguna): ${error.message}`)
       manuales = null

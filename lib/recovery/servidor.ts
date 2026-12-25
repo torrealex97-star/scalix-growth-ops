@@ -22,6 +22,7 @@ import {
 } from './casos'
 import { pausarAccesosDeCasos } from './acceso'
 import { aplicarEfectosRecuperado } from './cobros-recuperados'
+import { leerTodas } from '@/lib/supabase/paginate'
 
 // RECOBRO — capa de servidor. Todas las lecturas y escrituras filtran por tenant_id de forma
 // explícita (service role salta RLS); nada que venga del cliente decide la subcuenta.
@@ -175,12 +176,14 @@ export async function listarRecobro(sb: Sb, tenantId: string, hoy: string): Prom
         .eq('tenant_id', tenantId)
         .order('created_at', { ascending: false })
         .limit(500),
-      sb
-        .from('sale_expected_installments')
-        .select('id, sale_id, due_date, expected_gross_amount, status, is_monitoring, installment_number')
-        .eq('tenant_id', tenantId)
-        .in('status', ['pending', 'overdue'])
-        .limit(20000),
+      leerTodas(() =>
+        sb
+          .from('sale_expected_installments')
+          .select('id, sale_id, due_date, expected_gross_amount, status, is_monitoring, installment_number')
+          .eq('tenant_id', tenantId)
+          .in('status', ['pending', 'overdue'])
+          .order('id')
+      ),
     ])
   if (errAgencias) throw new Error(`No se pudieron leer las agencias: ${errAgencias.message}`)
   if (errCasos) throw new Error(`No se pudieron leer los casos: ${errCasos.message}`)

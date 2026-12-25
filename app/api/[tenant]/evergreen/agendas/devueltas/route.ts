@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { contactosDevueltos } from '@/lib/appointments/devueltas'
+import { leerTodas } from '@/lib/supabase/paginate'
 
 export const runtime = 'nodejs'
 
@@ -38,12 +39,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ tenant:
   const contactos = (contactosRes.data ?? []) as { id: string; email: string | null }[]
   // Los pagos devueltos del tenant son pocos: se traen todos y se cruza en memoria. Así no hay `.in` por
   // email (URL larga) y la comparación no depende de mayúsculas (contactosDevueltos normaliza).
-  const pagosRes = await sb
-    .from('stripe_payments')
-    .select('customer_email, status')
-    .eq('tenant_id', auth.tenantId)
-    .eq('status', 'refunded')
-    .limit(2000)
+  const pagosRes = await leerTodas(() =>
+    sb
+      .from('stripe_payments')
+      .select('customer_email, status')
+      .eq('tenant_id', auth.tenantId)
+      .eq('status', 'refunded')
+      .order('payment_id')
+  )
   if (pagosRes.error) return NextResponse.json({ error: 'No se pudo comprobar las devoluciones' }, { status: 500 })
   const pagos = (pagosRes.data ?? []) as { customer_email: string | null; status: string | null }[]
   const devueltos = contactosDevueltos(

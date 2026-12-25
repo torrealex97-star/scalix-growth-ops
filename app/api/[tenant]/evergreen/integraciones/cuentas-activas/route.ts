@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { parseAccountIds } from '@/lib/meta/accounts'
+import { leerTodas } from '@/lib/supabase/paginate'
 
 export const runtime = 'nodejs'
 
@@ -43,12 +44,14 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ ten
       const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
         auth: { autoRefreshToken: false, persistSession: false },
       })
-      const { data: campañas } = await sb
-        .from('campaigns')
-        .select('account_id, account_name')
-        .eq('tenant_id', auth.tenantId)
-        .in('account_id', meta)
-        .limit(1000)
+      const { data: campañas } = await leerTodas(() =>
+        sb
+          .from('campaigns')
+          .select('account_id, account_name')
+          .eq('tenant_id', auth.tenantId)
+          .in('account_id', meta)
+          .order('id')
+      )
       for (const c of campañas ?? []) {
         const id = (c as { account_id: string | null }).account_id
         const name = (c as { account_name: string | null }).account_name

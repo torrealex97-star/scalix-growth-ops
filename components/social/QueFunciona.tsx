@@ -16,6 +16,7 @@ import {
   type ReelMedible,
 } from '@/lib/social/que-funciona'
 import { cn, formatNumber } from '@/lib/utils'
+import { leerTodas } from '@/lib/supabase/paginate'
 
 const CON_VIDEO = (r: ReelMedible & { media_url: string | null }) => !!r.media_url
 
@@ -33,23 +34,27 @@ export function useAgendasPorReel(tenantId: string, reels: ReelMedible[], rol: s
     const ctl = new AbortController()
     ;(async () => {
       const sb = createClient()
-      const o = await sb
-        .from('contact_attributions')
-        .select('contact_id, utm_content')
-        .eq('tenant_id', tenantId)
-        .in('utm_content', mejores.flatMap(clavesDeReel))
-        .limit(1000)
-        .abortSignal(ctl.signal)
+      const o = await leerTodas(() =>
+        sb
+          .from('contact_attributions')
+          .select('contact_id, utm_content')
+          .eq('tenant_id', tenantId)
+          .in('utm_content', mejores.flatMap(clavesDeReel))
+          .abortSignal(ctl.signal)
+          .order('id')
+      )
       if (ctl.signal.aborted || o.error) return
       const origenes = (o.data ?? []) as { contact_id: string; utm_content: string | null }[]
       if (!origenes.length) return setAgendas(null)
-      const a = await sb
-        .from('appointments')
-        .select('contact_id')
-        .eq('tenant_id', tenantId)
-        .in('contact_id', [...new Set(origenes.map((x) => x.contact_id))])
-        .limit(1000)
-        .abortSignal(ctl.signal)
+      const a = await leerTodas(() =>
+        sb
+          .from('appointments')
+          .select('contact_id')
+          .eq('tenant_id', tenantId)
+          .in('contact_id', [...new Set(origenes.map((x) => x.contact_id))])
+          .abortSignal(ctl.signal)
+          .order('id')
+      )
       if (ctl.signal.aborted || a.error) return
       setAgendas(agendasPorReel(mejores, origenes, new Set((a.data ?? []).map((x) => x.contact_id as string))))
     })()

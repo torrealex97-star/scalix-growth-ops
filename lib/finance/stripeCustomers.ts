@@ -150,9 +150,7 @@ export async function syncStripeCustomers(
   )
   const contactByEmail = new Map<string, string>()
   if (emails.size > 0) {
-    // `.limit(10000)` explícito: sin él PostgREST devuelve como mucho 1.000 filas y el resto de los
-    // contactos simplemente no existiría para el cruce — los clientes de Stripe saldrían "sin
-    // contacto" por un tope de la API, no porque falte el contacto.
+    // Leído entero: con las primeras 1.000 filas, los clientes de Stripe saldrían «sin contacto» por el tope de la API.
     const { data: contacts, error } = await leerTodas(() =>
       sb
         .from('contacts')

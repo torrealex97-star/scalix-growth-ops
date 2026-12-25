@@ -14,7 +14,7 @@ import { cuentaComoVenta } from '@/lib/analytics'
 import { parseAccountIds } from '@/lib/meta/accounts'
 import { metodoDePlan } from '@/lib/metrics/agregados'
 import { medirAsistencia, medirCierre, type CitaTasa, type VentaTasa } from '@/lib/metrics/tasas-ventas'
-import { fetchAllRows } from '@/lib/supabase/paginate'
+import { fetchAllRows, leerTodas } from '@/lib/supabase/paginate'
 import { getMetricDefinition as lookupMetricDefinition } from '@/lib/ai/metrics/registry'
 import {
   searchKnowledge as buscarKnowledgeChunks,
@@ -239,13 +239,15 @@ async function leerDiariasDelPeriodo(
   period: Period
 ): Promise<FilaDiaria[] | null> {
   if (!period.from && !period.to) return []
-  const { data, error } = await sb
-    .from('campaign_daily')
-    .select('campaign_id,date,spend,impressions,clicks,leads,reach,link_clicks,landing_views')
-    .eq('tenant_id', tenantId)
-    .gte('date', period.from || '1970-01-01')
-    .lte('date', period.to || '2999-12-31')
-    .limit(20000)
+  const { data, error } = await leerTodas(() =>
+    sb
+      .from('campaign_daily')
+      .select('campaign_id,date,spend,impressions,clicks,leads,reach,link_clicks,landing_views')
+      .eq('tenant_id', tenantId)
+      .gte('date', period.from || '1970-01-01')
+      .lte('date', period.to || '2999-12-31')
+      .order('id')
+  )
   if (error) return null
   return (data as FilaDiaria[]) || []
 }
@@ -283,15 +285,17 @@ export async function getBusinessOverview({ tenantId, sb, env }: ToolContext, pe
   const [{ data: campaigns, error: campaignsErr }, { data: sales, error: salesErr }, { count: contactCount }] =
     await Promise.all([
       sb.from('campaigns').select('*').eq('tenant_id', tenantId).limit(500),
-      sb
-        .from('sales')
-        // Las mismas columnas que mira la pantalla: sin ellas la IA contaría como venta una reserva
-        // que el Dashboard no cuenta, y las dos cifras serían "ventas del periodo" (D8, F03).
-        .select('id,sale_date,gross_amount,status,reservation_completed_at,payment_plans(method)')
-        .eq('tenant_id', tenantId)
-        .gte('sale_date', period.from || '1970-01-01')
-        .lte('sale_date', period.to || '2999-12-31')
-        .limit(2000),
+      leerTodas(() =>
+        sb
+          .from('sales')
+          // Las mismas columnas que mira la pantalla: sin ellas la IA contaría como venta una reserva
+          // que el Dashboard no cuenta, y las dos cifras serían "ventas del periodo" (D8, F03).
+          .select('id,sale_date,gross_amount,status,reservation_completed_at,payment_plans(method)')
+          .eq('tenant_id', tenantId)
+          .gte('sale_date', period.from || '1970-01-01')
+          .lte('sale_date', period.to || '2999-12-31')
+          .order('id')
+      ),
       sb.from('contacts').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId),
     ])
 
@@ -686,14 +690,16 @@ export async function analyzeFunnelChange(ctx: ToolContext, current: Period, pre
 // vuelve a leer transcripciones completas ni gasta una llamada nueva al LLM por consulta.
 // ─────────────────────────────────────────────────────────────────────────────
 export async function getTopObjections({ tenantId, sb }: ToolContext, period: Period, limit = 10) {
-  const { data, error: objecionesErr } = await sb
-    .from('appointments')
-    .select('ai_analysis, appointment_datetime')
-    .eq('tenant_id', tenantId)
-    .not('ai_analysis', 'is', null)
-    .gte('appointment_datetime', period.from || '1970-01-01')
-    .lte('appointment_datetime', period.to || '2999-12-31')
-    .limit(2000)
+  const { data, error: objecionesErr } = await leerTodas(() =>
+    sb
+      .from('appointments')
+      .select('ai_analysis, appointment_datetime')
+      .eq('tenant_id', tenantId)
+      .not('ai_analysis', 'is', null)
+      .gte('appointment_datetime', period.from || '1970-01-01')
+      .lte('appointment_datetime', period.to || '2999-12-31')
+      .order('id')
+  )
   if (objecionesErr) throw new Error(`No se pudieron leer las objeciones: ${objecionesErr.message}`)
 
   const rows = (data || []) as Array<{ ai_analysis: { objections?: string[] } | null }>
@@ -724,24 +730,28 @@ export async function getTopObjections({ tenantId, sb }: ToolContext, period: Pe
 // ─────────────────────────────────────────────────────────────────────────────
 export async function compareClosers({ tenantId, sb }: ToolContext, period: Period) {
   const [{ data: appointments }, { data: sales }, { data: users }] = await Promise.all([
-    sb
-      .from('appointments')
-      .select('closer_id, ai_call_score, status, appointment_datetime, offered')
-      .eq('tenant_id', tenantId)
-      .not('closer_id', 'is', null)
-      .gte('appointment_datetime', period.from || '1970-01-01')
-      .lte('appointment_datetime', period.to || '2999-12-31')
-      .limit(3000),
-    sb
-      .from('sales')
-      .select(
-        'closer_id, appointment_id, gross_amount, status, sale_date, reservation_completed_at, payment_plans(method)'
-      )
-      .eq('tenant_id', tenantId)
-      .not('closer_id', 'is', null)
-      .gte('sale_date', period.from || '1970-01-01')
-      .lte('sale_date', period.to || '2999-12-31')
-      .limit(3000),
+    leerTodas(() =>
+      sb
+        .from('appointments')
+        .select('closer_id, ai_call_score, status, appointment_datetime, offered')
+        .eq('tenant_id', tenantId)
+        .not('closer_id', 'is', null)
+        .gte('appointment_datetime', period.from || '1970-01-01')
+        .lte('appointment_datetime', period.to || '2999-12-31')
+        .order('id')
+    ),
+    leerTodas(() =>
+      sb
+        .from('sales')
+        .select(
+          'closer_id, appointment_id, gross_amount, status, sale_date, reservation_completed_at, payment_plans(method)'
+        )
+        .eq('tenant_id', tenantId)
+        .not('closer_id', 'is', null)
+        .gte('sale_date', period.from || '1970-01-01')
+        .lte('sale_date', period.to || '2999-12-31')
+        .order('id')
+    ),
     tenantUsersQuery(sb, tenantId, 'id,full_name'),
   ])
 

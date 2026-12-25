@@ -9,6 +9,7 @@ import {
   serializeEventMap,
   validateEventMap,
 } from '@/lib/funnels/event-map'
+import { leerHasta } from '@/lib/supabase/paginate'
 
 export const runtime = 'nodejs'
 
@@ -42,13 +43,17 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ ten
 
     const since = new Date()
     since.setUTCDate(since.getUTCDate() - SAMPLE_DAYS)
-    const { data, error } = await sb
-      .from('canonical_events')
-      .select('event_name,occurred_at')
-      .eq('tenant_id', session.tenantId)
-      .gte('occurred_at', since.toISOString())
-      .order('occurred_at', { ascending: false })
-      .limit(SAMPLE_ROWS)
+    const { data, error, truncado } = await leerHasta(
+      () =>
+        sb
+          .from('canonical_events')
+          .select('event_name,occurred_at')
+          .eq('tenant_id', session.tenantId)
+          .gte('occurred_at', since.toISOString())
+          .order('occurred_at', { ascending: false })
+          .order('id'),
+      SAMPLE_ROWS
+    )
     if (error) throw error
 
     const rows = (data ?? []) as { event_name: string; occurred_at: string }[]
@@ -65,7 +70,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ ten
       canManage: session.isSuperAdmin || session.role === 'admin' || session.role === 'director',
       stages: mappableStages().map((s) => ({ ...s, names: map[s.key] ?? [] })),
       available: [...byName.values()].sort((a, b) => b.events - a.events),
-      sample: { rows: rows.length, limit: SAMPLE_ROWS, days: SAMPLE_DAYS, truncated: rows.length >= SAMPLE_ROWS },
+      sample: { rows: rows.length, limit: SAMPLE_ROWS, days: SAMPLE_DAYS, truncated: truncado },
     })
   } catch (e) {
     return NextResponse.json(

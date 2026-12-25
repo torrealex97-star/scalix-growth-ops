@@ -10,7 +10,10 @@
 // arrastrar sus genéricos.
 
 export type RangeQuery<T> = {
-  range: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>
+  range: (
+    from: number,
+    to: number
+  ) => PromiseLike<{ data: T[] | null; error: { message: string; code?: string } | null }>
 }
 
 export const PAGE_SIZE = 1000
@@ -58,4 +61,23 @@ export async function leerTodas<T>(
   if (error) return { data: null, error: { message: error } }
   if (truncated) return { data: null, error: { message: 'Hay más datos de los que se pueden leer de una vez' } }
   return { data: rows, error: null }
+}
+
+/**
+ * Las primeras `max` filas en el orden de `make` («las N últimas»), por páginas. `truncado` dice si había más: es lo que
+ * la pantalla usa para avisar de que la cifra es parcial. Un `.limit(max)` mayor de 1.000 no sirve: devuelve 1.000 y el
+ * aviso no salta nunca.
+ */
+export async function leerHasta<T>(
+  make: () => RangeQuery<T>,
+  max: number
+): Promise<{ data: T[] | null; error: { message: string; code?: string } | null; truncado: boolean }> {
+  const filas: T[] = []
+  while (filas.length <= max) {
+    const { data, error } = await make().range(filas.length, filas.length + PAGE_SIZE - 1)
+    if (error) return { data: null, error, truncado: false }
+    filas.push(...(data ?? []))
+    if ((data?.length ?? 0) < PAGE_SIZE) break
+  }
+  return { data: filas.slice(0, max), error: null, truncado: filas.length > max }
 }

@@ -4,6 +4,7 @@ import { FILTRO_ESTADOS_SIN_RESOLVER } from '@/lib/appointments/status'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { buscarContactosPorEmails } from '@/lib/contacts/buscar'
 import { decideMatch, MATCH_WINDOW_MINUTES, STRONG_MATCH_WINDOW_MINUTES, type Candidate } from '@/lib/fathom/match'
+import { leerTodas } from '@/lib/supabase/paginate'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -34,12 +35,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       auth: { autoRefreshToken: false, persistSession: false },
     })
 
-    const { data: pendientes, error: colaError } = await sb
-      .from('fathom_match_review')
-      .select('id, fathom_meeting_id, meeting_started_at, invitee_email, recording_url')
-      .eq('tenant_id', auth.tenantId)
-      .eq('status', 'pendiente')
-      .limit(1000)
+    const { data: pendientes, error: colaError } = await leerTodas(() =>
+      sb
+        .from('fathom_match_review')
+        .select('id, fathom_meeting_id, meeting_started_at, invitee_email, recording_url')
+        .eq('tenant_id', auth.tenantId)
+        .eq('status', 'pendiente')
+        .order('id')
+    )
     if (colaError) return NextResponse.json({ error: colaError.message }, { status: 500 })
 
     const filas = pendientes ?? []
@@ -59,12 +62,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       fathom_meeting_id: string | null
     }> = []
     if (contactIds.length) {
-      const { data, error: citasError } = await sb
-        .from('appointments')
-        .select('id, contact_id, appointment_datetime, fathom_meeting_id')
-        .eq('tenant_id', auth.tenantId)
-        .in('contact_id', contactIds)
-        .limit(5000)
+      const { data, error: citasError } = await leerTodas(() =>
+        sb
+          .from('appointments')
+          .select('id, contact_id, appointment_datetime, fathom_meeting_id')
+          .eq('tenant_id', auth.tenantId)
+          .in('contact_id', contactIds)
+          .order('id')
+      )
       if (citasError) return NextResponse.json({ error: citasError.message }, { status: 500 })
       citas = (data ?? []) as typeof citas
     }

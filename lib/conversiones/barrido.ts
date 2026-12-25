@@ -7,6 +7,7 @@ import { emisorActivo } from './config'
 import { resolverIdentidadContacto, type IdentidadContacto } from './contacto'
 import { despacharConversion, type ResultadoDespacho } from './despacho'
 import type { EntradaConversion, ResultadoDestino, ValorConversion } from './tipos'
+import { leerTodas } from '@/lib/supabase/paginate'
 
 // BARRIDO DE CONVERSIONES: busca los hechos del negocio que aún no se han enviado y los manda por el despachador.
 //
@@ -125,15 +126,17 @@ export async function leerCandidatos(
   const desdeIso = desde.toISOString()
 
   // lead: envío del formulario de cualificación
-  const leads = await sb
-    .from('canonical_events')
-    .select('id, contact_id, occurred_at')
-    .eq('tenant_id', tenantId)
-    .eq('event_name', 'typeform.formulario.enviado')
-    .not('contact_id', 'is', null)
-    .gte('occurred_at', desdeIso)
-    .order('occurred_at', { ascending: true })
-    .limit(1000)
+  const leads = await leerTodas(() =>
+    sb
+      .from('canonical_events')
+      .select('id, contact_id, occurred_at')
+      .eq('tenant_id', tenantId)
+      .eq('event_name', 'typeform.formulario.enviado')
+      .not('contact_id', 'is', null)
+      .gte('occurred_at', desdeIso)
+      .order('occurred_at', { ascending: true })
+      .order('id')
+  )
   if (leads.error) huecos.push(`lead: ${leads.error.message}`)
   for (const r of leads.data ?? []) {
     candidatos.push({
@@ -146,14 +149,16 @@ export async function leerCandidatos(
   }
 
   // agenda y asistencia: citas
-  const citas = await sb
-    .from('appointments')
-    .select('id, contact_id, status, created_at, appointment_datetime, utm_source')
-    .eq('tenant_id', tenantId)
-    .not('contact_id', 'is', null)
-    .or(`created_at.gte.${desdeIso},appointment_datetime.gte.${desdeIso}`)
-    .order('created_at', { ascending: true })
-    .limit(1000)
+  const citas = await leerTodas(() =>
+    sb
+      .from('appointments')
+      .select('id, contact_id, status, created_at, appointment_datetime, utm_source')
+      .eq('tenant_id', tenantId)
+      .not('contact_id', 'is', null)
+      .or(`created_at.gte.${desdeIso},appointment_datetime.gte.${desdeIso}`)
+      .order('created_at', { ascending: true })
+      .order('id')
+  )
   if (citas.error) huecos.push(`citas: ${citas.error.message}`)
   const ahora = Date.now()
   for (const r of citas.data ?? []) {
@@ -189,15 +194,17 @@ export async function leerCandidatos(
         .select('id, contact_id, status, reservation_completed_at, payment_plans(method)')
         .eq('tenant_id', tenantId)
         .in('id', ventaIds),
-      sb
-        .from('collections')
-        .select('id, sale_id, collected_at')
-        .eq('tenant_id', tenantId)
-        .eq('is_confirmed', true)
-        .eq('status', 'collected')
-        .in('sale_id', ventaIds)
-        .order('collected_at', { ascending: true })
-        .limit(5000),
+      leerTodas(() =>
+        sb
+          .from('collections')
+          .select('id, sale_id, collected_at')
+          .eq('tenant_id', tenantId)
+          .eq('is_confirmed', true)
+          .eq('status', 'collected')
+          .in('sale_id', ventaIds)
+          .order('collected_at', { ascending: true })
+          .order('id')
+      ),
     ])
     if (ventas.error || todos.error) {
       huecos.push(`ventas: ${ventas.error?.message ?? todos.error?.message}`)
@@ -233,12 +240,14 @@ export async function leerCandidatos(
 export async function contactosDePrueba(sb: SupabaseClient, tenantId: string, ids: string[]): Promise<Set<string>> {
   const prueba = new Set<string>()
   for (let i = 0; i < ids.length; i += 150) {
-    const { data } = await sb
-      .from('contact_attributions')
-      .select('contact_id, utm_source, last_utm_source, first_utm_source')
-      .eq('tenant_id', tenantId)
-      .in('contact_id', ids.slice(i, i + 150))
-      .limit(2000)
+    const { data } = await leerTodas(() =>
+      sb
+        .from('contact_attributions')
+        .select('contact_id, utm_source, last_utm_source, first_utm_source')
+        .eq('tenant_id', tenantId)
+        .in('contact_id', ids.slice(i, i + 150))
+        .order('id')
+    )
     for (const a of data ?? []) {
       const fuentes = [a.utm_source, a.last_utm_source, a.first_utm_source].map((x) => String(x ?? '').trim())
       if (fuentes.some((f) => ES_PRUEBA.test(f))) prueba.add(String(a.contact_id))
@@ -298,13 +307,15 @@ export async function ejecutarBarrido(d: DepsBarrido): Promise<ResumenBarrido> {
   resumen.leidos = candidatos.length
   if (!candidatos.length) return resumen
 
-  const { data: filas, error } = await d.sb
-    .from('conversion_envios')
-    .select('evento, clave, plataforma, destino_id, estado, intentos')
-    .eq('tenant_id', d.tenantId)
-    .in('evento', [...EVENTOS_INTERNOS_LISTA])
-    .gte('ultimo_intento', new Date(ahora.getTime() - 60 * 86_400_000).toISOString())
-    .limit(20_000)
+  const { data: filas, error } = await leerTodas(() =>
+    d.sb
+      .from('conversion_envios')
+      .select('evento, clave, plataforma, destino_id, estado, intentos')
+      .eq('tenant_id', d.tenantId)
+      .in('evento', [...EVENTOS_INTERNOS_LISTA])
+      .gte('ultimo_intento', new Date(ahora.getTime() - 60 * 86_400_000).toISOString())
+      .order('id')
+  )
   if (error) {
     // Sin el registro no se sabe qué ya se envió: parar es lo único que no duplica.
     resumen.huecos.push(`No se pudo leer conversion_envios (se detiene el barrido): ${error.message}`)
