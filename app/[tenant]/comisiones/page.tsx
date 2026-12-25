@@ -940,7 +940,7 @@ export default function CommissionsPage() {
       )}
 
       <Tabs defaultValue="pending" id="listado-comisiones" className="scroll-mt-4">
-        <TabsList className="bg-card border border-border">
+        <TabsList className="h-auto flex-wrap justify-start border border-border bg-card">
           <TabsTrigger value="pending">
             Pendientes
             {pending.length > 0 && (
@@ -1039,8 +1039,9 @@ export default function CommissionsPage() {
             >
               <span>
                 <span className="font-medium text-red-300">No se pudieron leer las comisiones futuras</span>{' '}
-                <span className="text-muted-foreground">({futureError})</span> — hasta que cargue, el listado y las
-                sumas de esta sección no son fiables.
+                <span className="text-muted-foreground">
+                  Hasta que carguen, no te fíes del listado ni de estas sumas.
+                </span>
               </span>
               <button
                 type="button"

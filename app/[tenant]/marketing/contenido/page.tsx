@@ -449,7 +449,7 @@ export default function ContentPage() {
             Pipeline editorial — idea → guionizado → grabado → editando → editado → publicado
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Link
             href={`/${tenant}/marketing/ideas`}
             className="flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-2 text-sm text-muted-foreground hover:text-foreground"
@@ -472,7 +472,7 @@ export default function ContentPage() {
           </div>
           <button
             onClick={() => setShowNew(true)}
-            className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm bg-primary text-primary-foreground hover:bg-primary/90"
+            className="flex items-center gap-2 whitespace-nowrap px-3 py-2 rounded-lg text-sm bg-primary text-primary-foreground hover:bg-primary/90"
           >
             <Plus className="w-4 h-4" /> Nueva pieza
           </button>

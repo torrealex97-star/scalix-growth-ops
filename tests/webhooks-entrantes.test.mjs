@@ -67,11 +67,14 @@ test('los webhooks declaran correctamente cabecera plana o firma criptográfica'
   assert.equal(porId.contratos.auth.configKey, 'GHL_WEBHOOK_SECRET', 'contratos reutiliza el secret de GHL')
 })
 
-test('el webhook con secret global lo declara como aviso; los avisos de limitación están presentes', () => {
+test('Calendly se conecta sin salir de la app y el webhook con secreto global lo avisa; los avisos de limitación están presentes', () => {
   const porId = Object.fromEntries(WEBHOOKS_ENTRANTES.map((w) => [w.id, w]))
-  // Calendly: el catálogo pide la Signing Key en el panel, pero la ruta solo lee el entorno.
-  // El bloque debe decirlo, o alguien la cambiaría en el panel esperando efecto inmediato.
-  assert.match(porId.calendly.aviso, /entorno|Vercel/i)
+  // Calendly: la ruta lee la clave guardada en el panel y la app da de alta el webhook. Mandar a un cliente
+  // a Vercel lo dejaba sin poder conectar.
+  assert.equal(porId.calendly.aviso ?? null, null)
+  assert.match(porId.calendly.guia.donde, /Activar tiempo real/)
+  assert.equal(porId.calendly.guia.secretoLoEligesTu, true)
+  for (const w of WEBHOOKS_ENTRANTES) assert.doesNotMatch(Object.values(w.guia).join(' '), /Vercel/i, w.id)
   // GHL: limitación real de la plataforma (la herramienta simple no admite cabeceras).
   assert.match(porId['ghl-citas'].aviso, /Custom Webhook/i)
   // Stripe no necesita aviso: su secret sí se lee del panel.
@@ -113,7 +116,7 @@ test('evaluarSecret: solo entorno → solo_entorno con pista honesta; vacío →
 
   const none = evaluarSecret(undefined)
   assert.equal(none.estado, 'sin_configurar')
-  assert.match(none.pista, /401/)
+  assert.match(none.pista, /no entrará ningún evento/)
 })
 
 // ── ultimoEventoEnAudit ──────────────────────────────────────────────────────

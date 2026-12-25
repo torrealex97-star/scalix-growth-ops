@@ -39,9 +39,9 @@ test('el desglose tiene bucket propio para lo sin cash y no reparte «por si aca
 
 test('la ficha muestra el desglose completo con sus etiquetas honestas', () => {
   const page = read(PAGE)
-  assert.match(page, /Comisión completa \(ledger\)/)
-  assert.match(page, /Comisiones de cash de este mes/)
-  assert.match(page, /Comisiones de cash de meses anteriores/)
+  assert.match(page, /\['Este mes', desglose\.cashEsteMes\]/)
+  assert.match(page, /\['Meses anteriores', desglose\.cashMesesAnteriores\]/)
+  assert.match(page, /\['Sin cobro asociado', desglose\.sinCashVinculado\]/)
   // Cuota futura/devolución/ajuste se declara, no se funde con el cash cobrado.
   assert.match(page, /cuotas futuras, devoluciones y ajustes/)
   // Los signos del ledger se consumen: clawback (direction negative) resta también en el desglose.

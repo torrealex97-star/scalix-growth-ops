@@ -342,7 +342,11 @@ export default function InstagramPage() {
             <div>
               <p className="text-sm font-medium text-foreground">Instagram necesita atención</p>
               <p className="mt-1 text-sm text-muted-foreground">
-                {loadError || lastSync?.error_message || 'La última sincronización no terminó correctamente.'}
+                {loadError ||
+                  (/limit|quota/i.test(lastSync?.error_message ?? '')
+                    ? 'El proveedor ha llegado a su límite de uso. Mientras tanto ves los últimos datos leídos.'
+                    : lastSync?.error_message) ||
+                  'La última sincronización no terminó correctamente.'}
               </p>
               {lastSync?.started_at && (
                 <p className="mt-1 text-xs text-muted-foreground">
@@ -451,7 +455,7 @@ export default function InstagramPage() {
       {platform === 'youtube' && <ShortsEnCola items={media.filter((m) => matchYoutube(m)?.status === 'pending')} />}
 
       {/* Tabs */}
-      <div className="flex gap-1 border-b border-border">
+      <div className="flex flex-wrap gap-1 border-b border-border">
         {(
           [
             ['reels', 'Top Reels'],

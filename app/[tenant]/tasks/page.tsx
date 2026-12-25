@@ -321,7 +321,7 @@ export default function TasksPage() {
           </h1>
           <p className="text-muted-foreground text-sm mt-1">El trabajo del equipo, columna por columna.</p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <SearchBox value={q} onChange={setQ} placeholder="Buscar tarea o responsable..." className="w-64" />
           {isAdmin && (
             <div className="flex rounded-lg border border-border overflow-hidden text-sm">

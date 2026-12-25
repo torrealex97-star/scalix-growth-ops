@@ -332,8 +332,8 @@ export default function CampanasAfiliadosPage() {
       ) : (
         <div className="rounded-lg border border-border overflow-hidden divide-y divide-border">
           {campaigns.map((c) => (
-            <div key={c.id} className="p-4 flex items-center justify-between gap-4">
-              <div className="min-w-0 flex-1">
+            <div key={c.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+              <div className="min-w-0 sm:flex-1">
                 <div className="flex items-center gap-2 flex-wrap">
                   <p className="text-foreground font-medium">{c.name}</p>
                   <Badge variant="outline" className="text-xs">

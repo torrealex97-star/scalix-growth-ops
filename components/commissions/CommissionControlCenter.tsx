@@ -131,7 +131,7 @@ export function CommissionControlCenter({
           <div className="mt-4 border-t border-border pt-3 text-sm">
             {futureError ? (
               <p className="text-amber-400" role="alert">
-                No se ha podido calcular {monthLabel(settlement.next)}: faltan las cuotas por cobrar ({futureError}).
+                No se ha podido calcular {monthLabel(settlement.next)}: no se han podido leer las cuotas por cobrar.
               </p>
             ) : (
               <p className="flex flex-wrap items-baseline justify-between gap-x-3">

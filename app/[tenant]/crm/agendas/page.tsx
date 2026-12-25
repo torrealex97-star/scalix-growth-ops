@@ -1813,7 +1813,7 @@ export default function AppointmentsPage() {
             />
 
             <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="w-40 bg-card border-border">
+              <SelectTrigger className="w-40 border-border bg-card max-sm:w-[calc(50%-0.375rem)]">
                 <SelectValue placeholder="Estado" />
               </SelectTrigger>
               <SelectContent className="bg-card border-border">
@@ -1828,7 +1828,7 @@ export default function AppointmentsPage() {
             </Select>
 
             <Select value={channelFilter} onValueChange={setChannelFilter}>
-              <SelectTrigger className="w-40 bg-card border-border">
+              <SelectTrigger className="w-40 border-border bg-card max-sm:w-[calc(50%-0.375rem)]">
                 <SelectValue placeholder="Canal" />
               </SelectTrigger>
               <SelectContent className="bg-card border-border">
@@ -1840,7 +1840,7 @@ export default function AppointmentsPage() {
             </Select>
 
             <Select value={setterFilter} onValueChange={setSetterFilter}>
-              <SelectTrigger className="w-40 bg-card border-border">
+              <SelectTrigger className="w-40 border-border bg-card max-sm:w-[calc(50%-0.375rem)]">
                 <SelectValue placeholder="Setter" />
               </SelectTrigger>
               <SelectContent className="bg-card border-border">
@@ -1855,7 +1855,7 @@ export default function AppointmentsPage() {
             </Select>
 
             <Select value={closerFilter} onValueChange={setCloserFilter}>
-              <SelectTrigger className="w-40 bg-card border-border">
+              <SelectTrigger className="w-40 border-border bg-card max-sm:w-[calc(50%-0.375rem)]">
                 <SelectValue placeholder="Closer" />
               </SelectTrigger>
               <SelectContent className="bg-card border-border">
