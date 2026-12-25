@@ -14,6 +14,7 @@ import { formatDateTime, formatDate } from '@/lib/utils'
 import { fireConfetti, cheerMessage } from '@/lib/confetti'
 import { toast } from 'sonner'
 import { MarcadoRapido } from '@/components/appointments/MarcadoRapido'
+import { createClient } from '@/lib/supabase/client'
 import type { AppointmentWithRelations, AppointmentStatus } from '@/lib/types/database'
 import { STATUS_COLORS, STATUS_LABELS, isNoShow } from '@/lib/appointments/status'
 import { getQualificationEntries, type Qualification } from '@/lib/appointments/qualification'
@@ -216,6 +217,30 @@ export function AppointmentDetail({
   // Grabación y transcripción
   const [driveUrl, setDriveUrl] = useState(appointment.transcript_drive_url ?? '')
   const [transcriptText, setTranscriptText] = useState(appointment.transcript ?? '')
+  // Las listas no traen la transcripción (lib/appointments/columnas.ts). Hasta leerla, ni se edita ni se guarda: un
+  // guardado con el cuadro vacío borraría la que hay.
+  const [lecturaTranscripcion, setLecturaTranscripcion] = useState<'lista' | 'leyendo' | 'fallo'>(
+    appointment.transcript === undefined ? 'leyendo' : 'lista'
+  )
+  useEffect(() => {
+    if (lecturaTranscripcion !== 'leyendo') return
+    let vivo = true
+    void createClient()
+      .from('appointments')
+      .select('transcript')
+      .eq('tenant_id', appointment.tenant_id)
+      .eq('id', appointment.id)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (!vivo) return
+        if (error || !data) return setLecturaTranscripcion('fallo')
+        setTranscriptText(data.transcript ?? '')
+        setLecturaTranscripcion('lista')
+      })
+    return () => {
+      vivo = false
+    }
+  }, [lecturaTranscripcion, appointment.id, appointment.tenant_id])
   const [analyzing, setAnalyzing] = useState(false)
   const [aiResult, setAiResult] = useState<{
     call_score: number | null
@@ -680,6 +705,7 @@ export function AppointmentDetail({
   }
 
   const saveTranscriptFields = async () => {
+    if (lecturaTranscripcion !== 'lista') return
     try {
       const res = await fetch(`/api/${tenant}/evergreen/appointments/update`, {
         method: 'POST',
@@ -1369,14 +1395,27 @@ export function AppointmentDetail({
                   value={transcriptText}
                   onChange={(e) => setTranscriptText(e.target.value)}
                   onBlur={saveTranscriptFields}
+                  disabled={lecturaTranscripcion !== 'lista'}
+                  aria-label="Transcripción"
                   rows={4}
-                  placeholder="Pega la transcripción si ya la tienes…"
+                  placeholder={
+                    lecturaTranscripcion === 'leyendo' ? 'Cargando…' : 'Pega la transcripción si ya la tienes…'
+                  }
                   className="w-full bg-muted border border-border rounded-lg p-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus:border-brand-500 resize-y"
                 />
               </div>
 
+              {lecturaTranscripcion === 'fallo' && (
+                <p className="text-xs text-red-400" role="alert">
+                  No se pudo leer la transcripción.{' '}
+                  <button type="button" className="underline" onClick={() => setLecturaTranscripcion('leyendo')}>
+                    Reintentar
+                  </button>
+                </p>
+              )}
+
               <div className="flex justify-end">
-                <Button size="sm" onClick={analyzeCall} disabled={analyzing}>
+                <Button size="sm" onClick={analyzeCall} disabled={analyzing || lecturaTranscripcion !== 'lista'}>
                   {analyzing ? 'Analizando…' : 'Analizar con IA'}
                 </Button>
               </div>

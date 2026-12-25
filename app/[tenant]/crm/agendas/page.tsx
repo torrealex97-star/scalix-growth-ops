@@ -51,6 +51,7 @@ import {
 } from 'lucide-react'
 import { formatDateTime, formatDate, formatCurrency } from '@/lib/utils'
 import { toast } from 'sonner'
+import { SELECT_CITA } from '@/lib/appointments/columnas'
 import type { AppointmentWithRelations, AppointmentStatus, User, Contact, Sale } from '@/lib/types/database'
 import { guessContactTimezone, DEFAULT_TIMEZONE, TIMEZONE_OPTIONS } from '@/lib/timezone'
 import {
@@ -177,8 +178,6 @@ type AtribucionContacto = {
 const enPeriodo = <T,>(filas: T[], fecha: (f: T) => string | null, rango: PeriodRange) =>
   filas.filter((f) => inPeriod(fecha(f), rango))
 type CitaDeMetricas = Omit<AppointmentWithRelations, 'setter' | 'closer'> & CitaDesglosada
-
-const SELECT_CITA = '*, contacts(*), setter:setter_id(id, full_name), closer:closer_id(id, full_name)'
 
 /** Columna del día para las citas que no son de ningún closer activo. */
 const OTRAS_CITAS = 'otras'
@@ -429,7 +428,7 @@ export default function AppointmentsPage() {
 
         const page = await query.range(from, from + APPOINTMENTS_PAGE_SIZE - 1)
         if (page.error) return { data: null, error: page.error }
-        const batch = (page.data ?? []) as AppointmentWithRelations[]
+        const batch = (page.data ?? []) as unknown as AppointmentWithRelations[]
         rows.push(...batch)
         if (batch.length < APPOINTMENTS_PAGE_SIZE) return { data: rows, error: null }
       }
