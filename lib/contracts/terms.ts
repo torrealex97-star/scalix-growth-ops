@@ -65,7 +65,15 @@ export function buildDefaultTerms(
   let commissions: CommissionTier[] = []
 
   if (pt) {
-    const active = rules.filter((r) => r.participant_type === pt && r.is_active)
+    // Misma vigencia que el motor de comisiones: un contrato no puede ofrecer un tramo caducado.
+    const ahora = new Date()
+    const active = rules.filter(
+      (r) =>
+        r.participant_type === pt &&
+        r.is_active &&
+        new Date(r.active_from) <= ahora &&
+        (!r.active_to || new Date(r.active_to) >= ahora)
+    )
     const scoped = active.filter((r) => r.user_id === user.id)
     const pool = scoped.length ? scoped : active.filter((r) => !r.user_id)
     commissions = pool

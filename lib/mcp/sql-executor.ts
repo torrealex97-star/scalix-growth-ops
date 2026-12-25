@@ -40,6 +40,7 @@ function getClient(): ReturnType<typeof postgres> {
     prepare: false,
     idle_timeout: IDLE_TIMEOUT_S,
     max_lifetime: 60 * 30,
+    max_pipeline: 1, // Supavisor puede no contestar a consultas encadenadas (ver lib/vsl/db.ts)
   })
   return client
 }

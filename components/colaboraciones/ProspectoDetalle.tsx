@@ -471,7 +471,7 @@ export function ProspectoDetalle({
                 </label>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label className="flex flex-col gap-1.5">
-                    <span className="text-xs font-medium text-foreground">Comisión % (opcional)</span>
+                    <span className="text-xs font-medium text-foreground">Comisión acordada (%)</span>
                     <input
                       type="number"
                       min={0}
@@ -495,7 +495,7 @@ export function ProspectoDetalle({
                 </div>
                 <button
                   type="button"
-                  disabled={guardando || !altaEmail.trim()}
+                  disabled={guardando || !altaEmail.trim() || !altaPorcentaje}
                   onClick={() =>
                     void onAltaColaborador({
                       email: altaEmail.trim(),
@@ -508,7 +508,7 @@ export function ProspectoDetalle({
                   Invitar y marcar como ganado
                 </button>
                 <p className="text-2xs text-muted-foreground">
-                  Usa el alta estándar de Colaboradores: crea la invitación y el contrato de equipo.
+                  Usa el alta estándar de Colaboradores: crea la invitación y envía el contrato con esa comisión.
                 </p>
               </div>
             )}

@@ -10,6 +10,10 @@
 ## Publicado 25-dic-2026 — revisar los impagos en Morosidad
 
 - `[mejora]` **«Por revisar» en Finanzas → Morosidad**: cuotas vencidas y ventas a medio pagar sin calendario, con «¿Qué ha pasado?» para registrar la decisión. Reglas en `docs/MONEY.md` D15.
+- `[fix]` **Reproductor de vídeo colgado hasta 60 s**: el pooler no contestaba a consultas encadenadas; ahora van de una en una y con límite de 20 s.
+- `[fix]` **Visitas sin contar**: dos eventos simultáneos del mismo visitante chocaban y el segundo se quedaba sin procesar.
+- `[fix]` **Contratos de equipo**: ya no proponen tramos de comisión caducados.
+- `[fix]` **Alta de colaboradora**: pide la comisión acordada antes de invitar; antes podía salir un contrato sin porcentaje.
 
 ## Publicado 25-dic-2026 — el móvil, como una app
 
