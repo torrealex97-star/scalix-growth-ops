@@ -37,7 +37,13 @@ import { buildDefaultTerms, type ContractTerms } from '@/lib/contracts/terms'
 import { ContractTermsEditor, CONTRACT_ROLES } from '@/components/contracts/ContractTermsEditor'
 import { useTenant, useTenantId, useSesion } from '@/lib/tenant-context'
 
-type UserWithRole = User & { roles: Role }
+type UserWithRole = User & { roles: Role; ficha?: { id: string; porcentaje: number | null } | null }
+
+/** % pactado con una colaboradora: manda el de su ficha y, si no lo tiene, el de su usuario (MONEY.md D11). */
+const porcentajePactado = (u: UserWithRole): number | null => {
+  const v = u.ficha?.porcentaje ?? u.default_affiliate_commission_percent
+  return v == null ? null : Number(v)
+}
 
 // Radix no admite un valor vacío en sus opciones.
 const SIN_DEPARTAMENTO = 'ninguno'
@@ -48,9 +54,11 @@ function comoCobra(u: UserWithRole): string {
     Number(u.base_salary) > 0 && `${sinDecimales(Number(u.base_salary))} al mes`,
     (u as { pays_commissions?: boolean | null }).pays_commissions === false
       ? 'sin comisiones'
-      : u.default_affiliate_commission_percent
-        ? `${formatNumber(Number(u.default_affiliate_commission_percent))} % de colaborador`
-        : null,
+      : porcentajePactado(u) !== null
+        ? `${formatNumber(porcentajePactado(u) ?? 0)} % de colaborador`
+        : u.ficha
+          ? 'sin % pactado'
+          : null,
   ].filter(Boolean)
   return partes.length ? partes.join(' · ') : '—'
 }
@@ -183,7 +191,7 @@ export default function UsersPage() {
 
   const fetchData = useCallback(async () => {
     const supabase = createClient()
-    const [usersRes, rolesRes, tplRes, rulesRes] = await Promise.all([
+    const [usersRes, rolesRes, tplRes, rulesRes, fichasRes] = await Promise.all([
       tenantUsersQuery(supabase, tenantId, '*, roles(*)').order('full_name'),
       supabase.from('roles').select('*').order('name'),
       supabase
@@ -193,11 +201,25 @@ export default function UsersPage() {
         .eq('tenant_id', tenantId)
         .order('created_at', { ascending: false }),
       supabase.from('commission_rules').select('*').eq('tenant_id', tenantId),
+      supabase
+        .from('collaborator_profiles')
+        .select('id, user_id, default_commission_percent')
+        .eq('tenant_id', tenantId),
     ])
 
-    setFallo(usersRes.error?.message ?? rolesRes.error?.message ?? null)
+    setFallo(usersRes.error?.message ?? rolesRes.error?.message ?? fichasRes.error?.message ?? null)
     // Sueldo, fijo, meta y correo personal viven en `user_private`: se anexan a cada fila.
-    setUsers(await anexarPrivados(supabase, (usersRes.data ?? []) as UserWithRole[]))
+    const fichas = new Map(
+      (fichasRes.data ?? []).map((f) => [
+        f.user_id as string,
+        {
+          id: f.id as string,
+          porcentaje: f.default_commission_percent == null ? null : Number(f.default_commission_percent),
+        },
+      ])
+    )
+    const conFicha = ((usersRes.data ?? []) as UserWithRole[]).map((u) => ({ ...u, ficha: fichas.get(u.id) ?? null }))
+    setUsers(await anexarPrivados(supabase, conFicha))
     setRoles(rolesRes.data ?? [])
     setTemplates((tplRes.data ?? []) as ContractTemplate[])
     setRules((rulesRes.data ?? []) as CommissionRule[])
@@ -214,7 +236,7 @@ export default function UsersPage() {
     setEditPersonalEmail((user as { personal_email?: string | null }).personal_email ?? '')
     setEditRole(user.role_id)
     setEditIsActive(user.is_active)
-    setEditAffiliatePercent(String(user.default_affiliate_commission_percent ?? ''))
+    setEditAffiliatePercent(String(porcentajePactado(user) ?? ''))
     setEditPhone(user.phone ?? '')
     setEditDataScope(user.data_scope ?? 'team')
     setEditBaseSalary(user.base_salary !== null && user.base_salary !== undefined ? String(user.base_salary) : '')
@@ -537,6 +559,11 @@ export default function UsersPage() {
       }
     }
 
+    const nuevoPorcentaje = editAffiliatePercent.trim() ? Number(editAffiliatePercent) : null
+    if (nuevoPorcentaje !== null && !(nuevoPorcentaje >= 0 && nuevoPorcentaje <= 100)) {
+      toast.error('El porcentaje debe estar entre 0 y 100')
+      return
+    }
     const parsedBaseSalary = editBaseSalary ? parseFloat(editBaseSalary) : null
 
     // Si el rol destino necesita tracking_code y aún no tiene, lo generamos.
@@ -552,7 +579,7 @@ export default function UsersPage() {
         role_id: editRole,
         is_active: editIsActive,
         phone: editPhone || null,
-        default_affiliate_commission_percent: editAffiliatePercent ? parseFloat(editAffiliatePercent) : null,
+        default_affiliate_commission_percent: nuevoPorcentaje,
         data_scope: editDataScope,
         assigned_channel: editAssignedChannel || null,
         member_status: editMemberStatus,
@@ -597,6 +624,21 @@ export default function UsersPage() {
     if (error || errorPrivados) {
       toast.error('Error al actualizar el usuario', { description: (error ?? errorPrivados)?.message })
       return
+    }
+
+    // El % que manda es el de la ficha: sin esto, cambiarlo aquí no tenía ningún efecto. Solo cuenta para ventas
+    // nuevas; cada venta guarda el suyo.
+    if (editingUser.ficha && nuevoPorcentaje !== porcentajePactado(editingUser)) {
+      const res = await fetch(`/api/${tenant}/evergreen/colaboradores`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: editingUser.ficha.id, defaultCommissionPercent: nuevoPorcentaje }),
+      }).catch(() => null)
+      if (!res?.ok) {
+        toast.error('No se ha podido cambiar su comisión', { description: 'El resto se ha guardado. Prueba otra vez.' })
+        fetchData()
+        return
+      }
     }
 
     // Al EXENTAR de comisiones, purgar sus comisiones pendientes ya generadas (server-side:
@@ -1287,9 +1329,9 @@ export default function UsersPage() {
                   <>
                     {' '}
                     <div className="space-y-2">
-                      <Label>Comisión de colaborador por defecto (%)</Label>
+                      <Label>Comisión de colaboradora pactada (%)</Label>
                       <Input
-                        aria-label="Comisión de colaborador por defecto (%)"
+                        aria-label="Comisión de colaboradora pactada (%)"
                         type="number"
                         min="0"
                         max="100"
@@ -1297,8 +1339,10 @@ export default function UsersPage() {
                         value={editAffiliatePercent}
                         onChange={(e) => setEditAffiliatePercent(e.target.value)}
                         className="bg-muted border-border"
-                        placeholder="10.00"
                       />
+                      <p className="text-xs text-muted-foreground">
+                        La que hayáis acordado con esta persona. Cuenta para sus ventas nuevas.
+                      </p>
                     </div>
                   </>
                 )}

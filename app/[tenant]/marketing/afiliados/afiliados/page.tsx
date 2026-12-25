@@ -943,11 +943,11 @@ export default function AfiliadosPage() {
                 </td>
                 <td className="p-3 tabular-nums">
                   <span className="font-medium">{sinDecimales(kpi.comisiones)}</span>
-                  {perfil.default_commission_percent != null && (
-                    <span className="block text-xs text-muted-foreground">
-                      {formatNumber(num(perfil.default_commission_percent))} %
-                    </span>
-                  )}
+                  <span className="block whitespace-nowrap text-xs text-muted-foreground">
+                    {perfil.default_commission_percent != null
+                      ? `${formatNumber(num(perfil.default_commission_percent))} %`
+                      : 'Sin % pactado'}
+                  </span>
                 </td>
                 <td className="p-3">
                   <Estado tono={TONO_ESTADO[perfil.status ?? ''] ?? 'gris'}>

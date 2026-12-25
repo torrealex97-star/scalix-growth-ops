@@ -2,14 +2,16 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, CheckCircle2, Clock3, Database, RefreshCw, ShieldCheck } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Estado, Tabla, type Tono } from '@/components/cobros/tabla'
+import { Aviso, Plegado } from '@/components/marketing/graficas'
 import type { DataHealthSummary } from '@/lib/types/tracking'
 import { useTenant, useTenantId } from '@/lib/tenant-context'
-import { formatPercent, formatDateTime } from '@/lib/utils'
+import { formatDate, formatDateTime, formatNumber, formatPercent } from '@/lib/utils'
 import type { SaludWebhook } from '@/lib/data-health/webhooks'
 
 type EventRow = {
@@ -92,89 +94,91 @@ const EMPTY: DataHealthSummary = {
   lastReceivedAt: null,
 }
 
-const statusStyle: Record<string, string> = {
-  processed: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
-  matched: 'bg-brand-500/15 text-brand-400 border-brand-500/30',
-  accepted: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
-  received: 'bg-blue-500/15 text-blue-400 border-blue-500/30',
-  pending: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
-  retrying: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
-  rejected: 'bg-red-500/15 text-red-400 border-red-500/30',
-  failed: 'bg-red-500/15 text-red-400 border-red-500/30',
-  deduplicated: 'bg-zinc-500/15 text-zinc-400 border-zinc-500/30',
+const ESTADO_EVENTO: Record<string, { texto: string; tono: Tono }> = {
+  processed: { texto: 'Guardado', tono: 'verde' },
+  matched: { texto: 'Persona encontrada', tono: 'verde' },
+  accepted: { texto: 'Aceptado', tono: 'verde' },
+  received: { texto: 'Recibido', tono: 'marca' },
+  pending: { texto: 'Pendiente', tono: 'ambar' },
+  retrying: { texto: 'Reintentando', tono: 'ambar' },
+  rejected: { texto: 'Rechazado', tono: 'rojo' },
+  failed: { texto: 'Ha fallado', tono: 'rojo' },
+  deduplicated: { texto: 'Repetido', tono: 'gris' },
 }
 
-const ESTADO_CONECTOR: Record<SaludConector['estado'], { texto: string; estilo: string }> = {
-  al_dia: { texto: 'Al día', estilo: 'processed' },
-  en_curso: { texto: 'En curso', estilo: 'received' },
-  fallando: { texto: 'Fallando', estilo: 'failed' },
-  // "Sin configurar" NO es un fallo: es una integración que esta subcuenta no usa. Pintarla en rojo
-  // es lo que llenaba el historial de averías falsas.
-  sin_credenciales: { texto: 'Sin configurar', estilo: 'deduplicated' },
-  nunca_ejecutada: { texto: 'Nunca ejecutada', estilo: 'pending' },
+function EstadoEvento({ estado }: { estado: string }) {
+  const e = ESTADO_EVENTO[estado] ?? { texto: estado, tono: 'gris' as const }
+  return <Estado tono={e.tono}>{e.texto}</Estado>
 }
 
-function ConectorCard({ conector }: { conector: SaludConector }) {
+const ESTADO_CONECTOR: Record<SaludConector['estado'], { texto: string; tono: Tono }> = {
+  al_dia: { texto: 'Al día', tono: 'verde' },
+  en_curso: { texto: 'En curso', tono: 'marca' },
+  fallando: { texto: 'Fallando', tono: 'rojo' },
+  // "Sin configurar" NO es un fallo: es una integración que esta subcuenta no usa.
+  sin_credenciales: { texto: 'Sin configurar', tono: 'gris' },
+  nunca_ejecutada: { texto: 'Nunca ha traído datos', tono: 'ambar' },
+}
+
+const ESTADO_FUENTE: Record<OperationalHealth['sources'][number]['status'], { texto: string; tono: Tono }> = {
+  connected: { texto: 'Con datos', tono: 'verde' },
+  needs_attention: { texto: 'Revisar', tono: 'ambar' },
+  not_configured: { texto: 'Sin configurar', tono: 'gris' },
+}
+
+function FilaConector({ conector }: { conector: SaludConector }) {
   const estado = ESTADO_CONECTOR[conector.estado]
-  const ultima = conector.ultima
+  const { ultima, incidencia } = conector
   return (
-    <div className="rounded-lg border border-border p-4">
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <p className="text-sm font-medium">{conector.label}</p>
-          <p className="text-xs text-muted-foreground">{conector.comoEntra}</p>
-        </div>
-        <Badge variant="outline" className={statusStyle[estado.estilo]}>
-          {estado.texto}
-        </Badge>
-      </div>
-
-      {!conector.credenciales.completas && (
-        // Nombres de claves, nunca valores: lo que falta se dice por su nombre para poder ir a por ello.
-        <p className="mt-3 text-xs text-muted-foreground">
-          Falta configurar {conector.credenciales.faltan.join(', ')} en Integraciones.
-        </p>
-      )}
-
-      {conector.webhook.faltan.length > 0 && (
-        // Avería DISTINTA de la anterior: sincroniza bien y lo que se cae es el aviso en tiempo
-        // real. Mezclarlas pintaba "sin configurar" sobre una integración que traía datos cada hora.
-        <p className="mt-3 text-xs text-amber-400">
-          Sincroniza, pero los avisos en tiempo real se rechazan: falta {conector.webhook.faltan.join(', ')}.
-        </p>
-      )}
-
-      {ultima && (
-        <p className="mt-3 text-xs text-muted-foreground">
-          Última pasada ({ultima.job}): {formatDateTime(ultima.empezoEn)}
-          {ultima.duracionMs !== null
-            ? ` · ${Math.round(ultima.duracionMs / 1000)} s`
-            : ' · se cortó, no se sabe cuánto duró'}
-          {ultima.filasEscritas !== null ? ` · ${ultima.filasEscritas} filas` : ''}
-        </p>
-      )}
-
-      {conector.incidencia && (
-        <div className="mt-3 rounded-md border border-red-500/30 bg-red-500/10 p-2">
-          {/* De QUÉ pasada viene: casi nunca es la de arriba (Meta tiene tres jobs), y sin decirlo
-              la tarjeta se contradecía sola — "31 s" encima de "no se sabe cuánto duró". */}
-          <p className="text-2xs text-muted-foreground">
-            Incidencia en {conector.incidencia.job} · {formatDateTime(conector.incidencia.cuando)}
+    <tr className="border-b border-border/50 align-top last:border-0">
+      <td className="max-w-96 p-3">
+        <p className="font-medium text-foreground">{conector.label}</p>
+        {!conector.credenciales.completas && (
+          // Nombres de claves, nunca valores: lo que falta se dice por su nombre para poder ir a por ello.
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Falta {conector.credenciales.faltan.join(', ')} en Integraciones.
           </p>
-          <p className="mt-1 text-xs text-red-300">{conector.incidencia.mensaje}</p>
-          <p className="mt-1 text-2xs text-muted-foreground">
-            {conector.incidencia.seReintentaSolo
-              ? 'Es un fallo de transporte: la próxima pasada puede arreglarlo sola.'
-              : 'No se arregla solo: hay que tocar la configuración o la fuente.'}
+        )}
+        {conector.credenciales.completas && conector.webhook.faltan.length > 0 && (
+          // Avería DISTINTA de la anterior: sincroniza bien y lo que se cae es el aviso en tiempo real.
+          <p className="mt-0.5 text-xs text-amber-400">
+            Trae datos cada cierto tiempo, pero no al momento: falta {conector.webhook.faltan.join(', ')}.
           </p>
-        </div>
-      )}
-
-      <p className="mt-3 text-2xs text-muted-foreground">{conector.cursor.motivo}</p>
-    </div>
+        )}
+        {incidencia && (
+          <>
+            <p className="mt-0.5 text-xs text-red-400">{incidencia.mensaje}</p>
+            {/* De QUÉ pasada viene: casi nunca es la última (Meta tiene tres). */}
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Incidencia en {incidencia.job} · {formatDateTime(incidencia.cuando)} ·{' '}
+              {incidencia.seReintentaSolo ? 'se reintenta sola' : 'no se arregla sola: revisa Integraciones'}
+            </p>
+          </>
+        )}
+      </td>
+      <td className="p-3">
+        <Estado tono={estado.tono}>{estado.texto}</Estado>
+      </td>
+      <td className="whitespace-nowrap p-3 text-muted-foreground">
+        {ultima ? formatDateTime(ultima.empezoEn) : '—'}
+        {ultima && (
+          <span className="block text-xs">
+            {ultima.duracionMs === null
+              ? 'se cortó'
+              : ultima.filasEscritas !== null
+                ? `${formatNumber(ultima.filasEscritas)} datos nuevos`
+                : null}
+          </span>
+        )}
+      </td>
+    </tr>
   )
 }
 
+const TONO_COMPROBACION = { neutral: 'gris', good: 'verde', warn: 'ambar', bad: 'rojo' } as const
+const TEXTO_COMPROBACION = { neutral: 'Sin datos', good: 'Bien', warn: 'Revisar', bad: 'Corregir' } as const
+
+/** Una comprobación por fila: qué se mira, cuántos hay y si hay que hacer algo. */
 function Metric({
   label,
   value,
@@ -184,15 +188,19 @@ function Metric({
   label: string
   value: string
   detail: string
-  tone?: 'neutral' | 'good' | 'warn' | 'bad'
+  tone?: keyof typeof TONO_COMPROBACION
 }) {
-  const colors = { neutral: 'text-foreground', good: 'text-emerald-400', warn: 'text-amber-400', bad: 'text-red-400' }
   return (
-    <div className="border-l border-border pl-4 first:border-l-0 first:pl-0">
-      <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className={`mt-1 text-2xl font-semibold ${colors[tone]}`}>{value}</p>
-      <p className="mt-1 text-xs text-muted-foreground">{detail}</p>
-    </div>
+    <tr className="border-b border-border/50 last:border-0">
+      <td className="p-3">
+        <p className="font-medium text-foreground">{label}</p>
+        <p className="text-xs text-muted-foreground">{detail}</p>
+      </td>
+      <td className="whitespace-nowrap p-3 tabular-nums">{value}</td>
+      <td className="p-3">
+        <Estado tono={TONO_COMPROBACION[tone]}>{TEXTO_COMPROBACION[tone]}</Estado>
+      </td>
+    </tr>
   )
 }
 
@@ -208,7 +216,7 @@ function MetricWebhook({ label, salud }: { label: string; salud: SaludWebhook })
       label={label}
       value={
         salud.horasDesde !== null
-          ? `${Math.round(salud.horasDesde)} h`
+          ? `hace ${Math.round(salud.horasDesde)} h`
           : salud.estado === 'sin_configurar'
             ? '—'
             : salud.estado === 'desconocido'
@@ -220,7 +228,15 @@ function MetricWebhook({ label, salud }: { label: string; salud: SaludWebhook })
       detail={salud.mensaje}
       // Ámbar, no rojo: el silencio no demuestra una avería (puede no haber actividad). El rojo se reserva
       // para un fallo confirmado: envíos rechazados por firma inválida.
-      tone={salud.estado === 'al_dia' ? 'good' : salud.estado === 'rechazo' ? 'bad' : 'warn'}
+      tone={
+        salud.estado === 'al_dia'
+          ? 'good'
+          : salud.estado === 'rechazo'
+            ? 'bad'
+            : salud.estado === 'sin_configurar'
+              ? 'neutral'
+              : 'warn'
+      }
     />
   )
 }
@@ -439,117 +455,34 @@ export function DataHealthPanel() {
   )
 
   return (
-    <div className="space-y-6">
-      {/* El píxel propio, las plataformas y las audiencias viven ahora en UNA pantalla:
-          Integraciones → Tracking y atribución. Aquí solo queda el enlace. */}
-      <Link
-        href={`/${tenant}/settings/integraciones/tracking`}
-        className="flex items-center justify-between gap-3 rounded-lg border border-dashed p-3 text-sm transition-colors hover:border-brand-400/50"
-      >
-        <span>
-          <strong>El píxel de tus páginas y todo el tracking</strong> ahora está en un solo sitio: Integraciones →
-          Tracking y atribución.
-        </span>
-        <span aria-hidden>→</span>
-      </Link>
-
+    <div className="space-y-5">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
-            <Database className="h-5 w-5 text-brand-400" />
-            <h1 className="text-2xl font-bold text-foreground">Data Health</h1>
-          </div>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Eventos canónicos, resolución de identidad y entregas a destinos.
-          </p>
+          <h1 className="text-2xl font-bold text-foreground">Data Health</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Si los datos llegan, están completos y no se repiten</p>
         </div>
         <Button variant="outline" onClick={() => void load()} disabled={loading}>
-          <RefreshCw className={`mr-2 h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Actualizar
+          <RefreshCw className={loading ? 'animate-spin' : ''} /> Actualizar
         </Button>
       </header>
 
+      {error && (
+        <div role="alert">
+          <Aviso titulo="No se ha podido comprobar el estado de los datos">{error}</Aviso>
+        </div>
+      )}
+      {loading && !operational && !error && <Skeleton className="h-64" />}
+
       {operational && (
         <>
-          {operational.conectores && operational.conectores.length > 0 && (
-            <section className="rounded-xl border border-border bg-card p-5">
-              <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
-                <div>
-                  <h2 className="font-semibold text-foreground">Estado de las sincronizaciones</h2>
-                  <p className="text-sm text-muted-foreground">
-                    Sale del historial de ejecuciones, no de los datos guardados: dice si la tubería sigue abierta, no
-                    cuándo entró el último dato bueno.
-                  </p>
-                </div>
-                {operational.conectoresPendientes && operational.conectoresPendientes.length > 0 && (
-                  <p className="text-xs text-muted-foreground">
-                    {operational.conectoresPendientes.length} integraciones todavía sin contrato
-                  </p>
-                )}
-              </div>
-              <div className="grid gap-3 lg:grid-cols-2">
-                {operational.conectores.map((c) => (
-                  <ConectorCard key={c.provider} conector={c} />
-                ))}
-              </div>
-            </section>
-          )}
-
-          <section className="rounded-xl border border-border bg-card p-5">
-            <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
-              <div>
-                <h2 className="font-semibold text-foreground">Fuentes conectadas</h2>
-                <p className="text-sm text-muted-foreground">
-                  Estado basado en credenciales y registros reales de esta subcuenta.
-                </p>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                {operational.totals.contacts} contactos · {operational.totals.appointments} agendas
-              </p>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-              {operational.sources.map((source) => (
-                <div key={source.id} className="rounded-lg border border-border p-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-sm font-medium">{source.label}</p>
-                    <Badge
-                      variant="outline"
-                      className={
-                        source.status === 'connected'
-                          ? statusStyle.processed
-                          : source.status === 'needs_attention'
-                            ? statusStyle.pending
-                            : statusStyle.deduplicated
-                      }
-                    >
-                      {source.status === 'connected'
-                        ? 'Con datos'
-                        : source.status === 'needs_attention'
-                          ? 'Revisar'
-                          : 'Sin configurar'}
-                    </Badge>
-                  </div>
-                  <p className="mt-3 text-2xl font-semibold">{source.records}</p>
-                  <p className="text-xs text-muted-foreground">
-                    registros vinculados
-                    {source.lastSeen ? ` · último ${new Date(source.lastSeen).toLocaleDateString('es-ES')}` : ''}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          {/* Captura de origen: los huecos se cuentan, no se rellenan con un valor inventado. */}
-          <section className="rounded-xl border border-border bg-card p-5">
-            <h2 className="font-semibold text-foreground">Captura de origen</h2>
-            <p className="mb-4 text-sm text-muted-foreground">
-              Los huecos de captura se cuentan y se corrigen en los puntos de entrada; nunca se rellenan con un valor
-              inventado (un hueco no es un cero ni un “desconocido”).
-            </p>
-            <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-5">
+          <section className="space-y-3">
+            <h2 className="text-sm font-semibold text-foreground">Qué hay que revisar</h2>
+            {/* Captura de origen: los huecos se cuentan, no se rellenan con un valor inventado. */}
+            <Tabla columnas={['Comprobación', 'Cuántos', 'Estado']} minimo="">
               <Metric
                 label="Contactos sin canal"
                 value={String(operational.integrity.leadChannelGaps)}
-                detail="Sin canal de origen declarado"
+                detail="No se sabe de dónde han venido"
                 tone={operational.integrity.leadChannelGaps ? 'warn' : 'good'}
               />
               <Metric
@@ -562,7 +495,7 @@ export function DataHealthPanel() {
                 detail={
                   operational.integrity.salesWithoutSetter == null
                     ? 'No se pudo comprobar'
-                    : 'Ventas reales sin setter_id — confirma a quién corresponde cada una'
+                    : 'Di a quién corresponde cada una'
                 }
                 tone={
                   operational.integrity.salesWithoutSetter == null
@@ -572,65 +505,37 @@ export function DataHealthPanel() {
                       : 'good'
                 }
               />
-            </div>
-          </section>
-
-          {/* Webhooks entrantes: la mitad que ESPERA datos. El pull del cron puede disimular un webhook
-              roto trayendo datos viejos; aquí el silencio de la recepción se ve. La evidencia de cada
-              uno es la suya: sobres en la capa en bruto (GHL, Stripe) o actas de auditoría (Calendly). */}
-          {operational.saludWebhookGhl && (
-            <section className="rounded-xl border border-border bg-card p-5">
-              <h2 className="font-semibold text-foreground">Webhooks entrantes</h2>
-              <p className="mb-4 text-sm text-muted-foreground">
-                Evidencia de recepción real (capa de eventos en bruto o actas de auditoría); si nada llega en 24 h con
-                la integración configurada, hay que comprobar el envío: puede ser que no haya habido actividad.
-              </p>
-              <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-5">
-                <MetricWebhook label="Webhook de GHL" salud={operational.saludWebhookGhl} />
-                {(operational.saludWebhooksEntrantes ?? []).map((salud) => (
-                  <MetricWebhook key={salud.proveedor} label={ETIQUETA_WEBHOOK[salud.proveedor]} salud={salud} />
-                ))}
-              </div>
-            </section>
-          )}
-
-          <section className="rounded-xl border border-border bg-card p-5">
-            <h2 className="font-semibold text-foreground">Integridad y deduplicación</h2>
-            <p className="mb-4 text-sm text-muted-foreground">
-              Duplicados exactos normalizados; no confunde varias reuniones legítimas del mismo contacto.
-            </p>
-            <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-5">
               <Metric
                 label="Emails duplicados"
                 value={String(operational.integrity.duplicateEmails)}
-                detail="Exceso tras normalizar"
+                detail="Contactos con el mismo correo"
                 tone={operational.integrity.duplicateEmails ? 'warn' : 'good'}
               />
               <Metric
                 label="Teléfonos duplicados"
                 value={String(operational.integrity.duplicatePhones)}
-                detail="Exceso tras normalizar"
+                detail="Contactos con el mismo teléfono"
                 tone={operational.integrity.duplicatePhones ? 'warn' : 'good'}
               />
               <Metric
-                label="IDs externos"
+                label="Agendas repetidas"
                 value={String(operational.integrity.duplicateExternalAppointments)}
-                detail="Agendas repetidas por fuente"
+                detail="La misma cita ha entrado dos veces"
                 tone={operational.integrity.duplicateExternalAppointments ? 'bad' : 'good'}
               />
               <Metric
-                label="Coincidencias contacto + hora"
+                label="Mismo contacto y misma hora"
                 value={String(operational.integrity.duplicateContactTimes)}
-                detail="Revisar: puede ser una reprogramación"
+                detail="Puede ser una cita cambiada de hora"
                 tone={operational.integrity.duplicateContactTimes ? 'warn' : 'good'}
               />
               <Metric
-                label="Sin contacto"
+                label="Agendas sin contacto"
                 value={String(operational.integrity.appointmentsWithoutContact)}
-                detail="Agendas sin relación"
+                detail="No se sabe de quién son"
                 tone={operational.integrity.appointmentsWithoutContact ? 'bad' : 'good'}
               />
-            </div>
+            </Tabla>
           </section>
 
           {/* Un error de carga NO se disimula como «sin duplicados»: si no hay grupos puede ser
@@ -642,8 +547,7 @@ export function DataHealthPanel() {
             >
               <span>
                 <span className="font-medium text-red-300">No se pudieron leer los duplicados</span>{' '}
-                <span className="text-muted-foreground">({dedupeError})</span> — mientras no cargue, la sección de
-                duplicados no es fiable; consolida sin actuar.
+                <span className="text-muted-foreground">({dedupeError})</span> Puede haberlos aunque no salgan aquí.
               </span>
               <button
                 type="button"
@@ -659,8 +563,7 @@ export function DataHealthPanel() {
             <section className="rounded-xl border border-border bg-card p-5">
               <h2 className="font-semibold text-foreground">Duplicados detectados</h2>
               <p className="mb-4 text-sm text-muted-foreground">
-                Fusionar conserva todo el historial (ventas, agendas, contratos) bajo el contacto primario; solo se
-                marca el duplicado como fusionado, nunca se borra.
+                Al fusionar se conserva todo: ventas, agendas y contratos pasan a la ficha que se queda.
               </p>
               <div className="space-y-3">
                 {contactGroups.map((group) => {
@@ -674,7 +577,7 @@ export function DataHealthPanel() {
                       <div className="text-sm">
                         <p className="text-foreground">
                           <span className="font-medium">{primary?.full_name || primary?.email || primary?.phone}</span>{' '}
-                          <span className="text-muted-foreground">se quedará como primario</span>
+                          <span className="text-muted-foreground">es la que se queda</span>
                         </p>
                         <p className="text-xs text-muted-foreground">
                           Duplicados: {dupes.map((d) => d.full_name || d.email || d.phone).join(', ')}
@@ -701,8 +604,7 @@ export function DataHealthPanel() {
                         Agenda duplicada: <span className="font-mono text-xs">{group.key}</span>
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        {group.duplicateIds.length} copia(s) de la misma reingesta de webhook — se conserva la más
-                        antigua.
+                        {group.duplicateIds.length} de más. Se conserva la más antigua.
                       </p>
                     </div>
                     <Button
@@ -718,154 +620,145 @@ export function DataHealthPanel() {
               </div>
             </section>
           )}
+
+          {operational.conectores && operational.conectores.length > 0 && (
+            <section className="space-y-3">
+              <h2 className="text-sm font-semibold text-foreground">Conexiones que traen datos</h2>
+              <Tabla columnas={['Conexión', 'Estado', 'Última vez']} minimo="sm:min-w-[560px]">
+                {operational.conectores.map((c) => (
+                  <FilaConector key={c.provider} conector={c} />
+                ))}
+              </Tabla>
+            </section>
+          )}
+
+          <Plegado
+            titulo="Datos guardados por fuente"
+            resumen={`${formatNumber(operational.totals.contacts)} contactos · ${formatNumber(operational.totals.appointments)} agendas`}
+          >
+            <Tabla columnas={['Fuente', 'Guardados', 'Último', 'Estado']} minimo="min-w-[520px]">
+              {operational.sources.map((source) => (
+                <tr key={source.id} className="border-b border-border/50 last:border-0">
+                  <td className="p-3 font-medium text-foreground">{source.label}</td>
+                  <td className="p-3 tabular-nums">{formatNumber(source.records)}</td>
+                  <td className="p-3 text-muted-foreground">{source.lastSeen ? formatDate(source.lastSeen) : '—'}</td>
+                  <td className="p-3">
+                    <Estado tono={ESTADO_FUENTE[source.status].tono}>{ESTADO_FUENTE[source.status].texto}</Estado>
+                  </td>
+                </tr>
+              ))}
+            </Tabla>
+          </Plegado>
+
+          {/* La mitad que ESPERA datos: el cron puede disimular un aviso roto trayendo datos viejos; aquí
+              el silencio se ve. Cada uno con su evidencia: sobres en bruto (GHL, Stripe) o actas (Calendly). */}
+          {operational.saludWebhookGhl && (
+            <Plegado titulo="Avisos al momento" resumen="Cuándo llegó el último">
+              <Tabla columnas={['Aviso', 'Último', 'Estado']} minimo="">
+                <MetricWebhook label="Webhook de GHL" salud={operational.saludWebhookGhl} />
+                {(operational.saludWebhooksEntrantes ?? []).map((salud) => (
+                  <MetricWebhook key={salud.proveedor} label={ETIQUETA_WEBHOOK[salud.proveedor]} salud={salud} />
+                ))}
+              </Tabla>
+            </Plegado>
+          )}
         </>
       )}
 
-      <div className="rounded-xl border border-border bg-card p-5">
-        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-5">
-          <Metric
-            label="Eventos"
-            value={loading ? '—' : String(summary.events)}
-            detail="Recibidos en el contrato canónico"
-          />
-          <Metric
-            label="Match rate"
-            value={formatPercent(matchRate, 1)}
-            detail={matchRate == null ? 'Sin eventos todavía' : 'Identidad utilizable / eventos'}
-            tone={matchRate != null && matchRate < 70 ? 'warn' : 'good'}
-          />
-          <Metric
-            label="Delivery rate"
-            value={formatPercent(deliveryRate, 1)}
-            detail={deliveryRate == null ? 'Sin intentos todavía' : 'Aceptados / intentos'}
-            tone={deliveryRate != null && deliveryRate < 90 ? 'warn' : 'good'}
-          />
-          <Metric
-            label="Revisión"
-            value={loading ? '—' : String(summary.identityReview)}
-            detail="Coincidencias ambiguas"
-            tone={summary.identityReview ? 'warn' : 'neutral'}
-          />
-          <Metric
-            label="Errores"
-            value={loading ? '—' : String(summary.rejected + summary.failed)}
-            detail="Rechazados o fallidos"
-            tone={summary.rejected + summary.failed ? 'bad' : 'neutral'}
-          />
-        </div>
-      </div>
-
-      {error && (
-        <div className="flex gap-3 rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300">
-          <AlertTriangle className="h-5 w-5 shrink-0" />
-          <div>
-            <p className="font-medium">No se pudo consultar Data Health</p>
-            <p className="mt-1 text-red-300/80">{error}</p>
-          </div>
-        </div>
-      )}
-
-      {!loading && !error && summary.events === 0 && (
-        <div className="rounded-xl border border-dashed border-border bg-card/40 px-6 py-12 text-center">
-          <ShieldCheck className="mx-auto h-10 w-10 text-muted-foreground" />
-          <h2 className="mt-4 text-lg font-semibold text-foreground">Tracking preparado, todavía sin eventos</h2>
-          <p className="mx-auto mt-2 max-w-2xl text-sm text-muted-foreground">
-            No mostramos datos ficticios. Conecta una fuente al endpoint seguro de eventos para empezar a medir
-            recepción, matching, deduplicación y entrega.
-          </p>
-          <code className="mt-4 inline-block rounded bg-muted px-3 py-2 text-xs text-muted-foreground">
-            POST /api/${tenant}/evergreen/tracking/events
-          </code>
-        </div>
-      )}
-
       {stale && summary.events > 0 && (
-        <div className="flex items-center gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-300">
-          <Clock3 className="h-5 w-5" /> No se reciben eventos desde hace más de 24 horas.
-        </div>
+        <Aviso titulo="Tus páginas no mandan nada desde hace más de 24 horas">
+          Puede que no haya habido visitas o que el píxel se haya quitado.
+        </Aviso>
       )}
 
-      <section className="grid gap-6 xl:grid-cols-2">
-        <div className="overflow-hidden rounded-xl border border-border bg-card">
-          <div className="border-b border-border px-5 py-4">
-            <h2 className="font-semibold text-foreground">Eventos recientes</h2>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[620px] text-sm">
-              <thead className="text-left text-xs text-muted-foreground">
-                <tr>
-                  <th className="px-5 py-3">Evento</th>
-                  <th>Fuente</th>
-                  <th>Recibido</th>
-                  <th className="pr-5">Estado</th>
+      <Plegado
+        titulo="Visitas de tus páginas"
+        resumen={summary.events ? `${formatNumber(summary.events)} recibidas` : 'Todavía sin visitas'}
+      >
+        <div className="space-y-5 p-4">
+          <p className="text-sm text-muted-foreground">
+            Se configura en{' '}
+            <Link
+              href={`/${tenant}/settings/integraciones/tracking`}
+              className="text-foreground underline underline-offset-4"
+            >
+              Tracking y atribución
+            </Link>
+            .
+          </p>
+          <Tabla columnas={['Comprobación', 'Cuántas', 'Estado']} minimo="">
+            <Metric
+              label="Visitas y acciones recibidas"
+              value={loading ? '—' : String(summary.events)}
+              detail="Lo que mandan tus páginas"
+            />
+            <Metric
+              label="Personas reconocidas"
+              value={formatPercent(matchRate, 1)}
+              detail={
+                matchRate == null ? 'Todavía no ha llegado nada' : 'De todo lo recibido, cuánto se sabe de quién es'
+              }
+              tone={matchRate == null ? 'neutral' : matchRate < 70 ? 'warn' : 'good'}
+            />
+            <Metric
+              label="Enviadas a las plataformas"
+              value={formatPercent(deliveryRate, 1)}
+              detail={
+                deliveryRate == null
+                  ? 'Todavía no se ha enviado nada'
+                  : 'Envíos que Meta, Google y las demás han aceptado'
+              }
+              tone={deliveryRate == null ? 'neutral' : deliveryRate < 90 ? 'warn' : 'good'}
+            />
+            <Metric
+              label="Personas dudosas"
+              value={loading ? '—' : String(summary.identityReview)}
+              detail="Podrían ser dos contactos distintos"
+              tone={summary.identityReview ? 'warn' : summary.events ? 'good' : 'neutral'}
+            />
+            <Metric
+              label="Fallos"
+              value={loading ? '—' : String(summary.rejected + summary.failed)}
+              detail="Recibidas o enviadas con error"
+              tone={summary.rejected + summary.failed ? 'bad' : summary.events ? 'good' : 'neutral'}
+            />
+          </Tabla>
+          {events.length > 0 && (
+            <Tabla columnas={['Últimas recibidas', 'De dónde', 'Cuándo', 'Estado']} minimo="min-w-[620px]">
+              {events.map((event) => (
+                <tr key={event.id} className="border-b border-border/50 last:border-0">
+                  <td className="max-w-72 p-3">
+                    <p className="font-medium text-foreground">{event.event_name}</p>
+                    {event.rejection_reason && <p className="text-xs text-red-400">{event.rejection_reason}</p>}
+                  </td>
+                  <td className="p-3 text-muted-foreground">{event.source}</td>
+                  <td className="whitespace-nowrap p-3 text-muted-foreground">{formatDateTime(event.received_at)}</td>
+                  <td className="p-3">
+                    <EstadoEvento estado={event.processing_status} />
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {events.map((event) => (
-                  <tr key={event.id} className="border-t border-border/60">
-                    <td className="px-5 py-3">
-                      <p className="font-medium text-foreground">{event.event_name}</p>
-                      <p className="font-mono text-xs text-muted-foreground">{event.event_id}</p>
-                    </td>
-                    <td className="text-muted-foreground">{event.source}</td>
-                    <td className="text-muted-foreground">{formatDateTime(event.received_at)}</td>
-                    <td className="pr-5">
-                      <Badge variant="outline" className={statusStyle[event.processing_status]}>
-                        {event.processing_status}
-                      </Badge>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {!loading && events.length === 0 && (
-            <p className="px-5 py-8 text-center text-sm text-muted-foreground">Sin eventos reales.</p>
+              ))}
+            </Tabla>
+          )}
+          {deliveries.length > 0 && (
+            <Tabla columnas={['Últimos envíos', 'Cuándo', 'Intento', 'Estado']} minimo="min-w-[620px]">
+              {deliveries.map((row) => (
+                <tr key={row.id} className="border-b border-border/50 last:border-0">
+                  <td className="max-w-72 p-3">
+                    <p className="font-medium text-foreground">{row.destination}</p>
+                    {row.last_error && <p className="text-xs text-red-400">{row.last_error}</p>}
+                  </td>
+                  <td className="whitespace-nowrap p-3 text-muted-foreground">{formatDateTime(row.created_at)}</td>
+                  <td className="p-3 tabular-nums text-muted-foreground">{row.attempt_number}</td>
+                  <td className="p-3">
+                    <EstadoEvento estado={row.status} />
+                  </td>
+                </tr>
+              ))}
+            </Tabla>
           )}
         </div>
-
-        <div className="overflow-hidden rounded-xl border border-border bg-card">
-          <div className="border-b border-border px-5 py-4">
-            <h2 className="font-semibold text-foreground">Intentos de entrega</h2>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[620px] text-sm">
-              <thead className="text-left text-xs text-muted-foreground">
-                <tr>
-                  <th className="px-5 py-3">Destino</th>
-                  <th>HTTP</th>
-                  <th>Latencia</th>
-                  <th>Intento</th>
-                  <th className="pr-5">Estado</th>
-                </tr>
-              </thead>
-              <tbody>
-                {deliveries.map((row) => (
-                  <tr key={row.id} className="border-t border-border/60">
-                    <td className="px-5 py-3 font-medium text-foreground">{row.destination}</td>
-                    <td className="text-muted-foreground">{row.http_status ?? '—'}</td>
-                    <td className="text-muted-foreground">{row.latency_ms == null ? '—' : `${row.latency_ms} ms`}</td>
-                    <td className="text-muted-foreground">#{row.attempt_number}</td>
-                    <td className="pr-5">
-                      <Badge variant="outline" className={statusStyle[row.status]}>
-                        {row.status}
-                      </Badge>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {!loading && deliveries.length === 0 && (
-            <p className="px-5 py-8 text-center text-sm text-muted-foreground">Sin entregas reales.</p>
-          )}
-        </div>
-      </section>
-
-      <p className="flex items-center gap-2 text-xs text-muted-foreground">
-        <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-        Esta pantalla solo presenta datos persistidos. No contiene demo data.
-      </p>
+      </Plegado>
     </div>
   )
 }

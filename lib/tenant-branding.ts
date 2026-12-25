@@ -1,6 +1,6 @@
 // Branding por tenant (Fase 10): nombre de marca + acento de color mostrados en el shell,
 // resuelto de `tenants.settings.branding` (ver supabase/migrations/20260912110000_tenant_branding.sql).
-// `tenants.name` ("Evergreen (plantilla)", "Women Digital Closer") es una etiqueta administrativa
+// `tenants.name` ("Empresa (plantilla)") es una etiqueta administrativa
 // interna — nunca fue pensada como el nombre visible en el sidebar/login, así que el branding vive
 // en su propia clave en vez de reutilizar `name`.
 

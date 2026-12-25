@@ -240,6 +240,9 @@ nada y «por pagar» salió a cero sin ningún aviso. El % tampoco estaba en su 
 - **Origen del % (en este orden):** el de la venta → el de su ficha de colaborador (`collaborator_profiles.
 default_commission_percent`, donde se gestiona) → el del usuario (`users.default_affiliate_commission_percent`). Sin
   % en ningún sitio no se inventa ninguno: la venta no comisiona y la pantalla lo avisa.
+- **El % se acuerda con cada persona** (decisión del dueño, 25-dic-2026): no hay comisión general del programa. Quien se
+  registra por el formulario público entra sin % y en `pending_contract`; dirección pone el pactado y entonces envía el
+  contrato. `affiliate_program_settings.default_commission_percent` queda sin uso.
 - **`null` no es 0.** Un 0 % explícito es una decisión y no se toca; `null` es «sin decidir».
 - **Completar el % de una venta que ya tenía afiliado es RETROACTIVO** (genera comisión sobre cobros ya hechos donde
   `null` significaba «sin comisión»), así que solo ocurre a petición explícita: al asignar un colaborador a un contacto.
@@ -349,6 +352,7 @@ cuota de un cliente que luego dejaba de pagar quedaba lista para liquidar.
   = pagados, previsión aparte).
 - **v1.4.1 (2026-12-21)** — D12 ampliada: guarda de pagables (venta no activa, cobro no cobrado o comisión ya
   liquidada) en el cron y en la aprobación/liquidación manual.
+- **v1.5.0 (2026-12-25)** — D11: el % de un colaborador se pacta persona a persona; el alta pública ya no pone un 20 %.
 - **v1.4.0 (2026-12-21)** — D12 (la comisión de un colaborador queda retenida —`pending`— mientras su venta tenga
   cobro atrasado calculado desde caja; no es clawback, que sigue siendo A5).
 - **v1.3.0 (2026-11-21)** — D11 (% de comisión del colaborador: venta → ficha → usuario; completar un %

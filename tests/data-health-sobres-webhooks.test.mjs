@@ -164,8 +164,8 @@ test('la route expone las saludes de los tres webhooks entrantes', () => {
   assert.match(route, /\{ proveedor: 'stripe', \.\.\.saludes\.stripe \}/)
 })
 
-test('el panel pinta la sección "Webhooks entrantes" con los tres y no inventa datos sin evidencia', () => {
-  assert.match(panel, /Webhooks entrantes/)
+test('el panel pinta la sección "Avisos al momento" con los tres y no inventa datos sin evidencia', () => {
+  assert.match(panel, /Avisos al momento/)
   assert.match(panel, /MetricWebhook label="Webhook de GHL"/)
   assert.match(panel, /ETIQUETA_WEBHOOK\[salud\.proveedor\]/)
   // Estados sin fecha no se pintan como horas: "sin recepciones" y "sin evidencia" son valores
@@ -175,7 +175,10 @@ test('el panel pinta la sección "Webhooks entrantes" con los tres y no inventa 
   // Solo «al día» pinta verde: el fallo de lectura y el silencio jamás. El silencio va en ÁMBAR, no en
   // rojo (F23): no recibir nada en 24 h no demuestra una avería. El rojo es SOLO para el rechazo por
   // firma (fallo confirmado).
-  assert.match(panel, /salud\.estado === 'al_dia' \? 'good' : salud\.estado === 'rechazo' \? 'bad' : 'warn'/)
+  assert.match(
+    panel,
+    /salud\.estado === 'al_dia'\s*\? 'good'\s*: salud\.estado === 'rechazo'\s*\? 'bad'\s*: salud\.estado === 'sin_configurar'\s*\? 'neutral'\s*: 'warn'/
+  )
   assert.doesNotMatch(panel, /salud\.estado === 'silencio' \? 'bad'/)
   // Y el texto no afirma rotura por silencio.
   assert.doesNotMatch(panel, /el tiempo real está roto/)

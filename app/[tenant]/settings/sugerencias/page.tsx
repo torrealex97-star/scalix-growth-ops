@@ -1,41 +1,29 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import {
-  Lightbulb,
-  Bug,
-  MessageSquare,
-  Loader2,
-  Trash2,
-  Inbox,
-  Trophy,
-  Sparkles,
-  ChevronDown,
-  ChevronUp,
-} from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { cn, formatDateTime } from '@/lib/utils'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Label } from '@/components/ui/label'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Chips, Estado, FilaFicha, FilaVacia, Persona, Tabla, type Tono } from '@/components/cobros/tabla'
+import { Aviso, BarraFila, Plegado, PrimerPaso } from '@/components/marketing/graficas'
+import { formatDate, formatDateTime } from '@/lib/utils'
 import { SearchBox, normalizeText } from '@/components/ui/search-box'
 import { toast } from 'sonner'
 import type { SuggestionWithUser, SuggestionStatus, SuggestionType, SuggestionTeamStat } from '@/lib/types/database'
 import { useTenant } from '@/lib/tenant-context'
 
-const TYPE_META: Record<SuggestionType, { label: string; icon: React.ElementType; color: string }> = {
-  mejora: { label: 'Mejora', icon: Lightbulb, color: 'bg-brand-500/15 text-brand-300 border-brand-500/30' },
-  error: { label: 'Error', icon: Bug, color: 'bg-red-500/15 text-red-300 border-red-500/30' },
-  comentario: { label: 'Comentario', icon: MessageSquare, color: 'bg-sky-500/15 text-sky-300 border-sky-500/30' },
-}
+const TIPOS: Record<SuggestionType, string> = { mejora: 'Mejora', error: 'Error', comentario: 'Comentario' }
 
-const STATUS_META: Record<SuggestionStatus, { label: string; color: string }> = {
-  nueva: { label: 'Nueva', color: 'bg-blue-500/15 text-blue-300 border-blue-500/30' },
-  en_revision: { label: 'En revisión', color: 'bg-amber-500/15 text-amber-300 border-amber-500/30' },
-  planificada: { label: 'Planificada', color: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30' },
-  en_progreso: { label: 'En progreso', color: 'bg-brand-500/15 text-brand-300 border-brand-500/30' },
-  resuelta: { label: 'Resuelta', color: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' },
-  descartada: { label: 'Descartada', color: 'bg-zinc-500/15 text-muted-foreground border-border/30' },
+const STATUS_META: Record<SuggestionStatus, { label: string; tono: Tono }> = {
+  nueva: { label: 'Nueva', tono: 'ambar' },
+  en_revision: { label: 'En revisión', tono: 'marca' },
+  planificada: { label: 'Planificada', tono: 'marca' },
+  en_progreso: { label: 'En progreso', tono: 'marca' },
+  resuelta: { label: 'Resuelta', tono: 'verde' },
+  descartada: { label: 'Descartada', tono: 'gris' },
 }
 
 const STATUS_ORDER: SuggestionStatus[] = [
@@ -55,8 +43,9 @@ export default function SugerenciasPage() {
   const [filterType, setFilterType] = useState<'all' | SuggestionType>('all')
   const [search, setSearch] = useState('')
   const [savingId, setSavingId] = useState<string | null>(null)
-  const [notesDraft, setNotesDraft] = useState<Record<string, string>>({})
-  const [showTeam, setShowTeam] = useState(true)
+  const [error, setError] = useState(false)
+  const [abiertaId, setAbiertaId] = useState<string | null>(null)
+  const [nota, setNota] = useState('')
   const [teamStats, setTeamStats] = useState<SuggestionTeamStat[]>([])
 
   const load = useCallback(async () => {
@@ -64,11 +53,10 @@ export default function SugerenciasPage() {
       const res = await fetch(`/api/${tenant}/evergreen/suggestions`)
       const data = await res.json()
       if (!res.ok) throw new Error(data.error)
-      const list = (data.suggestions ?? []) as SuggestionWithUser[]
-      setItems(list)
-      setNotesDraft(Object.fromEntries(list.map((s) => [s.id, s.admin_notes ?? ''])))
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Error al cargar')
+      setItems((data.suggestions ?? []) as SuggestionWithUser[])
+      setError(false)
+    } catch {
+      setError(true)
     } finally {
       setLoading(false)
     }
@@ -140,229 +128,175 @@ export default function SugerenciasPage() {
     )
   }, [items, filterStatus, filterType, search])
 
-  const counts = useMemo(() => {
-    const c: Record<string, number> = { nueva: 0, en_revision: 0 }
-    for (const s of items) c[s.status] = (c[s.status] ?? 0) + 1
-    return c
-  }, [items])
+  const abierta = items.find((s) => s.id === abiertaId) ?? null
+  const cambiada = abierta && nota !== (abierta.admin_notes ?? '')
+  const maximo = Math.max(1, ...teamStats.map((t) => t.total))
+  const opciones = [
+    { key: 'all' as const, label: 'Todas', n: items.length },
+    ...STATUS_ORDER.map((k) => ({
+      key: k,
+      label: STATUS_META[k].label,
+      n: items.filter((s) => s.status === k).length,
+    })).filter((o) => o.n > 0 || o.key === filterStatus),
+  ]
+  const abrir = (s: SuggestionWithUser) => {
+    setAbiertaId(s.id)
+    setNota(s.admin_notes ?? '')
+  }
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6">
+    <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-bold text-foreground flex items-center gap-2">
-          <Lightbulb className="w-5 h-5 text-brand-400" /> Sugerencias y mejoras
-        </h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          Peticiones de mejora, errores y comentarios enviados por el equipo. Gestiona el estado para ir mejorando la
-          plataforma.{' '}
-          <span className="text-foreground">
-            {counts.nueva ?? 0} nueva{counts.nueva === 1 ? '' : 's'}
-          </span>
-          .
-        </p>
+        <h1 className="text-2xl font-bold text-foreground">Sugerencias</h1>
+        <p className="mt-1 text-sm text-muted-foreground">Lo que el equipo pide mejorar o arreglar en la app</p>
       </div>
 
-      {teamStats.length > 0 && (
-        <div className="dashboard-card bg-card/50 p-4">
-          <button
-            type="button"
-            onClick={() => setShowTeam((v) => !v)}
-            className="flex w-full items-center justify-between gap-2 text-left"
+      {error && (
+        <div role="alert">
+          <Aviso
+            titulo="No se han podido cargar las sugerencias"
+            accion={
+              <Button variant="outline" onClick={() => void load()}>
+                Reintentar
+              </Button>
+            }
           >
-            <span className="flex items-center gap-2 text-sm font-semibold text-foreground">
-              <Trophy className="w-4 h-4 text-amber-400" /> Kaizen — mejora continua del equipo
-            </span>
-            {showTeam ? (
-              <ChevronUp className="w-4 h-4 text-muted-foreground" />
-            ) : (
-              <ChevronDown className="w-4 h-4 text-muted-foreground" />
-            )}
-          </button>
-          {showTeam && (
-            <>
-              <p className="text-xs text-muted-foreground mt-1">
-                Quién más propone y a quién más ideas se le han implementado. Reconocimiento, no gamificación.
-              </p>
-              <div className="mt-3 space-y-2">
-                {teamStats.map((t, i) => (
-                  <div
-                    key={t.user_id}
-                    className="flex items-center gap-3 rounded-lg border border-border bg-background/60 px-3 py-2.5"
-                  >
-                    <div className="w-6 text-center text-sm font-semibold text-muted-foreground shrink-0">
-                      {i === 0 && t.resolved_total > 0
-                        ? '🏆'
-                        : i === 1 && t.resolved_total > 0
-                          ? '🥈'
-                          : i === 2 && t.resolved_total > 0
-                            ? '🥉'
-                            : `#${i + 1}`}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium text-foreground truncate">
-                        {t.full_name || t.email || 'Sin nombre'}
-                      </p>
-                      <div className="flex items-center gap-1.5 flex-wrap mt-1">
-                        <Badge className="border text-2xs bg-emerald-500/15 text-emerald-300 border-emerald-500/30">
-                          {t.resolved_total} implementada{t.resolved_total === 1 ? '' : 's'}
-                        </Badge>
-                        {t.by_status.en_progreso > 0 && (
-                          <Badge className="border text-2xs bg-brand-500/15 text-brand-300 border-brand-500/30">
-                            {t.by_status.en_progreso} en progreso
-                          </Badge>
-                        )}
-                        {t.by_status.descartada > 0 && (
-                          <Badge className="border text-2xs bg-zinc-500/15 text-muted-foreground border-border/30">
-                            {t.by_status.descartada} descartada{t.by_status.descartada === 1 ? '' : 's'}
-                          </Badge>
-                        )}
-                        {t.resolved_this_month > 0 && (
-                          <span className="text-2xs text-amber-300 flex items-center gap-0.5">
-                            <Sparkles className="w-3 h-3" /> {t.resolved_this_month} este mes
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                    <div className="text-right shrink-0">
-                      <p className="text-sm font-semibold text-foreground">{t.total}</p>
-                      <p className="text-2xs text-muted-foreground">tiradas</p>
-                    </div>
-                  </div>
+            {items.length ? 'Ves lo último que se cargó.' : 'Puede haber sugerencias aunque no salgan aquí.'}
+          </Aviso>
+        </div>
+      )}
+
+      {loading ? (
+        <Skeleton className="h-64" />
+      ) : items.length === 0 ? (
+        !error && (
+          <PrimerPaso titulo="Todavía no hay sugerencias">
+            Cualquiera puede enviar una desde «Sugerencias», arriba en la barra.
+          </PrimerPaso>
+        )
+      ) : (
+        <>
+          <Chips etiqueta="Filtrar por estado" opciones={opciones} valor={filterStatus} onCambio={setFilterStatus} />
+          <div className="flex flex-wrap gap-3">
+            <SearchBox
+              value={search}
+              onChange={setSearch}
+              placeholder="Buscar por título, texto o persona…"
+              className="w-full sm:w-80"
+            />
+            <Select value={filterType} onValueChange={(v) => setFilterType(v as typeof filterType)}>
+              <SelectTrigger className="w-full sm:w-44" aria-label="Tipo">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todos los tipos</SelectItem>
+                {(Object.keys(TIPOS) as SuggestionType[]).map((t) => (
+                  <SelectItem key={t} value={t}>
+                    {TIPOS[t]}
+                  </SelectItem>
                 ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <Tabla columnas={['Sugerencia', 'Quién', 'Estado', '']} minimo="min-w-[720px]">
+            {!filtered.length && <FilaVacia columnas={4}>Ninguna coincide con los filtros.</FilaVacia>}
+            {filtered.map((s) => (
+              <FilaFicha key={s.id} href={null} onAbrir={() => abrir(s)}>
+                <td className="max-w-96 p-3">
+                  <Persona href={null} onAbrir={() => abrir(s)} nombre={s.title} detalle={s.message} />
+                </td>
+                <td className="max-w-48 p-3">
+                  <Persona
+                    href={null}
+                    nombre={<span className="font-normal">{s.users?.full_name || s.users?.email || 'Anónimo'}</span>}
+                    detalle={formatDate(s.created_at)}
+                  />
+                </td>
+                <td className="p-3">
+                  <Estado tono={STATUS_META[s.status].tono}>{STATUS_META[s.status].label}</Estado>
+                </td>
+                <td className="p-3 text-right text-xs text-muted-foreground">{TIPOS[s.type]}</td>
+              </FilaFicha>
+            ))}
+          </Tabla>
+        </>
+      )}
+
+      {teamStats.length > 0 && (
+        <Plegado titulo="Quién ayuda a mejorar" resumen="Ideas enviadas y hechas por persona">
+          <ul className="space-y-3">
+            {teamStats.map((t) => (
+              <BarraFila
+                key={t.user_id}
+                etiqueta={t.full_name || t.email || 'Sin nombre'}
+                pct={(t.total / maximo) * 100}
+              >
+                <span className="font-medium text-foreground">{t.total}</span> · {t.resolved_total}{' '}
+                {t.resolved_total === 1 ? 'hecha' : 'hechas'}
+              </BarraFila>
+            ))}
+          </ul>
+        </Plegado>
+      )}
+
+      <Dialog open={!!abierta} onOpenChange={(o) => !o && setAbiertaId(null)}>
+        <DialogContent className="max-h-[88vh] max-w-lg overflow-y-auto">
+          {abierta && (
+            <>
+              <DialogHeader>
+                <DialogTitle>{abierta.title}</DialogTitle>
+              </DialogHeader>
+              <p className="text-xs text-muted-foreground">
+                {TIPOS[abierta.type]} de {abierta.users?.full_name || abierta.users?.email || 'alguien anónimo'},{' '}
+                {formatDateTime(abierta.created_at)}
+              </p>
+              <p className="whitespace-pre-wrap text-sm">{abierta.message}</p>
+              {abierta.page_url && (
+                <p className="break-all text-xs text-muted-foreground">Enviada desde {abierta.page_url}</p>
+              )}
+              <div className="space-y-2">
+                <Label>Estado</Label>
+                <Select
+                  value={abierta.status}
+                  onValueChange={(v) => void patch(abierta.id, { status: v })}
+                  disabled={savingId === abierta.id}
+                >
+                  <SelectTrigger aria-label="Estado">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {STATUS_ORDER.map((st) => (
+                      <SelectItem key={st} value={st}>
+                        {STATUS_META[st].label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="nota-interna">Nota interna</Label>
+                <Textarea id="nota-interna" rows={3} value={nota} onChange={(e) => setNota(e.target.value)} />
+              </div>
+              <div className="flex justify-between gap-2">
+                <Button
+                  variant="ghost"
+                  className="text-red-400"
+                  onClick={() => void remove(abierta.id)}
+                  disabled={savingId === abierta.id}
+                >
+                  Eliminar
+                </Button>
+                <Button
+                  onClick={() => void patch(abierta.id, { admin_notes: nota })}
+                  disabled={!cambiada || savingId === abierta.id}
+                >
+                  Guardar nota
+                </Button>
               </div>
             </>
           )}
-        </div>
-      )}
-
-      <div className="flex flex-wrap gap-3">
-        <SearchBox
-          value={search}
-          onChange={setSearch}
-          placeholder="Buscar por título, texto, persona…"
-          className="w-full sm:w-80"
-        />
-        <Select value={filterStatus} onValueChange={(v) => setFilterStatus(v as typeof filterStatus)}>
-          <SelectTrigger className="w-44 bg-background border-border text-foreground">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent className="bg-card border-border text-foreground">
-            <SelectItem value="all">Todos los estados</SelectItem>
-            {STATUS_ORDER.map((s) => (
-              <SelectItem key={s} value={s}>
-                {STATUS_META[s].label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Select value={filterType} onValueChange={(v) => setFilterType(v as typeof filterType)}>
-          <SelectTrigger className="w-40 bg-background border-border text-foreground">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent className="bg-card border-border text-foreground">
-            <SelectItem value="all">Todos los tipos</SelectItem>
-            <SelectItem value="mejora">Mejora</SelectItem>
-            <SelectItem value="error">Error</SelectItem>
-            <SelectItem value="comentario">Comentario</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-
-      {loading ? (
-        <div className="flex justify-center py-16">
-          <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
-        </div>
-      ) : filtered.length === 0 ? (
-        <div className="flex flex-col items-center gap-2 py-16 text-muted-foreground">
-          <Inbox className="w-8 h-8" />
-          <p className="text-sm">
-            No hay sugerencias {filterStatus !== 'all' || filterType !== 'all' ? 'con estos filtros' : 'todavía'}.
-          </p>
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {filtered.map((s) => {
-            const TypeIcon = TYPE_META[s.type].icon
-            return (
-              <div key={s.id} className="dashboard-card bg-card/50 p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <Badge className={cn('border gap-1 text-xs', TYPE_META[s.type].color)}>
-                        <TypeIcon className="w-3 h-3" /> {TYPE_META[s.type].label}
-                      </Badge>
-                      <Badge className={cn('border text-xs', STATUS_META[s.status].color)}>
-                        {STATUS_META[s.status].label}
-                      </Badge>
-                    </div>
-                    <h3 className="text-foreground font-medium mt-2">{s.title}</h3>
-                    <p className="text-sm text-muted-foreground mt-1 whitespace-pre-wrap">{s.message}</p>
-                    <p className="text-xs text-muted-foreground mt-2">
-                      {s.users?.full_name || s.users?.email || 'Anónimo'} · {formatDateTime(s.created_at)}
-                      {s.page_url ? (
-                        <>
-                          {' '}
-                          · <span className="text-muted-foreground">{s.page_url}</span>
-                        </>
-                      ) : null}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <Select
-                      value={s.status}
-                      onValueChange={(v) => patch(s.id, { status: v })}
-                      disabled={savingId === s.id}
-                    >
-                      <SelectTrigger className="w-36 h-8 bg-background border-border text-foreground text-xs">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent className="bg-card border-border text-foreground">
-                        {STATUS_ORDER.map((st) => (
-                          <SelectItem key={st} value={st}>
-                            {STATUS_META[st].label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-8 w-8 text-muted-foreground hover:text-red-400"
-                      onClick={() => remove(s.id)}
-                      disabled={savingId === s.id}
-                      title="Eliminar"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </Button>
-                  </div>
-                </div>
-
-                <div className="mt-3 border-t border-border pt-3">
-                  <Textarea
-                    value={notesDraft[s.id] ?? ''}
-                    onChange={(e) => setNotesDraft((d) => ({ ...d, [s.id]: e.target.value }))}
-                    placeholder="Notas internas del admin…"
-                    rows={2}
-                    className="bg-background border-border text-foreground text-sm resize-none"
-                  />
-                  {(notesDraft[s.id] ?? '') !== (s.admin_notes ?? '') && (
-                    <div className="flex justify-end mt-2">
-                      <Button
-                        size="sm"
-                        className="bg-primary hover:bg-primary/90 text-primary-foreground h-7 text-xs"
-                        onClick={() => patch(s.id, { admin_notes: notesDraft[s.id] ?? '' })}
-                        disabled={savingId === s.id}
-                      >
-                        {savingId === s.id ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Guardar nota'}
-                      </Button>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      )}
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

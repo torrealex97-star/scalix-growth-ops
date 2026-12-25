@@ -5,7 +5,15 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useCallback, useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
-import { Handshake, Plus, Trash2, Loader2 } from 'lucide-react'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Estado, MenuFila, Persona, Tabla } from '@/components/cobros/tabla'
+import { Aviso, BarraFila, PrimerPaso, Tarjeta } from '@/components/marketing/graficas'
+import { tenantUsersQuery } from '@/lib/users'
+import { formatPercent } from '@/lib/utils'
+import { Loader2, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { useSesion, useTenantId } from '@/lib/tenant-context'
 
@@ -20,8 +28,7 @@ type Partner = {
 
 type SimpleUser = { id: string; full_name: string }
 
-const cls =
-  'w-full bg-muted border border-border rounded-lg p-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-brand-500 focus:border-brand-500'
+const SIN_USUARIO = 'ninguno'
 
 export default function SociosSettingsPage() {
   const tenantId = useTenantId()
@@ -37,6 +44,8 @@ export default function SociosSettingsPage() {
   const [nUserId, setNUserId] = useState('')
   const [users, setUsers] = useState<SimpleUser[]>([])
   const [adding, setAdding] = useState(false)
+  const [alta, setAlta] = useState(false)
+  const [error, setError] = useState(false)
   // La RLS deja LEER socios a todo el equipo pero solo escribir a admin/director. Mostrar el
   // formulario y los botones a quien no puede escribir solo produce fallos silenciosos.
   const [canWrite, setCanWrite] = useState(false)
@@ -51,7 +60,7 @@ export default function SociosSettingsPage() {
     const sb = createClient()
     const [partnersRes, usersRes] = await Promise.all([
       sb.from('partners').select('*').eq('tenant_id', tenantId).order('profit_percent', { ascending: false }),
-      sb.from('users').select('id, full_name').order('full_name'),
+      tenantUsersQuery(sb, tenantId, 'id, full_name').order('full_name'),
     ])
     // Solo "la tabla no existe" (42P01). El patrón anterior incluía la palabra "partners", así que
     // un "permission denied for table partners" se mostraba como "falta la migración".
@@ -60,8 +69,9 @@ export default function SociosSettingsPage() {
       (partnersRes.error.code === '42P01' || /relation .* does not exist/i.test(partnersRes.error.message))
     )
       setTableMissing(true)
-    setPartners((partnersRes.data as Partner[]) ?? [])
-    setUsers((usersRes.data as SimpleUser[]) ?? [])
+    else setError(!!partnersRes.error)
+    if (partnersRes.data) setPartners(partnersRes.data as Partner[])
+    setUsers((usersRes.data as unknown as SimpleUser[]) ?? [])
     setLoading(false)
   }, [tenantId])
 
@@ -108,6 +118,7 @@ export default function SociosSettingsPage() {
     setNPercent('')
     setNNotes('')
     setNUserId('')
+    setAlta(false)
     toast.success('Socio añadido')
   }
 
@@ -148,138 +159,161 @@ export default function SociosSettingsPage() {
     setPartners((prev) => prev.filter((p) => p.id !== id))
   }
 
+  const activos = partners.filter((p) => p.is_active)
+  const pct = (n: number) => formatPercent(n, Number.isInteger(n) ? 0 : 2)
+
   return (
-    <div className="space-y-6 max-w-3xl">
-      <div className="flex items-center gap-3">
-        <div className="w-10 h-10 rounded-lg bg-amber-500/10 flex items-center justify-center">
-          <Handshake className="w-5 h-5 text-amber-400" />
-        </div>
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Socios y reparto de beneficios</h1>
-          <p className="text-muted-foreground text-sm">
-            Gestiona los socios de esta cuenta y su % de participación en los beneficios.
-          </p>
+          <h1 className="text-2xl font-bold text-foreground">Socios</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Qué parte de los beneficios se lleva cada uno</p>
         </div>
+        {canWrite && !tableMissing && (
+          <Button onClick={() => setAlta(true)}>
+            <Plus /> Añadir socio
+          </Button>
+        )}
       </div>
 
-      {tableMissing && (
-        <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-300">
-          Falta aplicar la migración de socios en Supabase para activar esta sección.
+      {(error || tableMissing) && (
+        <div role="alert">
+          <Aviso
+            titulo={tableMissing ? 'Falta preparar esta sección' : 'No se han podido cargar los socios'}
+            accion={
+              !tableMissing && (
+                <Button variant="outline" onClick={() => void load()}>
+                  Reintentar
+                </Button>
+              )
+            }
+          >
+            {tableMissing ? 'Pide al equipo técnico que la active.' : 'Puede haber socios aunque no salgan aquí.'}
+          </Aviso>
         </div>
       )}
 
-      <div className="dashboard-card p-5 space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-foreground">Socios</h2>
-          {partners.length > 0 && (
-            <span className={`text-xs ${totalPercent > 100 ? 'text-red-400' : 'text-muted-foreground'}`}>
-              Total activo: {totalPercent.toFixed(2)}%{totalPercent > 100 ? ' — supera el 100%' : ''}
-            </span>
-          )}
-        </div>
-
-        {loading ? (
-          <Skeleton className="h-20 bg-muted/50" />
-        ) : partners.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Aún no hay socios. Añade el primero abajo.</p>
-        ) : (
-          <div className="space-y-2">
-            {partners.map((p) => (
-              <div key={p.id} className="flex items-center gap-3 rounded-lg border border-border px-3 py-2.5">
-                <div className="flex-1 min-w-0">
-                  <p
-                    className={`text-sm font-medium truncate ${p.is_active ? 'text-foreground' : 'text-muted-foreground line-through'}`}
-                  >
-                    {p.name}
-                  </p>
-                  {p.user_id && (
-                    <p className="text-xs text-brand-400 truncate">
-                      Ve sus ganancias en Finanzas → Socios (
-                      {users.find((u) => u.id === p.user_id)?.full_name ?? 'usuario'})
-                    </p>
-                  )}
-                  {p.notes && <p className="text-xs text-muted-foreground truncate">{p.notes}</p>}
-                </div>
-                <span className="text-sm text-amber-300 font-semibold whitespace-nowrap">
-                  {Number(p.profit_percent).toFixed(2)}%
-                </span>
-                {canWrite ? (
-                  <>
-                    <button
-                      onClick={() => toggleActive(p)}
-                      className="text-xs text-muted-foreground hover:text-foreground px-2 py-1 rounded border border-border"
-                    >
-                      {p.is_active ? 'Desactivar' : 'Activar'}
-                    </button>
-                    <button
-                      onClick={() => deletePartner(p.id)}
-                      className="text-muted-foreground hover:text-red-400 p-1"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </>
-                ) : (
-                  <span className="text-xs text-muted-foreground">{p.is_active ? 'Activo' : 'Inactivo'}</span>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-
-        {!canWrite && (
-          <p className="border-t border-border pt-4 text-sm text-muted-foreground">
-            Solo un admin o director puede modificar el reparto de socios.
-          </p>
-        )}
-
-        <div
-          className={`border-t border-border pt-4 grid grid-cols-1 sm:grid-cols-[1fr_120px] gap-2 items-end ${canWrite ? '' : 'hidden'}`}
-        >
-          <div className="space-y-1">
-            <label className="text-xs text-muted-foreground">Nombre del socio</label>
-            <input value={nName} onChange={(e) => setNName(e.target.value)} placeholder="Nombre" className={cls} />
-          </div>
-          <div className="space-y-1">
-            <label className="text-xs text-muted-foreground">% de beneficio</label>
-            <input
-              value={nPercent}
-              onChange={(e) => setNPercent(e.target.value)}
-              type="number"
-              min={0}
-              max={100}
-              step="0.01"
-              placeholder="30"
-              className={cls}
-            />
-          </div>
-          <div className="space-y-1 sm:col-span-2">
-            <label className="text-xs text-muted-foreground">
-              Vincular a un usuario (opcional — le deja ver sus ganancias en Finanzas → Socios)
-            </label>
-            <select value={nUserId} onChange={(e) => setNUserId(e.target.value)} className={cls}>
-              <option value="">Sin vincular</option>
-              {users.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.full_name}
-                </option>
+      {loading ? (
+        <Skeleton className="h-48" />
+      ) : partners.length === 0 ? (
+        !error &&
+        !tableMissing && (
+          <PrimerPaso titulo="Aún no hay socios">
+            Añade a cada uno con su parte y verás en Finanzas cuánto le toca cada mes.
+          </PrimerPaso>
+        )
+      ) : (
+        <>
+          <Tarjeta
+            titulo="Reparto"
+            nota={
+              totalPercent > 100
+                ? `Suma ${pct(totalPercent)}: pasa del 100 %`
+                : totalPercent < 100
+                  ? `Queda sin repartir un ${pct(100 - totalPercent)}`
+                  : 'Todo repartido'
+            }
+          >
+            <ul className="mt-4 space-y-3">
+              {activos.map((p) => (
+                <BarraFila key={p.id} etiqueta={p.name} pct={Number(p.profit_percent)}>
+                  <span className="font-medium text-foreground">{pct(Number(p.profit_percent))}</span>
+                </BarraFila>
               ))}
-            </select>
+            </ul>
+          </Tarjeta>
+          <Tabla columnas={['Socio', 'Su parte', 'Ve sus ganancias', '']} minimo="min-w-[640px]">
+            {partners.map((p) => (
+              <tr key={p.id} className="border-b border-border/50 last:border-0">
+                <td className="max-w-64 p-3">
+                  <Persona href={null} nombre={p.name} detalle={p.notes} />
+                </td>
+                <td className="whitespace-nowrap p-3 tabular-nums">
+                  {p.is_active ? pct(Number(p.profit_percent)) : <Estado tono="gris">Fuera del reparto</Estado>}
+                </td>
+                <td className="p-3 text-muted-foreground">
+                  {p.user_id ? `Sí, como ${users.find((u) => u.id === p.user_id)?.full_name ?? 'usuario'}` : 'No'}
+                </td>
+                <td className="p-3">
+                  <div className="flex justify-end">
+                    <MenuFila
+                      etiqueta={`Acciones de ${p.name}`}
+                      acciones={[
+                        canWrite && {
+                          texto: p.is_active ? 'Sacar del reparto' : 'Volver a incluir',
+                          onClick: () => void toggleActive(p),
+                        },
+                        canWrite && { texto: 'Eliminar', peligro: true, onClick: () => void deletePartner(p.id) },
+                      ]}
+                    />
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </Tabla>
+        </>
+      )}
+
+      {!canWrite && !loading && (
+        <p className="text-sm text-muted-foreground">Solo dirección puede cambiar el reparto.</p>
+      )}
+
+      <Dialog open={alta} onOpenChange={(o) => !adding && setAlta(o)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Añadir socio</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-[1fr_7rem]">
+              <div className="space-y-2">
+                <Label htmlFor="socio-nombre">Nombre</Label>
+                <Input id="socio-nombre" value={nName} onChange={(e) => setNName(e.target.value)} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="socio-parte">Su parte (%)</Label>
+                <Input
+                  id="socio-parte"
+                  type="number"
+                  min={0}
+                  max={100}
+                  step="0.01"
+                  value={nPercent}
+                  onChange={(e) => setNPercent(e.target.value)}
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label>Usuario de la app (opcional)</Label>
+              <Select value={nUserId || SIN_USUARIO} onValueChange={(v) => setNUserId(v === SIN_USUARIO ? '' : v)}>
+                <SelectTrigger aria-label="Usuario de la app">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={SIN_USUARIO}>Ninguno</SelectItem>
+                  {users.map((u) => (
+                    <SelectItem key={u.id} value={u.id}>
+                      {u.full_name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">Si lo eliges, verá sus ganancias en Finanzas.</p>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="socio-notas">Notas (opcional)</Label>
+              <Input id="socio-notas" value={nNotes} onChange={(e) => setNNotes(e.target.value)} />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setAlta(false)} disabled={adding}>
+                Cancelar
+              </Button>
+              <Button onClick={() => void addPartner()} disabled={adding}>
+                {adding && <Loader2 className="animate-spin" />} Añadir
+              </Button>
+            </div>
           </div>
-          <div className="space-y-1 sm:col-span-2">
-            <label className="text-xs text-muted-foreground">Notas (opcional)</label>
-            <input value={nNotes} onChange={(e) => setNNotes(e.target.value)} placeholder="Notas…" className={cls} />
-          </div>
-          <Button onClick={addPartner} disabled={adding} className="sm:col-span-2">
-            {adding ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <>
-                <Plus className="w-4 h-4 mr-1" /> Añadir socio
-              </>
-            )}
-          </Button>
-        </div>
-      </div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

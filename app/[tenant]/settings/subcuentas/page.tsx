@@ -9,6 +9,7 @@ import {
   ArrowLeft,
   Building2,
   CheckCircle2,
+  ChevronDown,
   CircleDashed,
   Loader2,
   Plus,
@@ -16,6 +17,7 @@ import {
   UserPlus,
 } from 'lucide-react'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Plegado } from '@/components/marketing/graficas'
 import { useTenant } from '@/lib/tenant-context'
 
 type Step = { id: string; label: string; automatic: boolean; reason?: string }
@@ -168,86 +170,82 @@ export default function SubcuentasPage() {
         </Link>
         <h1 className="text-foreground text-2xl font-bold">Subcuentas</h1>
         <p className="text-muted-foreground text-sm">
-          Alta de subcuentas y estado de cada una. Una subcuenta nueva nace vacía y aislada: no se crean productos,
-          planes ni datos de ejemplo, porque de esas tablas salen la facturación y las comisiones.
+          Cada empresa tiene la suya, con sus datos aparte. Las nuevas empiezan vacías.
         </p>
       </div>
 
-      <section className="border-border bg-card space-y-4 rounded-xl border p-4">
-        <h2 className="text-foreground flex items-center gap-2 text-sm font-semibold">
-          <Plus className="h-4 w-4" /> Crear subcuenta
-        </h2>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="text-muted-foreground text-xs">
-            Nombre visible
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Women Digital Closer"
-              className="border-border bg-background/60 text-foreground mt-1 block w-full rounded-lg border px-2 py-1.5 text-sm"
-            />
-          </label>
-          <label className="text-muted-foreground text-xs">
-            Color de marca
-            <select
-              value={accent}
-              onChange={(e) => setAccent(e.target.value as 'brand' | 'pink')}
-              className="border-border bg-background/60 text-foreground mt-1 block w-full rounded-lg border px-2 py-1.5 text-sm"
-            >
-              {ACCENTS.map((a) => (
-                <option key={a.key} value={a.key}>
-                  {a.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <p className="text-muted-foreground text-xs">
-          La URL usará el mismo UUID estable que identifica la subcuenta. El nombre comercial podrá cambiar sin cambiar
-          enlaces ni rutas.
-        </p>
-        <button
-          onClick={() => void create()}
-          disabled={creating || !name.trim()}
-          className="bg-primary text-primary-foreground inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50"
-        >
-          {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-          Crear subcuenta
-        </button>
-
-        {result ? (
-          <div
-            className={`space-y-2 rounded-lg border p-3 text-sm ${
-              result.ok
-                ? 'border-emerald-500/30 bg-emerald-500/5 text-emerald-400'
-                : 'border-red-500/30 bg-red-500/5 text-red-400'
-            }`}
-          >
-            <p className="flex items-start gap-2">
-              {result.ok ? (
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-              ) : (
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-              )}
-              {result.text}
-            </p>
-            {result.pendiente && result.pendiente.length > 0 ? (
-              <div className="text-muted-foreground space-y-1">
-                <p className="text-foreground text-xs font-medium">Lo que queda por hacer a mano:</p>
-                {result.pendiente.map((step) => (
-                  <p key={step.id} className="flex items-start gap-2 text-xs">
-                    <CircleDashed className="mt-0.5 h-3 w-3 shrink-0" />
-                    <span>
-                      {step.label}
-                      {step.reason ? <span className="opacity-70"> — {step.reason}</span> : null}
-                    </span>
-                  </p>
+      {/* Abierto mientras haya resultado: ahí se dice qué queda por hacer a mano. */}
+      <Plegado titulo="Crear subcuenta" abierto={!!result || undefined}>
+        <div className="space-y-4 p-4">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="text-muted-foreground text-xs">
+              Nombre visible
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Nombre de la empresa"
+                className="border-border bg-background/60 text-foreground mt-1 block w-full rounded-lg border px-2 py-1.5 text-sm"
+              />
+            </label>
+            <label className="text-muted-foreground text-xs">
+              Color de marca
+              <select
+                value={accent}
+                onChange={(e) => setAccent(e.target.value as 'brand' | 'pink')}
+                className="border-border bg-background/60 text-foreground mt-1 block w-full rounded-lg border px-2 py-1.5 text-sm"
+              >
+                {ACCENTS.map((a) => (
+                  <option key={a.key} value={a.key}>
+                    {a.label}
+                  </option>
                 ))}
-              </div>
-            ) : null}
+              </select>
+            </label>
           </div>
-        ) : null}
-      </section>
+          <p className="text-muted-foreground text-xs">Podrás cambiar el nombre después: los enlaces no cambian.</p>
+          <button
+            onClick={() => void create()}
+            disabled={creating || !name.trim()}
+            className="bg-primary text-primary-foreground inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50"
+          >
+            {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+            Crear subcuenta
+          </button>
+
+          {result ? (
+            <div
+              className={`space-y-2 rounded-lg border p-3 text-sm ${
+                result.ok
+                  ? 'border-emerald-500/30 bg-emerald-500/5 text-emerald-400'
+                  : 'border-red-500/30 bg-red-500/5 text-red-400'
+              }`}
+            >
+              <p className="flex items-start gap-2">
+                {result.ok ? (
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+                ) : (
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                )}
+                {result.text}
+              </p>
+              {result.pendiente && result.pendiente.length > 0 ? (
+                <div className="text-muted-foreground space-y-1">
+                  <p className="text-foreground text-xs font-medium">Lo que queda por hacer a mano:</p>
+                  {result.pendiente.map((step) => (
+                    <p key={step.id} className="flex items-start gap-2 text-xs">
+                      <CircleDashed className="mt-0.5 h-3 w-3 shrink-0" />
+                      <span>
+                        {step.label}
+                        {step.reason ? <span className="opacity-70"> — {step.reason}</span> : null}
+                      </span>
+                    </p>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      </Plegado>
 
       {loading ? (
         <div className="text-muted-foreground flex items-center gap-2 text-sm">
@@ -287,7 +285,6 @@ export default function SubcuentasPage() {
                     <div className="text-muted-foreground flex items-center gap-2 text-sm font-medium">
                       <Archive className="h-4 w-4" />
                       {t.brandName || t.name}
-                      <code className="font-normal">/{t.slug}</code>
                       <span className="text-amber-400">· archivada</span>
                     </div>
                     <button
@@ -322,8 +319,7 @@ export default function SubcuentasPage() {
                 <div className="text-foreground flex items-center gap-2 text-sm font-medium">
                   <Building2 className="h-4 w-4 opacity-70" />
                   {t.brandName || t.name}
-                  <code className="text-muted-foreground font-normal">/{t.slug}</code>
-                  {t.status !== 'active' ? <span className="text-amber-400">· {t.status}</span> : null}
+                  {t.status !== 'active' ? <span className="text-amber-400">· suspendida</span> : null}
                 </div>
                 <Link href={`/${t.slug}/settings`} className="text-muted-foreground hover:text-foreground text-xs">
                   Abrir configuración →
@@ -365,123 +361,126 @@ export default function SubcuentasPage() {
                 </p>
               ) : null}
 
-              <div className="border-border mt-3 space-y-3 border-t pt-3">
-                <div className="space-y-1">
-                  {t.members === null ? (
-                    <p className="text-muted-foreground text-xs">No se pudo leer la lista de miembros.</p>
-                  ) : null}
-                  {(t.members ?? []).map((m) => (
-                    <div key={m.userId} className="flex flex-wrap items-center gap-2 text-xs">
-                      <span className="text-foreground">{m.fullName || m.email || m.userId}</span>
-                      <span className="text-muted-foreground">{m.role}</span>
-                      {m.role === 'super_admin' ? (
-                        <span className="text-muted-foreground opacity-70">(plataforma)</span>
-                      ) : null}
-                      <button
-                        onClick={() =>
-                          void patch(t.id, { action: 'quitar_acceso', userId: m.userId }, 'Acceso quitado.')
-                        }
-                        disabled={working === t.id || m.userId === data.yourUserId}
-                        title={m.userId === data.yourUserId ? 'No puedes quitarte a ti mismo' : 'Quitar acceso'}
-                        className="text-muted-foreground hover:text-red-400 disabled:opacity-40"
-                      >
-                        <UserMinus className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <input
-                    value={invite[t.id]?.email ?? ''}
-                    onChange={(e) =>
-                      setInvite((p) => ({ ...p, [t.id]: { email: e.target.value, role: p[t.id]?.role ?? 'member' } }))
-                    }
-                    placeholder="email de alguien que ya existe"
-                    className="border-border bg-background/60 text-foreground rounded-lg border px-2 py-1 text-xs"
-                  />
-                  <select
-                    value={invite[t.id]?.role ?? 'member'}
-                    onChange={(e) =>
-                      setInvite((p) => ({ ...p, [t.id]: { email: p[t.id]?.email ?? '', role: e.target.value } }))
-                    }
-                    className="border-border bg-background/60 text-foreground rounded-lg border px-2 py-1 text-xs"
-                  >
-                    {data.assignableRoles.map((r) => (
-                      <option key={r} value={r}>
-                        {r}
-                      </option>
+              <details className="border-border group mt-3 border-t pt-3">
+                <summary className="text-muted-foreground hover:text-foreground flex cursor-pointer list-none items-center gap-1 text-xs [&::-webkit-details-marker]:hidden">
+                  Personas y acceso
+                  <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" aria-hidden />
+                </summary>
+                <div className="mt-3 space-y-3">
+                  <div className="space-y-1">
+                    {t.members === null ? (
+                      <p className="text-muted-foreground text-xs">No se pudo leer la lista de miembros.</p>
+                    ) : null}
+                    {(t.members ?? []).map((m) => (
+                      <div key={m.userId} className="flex flex-wrap items-center gap-2 text-xs">
+                        <span className="text-foreground">{m.fullName || m.email || m.userId}</span>
+                        <span className="text-muted-foreground">{m.role}</span>
+                        {m.role === 'super_admin' ? (
+                          <span className="text-muted-foreground opacity-70">(plataforma)</span>
+                        ) : null}
+                        <button
+                          onClick={() =>
+                            void patch(t.id, { action: 'quitar_acceso', userId: m.userId }, 'Acceso quitado.')
+                          }
+                          disabled={working === t.id || m.userId === data.yourUserId}
+                          title={m.userId === data.yourUserId ? 'No puedes quitarte a ti mismo' : 'Quitar acceso'}
+                          className="text-muted-foreground hover:text-red-400 disabled:opacity-40"
+                        >
+                          <UserMinus className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     ))}
-                  </select>
-                  <button
-                    onClick={() =>
-                      void patch(
-                        t.id,
-                        {
-                          action: 'dar_acceso',
-                          email: invite[t.id]?.email ?? '',
-                          role: invite[t.id]?.role ?? 'member',
-                        },
-                        'Acceso dado.'
-                      )
-                    }
-                    disabled={working === t.id || !(invite[t.id]?.email ?? '').trim()}
-                    className="border-border text-muted-foreground hover:text-foreground inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs disabled:opacity-50"
-                  >
-                    <UserPlus className="h-3.5 w-3.5" /> Dar acceso
-                  </button>
-                  {t.status === 'active' ? (
-                    <>
-                      <button
-                        onClick={() => void patch(t.id, { action: 'suspender' }, 'Subcuenta suspendida.')}
-                        disabled={working === t.id || t.id === data.yourTenantId}
-                        title={
-                          t.id === data.yourTenantId
-                            ? 'No puedes suspender la subcuenta desde la que administras'
-                            : 'Suspender: pausa temporal, nadie podrá entrar hasta reactivarla'
-                        }
-                        className="border-border text-muted-foreground hover:text-amber-400 rounded-lg border px-2 py-1 text-xs disabled:opacity-40"
-                      >
-                        Suspender
-                      </button>
-                      <button
-                        onClick={() => {
-                          setArchivando(t)
-                          setConfirmacion('')
-                          setImpactoLeido(false)
-                        }}
-                        disabled={working === t.id || t.id === data.yourTenantId}
-                        title={
-                          t.id === data.yourTenantId
-                            ? 'No puedes archivar la subcuenta desde la que administras'
-                            : 'Archivar: cierra la subcuenta conservando todos los datos'
-                        }
-                        className="border-border text-muted-foreground hover:text-red-400 inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs disabled:opacity-40"
-                      >
-                        <Archive className="h-3.5 w-3.5" /> Archivar
-                      </button>
-                    </>
-                  ) : (
-                    <button
-                      onClick={() => void patch(t.id, { action: 'reactivar' }, 'Subcuenta reactivada.')}
-                      disabled={working === t.id}
-                      className="border-border text-muted-foreground hover:text-emerald-400 ml-auto rounded-lg border px-2 py-1 text-xs disabled:opacity-50"
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      value={invite[t.id]?.email ?? ''}
+                      onChange={(e) =>
+                        setInvite((p) => ({ ...p, [t.id]: { email: e.target.value, role: p[t.id]?.role ?? 'member' } }))
+                      }
+                      placeholder="email de alguien que ya existe"
+                      className="border-border bg-background/60 text-foreground rounded-lg border px-2 py-1 text-xs"
+                    />
+                    <select
+                      value={invite[t.id]?.role ?? 'member'}
+                      onChange={(e) =>
+                        setInvite((p) => ({ ...p, [t.id]: { email: p[t.id]?.email ?? '', role: e.target.value } }))
+                      }
+                      className="border-border bg-background/60 text-foreground rounded-lg border px-2 py-1 text-xs"
                     >
-                      Reactivar
+                      {data.assignableRoles.map((r) => (
+                        <option key={r} value={r}>
+                          {r}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      onClick={() =>
+                        void patch(
+                          t.id,
+                          {
+                            action: 'dar_acceso',
+                            email: invite[t.id]?.email ?? '',
+                            role: invite[t.id]?.role ?? 'member',
+                          },
+                          'Acceso dado.'
+                        )
+                      }
+                      disabled={working === t.id || !(invite[t.id]?.email ?? '').trim()}
+                      className="border-border text-muted-foreground hover:text-foreground inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs disabled:opacity-50"
+                    >
+                      <UserPlus className="h-3.5 w-3.5" /> Dar acceso
                     </button>
-                  )}
+                    {t.status === 'active' ? (
+                      <>
+                        <button
+                          onClick={() => void patch(t.id, { action: 'suspender' }, 'Subcuenta suspendida.')}
+                          disabled={working === t.id || t.id === data.yourTenantId}
+                          title={
+                            t.id === data.yourTenantId
+                              ? 'No puedes suspender la subcuenta desde la que administras'
+                              : 'Suspender: pausa temporal, nadie podrá entrar hasta reactivarla'
+                          }
+                          className="border-border text-muted-foreground hover:text-amber-400 rounded-lg border px-2 py-1 text-xs disabled:opacity-40"
+                        >
+                          Suspender
+                        </button>
+                        <button
+                          onClick={() => {
+                            setArchivando(t)
+                            setConfirmacion('')
+                            setImpactoLeido(false)
+                          }}
+                          disabled={working === t.id || t.id === data.yourTenantId}
+                          title={
+                            t.id === data.yourTenantId
+                              ? 'No puedes archivar la subcuenta desde la que administras'
+                              : 'Archivar: cierra la subcuenta conservando todos los datos'
+                          }
+                          className="border-border text-muted-foreground hover:text-red-400 inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs disabled:opacity-40"
+                        >
+                          <Archive className="h-3.5 w-3.5" /> Archivar
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        onClick={() => void patch(t.id, { action: 'reactivar' }, 'Subcuenta reactivada.')}
+                        disabled={working === t.id}
+                        className="border-border text-muted-foreground hover:text-emerald-400 ml-auto rounded-lg border px-2 py-1 text-xs disabled:opacity-50"
+                      >
+                        Reactivar
+                      </button>
+                    )}
+                  </div>
+
+                  <p className="text-muted-foreground text-xs">
+                    Solo se puede dar acceso a quien ya tiene cuenta en la app.
+                  </p>
                 </div>
-
-                <p className="text-muted-foreground text-xs">
-                  Dar acceso requiere que la persona ya exista en la plataforma: aquí no se crean cuentas. Y el rol
-                  <code className="mx-1">super_admin</code> no está en la lista a propósito — es de plataforma, no de
-                  subcuenta, y daría acceso también a las demás.
-                </p>
-
-                {opResult?.tenantId === t.id ? (
-                  <p className={`text-xs ${opResult.ok ? 'text-emerald-400' : 'text-red-400'}`}>{opResult.text}</p>
-                ) : null}
-              </div>
+              </details>
+              {opResult?.tenantId === t.id ? (
+                <p className={`text-xs ${opResult.ok ? 'text-emerald-400' : 'text-red-400'}`}>{opResult.text}</p>
+              ) : null}
             </article>
           ))}
         </div>

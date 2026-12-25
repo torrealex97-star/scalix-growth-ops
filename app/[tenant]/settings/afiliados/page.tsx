@@ -9,7 +9,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Users, Loader2, Save, Copy, Check, GripVertical, Database } from 'lucide-react'
+import { Aviso } from '@/components/marketing/graficas'
+import { Loader2, Save, Copy, Check, GripVertical } from 'lucide-react'
 import { toast } from 'sonner'
 import type { AffiliateFormField, AffiliateProgramSettings } from '@/lib/types/database'
 import { useTenant, useTenantId } from '@/lib/tenant-context'
@@ -25,16 +26,12 @@ const DEFAULT_FIELDS: AffiliateFormField[] = [
   { key: 'motivation', label: 'Cuéntanos sobre ti', enabled: false, required: false },
 ]
 
-type State = Pick<
-  AffiliateProgramSettings,
-  'default_commission_percent' | 'program_name' | 'intro' | 'success_message' | 'form_fields'
->
+type State = Pick<AffiliateProgramSettings, 'program_name' | 'intro' | 'success_message' | 'form_fields'>
 
 export default function AfiliadosSettingsPage() {
   const tenant = useTenant()
   const tenantId = useTenantId()
   const [s, setS] = useState<State>({
-    default_commission_percent: 20,
     program_name: 'Programa de Colaboradores',
     intro: '',
     success_message: '',
@@ -46,6 +43,9 @@ export default function AfiliadosSettingsPage() {
   const [publicUrl, setPublicUrl] = useState('')
   const [migrating, setMigrating] = useState(false)
 
+  const [fallo, setFallo] = useState<'sin_tablas' | 'lectura' | null>(null)
+  const [intento, setIntento] = useState(0)
+
   useEffect(() => {
     if (typeof window !== 'undefined') {
       setPublicUrl(`${window.location.origin}/${tenant}/afiliados/registro`)
@@ -56,11 +56,12 @@ export default function AfiliadosSettingsPage() {
       .eq('id', 1)
       .eq('tenant_id', tenantId)
       .maybeSingle()
-      .then(({ data }) => {
+      .then(({ data, error }) => {
+        // Sin los ajustes reales no se puede guardar: se escribirían encima los de fábrica.
+        setFallo(!error ? null : error.code === '42P01' || error.code === 'PGRST205' ? 'sin_tablas' : 'lectura')
         if (data) {
           const row = data as AffiliateProgramSettings
           setS({
-            default_commission_percent: Number(row.default_commission_percent ?? 20),
             program_name: row.program_name ?? 'Programa de Colaboradores',
             intro: row.intro ?? '',
             success_message: row.success_message ?? '',
@@ -69,7 +70,7 @@ export default function AfiliadosSettingsPage() {
         }
         setLoading(false)
       })
-  }, [tenant, tenantId])
+  }, [tenant, tenantId, intento])
 
   const updateField = (i: number, patch: Partial<AffiliateFormField>) =>
     setS((prev) => ({
@@ -78,17 +79,12 @@ export default function AfiliadosSettingsPage() {
     }))
 
   const save = async () => {
-    if (s.default_commission_percent < 0 || s.default_commission_percent > 100) {
-      toast.error('La comisión debe estar entre 0 y 100')
-      return
-    }
     setSaving(true)
     const sb = createClient()
     const { error } = await sb.from('affiliate_program_settings').upsert(
       {
         id: 1,
         tenant_id: tenantId,
-        default_commission_percent: s.default_commission_percent,
         program_name: s.program_name.trim() || 'Programa de Colaboradores',
         intro: s.intro,
         success_message: s.success_message,
@@ -110,12 +106,13 @@ export default function AfiliadosSettingsPage() {
       const res = await fetch(`/api/${tenant}/evergreen/admin/migrate-affiliates`, { method: 'POST' })
       const data = await res.json()
       if (!res.ok || !data.ok) {
-        toast.error('Error en la migración', { description: JSON.stringify(data.report ?? data.error) })
+        toast.error('No se ha podido preparar', { description: JSON.stringify(data.report ?? data.error) })
       } else {
-        toast.success('Migración aplicada', { description: 'Tablas del programa de afiliados creadas.' })
+        toast.success('Sección preparada')
+        setIntento((n) => n + 1)
       }
     } catch (e) {
-      toast.error('Error al ejecutar la migración', { description: String(e) })
+      toast.error('No se ha podido preparar', { description: String(e) })
     }
     setMigrating(false)
   }
@@ -135,29 +132,33 @@ export default function AfiliadosSettingsPage() {
 
   return (
     <div className="space-y-6 max-w-2xl">
-      <div className="flex items-center gap-3">
-        <div className="w-10 h-10 rounded-lg bg-brand-500/10 flex items-center justify-center">
-          <Users className="w-5 h-5 text-brand-400" />
-        </div>
-        <div>
-          <h1 className="text-2xl font-bold text-foreground">Programa de colaboradores</h1>
-          <p className="text-muted-foreground text-sm">
-            Configura el formulario público de alta y la comisión por defecto de los nuevos afiliados.
-          </p>
-        </div>
+      <div>
+        <h1 className="text-2xl font-bold text-foreground">Programa de colaboradores</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          El formulario con el que se dan de alta. La comisión se acuerda con cada persona, en Usuarios
+        </p>
       </div>
 
-      {/* Migración de BBDD (crear tablas del programa) */}
-      <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-4 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2 text-sm text-amber-300/90">
-          <Database className="w-4 h-4 shrink-0" />
-          Si es la primera vez, crea las tablas del programa en la base de datos.
+      {fallo && (
+        <div role="alert">
+          <Aviso
+            titulo={fallo === 'sin_tablas' ? 'Falta preparar esta sección' : 'No se han podido cargar los ajustes'}
+            accion={
+              fallo === 'sin_tablas' ? (
+                <Button variant="outline" onClick={runMigration} disabled={migrating}>
+                  {migrating && <Loader2 className="animate-spin" />} Prepararla
+                </Button>
+              ) : (
+                <Button variant="outline" onClick={() => setIntento((n) => n + 1)}>
+                  Reintentar
+                </Button>
+              )
+            }
+          >
+            Hasta entonces no se puede guardar, para no borrar lo que ya tengas.
+          </Aviso>
         </div>
-        <Button variant="outline" size="sm" onClick={runMigration} disabled={migrating}>
-          {migrating ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Database className="w-4 h-4 mr-2" />}
-          Aplicar migración
-        </Button>
-      </div>
+      )}
 
       {/* Enlace público */}
       <div className="rounded-lg border border-border bg-card/50 p-6 space-y-3">
@@ -179,23 +180,8 @@ export default function AfiliadosSettingsPage() {
         </p>
       </div>
 
-      {/* Comisión + textos */}
+      {/* Textos */}
       <div className="rounded-lg border border-border bg-card/50 p-6 space-y-4">
-        <div className="space-y-1.5">
-          <Label>Comisión por defecto (%)</Label>
-          <Input
-            type="number"
-            min={0}
-            max={100}
-            step="0.5"
-            value={s.default_commission_percent}
-            onChange={(e) => setS((p) => ({ ...p, default_commission_percent: Number(e.target.value) }))}
-            className="bg-muted border-border max-w-[140px]"
-          />
-          <p className="text-xs text-muted-foreground">
-            Se aplica a cada afiliado nuevo. Editable individualmente en Configuración → Usuarios.
-          </p>
-        </div>
         <div className="space-y-1.5">
           <Label>Título del formulario</Label>
           <Input
@@ -267,7 +253,7 @@ export default function AfiliadosSettingsPage() {
       </div>
 
       <div className="flex justify-end">
-        <Button onClick={save} disabled={saving}>
+        <Button onClick={save} disabled={saving || !!fallo}>
           {saving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
           Guardar cambios
         </Button>

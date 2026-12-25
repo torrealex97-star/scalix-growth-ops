@@ -29,7 +29,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ ten
 
   const { data, error } = await sb
     .from('collaborator_profiles')
-    .select('*, users(full_name, email, is_active)')
+    .select('*, users(full_name, email, is_active, default_affiliate_commission_percent)')
     .eq('tenant_id', t.tenantId)
     .order('created_at', { ascending: false })
 
@@ -81,7 +81,12 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ ten
     personasComisionables = filas
   }
 
-  return NextResponse.json({ colaboradores: data ?? [], personasComisionables })
+  // Mismo orden que el motor (MONEY.md D11): la ficha y, si no lo tiene, el usuario.
+  const colaboradores = (data ?? []).map((c) => ({
+    ...c,
+    default_commission_percent: c.default_commission_percent ?? c.users?.default_affiliate_commission_percent ?? null,
+  }))
+  return NextResponse.json({ colaboradores, personasComisionables })
 }
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ tenant: string }> }) {

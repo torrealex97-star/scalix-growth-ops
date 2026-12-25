@@ -206,6 +206,6 @@ test('la incidencia declara de qué pasada viene', () => {
 
 test('la pantalla pinta las dos cosas por separado', () => {
   const panel = leer('components/settings/DataHealthPanel.tsx')
-  assert.match(panel, /Incidencia en \{conector\.incidencia\.job\}/)
+  assert.match(panel, /Incidencia en \{incidencia\.job\}/)
   assert.match(panel, /conector\.webhook\.faltan/)
 })

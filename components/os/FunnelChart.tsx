@@ -7,7 +7,7 @@
 // · La forma la da el ANCHO de cada barra, centrada: eso es lo que hace legible la caída de un
 //   vistazo. No hay polígono 3D ni infografía: una etapa con la mitad de volumen ocupa la mitad.
 // · El color sale de `--brand-500`, el token que `app/[tenant]/layout.tsx` reescribe según
-//   `data-accent`. Así el funnel es rosa en Women Digital Closer y azul en Evergreen sin una sola
+//   `data-accent`. Así el funnel es rosa en una subcuenta y azul en otra sin una sola
 //   línea de color por subcuenta. Un solo tono con opacidad creciente hacia la conversión final:
 //   ni arcoíris ni un hue por etapa (el ancho ya codifica la magnitud, el color no la duplica).
 // · Los números y las etiquetas van con tokens de TEXTO, nunca con el color de la serie: el color

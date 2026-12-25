@@ -12,12 +12,12 @@
 // la búsqueda sigue devolviendo resultados, pero de peor calidad por significado.
 
 import { useCallback, useState } from 'react'
-import { Brain, Search, Loader2, BookOpen, ChevronDown, ChevronUp, AlertTriangle } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
+import { ChevronDown, ChevronUp, Loader2, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { cn } from '@/lib/utils'
+import { Aviso, PrimerPaso } from '@/components/marketing/graficas'
+import { formatPercent } from '@/lib/utils'
 import { useTenant } from '@/lib/tenant-context'
 
 type KnowledgeChunk = {
@@ -52,7 +52,7 @@ const CATEGORIAS: { value: string; label: string }[] = [
 // Qué ES cada chunk (metadata.type, enum de docs/rag_*_knowledge_schema.json):
 // permite filtrar "guiones" vs "fórmulas" — el mismo filtro que tiene la tool del agente.
 const TIPOS: { value: string; label: string }[] = [
-  { value: 'script', label: 'Guiones (script)' },
+  { value: 'script', label: 'Guiones' },
   { value: 'formula', label: 'Fórmulas de KPI' },
   { value: 'framework', label: 'Frameworks' },
   { value: 'sequence', label: 'Secuencias' },
@@ -110,12 +110,9 @@ export default function AiKnowledgePage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-2xl font-semibold flex items-center gap-2">
-          <BookOpen className="h-6 w-6 text-brand-300" /> Conocimiento IA
-        </h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          Inspector del conocimiento RAG que consulta el agente: los chunks canónicos de las skills de ventas y
-          marketing. Escribe como le escribirías al agente y mira qué recupera.
+        <h1 className="text-2xl font-bold text-foreground">Conocimiento IA</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Escribe una duda como se la dirías al asistente y mira en qué se basa para responder
         </p>
       </div>
 
@@ -163,45 +160,32 @@ export default function AiKnowledgePage() {
       </div>
 
       {/* EL INDICADOR — qué rama alimentó el resultado de la última búsqueda */}
-      {buscado && !error && modo && (
-        <div
-          className={cn(
-            'flex items-center gap-2 rounded-lg border px-3 py-2 text-sm',
-            modo === 'hibrida'
-              ? 'border-brand-500/30 bg-brand-500/10 text-brand-200'
-              : 'border-amber-500/30 bg-amber-500/10 text-amber-200'
-          )}
-          title={
-            modo === 'hibrida'
-              ? 'El embedding de tu consulta recuperó por significado y se fusionó con la búsqueda léxica (RRF).'
-              : 'Sin clave GEMINI_API_KEY (o API no disponible): solo FTS español + trigram. El resultado pierde precisión por significado.'
-          }
-        >
-          {modo === 'hibrida' ? (
-            <>
-              <Brain className="h-4 w-4 shrink-0" />
-              <span>
-                <b>Semántica + léxica</b> — el ranking fusiona búsqueda por significado (embeddings) y por palabras.
-              </span>
-            </>
-          ) : (
-            <>
-              <AlertTriangle className="h-4 w-4 shrink-0" />
-              <span>
-                <b>Solo léxica</b> — sin embeddings activos (falta GEMINI_API_KEY o la API no respondió). Los resultados
-                solo casan por palabras.
-              </span>
-            </>
-          )}
+      {buscado &&
+        !error &&
+        modo &&
+        (modo === 'hibrida' ? (
+          <p className="text-sm text-muted-foreground">
+            Semántica + léxica: busca por el significado y también por las palabras.
+          </p>
+        ) : (
+          <Aviso titulo="Solo léxica: ahora busca solo por palabras">
+            Falta la clave GEMINI_API_KEY o el servicio no responde. Encuentra menos y peor hasta que vuelva.
+          </Aviso>
+        ))}
+
+      {error && (
+        <div role="alert">
+          <Aviso titulo="No se ha podido buscar">{error}</Aviso>
         </div>
       )}
 
-      {error && (
-        <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">{error}</div>
+      {!buscado && !loading && (
+        <PrimerPaso titulo="Prueba con una objeción">
+          Por ejemplo, «es muy caro» o «lo tengo que consultar». Verás los guiones y fórmulas que usa el asistente.
+        </PrimerPaso>
       )}
-
       {buscado && !error && chunks.length === 0 && !loading && (
-        <p className="text-sm text-muted-foreground">Sin resultados para esa consulta.</p>
+        <PrimerPaso titulo="No hay nada sobre eso">Prueba con otras palabras o quita los filtros.</PrimerPaso>
       )}
 
       {/* Resultados */}
@@ -210,28 +194,23 @@ export default function AiKnowledgePage() {
           const largo = c.content.length > MAX_CONTENT
           const abierto = expandidos[c.id] ?? false
           return (
-            <div key={c.id} className="rounded-lg border border-border/50 bg-zinc-900/40 p-4 space-y-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="outline" className="border-brand-500/30 bg-brand-500/10 text-brand-300">
-                  {CATEGORIAS.find((cat) => cat.value === c.category)?.label ?? c.category}
-                </Badge>
-                {c.metadata?.type && (
-                  <Badge variant="outline" className="border-border/60 text-zinc-300">
-                    {ETIQUETA_TIPO[c.metadata.type] ?? c.metadata.type}
-                  </Badge>
-                )}
-                {c.metadata?.tags?.slice(0, 3).map((t) => (
-                  <Badge key={t} variant="outline" className="border-border/30 text-muted-foreground">
-                    {t}
-                  </Badge>
-                ))}
-                <span className="text-xs text-muted-foreground">§{c.module}</span>
-                <span className="text-sm font-medium flex-1 min-w-0 truncate">{c.title}</span>
-                <Badge variant="outline" className="font-mono text-xs border-border/40">
-                  {(Number(c.similarity) * 100).toFixed(1)}%
-                </Badge>
+            <article key={c.id} className="dashboard-card space-y-2 p-4">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                <h2 className="min-w-0 text-sm font-semibold text-foreground">{c.title}</h2>
+                <span className="text-xs tabular-nums text-muted-foreground">
+                  Parecido: {formatPercent(Number(c.similarity) * 100, 0)}
+                </span>
               </div>
-              <p className="text-sm text-zinc-300 whitespace-pre-wrap leading-relaxed">
+              <p className="text-xs text-muted-foreground">
+                {[
+                  CATEGORIAS.find((cat) => cat.value === c.category)?.label ?? c.category,
+                  c.metadata?.type && (ETIQUETA_TIPO[c.metadata.type] ?? c.metadata.type),
+                  ...(c.metadata?.tags?.slice(0, 3) ?? []),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+              <p className="text-sm text-foreground/90 whitespace-pre-wrap leading-relaxed">
                 {abierto || !largo ? c.content : `${c.content.slice(0, MAX_CONTENT)}…`}
               </p>
               {largo && (
@@ -247,7 +226,7 @@ export default function AiKnowledgePage() {
               <p className="text-xs text-muted-foreground">
                 Fuente: {c.source} · {c.section}
               </p>
-            </div>
+            </article>
           )
         })}
       </div>
