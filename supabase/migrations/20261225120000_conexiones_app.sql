@@ -1,4 +1,4 @@
--- ESTADO: SIN APLICAR. Necesita la confirmación del dueño.
+-- ESTADO: APLICADA en producción el 2026-12-25, registrada en schema_migrations con esta versión.
 --
 -- Conexiones con otras apps: cada subcuenta puede dar a otra aplicación una clave de SOLO LECTURA para saber qué
 -- clientes tienen derecho de acceso (al día, impago, devuelta…). Vale para la API y para el servidor MCP.
