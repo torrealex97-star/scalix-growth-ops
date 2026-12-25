@@ -24,7 +24,8 @@ test('vercel.json programa /cron/meta UNA vez al día y sin cadencia sub-diaria'
   const vercel = JSON.parse(read('vercel.json'))
   const diarios = vercel.crons.filter((c) => c.path === '/api/_/evergreen/cron/meta' && / \* \* \*$/.test(c.schedule))
   assert.equal(diarios.length, 1, 'una sola cadencia diaria prevista')
-  assert.doesNotMatch(read('vercel.json'), /\*\/\d+ \*/)
+  for (const c of vercel.crons.filter((x) => /cron\/(meta|instagram)/.test(x.path)))
+    assert.match(c.schedule, /^\d+ \d+ \* \* \*$/, c.path)
 })
 
 test('setup-meta-cron ya no programa nada: solo desprograma el job residual', () => {

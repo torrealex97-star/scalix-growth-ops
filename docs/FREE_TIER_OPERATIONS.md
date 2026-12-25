@@ -125,6 +125,11 @@ workflows `cron-*.yml` quedan **solo para disparo manual** (`workflow_dispatch`,
 | `cron/ai-insights`     | diaria, 07:00                                                 |
 | `cron/fathom-closers`  | dos al día, 08:00 y 20:00 (dos entradas)                      |
 | `cron/sequra-morosos`  | lunes, 08:00                                                  |
+| `cron/publicaciones`   | cada 15 min: publica a su hora lo ya aprobado                 |
+
+- `publicaciones` es la **única entrada subdiaria**: publicar a la hora aprobada no cabe en un cron diario. Exige Pro
+  (plan comprobado por API el 25-dic-2026); en Hobby haría fallar el despliegue. Son 2.880 llamadas al mes y, sin nada
+  pendiente, una sola lectura por un índice parcial. `tests/free-tier-guardrails.test.mjs` impide añadir otra sin decidirlo.
 
 - `analyze-calls` corre a las **21:00 UTC (22:00 hora de Madrid en invierno)**, después de la última ingesta de
   Fathom del día (`fathom-closers` a las 20:00): analiza las llamadas del propio día en vez de esperar a la
@@ -138,7 +143,7 @@ workflows `cron-*.yml` quedan **solo para disparo manual** (`workflow_dispatch`,
 - Las entradas `H 28 11 *` (recuperación del corte de GitHub, solo se cumplían el 28-nov) se borraron
   el **11-dic-2026**: ya habían pasado y su siguiente disparo era el 28-nov-2027.
 - Las sincronizaciones que necesiten frecuencia subdiaria deben ser manuales o migrarse a
-  `pg_cron`/`pg_net` después de medir, sin añadir un cron horario en Vercel Hobby.
+  `pg_cron`/`pg_net` después de medir, sin añadir otro cron subdiario en Vercel.
 
 ## Bloqueo por CPU de Fluid (10–11 dic 2026)
 

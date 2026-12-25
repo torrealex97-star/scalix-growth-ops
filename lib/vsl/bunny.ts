@@ -107,3 +107,63 @@ export async function probarBunny(c: BunnyConfig): Promise<{ ok: boolean; messag
   const n = j.totalItems ?? 0
   return { ok: true, message: `Biblioteca conectada: ${n} ${n === 1 ? 'vídeo' : 'vídeos'}.` }
 }
+
+export type ArchivoBunny = { url: string; bytes: number; segundos: number }
+
+/** El id de un vídeo de Bunny a partir de la dirección guardada, solo si es de la CDN de esta subcuenta. */
+export function idDeVideoBunny(url: string | null | undefined, cdnHostname: string): string | null {
+  try {
+    const u = new URL(url || '')
+    if (u.protocol !== 'https:' || u.hostname !== cdnHostname) return null
+    return u.pathname.match(/^\/([0-9a-f-]{36})\//i)?.[1] ?? null
+  } catch {
+    return null
+  }
+}
+
+const SIN_DESCARGA =
+  'Bunny no deja descargar este vídeo. En Bunny › Stream › tu biblioteca › Encoding activa «MP4 Fallback» y vuelve a subirlo.'
+
+/**
+ * El vídeo como archivo descargable: las redes piden un MP4, no el HLS del reproductor. Se prueba de mayor a menor
+ * calidad porque Bunny anuncia las del HLS, que pueden no existir en MP4. Documentación: bunny.net/docs/stream/mp4-downloads.
+ */
+export async function archivoDeBunny(
+  c: BunnyConfig,
+  videoId: string
+): Promise<ArchivoBunny | { procesando: true } | { error: string }> {
+  const r = await fetch(`${BUNNY_API}/library/${encodeURIComponent(c.libraryId)}/videos/${videoId}`, {
+    headers: { AccessKey: c.apiKey, Accept: 'application/json' },
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  })
+  if (r.status === 404) return { error: 'El vídeo ya no está en Bunny. Vuelve a subirlo.' }
+  if (r.status === 429 || r.status >= 500) throw new Error(causaErrorBunny(r.status))
+  if (!r.ok) return { error: causaErrorBunny(r.status) }
+  const v = (await r.json()) as {
+    status?: number
+    length?: number
+    hasMP4Fallback?: boolean
+    hasOriginal?: boolean
+    availableResolutions?: string | null
+  }
+  if (v.status === 5 || v.status === 6) return { error: 'Bunny no pudo procesar el vídeo. Vuelve a subirlo.' }
+  if (v.status !== 4) return { procesando: true }
+
+  const base = `https://${c.cdnHostname}/${videoId}`
+  const alturas = (v.availableResolutions || '')
+    .split(',')
+    .map((x) => parseInt(x, 10))
+    .filter((n) => n > 0 && n <= 1080)
+    .sort((a, b) => b - a)
+  const urls = [
+    ...(v.hasMP4Fallback ? alturas.map((a) => `${base}/play_${a}p.mp4`) : []),
+    ...(v.hasOriginal ? [`${base}/original`] : []),
+  ]
+  for (const url of urls) {
+    const h = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(TIMEOUT_MS) })
+    if (h.status === 429 || h.status >= 500) throw new Error(causaErrorBunny(h.status))
+    const bytes = Number(h.headers.get('content-length'))
+    if (h.ok && bytes > 0) return { url, bytes, segundos: Number(v.length) || 0 }
+  }
+  return { error: SIN_DESCARGA }
+}

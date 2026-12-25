@@ -7,6 +7,11 @@
 
 ---
 
+## Publicado 25-dic-2026 — aprobar y publicar en redes
+
+- `[nuevo]` **Aprobar y publicar**: la pieza sale en Instagram y YouTube desde la app, al momento o a su hora, solo cuando alguien la aprueba. El editor marca «Listo para revisar» y no puede aprobar lo suyo.
+- `[nuevo]` **Estado por red**: publicado con su enlace, programado, fallido con el motivo o sin confirmar. Nunca se publica dos veces.
+
 ## Publicado 25-dic-2026 — buscar virales y adaptarlos a cada negocio
 
 - `[nuevo]` **«Buscar virales ahora»** en el Radar: lee los perfiles que sigues por la conexión oficial de Instagram, sin gastar créditos. También lo hace solo cada noche. Se elige el periodo (48 h a 90 días).

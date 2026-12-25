@@ -428,3 +428,8 @@ Todo en el JSONB `ai_analysis` (sin DDL). Detalle, decisiones, verificación y c
   vídeo de terceros: el texto se saca subiendo el archivo.
 - **Una publicación del radar se identifica por el código de su enlace**, no por el id numérico: así Apify y la vía oficial
   no la duplican.
+- **Publicar en redes (`lib/content/publicaciones.ts`):** es una acción pública que no se deshace. Se reserva la fila, se
+  anota `intento_at` justo antes y, con esa marca, solo se pregunta a la red si salió: no se repite. Un error al preguntar
+  deja la publicación «dudosa», nunca «fallida», porque «fallida» permite volver a aprobar.
+- **Para publicar no vale la configuración común:** `getTenantConfigWithFallback` completa con las claves de la plataforma.
+  Al escribir en una cuenta se usan solo token y cuenta propios de la subcuenta (`conexiones.env`).

@@ -86,12 +86,17 @@ test('vercel.json: ignoreCommand salta el build para commits que solo tocan docs
   }
 })
 
-test('los cron de Vercel son como máximo diarios y caben en Hobby', () => {
+// Publicar a la hora aprobada no cabe en un cron diario. El equipo está en Pro desde el 11-dic-2026 y la pasada sin nada
+// pendiente es una sola lectura. Es la única excepción: volver a Hobby haría fallar el despliegue hasta quitarla.
+const SUBDIARIOS = { '/api/_/evergreen/cron/publicaciones': '*/15 * * * *' }
+
+test('los cron de Vercel son como máximo diarios, salvo la publicación aprobada', () => {
   const crons = JSON.parse(read('vercel.json')).crons
   assert.ok(crons.length <= 100)
   for (const { path, schedule } of crons) {
     const fields = schedule.trim().split(/\s+/)
     assert.equal(fields.length, 5, `${path} no usa cron Unix de cinco campos`)
+    if (SUBDIARIOS[path] === schedule) continue
     assert.doesNotMatch(fields[0], /\*|,|\/|-/, `${path} podría ejecutarse más de una vez por hora`)
     assert.doesNotMatch(fields[1], /\*|,|\/|-/, `${path} podría ejecutarse más de una vez al día`)
   }
