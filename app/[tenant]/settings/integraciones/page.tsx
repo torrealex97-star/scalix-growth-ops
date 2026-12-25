@@ -1468,7 +1468,7 @@ export default function IntegracionesPage() {
                           ? router.push(`/${tenant}/settings/integraciones/tracking`)
                           : setSelectedId(g.id)
                       }
-                      className="flex min-w-0 items-center gap-3 bg-background p-3 text-left shadow-[0_0_0_1px_hsl(var(--border))] transition-colors hover:bg-card focus-visible:bg-card"
+                      className="flex min-w-0 items-center gap-3 bg-background p-3 text-left transition-colors hover:bg-card focus-visible:bg-card"
                     >
                       <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-border bg-card">
                         {brand ? (
