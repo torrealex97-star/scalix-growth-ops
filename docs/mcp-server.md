@@ -137,3 +137,39 @@ usuario `member` (1 subcuenta, 1 contacto, 0 ventas) frente al super admin (4 su
 - **Consentimiento**: `write` solo se concede si el super administrador marca la casilla en la pantalla de autorización.
 - **Embudos**: tablas `meta_custom_funnels` y `campaign_funnel_assignments` (no existe `funnels`).
 - **Lectura**: `20261215100000_mcp_reader_membresia_y_conversaciones.sql` arregla `permission denied to set role "mcp_reader"` (faltaba la membresía del rol de conexión) y concede `conversation_messages`; nueva herramienta `read_contact_conversations`.
+
+## Conectar otra app (clave por subcuenta)
+
+Para que otra aplicación de cualquier subcuenta dé, pause o quite accesos según el estado de sus clientes. Se crea en
+**Configuración → Conectar otra app** (solo quien administra la subcuenta). La clave (`gops_…`) se ve una vez; en
+`conexiones_app` queda su sha256. La subcuenta sale siempre de la clave, nunca de lo que mande quien llama.
+
+- **API:** `GET /api/conexiones/clientes` con `Authorization: Bearer <clave>`.
+- **MCP:** `POST /api/mcp` con la misma cabecera. Solo ofrece `client_access`; no llega al SQL ni a otras herramientas.
+
+Las dos devuelven lo mismo:
+
+```json
+{
+  "version": 1,
+  "generado_at": "2026-06-20T07:12:00.000Z",
+  "total": 1,
+  "sin_email": 0,
+  "clientes": [{ "email": "ana@ejemplo.test", "estado": "impago", "dias_impago": 11, "acceso_retirado": false }]
+}
+```
+
+| `estado`                                   | Significa                                                                       |
+| ------------------------------------------ | ------------------------------------------------------------------------------- |
+| `al_dia`                                   | Tiene una venta viva y no debe nada vencido                                     |
+| `impago`                                   | Debe una cuota vencida; `dias_impago` cuenta desde la más antigua               |
+| `reserva`                                  | Solo ha reservado: todavía no es cliente (MONEY D8)                             |
+| `devolucion`, `contracargo`, `cancelacion` | Ya no tiene ninguna venta viva. «Es baja» al revisar un impago es `cancelacion` |
+
+- El impago se mide con el dinero que ha entrado (D14) y respeta lo decidido al revisarlo (D15): «No cobrar», «Pagará
+  más tarde» y «Se acordó otro plan» no son impago. Los morosos de la financiera sí.
+- Con varias ventas, una viva pesa más que una baja, y deber en una pesa más que estar al día en otra.
+- `acceso_retirado`: el equipo o el recobro le ha quitado el acceso al curso a mano.
+- **Los días de margen los pone la otra app**, no esta.
+- **Lista completa o error.** Si falla cualquier lectura responde 503 (o error de herramienta): con esa respuesta no se
+  cambia ningún acceso. Que alguien no aparezca no significa que haya que quitarle el acceso.

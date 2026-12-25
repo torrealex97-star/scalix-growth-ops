@@ -22,6 +22,8 @@ import {
   sqlVentas,
 } from '@/lib/mcp/consultas'
 import { documentoDeContacto, resultadosDeBusqueda, sqlBuscar, sqlFetch } from '@/lib/mcp/busqueda'
+import { claveDeCabecera } from '@/lib/conexiones-app/clave'
+import { responderConexionApp } from '@/lib/conexiones-app/mcp'
 import { ejecutarEscrituraMcp, ejecutarSqlMcp } from '@/lib/mcp/sql-executor'
 
 const PROTOCOL_VERSION = '2025-06-18'
@@ -439,6 +441,17 @@ async function handleToolCall(
   })
 }
 
+/** Clave de «Conectar otra app»: una subcuenta y una sola herramienta. No pasa por OAuth ni llega al SQL. */
+async function atenderConexionApp(request: NextRequest, id: unknown, body: RpcBody) {
+  const r = await responderConexionApp(request.headers.get('authorization'), body.method ?? '', body.params)
+  if (r.tipo === 'sin_acceso') return NextResponse.json({ error: 'Clave no válida o revocada' }, { status: 401 })
+  if (r.tipo === 'saludo') return handleInitialize(id, body.params)
+  if (r.tipo === 'aceptado') return new NextResponse(null, { status: 202 })
+  if (r.tipo === 'fallo') return errorDeHerramienta(id, r.mensaje)
+  const cuerpo = r.tipo === 'ok' ? jsonRpc(id, r.resultado) : jsonRpcError(id, -32601, r.mensaje)
+  return NextResponse.json(cuerpo, { headers: JSON_RPC_HEADERS })
+}
+
 export async function POST(request: NextRequest) {
   // Detección de sesión activa para degradar con 401 accionable (no para autorizar: quien
   // decide es el Bearer token MCP).
@@ -452,6 +465,8 @@ export async function POST(request: NextRequest) {
   if (body.jsonrpc !== '2.0' || typeof body.method !== 'string') {
     return NextResponse.json(jsonRpcError(id, -32600, 'Petición JSON-RPC inválida'), { status: 400 })
   }
+
+  if (claveDeCabecera(request.headers.get('authorization'))) return atenderConexionApp(request, id, body)
 
   const auth = await autenticar(request)
   if (auth instanceof NextResponse) return auth

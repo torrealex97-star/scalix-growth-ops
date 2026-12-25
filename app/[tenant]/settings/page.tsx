@@ -18,6 +18,7 @@ import {
   Handshake,
   Mail,
   Settings2,
+  Link2,
 } from 'lucide-react'
 import { useSesion, useTenant } from '@/lib/tenant-context'
 
@@ -50,6 +51,14 @@ const SETTINGS_CARDS = [
     color: 'text-fuchsia-400',
     bg: 'bg-fuchsia-500/10',
     manageOnly: false,
+  },
+  {
+    title: 'Conectar otra app',
+    description: 'Que otra aplicación sepa quién está al día para dar o quitar accesos',
+    icon: Link2,
+    href: '/settings/conectar-app',
+    color: 'text-brand-400',
+    bg: 'bg-brand-500/10',
   },
   {
     title: 'Datos de empresa',
