@@ -8,6 +8,7 @@ import {
   type CuotaDeCalendario,
   type EstadoReal,
 } from '@/lib/sales/cuotas-cubiertas'
+import { cierraElCaso, cubierta, type Revision } from '@/lib/payments/revision-cobro'
 
 export type Etapa = 'impago' | 'al_dia' | 'falta' | 'reserva' | 'completado'
 
@@ -154,6 +155,8 @@ export type VentaCartera = Situacion & {
   /** Cobrado por mes natural del negocio (AAAA-MM). */
   cobradoPorMes: Record<string, number>
   ultimoIntento: { nota: string; cuando: string; quien: string } | null
+  /** Qué se decidió al revisar su impago. */
+  revision: Revision | null
 }
 
 const ORDEN: Etapa[] = ['impago', 'al_dia', 'falta', 'reserva', 'completado']
@@ -233,22 +236,42 @@ export type CuotaMorosidad = CuotaCartera & {
   morosa: boolean
   /** La lleva la financiera: se enseña, pero ni se reclama ni suma. */
   vigilada: boolean
+  /** No es una cuota: es dinero que falta en una venta sin calendario. */
+  sinCalendario: boolean
+  /** Falta decir qué ha pasado con ella. */
+  porRevisar: boolean
 }
 
-export type ListaMorosidad = 'hoy' | 'vencidas' | 'mes' | 'proximas' | 'sin_enlazar' | 'todas'
+export type ListaMorosidad = 'revisar' | 'hoy' | 'vencidas' | 'mes' | 'proximas' | 'sin_enlazar' | 'todas'
 
 /** Todas las cuotas, las más atrasadas primero. */
 export function cuotasDeMorosidad(ventas: readonly VentaCartera[], hoy: string): CuotaMorosidad[] {
   return ventas
     .flatMap((venta) =>
       [
-        ...venta.cuotas.map((q) => ({ ...q, vigilada: false })),
+        ...venta.cuotas.map((q) => ({ ...q, vigilada: false, sinCalendario: false })),
         ...venta.vigiladas.map((q) => ({
           ...q,
           falta: q.importe,
           estado: q.vencida ? ('vencida' as const) : ('pendiente' as const),
           vigilada: true,
+          sinCalendario: false,
         })),
+        // Sin esta fila, quien dejó de pagar una venta sin calendario no aparecía en ninguna lista.
+        ...(venta.etapa === 'falta' && !venta.cuotas.length
+          ? [
+              {
+                id: `venta:${venta.id}`,
+                numero: 0,
+                vence: null,
+                importe: venta.sinCuota,
+                falta: venta.sinCuota,
+                estado: 'pendiente' as const,
+                vigilada: false,
+                sinCalendario: true,
+              },
+            ]
+          : []),
       ].map((q): CuotaMorosidad => {
         const dias = q.vence ? diasDeRetraso(q.vence, hoy) : null
         const debe = q.estado === 'vencida' || q.estado === 'pendiente'
@@ -256,7 +279,8 @@ export function cuotasDeMorosidad(ventas: readonly VentaCartera[], hoy: string):
           ...q,
           venta,
           dias,
-          paso: debe && !q.vigilada && dias != null ? pasoReclamacion(dias) : null,
+          porRevisar: !q.vigilada && (q.estado === 'vencida' || q.sinCalendario) && !cubierta(venta.revision, q.vence),
+          paso: debe && !q.vigilada && dias != null && !cierraElCaso(venta.revision) ? pasoReclamacion(dias) : null,
           morosa: venta.morosas.includes(q.id),
         }
       })
@@ -267,6 +291,8 @@ export function cuotasDeMorosidad(ventas: readonly VentaCartera[], hoy: string):
 /** Lo vencido se cuenta siempre entero: una cuota de hace meses se sigue debiendo aunque se mire este mes. */
 export function enLista(q: CuotaMorosidad, lista: ListaMorosidad, hoy: string): boolean {
   switch (lista) {
+    case 'revisar':
+      return q.porRevisar
     case 'hoy':
       return q.paso != null
     case 'vencidas':

@@ -305,6 +305,18 @@ cuota de un cliente que luego dejaba de pagar quedaba lista para liquidar.
 - Vive en `lib/sales/cuotas-cubiertas.ts` (regla) y `lib/sales/cuotas-servidor.ts` (lectura). Ninguna pantalla decide
   un impago leyendo `status` a secas.
 
+## 11f. Revisar un impago — D15
+
+- **Los impagos se revisan en Finanzas → Morosidad → «Por revisar»**, no por chat ni en hojas aparte. Entran las cuotas
+  vencidas sin cubrir (D14) y las ventas a medio pagar **sin calendario**, que antes no salían en ninguna lista.
+- **«¿Qué ha pasado?»**: ya ha pagado, debe pagarla, pagará más tarde, se acordó otro plan, no cobrar o es baja.
+- **Marcar no cobra.** Salvo «Ya ha pagado» (que registra el cobro por `payments/mark`), solo se guarda la decisión, con
+  autor y hora. No toca Stripe, ni las cuotas, ni las comisiones: una baja sigue teniendo su deuda en la venta.
+- «No cobrar» y «Es baja» dejan de reclamar toda la venta. Con las demás se sigue reclamando, y **una cuota que venza
+  después de la decisión vuelve a revisión**.
+- Decide solo quien gestiona cobros (`canManagePayments`), comprobado en el servidor. Vive en
+  `lib/payments/revision-cobro.ts`; se guarda en `payment_follow_ups`, donde manda la última revisión.
+
 ---
 
 ## 12. Decisiones abiertas (requieren a Alex)

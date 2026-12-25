@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { RegistrarIntento } from '@/components/cobros/RegistrarIntento'
+import { RevisarImpago } from '@/components/cobros/RevisarImpago'
 import {
   Chips,
   Estado,
@@ -30,6 +31,7 @@ import {
   type ListaMorosidad,
   type PasoReclamacion,
 } from '@/lib/payments/cartera'
+import { cierraElCaso, type ClaveRevision } from '@/lib/payments/revision-cobro'
 import { useSesion, useTenant } from '@/lib/tenant-context'
 import { pedir } from '@/lib/ui/pedir'
 import { cn, formatDate } from '@/lib/utils'
@@ -45,7 +47,16 @@ const TONO_PASO: Record<PasoReclamacion['key'], Tono> = {
   legal: 'rojo',
 }
 
+const TONO_REVISION: Record<ClaveRevision, Tono> = {
+  cobrar: 'ambar',
+  mas_tarde: 'ambar',
+  otro_plan: 'marca',
+  no_cobrar: 'gris',
+  baja: 'gris',
+}
+
 const LISTAS: { key: ListaMorosidad; label: string }[] = [
+  { key: 'revisar', label: 'Por revisar' },
   { key: 'hoy', label: 'Hoy' },
   { key: 'vencidas', label: 'Vencidas' },
   { key: 'mes', label: 'Este mes' },
@@ -59,7 +70,7 @@ const suma = (q: CuotaMorosidad[]) => q.reduce((t, x) => t + x.falta, 0)
 const enDias = (n: number) => (n === 1 ? '1 día' : `${n} días`)
 
 function QueTocaHoy({ cuotas }: { cuotas: CuotaMorosidad[] }) {
-  const vencidas = cuotas.filter((q) => q.estado === 'vencida' && !q.vigilada)
+  const vencidas = cuotas.filter((q) => q.estado === 'vencida' && !q.vigilada && !cierraElCaso(q.venta.revision))
   const personas = new Set(vencidas.map((q) => q.venta.contactId ?? q.venta.id)).size
   return (
     <section className="dashboard-card p-5">
@@ -113,6 +124,7 @@ function QueTocaHoy({ cuotas }: { cuotas: CuotaMorosidad[] }) {
 function Retraso({ q }: { q: CuotaMorosidad }) {
   if (q.estado === 'sin_enlazar' || q.estado === 'cobrada')
     return <span className="text-muted-foreground">venció {formatDate(q.vence)}</span>
+  if (q.sinCalendario) return <span className="text-muted-foreground">Sin calendario</span>
   if (q.dias == null) return <span className="text-muted-foreground">Sin fecha</span>
   return (
     <>
@@ -129,7 +141,8 @@ export function InstallmentsMorosidadView() {
   const sesion = useSesion()
   const ficha = useFicha()
   const { ventas, hoy, cargando, error, cargar, anotar } = useCartera()
-  const [lista, setLista] = useState<ListaMorosidad>('hoy')
+  const [elegida, setLista] = useState<ListaMorosidad | null>(null)
+  const [revisando, setRevisando] = useState<CuotaMorosidad | null>(null)
   const [q, setQ] = useState('')
   const [ocupada, setOcupada] = useState<string | null>(null)
   const puedeMarcar = !!sesion && (sesion.isSuperAdmin || PERMISSIONS.canManagePayments(sesion.rol as AppRole))
@@ -145,6 +158,8 @@ export function InstallmentsMorosidadView() {
         phoneMatches(venta.telefono, q)
     )
   }, [cuotas, q])
+  // Quien puede decidir entra por lo que falta decidir; el resto, por lo que toca reclamar.
+  const lista = elegida ?? (puedeMarcar && cuotas.some((c) => c.porRevisar) ? 'revisar' : 'hoy')
   const filas = buscadas.filter((c) => enLista(c, lista, hoy))
   const { visibles, restantes, mostrarMas } = useMostrarMas(filas, `${lista}${q}`)
 
@@ -199,11 +214,16 @@ export function InstallmentsMorosidadView() {
           valor={lista}
           onCambio={setLista}
           opciones={LISTAS.map((l) => ({ ...l, n: buscadas.filter((c) => enLista(c, l.key, hoy)).length })).filter(
-            (l) => l.key !== 'sin_enlazar' || l.n > 0 || lista === 'sin_enlazar'
+            (l) => !['sin_enlazar', 'revisar'].includes(l.key) || l.n > 0 || lista === l.key
           )}
         />
         <SearchBox value={q} onChange={setQ} placeholder="Alumno, email o teléfono…" className="w-full sm:w-64" />
       </div>
+      {lista === 'revisar' && (
+        <p className="text-sm text-muted-foreground">
+          Falta decir qué ha pasado con cada una. Marcarlo no cobra a nadie.
+        </p>
+      )}
       {lista === 'sin_enlazar' && (
         <p className="text-sm text-muted-foreground">
           El dinero de estas cuotas ya ha entrado, pero el cobro no está enlazado a su cuota. No hay que reclamarlas.
@@ -213,7 +233,13 @@ export function InstallmentsMorosidadView() {
       <Tabla columnas={COLUMNAS} minimo="min-w-[980px]">
         {!visibles.length ? (
           <FilaVacia columnas={COLUMNAS.length}>
-            {q ? 'Nadie con esa búsqueda.' : lista === 'hoy' ? 'Hoy no toca reclamar nada.' : 'Sin cuotas aquí.'}
+            {q
+              ? 'Nadie con esa búsqueda.'
+              : lista === 'hoy'
+                ? 'Hoy no toca reclamar nada.'
+                : lista === 'revisar'
+                  ? 'Todo revisado.'
+                  : 'Sin cuotas aquí.'}
           </FilaVacia>
         ) : (
           visibles.map((c) => {
@@ -229,7 +255,9 @@ export function InstallmentsMorosidadView() {
                     detalle={
                       c.vigilada
                         ? `${v.producto} · cuota del alumno con ${v.financiera ?? 'la financiera'}`
-                        : `${v.producto} · cuota ${c.numero}`
+                        : c.sinCalendario
+                          ? v.producto
+                          : `${v.producto} · cuota ${c.numero}`
                     }
                   />
                 </td>
@@ -250,6 +278,12 @@ export function InstallmentsMorosidadView() {
                       <Estado tono="verde">Pagada, falta enlazar</Estado>
                     ) : c.estado === 'cobrada' ? (
                       <Estado tono="verde">Cobrada</Estado>
+                    ) : v.revision &&
+                      !c.porRevisar &&
+                      (c.estado === 'vencida' || c.sinCalendario || cierraElCaso(v.revision)) ? (
+                      <Estado tono={TONO_REVISION[v.revision.clave]}>{v.revision.label}</Estado>
+                    ) : c.sinCalendario ? (
+                      <Estado tono="ambar">Falta el calendario</Estado>
                     ) : c.paso ? (
                       <Estado tono={TONO_PASO[c.paso.key]}>{c.paso.label}</Estado>
                     ) : (
@@ -273,7 +307,13 @@ export function InstallmentsMorosidadView() {
                   )}
                 </td>
                 <td className="p-3 text-right">
-                  {debe && v.propia && <RegistrarIntento ventaId={v.id} onGuardado={(i) => anotar(v.id, i)} />}
+                  {puedeMarcar && lista === 'revisar' ? (
+                    <Button size="sm" variant="outline" className="whitespace-nowrap" onClick={() => setRevisando(c)}>
+                      ¿Qué ha pasado?
+                    </Button>
+                  ) : (
+                    debe && v.propia && <RegistrarIntento ventaId={v.id} onGuardado={(i) => anotar(v.id, i)} />
+                  )}
                 </td>
                 <td className="w-12 p-3 text-right">
                   <MenuFila
@@ -281,10 +321,13 @@ export function InstallmentsMorosidadView() {
                     acciones={[
                       href ? { texto: 'Abrir ficha', href } : null,
                       href ? { texto: 'Ver la venta', href: `/${tenant}/ventas/registro/${v.id}` } : null,
-                      puedeMarcar && debe
+                      puedeMarcar && lista !== 'revisar' && (c.estado === 'vencida' || c.sinCalendario) && !c.vigilada
+                        ? { texto: '¿Qué ha pasado?', onClick: () => setRevisando(c) }
+                        : null,
+                      puedeMarcar && debe && !c.sinCalendario
                         ? { texto: 'Marcar pagada', disabled: ocupada === c.id, onClick: () => void marcar(c, 'paid') }
                         : null,
-                      puedeMarcar && debe && !c.morosa
+                      puedeMarcar && debe && !c.morosa && !c.sinCalendario
                         ? {
                             texto: 'Marcar moroso',
                             disabled: ocupada === c.id,
@@ -302,6 +345,12 @@ export function InstallmentsMorosidadView() {
           })
         )}
       </Tabla>
+      <RevisarImpago
+        cuota={revisando}
+        onCerrar={() => setRevisando(null)}
+        onPagada={(c) => void marcar(c, 'paid')}
+        onGuardado={() => void cargar()}
+      />
       {restantes > 0 && (
         <Button variant="outline" size="sm" onClick={mostrarMas}>
           Mostrar más ({restantes})

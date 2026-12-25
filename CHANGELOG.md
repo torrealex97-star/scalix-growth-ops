@@ -7,6 +7,10 @@
 
 ---
 
+## Publicado 25-dic-2026 — revisar los impagos en Morosidad
+
+- `[mejora]` **«Por revisar» en Finanzas → Morosidad**: cuotas vencidas y ventas a medio pagar sin calendario, con «¿Qué ha pasado?» para registrar la decisión. Reglas en `docs/MONEY.md` D15.
+
 ## Publicado 25-dic-2026 — el móvil, como una app
 
 - `[mejora]` **Móvil como app instalada**: barra inferior por rol, listas en fichas, agenda por horas, ventanas desde abajo y pestañas en una fila. Detalle en `docs/superpowers/cambios/movil-como-app.md`.
