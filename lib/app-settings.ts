@@ -24,6 +24,29 @@ export async function readStylePrompt(tenantId: string): Promise<string> {
 
 // Contexto de negocio (modelo + avatares + funnel). Si está vacío, el por defecto.
 export async function readBusinessContext(tenantId: string): Promise<string> {
-  const v = await readKey('ig_business_context', tenantId)
-  return v.trim() || DEFAULT_BUSINESS_CONTEXT
+  return (await contextoPropio(tenantId)) || DEFAULT_BUSINESS_CONTEXT
+}
+
+/** Lo que la subcuenta escribió sobre su negocio, o '' si nadie lo ha rellenado. La plantilla con corchetes no cuenta. */
+export async function contextoPropio(tenantId: string): Promise<string> {
+  const v = (await readKey('ig_business_context', tenantId)).trim()
+  return v === DEFAULT_BUSINESS_CONTEXT.trim() ? '' : v
+}
+
+/**
+ * Contexto para la IA. Sin descripción escrita usa los productos activos: la plantilla con corchetes le hacía inventarse
+ * el negocio.
+ */
+export async function contextoParaIA(tenantId: string): Promise<string> {
+  const propio = await contextoPropio(tenantId)
+  if (propio) return propio
+  const { data } = await svc()
+    .from('products')
+    .select('name')
+    .eq('tenant_id', tenantId)
+    .eq('is_active', true)
+    .order('name')
+    .limit(10)
+  const nombres = (data ?? []).map((p) => p.name).filter(Boolean)
+  return `NEGOCIO: ${nombres.length ? `vende ${nombres.join(', ')}` : 'sin describir'}. No hay más datos: no supongas a qué se dedica, qué incluye ni qué resultados da.`
 }

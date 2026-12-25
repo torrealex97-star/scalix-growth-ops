@@ -1,5 +1,6 @@
 'use client'
 
+import { SELECT_CITA } from '@/lib/appointments/columnas'
 import { anexarMotivoDescualificacion } from '@/lib/agenda/notas'
 import { tenantUsersQuery } from '@/lib/users'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -247,7 +248,7 @@ export default function SeguimientoPage() {
     const armar = (lote?: string[]) => {
       let q = supabase
         .from('appointments')
-        .select('*, contacts(*), setter:setter_id(id, full_name), closer:closer_id(id, full_name)')
+        .select(SELECT_CITA)
         .eq('tenant_id', tenantId)
         .or(condicionesBase())
         .order('appointment_datetime', { ascending: false })
@@ -272,7 +273,7 @@ export default function SeguimientoPage() {
         for (let from = 0; ; from += PAGE_SIZE) {
           const { data, error } = await armar(lote).range(from, from + PAGE_SIZE - 1)
           if (error) return { data: null, error }
-          const batch = (data ?? []) as AppointmentWithRelations[]
+          const batch = (data ?? []) as unknown as AppointmentWithRelations[]
           filas.push(...batch)
           if (batch.length < PAGE_SIZE) break
         }

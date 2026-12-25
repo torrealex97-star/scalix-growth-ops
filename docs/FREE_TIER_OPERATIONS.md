@@ -418,3 +418,16 @@ Los alias de rama (`*.vercel.app`) los retira Vercel solo al borrar: para esos, 
 alias sea de dominio propio y repetir sin `--safe`. La API genérica `vercel api -X DELETE` exige
 `--dangerously-skip-permissions`: no usarla, `vercel remove` ya trae su propia confirmación.
 Listar con `vercel api "/v6/deployments?app=<proyecto>&limit=100&teamId=app-b1af"` (paginar con `until`).
+
+## Volumen: medición del 25-dic-2026
+
+- **La base ocupa 292 MB; `vsl_watch_intervals`, 141 MB.** Diciembre añadió 169.278 filas en 25 días. El reproductor mide
+  cada ~0,25 s y cada muestra ocupaba una fila más tres índices.
+- **Corregido:** `unirIntervalos` junta las muestras seguidas antes de guardar. Con los últimos 10 días reales, 71.994 filas
+  pasarían a 772. No cambia la retención ni los segundos vistos: un salto o un cambio de velocidad empiezan tramo nuevo.
+- Lo ya guardado sigue igual. Compactarlo borra filas de producción: requiere confirmación.
+- **Agendas y Seguimiento descargaban unos 19 MB por apertura** (1.041 citas; 13,5 MB eran transcripciones). Ahora piden
+  `SELECT_CITA` (`lib/appointments/columnas.ts`), sin `transcript`; la ficha lo lee al abrirse y no lo guarda si no lo leyó.
+  Nunca `select('*')` de `appointments` en una lista.
+- **Pendiente:** Agendas, Contactos, Ventas y Dashboard leen todo el histórico en el navegador, por páginas. Hoy (unas 1.000
+  citas) tarda poco; el siguiente paso es filtrar por fechas en la base de datos.

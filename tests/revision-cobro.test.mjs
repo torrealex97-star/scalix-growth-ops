@@ -3,7 +3,15 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 
 import { cuotasDeMorosidad, enLista, situacionDeVenta } from '../lib/payments/cartera.ts'
-import { cubierta, pareceRevision, REVISIONES, revisionVigente, textoRevision } from '../lib/payments/revision-cobro.ts'
+import { auditarIntegridad } from '../lib/finance/integrityAudit.ts'
+import {
+  cubierta,
+  pareceRevision,
+  REVISIONES,
+  revisionVigente,
+  textoRevision,
+  ventasCerradas,
+} from '../lib/payments/revision-cobro.ts'
 
 const hoy = '2026-12-25'
 const cuota = (id, due_date, status) => ({ id, installment_number: 1, due_date, expected_gross_amount: 500, status })
@@ -73,8 +81,8 @@ test('«es baja» y «no cobrar» dejan de reclamar; «debe pagarla» se sigue r
 })
 
 test('una cuota que vence después de decidir vuelve a revisión', () => {
-  assert.equal(cubierta(decide('mas_tarde', '2026-12-10'), '2026-12-05'), true)
-  assert.equal(cubierta(decide('mas_tarde', '2026-12-10'), '2026-12-20'), false)
+  assert.equal(cubierta(decide('mas_tarde', '2026-12-10'), '2026-12-05', hoy), true)
+  assert.equal(cubierta(decide('mas_tarde', '2026-12-10'), '2026-12-20', hoy), false)
 })
 
 test('solo revisa quien gestiona los cobros, y lo comprueba el servidor', () => {
@@ -84,4 +92,58 @@ test('solo revisa quien gestiona los cobros, y lo comprueba el servidor', () => 
   )
   assert.match(s, /revision !== undefined[\s\S]{0,200}canManagePayments[\s\S]{0,200}status: 403/)
   assert.match(s, /pareceRevision\(texto\)[\s\S]{0,200}status: 400/)
+})
+
+test('sin calendario, lo que se sigue reclamando vuelve a revisión a los 7 días; cerrar el caso es definitivo', () => {
+  assert.deepEqual(ids(venta(1500, [], decide('mas_tarde', '2026-12-19')), 'revisar'), [])
+  assert.deepEqual(ids(venta(1500, [], decide('mas_tarde', '2026-12-18')), 'revisar'), ['venta:v'])
+  assert.deepEqual(ids(venta(1500, [], decide('baja', '2026-01-01')), 'revisar'), [])
+})
+
+test('no es impago lo que paga la financiera ni una venta de esta semana', () => {
+  const v = venta(1500, [])
+  const f = { id: 'f', numero: 1, vence: '2027-01-05', importe: 1000, vencida: false }
+  assert.deepEqual(ids({ ...v, vigiladas: [f] }, 'revisar'), [])
+  assert.deepEqual(ids({ ...v, fecha: '2026-12-24' }, 'revisar'), [])
+  assert.deepEqual(ids({ ...v, fecha: '2026-12-10' }, 'revisar'), ['venta:v'])
+})
+
+test('una venta cerrada no se reclama por recobro ni se etiqueta en GHL', () => {
+  const n = (sale_id, clave, dia) => ({ sale_id, note: textoRevision(clave), created_at: `${dia}T10:00:00Z` })
+  const cerradas = ventasCerradas([
+    n('a', 'baja', '2026-12-20'),
+    n('b', 'cobrar', '2026-12-20'),
+    n('b', 'baja', '2026-12-01'),
+  ])
+  assert.deepEqual([...cerradas], ['a'], 'manda la última decisión de cada venta')
+  const q = (sale_id) => ({
+    id: `q-${sale_id}`,
+    sale_id,
+    due_date: '2026-11-01',
+    expected_gross_amount: 100,
+    status: 'overdue',
+  })
+  const vta = (id) => ({
+    id,
+    contact_id: `c-${id}`,
+    status: 'active',
+    gross_amount: 100,
+    method: null,
+    created_at: null,
+  })
+  const h = auditarIntegridad({
+    hoy,
+    cobros: [],
+    pagos: [],
+    cuotas: [q('a'), q('b')],
+    ventas: [vta('a'), vta('b')],
+    refundCobroIds: new Set(),
+    ventasCerradas: cerradas,
+  })
+  assert.deepEqual(
+    h.filter((x) => x.tipo === 'cuota_vencida_sin_cobrar').map((x) => x.ref),
+    ['q-b']
+  )
+  const s = readFileSync(new URL('../lib/recovery/servidor.ts', import.meta.url), 'utf8')
+  assert.match(s, /cerradas\.has\(c\.sale_id\)\) return \[\]/)
 })

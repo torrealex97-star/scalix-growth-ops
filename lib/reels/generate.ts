@@ -9,7 +9,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { transcribeAudio } from '@/lib/ai/groq'
 import { generateScript, type ReelAnalysis } from '@/lib/ai/claude'
 import { tenantAiEnv } from '@/lib/ai/provider'
-import { readStylePrompt, readBusinessContext } from '@/lib/app-settings'
+import { readStylePrompt, contextoParaIA } from '@/lib/app-settings'
 import { ctasForPrompt } from '@/lib/ctas'
 
 export type CompetitorMediaRow = {
@@ -85,7 +85,7 @@ export async function generateDraftForMedia(
         console.warn(`[reels/generate] no se pudo cachear la transcripción de ${media.id}:`, cacheErr.message)
     }
 
-    const [styleBlock, businessContext] = await Promise.all([readStylePrompt(tenantId), readBusinessContext(tenantId)])
+    const [styleBlock, businessContext] = await Promise.all([readStylePrompt(tenantId), contextoParaIA(tenantId)])
     const draft = await generateScript(
       { transcript, caption: media.caption || undefined, analysis: media.ai_analysis || null },
       undefined,

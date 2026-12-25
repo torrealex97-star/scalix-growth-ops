@@ -314,6 +314,9 @@ cuota de un cliente que luego dejaba de pagar quedaba lista para liquidar.
   autor y hora. No toca Stripe, ni las cuotas, ni las comisiones: una baja sigue teniendo su deuda en la venta.
 - «No cobrar» y «Es baja» dejan de reclamar toda la venta. Con las demás se sigue reclamando, y **una cuota que venza
   después de la decisión vuelve a revisión**.
+- **Lo cerrado deja de reclamarse en todas partes** (`lib/payments/ventas-cerradas.ts`): recobro, avisos de alumnos y
+  auditoría financiera, no solo Morosidad.
+- Sin calendario, la decisión caduca a los **7 días** y el caso vuelve a revisión. Una venta de menos de 7 días aún no entra.
 - Decide solo quien gestiona cobros (`canManagePayments`), comprobado en el servidor. Vive en
   `lib/payments/revision-cobro.ts`; se guarda en `payment_follow_ups`, donde manda la última revisión.
 

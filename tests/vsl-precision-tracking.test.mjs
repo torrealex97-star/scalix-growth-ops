@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { sanitizeWatchIntervals, secondsFromIntervals } from '../lib/vsl/tracking.ts'
+import { sanitizeWatchIntervals, secondsFromIntervals, unirIntervalos } from '../lib/vsl/tracking.ts'
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const read = (path) => readFileSync(join(root, path), 'utf8')
@@ -69,4 +69,25 @@ test('identify enlaza con CRM solo por email exacto dentro del tenant', () => {
   assert.match(route, /verified_form_email/)
   assert.match(route, /video_viewer_identified/)
   assert.match(route, /ON CONFLICT \(tenant_id, viewer_id, contact_id\)/)
+})
+
+test('unir muestras seguidas ahorra filas sin cambiar los segundos vistos', () => {
+  // Como llegan de verdad: cada ~0,25 s, con unos microsegundos entre una y otra.
+  const muestras = Array.from({ length: 120 }, (_, i) => ({
+    start: 104.6 + i * 0.25 + 0.000004,
+    end: 104.85 + i * 0.25,
+    rate: 1,
+  }))
+  const unidos = unirIntervalos(muestras)
+  assert.equal(unidos.length, 1)
+  assert.deepEqual(secondsFromIntervals(unidos), secondsFromIntervals(muestras))
+  const suma = (x) => x.reduce((a, i) => a + i.end - i.start, 0)
+  assert.ok(Math.abs(suma(unidos) - suma(muestras)) < 0.01)
+  assert.equal(muestras[0].end, 104.85, 'no toca lo recibido')
+})
+
+test('un salto, un rebobinado o un cambio de velocidad no se unen', () => {
+  const t = (start, end, rate = 1) => ({ start, end, rate })
+  const x = [t(1, 2), t(60, 61), t(10, 11), t(11, 12, 1.5)]
+  assert.deepEqual(unirIntervalos(x), x)
 })

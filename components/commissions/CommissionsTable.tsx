@@ -206,8 +206,19 @@ export function CommissionsTable({
 
   return (
     <div className="space-y-3">
+      {/* En el móvil la cabecera de la tabla no se pinta: su casilla general va aquí. */}
+      {canSelect && table.getRowModel().rows.some((r) => r.getCanSelect()) && (
+        <label className="flex min-h-11 items-center gap-3 text-sm text-foreground sm:hidden">
+          <Checkbox
+            checked={table.getIsAllRowsSelected()}
+            onCheckedChange={(v) => table.toggleAllRowsSelected(!!v)}
+            className="border-border"
+          />
+          Seleccionar todas las que se pueden
+        </label>
+      )}
       {canSelect && selectedIds.length > 0 && (
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <span className="text-sm text-muted-foreground">{selectedIds.length} seleccionadas</span>
           {canApprove && commissions.some((c) => selectedIds.includes(c.id) && c.status === 'pending') && (
             <Button

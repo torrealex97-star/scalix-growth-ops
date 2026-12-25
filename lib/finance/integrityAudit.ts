@@ -71,6 +71,8 @@ export function auditarIntegridad(input: {
   suscripciones?: readonly AuditSuscripcion[]
   /** Inicio de la ventana con la que se leyeron los cobros: una venta anterior no se juzga (sus cobros no se leyeron). */
   desdeVentana?: string
+  /** Ventas marcadas «No cobrar» o «Es baja» (MONEY D15): sus cuotas ya no son dinero que haya que perseguir. */
+  ventasCerradas?: ReadonlySet<string>
 }): Hallazgo[] {
   const out: Hallazgo[] = []
   const pagoPorRef = new Map<string, AuditPago>()
@@ -178,6 +180,7 @@ export function auditarIntegridad(input: {
   const contactoDeVentaCuota = new Map(input.ventas.map((v) => [v.id, v.contact_id]))
   for (const q of input.cuotas) {
     if (q.status !== 'overdue' && q.status !== 'pending') continue
+    if (input.ventasCerradas?.has(q.sale_id)) continue
     const due = new Date(q.due_date).getTime()
     if (!Number.isFinite(due) || due > limiteCuota) continue
     const hayCobroCerca = (cobrosPorVenta.get(q.sale_id) ?? []).some(
@@ -203,6 +206,7 @@ export function auditarIntegridad(input: {
     const contactoDeVenta = new Map(input.ventas.filter((v) => v.status === 'active').map((v) => [v.id, v.contact_id]))
     for (const q of input.cuotas) {
       if (q.status !== 'pending' && q.status !== 'overdue') continue
+      if (input.ventasCerradas?.has(q.sale_id)) continue
       const contacto = contactoDeVenta.get(q.sale_id)
       if (contacto) cuotasPorContacto.set(contacto, [...(cuotasPorContacto.get(contacto) ?? []), q])
     }

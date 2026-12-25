@@ -3,17 +3,14 @@
 // Título y miniatura como UNA pieza (yt-package): escribe varios títulos, ve cómo se cortan en
 // móvil (40) y escritorio (60) y qué falla en cada uno. Todo en el navegador, sin coste.
 
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { Check, Monitor, Smartphone, Trophy, Type, X } from 'lucide-react'
 import { lintTitulo } from '@/lib/youtube/packaging'
-import { CabeceraPagina, ComoFunciona, colorNota } from '@/components/video/SeccionVideo'
+import { useBorradorLocal } from '@/lib/hooks/useBorradorLocal'
+import { useTenant } from '@/lib/tenant-context'
+import { CrearPiezaBoton } from '@/components/video/CrearPiezaBoton'
+import { CabeceraPagina, colorNota } from '@/components/video/SeccionVideo'
 import { cn } from '@/lib/utils'
-
-const EJEMPLO = [
-  'Cómo montamos un agente de IA que agenda 40 llamadas al mes',
-  'El MEJOR SISTEMA INCREÍBLE para tu agencia',
-  '¿Por qué tu agencia no escala?',
-].join('\n')
 
 const corte = (t: string, n: number) => {
   const c = [...t]
@@ -26,8 +23,9 @@ const corte = (t: string, n: number) => {
 }
 
 export function TitleLab() {
-  const [titulos, setTitulos] = useState(EJEMPLO)
-  const [miniatura, setMiniatura] = useState('SIN ANUNCIOS')
+  const tenant = useTenant()
+  const [titulos, setTitulos] = useBorradorLocal(`gop:titulos:${tenant}`)
+  const [miniatura, setMiniatura] = useBorradorLocal(`gop:miniatura:${tenant}`)
   const resultados = useMemo(
     () =>
       titulos
@@ -46,13 +44,6 @@ export function TitleLab() {
         titulo="Título y miniatura"
         subtitulo="Escribe varios títulos y la frase de la miniatura: se revisan juntos, como los ve quien hace scroll."
       />
-      <ComoFunciona
-        pasos={[
-          'Escribe 5-10 títulos, uno por línea, y la frase de la miniatura.',
-          'Mira cómo se cortan en móvil y escritorio y qué falla.',
-          'Quédate con el de mejor nota; la miniatura no debe repetir el título.',
-        ]}
-      />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <div className="space-y-3">
           <div className="space-y-1">
@@ -64,6 +55,7 @@ export function TitleLab() {
               value={titulos}
               onChange={(e) => setTitulos(e.target.value)}
               rows={8}
+              placeholder="Escribe de 5 a 10. Mejor muchos y quedarte con uno."
               className="w-full rounded-lg border border-border bg-card p-3 text-sm text-foreground focus:border-brand-500 focus:outline-none"
             />
           </div>
@@ -80,6 +72,11 @@ export function TitleLab() {
           </div>
         </div>
         <div className="space-y-2">
+          {resultados.length === 0 && (
+            <p className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+              Aquí verás cómo se corta cada título en el móvil y qué le falla.
+            </p>
+          )}
           {resultados.map((r, i) => (
             <div key={r.titulo} className="rounded-lg border border-border bg-card/60 p-3">
               <div className="flex items-start justify-between gap-3">
@@ -107,16 +104,23 @@ export function TitleLab() {
               </div>
               <ul className="mt-2 space-y-0.5 text-xs">
                 {r.fallos.map((f) => (
-                  <li key={f.tipo + f.mensaje} className="flex gap-1.5 text-red-300/90">
+                  <li key={f.tipo + f.mensaje} className="flex gap-1.5 text-red-700 dark:text-red-300">
                     <X className="mt-0.5 h-3 w-3 shrink-0" /> {f.mensaje}
                   </li>
                 ))}
                 {r.bien.map((b) => (
-                  <li key={b} className="flex gap-1.5 text-emerald-300/90">
+                  <li key={b} className="flex gap-1.5 text-emerald-700 dark:text-emerald-300">
                     <Check className="mt-0.5 h-3 w-3 shrink-0" /> {b}
                   </li>
                 ))}
               </ul>
+              <div className="mt-2 flex justify-end">
+                <CrearPiezaBoton
+                  titulo={r.titulo}
+                  tipo="video_largo"
+                  notas={miniatura.trim() ? `Texto de la miniatura: ${miniatura.trim()}` : undefined}
+                />
+              </div>
             </div>
           ))}
         </div>

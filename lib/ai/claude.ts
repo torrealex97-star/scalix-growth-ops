@@ -315,15 +315,26 @@ export async function generateScript(
     styleBlock?: string
     /** Prueba social opcional: caso de éxito a mencionar dentro del guión. */
     testimonioBlock?: string
+    /** Gancho ya elegido: se respeta palabra por palabra y no hay reel de referencia. */
+    gancho?: string
+    /** Vídeo largo: guion por bloques en vez de 30-70 s. */
+    largo?: boolean
   },
   env?: AiEnv
 ): Promise<ScriptDraft> {
-  const system = `Eres el guionista de reels de la marca, tono directo y con autoridad, español de España.
+  const system = `Eres el guionista de vídeos de la marca, tono directo y con autoridad, español de España.
 
-Tu tarea: a partir de la TRANSCRIPCIÓN de un reel de referencia que ya funcionó, escribir un guión NUEVO siguiendo esta estructura OBLIGATORIA:
+${
+  opts?.gancho
+    ? `Tu tarea: escribir el guión que sigue a un GANCHO ya elegido, con esta estructura OBLIGATORIA:
+1) EMPIEZA con el gancho PALABRA POR PALABRA. No lo cambies.
+2) CUMPLE enseguida lo que promete: una sola idea, concreta y útil, que lleve de forma natural a lo que vende el negocio según el CONTEXTO DE NEGOCIO.`
+    : `Tu tarea: a partir de la TRANSCRIPCIÓN de un reel de referencia que ya funcionó, escribir un guión NUEVO siguiendo esta estructura OBLIGATORIA:
 1) MANTÉN el hook y la primera parte del original (el gancho que enganchó), adaptándolo mínimamente — que suene igual de potente. NO lo cambies de tema todavía.
-2) A partir de ahí, ENNICHA: reconduce de forma natural y fluida el contenido hacia nuestro modelo de negocio (Agencia de IA / automatización para empresas). El puente debe sentirse orgánico, no forzado.
-3) CIERRA con UNO de nuestros CTAs: invita a comentar la palabra clave del CTA para recibir el recurso. Elige el CTA que mejor encaje con el tema del reel y el avatar (agencia vs negocio), salvo que se te indique uno concreto.
+2) A partir de ahí, ENNICHA: reconduce de forma natural y fluida el contenido hacia lo que vende el negocio según el CONTEXTO DE NEGOCIO. El puente debe sentirse orgánico, no forzado.`
+}
+3) CIERRA con UNO de nuestros CTAs: invita a comentar la palabra clave del CTA para recibir el recurso. Elige el CTA que mejor encaje con el tema y con la persona a la que se dirige, salvo que se te indique uno concreto.
+4) NO INVENTES: ni cifras, ni casos, ni resultados, ni servicios que no estén en lo que se te da. Si hace falta un dato, escribe [dato] para que lo rellene la persona.
 
 ${opts?.businessContext ? `CONTEXTO DE NEGOCIO:\n${opts.businessContext}\n` : ''}
 ${opts?.ctasBlock ? `CTAs DISPONIBLES (usa la palabra clave EXACTA entre comillas al cerrar):\n${opts.ctasBlock}\n` : ''}
@@ -331,18 +342,50 @@ ${opts?.forcedCta ? `CTA OBLIGATORIO A USAR: "${opts.forcedCta}".\n` : ''}
 ${opts?.styleBlock ? `ESTILO A RESPETAR SIEMPRE:\n${opts.styleBlock}\n` : ''}
 ${opts?.testimonioBlock ? `${opts.testimonioBlock}\n` : ''}
 Devuelves SOLO un objeto JSON:
-{"title": string (título corto de la idea), "hook": string (los primeros 3s, tomando el del original), "script": string (guión completo para grabar con beats/pausas marcadas, 30-70s, con el puente al negocio y el CTA al final), "caption": string (caption con el CTA), "notes": string (breve: qué se mantuvo del original y por qué el puente funciona), "cta_used": string (código del CTA usado)${opts?.testimonioBlock ? ', "testimonio_used": string (nombre del caso de éxito mencionado en el guión)' : ''}}
+{"title": string (título corto de la idea), "hook": string (los primeros 3s, ${opts?.gancho ? 'el gancho dado sin cambiarlo' : 'tomando el del original'}), "script": string (lo que se dice DESPUÉS del hook, sin repetirlo; ${opts?.largo ? 'vídeo de 6-10 min: de 4 a 6 bloques separados por una línea en blanco, cada uno con las frases clave que hay que decir' : 'guión completo para grabar con beats/pausas marcadas, 30-70s'}, con el puente al negocio y el CTA al final), "caption": string (caption con el CTA), "notes": string (breve: por qué el puente funciona), "cta_used": string (código del CTA usado)${opts?.testimonioBlock ? ', "testimonio_used": string (nombre del caso de éxito mencionado en el guión)' : ''}}
 Responde en español.`
-  const ref = `${reference.analysis ? `Análisis del original: ${JSON.stringify(reference.analysis)}\n` : ''}${reference.caption ? `Caption original: ${reference.caption}\n` : ''}${reference.transcript ? `Transcripción original:\n"""${reference.transcript.slice(0, 12000)}"""\n` : ''}${instruction ? `\nInstrucción concreta del creador para ESTE guión: ${instruction}` : ''}`
+  const ref = `${opts?.gancho ? `GANCHO ELEGIDO: "${opts.gancho}"\n` : ''}${reference.analysis ? `Análisis del original: ${JSON.stringify(reference.analysis)}\n` : ''}${reference.caption ? `Caption original: ${reference.caption}\n` : ''}${reference.transcript ? `Transcripción original:\n"""${reference.transcript.slice(0, 12000)}"""\n` : ''}${instruction ? `\nInstrucción concreta del creador para ESTE guión: ${instruction}` : ''}`
 
   const { text } = await completeText(
     {
       system,
-      user: ref || 'Genera un guión de reel sobre IA aplicada a negocio con nuestro hook y CTA.',
-      maxTokens: 2000,
+      user: ref || 'Genera un guión sobre el problema principal del cliente ideal descrito en el contexto de negocio.',
+      maxTokens: opts?.largo ? 4000 : 2000,
       smart: true,
     },
     env
   )
   return parseJson<ScriptDraft>(text)
+}
+
+/**
+ * Cinco aperturas para un tema, cada una con un ángulo distinto. Criterios de la skill de hooks de Scalix: interrumpe,
+ * dice de qué va y qué se gana, abre una pregunta y no la responde, y no promete nada que el vídeo no pueda cumplir.
+ */
+export async function generarHooks(
+  p: { tema: string; largo: boolean; businessContext: string; styleBlock?: string; queFunciono: string[] },
+  env?: AiEnv
+): Promise<string[]> {
+  const system = `Escribes la primera frase de vídeos en español de España, para decirla a cámara.
+
+CONTEXTO DE NEGOCIO:
+${p.businessContext}
+${p.styleBlock ? `\nESTILO A RESPETAR:\n${p.styleBlock}\n` : ''}
+REGLAS:
+- Cinco hooks sobre el tema, cada uno con un ángulo DISTINTO: error que comete, dato o cifra, pregunta que se hace, creencia que rompes, historia.
+- Entre 9 y 24 palabras${p.largo ? ' (vídeo largo: puede llevar una segunda frase corta)' : ''}, lenguaje hablado, una sola idea.
+- Se entiende de qué va y qué gana quien se queda, pero NO des la respuesta.
+- Háblale de tú a la persona concreta del contexto. Nada de saludos, «hoy te traigo» ni adjetivos vacíos.
+- NO inventes cifras, casos ni resultados: usa solo los del tema o del contexto; si el ángulo pide un dato que no tienes, escribe [dato].
+Devuelves SOLO un objeto JSON: {"hooks": string[5]}`
+  const user = `TEMA:\n"""${p.tema}"""${
+    p.queFunciono.length
+      ? `\n\nAperturas de esta cuenta con más visualizaciones (referencia de tono, no las copies):\n${p.queFunciono.map((x) => `- ${x}`).join('\n')}`
+      : ''
+  }`
+  const { text } = await completeText({ system, user, maxTokens: 900, smart: true }, env)
+  const { hooks } = parseJson<{ hooks?: unknown }>(text)
+  const lineas = Array.isArray(hooks) ? hooks.filter((h): h is string => typeof h === 'string' && !!h.trim()) : []
+  if (!lineas.length) throw new Error('La IA no devolvió ningún hook. Vuelve a intentarlo.')
+  return lineas.slice(0, 5).map((h) => h.replace(/\s+/g, ' ').trim())
 }

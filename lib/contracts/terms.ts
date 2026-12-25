@@ -1,5 +1,6 @@
 import type { CommissionRule, User } from '@/lib/types/database'
 import type { CompanyProfile } from './company'
+import { businessToday } from '@/lib/dates/business'
 import { formatNumber } from '@/lib/utils'
 
 // Condiciones económicas de un contrato de equipo, extraídas de la plataforma
@@ -66,13 +67,14 @@ export function buildDefaultTerms(
 
   if (pt) {
     // Misma vigencia que el motor de comisiones: un contrato no puede ofrecer un tramo caducado.
-    const ahora = new Date()
+    // `active_to` es un día entero: se compara como fecha del negocio para que su último día siga contando.
+    const hoy = businessToday()
     const active = rules.filter(
       (r) =>
         r.participant_type === pt &&
         r.is_active &&
-        new Date(r.active_from) <= ahora &&
-        (!r.active_to || new Date(r.active_to) >= ahora)
+        r.active_from.slice(0, 10) <= hoy &&
+        (!r.active_to || r.active_to.slice(0, 10) >= hoy)
     )
     const scoped = active.filter((r) => r.user_id === user.id)
     const pool = scoped.length ? scoped : active.filter((r) => !r.user_id)

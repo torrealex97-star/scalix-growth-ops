@@ -11,6 +11,7 @@ import type {
   Hallazgo,
 } from '@/lib/finance/integrityAudit'
 import { leerSuscripciones } from '@/lib/finance/stripeSubscriptions'
+import { leerVentasCerradas } from '@/lib/payments/ventas-cerradas'
 import { getTenantConfigWithFallback } from '@/lib/config'
 
 const DIAS = 120
@@ -21,7 +22,7 @@ export async function cargarAuditoria(
   t: string
 ): Promise<{ hallazgos: Hallazgo[]; truncado: boolean; avisos: string[] }> {
   const desde = new Date(Date.now() - DIAS * 86400000).toISOString()
-  const [cobros, pagos, cuotas, ventas, refunds] = await Promise.all([
+  const [cobros, pagos, cuotas, ventas, refunds, ventasCerradas] = await Promise.all([
     sb
       .from('collections')
       .select('id,sale_id,gross_amount,collected_at,status,payment_reference,processing_fee')
@@ -47,6 +48,7 @@ export async function cargarAuditoria(
       .eq('status', 'active')
       .limit(LIMITE),
     sb.from('refunds').select('collection_id').eq('tenant_id', t).limit(LIMITE),
+    leerVentasCerradas(sb, t),
   ])
   const error = [cobros, pagos, cuotas, ventas, refunds].find((r) => r.error)?.error
   if (error) throw new Error(error.message)
@@ -89,6 +91,7 @@ export async function cargarAuditoria(
   const hallazgos = auditarIntegridad({
     desdeVentana: desde,
     suscripciones,
+    ventasCerradas,
     hoy: new Date().toISOString().slice(0, 10),
     cobros: (cobros.data ?? []) as AuditCobro[],
     pagos: (pagos.data ?? []) as AuditPago[],

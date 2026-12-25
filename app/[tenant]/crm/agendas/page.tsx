@@ -51,6 +51,7 @@ import {
 } from 'lucide-react'
 import { formatDateTime, formatDate, formatCurrency } from '@/lib/utils'
 import { toast } from 'sonner'
+import { SELECT_CITA } from '@/lib/appointments/columnas'
 import type { AppointmentWithRelations, AppointmentStatus, User, Contact, Sale } from '@/lib/types/database'
 import { guessContactTimezone, DEFAULT_TIMEZONE, TIMEZONE_OPTIONS } from '@/lib/timezone'
 import {
@@ -178,7 +179,8 @@ const enPeriodo = <T,>(filas: T[], fecha: (f: T) => string | null, rango: Period
   filas.filter((f) => inPeriod(fecha(f), rango))
 type CitaDeMetricas = Omit<AppointmentWithRelations, 'setter' | 'closer'> & CitaDesglosada
 
-const SELECT_CITA = '*, contacts(*), setter:setter_id(id, full_name), closer:closer_id(id, full_name)'
+/** Columna del día para las citas que no son de ningún closer activo. */
+const OTRAS_CITAS = 'otras'
 
 export default function AppointmentsPage() {
   const tenant = useTenant()
@@ -426,7 +428,7 @@ export default function AppointmentsPage() {
 
         const page = await query.range(from, from + APPOINTMENTS_PAGE_SIZE - 1)
         if (page.error) return { data: null, error: page.error }
-        const batch = (page.data ?? []) as AppointmentWithRelations[]
+        const batch = (page.data ?? []) as unknown as AppointmentWithRelations[]
         rows.push(...batch)
         if (batch.length < APPOINTMENTS_PAGE_SIZE) return { data: rows, error: null }
       }
@@ -967,7 +969,16 @@ export default function AppointmentsPage() {
       const chosen = dayCloserIds.length ? closers.filter((c) => dayCloserIds.includes(c.id)) : closers
       if (chosen.length === 0)
         return [{ key: 'all', label: 'Sin closer asignado', sub: '', date: d, closerId: null, today }]
-      return chosen.map((c) => ({ key: c.id, label: c.full_name, sub: 'Closer', date: d, closerId: c.id, today }))
+      const cols = chosen.map((c) => ({ key: c.id, label: c.full_name, sub: 'Closer', date: d, closerId: c.id, today }))
+      // Una cita sin closer (o de alguien que ya no lo es) no tenía columna y desaparecía del día.
+      const sueltas =
+        !dayCloserIds.length &&
+        appointments.some(
+          (a) => isSameDay(d, new Date(a.appointment_datetime)) && !closers.some((c) => c.id === a.closer_id)
+        )
+      return sueltas
+        ? [...cols, { key: OTRAS_CITAS, label: 'Sin closer activo', sub: '', date: d, closerId: OTRAS_CITAS, today }]
+        : cols
     }
     return weekDays.map((d, i) => ({
       key: String(i),
@@ -977,7 +988,7 @@ export default function AppointmentsPage() {
       closerId: null,
       today: isSameDay(d, new Date()),
     }))
-  }, [calMode, weekStart, weekDays, dayCloserIds, closers])
+  }, [calMode, weekStart, weekDays, dayCloserIds, closers, appointments])
 
   // Agendas visibles en el calendario, filtradas por closer/setter seleccionado (solo liderazgo).
   // Una cita 'rescheduled' (reagendada) normalmente tiene una réplica ACTIVA en el hueco nuevo, y
@@ -1009,7 +1020,11 @@ export default function AppointmentsPage() {
       const dt = new Date(appt.appointment_datetime)
       if (dt < weekStart || dt >= weekEnd) continue
       const dayIdx = calColumns.findIndex(
-        (col) => isSameDay(col.date, dt) && (col.closerId === null || col.closerId === appt.closer_id)
+        (col) =>
+          isSameDay(col.date, dt) &&
+          (col.closerId === null ||
+            col.closerId === appt.closer_id ||
+            (col.closerId === OTRAS_CITAS && !closers.some((c) => c.id === appt.closer_id)))
       )
       if (dayIdx === -1) continue
       const minutesFromStart = (dt.getHours() - firstHour) * 60 + dt.getMinutes()
@@ -1058,7 +1073,7 @@ export default function AppointmentsPage() {
       flush()
     })
     return grid
-  }, [calendarAppointments, weekStart, calMode, calColumns, pxPerHour])
+  }, [calendarAppointments, weekStart, calMode, calColumns, pxPerHour, closers])
 
   // Datos para la vista de análisis IA
   const analyzedAppointments = useMemo(() => {
@@ -1969,6 +1984,21 @@ export default function AppointmentsPage() {
             </div>
           ) : (
             <div className="rounded-lg border border-border overflow-x-auto">
+              {/* En el móvil la cabecera no se pinta: el orden se elige aquí. */}
+              <select
+                aria-label="Ordenar"
+                value={sorting[0] ? `${sorting[0].id}:${sorting[0].desc ? 'desc' : 'asc'}` : ''}
+                onChange={(e) => {
+                  const [id, dir] = e.target.value.split(':')
+                  setSorting([{ id, desc: dir === 'desc' }])
+                }}
+                className="min-h-11 w-full border-b border-border bg-background px-3 text-foreground sm:hidden"
+              >
+                <option value="created_at:desc">Reservadas más recientes</option>
+                <option value="created_at:asc">Reservadas más antiguas</option>
+                <option value="appointment_datetime:desc">Cita: la última primero</option>
+                <option value="appointment_datetime:asc">Cita: la más próxima primero</option>
+              </select>
               <Table lista>
                 <TableHeader>
                   {table.getHeaderGroups().map((hg) => (

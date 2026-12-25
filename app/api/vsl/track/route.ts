@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { sql } from '@/lib/vsl/db'
 import { syncContactWatchPct } from '@/lib/vsl/sync'
 import { MinuteRateLimiter } from '@/lib/tracking/ingest'
-import { sanitizeWatchIntervals, secondsFromIntervals, MAX_VIDEO_SECONDS } from '@/lib/vsl/tracking'
+import { sanitizeWatchIntervals, secondsFromIntervals, unirIntervalos, MAX_VIDEO_SECONDS } from '@/lib/vsl/tracking'
 
 export const dynamic = 'force-dynamic'
 
@@ -35,7 +35,7 @@ export async function POST(req: Request) {
     const body = await req.json()
     const sessionId: string | undefined = body.sessionId
     const playbackId: string | undefined = body.playbackId
-    const intervals = sanitizeWatchIntervals(body.intervals)
+    const intervals = unirIntervalos(sanitizeWatchIntervals(body.intervals))
     const event: string = body.event || 'beat'
     const eventType = EVENT_TYPES[event] || 'video_progress'
     const eventId = typeof body.eventId === 'string' ? body.eventId.slice(0, 160) : null

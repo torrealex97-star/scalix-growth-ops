@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { generateScript, type ReelAnalysis } from '@/lib/ai/claude'
-import { readStylePrompt, readBusinessContext } from '@/lib/app-settings'
+import { readStylePrompt, contextoParaIA } from '@/lib/app-settings'
 import { ctasForPrompt, CTA_CODES } from '@/lib/ctas'
 import { getTestimonio, listTestimonios } from '@/lib/testimonios'
 // Directo de la fuente: testimonioForPrompt vive en testimonios-shared y lib/testimonios ya no
@@ -79,10 +79,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       saveAsIdea,
       transcript: transcriptOverride,
       caption: captionSuelto,
+      gancho: ganchoPedido,
+      largo,
     } = await req.json()
+    // Una pieza que nace de un gancho no tiene vídeo de referencia: el guion parte de esa frase.
+    const gancho = typeof ganchoPedido === 'string' ? ganchoPedido.trim().slice(0, 500) : ''
     // Un vídeo del canal de YouTube no está en nuestras tablas: se trabaja solo con la transcripción pegada.
     const conId = !!(mediaId || competitorMediaId || socialPostId)
-    if (!conId && !(typeof transcriptOverride === 'string' && transcriptOverride.trim()))
+    if (!conId && !gancho && !(typeof transcriptOverride === 'string' && transcriptOverride.trim()))
       return NextResponse.json({ error: 'Pega antes la transcripción de la referencia' }, { status: 400 })
     const forcedCta = cta && CTA_CODES.includes(String(cta).toUpperCase()) ? String(cta).toUpperCase() : undefined
 
@@ -131,10 +135,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
         : media.transcript || undefined
 
     // Estilo + contexto de negocio + CTAs alimentan la generación nichada.
-    const [styleBlock, businessContext] = await Promise.all([
-      readStylePrompt(t.tenantId),
-      readBusinessContext(t.tenantId),
-    ])
+    const [styleBlock, businessContext] = await Promise.all([readStylePrompt(t.tenantId), contextoParaIA(t.tenantId)])
 
     // Prueba social opcional: "auto" deja que la IA elija el caso que mejor encaje con
     // el tema del reel; un id concreto fuerza ese testimonio. Vacío = guión sin testimonio.
@@ -153,6 +154,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
         forcedCta,
         styleBlock: styleBlock || undefined,
         testimonioBlock: testimonioPick.block || undefined,
+        gancho: gancho || undefined,
+        largo: largo === true,
       },
       await tenantAiEnv(t.tenantId)
     )

@@ -172,3 +172,29 @@ asignadas. Setter, closer, finanzas y colaboradoras no entran en Contenido y no 
 
 Pendiente: comparar con los 10 reels de referencia (K-02), K-06 y la parte B de K-05. TESTED con datos inventados y
 servicios simulados; falta VERIFIED con Bunny, Groq y la IA reales.
+
+## Tercera tanda: del tema a la pieza
+
+![Del tema a la pieza](img/v-78-hook-a-pieza.png)
+
+- **Antes:** «Probar hooks» solo puntuaba frases ya escritas. Copiar, abrir el tablero y crear la pieza era cosa de cada uno.
+- **Después:** tema → 5 hooks → «Crear pieza» → «Escribir el resto con IA». El borrador se recuerda y nada pisa un guion escrito.
+- La nota es orientativa: una alta no promete visualizaciones. La IA marca `[dato]` donde falta una cifra; no la inventa.
+- Por rol: administración, dirección, manager, marketing y editor proponen hooks. Solo administración y dirección
+  describen el negocio.
+
+## K-05 B y K-06 · Editor con IA y publicación (propuesta, sin construir)
+
+Subir → la IA monta una versión con subtítulos, cortes y grafismos → verla y pedir cambios → aprobar → publicar.
+
+| Opción                | A favor                                               | En contra                                                  |
+| --------------------- | ----------------------------------------------------- | ---------------------------------------------------------- |
+| Submagic por conexión | Subtítulos, planos de apoyo, zooms y cortes ya hechos | Plan Business (41-69 €/mes) y 0,10-0,23 € por minuto extra |
+| Descript por conexión | Se le pide el cambio escribiendo; mejor vídeo largo   | Clave por persona; el gasto por vídeo no es fijo           |
+| Motor propio Remotion | Marca y grafismos propios, vista previa en la app     | Mucho más trabajo; con más de 3 personas, mín. 100 $/mes   |
+
+**Recomendación:** la app manda (pieza, revisión, aprobación, publicación y resultado) y el montaje se conecta por fuera,
+cambiable. Primero una prueba con 3 vídeos reales; motor propio solo si las plantillas se quedan cortas.
+
+Publicar: Instagram admite 100 al día por cuenta; YouTube, 100 subidas al día por proyecto; TikTok lo deja todo en privado
+hasta que audita la aplicación. Precios y límites consultados el 25-dic-2026 en las webs oficiales.

@@ -55,6 +55,29 @@ export function sanitizeWatchIntervals(input: unknown): VslWatchInterval[] {
     )
 }
 
+/** Hueco entre dos muestras seguidas del reproductor (microsegundos). Un salto real mueve el vídeo mucho más. */
+const HUECO_ENTRE_MUESTRAS = 0.05
+
+/**
+ * Une las muestras seguidas en un solo tramo. El reproductor mide cada ~0,25 s y cada muestra ocupaba una fila con sus
+ * índices: el mismo rato visto cabe en una. Un salto, un rebobinado o un cambio de velocidad empiezan tramo nuevo.
+ */
+export function unirIntervalos(intervals: VslWatchInterval[]): VslWatchInterval[] {
+  const out: VslWatchInterval[] = []
+  for (const i of intervals) {
+    const ultimo = out[out.length - 1]
+    if (
+      ultimo &&
+      ultimo.rate === i.rate &&
+      Math.abs(i.start - ultimo.end) <= HUECO_ENTRE_MUESTRAS &&
+      i.end > ultimo.end
+    )
+      ultimo.end = i.end
+    else out.push({ ...i })
+  }
+  return out
+}
+
 export function secondsFromIntervals(intervals: VslWatchInterval[]): number[] {
   const seconds = new Set<number>()
   for (const interval of intervals) {
