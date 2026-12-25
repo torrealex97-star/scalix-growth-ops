@@ -1,3 +1,4 @@
+import { contextoPropio } from '@/lib/app-settings'
 import { NextRequest, NextResponse } from 'next/server'
 import { esUrlPublicaSegura } from '@/lib/security/safe-url'
 import Anthropic from '@anthropic-ai/sdk'
@@ -408,7 +409,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
   const system = buildSystemPrompt(
     brand,
     project,
-    propia.IG_BUSINESS_CONTEXT,
+    (await contextoPropio(t.tenantId)) || propia.IG_BUSINESS_CONTEXT,
     brandAssets,
     imagenesIA,
     new Date(),

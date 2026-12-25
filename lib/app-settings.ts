@@ -29,8 +29,34 @@ export async function readBusinessContext(tenantId: string): Promise<string> {
 
 /** Lo que la subcuenta escribió sobre su negocio, o '' si nadie lo ha rellenado. La plantilla con corchetes no cuenta. */
 export async function contextoPropio(tenantId: string): Promise<string> {
-  const v = (await readKey('ig_business_context', tenantId)).trim()
-  return v === DEFAULT_BUSINESS_CONTEXT.trim() ? '' : v
+  // Se puede escribir en dos pantallas (Contenido y Datos de empresa): vale lo último que se guardó en cualquiera.
+  const [contenido, empresa] = await Promise.all([
+    svc()
+      .from('app_settings')
+      .select('value, updated_at')
+      .eq('key', 'ig_business_context')
+      .eq('tenant_id', tenantId)
+      .maybeSingle(),
+    svc()
+      .from('integration_settings')
+      .select('value, updated_at')
+      .eq('key', 'IG_BUSINESS_CONTEXT')
+      .eq('tenant_id', tenantId)
+      .maybeSingle(),
+  ])
+  const escrito = [
+    { texto: (contenido.data?.value as { prompt?: string } | null)?.prompt, fecha: contenido.data?.updated_at },
+    { texto: empresa.data?.value as string | null | undefined, fecha: empresa.data?.updated_at },
+  ]
+    .map((e) => ({ texto: typeof e.texto === 'string' ? e.texto.trim() : '', fecha: String(e.fecha ?? '') }))
+    .filter((e) => e.texto && e.texto !== DEFAULT_BUSINESS_CONTEXT.trim())
+    .sort((a, b) => b.fecha.localeCompare(a.fecha))
+  return escrito[0]?.texto ?? ''
+}
+
+/** Cómo cierra sus vídeos esta subcuenta («Comenta GUÍA y te la envío»), o '' si no lo ha dicho. */
+export async function llamadaPropia(tenantId: string): Promise<string> {
+  return (await readKey('ig_cta', tenantId)).trim()
 }
 
 /**

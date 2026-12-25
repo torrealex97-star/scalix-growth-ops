@@ -1,3 +1,4 @@
+import { contextoPropio } from '@/lib/app-settings'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { getTenantConfig, getTenantConfigWithFallback } from '@/lib/config'
@@ -59,7 +60,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       modo,
       spec: previa.spec,
       resto,
-      contexto: propia.IG_BUSINESS_CONTEXT,
+      contexto: (await contextoPropio(t.tenantId)) || propia.IG_BUSINESS_CONTEXT,
       posicion: indice + 1,
       total: project.slides.length,
     })

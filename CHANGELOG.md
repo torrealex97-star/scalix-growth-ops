@@ -7,6 +7,14 @@
 
 ---
 
+## Publicado 25-dic-2026 — buscar virales y adaptarlos a cada negocio
+
+- `[nuevo]` **«Buscar virales ahora»** en el Radar: lee los perfiles que sigues por la conexión oficial de Instagram, sin gastar créditos. También lo hace solo cada noche. Se elige el periodo (48 h a 90 días).
+- `[mejora]` **«Adaptar a mi negocio»**: conserva lo que hizo funcionar el vídeo, con palabras nuevas y para tu cliente. Antes copiaba casi igual el gancho original.
+- `[nuevo]` **Cómo cierras tus vídeos**: cada subcuenta escribe su llamada a la acción y todos los guiones la usan.
+- `[nuevo]` **Sacar el texto de un viral**: con el botón si Instagram da el vídeo; si no, subiéndolo tú.
+- `[fix]` **Datos de empresa**: la descripción del negocio escrita allí ya llega a los guiones y hooks. Antes solo la leían los carruseles.
+
 ## Publicado 25-dic-2026 — del tema a la pieza de contenido
 
 - `[nuevo]` **Probar hooks**: escribes el tema, la IA propone 5 hooks y cada uno se convierte en una pieza; el guion se completa desde la propia pieza. «Título y miniatura» también crea piezas.

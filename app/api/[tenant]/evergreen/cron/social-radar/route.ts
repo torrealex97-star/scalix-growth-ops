@@ -2,6 +2,8 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { recordSyncRun, SyncBusyError } from '@/lib/integrations/sync-runs'
+import { getInstagramConfig } from '@/lib/instagram/client'
+import { pasadaOficial, perfilesDelRadar } from '@/lib/social/radar-oficial'
 import { createResearchJob, getApifyConfig, reconcileResearchJobs } from '@/lib/social/apify'
 import {
   isRadarAutoEnabled,
@@ -69,7 +71,26 @@ async function launchRadar(sb: SupabaseClient, prepared: Prepared) {
   )
 }
 
-// Comprobación diaria de Radar. El workflow puede invocar esta ruta sin coste: un Actor solo se
+/** ¿Se leyó por la conexión oficial? `false` si la subcuenta no la tiene o no pudo leer ningún perfil. */
+async function leerOficial(sb: SupabaseClient, tenant: Tenant, local: Record<string, string>, plazo: number) {
+  try {
+    const env = await getTenantConfigWithFallback(tenant.id, true)
+    const cfg = getInstagramConfig(env)
+    if (!cfg) return false
+    const usuarios = await perfilesDelRadar(sb, tenant.id, { ...local, IG_HANDLE: env.IG_HANDLE })
+    if (!usuarios.length) return false
+    const r = await pasadaOficial(sb, tenant.id, cfg, usuarios, plazo, 'cron')
+    // Sin tiempo para esta subcuenta no es un fallo: irá la primera mañana. No se paga Apify por eso.
+    return r.leidos.length > 0 || r.fallidos.length === 0
+  } catch (e) {
+    if (e instanceof SyncBusyError) return true
+    console.warn('[cron/social-radar] lectura oficial fallida:', e instanceof Error ? e.message : e)
+    return false
+  }
+}
+
+// Comprobación diaria de Radar. Primero se lee por la conexión oficial de Instagram, sin coste. Solo si no pudo leer a
+// nadie se recurre a Apify. El workflow puede invocar esta ruta sin coste: un Actor solo se
 // lanza cuando LA SUBCUENTA ha activado APIFY_RADAR_AUTO_ENABLED y ha declarado perfiles. La flag
 // se lee sin fallback de entorno para que una variable global nunca active gastos a todos los tenants.
 export async function GET(req: NextRequest) {
@@ -79,10 +100,12 @@ export async function GET(req: NextRequest) {
   }
 
   const sb = svc()
+  const plazo = Date.now() + 50_000
   const [
     { data: tenants, error: tenantsError },
     { data: runs, error: runsError },
     { data: radarSettings, error: settingsError },
+    { data: seguidos, error: seguidosError },
   ] = await Promise.all([
     sb.from('tenants').select('id, slug').eq('status', 'active'),
     sb
@@ -95,8 +118,9 @@ export async function GET(req: NextRequest) {
       .from('integration_settings')
       .select('tenant_id, key, value')
       .in('key', ['APIFY_RADAR_AUTO_ENABLED', 'APIFY_RADAR_USERNAMES']),
+    sb.from('ig_competitors').select('tenant_id').limit(5000),
   ])
-  if (tenantsError || runsError || settingsError) {
+  if (tenantsError || runsError || settingsError || seguidosError) {
     return NextResponse.json({ error: 'No se pudo preparar el Radar automático' }, { status: 500 })
   }
 
@@ -115,9 +139,16 @@ export async function GET(req: NextRequest) {
   let incomplete = 0
   let deferred = 0
   const orderedTenants = sortTenantsByOldestRun((tenants || []) as Tenant[], lastRunAt)
-  const enabledTenants = orderedTenants.filter((tenant) =>
-    isRadarAutoEnabled(localSettings.get(tenant.id)?.APIFY_RADAR_AUTO_ENABLED)
-  )
+  const siguePerfiles = new Set((seguidos || []).map((s) => s.tenant_id as string))
+  const permiteGasto = (id: string) => isRadarAutoEnabled(localSettings.get(id)?.APIFY_RADAR_AUTO_ENABLED)
+  const conRadar = orderedTenants.filter((tenant) => permiteGasto(tenant.id) || siguePerfiles.has(tenant.id))
+  let oficiales = 0
+  const enabledTenants: Tenant[] = []
+  for (const tenant of conRadar) {
+    const leido = await leerOficial(sb, tenant, localSettings.get(tenant.id) || {}, plazo)
+    if (leido) oficiales++
+    else if (permiteGasto(tenant.id)) enabledTenants.push(tenant)
+  }
   for (const tenant of enabledTenants) {
     if (prepared.length >= RADAR_AUTO_MAX_JOBS_PER_RUN) {
       deferred++
@@ -160,12 +191,13 @@ export async function GET(req: NextRequest) {
     {
       ok: failed === 0,
       checked: (tenants || []).length,
+      oficiales,
       eligible: prepared.length,
       launched,
       reused,
       busy,
       failed,
-      skipped: { disabled: orderedTenants.length - enabledTenants.length, incomplete, deferred },
+      skipped: { disabled: orderedTenants.length - conRadar.length, incomplete, deferred },
       cap: RADAR_AUTO_MAX_JOBS_PER_RUN,
     },
     { status: failed > 0 ? 500 : 200 }

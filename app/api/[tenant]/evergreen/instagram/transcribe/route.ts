@@ -51,6 +51,7 @@ async function persistToStorage(
 // (hook / estructura / por qué funciona). Tres modos:
 //   { mediaId }            → reel propio en ig_media (guarda transcript+ai_analysis)
 //   { competitorMediaId }  → reel de competencia en ig_competitor_media
+//   { socialPostId }       → publicación del radar en social_posts (solo guarda transcript: su análisis tiene otra forma)
 //   { mediaUrl, caption }  → URL suelta (no persiste; devuelve transcript+analysis)
 export async function POST(req: NextRequest, { params }: { params: Promise<{ tenant: string }> }) {
   try {
@@ -59,16 +60,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     if ('error' in t) return t.error
 
     const body = await req.json()
-    const { mediaId, competitorMediaId, mediaUrl, caption, remedir } = body as {
+    const { mediaId, competitorMediaId, socialPostId, mediaUrl, caption, remedir } = body as {
       mediaId?: string
       competitorMediaId?: string
+      socialPostId?: string
       mediaUrl?: string
       caption?: string
       /** true = vuelve a bajar y transcribir con timestamps aunque ya haya transcripción (reels antiguos). */
       remedir?: boolean
     }
-    if (!mediaId && !competitorMediaId && !mediaUrl) {
-      return NextResponse.json({ error: 'Falta mediaId, competitorMediaId o mediaUrl' }, { status: 400 })
+    if (!mediaId && !competitorMediaId && !socialPostId && !mediaUrl) {
+      return NextResponse.json({ error: 'Falta mediaId, competitorMediaId, socialPostId o mediaUrl' }, { status: 400 })
     }
 
     const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
@@ -76,7 +78,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     if (!role || !ALLOWED_ROLES.includes(role)) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
     // Resuelve el origen: tabla, url del vídeo, transcript ya existente y contexto.
-    let table: 'ig_media' | 'ig_competitor_media' | null = null
+    let table: 'ig_media' | 'ig_competitor_media' | 'social_posts' | null = null
     let rowId = ''
     let url = mediaUrl || ''
     let existingTranscript = ''
@@ -126,6 +128,21 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       existingTranscript = data.transcript || ''
       previo = (data.ai_analysis as MedicionPrevia | null) || null
       ctx = { caption: data.caption || undefined }
+    } else if (socialPostId) {
+      table = 'social_posts'
+      rowId = socialPostId
+      const { data, error } = await sb
+        .from('social_posts')
+        .select('id, external_id, media_url, post_url, transcript, social_profiles(username)')
+        .eq('id', socialPostId)
+        .eq('tenant_id', t.tenantId)
+        .single()
+      if (error || !data) return NextResponse.json({ error: 'Publicación no encontrada' }, { status: 404 })
+      if (data.transcript) return NextResponse.json({ ok: true, transcript: data.transcript })
+      url = data.media_url || ''
+      externalId = data.external_id || ''
+      competitorPermalink = data.post_url || ''
+      competitorUsername = (data.social_profiles as { username?: string } | null)?.username || ''
     }
 
     const setStatus = async (status: string) => {
@@ -173,7 +190,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
           console.error('[transcribe] refresh: Meta no devolvió media_url para el reel propio', { externalId })
           return { url: null, reason: null }
         }
-        if (table === 'ig_competitor_media' && competitorUsername) {
+        if ((table === 'ig_competitor_media' || table === 'social_posts') && competitorUsername) {
           const { id: igUserId } = await resolveIgUserId(cfg)
           const { media: recent } = await fetchBusinessDiscovery(cfg, igUserId, competitorUsername, 50)
           // El id numérico que devuelve business_discovery no siempre es estable
@@ -189,7 +206,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
             // para que futuras comparaciones directas ya no dependan del permalink.
             const { error: cacheErr } = await sb
               .from(table)
-              .update({ media_url: hit.media_url, external_id: hit.external_id })
+              // En social_posts el identificador es el código del enlace, no el id numérico de Meta.
+              .update(
+                table === 'social_posts'
+                  ? { media_url: hit.media_url }
+                  : { media_url: hit.media_url, external_id: hit.external_id }
+              )
               .eq('id', rowId)
               .eq('tenant_id', t.tenantId)
             if (cacheErr) console.warn(`[transcribe] ${rowId}: no se pudo cachear media_url:`, cacheErr.message)
@@ -219,8 +241,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
 
     const refreshFailMessage = (reason: 'not_in_recent' | 'no_media_url' | null) =>
       reason === 'no_media_url'
-        ? 'Instagram no entrega el vídeo de este reel a través de la API (pasa con muchos Reels de terceros, no es un fallo nuestro ni depende de reintentar). Prueba con otro reel del mismo competidor.'
-        : 'Este reel ya no está entre los 50 más recientes del competidor: Instagram no permite recuperar su vídeo. Elige un reel más reciente.'
+        ? 'Instagram no entrega el vídeo de este reel a través de la API (pasa con muchos reels de terceros; reintentar no lo arregla). Sube tú el vídeo o pega el texto.'
+        : 'Este reel ya no está entre los 50 más recientes del competidor: Instagram no permite recuperar su vídeo. Sube tú el vídeo o pega el texto.'
 
     // Re-medir solo tiene sentido si aún no hay medición del audio: no se paga dos veces lo mismo.
     let medicion: MedicionAudio | null = previo?.medicion || null
@@ -288,6 +310,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       }
       const buf = Buffer.from(await r.arrayBuffer())
       const mime = r.headers.get('content-type') || 'video/mp4'
+      if (mime.startsWith('image/')) {
+        return NextResponse.json({ error: refreshFailMessage('no_media_url') }, { status: 410 })
+      }
       if (buf.byteLength > GROQ_LIMIT_BYTES) {
         await setStatus('error')
         return NextResponse.json(
@@ -326,6 +351,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     if (!transcript || transcript.trim().length < 10) {
       await setStatus('error')
       return NextResponse.json({ error: 'No se pudo extraer texto del reel (¿sin voz?).' }, { status: 422 })
+    }
+
+    if (table === 'social_posts') {
+      const { error } = await sb.from('social_posts').update({ transcript }).eq('id', rowId).eq('tenant_id', t.tenantId)
+      // El texto ya está pagado: se devuelve aunque no se guarde, y queda rastro.
+      if (error) console.error(`[transcribe] ${rowId}: transcripción sin guardar:`, error.message)
+      return NextResponse.json({ ok: true, transcript })
     }
 
     // La transcripción (Groq) ya está lista; si el análisis de Claude falla (p.ej.

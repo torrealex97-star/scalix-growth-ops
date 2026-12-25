@@ -25,8 +25,6 @@ export const CTAS: Cta[] = [
   },
 ]
 
-export const CTA_CODES = CTAS.map((c) => c.code)
-
 // Texto compacto de los CTAs para inyectar en el prompt de la IA.
 export function ctasForPrompt(): string {
   return CTAS.map(

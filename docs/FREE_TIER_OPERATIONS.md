@@ -108,23 +108,23 @@ bloqueo de la cuenta y, con él, se pararon cinco días de sincronizaciones: por
 workflows `cron-*.yml` quedan **solo para disparo manual** (`workflow_dispatch`, sin `schedule`), y
 `tests/crons-planificador-unico.test.mjs` impide que un cron vuelva a programarse en los dos sitios.
 
-| Ruta                   | Frecuencia (UTC, ventana Hobby ±59 min)                    |
-| ---------------------- | ---------------------------------------------------------- |
-| `cron/meta-ads`        | diaria, 02:00                                              |
-| `cron/instagram`       | diaria, 03:00                                              |
-| `cron/social-radar`    | diaria, 03:00 (solo subcuentas con opt-in)                 |
-| `cron/meta`            | diaria, 04:00                                              |
-| `cron/analyze-calls`   | diaria, 21:00 (final del día)                              |
-| `cron/conversiones`    | diaria, 22:00 (barrido de conversiones)                    |
-| `cron/audiencias`      | diaria, 22:30 (altas y bajas de audiencias personalizadas) |
-| `cron/meta-daily`      | diaria, 05:00                                              |
-| `cron/calendly-ghl`    | diaria, 05:00                                              |
-| `cron/stripe-payments` | diaria, 06:00                                              |
-| `cron/monthly`         | día 1 de cada mes, 06:00                                   |
-| `cron/reminders`       | diaria, 07:00                                              |
-| `cron/ai-insights`     | diaria, 07:00                                              |
-| `cron/fathom-closers`  | dos al día, 08:00 y 20:00 (dos entradas)                   |
-| `cron/sequra-morosos`  | lunes, 08:00                                               |
+| Ruta                   | Frecuencia (UTC, ventana Hobby ±59 min)                       |
+| ---------------------- | ------------------------------------------------------------- |
+| `cron/meta-ads`        | diaria, 02:00                                                 |
+| `cron/instagram`       | diaria, 03:00                                                 |
+| `cron/social-radar`    | diaria, 03:00 (API oficial; Apify solo si falla y hay opt-in) |
+| `cron/meta`            | diaria, 04:00                                                 |
+| `cron/analyze-calls`   | diaria, 21:00 (final del día)                                 |
+| `cron/conversiones`    | diaria, 22:00 (barrido de conversiones)                       |
+| `cron/audiencias`      | diaria, 22:30 (altas y bajas de audiencias personalizadas)    |
+| `cron/meta-daily`      | diaria, 05:00                                                 |
+| `cron/calendly-ghl`    | diaria, 05:00                                                 |
+| `cron/stripe-payments` | diaria, 06:00                                                 |
+| `cron/monthly`         | día 1 de cada mes, 06:00                                      |
+| `cron/reminders`       | diaria, 07:00                                                 |
+| `cron/ai-insights`     | diaria, 07:00                                                 |
+| `cron/fathom-closers`  | dos al día, 08:00 y 20:00 (dos entradas)                      |
+| `cron/sequra-morosos`  | lunes, 08:00                                                  |
 
 - `analyze-calls` corre a las **21:00 UTC (22:00 hora de Madrid en invierno)**, después de la última ingesta de
   Fathom del día (`fathom-closers` a las 20:00): analiza las llamadas del propio día en vez de esperar a la

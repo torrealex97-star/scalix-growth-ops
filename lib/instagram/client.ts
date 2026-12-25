@@ -25,12 +25,11 @@ const GRAPH = GRAPH_BASE
 export type InstagramErrorCode = 'token_caducado' | 'token_invalido' | 'sin_permisos' | 'limite_de_uso' | 'timeout'
 
 class InstagramApiError extends Error {
-  constructor(
-    message: string,
-    readonly code: InstagramErrorCode
-  ) {
+  readonly code: InstagramErrorCode
+  constructor(message: string, code: InstagramErrorCode) {
     super(message)
     this.name = 'InstagramApiError'
+    this.code = code
   }
 }
 export { InstagramApiError }
@@ -510,8 +509,7 @@ export async function fetchFacebookReels(
 }
 
 // ── Competencia: business_discovery de un perfil público profesional ──────────
-// Devuelve el perfil + sus medias con like_count/comments_count/media_url. NO da
-// views de terceros (limitación de la API) → ordenamos por likes+comments.
+// Devuelve el perfil + sus medias con view_count (solo reels), like_count, comments_count y, en pocos casos, media_url.
 export type CompetitorProfile = {
   username: string
   followers_count: number
@@ -522,6 +520,8 @@ export type CompetitorMedia = {
   caption?: string
   media_type?: string
   media_product_type?: string
+  /** `null` si Instagram no la da (fotos, carruseles): un hueco no es un cero. */
+  view_count: number | null
   like_count: number
   comments_count: number
   permalink?: string
@@ -538,7 +538,7 @@ export async function fetchBusinessDiscovery(
 ): Promise<{ profile: CompetitorProfile; media: CompetitorMedia[] }> {
   const uname = username.trim().replace(/^@/, '')
   const mediaFields =
-    'id,caption,media_type,media_product_type,like_count,comments_count,permalink,media_url,thumbnail_url,timestamp'
+    'id,caption,media_type,media_product_type,view_count,like_count,comments_count,permalink,media_url,thumbnail_url,timestamp'
   const url = `${GRAPH}/${cfg.version}/${igUserId}?fields=business_discovery.username(${encodeURIComponent(uname)}){username,followers_count,media_count,media.limit(${Math.min(mediaLimit, 50)}){${mediaFields}}}&${q(cfg)}`
   const j = await graphGet(url)
   const bd = objeto(j.business_discovery)
@@ -548,6 +548,7 @@ export async function fetchBusinessDiscovery(
     caption: texto(r.caption),
     media_type: texto(r.media_type),
     media_product_type: texto(r.media_product_type),
+    view_count: r.view_count == null ? null : num(r.view_count),
     like_count: num(r.like_count),
     comments_count: num(r.comments_count),
     permalink: texto(r.permalink),
