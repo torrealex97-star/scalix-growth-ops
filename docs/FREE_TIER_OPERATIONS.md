@@ -70,27 +70,27 @@ Fuentes: [plan Hobby](https://vercel.com/docs/plans/hobby) y
 
 ## Cambios aplicados y límite que protegen
 
-| Cambio                                                       | Protección                                                                         |
-| ------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
-| `fluid: true` y `maxDuration: 60` global para `app/api/**`   | Tope conservador de tiempo y CPU por invocación                                    |
-| Declaraciones de 120/300 s reducidas a 60 s                  | Evita que una ruta contradiga el presupuesto global                                |
-| Webhook de Stripe limitado a 10 s                            | Mantiene rápida la ingesta y permite que Stripe reintente fallos transitorios      |
-| Anthropic, DeepSeek, Groq, GA4 y YouTube con timeout ≤45 s   | Reserva tiempo para responder limpiamente antes del límite de la Function          |
-| Pruebas de conectividad de Integraciones con timeout de 10 s | Una API caída no bloquea toda la pantalla                                          |
-| Máximo un reintento del SDK de Anthropic                     | Evita retry storms y consumo multiplicado dentro de una invocación                 |
-| Caché privada de 60 s para cuentas activas                   | Reduce lecturas/configuración repetidas sin compartir datos autenticados           |
-| Caché pública de 7 días para CSS de fuentes                  | Reduce invocaciones y transferencia de un recurso casi estático                    |
-| `git.deploymentEnabled` desactiva Dependabot                 | Evita despliegues automáticos que no se quieren publicar                           |
-| Las ramas `claude/**` SÍ generan preview (3-nov)             | Sin ello ninguna sesión podía enseñar su cambio; el gasto lo acota `ignoreCommand` |
-| Preview de solo documentación omite el build                 | Ahorra CPU de build; producción nunca se omite                                     |
-| `POSTGRES_URL` documentada para Supavisor transaction pooler | Evita agotar conexiones directas desde serverless                                  |
-| Presupuesto global de 48 s en el cron Calendly/GHL           | Impide que cada tenant reinicie 20+18 s y exceda la Function de 60 s               |
-| **Player VSL: latido 3→15→30 s y «viendo ahora» 10→30→60 s (9 y 11-dic)** | Cada espectador pasa de ~26 a ~3 invocaciones por minuto; el contador `live` se cachea 30 s en CDN |
-| **`pg_cron` residual de `cron/meta` desprogramado (11-dic)** | Llamaba cada 30 min y duplicaba el cron diario de Vercel: **2.160 pasadas en 45 días (48/día), 7.698 s de función**. Medido en `integration_sync_runs`; el trabajo ya no existe en `cron.job`. Además se retiró la ruta `admin/setup-instagram-cron`, que creaba otro `pg_cron` cada 6 h (con el secreto interpolado en SQL) y habría vuelto a encender el gasto invisible |
-| **Sondeo de Investigación de Instagram 5→20 s (11-dic)** | −75 % de llamadas en esa pantalla (de 12 a 3 por minuto por pestaña) |
-| **`loader.js` y `tracker.js` con `s-maxage` (11-dic)** | Sin `s-maxage` Vercel no los cacheaba: cada visita a una landing o a un embed ejecutaba una Function. Ahora 5 min en CDN con refresco en segundo plano |
-| **Watchdog de producción en GitHub Actions (11-dic)** | Un GET a `/` cada 15 min (~2.900/mes: 0,3 % del millón de invocaciones de Hobby), 3 intentos antes de avisar. No consume CPU de Fluid y sigue vivo con Vercel bloqueado |
-| `NODE_OPTIONS=--max-old-space-size=4096` en Production (10-dic, en Vercel, no en el repo) | Sin el tope, `next build` moría por OOM del contenedor de Hobby (`BUILD_UTILS_SPAWN_SIGKILL`) y producción se quedaba congelada en el build anterior |
+| Cambio                                                                                    | Protección                                                                                                                                                                                                                                                                                                                                                                 |
+| ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fluid: true` y `maxDuration: 60` global para `app/api/**`                                | Tope conservador de tiempo y CPU por invocación                                                                                                                                                                                                                                                                                                                            |
+| Declaraciones de 120/300 s reducidas a 60 s                                               | Evita que una ruta contradiga el presupuesto global                                                                                                                                                                                                                                                                                                                        |
+| Webhook de Stripe limitado a 10 s                                                         | Mantiene rápida la ingesta y permite que Stripe reintente fallos transitorios                                                                                                                                                                                                                                                                                              |
+| Anthropic, DeepSeek, Groq, GA4 y YouTube con timeout ≤45 s                                | Reserva tiempo para responder limpiamente antes del límite de la Function                                                                                                                                                                                                                                                                                                  |
+| Pruebas de conectividad de Integraciones con timeout de 10 s                              | Una API caída no bloquea toda la pantalla                                                                                                                                                                                                                                                                                                                                  |
+| Máximo un reintento del SDK de Anthropic                                                  | Evita retry storms y consumo multiplicado dentro de una invocación                                                                                                                                                                                                                                                                                                         |
+| Caché privada de 60 s para cuentas activas                                                | Reduce lecturas/configuración repetidas sin compartir datos autenticados                                                                                                                                                                                                                                                                                                   |
+| Caché pública de 7 días para CSS de fuentes                                               | Reduce invocaciones y transferencia de un recurso casi estático                                                                                                                                                                                                                                                                                                            |
+| `git.deploymentEnabled` desactiva Dependabot                                              | Evita despliegues automáticos que no se quieren publicar                                                                                                                                                                                                                                                                                                                   |
+| Las ramas `claude/**` SÍ generan preview (3-nov)                                          | Sin ello ninguna sesión podía enseñar su cambio; el gasto lo acota `ignoreCommand`                                                                                                                                                                                                                                                                                         |
+| Preview de solo documentación omite el build                                              | Ahorra CPU de build; producción nunca se omite                                                                                                                                                                                                                                                                                                                             |
+| `POSTGRES_URL` documentada para Supavisor transaction pooler                              | Evita agotar conexiones directas desde serverless                                                                                                                                                                                                                                                                                                                          |
+| Presupuesto global de 48 s en el cron Calendly/GHL                                        | Impide que cada tenant reinicie 20+18 s y exceda la Function de 60 s                                                                                                                                                                                                                                                                                                       |
+| **Player VSL: latido 3→15→30 s y «viendo ahora» 10→30→60 s (9 y 11-dic)**                 | Cada espectador pasa de ~26 a ~3 invocaciones por minuto; el contador `live` se cachea 30 s en CDN                                                                                                                                                                                                                                                                         |
+| **`pg_cron` residual de `cron/meta` desprogramado (11-dic)**                              | Llamaba cada 30 min y duplicaba el cron diario de Vercel: **2.160 pasadas en 45 días (48/día), 7.698 s de función**. Medido en `integration_sync_runs`; el trabajo ya no existe en `cron.job`. Además se retiró la ruta `admin/setup-instagram-cron`, que creaba otro `pg_cron` cada 6 h (con el secreto interpolado en SQL) y habría vuelto a encender el gasto invisible |
+| **Sondeo de Investigación de Instagram 5→20 s (11-dic)**                                  | −75 % de llamadas en esa pantalla (de 12 a 3 por minuto por pestaña)                                                                                                                                                                                                                                                                                                       |
+| **`loader.js` y `tracker.js` con `s-maxage` (11-dic)**                                    | Sin `s-maxage` Vercel no los cacheaba: cada visita a una landing o a un embed ejecutaba una Function. Ahora 5 min en CDN con refresco en segundo plano                                                                                                                                                                                                                     |
+| **Watchdog de producción en GitHub Actions (11-dic)**                                     | Un GET a `/` cada 15 min (~2.900/mes: 0,3 % del millón de invocaciones de Hobby), 3 intentos antes de avisar. No consume CPU de Fluid y sigue vivo con Vercel bloqueado                                                                                                                                                                                                    |
+| `NODE_OPTIONS=--max-old-space-size=4096` en Production (10-dic, en Vercel, no en el repo) | Sin el tope, `next build` moría por OOM del contenedor de Hobby (`BUILD_UTILS_SPAWN_SIGKILL`) y producción se quedaba congelada en el build anterior                                                                                                                                                                                                                       |
 
 `ignoreCommand` no evita que una creación de deployment cuente en todos los casos: un build
 cancelado puede seguir contando. Por eso Dependabot se bloquea además en `git.deploymentEnabled`.
@@ -108,23 +108,23 @@ bloqueo de la cuenta y, con él, se pararon cinco días de sincronizaciones: por
 workflows `cron-*.yml` quedan **solo para disparo manual** (`workflow_dispatch`, sin `schedule`), y
 `tests/crons-planificador-unico.test.mjs` impide que un cron vuelva a programarse en los dos sitios.
 
-| Ruta                  | Frecuencia (UTC, ventana Hobby ±59 min) |
-| --------------------- | --------------------------------------- |
-| `cron/meta-ads`       | diaria, 02:00                           |
-| `cron/instagram`      | diaria, 03:00                           |
-| `cron/social-radar`   | diaria, 03:00 (solo subcuentas con opt-in) |
-| `cron/meta`           | diaria, 04:00                           |
-| `cron/analyze-calls`  | diaria, 21:00 (final del día)           |
-| `cron/conversiones`   | diaria, 22:00 (barrido de conversiones) |
-| `cron/audiencias`     | diaria, 22:30 (altas y bajas de audiencias personalizadas) |
-| `cron/meta-daily`     | diaria, 05:00                           |
-| `cron/calendly-ghl`   | diaria, 05:00                           |
-| `cron/stripe-payments`| diaria, 06:00                           |
-| `cron/monthly`        | día 1 de cada mes, 06:00                |
-| `cron/reminders`      | diaria, 07:00                           |
-| `cron/ai-insights`    | diaria, 07:00                           |
-| `cron/fathom-closers` | dos al día, 08:00 y 20:00 (dos entradas) |
-| `cron/sequra-morosos` | lunes, 08:00                            |
+| Ruta                   | Frecuencia (UTC, ventana Hobby ±59 min)                    |
+| ---------------------- | ---------------------------------------------------------- |
+| `cron/meta-ads`        | diaria, 02:00                                              |
+| `cron/instagram`       | diaria, 03:00                                              |
+| `cron/social-radar`    | diaria, 03:00 (solo subcuentas con opt-in)                 |
+| `cron/meta`            | diaria, 04:00                                              |
+| `cron/analyze-calls`   | diaria, 21:00 (final del día)                              |
+| `cron/conversiones`    | diaria, 22:00 (barrido de conversiones)                    |
+| `cron/audiencias`      | diaria, 22:30 (altas y bajas de audiencias personalizadas) |
+| `cron/meta-daily`      | diaria, 05:00                                              |
+| `cron/calendly-ghl`    | diaria, 05:00                                              |
+| `cron/stripe-payments` | diaria, 06:00                                              |
+| `cron/monthly`         | día 1 de cada mes, 06:00                                   |
+| `cron/reminders`       | diaria, 07:00                                              |
+| `cron/ai-insights`     | diaria, 07:00                                              |
+| `cron/fathom-closers`  | dos al día, 08:00 y 20:00 (dos entradas)                   |
+| `cron/sequra-morosos`  | lunes, 08:00                                               |
 
 - `analyze-calls` corre a las **21:00 UTC (22:00 hora de Madrid en invierno)**, después de la última ingesta de
   Fathom del día (`fathom-closers` a las 20:00): analiza las llamadas del propio día en vez de esperar a la
@@ -189,6 +189,9 @@ Medido con la API (`GET /v2/teams/<teamId>`):
 - El SQL directo de VSL debe usar Supavisor en modo **transaction**, puerto 6543. La conexión directa
   no es adecuada para el patrón efímero de Vercel. Ver
   [pooling y límites](https://supabase.com/docs/guides/database/connecting-to-postgres/pooling-and-limits).
+- **Todo cliente `postgres` por el puerto 6543 lleva `max_pipeline: 1`.** Supavisor anterior a 2.10 puede no contestar
+  a consultas encadenadas en una conexión (README de `postgres`): dos lecturas a la vez dejaban las rutas de VSL
+  esperando hasta los 60 s de la función (75 veces en 7 días, medido el 25-dic). `query_timeout` corta el resto.
 - Ya existen índices por `tenant_id` y fecha/identificador en las tablas de volumen principales y
   las lecturas críticas se paginan. No se añadieron índices a ciegas: cada índice también consume DB
   y encarece escrituras.
