@@ -74,14 +74,25 @@
 
 ![Propuesta](img/k-04-video-y-cortes.png)
 
-## K-06 · Publicar en las redes
+## K-06 · Publicar en las redes (construida el 25-dic-2026)
 
-- **Instagram:** el permiso consta como concedido y sin uso. Falta comprobarlo con la cuenta real.
-- **YouTube:** ya existe para Shorts; se amplía a vídeo largo y a vídeos subidos en la pieza.
-- **TikTok:** requiere que TikTok apruebe la aplicación. Queda fuera de la primera entrega.
-- Nada sale sin que una persona confirme cuenta, texto y hora.
+- **Antes:** se descargaba el vídeo, se subía a mano a cada red y se copiaba el enlace en la pieza.
+- **Después:** el editor sube el vídeo y pulsa «Listo para revisar». Administración, dirección, manager o marketing lo
+  ve con su texto, elige redes y hora, y pulsa «Aprobar y publicar». La app lo publica y enseña el estado y el enlace.
+- **Redes:** Instagram y YouTube con su API oficial, sin coste. Un vídeo largo sale solo en YouTube.
+- **Quién aprueba:** nunca el editor. La primera publicación de cada subcuenta la aprueba administración.
+- **Qué se aprueba:** un vídeo concreto. Si se cambia, la aprobación caduca.
+- **Nunca dos veces:** antes de publicar se anota el intento. Si la red no confirma, se le pregunta; si sigue sin saberse,
+  una persona dice si salió.
+- **En qué cuenta:** solo en la que la subcuenta tiene escrita, nunca en una compartida.
+- **Bunny:** hace falta activar «MP4 Fallback» en la biblioteca; vale para lo que se suba después.
+- **Sin probar todavía con cuentas reales:** la primera se hace con el dueño delante, en una sola red.
 
-![Propuesta](img/k-05-publicar.png)
+![Después](img/v-80-aprobar-y-publicar.png)
+
+**TikTok, Facebook y otras.** TikTok deja en privado lo que publica una app hasta que la audita. Opciones, con precios de
+diciembre de 2026: su API oficial (gratis, con auditoría), un servicio intermedio desde 10 $ al mes (Post for Me) o
+24 $ (Upload-Post, 5 marcas), o Metricool, cuya API empieza en 67 $ al mes. Decisión pendiente del dueño.
 
 ## K-07 · El editor entra donde trabaja
 
@@ -196,26 +207,3 @@ servicios simulados; falta VERIFIED con Bunny, Groq y la IA reales.
   administración y dirección.
 - TESTED con datos inventados; falta VERIFIED con la cuenta real.
 
-## K-06 · Publicar en todas las redes (propuesta, sin construir)
-
-Decisión del dueño (25-dic-2026): **nada de editor con IA por ahora**. El editor sube el vídeo terminado y, cuando alguien
-lo aprueba, se publica solo.
-
-1. El editor sube el vídeo a la pieza (ya existe) y pulsa «Listo para revisar».
-2. Administración, dirección, manager o marketing lo ve con el texto, elige redes y fecha, y pulsa «Aprobar y publicar».
-3. La app publica a su hora y enseña el estado y el enlace de cada red. Si una falla, las demás siguen.
-
-| Red             | Qué falta para publicar                                               |
-| --------------- | --------------------------------------------------------------------- |
-| Instagram Reels | Comprobar que la conexión actual tiene el permiso de publicar         |
-| YouTube         | Autorizar «publicar»: la conexión actual puede ser solo de lectura    |
-| Facebook Reels  | Permiso de publicar en la página                                      |
-| TikTok          | Que TikTok audite la aplicación; hasta entonces todo queda en privado |
-
-- **Tabla nueva** con una fila por pieza y red: estado, fecha, quién aprobó, enlace y error. Solo escribe el servidor.
-- **Nunca dos veces:** cada fila se reserva antes de publicar. Si no se sabe si llegó a salir, se para y se pregunta.
-- **Se aprueba un vídeo concreto:** si se sustituye después, la aprobación caduca.
-- El editor no puede aprobar lo suyo; lo impone el servidor.
-- Primera publicación real: con el dueño delante, en una sola red.
-- Límites consultados el 25-dic-2026: Instagram, 100 al día por cuenta; YouTube, 100 subidas al día por proyecto;
-  Facebook, 30 al día por página.

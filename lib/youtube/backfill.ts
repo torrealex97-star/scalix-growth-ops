@@ -17,7 +17,7 @@ type PendingRow = { ig_media_external_id: string; ig_media: PendingMedia | null 
 async function enqueuePendingReels(sb: SupabaseClient, tenantId: string): Promise<void> {
   const { data: allReels, error: reelsErr } = await sb
     .from('ig_media')
-    .select('external_id')
+    .select('external_id, permalink')
     .eq('tenant_id', tenantId)
     .eq('media_product_type', 'REELS')
     .not('media_url', 'is', null)
@@ -27,14 +27,27 @@ async function enqueuePendingReels(sb: SupabaseClient, tenantId: string): Promis
     .eq('tenant_id', tenantId)
   // Si cualquiera de las dos lecturas falla, «lo ya subido» sale vacío y se re-encolaría todo: la
   // misma fila duplicada por cada pasada. No se encola nada y se deja rastro; el cron reintenta.
-  const lecturaErr = reelsErr ?? knownErr
+  // Lo que se aprobó y publicó desde la app ya salió en las redes elegidas: no se espeja aparte. Mientras haya un envío
+  // de Instagram sin aclarar no se sabe cuál es su reel, y se espera a la pasada siguiente.
+  const { data: propias, error: propiasErr } = await sb
+    .from('publicaciones_contenido')
+    .select('externo_id, enlace, estado')
+    .eq('tenant_id', tenantId)
+    .eq('red', 'instagram')
+    .in('estado', ['enviando', 'dudosa', 'publicada'])
+  const lecturaErr = reelsErr ?? knownErr ?? propiasErr
   if (lecturaErr) {
     console.error('[youtube/backfill] no se pudo comparar lo subido; no se encola nada:', lecturaErr.message)
     return
   }
-  const knownSet = new Set((known ?? []).map((r) => r.ig_media_external_id))
+  if ((propias ?? []).some((p) => p.estado !== 'publicada')) return
+  const enlaces = new Set((propias ?? []).map((p) => p.enlace).filter(Boolean))
+  const knownSet = new Set([
+    ...(known ?? []).map((r) => r.ig_media_external_id),
+    ...(propias ?? []).map((p) => p.externo_id),
+  ])
   const toEnqueue = (allReels ?? [])
-    .filter((r) => !knownSet.has(r.external_id))
+    .filter((r) => !knownSet.has(r.external_id) && !enlaces.has(r.permalink))
     .map((r) => ({ tenant_id: tenantId, ig_media_external_id: r.external_id, status: 'pending' }))
   if (toEnqueue.length) {
     const { error } = await sb.from('youtube_uploads').insert(toEnqueue)

@@ -132,10 +132,11 @@ export const AMBITOS_META: AmbitoMeta[] = [
   {
     ambito: 'instagram_content_publish',
     capacidad: 'Publicar fotos, vídeos, reels y carruseles en la cuenta de Instagram.',
-    estado: 'concedido_sin_uso',
+    estado: 'en_uso',
     endpoints: ['POST /{ig}/media', 'POST /{ig}/media_publish', '/{ig}/content_publishing_limit'],
     obligatorioPara: [],
-    nota: 'Publicar actúa en público sobre la marca de un cliente: exige aprobación explícita y registro.',
+    nota: 'Solo publica lo que una persona aprueba en Contenido; queda registrado en `publicaciones_contenido`.',
+    evidencia: { fichero: 'lib/instagram/publicar.ts', fragmento: '/media_publish' },
   },
   {
     ambito: 'public_profile',

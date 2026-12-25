@@ -80,6 +80,12 @@ function proofParam(cfg: IgConfig): string {
   return `&appsecret_proof=${proof}`
 }
 
+/** El token y su firma como campos, para las peticiones que no los llevan en la dirección. */
+export function camposDeFirma(cfg: IgConfig): Record<string, string> {
+  const proof = proofParam(cfg).split('=')[1]
+  return { access_token: cfg.token, ...(proof ? { appsecret_proof: proof } : {}) }
+}
+
 function q(cfg: IgConfig, extra = ''): string {
   return `access_token=${encodeURIComponent(cfg.token)}${proofParam(cfg)}${extra}`
 }

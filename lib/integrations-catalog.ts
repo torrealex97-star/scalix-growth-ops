@@ -178,6 +178,11 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
         detalle:
           'Pulsa «Conectar Instagram» para autorizar instagram_basic e instagram_manage_insights sin copiar tokens. También puedes pegar un token manual: se conserva como alternativa para apps de Meta que todavía estén en revisión.',
       },
+      {
+        titulo: 'Para publicar desde la app, da también el permiso de publicar',
+        detalle:
+          'El token necesita además instagram_content_publish y el IG User ID tiene que estar relleno aquí abajo: la app publica solo en esa cuenta. Para probarlo, aprueba una pieza en Marketing › Contenido; si falta el permiso, lo dice antes de publicar nada.',
+      },
     ],
     fields: [
       {
@@ -922,7 +927,8 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
       },
       {
         titulo: 'Autoriza la publicación solo si la necesitas',
-        detalle: 'Publicar Shorts usa un consentimiento independiente; consultar datos nunca concede escritura.',
+        detalle:
+          'Pulsa «Conectar» junto a «Publicación de Shorts» con la cuenta de Google que administra el canal. Consultar datos nunca concede escritura. Para probarlo, aprueba una pieza en Marketing › Contenido.',
       },
     ],
     fields: [],
@@ -1304,6 +1310,12 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
         detalle:
           'También en la pestaña "API" aparece "CDN Hostname", con una forma parecida a vz-abc123-456.b-cdn.net. Pégalo ' +
           'tal cual en "Hostname de la CDN"; da igual si copias también el https:// delante, la app lo limpia.',
+      },
+      {
+        titulo: 'Activa «MP4 Fallback» si vas a publicar en redes desde la app',
+        detalle:
+          'En la biblioteca entra en "Encoding" y activa "MP4 Fallback". Instagram y YouTube piden el vídeo como archivo ' +
+          'MP4. Solo vale para lo que subas a partir de entonces: un vídeo anterior hay que volver a subirlo.',
       },
       {
         titulo: 'Guarda, pulsa "Probar" y sube tu primer vídeo',

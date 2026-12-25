@@ -53,21 +53,20 @@ test('todo lo que se declara «en uso» tiene una llamada real en el código', (
   }
 })
 
-test('las escrituras sobre cuentas de un cliente NO están implementadas ni se declaran en uso', () => {
+test('la única escritura sobre la cuenta de un cliente es publicar lo que alguien aprueba', () => {
   // Publicar, responder, enviar o tocar campañas actúa en público sobre la marca de un cliente: se
   // implementan con decisión explícita y auditoría, no porque el permiso ya esté concedido.
   const sinUso = AMBITOS_META.filter((a) => a.estado === 'concedido_sin_uso').map((a) => a.ambito)
-  for (const esperado of [
-    'instagram_content_publish',
-    'ads_management',
-    'instagram_manage_comments',
-    'pages_manage_metadata',
-  ]) {
+  for (const esperado of ['ads_management', 'instagram_manage_comments', 'pages_manage_metadata']) {
     assert.ok(sinUso.includes(esperado), `${esperado} debería constar sin uso`)
   }
   const codigo = ['lib/instagram/client.ts', 'lib/meta/client.ts'].map(leer).join('\n')
   assert.ok(!/media_publish/.test(codigo), 'hay una llamada de publicación que el inventario no declara')
   assert.ok(!/method:\s*'POST'/.test(codigo), 'hay una escritura hacia Meta que el inventario no declara')
+  // El dueño aprobó publicar en Instagram el 25-dic-2026: solo desde lib/content/publicaciones.ts, con su aprobación.
+  const servicio = leer('lib/content/publicaciones.ts')
+  assert.match(servicio, /publicarContenedor\(/)
+  for (const f of ['lib/instagram/sync.ts', 'lib/meta/client.ts']) assert.ok(!/instagram\/publicar/.test(leer(f)), f)
 })
 
 test('«comentarios» es solo un contador, no lectura de comentarios', () => {

@@ -42,6 +42,7 @@ test('los crons de producción tienen planificador fuera de GitHub', () => {
     'monthly',
     'sequra-morosos',
     'fathom-closers',
+    'publicaciones',
   ]) {
     assert.ok(
       vercel.crons.some((c) => c.path === `/api/_/evergreen/cron/${ruta}` && !/^\d+ \d+ \d+ \d+ /.test(c.schedule)),

@@ -37,6 +37,7 @@ export function VideoDePieza({
   titulo,
   children,
   alSubir,
+  alTerminar,
 }: {
   tenant: string
   piezaId: string
@@ -45,6 +46,8 @@ export function VideoDePieza({
   children: React.ReactNode
   /** El vídeo ya está guardado en la pieza. */
   alSubir: () => void
+  /** El vídeo subido es el definitivo y puede revisarse. Sin esto no se ofrece. */
+  alTerminar?: () => void
 }) {
   const [g, setG] = useState<Guardado | null>(null)
   const [fallo, setFallo] = useState(false)
@@ -197,7 +200,7 @@ export function VideoDePieza({
       />
       {g.video_url && (
         <div className="flex flex-col gap-4 sm:flex-row">
-          <Reproductor
+          <ReproductorDePieza
             src={local ?? g.video_url}
             miniatura={g.video_thumbnail_url}
             viendo={viendo}
@@ -275,8 +278,13 @@ export function VideoDePieza({
       )}
       {children}
       <div className="flex flex-wrap gap-2">
+        {g.video_url && alTerminar && (
+          <Button size="sm" disabled={ocupado} onClick={alTerminar}>
+            Listo para revisar
+          </Button>
+        )}
         {c && (
-          <Button size="sm" onClick={bajar}>
+          <Button size="sm" variant={alTerminar ? 'outline' : 'default'} onClick={bajar}>
             Descargar cortes y subtítulos
           </Button>
         )}
@@ -293,7 +301,7 @@ export function VideoDePieza({
   )
 }
 
-function Reproductor({
+export function ReproductorDePieza({
   src,
   miniatura,
   viendo,
@@ -330,7 +338,7 @@ function Reproductor({
       cerrar()
     }
   }, [viendo, src])
-  const marco = 'relative aspect-[9/16] w-32 shrink-0 overflow-hidden rounded-lg bg-muted'
+  const marco = 'relative self-start aspect-[9/16] w-32 shrink-0 overflow-hidden rounded-lg bg-muted'
   if (procesando)
     return (
       <p className={`${marco} flex items-center p-3 text-xs text-muted-foreground`}>

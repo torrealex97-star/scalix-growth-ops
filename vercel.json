@@ -21,6 +21,10 @@
   "ignoreCommand": "BASE=${VERCEL_GIT_PREVIOUS_SHA:-HEAD^}; if git diff --quiet $BASE HEAD -- . ':!docs/**' ':!*.md' ':!.agents/**' ':!.claude/skills/**'; then exit 0; else exit 1; fi",
   "crons": [
     {
+      "path": "/api/_/evergreen/cron/publicaciones",
+      "schedule": "*/15 * * * *"
+    },
+    {
       "path": "/api/_/evergreen/cron/meta-ads",
       "schedule": "0 2 * * *"
     },

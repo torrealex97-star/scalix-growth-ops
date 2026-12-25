@@ -48,7 +48,9 @@ import {
 } from '@/lib/content/piezas'
 import { soloGancho } from '@/lib/content/hooks'
 import { LeerGuion } from '@/components/content/LeerGuion'
+import { PublicarPieza } from '@/components/content/PublicarPieza'
 import { VideoDePieza } from '@/components/content/VideoDePieza'
+import { redesDe, textoDeGuion } from '@/lib/content/publicar'
 import { useMostrarMas } from '@/lib/hooks/useMostrarMas'
 import { TablaLista } from '@/components/ui/tabla-movil'
 
@@ -1477,6 +1479,8 @@ function DetailCard({
       return sig
     })
   const [leyendo, setLeyendo] = useState(false)
+  // Con otro vídeo, lo que se iba a aprobar ya no es lo que hay: el paso «Publicar» se carga de nuevo.
+  const [subidas, setSubidas] = useState(0)
   const editor = users.find((u) => u.id === item.assigned_to)?.full_name
   const gancho = partesDeReferencia(textos?.reference_transcript)[0]?.texto
   const segundos = segundosDeGuion(textos?.script)
@@ -1514,6 +1518,28 @@ function DetailCard({
           </option>
         ))}
       </select>
+    </div>
+  )
+  const aMano = (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <div>
+        <label className="block text-2xs uppercase tracking-wider text-muted-foreground mb-1">
+          Fecha de publicación
+        </label>
+        <input
+          type="date"
+          defaultValue={item.publish_date || ''}
+          onBlur={(e) => {
+            const v = e.target.value || null
+            if (v !== item.publish_date) {
+              patch(item.id, 'publish_date', v)
+              persist(item.id, 'publish_date', v)
+            }
+          }}
+          className={cls}
+        />
+      </div>
+      {linkField('Enlace publicado', 'our_reel_url')}
     </div>
   )
   const contenidos: Record<ClavePaso, React.ReactNode> = {
@@ -1562,38 +1588,63 @@ function DetailCard({
         piezaId={item.id}
         titulo={item.title}
         alSubir={() => {
+          setSubidas((n) => n + 1)
           // Subir lo grabado es decir que está grabado. Una pieza que ya iba más adelante no retrocede.
           if (statusIndex(item.status) >= statusIndex('grabado')) return
           patch(item.id, 'status', 'grabado')
           persist(item.id, 'status', 'grabado')
         }}
+        alTerminar={
+          statusIndex(item.status) < statusIndex('editado')
+            ? () => {
+                patch(item.id, 'status', 'editado')
+                persist(item.id, 'status', 'editado')
+                setAbiertos(new Set(['publicar']))
+              }
+            : undefined
+        }
       >
         {selectorEditor}
       </VideoDePieza>
     ) : (
       selectorEditor
     ),
-    publicar: (
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div>
-          <label className="block text-2xs uppercase tracking-wider text-muted-foreground mb-1">
-            Fecha de publicación
-          </label>
-          <input
-            type="date"
-            defaultValue={item.publish_date || ''}
-            onBlur={(e) => {
-              const v = e.target.value || null
-              if (v !== item.publish_date) {
-                patch(item.id, 'publish_date', v)
-                persist(item.id, 'publish_date', v)
-              }
+    publicar: !redesDe(item.content_type).length ? (
+      aMano
+    ) : (
+      <>
+        {textos ? (
+          <PublicarPieza
+            key={subidas}
+            tenant={tenant}
+            piezaId={item.id}
+            tipo={item.content_type}
+            tituloInicial={item.title || ''}
+            textoInicial={textoDeGuion(textos.script)}
+            diaPrevisto={item.publish_date}
+            alPublicar={(enlace) => {
+              // El servidor ya lo ha guardado: aquí solo se refleja.
+              patch(item.id, 'status', 'publicado')
+              patch(item.id, 'publish_date', new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' }))
+              if (enlace && (!item.our_reel_url || enlace.includes('instagram.com')))
+                patch(item.id, 'our_reel_url', enlace)
             }}
-            className={cls}
+            alProgramar={(dia) => {
+              patch(item.id, 'publish_date', dia)
+              persist(item.id, 'publish_date', dia)
+            }}
           />
-        </div>
-        {linkField('Enlace publicado', 'our_reel_url')}
-      </div>
+        ) : (
+          <Skeleton className="h-24" />
+        )}
+        <details className="group">
+          <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 sm:min-h-9">
+            <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" aria-hidden="true" />
+            Fecha prevista y enlace, si se publica a mano
+          </summary>
+          <div className="pt-2">{aMano}</div>
+        </details>
+      </>
     ),
     resultado:
       item.status === 'publicado' && item.our_reel_url ? (

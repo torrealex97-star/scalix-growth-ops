@@ -5849,6 +5849,71 @@ export type EsquemaPublico = {
         tenant_id: string | undefined
       }
     }
+    PublicacionesContenido: {
+      Row: {
+        id: string
+        tenant_id: string
+        content_item_id: string | null
+        red: string
+        estado: string
+        video_url: string
+        titulo: string | null
+        texto: string
+        programada_at: string
+        aprobada_por: string | null
+        aprobada_at: string
+        envio_ref: string | null
+        intento_at: string | null
+        reservada_hasta: string | null
+        fallos: number
+        externo_id: string | null
+        enlace: string | null
+        aviso: string | null
+        publicada_at: string | null
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        content_item_id: string | null | undefined
+        red: string
+        estado: string | undefined
+        video_url: string
+        titulo: string | null | undefined
+        texto: string | undefined
+        programada_at: string | undefined
+        aprobada_por: string | null | undefined
+        aprobada_at: string | undefined
+        envio_ref: string | null | undefined
+        intento_at: string | null | undefined
+        reservada_hasta: string | null | undefined
+        fallos: number | undefined
+        externo_id: string | null | undefined
+        enlace: string | null | undefined
+        aviso: string | null | undefined
+        publicada_at: string | null | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        content_item_id: string | undefined
+        red: string | undefined
+        estado: string | undefined
+        video_url: string | undefined
+        titulo: string | undefined
+        texto: string | undefined
+        programada_at: string | undefined
+        aprobada_por: string | undefined
+        aprobada_at: string | undefined
+        envio_ref: string | undefined
+        intento_at: string | undefined
+        reservada_hasta: string | undefined
+        fallos: number | undefined
+        externo_id: string | undefined
+        enlace: string | undefined
+        aviso: string | undefined
+        publicada_at: string | undefined
+      }
+    }
     QualificationQuestions: {
       Row: {
         id: string

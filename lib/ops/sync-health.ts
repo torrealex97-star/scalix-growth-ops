@@ -265,6 +265,15 @@ export const SYNC_DEFS: SyncDef[] = [
     scheduler: 'vercel',
   },
   {
+    // Publica a su hora lo aprobado en Contenido. Cada 15 minutos: única entrada subdiaria (FREE_TIER_OPERATIONS.md).
+    id: 'publicaciones',
+    label: 'Publicar en redes lo aprobado',
+    route: 'cron/publicaciones',
+    table: 'publicaciones_contenido',
+    requiredKeys: ['BUNNY_STREAM_LIBRARY_ID'],
+    scheduler: 'vercel',
+  },
+  {
     id: 'youtube-backfill',
     label: 'Backfill de reels antiguos a YouTube',
     route: 'cron/youtube-backfill',
