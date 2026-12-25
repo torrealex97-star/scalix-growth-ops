@@ -7,6 +7,16 @@
 
 ---
 
+## Publicado 25-dic-2026 — del tema a la pieza de contenido
+
+- `[nuevo]` **Probar hooks**: escribes el tema, la IA propone 5 hooks y cada uno se convierte en una pieza; el guion se completa desde la propia pieza. «Título y miniatura» también crea piezas.
+- `[mejora]` **La IA sirve para cualquier oferta**: guiones y hooks usan la descripción del negocio de la subcuenta o, si falta, sus productos activos. Antes llevaba un sector fijo.
+- `[mejora]` **Seguimiento de vídeo**: las muestras seguidas se guardan en una fila en lugar de unas 90.
+- `[fix]` **Impagos cerrados** («No cobrar», «Es baja»): ya no se reclaman en recobro, alumnos ni auditoría.
+- `[fix]` **Agenda por día**: las citas sin closer activo ya se ven. **Contratos de equipo**: el último día de vigencia cuenta.
+- `[fix]` **Acceso**: quien pierde una subcuenta ya no queda atrapado en ella al abrir la app.
+- `[mejora]` **Móvil**: «Seleccionar todas» en Comisiones y orden en Agendas.
+
 ## Publicado 25-dic-2026 — revisar los impagos en Morosidad
 
 - `[mejora]` **«Por revisar» en Finanzas → Morosidad**: cuotas vencidas y ventas a medio pagar sin calendario, con «¿Qué ha pasado?» para registrar la decisión. Reglas en `docs/MONEY.md` D15.

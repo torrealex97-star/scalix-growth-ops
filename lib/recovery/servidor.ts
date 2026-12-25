@@ -1,4 +1,5 @@
 import { estaPagada, leerEstadoDeCuotas } from '@/lib/sales/cuotas-servidor'
+import { leerVentasCerradas } from '@/lib/payments/ventas-cerradas'
 import { createHash } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 import { encryptSecret } from '@/lib/config'
@@ -138,16 +139,20 @@ async function enLotes<T>(
 
 /**
  * Quita las cuotas cuyo dinero ya entró sin enlazar y deja en las demás solo lo que falta (MONEY D14): a una
- * agencia nunca se le manda una deuda pagada.
+ * agencia nunca se le manda una deuda pagada, ni una venta que se decidió no reclamar (D15).
  */
 async function soloLoQueSeDebe(sb: Sb, tenantId: string, cuotas: CuotaDeuda[], hoy: string): Promise<CuotaDeuda[]> {
-  const estado = await leerEstadoDeCuotas(
-    sb,
-    tenantId,
-    cuotas.map((c) => c.sale_id),
-    hoy
-  )
+  const [estado, cerradas] = await Promise.all([
+    leerEstadoDeCuotas(
+      sb,
+      tenantId,
+      cuotas.map((c) => c.sale_id),
+      hoy
+    ),
+    leerVentasCerradas(sb, tenantId),
+  ])
   return cuotas.flatMap((c) => {
+    if (cerradas.has(c.sale_id)) return []
     const e = estado.get(c.id)
     if (!e) return [c]
     return estaPagada(e) ? [] : [{ ...c, expected_gross_amount: e.falta }]

@@ -214,6 +214,12 @@ export default function TenantLayout({ children }: { children: React.ReactNode }
       }
 
       setTenantId(tenantRow.id)
+      // La abre el icono del teléfono (`app/page.tsx`), se haya entrado con contraseña, con Google o cambiando de subcuenta.
+      try {
+        localStorage.setItem('gop:ultima-subcuenta', tenant)
+      } catch {
+        /* sin almacenamiento no hay atajo */
+      }
       setIsSuperAdmin(!!superAdminCheck)
 
       if (error && error.code !== 'PGRST116') {
@@ -390,12 +396,20 @@ export default function TenantLayout({ children }: { children: React.ReactNode }
           <p className="text-muted-foreground text-sm mb-6">
             Tu cuenta no tiene acceso a &ldquo;{tenant}&rdquo;, o esta subcuenta no existe.
           </p>
-          <button
-            onClick={() => performLogout(`/${tenant}/login`)}
-            className="text-brand-400 hover:text-brand-300 text-sm transition-colors"
-          >
-            ← Cerrar sesión
-          </button>
+          <div className="flex justify-center gap-2">
+            <button
+              onClick={() => router.push('/')}
+              className="min-h-11 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:opacity-90"
+            >
+              Ver mis subcuentas
+            </button>
+            <button
+              onClick={() => performLogout(`/${tenant}/login`)}
+              className="min-h-11 rounded-md px-4 text-sm text-muted-foreground hover:text-foreground"
+            >
+              Cerrar sesión
+            </button>
+          </div>
         </div>
       </div>
     )

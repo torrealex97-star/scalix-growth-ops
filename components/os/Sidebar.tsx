@@ -240,7 +240,7 @@ export function Sidebar({ user, isOpen, onClose, isSuperAdmin = false }: Sidebar
         <SheetContent
           id="mobile-navigation"
           side="left"
-          className="flex w-[85vw] max-w-80 flex-col gap-0 pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] border-border bg-background p-0 text-foreground lg:hidden"
+          className="flex w-[85vw] max-w-80 flex-col gap-0 border-border bg-background p-0 pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] text-foreground lg:hidden"
         >
           <SheetHeader className="sr-only">
             <SheetTitle>Navegación</SheetTitle>

@@ -2,6 +2,7 @@
 // Cliente service-role: TODA consulta filtra por `tenant_id` explícito. Las tablas tienen además
 // RLS RESTRICTIVE por subcuenta y ningún grant a anon/authenticated.
 
+import { leerVentasCerradas } from '@/lib/payments/ventas-cerradas'
 import { ventasQueDeben } from '@/lib/sales/cuotas-servidor'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { fetchAllRows } from '@/lib/supabase/paginate'
@@ -252,7 +253,13 @@ export async function cargarAtencion(
     contactosPorFormacion.set(c.formation_id, lista)
   }
   // Una cuota marcada vencida puede estar pagada sin enlazar (MONEY D14): no es un alumno moroso.
-  const ventasConImpago = await ventasQueDeben(sb, tenantId, cuotasRes.rows)
+  // A quien es baja o se decidió no cobrar no se le escribe por el impago (MONEY D15).
+  const cerradas = await leerVentasCerradas(sb, tenantId)
+  const ventasConImpago = await ventasQueDeben(
+    sb,
+    tenantId,
+    cuotasRes.rows.filter((c) => !cerradas.has(c.sale_id))
+  )
   const tareasPorFormacion = new Map<string, TareaAtencion[]>()
   for (const tarea of tareasRes.rows) {
     if (tarea.stage === 'hecho') continue

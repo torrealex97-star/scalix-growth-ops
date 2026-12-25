@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
-import { readStylePrompt, readBusinessContext } from '@/lib/app-settings'
+import { contextoPropio, readStylePrompt, readBusinessContext } from '@/lib/app-settings'
 import { requireTenant } from '@/lib/auth/requireTenant'
 
 export const runtime = 'nodejs'
@@ -34,7 +34,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     const key = keyFrom(req.nextUrl.searchParams.get('key'))
     const prompt =
       key === 'ig_business_context' ? await readBusinessContext(t.tenantId) : await readStylePrompt(t.tenantId)
-    return NextResponse.json({ key, prompt })
+    // `propio`: ya hay algo escrito, no la plantilla de ejemplo.
+    const propio = key === 'ig_business_context' ? !!(await contextoPropio(t.tenantId)) : !!prompt.trim()
+    return NextResponse.json({ key, prompt, propio })
   } catch (err) {
     console.error('[api/settings/ig-style GET]', err)
     return NextResponse.json({ error: 'Error interno del servidor' }, { status: 500 })

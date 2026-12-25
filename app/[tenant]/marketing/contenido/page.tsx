@@ -38,6 +38,7 @@ import {
   DE_VIDEO,
 } from '@/lib/content/pasos'
 import {
+  componerGuion,
   partesDeReferencia,
   queFalta,
   rendimientoPropio,
@@ -45,6 +46,7 @@ import {
   type Falta,
   type ReelPropio,
 } from '@/lib/content/piezas'
+import { soloGancho } from '@/lib/content/hooks'
 import { LeerGuion } from '@/components/content/LeerGuion'
 import { VideoDePieza } from '@/components/content/VideoDePieza'
 import { useMostrarMas } from '@/lib/hooks/useMostrarMas'
@@ -638,6 +640,7 @@ export default function ContentPage() {
           <TableView
             items={visibles}
             total={filtered.length}
+            hayFiltros={!!(editorFilter || statusFilter || typeFilter)}
             reels={reels}
             users={users}
             cols={cols}
@@ -820,9 +823,38 @@ function MonthlyPriceSummary({ items }: { items: Content[] }) {
 }
 
 // ── Vista tabla ───────────────────────────────────────────────────────────────
+/** Con el tablero vacío: por dónde se empieza. */
+function PrimeraPieza() {
+  const tenant = useTenant()
+  const vias = [
+    ['/videos-cortos/hooks', 'Tengo un tema', 'Pide 5 hooks y elige uno'],
+    ['/instagram/radar', 'Vi algo que funciona', 'Haz tu versión de una referencia'],
+    ['/videos-cortos', 'Repetir lo mío', 'Parte de tus mejores reels'],
+  ]
+  return (
+    <div className="mx-auto max-w-md space-y-3 text-left">
+      <p className="text-center text-sm font-medium text-foreground">Crea tu primera pieza</p>
+      <ul className="divide-y divide-border rounded-lg border border-border">
+        {vias.map(([href, titulo, detalle]) => (
+          <li key={href}>
+            <Link
+              href={`/${tenant}${href}`}
+              className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-muted"
+            >
+              <span className="text-sm font-medium text-foreground">{titulo}</span>
+              <span className="text-right text-xs text-muted-foreground">{detalle}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 function TableView({
   items,
   total,
+  hayFiltros,
   reels,
   users,
   cols,
@@ -833,6 +865,7 @@ function TableView({
   onMove,
 }: EditProps & {
   total: number
+  hayFiltros: boolean
   cols: Record<ColKey, boolean>
   testimonios: Testimonio[]
   onMove?: (id: string, direction: 'up' | 'down') => void
@@ -1104,7 +1137,7 @@ function TableView({
           {items.length === 0 && (
             <tr>
               <td colSpan={colCount} className="text-center text-muted-foreground py-10">
-                Aún no hay contenido. Crea una pieza o usa «Hacer mi versión» en cualquier referencia.
+                {hayFiltros ? 'Ninguna pieza con esos filtros.' : <PrimeraPieza />}
               </td>
             </tr>
           )}
@@ -1300,6 +1333,8 @@ function DetailCard({
   // encima del texto real.
   const [textos, setTextos] = useState<{ script: string | null; reference_transcript: string | null } | null>(null)
   const [falloTextos, setFalloTextos] = useState(false)
+  const [escribiendo, setEscribiendo] = useState(false)
+  const [version, setVersion] = useState(0)
   const [intento, setIntento] = useState(0)
   useEffect(() => {
     let vigente = true
@@ -1325,6 +1360,8 @@ function DetailCard({
       </label>
       {textos ? (
         <textarea
+          // El guion que escribe la IA llega con el campo ya pintado: hay que volver a montarlo para que se vea.
+          key={`${key}-${version}`}
           id={`pieza-${key}`}
           defaultValue={textos[key] || ''}
           onBlur={(e) => {
@@ -1337,6 +1374,7 @@ function DetailCard({
           }}
           rows={rows}
           placeholder={placeholder}
+          readOnly={key === 'script' && escribiendo}
           className={cls + ' whitespace-pre-wrap'}
         />
       ) : falloTextos ? (
@@ -1351,6 +1389,35 @@ function DetailCard({
       )}
     </div>
   )
+  // Con el gancho elegido, el resto del guion se puede pedir. Si ya hay texto escrito no se ofrece: no se sustituye.
+  const ganchoSolo = textos ? (textos.script?.trim() ? soloGancho(textos.script) : item.title?.trim() || null) : null
+  const escribirGuion = async () => {
+    if (!ganchoSolo) return
+    setEscribiendo(true)
+    try {
+      const r = await fetch(`/api/${tenant}/evergreen/instagram/script`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ gancho: ganchoSolo, largo: item.content_type === 'video_largo' }),
+      })
+      const json = await r.json().catch(() => ({}))
+      const guion = json.draft ? componerGuion(ganchoSolo, json.draft.script || '', json.draft.caption) : null
+      if (!r.ok || !guion) throw new Error(json.error || 'Vuelve a intentarlo en un momento')
+      // Se escribe solo si nadie tocó el guion mientras tanto.
+      const antes = textos?.script ?? null
+      const q = createClient().from('content_items').update({ script: guion }).eq('id', item.id)
+      const { data, error } = await (antes === null ? q.is('script', null) : q.eq('script', antes)).select('id')
+      if (error) throw new Error(error.message)
+      if (!data?.length) throw new Error('El guion ha cambiado mientras se escribía. Ciérrala y vuelve a abrirla.')
+      setTextos((t) => t && { ...t, script: guion })
+      setVersion((n) => n + 1)
+      patch(item.id, 'script', guion)
+    } catch (e) {
+      toast.error('No se pudo escribir el guion', { description: e instanceof Error ? e.message : '' })
+    } finally {
+      setEscribiendo(false)
+    }
+  }
   const testimonio = item.testimonio_id ? testimonios.find((t) => t.id === item.testimonio_id) : undefined
 
   const field = (label: string, key: keyof Content, rows: number, placeholder: string) => (
@@ -1459,7 +1526,22 @@ function DetailCard({
     guion: (
       <>
         {campoTexto('Guion', 'script', 10, 'Escribe o pega el guion…')}
-        {segundos && (
+        {ganchoSolo && DE_VIDEO.has(item.content_type) && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="min-w-0 flex-1 basis-52 text-xs text-muted-foreground">
+              La IA sigue desde «{ganchoSolo}». Repásalo: donde ponga [dato], falta algo tuyo.
+            </p>
+            <button
+              type="button"
+              onClick={() => void escribirGuion()}
+              disabled={escribiendo}
+              className="min-h-9 rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+            >
+              {escribiendo ? 'Escribiendo…' : 'Escribir el resto con IA'}
+            </button>
+          </div>
+        )}
+        {segundos && !ganchoSolo && (
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-muted-foreground">Unos {segundos} segundos hablando a ritmo normal.</p>
             <button

@@ -415,3 +415,10 @@ Todo en el JSONB `ai_analysis` (sin DDL). Detalle, decisiones, verificación y c
 - **Listas cortadas a 1.000:** Supabase devuelve 1.000 filas como máximo. Para leerlo todo, `fetchAllRows`.
 - **Medir cortes en el móvil:** `scrollWidth` del documento no basta: `<main>` tiene su propio desplazamiento y esconde
   botones fuera de la pantalla. Hay que mirar la posición de cada control.
+
+## 18. GOTCHAS de IA y contenido (diciembre 2026)
+
+- **Ningún prompt lleva escrito un sector.** El negocio sale de `contextoParaIA` (`lib/app-settings.ts`): descripción de la
+  subcuenta o, si falta, productos activos. Escribir «agencia» o similar en `lib/ai/` rompe la app para las demás ofertas.
+- Todo prompt que redacte incluye la regla de no inventar: lo que falte se marca `[dato]`.
+- Crear una pieza desde cualquier pantalla: `crearPieza` (`lib/content/crear-pieza.ts`) y `CrearPiezaBoton`.

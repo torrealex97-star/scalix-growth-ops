@@ -8,7 +8,8 @@ import {
   type CuotaDeCalendario,
   type EstadoReal,
 } from '@/lib/sales/cuotas-cubiertas'
-import { cierraElCaso, cubierta, type Revision } from '@/lib/payments/revision-cobro'
+import { addDaysYmd } from '@/lib/dates/business'
+import { cierraElCaso, cubierta, DIAS_SIN_CALENDARIO, type Revision } from '@/lib/payments/revision-cobro'
 
 export type Etapa = 'impago' | 'al_dia' | 'falta' | 'reserva' | 'completado'
 
@@ -244,6 +245,10 @@ export type CuotaMorosidad = CuotaCartera & {
 
 export type ListaMorosidad = 'revisar' | 'hoy' | 'vencidas' | 'mes' | 'proximas' | 'sin_enlazar' | 'todas'
 
+/** Sin calendario no es impago si la paga la financiera o si la venta es de esta semana: su cobro puede estar de camino. */
+const faltaDecidir = (v: VentaCartera, hoy: string) =>
+  !v.vigiladas.length && (!v.fecha || addDaysYmd(v.fecha.slice(0, 10), DIAS_SIN_CALENDARIO) <= hoy)
+
 /** Todas las cuotas, las más atrasadas primero. */
 export function cuotasDeMorosidad(ventas: readonly VentaCartera[], hoy: string): CuotaMorosidad[] {
   return ventas
@@ -279,7 +284,10 @@ export function cuotasDeMorosidad(ventas: readonly VentaCartera[], hoy: string):
           ...q,
           venta,
           dias,
-          porRevisar: !q.vigilada && (q.estado === 'vencida' || q.sinCalendario) && !cubierta(venta.revision, q.vence),
+          porRevisar:
+            !q.vigilada &&
+            (q.estado === 'vencida' || (q.sinCalendario && faltaDecidir(venta, hoy))) &&
+            !cubierta(venta.revision, q.vence, hoy),
           paso: debe && !q.vigilada && dias != null && !cierraElCaso(venta.revision) ? pasoReclamacion(dias) : null,
           morosa: venta.morosas.includes(q.id),
         }

@@ -65,6 +65,9 @@ fallo que ya ocurrió. **Cuando el dueño corrija algo visual, se añade aquí e
 - **Sin ratón:** lo que solo aparece con `hover` no existe.
 - El arreglo del móvil no cambia el ordenador: `max-sm:` (hasta 639 px); la barra y la cabecera, `max-lg:`.
 
+- Lo que en ordenador vive en la cabecera de la tabla (ordenar, seleccionar todo) necesita su control fuera en móvil: la
+  cabecera se oculta.
+
 ## 6. Textos
 
 - Castellano llano y corto. Sin jerga ni siglas sueltas: «Primer resultado», no «TTFV».
@@ -80,3 +83,4 @@ fallo que ya ocurrió. **Cuando el dueño corrija algo visual, se añade aquí e
 - [ ] Con cada rol que la usa.
 - [ ] Un azul; ámbar, rojo y verde solo con su significado.
 - [ ] Ficha con antes y después en `docs/superpowers/cambios/` y, si hay regla nueva, este documento.
+- [ ] Una herramienta de contenido acaba en una pieza del tablero. Si solo da una nota o un texto para copiar, está a medias.

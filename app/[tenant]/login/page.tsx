@@ -296,6 +296,9 @@ export default function LoginPage() {
                 >
                   ¿Olvidaste tu contraseña?
                 </Link>
+                <Link href="/" className="mt-3 block text-sm text-muted-foreground hover:text-white transition-colors">
+                  Entrar en otra subcuenta
+                </Link>
               </div>
             </>
           )}
