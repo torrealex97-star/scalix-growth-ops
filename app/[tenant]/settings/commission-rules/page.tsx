@@ -21,7 +21,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Plus, Loader2 } from 'lucide-react'
-import { formatDate, formatNumber, formatPercent } from '@/lib/utils'
+import { formatDate, formatNumber } from '@/lib/utils'
 import { toast } from 'sonner'
 import { Estado, FilaFicha, MenuFila, Persona, Tabla, type Tono } from '@/components/cobros/tabla'
 import { toDateInputValue } from '@/lib/filters/period'
@@ -304,9 +304,11 @@ export default function CommissionRulesPage() {
       if (a.participant_type !== b.participant_type) {
         return a.participant_type.localeCompare(b.participant_type)
       }
-      return a.min_cash - b.min_cash
+      // Primero la general y después las de cada persona, cada una con sus tramos seguidos.
+      const deQuien = (r: CommissionRule) => (r.user_id ? (userNameById.get(r.user_id) ?? '~') : '')
+      return deQuien(a).localeCompare(deQuien(b)) || a.min_cash - b.min_cash
     })
-  }, [rules])
+  }, [rules, userNameById])
 
   const hoy = toDateInputValue()
   // Sin regla general, el cálculo usa un porcentaje fijo: tiene que verse aquí, no descubrirse en la nómina.
@@ -353,7 +355,7 @@ export default function CommissionRulesPage() {
               <td className="p-3">
                 <Persona href={null} nombre={PLURAL[rol]} detalle="Si no tienen una regla propia" />
               </td>
-              <td className="p-3 font-medium tabular-nums">{formatPercent(PORCENTAJE_SIN_REGLA[rol])}</td>
+              <td className="p-3 font-medium tabular-nums">{formatNumber(PORCENTAJE_SIN_REGLA[rol])} %</td>
               <td className="p-3 text-muted-foreground">Siempre</td>
               <td className="p-3 text-muted-foreground">Hasta que crees una regla</td>
               <td className="p-3">
@@ -393,7 +395,7 @@ export default function CommissionRulesPage() {
                       .join(' · ')}
                   />
                 </td>
-                <td className="p-3 font-medium tabular-nums">{formatPercent(rule.percent)}</td>
+                <td className="p-3 font-medium tabular-nums">{formatNumber(Number(rule.percent))} %</td>
                 <td className="p-3 text-muted-foreground">
                   {rule.tramo_id ? `En el nivel ${tramoNameById.get(rule.tramo_id) ?? 'eliminado'}` : cobrado}
                 </td>

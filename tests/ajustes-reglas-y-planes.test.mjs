@@ -16,7 +16,7 @@ test('sin reglas se paga el porcentaje por defecto que enseña la pantalla', () 
   assert.equal(de('setter').percent, PORCENTAJE_SIN_REGLA.setter)
   assert.equal(de('closer').percent, PORCENTAJE_SIN_REGLA.closer)
   assert.deepEqual([de('setter').commission_amount, de('closer').commission_amount], [50, 100])
-  assert.match(leer('commission-rules'), /formatPercent\(PORCENTAJE_SIN_REGLA\[rol\]\)/)
+  assert.match(leer('commission-rules'), /formatNumber\(PORCENTAJE_SIN_REGLA\[rol\]\)/)
 })
 
 test('editar una forma de pago apagada no la vuelve a encender', () => {

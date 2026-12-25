@@ -50,7 +50,9 @@ import { ProviderWebhooks } from '@/components/integrations/WebhooksEntrantesPan
 import { ConversionesPanel } from '@/components/integrations/ConversionesPanel'
 import { FathomIntegracionesPanel } from '@/components/integrations/FathomIntegracionesPanel'
 import type { WebhookEntranteEstado } from '@/lib/webhooks/entrantes'
-import { formatNumber } from '@/lib/utils'
+import { Chips } from '@/components/cobros/tabla'
+import { SearchBox } from '@/components/ui/search-box'
+import { formatNumber, normalizeText } from '@/lib/utils'
 
 type Field = {
   key: string
@@ -356,10 +358,10 @@ function BrandMark({ brand, className, ...rest }: { brand: Brand; className?: st
 }
 
 const LUZ: Record<IntegrationHealth['status'], { dot: string; text: string }> = {
-  conectada: { dot: 'bg-emerald-400', text: 'text-emerald-400' },
+  conectada: { dot: 'bg-brand-500', text: 'text-foreground' },
   // Ámbar: funciona, pero una parte va con retraso. Ni verde (mentiría) ni rojo (no hay nada que
   // arreglar). Sin este estado la pantalla saltaba de verde a rojo sin cambio real.
-  parcial: { dot: 'bg-amber-400', text: 'text-amber-400' },
+  parcial: { dot: 'bg-amber-400', text: 'text-foreground' },
   sin_configurar: { dot: 'bg-zinc-500', text: 'text-muted-foreground' },
   error: { dot: 'bg-red-400', text: 'text-red-400' },
 }
@@ -541,6 +543,8 @@ export default function IntegracionesPage() {
   const [savingPriceMap, setSavingPriceMap] = useState(false)
   const [newPriceMap, setNewPriceMap] = useState({ stripePriceId: '', productId: '', planId: '' })
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [buscar, setBuscar] = useState('')
+  const [verEstado, setVerEstado] = useState<'todas' | IntegrationHealth['status']>('todas')
   // Enlace profundo: /settings/integraciones?abrir=meta abre esa ficha. Lo usa la pantalla de Tracking y
   // atribución para llevar a cada plataforma. Se lee una vez al montar (sin useSearchParams, que obliga a
   // un Suspense) y solo abre ids que existen en el catálogo; se limpia de la URL para que recargar no la reabra.
@@ -1356,20 +1360,44 @@ export default function IntegracionesPage() {
     )
   }
 
+  const estadoDe = (g: Group) => health[g.id]?.status ?? 'sin_configurar'
+  // Lo que pide algo, delante: un fallo no puede estar escondido entre veinte herramientas sin usar.
+  const PESO = { error: 0, parcial: 1, conectada: 2, sin_configurar: 3 } as const
+  const cuenta = (e: keyof typeof PESO) => groups.filter((g) => estadoDe(g) === e).length
+  const texto = normalizeText(buscar.trim())
+  const visibles = groups
+    .filter((g) => verEstado === 'todas' || estadoDe(g) === verEstado)
+    .filter((g) => !texto || normalizeText(`${g.title} ${g.description}`).includes(texto))
+    .sort((a, b) => PESO[estadoDe(a)] - PESO[estadoDe(b)])
+  const opcionesEstado = [
+    { key: 'todas' as const, label: 'Todas', n: groups.length },
+    { key: 'error' as const, label: 'Con fallo', n: cuenta('error') },
+    { key: 'parcial' as const, label: 'Con retraso', n: cuenta('parcial') },
+    { key: 'conectada' as const, label: 'Conectadas', n: cuenta('conectada') },
+    { key: 'sin_configurar' as const, label: 'Sin conectar', n: cuenta('sin_configurar') },
+  ].filter((o) => o.key === 'todas' || o.key === verEstado || o.n > 0)
+
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <Plug className="h-6 w-6" />
-        <div>
-          <h1 className="text-xl font-semibold">Integraciones</h1>
-          <p className="text-sm text-muted-foreground">
-            Conecta tus fuentes de datos. Las claves se guardan cifradas y solo se usan en el servidor.
-          </p>
-        </div>
+      <div>
+        <h1 className="text-2xl font-bold">Integraciones</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Las herramientas de las que la app saca sus datos. Las claves se guardan cifradas.
+        </p>
       </div>
 
+      <div className="flex flex-wrap items-center gap-3">
+        <SearchBox value={buscar} onChange={setBuscar} placeholder="Buscar herramienta…" className="w-full sm:w-64" />
+        <Chips etiqueta="Estado" valor={verEstado} onCambio={setVerEstado} opciones={opcionesEstado} />
+      </div>
+      {!visibles.length && (
+        <p className="rounded-lg border border-border p-10 text-center text-sm text-muted-foreground">
+          Ninguna herramienta coincide.
+        </p>
+      )}
+
       {!encReady && (
-        <div className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800">
+        <div className="flex items-start gap-2 rounded-md border border-border p-3 text-sm">
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
           <span>
             La configuración de cifrado del servidor no es válida. {encError ?? 'Revisa CONFIG_ENC_KEY en Vercel.'}
@@ -1381,7 +1409,7 @@ export default function IntegracionesPage() {
           integración se comporta como "sin configurar" aunque haya un token escrito. Sin este aviso,
           el diagnóstico es adivinanza (fue exactamente lo que pasó con GHL el 29-sep). */}
       {indescifrables.length > 0 && (
-        <div className="flex items-start gap-2 rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-800">
+        <div className="flex items-start gap-2 rounded-md border border-border p-3 text-sm">
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
           <span>
             {problemasCifrado.some((issue) => issue.reason === 'key_mismatch') ? (
@@ -1410,13 +1438,13 @@ export default function IntegracionesPage() {
         </div>
       )}
 
-      {CATEGORY_ORDER.filter((cat) => groups.some((g) => g.category === cat)).map((cat) => (
+      {CATEGORY_ORDER.filter((cat) => visibles.some((g) => g.category === cat)).map((cat) => (
         <div key={cat} className="space-y-3">
           <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             {CATEGORY_LABELS[cat]}
           </h2>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {groups
+          <div className="grid gap-px overflow-hidden rounded-lg border border-border bg-border lg:grid-cols-2 lg:[&>button:last-of-type:nth-of-type(odd)]:col-span-2">
+            {visibles
               .filter((g) => g.category === cat)
               .map((g) => {
                 const meta = GROUP_META[g.id] ?? { icon: Plug, tone: 'from-zinc-500/20 to-zinc-950/5', steps: [] }
@@ -1440,52 +1468,29 @@ export default function IntegracionesPage() {
                           ? router.push(`/${tenant}/settings/integraciones/tracking`)
                           : setSelectedId(g.id)
                       }
-                      style={{ ['--brand' as string]: brand?.color ?? 'hsl(var(--brand-fallback))' }}
-                      className="group relative isolate flex min-h-60 flex-col justify-between overflow-hidden rounded-2xl border border-border bg-card p-5 text-left transition-all duration-300 hover:border-[color:var(--brand)]/40 hover:shadow-[0_0_40px_-12px_var(--brand)]"
+                      className="flex min-w-0 items-center gap-3 bg-background p-3 text-left transition-colors hover:bg-card"
                     >
-                      {/* El resplandor de marca vive en una capa propia y solo sube de opacidad al
-                          pasar por encima: iluminar la tarjeta entera taparía el texto. */}
-                      <span
-                        aria-hidden
-                        className="pointer-events-none absolute inset-0 -z-10 opacity-[0.07] transition-opacity duration-300 group-hover:opacity-[0.16]"
-                        style={{
-                          background: `radial-gradient(120% 80% at 85% 0%, var(--brand) 0%, transparent 60%)`,
-                        }}
-                      />
-                      {/* Marca de agua: el mismo logotipo, enorme y sangrando por la esquina. */}
-                      {brand ? (
-                        <BrandMark
-                          brand={brand}
-                          aria-hidden
-                          className="pointer-events-none absolute -right-6 -top-6 -z-10 h-40 w-40 opacity-[0.06] transition-opacity duration-300 group-hover:opacity-[0.14]"
-                        />
-                      ) : (
-                        <Icon
-                          aria-hidden
-                          className="pointer-events-none absolute -right-6 -top-6 -z-10 h-40 w-40 opacity-[0.05] transition-opacity duration-300 group-hover:opacity-[0.12]"
-                        />
-                      )}
-
-                      <div>
-                        <div className="mb-7 flex h-12 w-12 items-center justify-center rounded-xl border border-white/10 bg-black/30">
-                          {brand ? <BrandMark brand={brand} className="h-7 w-7" /> : <Icon className="h-7 w-7" />}
-                        </div>
-                        <h2 className="text-lg font-semibold">{g.title}</h2>
-                        <p className="text-muted-foreground mt-2 text-sm leading-relaxed">{g.description}</p>
-                      </div>
-
-                      <div className="mt-6 flex items-center justify-between border-t border-white/10 pt-4">
-                        <span className="text-foreground inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs font-medium transition-colors group-hover:bg-white/10">
-                          <Settings2 className="h-3.5 w-3.5" />
-                          {h?.status === 'conectada' || h?.status === 'parcial' ? 'Ver' : 'Configurar'}
+                      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-border bg-card">
+                        {brand ? (
+                          <BrandMark brand={brand} aria-hidden className="h-4.5 w-4.5" />
+                        ) : (
+                          <Icon aria-hidden className="h-4.5 w-4.5 text-muted-foreground" />
+                        )}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium">
+                          <span className="sr-only">
+                            {h?.status === 'conectada' || h?.status === 'parcial' ? 'Ver' : 'Configurar'}{' '}
+                          </span>
+                          {g.title}
                         </span>
-                        <span className="flex items-center gap-2 text-xs font-medium">
-                          {/* La luz y el texto dicen lo mismo: el color por sí solo no sirve a quien
-                              no distingue verde de rojo. */}
-                          <span className={`h-2 w-2 shrink-0 rounded-full ${luz.dot}`} aria-hidden />
-                          <span className={statusClass}>{status}</span>
-                        </span>
-                      </div>
+                        <span className="block truncate text-xs text-muted-foreground">{g.description}</span>
+                      </span>
+                      {/* El punto y el texto dicen lo mismo: el color solo no sirve a quien no distingue los tonos. */}
+                      <span className="flex max-w-36 shrink-0 items-center gap-1.5 text-xs">
+                        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${luz.dot}`} aria-hidden />
+                        <span className={`truncate ${statusClass}`}>{status}</span>
+                      </span>
                     </button>
 
                     <Sheet open={selectedId === g.id} onOpenChange={(open) => setSelectedId(open ? g.id : null)}>

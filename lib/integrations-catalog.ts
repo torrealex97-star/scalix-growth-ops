@@ -224,7 +224,7 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
     id: 'tiktok',
     title: 'TikTok',
     description:
-      'Cuenta propia de TikTok. El handle declara la cuenta en los guards de Apify (jamás se investiga por scraping); sus métricas vendrán de la API oficial cuando exista la sync.',
+      'Tu cuenta de TikTok. De momento solo sirve para que la app sepa cuál es la tuya; todavía no trae métricas.',
     category: 'marketing',
     fields: [
       {
@@ -263,7 +263,7 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
     id: 'apify',
     title: 'Apify (investigación externa)',
     description:
-      'Datos públicos de terceros (perfiles, reels, competidores) vía proveedor externo. NO toca tu cuenta de Instagram: esa se gestiona solo con la API oficial de Meta. Para búsqueda de colaboraciones puedes conectar varias cuentas de Apify por subcuenta en Marketing → Colaboraciones → Buscar colaboraciones → Cuentas de Apify; el token de aquí queda como reserva si no hay cuentas allí.',
+      'Perfiles y reels públicos de otras cuentas, para investigar competencia y colaboraciones. NO toca tu cuenta de Instagram: esa se gestiona solo con la API oficial de Meta. Para búsqueda de colaboraciones puedes conectar varias cuentas de Apify por subcuenta en Marketing → Colaboraciones → Buscar colaboraciones → Cuentas de Apify; el token de aquí queda como reserva si no hay cuentas allí.',
     category: 'marketing',
     test: true,
     required: ['APIFY_API_TOKEN'],
@@ -1341,7 +1341,7 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
     id: 'conversiones',
     title: 'Conversiones desde la app (Meta, TikTok, Google Ads)',
     description:
-      'La app puede ser la ÚNICA fuente de las conversiones que se envían a las plataformas de anuncios (servidor a servidor, con los datos personales hasheados). Todo viene apagado.',
+      'Avisa a las plataformas de anuncios de quién agendó, asistió o compró, con los datos personales cifrados. Todo viene apagado.',
     category: 'marketing',
     pasos: [
       {

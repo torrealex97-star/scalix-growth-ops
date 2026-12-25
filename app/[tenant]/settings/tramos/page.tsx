@@ -220,7 +220,7 @@ export default function TramosSettingsPage() {
         )}
 
         {/* Nuevo tramo */}
-        <div className="border-t border-border pt-4 grid grid-cols-1 sm:grid-cols-[auto,1fr,140px] gap-2 items-end">
+        <div className="border-t border-border pt-4 grid grid-cols-1 sm:grid-cols-[auto_1fr_140px] gap-2 items-end">
           <div className="space-y-1">
             <label className="text-xs text-muted-foreground">Emoji</label>
             <input
