@@ -2,44 +2,31 @@
 
 import { Skeleton } from '@/components/ui/skeleton'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { UserMinus, Plus, X, Download } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { formatCurrency, formatDate, formatPercent } from '@/lib/utils'
-import { detalleMuestra, razon } from '@/lib/metrics/razon'
+import { razon } from '@/lib/metrics/razon'
 import { SearchBox, normalizeText } from '@/components/ui/search-box'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import { Chips, Estado, FilaFicha, FilaVacia, MenuFila, Persona, Tabla, type Tono } from '@/components/cobros/tabla'
+import { Aviso, BarraFila, PrimerPaso, Tarjeta } from '@/components/marketing/graficas'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { DEFAULT_PERIOD } from '@/lib/filters/period'
-import { getPeriodRange, PERIOD_LABELS, PERIOD_PRESETS_STANDARD, type PeriodPreset } from '@/lib/filters/period'
-import { useSesion, useTenantId } from '@/lib/tenant-context'
+import {
+  DEFAULT_PERIOD,
+  downloadCSV,
+  getPeriodRange,
+  PERIOD_LABELS,
+  PERIOD_PRESETS_STANDARD,
+  type PeriodPreset,
+} from '@/lib/filters/period'
+import { useSesion, useTenant, useTenantId } from '@/lib/tenant-context'
 import { DateRangeCalendarPopover } from '@/components/ui/calendar-popover'
-
-function csvEscape(value: string): string {
-  if (value == null) return ''
-  const str = String(value)
-  if (/[",\n]/.test(str)) {
-    return `"${str.replace(/"/g, '""')}"`
-  }
-  return str
-}
-
-function downloadCSV(filename: string, headers: string[], rows: (string | number)[][]) {
-  const lines = [headers, ...rows].map((r) => r.map((c) => csvEscape(String(c))).join(','))
-  const csv = '﻿' + lines.join('\n')
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  document.body.appendChild(a)
-  a.click()
-  document.body.removeChild(a)
-  URL.revokeObjectURL(url)
-}
 
 const REASONS = [
   { value: 'impago', label: 'Impago' },
@@ -53,7 +40,7 @@ const REASONS = [
 const TYPES = [
   { value: 'voluntaria', label: 'Voluntaria' },
   { value: 'impago', label: 'Impago' },
-  { value: 'refund', label: 'Refund' },
+  { value: 'refund', label: 'Devolución' },
   { value: 'pausa', label: 'Pausa' },
 ] as const
 
@@ -70,21 +57,26 @@ function reasonLabel(v: string | null) {
 function typeLabel(v: string | null) {
   return TYPES.find((t) => t.value === v)?.label || v || '—'
 }
-function resultBadgeClass(v: string) {
-  switch (v) {
-    case 'recuperada':
-      return 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
-    case 'en_proceso':
-      return 'bg-yellow-500/20 text-yellow-400 border-yellow-500/30'
-    case 'pausada':
-      return 'bg-sky-500/20 text-sky-400 border-sky-500/30'
-    default:
-      return 'bg-red-500/20 text-red-400 border-red-500/30'
-  }
+const TONO_RESULTADO: Record<string, Tono> = {
+  perdida: 'rojo',
+  recuperada: 'verde',
+  en_proceso: 'ambar',
+  pausada: 'gris',
+}
+const resultLabel = (v: string) => RESULTS.find((r) => r.value === v)?.label ?? v
+
+const NUEVA = {
+  contact_id: '',
+  reason: 'impago',
+  type: 'voluntaria',
+  request_date: '',
+  retention_action: '',
+  result: 'en_proceso',
+  refund_amount: '',
+  notes: '',
 }
 
 type Contact = { id: string; full_name: string }
-type DbUser = { id: string; full_name: string | null }
 type DropRow = {
   id: string
   sale_id: string | null
@@ -106,22 +98,16 @@ type DropRow = {
 
 export default function DropsPage() {
   const sesion = useSesion()
+  const tenant = useTenant()
   const tenantId = useTenantId()
   const [items, setItems] = useState<DropRow[]>([])
   const [contacts, setContacts] = useState<Contact[]>([])
-  const [users, setUsers] = useState<DbUser[]>([])
   const [loading, setLoading] = useState(true)
   const [showNew, setShowNew] = useState(false)
-  const [nd, setNd] = useState({
-    contact_id: '',
-    reason: 'impago',
-    type: 'voluntaria',
-    request_date: '',
-    retention_action: '',
-    result: 'perdida',
-    refund_amount: '',
-    notes: '',
-  })
+  const [nd, setNd] = useState(NUEVA)
+  const [guardando, setGuardando] = useState(false)
+  const [error, setError] = useState(false)
+  const [resultado, setResultado] = useState<string>('all')
 
   // Periodo
   const [periodPreset, setPeriodPreset] = useState<PeriodPreset>(DEFAULT_PERIOD)
@@ -133,45 +119,35 @@ export default function DropsPage() {
   const load = useCallback(async () => {
     const sequence = ++loadSequence.current
     setLoading(true)
-    setItems([])
-    setContacts([])
-    setUsers([])
 
     try {
       const supabase = createClient()
-      const [dRes, cRes, uRes] = await Promise.all([
+      // Solo quien ha comprado puede cancelar: así la lista es corta y no se corta por el medio.
+      const [dRes, cRes] = await Promise.all([
         supabase
           .from('drops')
           .select('*, contacts(full_name), handler:handled_by(full_name)')
           .eq('tenant_id', tenantId)
           .order('created_at', { ascending: false }),
-        supabase.from('contacts').select('id, full_name').eq('tenant_id', tenantId).order('full_name').limit(300),
-        supabase.from('tenant_members').select('users!inner(id, full_name, is_active)').eq('tenant_id', tenantId),
+        supabase
+          .from('sales')
+          .select('contact_id, contacts(full_name)')
+          .eq('tenant_id', tenantId)
+          .order('sale_date', { ascending: false }),
       ])
       if (sequence !== loadSequence.current) return
-      if (dRes.error || cRes.error || uRes.error) {
-        toast.error('No se pudieron cargar todas las cancelaciones de esta subcuenta')
-        return
-      }
-      setItems((dRes.data as DropRow[]) || [])
-      setContacts((cRes.data as Contact[]) || [])
-      const memberRows = (uRes.data ?? []) as unknown as Array<{
-        users: DbUser | (DbUser & { is_active: boolean })[] | null
-      }>
-      setUsers(
-        memberRows
-          .map((row) => (Array.isArray(row.users) ? row.users[0] : row.users))
-          .filter(
-            (user): user is DbUser =>
-              !!user &&
-              typeof user.full_name === 'string' &&
-              !!user.full_name.trim() &&
-              (!('is_active' in user) || user.is_active !== false)
-          )
-          .sort((a, b) => (a.full_name ?? '').localeCompare(b.full_name ?? ''))
+      setError(!!(dRes.error || cRes.error))
+      if (dRes.data) setItems(dRes.data as DropRow[])
+      const alumnos = new Map<string, string>()
+      for (const v of (cRes.data ?? []) as unknown as { contact_id: string; contacts: { full_name: string } | null }[])
+        if (v.contact_id && v.contacts?.full_name) alumnos.set(v.contact_id, v.contacts.full_name)
+      setContacts(
+        [...alumnos]
+          .map(([id, full_name]) => ({ id, full_name }))
+          .sort((a, b) => a.full_name.localeCompare(b.full_name, 'es'))
       )
     } catch {
-      if (sequence === loadSequence.current) toast.error('No se pudieron cargar las cancelaciones')
+      if (sequence === loadSequence.current) setError(true)
     } finally {
       if (sequence === loadSequence.current) setLoading(false)
     }
@@ -200,14 +176,15 @@ export default function DropsPage() {
 
   const visibleItems = useMemo(() => {
     const nq = normalizeText(q.trim())
-    if (!nq) return filteredItems
-    return filteredItems.filter(
+    const base = resultado === 'all' ? filteredItems : filteredItems.filter((d) => d.result === resultado)
+    if (!nq) return base
+    return base.filter(
       (d) =>
         normalizeText(d.contacts?.full_name || '').includes(nq) ||
         normalizeText(d.handler?.full_name || '').includes(nq) ||
         normalizeText(d.notes || '').includes(nq)
     )
-  }, [filteredItems, q])
+  }, [filteredItems, q, resultado])
 
   const periodFileTag = useMemo(() => {
     if (periodPreset === 'all') return 'todas'
@@ -218,26 +195,19 @@ export default function DropsPage() {
   }, [periodPreset, customFrom, customTo])
 
   const handleExportCSV = () => {
-    const headers = ['Alumno', 'Motivo', 'Tipo', 'Fecha solicitud', 'Resultado', 'Refund']
+    const headers = ['Alumno', 'Motivo', 'Tipo', 'Fecha solicitud', 'Resultado', 'Devolución']
     const rows = filteredItems.map((d) => [
       d.contacts?.full_name ?? '',
       reasonLabel(d.reason),
       typeLabel(d.type),
       d.request_date ? new Date(d.request_date).toLocaleDateString('es-ES') : '',
-      d.result,
+      resultLabel(d.result),
       d.refund_amount,
     ])
     downloadCSV(`cancelaciones_${periodFileTag}.csv`, headers, rows)
   }
 
   const kpis = useMemo(() => {
-    const now = new Date()
-    const thisMonth = filteredItems.filter((d) => {
-      if (!d.request_date) return false
-      const rd = new Date(d.request_date)
-      return rd.getFullYear() === now.getFullYear() && rd.getMonth() === now.getMonth()
-    }).length
-
     // La tasa se mide sobre las solicitudes RESUELTAS (perdida o recuperada). Dividir entre todas contaba
     // como «no recuperada» a cada solicitud todavía en proceso o pausada, y con ninguna resuelta daba un
     // 0 % que se leía como «no recuperamos ninguna» cuando todavía no hay ninguna cerrada (F18, F22).
@@ -254,17 +224,23 @@ export default function DropsPage() {
       byReason[key] = (byReason[key] || 0) + 1
     }
 
-    return { thisMonth, recoveryRate, abiertas, totalRefunds, byReason }
+    return { recoveryRate, recuperadas, perdidas, abiertas, totalRefunds, byReason }
   }, [filteredItems])
 
   const updateResult = async (id: string, result: string) => {
     const previousResult = items.find((item) => item.id === id)?.result
     setItems((prev) => prev.map((d) => (d.id === id ? { ...d, result } : d)))
     const supabase = createClient()
-    const { error } = await supabase.from('drops').update({ result }).eq('id', id).eq('tenant_id', tenantId)
-    if (error) {
+    const { data, error } = await supabase
+      .from('drops')
+      .update({ result })
+      .eq('id', id)
+      .eq('tenant_id', tenantId)
+      .select('id')
+    // Sin permiso la base de datos no da error: no cambia ninguna fila.
+    if (error || !data?.length) {
       setItems((prev) => prev.map((d) => (d.id === id ? { ...d, result: previousResult ?? d.result } : d)))
-      toast.error('No se pudo actualizar el resultado')
+      toast.error('No se ha podido cambiar el resultado')
     }
   }
 
@@ -273,6 +249,7 @@ export default function DropsPage() {
       toast.error('Selecciona un alumno')
       return
     }
+    setGuardando(true)
     const supabase = createClient()
     const { error } = await supabase.from('drops').insert({
       tenant_id: tenantId,
@@ -286,276 +263,286 @@ export default function DropsPage() {
       notes: nd.notes || null,
       created_by: sesion?.userId ?? null,
     })
+    setGuardando(false)
     if (error) {
-      toast.error('Error al crear', { description: error.message })
+      toast.error('No se ha podido guardar', { description: error.message })
       return
     }
     toast.success('Cancelación registrada')
     setShowNew(false)
-    setNd({
-      contact_id: '',
-      reason: 'impago',
-      type: 'voluntaria',
-      request_date: '',
-      retention_action: '',
-      result: 'perdida',
-      refund_amount: '',
-      notes: '',
-    })
+    setNd(NUEVA)
     load()
   }
 
+  const abrirNueva = () => {
+    setNd({ ...NUEVA, request_date: new Date().toLocaleDateString('sv-SE') })
+    setShowNew(true)
+  }
+  const motivos = REASONS.map((r) => ({ ...r, n: kpis.byReason[r.value] ?? 0 }))
+    .filter((r) => r.n > 0)
+    .sort((a, b) => b.n - a.n)
+  const total = filteredItems.length
+  const opciones = [
+    { key: 'all', label: 'Todas', n: total },
+    ...RESULTS.map((r) => ({
+      key: r.value as string,
+      label: r.label as string,
+      n: filteredItems.filter((d) => d.result === r.value).length,
+    })).filter((o) => o.n > 0 || o.key === resultado),
+  ]
+
   return (
-    <div className="p-6 space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-5 p-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
-            <UserMinus className="w-6 h-6 text-brand-400" /> Cancelaciones
-          </h1>
-          <p className="text-muted-foreground text-sm mt-1">Bajas, motivos y recuperación de solicitudes</p>
+          <h1 className="text-2xl font-bold text-foreground">Cancelaciones</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Quién pide la baja, por qué y a quién habéis recuperado</p>
         </div>
-        <div className="flex items-center gap-3">
-          <SearchBox value={q} onChange={setQ} placeholder="Buscar alumno..." className="w-64" />
-          <button
-            onClick={() => setShowNew(true)}
-            className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm bg-primary text-primary-foreground hover:bg-primary/90 whitespace-nowrap"
-          >
-            <Plus className="w-4 h-4" /> Nueva cancelación
-          </button>
-        </div>
-      </div>
-
-      {/* Filtros */}
-      <div className="rounded-lg border border-border bg-card/50 p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <span className="text-sm font-medium text-foreground">Filtros</span>
-          <div className="flex items-center gap-2">
-            {periodPreset !== 'all' && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-7 text-xs text-muted-foreground hover:text-foreground"
-                onClick={() => {
-                  setPeriodPreset('all')
-                  setCustomFrom('')
-                  setCustomTo('')
-                }}
-              >
-                <X className="w-3.5 h-3.5 mr-1" />
-                Limpiar filtros
-              </Button>
-            )}
-            <Button variant="outline" size="sm" className="h-7 text-xs" onClick={handleExportCSV}>
-              <Download className="w-3.5 h-3.5 mr-1" />
-              Exportar CSV
-            </Button>
-          </div>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-          <div className="space-y-1.5">
-            <Label className="text-xs text-muted-foreground">Periodo</Label>
-            <Select value={periodPreset} onValueChange={(v) => setPeriodPreset(v as PeriodPreset)}>
-              <SelectTrigger className="bg-muted border-border h-9">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent className="bg-card border-border">
-                {PERIOD_PRESETS_STANDARD.map((p) => (
-                  <SelectItem key={p} value={p}>
-                    {PERIOD_LABELS[p]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
+        <div className="flex flex-wrap items-center gap-2">
+          <Select value={periodPreset} onValueChange={(v) => setPeriodPreset(v as PeriodPreset)}>
+            <SelectTrigger className="w-40" aria-label="Periodo">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {PERIOD_PRESETS_STANDARD.map((p) => (
+                <SelectItem key={p} value={p}>
+                  {PERIOD_LABELS[p]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           {periodPreset === 'custom' && (
-            <div className="space-y-1.5 sm:col-span-2">
-              <Label className="text-xs text-muted-foreground">Periodo personalizado</Label>
-              <DateRangeCalendarPopover
-                from={customFrom}
-                to={customTo}
-                onFromChange={setCustomFrom}
-                onToChange={setCustomTo}
-                className="h-9"
-              />
-            </div>
+            <DateRangeCalendarPopover
+              from={customFrom}
+              to={customTo}
+              onFromChange={setCustomFrom}
+              onToChange={setCustomTo}
+              className="h-9"
+            />
           )}
+          <Button onClick={abrirNueva}>
+            <Plus /> Nueva cancelación
+          </Button>
+          <MenuFila
+            etiqueta="Más opciones"
+            acciones={[total > 0 && { texto: 'Descargar en CSV', onClick: handleExportCSV }]}
+          />
         </div>
       </div>
 
-      {loading ? (
+      {error && (
+        <div role="alert">
+          <Aviso
+            titulo="No se han podido cargar las cancelaciones"
+            accion={
+              <Button variant="outline" onClick={() => void load()}>
+                Reintentar
+              </Button>
+            }
+          >
+            {items.length ? 'Ves lo último que se cargó.' : 'Puede haberlas aunque no salgan aquí.'}
+          </Aviso>
+        </div>
+      )}
+
+      {loading && !items.length ? (
         <Skeleton className="h-64" />
+      ) : total === 0 ? (
+        !error && (
+          <PrimerPaso titulo={items.length ? 'Ninguna cancelación en este periodo' : 'Todavía no hay cancelaciones'}>
+            {items.length
+              ? 'Cambia el periodo para ver las anteriores.'
+              : 'Cuando alguien pida la baja, apúntalo aquí con el motivo: verás qué se repite.'}
+          </PrimerPaso>
+        )
       ) : (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-            <div className="bg-card/50 border border-border rounded-lg p-4">
-              <p className="text-xs text-muted-foreground">Bajas este mes</p>
-              <p className="text-2xl font-bold text-foreground mt-1">{kpis.thisMonth}</p>
-            </div>
-            <div className="bg-card/50 border border-border rounded-lg p-4">
-              <p className="text-xs text-muted-foreground">Tasa de recuperación</p>
-              <p className="text-2xl font-bold text-emerald-400 mt-1">{formatPercent(kpis.recoveryRate.valor, 1)}</p>
-              <p className="text-3xs text-muted-foreground mt-1">
-                {detalleMuestra(kpis.recoveryRate)} resueltas
-                {kpis.abiertas > 0 ? ` · ${kpis.abiertas} sin cerrar` : ''}
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Tarjeta titulo="Por qué se van" nota={total === 1 ? '1 solicitud' : `${total} solicitudes`}>
+              <ul className="mt-4 space-y-3">
+                {motivos.map((m) => (
+                  <BarraFila key={m.value} etiqueta={m.label} pct={(m.n / total) * 100}>
+                    <span className="font-medium text-foreground">{m.n}</span> · {formatPercent((m.n / total) * 100, 0)}
+                  </BarraFila>
+                ))}
+              </ul>
+            </Tarjeta>
+            <Tarjeta
+              titulo="A cuántas habéis recuperado"
+              nota={kpis.abiertas > 0 ? `${kpis.abiertas} sin cerrar` : 'Todas cerradas'}
+            >
+              <p className="mt-3 text-3xl font-bold tabular-nums text-foreground">
+                {formatPercent(kpis.recoveryRate.valor, 0)}
               </p>
-            </div>
-            <div className="bg-card/50 border border-border rounded-lg p-4">
-              <p className="text-xs text-muted-foreground">Total refunds</p>
-              <p className="text-2xl font-bold text-red-400 mt-1">{formatCurrency(kpis.totalRefunds)}</p>
-            </div>
-            <div className="bg-card/50 border border-border rounded-lg p-4">
-              <p className="text-xs text-muted-foreground mb-1">Desglose por motivo</p>
-              <div className="space-y-0.5">
-                {REASONS.map((r) =>
-                  kpis.byReason[r.value] ? (
-                    <div key={r.value} className="flex items-center justify-between text-xs">
-                      <span className="text-muted-foreground">{r.label}</span>
-                      <span className="text-foreground font-medium">{kpis.byReason[r.value]}</span>
-                    </div>
-                  ) : null
-                )}
-                {Object.keys(kpis.byReason).length === 0 && <p className="text-xs text-muted-foreground">—</p>}
-              </div>
-            </div>
+              <p className="text-xs text-muted-foreground">
+                {kpis.recoveryRate.valor === null
+                  ? 'Aún no hay ninguna cerrada'
+                  : `${kpis.recuperadas} recuperadas y ${kpis.perdidas} perdidas`}
+              </p>
+              <p className="mt-4 border-t border-border/60 pt-3 text-sm text-muted-foreground">
+                Dinero devuelto:{' '}
+                <span className="font-medium tabular-nums text-foreground">{formatCurrency(kpis.totalRefunds)}</span>
+              </p>
+            </Tarjeta>
           </div>
 
-          <div className="bg-card/50 border border-border rounded-lg overflow-hidden">
-            <table className="w-full text-sm">
-              <thead className="bg-card text-muted-foreground text-xs uppercase">
-                <tr>
-                  <th className="text-left px-4 py-3">Alumno</th>
-                  <th className="text-left px-4 py-3">Motivo</th>
-                  <th className="text-left px-4 py-3">Tipo</th>
-                  <th className="text-left px-4 py-3">Fecha solicitud</th>
-                  <th className="text-left px-4 py-3">Resultado</th>
-                  <th className="text-left px-4 py-3">Refund</th>
-                </tr>
-              </thead>
-              <tbody>
-                {visibleItems.map((d) => (
-                  <tr key={d.id} className="border-t border-border hover:bg-card/60">
-                    <td className="px-4 py-3 text-foreground">{d.contacts?.full_name || '—'}</td>
-                    <td className="px-4 py-3">
-                      <span className="text-xs px-2 py-1 rounded bg-muted text-foreground border border-border">
-                        {reasonLabel(d.reason)}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-muted-foreground">{typeLabel(d.type)}</td>
-                    <td className="px-4 py-3 text-muted-foreground">{formatDate(d.request_date)}</td>
-                    <td className="px-4 py-3">
-                      <select
-                        value={d.result}
-                        onChange={(e) => updateResult(d.id, e.target.value)}
-                        className={`text-xs rounded border px-2 py-1 bg-transparent ${resultBadgeClass(d.result)}`}
-                      >
-                        {RESULTS.map((r) => (
-                          <option key={r.value} value={r.value} className="bg-card text-foreground">
-                            {r.label}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                    <td className="px-4 py-3 text-foreground">{formatCurrency(d.refund_amount)}</td>
-                  </tr>
-                ))}
-                {visibleItems.length === 0 && (
-                  <tr>
-                    <td colSpan={6} className="px-4 py-10 text-center text-muted-foreground text-sm">
-                      No hay cancelaciones registradas.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Chips etiqueta="Filtrar por resultado" opciones={opciones} valor={resultado} onCambio={setResultado} />
+            <SearchBox value={q} onChange={setQ} placeholder="Buscar alumno…" className="w-full sm:w-64" />
           </div>
+          <Tabla columnas={['Alumno', 'Motivo', 'Resultado', 'Devuelto', '']} minimo="min-w-[700px]">
+            {!visibleItems.length && <FilaVacia columnas={5}>Ninguna coincide con los filtros.</FilaVacia>}
+            {visibleItems.map((d) => {
+              const ficha = `/${tenant}/crm/contactos/${d.contact_id}`
+              return (
+                <FilaFicha key={d.id} href={ficha}>
+                  <td className="max-w-64 p-3">
+                    <Persona
+                      href={ficha}
+                      nombre={d.contacts?.full_name || 'Sin nombre'}
+                      detalle={formatDate(d.request_date ?? d.created_at)}
+                    />
+                  </td>
+                  <td className="max-w-72 p-3">
+                    {reasonLabel(d.reason)}
+                    <span className="block truncate text-xs text-muted-foreground">{d.notes || typeLabel(d.type)}</span>
+                  </td>
+                  <td className="p-3">
+                    <Estado tono={TONO_RESULTADO[d.result] ?? 'gris'}>{resultLabel(d.result)}</Estado>
+                  </td>
+                  <td className="p-3 tabular-nums">{d.refund_amount ? formatCurrency(d.refund_amount) : '—'}</td>
+                  <td className="p-3">
+                    <div className="flex justify-end">
+                      <MenuFila
+                        etiqueta={`Cambiar el resultado de ${d.contacts?.full_name ?? 'esta cancelación'}`}
+                        acciones={RESULTS.filter((r) => r.value !== d.result).map((r) => ({
+                          texto: `Pasar a «${r.label}»`,
+                          onClick: () => void updateResult(d.id, r.value),
+                        }))}
+                      />
+                    </div>
+                  </td>
+                </FilaFicha>
+              )
+            })}
+          </Tabla>
         </>
       )}
 
-      {showNew && (
-        <Dialog open={showNew} onOpenChange={setShowNew}>
-          <DialogContent className="w-full max-w-md gap-3">
-            <DialogHeader>
-              <DialogTitle>Nueva cancelación</DialogTitle>
-            </DialogHeader>
-            <select
-              value={nd.contact_id}
-              onChange={(e) => setNd({ ...nd, contact_id: e.target.value })}
-              className={cls}
-            >
-              <option value="">— alumno —</option>
-              {contacts.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.full_name}
-                </option>
-              ))}
-            </select>
-            <div className="grid grid-cols-2 gap-3">
-              <select value={nd.reason} onChange={(e) => setNd({ ...nd, reason: e.target.value })} className={cls}>
-                {REASONS.map((r) => (
-                  <option key={r.value} value={r.value}>
-                    {r.label}
-                  </option>
-                ))}
-              </select>
-              <select value={nd.type} onChange={(e) => setNd({ ...nd, type: e.target.value })} className={cls}>
-                {TYPES.map((t) => (
-                  <option key={t.value} value={t.value}>
-                    {t.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <input
+      <Dialog open={showNew} onOpenChange={(o) => !guardando && setShowNew(o)}>
+        <DialogContent className="max-h-[88vh] w-full max-w-md overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Nueva cancelación</DialogTitle>
+          </DialogHeader>
+          <Campo etiqueta="Alumno">
+            <Elegir
+              etiqueta="Alumno"
+              valor={nd.contact_id}
+              onCambio={(v) => setNd({ ...nd, contact_id: v })}
+              opciones={contacts.map((c) => ({ value: c.id, label: c.full_name }))}
+            />
+          </Campo>
+          <div className="grid grid-cols-2 gap-3">
+            <Campo etiqueta="Motivo">
+              <Elegir
+                etiqueta="Motivo"
+                valor={nd.reason}
+                onCambio={(v) => setNd({ ...nd, reason: v })}
+                opciones={REASONS}
+              />
+            </Campo>
+            <Campo etiqueta="Tipo">
+              <Elegir etiqueta="Tipo" valor={nd.type} onCambio={(v) => setNd({ ...nd, type: v })} opciones={TYPES} />
+            </Campo>
+            <Campo etiqueta="Cuándo lo pidió" id="baja-fecha">
+              <Input
+                id="baja-fecha"
                 type="date"
                 value={nd.request_date}
                 onChange={(e) => setNd({ ...nd, request_date: e.target.value })}
-                className={cls}
               />
-              <select value={nd.result} onChange={(e) => setNd({ ...nd, result: e.target.value })} className={cls}>
-                {RESULTS.map((r) => (
-                  <option key={r.value} value={r.value}>
-                    {r.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <input
+            </Campo>
+            <Campo etiqueta="Cómo está">
+              <Elegir
+                etiqueta="Cómo está"
+                valor={nd.result}
+                onCambio={(v) => setNd({ ...nd, result: v })}
+                opciones={RESULTS}
+              />
+            </Campo>
+          </div>
+          <Campo etiqueta="Qué habéis hecho para que se quede (opcional)" id="baja-accion">
+            <Input
+              id="baja-accion"
               value={nd.retention_action}
               onChange={(e) => setNd({ ...nd, retention_action: e.target.value })}
-              placeholder="Acción de retención"
-              className={cls}
             />
-            <input
+          </Campo>
+          <Campo etiqueta="Dinero devuelto, en euros (opcional)" id="baja-importe">
+            <Input
+              id="baja-importe"
               type="number"
+              min={0}
               step="0.01"
               value={nd.refund_amount}
               onChange={(e) => setNd({ ...nd, refund_amount: e.target.value })}
-              placeholder="Importe refund (€)"
-              className={cls}
             />
-            <textarea
+            <p className="text-xs text-muted-foreground">Aquí solo se apunta: no devuelve el dinero.</p>
+          </Campo>
+          <Campo etiqueta="Notas (opcional)" id="baja-notas">
+            <Textarea
+              id="baja-notas"
+              rows={2}
               value={nd.notes}
               onChange={(e) => setNd({ ...nd, notes: e.target.value })}
-              rows={2}
-              placeholder="Notas"
-              className={cls}
             />
-            <div className="flex justify-end gap-2 pt-1">
-              <button onClick={() => setShowNew(false)} className="px-3 py-2 text-sm text-muted-foreground">
-                Cancelar
-              </button>
-              <button onClick={create} className="px-3 py-2 text-sm bg-primary text-primary-foreground rounded-lg">
-                Crear
-              </button>
-            </div>
-          </DialogContent>
-        </Dialog>
-      )}
+          </Campo>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setShowNew(false)} disabled={guardando}>
+              Cancelar
+            </Button>
+            <Button onClick={() => void create()} disabled={guardando}>
+              Guardar
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
 
-const cls =
-  'w-full bg-muted border border-border rounded-lg p-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-brand-500'
+function Campo({ etiqueta, id, children }: { etiqueta: string; id?: string; children: ReactNode }) {
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={id}>{etiqueta}</Label>
+      {children}
+    </div>
+  )
+}
+
+function Elegir({
+  etiqueta,
+  valor,
+  onCambio,
+  opciones,
+}: {
+  etiqueta: string
+  valor: string
+  onCambio: (v: string) => void
+  opciones: readonly { value: string; label: string }[]
+}) {
+  return (
+    <Select value={valor} onValueChange={onCambio}>
+      <SelectTrigger aria-label={etiqueta}>
+        <SelectValue placeholder="Elige" />
+      </SelectTrigger>
+      <SelectContent>
+        {opciones.map((o) => (
+          <SelectItem key={o.value} value={o.value}>
+            {o.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
