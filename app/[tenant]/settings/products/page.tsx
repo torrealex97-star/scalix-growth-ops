@@ -8,13 +8,14 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Plus, ChevronDown, ChevronRight, Edit2, Loader2, Package } from 'lucide-react'
-import { formatCurrency } from '@/lib/utils'
+import { Plus, ChevronDown, Loader2 } from 'lucide-react'
+import { cn, formatCurrency, formatNumber } from '@/lib/utils'
 import { toast } from 'sonner'
 import type { Product, PaymentPlan } from '@/lib/types/database'
 import { ProductExtrasManager } from '@/components/settings/ProductExtrasManager'
+import { Estado, FilaVacia, MenuFila, Tabla, sinDecimales } from '@/components/cobros/tabla'
+import { Plegado } from '@/components/marketing/graficas'
 import { useTenantId } from '@/lib/tenant-context'
 
 type ProductWithPlans = Product & { payment_plans: PaymentPlan[] }
@@ -23,6 +24,7 @@ export default function ProductsPage() {
   const tenantId = useTenantId()
   const [products, setProducts] = useState<ProductWithPlans[]>([])
   const [loading, setLoading] = useState(true)
+  const [fallo, setFallo] = useState<string | null>(null)
   const [expandedProduct, setExpandedProduct] = useState<string | null>(null)
   const [productDialog, setProductDialog] = useState(false)
   const [planDialog, setPlanDialog] = useState(false)
@@ -54,9 +56,8 @@ export default function ProductsPage() {
       .eq('tenant_id', tenantId)
       .order('name')
 
-    if (error) {
-      toast.error('Error al cargar productos')
-    } else {
+    setFallo(error?.message ?? null)
+    if (!error) {
       setProducts((data ?? []) as ProductWithPlans[])
     }
     setLoading(false)
@@ -168,8 +169,7 @@ export default function ProductsPage() {
       // % de coste de plataforma/pasarela sobre lo cobrado: referencia pública de la
       // comisión de plataforma para ventas manuales (base neta del motor de comisiones).
       fee_percent: planFeePercent.trim() === '' ? 0 : Math.min(100, Math.max(0, parseFloat(planFeePercent) || 0)),
-      sort_order: parseInt(planSortOrder),
-      is_active: true,
+      sort_order: parseInt(planSortOrder) || 0,
     }
 
     if (editingPlan) {
@@ -179,19 +179,21 @@ export default function ProductsPage() {
         .eq('id', editingPlan.id)
         .eq('tenant_id', tenantId)
       if (error) {
-        toast.error('Error al actualizar plan')
+        toast.error('No se pudo guardar la forma de pago')
         setSubmitting(false)
         return
       }
-      toast.success('Plan actualizado')
+      toast.success('Forma de pago actualizada')
     } else {
-      const { error } = await supabase.from('payment_plans').insert({ ...payload, tenant_id: tenantId })
+      const { error } = await supabase
+        .from('payment_plans')
+        .insert({ ...payload, is_active: true, tenant_id: tenantId })
       if (error) {
-        toast.error('Error al crear plan', { description: error.message })
+        toast.error('No se pudo crear la forma de pago', { description: error.message })
         setSubmitting(false)
         return
       }
-      toast.success('Plan creado')
+      toast.success('Forma de pago creada')
     }
 
     setSubmitting(false)
@@ -223,145 +225,173 @@ export default function ProductsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-foreground">Productos</h1>
-          <p className="text-muted-foreground text-sm mt-1">Gestiona los productos y planes de pago</p>
+          <p className="text-muted-foreground text-sm mt-1">Qué vendes, a qué precio y en cuántos pagos</p>
         </div>
         <Button onClick={openNewProduct}>
-          <Plus className="w-4 h-4 mr-2" />
-          Nuevo Producto
+          <Plus /> Nuevo producto
         </Button>
       </div>
 
-      <ProductExtrasManager />
-
       {loading ? (
-        <div className="space-y-3">
-          {[...Array(3)].map((_, i) => (
-            <Skeleton key={i} className="h-16" />
-          ))}
+        <Skeleton className="h-48" />
+      ) : fallo ? (
+        <div className="rounded-lg border border-border p-8 text-center text-sm" role="alert">
+          <p>No se han podido cargar los productos.</p>
+          <p className="mt-1 text-xs text-muted-foreground">{fallo}</p>
+          <button type="button" onClick={() => void fetchData()} className="mt-3 text-brand-400 hover:underline">
+            Reintentar
+          </button>
         </div>
       ) : products.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-20 text-center">
-          <Package className="w-12 h-12 text-muted-foreground mb-4" />
-          <h3 className="text-lg font-medium text-foreground mb-2">No hay productos</h3>
-          <Button onClick={openNewProduct}>
-            <Plus className="w-4 h-4 mr-2" />
-            Nuevo Producto
-          </Button>
+        <div className="rounded-lg border border-border p-10 text-center text-sm text-muted-foreground">
+          Todavía no hay productos. Crea el primero para poder registrar ventas.
         </div>
       ) : (
         <div className="space-y-3">
-          {products.map((product) => (
-            <div key={product.id} className="dashboard-card overflow-hidden">
-              <div
-                className="flex items-center gap-3 px-5 py-4 cursor-pointer hover:bg-muted/50 transition-colors"
-                onClick={() => setExpandedProduct(expandedProduct === product.id ? null : product.id)}
-              >
-                <div className="text-muted-foreground">
-                  {expandedProduct === product.id ? (
-                    <ChevronDown className="w-4 h-4" />
-                  ) : (
-                    <ChevronRight className="w-4 h-4" />
-                  )}
-                </div>
-                <div className="flex-1">
-                  <p className="font-medium text-foreground">{product.name}</p>
-                  {product.description && <p className="text-xs text-muted-foreground mt-0.5">{product.description}</p>}
-                </div>
-                <div className="flex items-center gap-2">
-                  <Badge variant={product.is_active ? 'success' : 'secondary'}>
-                    {product.is_active ? 'Activo' : 'Inactivo'}
-                  </Badge>
-                  <span className="text-xs text-muted-foreground">
-                    {product.duration_months ? `${product.duration_months} meses` : '—'}
-                  </span>
-                  <span className="text-xs text-muted-foreground">{product.payment_plans?.length ?? 0} planes</span>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-7 w-7 text-muted-foreground hover:text-foreground"
-                    aria-label={`Editar producto ${product.name}`}
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      openEditProduct(product)
-                    }}
+          {products.map((product) => {
+            const abierto = expandedProduct === product.id
+            const planes = [...(product.payment_plans ?? [])].sort(
+              (a, b) => Number(b.is_active) - Number(a.is_active) || a.sort_order - b.sort_order
+            )
+            const activos = planes.filter((pl) => pl.is_active)
+            const precios = activos.map((pl) => Number(pl.gross_price))
+            const desde = Math.min(...precios)
+            const hasta = Math.max(...precios)
+            const precio =
+              precios.length > 0 &&
+              (desde === hasta ? sinDecimales(desde) : `${sinDecimales(desde)} – ${sinDecimales(hasta)}`)
+            return (
+              <section key={product.id} className="overflow-hidden rounded-lg border border-border">
+                <div className="flex items-center gap-3 pr-3 hover:bg-card/60">
+                  <button
+                    type="button"
+                    aria-expanded={abierto}
+                    onClick={() => setExpandedProduct(abierto ? null : product.id)}
+                    className="flex min-w-0 flex-1 items-center gap-3 p-4 text-left"
                   >
-                    <Edit2 className="w-3.5 h-3.5" />
-                  </Button>
+                    <ChevronDown
+                      className={cn(
+                        'h-4 w-4 shrink-0 text-muted-foreground transition-transform',
+                        abierto && 'rotate-180'
+                      )}
+                      aria-hidden
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium">{product.name}</span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {[
+                          product.duration_months && `${formatNumber(product.duration_months)} meses`,
+                          activos.length === 1 ? '1 forma de pago' : `${formatNumber(activos.length)} formas de pago`,
+                          product.description,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </span>
+                      {precio && <span className="mt-1 block text-sm tabular-nums sm:hidden">{precio}</span>}
+                    </span>
+                    {precio && <span className="hidden shrink-0 font-medium tabular-nums sm:block">{precio}</span>}
+                  </button>
+                  {!product.is_active && <Estado tono="gris">No se vende</Estado>}
+                  <MenuFila
+                    etiqueta={`Acciones de ${product.name}`}
+                    acciones={[
+                      { texto: 'Editar', onClick: () => openEditProduct(product) },
+                      { texto: 'Añadir forma de pago', onClick: () => openNewPlan(product.id) },
+                      {
+                        texto: product.is_active ? 'Dejar de vender' : 'Volver a vender',
+                        onClick: () => void toggleProductActive(product),
+                      },
+                    ]}
+                  />
                 </div>
-              </div>
 
-              {expandedProduct === product.id && (
-                <div className="border-t border-border px-5 py-4">
-                  <div className="flex justify-between items-center mb-3">
-                    <p className="text-sm font-medium text-muted-foreground">Planes de Pago</p>
+                {abierto && (
+                  <div className="space-y-3 border-t border-border p-4">
+                    <Tabla
+                      columnas={[
+                        'Forma de pago',
+                        'Precio',
+                        'Pagos',
+                        'Comisión de la plataforma',
+                        'Comisiona sobre',
+                        '',
+                      ]}
+                      minimo="min-w-[720px]"
+                    >
+                      {!planes.length && (
+                        <FilaVacia columnas={6}>Sin formas de pago: este producto aún no se puede vender.</FilaVacia>
+                      )}
+                      {planes.map((plan) => (
+                        <tr
+                          key={plan.id}
+                          className={cn(
+                            'border-b border-border/50 last:border-0',
+                            !plan.is_active && 'text-muted-foreground'
+                          )}
+                        >
+                          <td className="p-3">
+                            <button
+                              type="button"
+                              onClick={() => openEditPlan(plan)}
+                              className="text-left font-medium hover:text-brand-400"
+                            >
+                              {plan.name}
+                            </button>
+                            <span className="ml-2">{!plan.is_active && <Estado tono="gris">Apagada</Estado>}</span>
+                            {plan.financing_provider && (
+                              <span className="block text-xs text-muted-foreground">{plan.financing_provider}</span>
+                            )}
+                          </td>
+                          <td className="p-3 font-medium tabular-nums">{formatCurrency(plan.gross_price)}</td>
+                          <td className="p-3 tabular-nums">{formatNumber(plan.number_of_payments)}</td>
+                          <td className="p-3 tabular-nums text-muted-foreground">
+                            {(plan.fee_percent ?? 0) > 0
+                              ? `${formatNumber(Number(plan.fee_percent))} %`
+                              : 'Sin indicar'}
+                          </td>
+                          <td className="p-3 tabular-nums text-muted-foreground">
+                            {formatNumber(Number(plan.cash_collection_ratio) * 100)} % de lo cobrado
+                          </td>
+                          <td className="p-3">
+                            <div className="flex justify-end">
+                              <MenuFila
+                                etiqueta={`Acciones de ${plan.name}`}
+                                acciones={[
+                                  { texto: 'Editar', onClick: () => openEditPlan(plan) },
+                                  {
+                                    texto: plan.is_active ? 'Apagar' : 'Encender',
+                                    onClick: () => void togglePlanActive(plan),
+                                  },
+                                ]}
+                              />
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </Tabla>
                     <Button size="sm" variant="outline" onClick={() => openNewPlan(product.id)}>
-                      <Plus className="w-3 h-3 mr-1" />
-                      Nuevo Plan
+                      <Plus /> Añadir forma de pago
                     </Button>
                   </div>
-
-                  {!product.payment_plans || product.payment_plans.length === 0 ? (
-                    <p className="text-muted-foreground text-sm">No hay planes de pago</p>
-                  ) : (
-                    <div className="space-y-2">
-                      {product.payment_plans.map((plan) => (
-                        <div
-                          key={plan.id}
-                          className={`flex items-center gap-3 p-3 rounded-lg border ${
-                            plan.is_active ? 'bg-muted border-border' : 'bg-card border-border opacity-60'
-                          }`}
-                        >
-                          <div className="flex-1">
-                            <p className="text-sm font-medium text-foreground">{plan.name}</p>
-                            <p className="text-xs text-muted-foreground">
-                              {formatCurrency(plan.gross_price)} — {plan.number_of_payments} pago
-                              {plan.number_of_payments > 1 ? 's' : ''}
-                              {plan.financing_provider && ` — ${plan.financing_provider}`}
-                            </p>
-                          </div>
-                          <span className="text-xs text-muted-foreground">ratio: {plan.cash_collection_ratio}</span>
-                          <span className="text-xs text-muted-foreground">
-                            comisión plataforma: {(plan.fee_percent ?? 0) > 0 ? `${plan.fee_percent}%` : '—'}
-                          </span>
-                          <div className="flex gap-1">
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-7 w-7 text-muted-foreground hover:text-foreground"
-                              onClick={() => togglePlanActive(plan)}
-                              title={plan.is_active ? 'Desactivar' : 'Activar'}
-                            >
-                              <span className="text-xs">{plan.is_active ? 'OFF' : 'ON'}</span>
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-7 w-7 text-muted-foreground hover:text-foreground"
-                              aria-label={`Editar plan ${plan.name}`}
-                              onClick={() => openEditPlan(plan)}
-                            >
-                              <Edit2 className="w-3.5 h-3.5" />
-                            </Button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          ))}
+                )}
+              </section>
+            )
+          })}
         </div>
       )}
+
+      <Plegado titulo="Extras y bonus" resumen="lo que se puede añadir a una venta">
+        <ProductExtrasManager />
+      </Plegado>
 
       {/* Product Dialog */}
       <Dialog open={productDialog} onOpenChange={setProductDialog}>
         <DialogContent className="bg-card border-border text-foreground max-w-md">
           <DialogHeader>
-            <DialogTitle>{editingProduct ? 'Editar Producto' : 'Nuevo Producto'}</DialogTitle>
+            <DialogTitle>{editingProduct ? 'Editar producto' : 'Nuevo producto'}</DialogTitle>
           </DialogHeader>
           <div className="space-y-4 mt-2">
             <div className="space-y-2">
@@ -373,7 +403,7 @@ export default function ProductsPage() {
               />
             </div>
             <div className="space-y-2">
-              <Label>Descripcion</Label>
+              <Label>Descripción</Label>
               <Textarea
                 value={productDesc}
                 onChange={(e) => setProductDesc(e.target.value)}
@@ -407,7 +437,7 @@ export default function ProductsPage() {
       <Dialog open={planDialog} onOpenChange={setPlanDialog}>
         <DialogContent className="bg-card border-border text-foreground max-w-md">
           <DialogHeader>
-            <DialogTitle>{editingPlan ? 'Editar Plan' : 'Nuevo Plan de Pago'}</DialogTitle>
+            <DialogTitle>{editingPlan ? 'Editar forma de pago' : 'Nueva forma de pago'}</DialogTitle>
           </DialogHeader>
           <div className="space-y-4 mt-2">
             <div className="grid grid-cols-2 gap-3">
@@ -421,7 +451,7 @@ export default function ProductsPage() {
                 />
               </div>
               <div className="space-y-2">
-                <Label>Codigo</Label>
+                <Label>Código interno</Label>
                 <Input
                   value={planCode}
                   onChange={(e) => setPlanCode(e.target.value)}
@@ -432,7 +462,7 @@ export default function ProductsPage() {
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-2">
-                <Label>Precio bruto *</Label>
+                <Label>Precio total *</Label>
                 <Input
                   type="number"
                   min="0"
@@ -443,7 +473,7 @@ export default function ProductsPage() {
                 />
               </div>
               <div className="space-y-2">
-                <Label>Nro pagos</Label>
+                <Label>Número de pagos</Label>
                 <Input
                   type="number"
                   min="1"
@@ -455,7 +485,7 @@ export default function ProductsPage() {
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-2">
-                <Label>Proveedor financiacion</Label>
+                <Label>Financiera</Label>
                 <Input
                   value={planProvider}
                   onChange={(e) => setPlanProvider(e.target.value)}
@@ -464,7 +494,7 @@ export default function ProductsPage() {
                 />
               </div>
               <div className="space-y-2">
-                <Label>Ratio comisionable (0-1)</Label>
+                <Label>Parte que comisiona (0 a 1)</Label>
                 <Input
                   type="number"
                   min="0"
@@ -478,7 +508,7 @@ export default function ProductsPage() {
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-2">
-                <Label>Orden</Label>
+                <Label>Posición en la lista</Label>
                 <Input
                   type="number"
                   min="0"
@@ -499,7 +529,8 @@ export default function ProductsPage() {
                   className="bg-muted border-border"
                 />
                 <p className="text-xs text-muted-foreground">
-                  % que se lleva la pasarela. Se descuenta de la base de comisión del equipo en cobros manuales.
+                  Lo que se queda la plataforma de pago. Se resta antes de calcular la comisión del equipo en los cobros
+                  apuntados a mano.
                 </p>
               </div>
             </div>

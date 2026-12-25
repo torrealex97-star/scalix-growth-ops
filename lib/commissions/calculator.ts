@@ -69,6 +69,9 @@ function pickRuleFromPool(
   return below[0] ?? cashPool[0]
 }
 
+/** Lo que se paga cuando no hay ninguna regla que aplique. Se enseña en Reglas de comisión para que no sorprenda. */
+export const PORCENTAJE_SIN_REGLA = { setter: 5, closer: 10 } as const
+
 export function calculateCommissionsForCollection(
   // La subcuenta va PRIMERO y es obligatoria: `commissions.tenant_id` es NOT NULL, así que una fila
   // sin él no se puede insertar. Antes no se estampaba y el insert fallaba siempre (en silencio).
@@ -126,7 +129,7 @@ export function calculateCommissionsForCollection(
   // Setter commission
   if (sale.setter_id && !noComisionan?.has(sale.setter_id)) {
     const rule = getRule('setter', sale.setter_id)
-    const percent = rule?.percent ?? 5
+    const percent = rule?.percent ?? PORCENTAJE_SIN_REGLA.setter
     commissions.push({
       tenant_id: tenantId,
       sale_id: sale.id,
@@ -148,7 +151,7 @@ export function calculateCommissionsForCollection(
   // Closer commission
   if (sale.closer_id && !noComisionan?.has(sale.closer_id)) {
     const rule = getRule('closer', sale.closer_id)
-    const percent = rule?.percent ?? 10
+    const percent = rule?.percent ?? PORCENTAJE_SIN_REGLA.closer
     commissions.push({
       tenant_id: tenantId,
       sale_id: sale.id,

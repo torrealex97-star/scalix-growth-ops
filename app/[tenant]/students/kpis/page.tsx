@@ -1,26 +1,13 @@
 'use client'
 
-import { KPICard } from '@/components/os/DashboardKPICard'
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { toast } from 'sonner'
-import {
-  AlertTriangle,
-  ArrowDown,
-  ArrowLeft,
-  ArrowUp,
-  BarChart3,
-  CheckCircle2,
-  CircleDashed,
-  Download,
-  Gift,
-  Info,
-  Plug,
-  RefreshCw,
-  Star,
-  Users,
-  Wallet,
-} from 'lucide-react'
+import { ArrowDown, ArrowUp, Download, RefreshCw } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Estado, FilaFicha, MenuFila, Persona, TONO, Tabla, type Tono } from '@/components/cobros/tabla'
+import { Aviso, BarraFila, Plegado, PrimerPaso, Tarjeta } from '@/components/marketing/graficas'
+import { formatCurrency } from '@/lib/utils'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTenant } from '@/lib/tenant-context'
 import {
@@ -40,19 +27,12 @@ type RespuestaPanel = {
   total_alumnos: number
 }
 
-const CLASE_BOTON =
-  'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-brand-500/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-9'
-const CLASE_BOTON_PRIMARIO =
-  'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-9'
-const CLASE_BOTON_ICONO =
-  'inline-flex h-11 w-11 items-center justify-center rounded-md border border-border bg-card text-foreground transition-colors hover:border-brand-500/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 disabled:cursor-not-allowed disabled:opacity-40 sm:h-9 sm:w-9'
-
-const CLASE_ESTADO: Record<EstadoConectorOrigen, string> = {
-  conectado: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300',
-  credenciales: 'border-sky-500/40 bg-sky-500/10 text-sky-300',
-  incompleto: 'border-amber-500/40 bg-amber-500/10 text-amber-300',
-  sin_conexion: 'border-border bg-muted text-muted-foreground',
-  manual: 'border-brand-500/40 bg-brand-500/10 text-brand-300',
+const TONO_ESTADO: Record<EstadoConectorOrigen, Tono> = {
+  conectado: 'verde',
+  credenciales: 'gris',
+  incompleto: 'ambar',
+  sin_conexion: 'gris',
+  manual: 'gris',
 }
 
 const numero = (v: number | null, decimales = 2) =>
@@ -63,22 +43,31 @@ const porcentaje = (v: number | null) =>
 
 const media = (v: number | null) => (v === null ? null : `${numero(v, 2)} / 5`)
 
+const cuantos = (n: number, uno: string, varios: string) => (n === 0 ? null : `${n} ${n === 1 ? uno : varios}`)
+
 function CargandoPanel() {
   return (
-    <div className="space-y-6" aria-busy="true" aria-label="Cargando panel de KPIs">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {Array.from({ length: 8 }).map((_, i) => (
-          <div key={i} className="rounded-xl border border-border bg-card p-4">
-            <Skeleton className="h-3 w-24" />
-            <Skeleton className="mt-3 h-7 w-20" />
-            <Skeleton className="mt-2 h-3 w-32" />
-          </div>
-        ))}
+    <div className="space-y-5" aria-busy="true" aria-label="Cargando panel de KPIs">
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Skeleton className="h-64 rounded-xl" />
+        <Skeleton className="h-64 rounded-xl" />
       </div>
-      <div className="rounded-xl border border-border bg-card p-4">
-        <Skeleton className="h-4 w-40" />
-        <Skeleton className="mt-4 h-40 w-full" />
-      </div>
+      <Skeleton className="h-40 rounded-xl" />
+    </div>
+  )
+}
+
+/** Una nota con cuántas opiniones la sostienen. Sin opiniones no hay nota: no es un cero. */
+function Nota({ texto, valor, base }: { texto: string; valor: string | null; base: string | null }) {
+  return (
+    <div className="flex items-baseline gap-3 text-sm">
+      <dt>
+        {texto}
+        {base && <span className="ml-2 text-xs text-muted-foreground">{base}</span>}
+      </dt>
+      <dd className={`ml-auto tabular-nums ${valor === null ? 'text-muted-foreground' : 'font-semibold'}`}>
+        {valor ?? 'Sin datos'}
+      </dd>
     </div>
   )
 }
@@ -198,50 +187,53 @@ export default function KpisCohortePage() {
 
   const fila = datos?.filas.find((f) => f.clave === seleccion) ?? null
 
+  const camino = fila
+    ? [
+        {
+          k: 'Han entrado',
+          pct: fila.activacion,
+          n: fila.activados,
+          de: fila.con_acceso,
+          vacio: 'Sin accesos',
+        },
+        { k: 'Avanzan', pct: fila.avance, n: fila.con_avance, de: fila.alumnos },
+        { k: 'Con resultado', pct: fila.exito, n: fila.exitos, de: fila.alumnos },
+      ]
+    : []
+
   return (
-    <div className="space-y-6 p-4 sm:p-6">
+    <div className="space-y-5 p-4 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold text-foreground">
-            <BarChart3 className="h-6 w-6 shrink-0 text-brand-400" aria-hidden="true" /> KPIs por cohorte
-          </h1>
-          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            Resultado de cada programa y cohorte: activación, avance, éxito, riesgo, satisfacción, calidad, referidos e
-            ingresos. Sin base no hay porcentaje: las celdas sin datos dicen «Sin datos», no cero.
-          </p>
+          <h1 className="text-2xl font-bold text-foreground">KPIs por cohorte</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Si los alumnos entran, avanzan y consiguen resultados</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Link href={`/${tenant}/students`} className={CLASE_BOTON}>
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> Alumnos
-          </Link>
-          <button type="button" onClick={recargar} disabled={cargando} className={CLASE_BOTON}>
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            {cargando ? 'Actualizando…' : 'Actualizar'}
-          </button>
-          <button
-            type="button"
+          <Button variant="outline" onClick={recargar} disabled={cargando}>
+            <RefreshCw /> {cargando ? 'Actualizando…' : 'Actualizar'}
+          </Button>
+          <Button
+            variant="outline"
             onClick={() => descargarCsv()}
             disabled={cargando || descargando !== null || !datos || datos.filas.length === 0}
-            className={CLASE_BOTON_PRIMARIO}
           >
-            <Download className="h-3.5 w-3.5" aria-hidden="true" />
-            {descargando === 'todas' ? 'Exportando…' : 'Exportar todo (CSV)'}
-          </button>
+            <Download /> {descargando === 'todas' ? 'Exportando…' : 'Exportar todo (CSV)'}
+          </Button>
         </div>
       </div>
 
       {error && (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300"
-        >
-          <span className="flex items-start gap-2">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            {error} No se muestran KPIs a cero como si no hubiera datos.
-          </span>
-          <button type="button" onClick={recargar} className={CLASE_BOTON}>
-            Reintentar
-          </button>
+        <div role="alert">
+          <Aviso
+            titulo="No se han podido cargar los KPIs"
+            accion={
+              <Button variant="outline" onClick={recargar}>
+                Reintentar
+              </Button>
+            }
+          >
+            {error}
+          </Aviso>
         </div>
       )}
 
@@ -250,414 +242,261 @@ export default function KpisCohortePage() {
       ) : !datos ? null : (
         <>
           {datos.truncada && (
-            <div
-              role="status"
-              className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-300"
-            >
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-              La lectura se ha truncado por el límite de filas. Los KPIs pueden estar incompletos.
+            <div role="status">
+              <Aviso titulo="Puede faltar alguna cohorte">
+                Hay demasiados alumnos para leerlos todos de una vez: estas cifras pueden quedarse cortas.
+              </Aviso>
             </div>
           )}
 
           {datos.filas.length === 0 ? (
-            <div className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground">
-              Aún no hay alumnos con formación en esta subcuenta. No se muestran KPIs a cero.
-            </div>
+            <PrimerPaso
+              titulo="Aún no hay alumnos con formación"
+              accion={
+                <Button asChild>
+                  <Link href={`/${tenant}/students/formaciones`}>Ir a Formaciones y hubs</Link>
+                </Button>
+              }
+            >
+              Cuando crees la formación de tus alumnos, aquí verás qué cohortes avanzan y cuáles se quedan paradas.
+            </PrimerPaso>
           ) : (
             <>
-              <div className="flex flex-wrap items-end justify-between gap-3 rounded-xl border border-border bg-card p-4">
-                <label className="block w-full max-w-sm text-sm">
-                  <span className="text-xs font-medium text-muted-foreground">Cohorte seleccionada</span>
-                  <select
-                    value={seleccion ?? ''}
-                    onChange={(e) => setSeleccion(e.target.value)}
-                    className="mt-1 min-h-11 w-full truncate rounded-md border border-border bg-card px-2.5 py-2 text-base text-foreground focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500 sm:min-h-9 sm:text-sm"
-                  >
-                    {datos.filas.map((f) => (
-                      <option key={f.clave} value={f.clave}>
-                        {f.programa} · {f.cohorte ?? SIN_COHORTE} ({f.alumnos} {f.alumnos === 1 ? 'alumno' : 'alumnos'})
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-xs text-muted-foreground">
-                    {datos.filas.length} {datos.filas.length === 1 ? 'cohorte' : 'cohortes'} · {datos.total_alumnos}{' '}
-                    {datos.total_alumnos === 1 ? 'alumno' : 'alumnos'} · Generado{' '}
-                    {new Date(datos.generado_en).toLocaleString('es-ES')}
-                  </p>
-                  {fila && (
-                    <button
-                      type="button"
+              {fila && (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-end justify-between gap-3">
+                    <div>
+                      <h2 className="text-lg font-semibold">
+                        {fila.programa}{' '}
+                        <span className="font-normal text-muted-foreground">· {fila.cohorte ?? SIN_COHORTE}</span>
+                      </h2>
+                      <p className="text-sm text-muted-foreground">
+                        {fila.alumnos === 1 ? '1 alumno' : `${fila.alumnos} alumnos`} ·{' '}
+                        {fila.con_acceso === 1 ? '1 con acceso entregado' : `${fila.con_acceso} con acceso entregado`}
+                      </p>
+                    </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
                       onClick={() => descargarCsv(fila.clave)}
                       disabled={descargando !== null}
-                      className={CLASE_BOTON}
                     >
-                      <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                      {descargando === fila.clave ? 'Exportando…' : 'CSV de esta cohorte'}
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {fila && (
-                <>
-                  <section aria-labelledby="kpi-participacion">
-                    <h2
-                      id="kpi-participacion"
-                      className="mb-3 flex items-center gap-2 text-sm font-semibold text-foreground"
-                    >
-                      <Users className="h-4 w-4 shrink-0 text-brand-400" aria-hidden="true" />
-                      Participación y resultado · {fila.programa} · {fila.cohorte ?? SIN_COHORTE}
-                    </h2>
-                    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-                      <KPICard
-                        title="Activación"
-                        value={porcentaje(fila.activacion)}
-                        description={
-                          fila.con_acceso > 0
-                            ? `${fila.activados} de ${fila.con_acceso} con acceso entregado`
-                            : 'Sin alumnos con acceso entregado'
-                        }
-                      />
-                      <KPICard
-                        title="Avance"
-                        value={porcentaje(fila.avance)}
-                        description={`${fila.con_avance} de ${fila.alumnos} con algún hito de avance`}
-                      />
-                      <KPICard
-                        title="Éxito"
-                        value={porcentaje(fila.exito)}
-                        description={`${fila.exitos} de ${fila.alumnos} con primer resultado o etapa terminal`}
-                      />
-                      <KPICard
-                        title="En riesgo"
-                        value={porcentaje(fila.riesgo)}
-                        description={`${fila.en_riesgo} de ${fila.alumnos} con alertas de seguimiento`}
-                      />
-                      <KPICard
-                        title="Recuperación"
-                        value={porcentaje(fila.recuperacion)}
-                        description={
-                          fila.en_riesgo > 0
-                            ? `${fila.recuperados} de ${fila.en_riesgo} en riesgo con contacto «Reactivado»`
-                            : 'Sin alumnos en riesgo'
-                        }
-                      />
-                    </div>
-                  </section>
-
-                  <section aria-labelledby="kpi-calidad">
-                    <h2 id="kpi-calidad" className="mb-3 flex items-center gap-2 text-sm font-semibold text-foreground">
-                      <Star className="h-4 w-4 shrink-0 text-brand-400" aria-hidden="true" />
-                      Satisfacción y calidad
-                    </h2>
-                    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                      <KPICard
-                        title="Satisfacción"
-                        value={media(fila.satisfaccion)}
-                        description={`${fila.resenas_recibidas} ${fila.resenas_recibidas === 1 ? 'reseña recibida' : 'reseñas recibidas'}`}
-                      />
-                      <KPICard
-                        title="NPS"
-                        value={fila.nps === null ? null : String(fila.nps)}
-                        description={`${fila.nps_respuestas} ${fila.nps_respuestas === 1 ? 'respuesta' : 'respuestas'} en la ficha del alumno`}
-                      />
-                      <KPICard
-                        title="Calidad de clases"
-                        value={media(fila.calidad_clases)}
-                        description={`${fila.valoraciones_clases} ${fila.valoraciones_clases === 1 ? 'valoración' : 'valoraciones'}`}
-                      />
-                      <KPICard
-                        title="Calidad de profesores"
-                        value={media(fila.calidad_profesores)}
-                        description={`${fila.valoraciones_profesores} ${fila.valoraciones_profesores === 1 ? 'valoración' : 'valoraciones'}`}
-                      />
-                    </div>
-                  </section>
-
-                  <section aria-labelledby="kpi-negocio">
-                    <h2 id="kpi-negocio" className="mb-3 flex items-center gap-2 text-sm font-semibold text-foreground">
-                      <Wallet className="h-4 w-4 shrink-0 text-brand-400" aria-hidden="true" />
-                      Referidos e ingresos
-                    </h2>
-                    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                      <div className="rounded-xl border border-border bg-card p-4">
-                        <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                          <Gift className="h-3.5 w-3.5" aria-hidden="true" /> Referidos
-                        </p>
-                        <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">
-                          {fila.referidos_registrados}
-                        </p>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          {fila.referidos_activos} con venta · {fila.referidos_pagados} pagados
+                      <Download /> {descargando === fila.clave ? 'Exportando…' : 'CSV de esta cohorte'}
+                    </Button>
+                  </div>
+                  <div className="grid gap-4 lg:grid-cols-2">
+                    <Tarjeta titulo="Hasta dónde llegan">
+                      <ul className="mt-5 space-y-4">
+                        {camino.map((c) => (
+                          <BarraFila key={c.k} etiqueta={c.k} pct={c.pct ?? 0}>
+                            {c.pct === null ? (c.vacio ?? 'Sin datos') : `${c.n} de ${c.de}`}
+                          </BarraFila>
+                        ))}
+                      </ul>
+                      <div className="mt-6 flex items-start gap-3 border-t border-border pt-4 text-sm">
+                        <span
+                          className="mt-1.5 h-2 w-2 shrink-0 rounded-full"
+                          style={{ background: fila.en_riesgo > 0 ? TONO.ambar : TONO.verde }}
+                          aria-hidden
+                        />
+                        <p>
+                          {fila.en_riesgo === 0 ? (
+                            'Nadie en riesgo ahora mismo.'
+                          ) : (
+                            <>
+                              <strong>
+                                {fila.en_riesgo} de {fila.alumnos}
+                              </strong>{' '}
+                              en riesgo.{' '}
+                              {fila.recuperados === 0
+                                ? 'Ninguno ha vuelto todavía.'
+                                : `${fila.recuperados} ${fila.recuperados === 1 ? 'ha vuelto' : 'han vuelto'} tras escribirles.`}{' '}
+                              <Link href={`/${tenant}/students/atencion`} className="text-brand-400 hover:underline">
+                                Ver a quién escribir
+                              </Link>
+                            </>
+                          )}
                         </p>
                       </div>
-                      <KPICard
-                        title="Ingresos"
-                        value={fila.ingresos === null ? null : `${numero(fila.ingresos, 2)} €`}
-                        description="Importe bruto de las ventas de alumnos de la cohorte (sin canceladas)"
-                      />
-                      <KPICard
-                        title="Alumnos"
-                        value={String(fila.alumnos)}
-                        description={`${fila.con_acceso} con acceso entregado`}
-                      />
-                    </div>
-                  </section>
-                </>
+                    </Tarjeta>
+                    <Tarjeta titulo="Qué opinan y qué aportan">
+                      <dl className="mt-5 space-y-3">
+                        <Nota
+                          texto="Reseñas"
+                          valor={media(fila.satisfaccion)}
+                          base={cuantos(fila.resenas_recibidas, 'reseña', 'reseñas')}
+                        />
+                        <Nota
+                          texto="Clases"
+                          valor={media(fila.calidad_clases)}
+                          base={cuantos(fila.valoraciones_clases, 'valoración', 'valoraciones')}
+                        />
+                        <Nota
+                          texto="Profesores"
+                          valor={media(fila.calidad_profesores)}
+                          base={cuantos(fila.valoraciones_profesores, 'valoración', 'valoraciones')}
+                        />
+                        <Nota
+                          texto="Lo recomendarían (NPS)"
+                          valor={fila.nps === null ? null : String(fila.nps)}
+                          base={cuantos(fila.nps_respuestas, 'respuesta', 'respuestas')}
+                        />
+                      </dl>
+                      <dl className="mt-4 space-y-3 border-t border-border pt-4">
+                        <Nota
+                          texto="Vendido"
+                          valor={fila.ingresos === null ? null : formatCurrency(fila.ingresos)}
+                          base="sin canceladas"
+                        />
+                        <Nota
+                          texto="Referidos"
+                          valor={String(fila.referidos_registrados)}
+                          base={
+                            fila.referidos_registrados > 0
+                              ? `${fila.referidos_activos} con venta · ${fila.referidos_pagados} pagados`
+                              : null
+                          }
+                        />
+                      </dl>
+                    </Tarjeta>
+                  </div>
+                </div>
               )}
 
-              <section aria-labelledby="tabla-cohortes" className="rounded-xl border border-border bg-card">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border p-4">
-                  <h2 id="tabla-cohortes" className="text-sm font-semibold text-foreground">
-                    Todas las cohortes
-                  </h2>
-                  <p className="text-xs text-muted-foreground">
-                    Pulsa una cohorte para ver sus tarjetas arriba. Referidos R/A/P: registrados / con venta / pagados.
-                  </p>
-                  <p className="w-full text-xs text-muted-foreground">
-                    Desliza la tabla en horizontal para ver todas las columnas.
-                  </p>
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[1000px] text-sm">
-                    <thead>
-                      <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                        <th scope="col" className="w-[220px] min-w-[220px] px-2.5 py-3 font-medium">
-                          Cohorte
-                        </th>
-                        <th scope="col" className="whitespace-nowrap px-2.5 py-3 text-right font-medium">
-                          Alumnos
-                        </th>
-                        <th scope="col" className="whitespace-nowrap px-2.5 py-3 text-right font-medium">
-                          Activación
-                        </th>
-                        <th scope="col" className="whitespace-nowrap px-2.5 py-3 text-right font-medium">
-                          Avance
-                        </th>
-                        <th scope="col" className="whitespace-nowrap px-2.5 py-3 text-right font-medium">
-                          Éxito
-                        </th>
-                        <th scope="col" className="whitespace-nowrap px-2.5 py-3 text-right font-medium">
-                          Riesgo
-                        </th>
-                        <th scope="col" className="whitespace-nowrap px-2.5 py-3 text-right font-medium">
-                          Recuperación
-                        </th>
-                        <th scope="col" className="whitespace-nowrap px-2.5 py-3 text-right font-medium">
-                          Satisfacción
-                        </th>
-                        <th scope="col" className="whitespace-nowrap px-2.5 py-3 text-right font-medium">
-                          NPS
-                        </th>
-                        <th scope="col" className="whitespace-nowrap px-2.5 py-3 text-right font-medium">
-                          Clases
-                        </th>
-                        <th scope="col" className="whitespace-nowrap px-2.5 py-3 text-right font-medium">
-                          Profesores
-                        </th>
-                        <th
-                          scope="col"
-                          className="whitespace-nowrap px-2.5 py-3 text-right font-medium"
-                          title="Registrados / con venta / pagados"
-                        >
-                          Referidos R/A/P
-                        </th>
-                        <th scope="col" className="whitespace-nowrap px-2.5 py-3 text-right font-medium">
-                          Ingresos
-                        </th>
-                        <th scope="col" className="whitespace-nowrap px-2.5 py-3 text-right font-medium">
-                          CSV
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {datos.filas.map((f) => (
-                        <tr
-                          key={f.clave}
-                          className={`border-b border-border/60 last:border-b-0 ${
-                            f.clave === seleccion ? 'bg-brand-500/5' : ''
-                          }`}
-                        >
-                          <td className="w-[220px] min-w-[220px] px-2.5 py-2 align-top">
-                            <button
-                              type="button"
-                              onClick={() => setSeleccion(f.clave)}
-                              aria-pressed={f.clave === seleccion}
-                              className="flex min-h-11 w-full flex-col items-start justify-center rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 sm:min-h-9"
-                            >
-                              <span className="font-medium text-foreground">{f.programa}</span>
-                              <span className="text-xs text-muted-foreground">{f.cohorte ?? SIN_COHORTE}</span>
-                            </button>
-                          </td>
-                          <td className="whitespace-nowrap px-2.5 py-2 text-right tabular-nums">{f.alumnos}</td>
-                          <td className="whitespace-nowrap px-2.5 py-2 text-right tabular-nums">
-                            {porcentaje(f.activacion) ?? <span className="text-muted-foreground">Sin datos</span>}
-                          </td>
-                          <td className="whitespace-nowrap px-2.5 py-2 text-right tabular-nums">
-                            {porcentaje(f.avance) ?? <span className="text-muted-foreground">Sin datos</span>}
-                          </td>
-                          <td className="whitespace-nowrap px-2.5 py-2 text-right tabular-nums">
-                            {porcentaje(f.exito) ?? <span className="text-muted-foreground">Sin datos</span>}
-                          </td>
-                          <td className="whitespace-nowrap px-2.5 py-2 text-right tabular-nums">
-                            {porcentaje(f.riesgo) ?? <span className="text-muted-foreground">Sin datos</span>}
-                          </td>
-                          <td className="whitespace-nowrap px-2.5 py-2 text-right tabular-nums">
-                            {porcentaje(f.recuperacion) ?? <span className="text-muted-foreground">Sin datos</span>}
-                          </td>
-                          <td className="whitespace-nowrap px-2.5 py-2 text-right tabular-nums">
-                            {media(f.satisfaccion) ?? <span className="text-muted-foreground">Sin datos</span>}
-                          </td>
-                          <td className="whitespace-nowrap px-2.5 py-2 text-right tabular-nums">
-                            {f.nps === null ? <span className="text-muted-foreground">Sin datos</span> : f.nps}
-                          </td>
-                          <td className="whitespace-nowrap px-2.5 py-2 text-right tabular-nums">
-                            {media(f.calidad_clases) ?? <span className="text-muted-foreground">Sin datos</span>}
-                          </td>
-                          <td className="whitespace-nowrap px-2.5 py-2 text-right tabular-nums">
-                            {media(f.calidad_profesores) ?? <span className="text-muted-foreground">Sin datos</span>}
-                          </td>
-                          <td className="whitespace-nowrap px-2.5 py-2 text-right tabular-nums">
-                            {f.referidos_registrados} / {f.referidos_activos} / {f.referidos_pagados}
-                          </td>
-                          <td className="whitespace-nowrap px-2.5 py-2 text-right tabular-nums">
-                            {f.ingresos === null ? (
-                              <span className="text-muted-foreground">Sin datos</span>
-                            ) : (
-                              `${numero(f.ingresos, 2)} €`
-                            )}
-                          </td>
-                          <td className="whitespace-nowrap px-2.5 py-2 text-right">
-                            <button
-                              type="button"
-                              onClick={() => descargarCsv(f.clave)}
-                              disabled={descargando !== null}
-                              aria-label={`Descargar CSV de ${f.programa} · ${f.cohorte ?? SIN_COHORTE}`}
-                              className={CLASE_BOTON_ICONO}
-                            >
-                              <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                            </button>
-                          </td>
-                        </tr>
+              <section aria-labelledby="tabla-cohortes" className="space-y-3">
+                <h2 id="tabla-cohortes" className="text-sm font-semibold text-foreground">
+                  Todas las cohortes
+                </h2>
+                <Tabla
+                  columnas={[
+                    'Cohorte',
+                    'Alumnos',
+                    'Han entrado',
+                    'Avanzan',
+                    'Con resultado',
+                    'En riesgo',
+                    'NPS',
+                    'Vendido',
+                    '',
+                  ]}
+                  minimo="min-w-[900px]"
+                >
+                  {datos.filas.map((f) => (
+                    <FilaFicha
+                      key={f.clave}
+                      href={null}
+                      onAbrir={() => setSeleccion(f.clave)}
+                      aria-selected={f.clave === seleccion}
+                      className={f.clave === seleccion ? 'bg-foreground/[0.04]' : ''}
+                    >
+                      <td className="max-w-64 p-3">
+                        <Persona
+                          href={null}
+                          onAbrir={() => setSeleccion(f.clave)}
+                          nombre={f.programa}
+                          detalle={f.cohorte ?? SIN_COHORTE}
+                        />
+                      </td>
+                      <td className="p-3 tabular-nums">{f.alumnos}</td>
+                      {[f.activacion, f.avance, f.exito, f.riesgo].map((v, i) => (
+                        <td key={i} className="p-3 tabular-nums">
+                          {porcentaje(v) ?? <span className="text-muted-foreground">Sin datos</span>}
+                        </td>
                       ))}
-                    </tbody>
-                  </table>
-                </div>
+                      <td className="p-3 tabular-nums">
+                        {f.nps ?? <span className="text-muted-foreground">Sin datos</span>}
+                      </td>
+                      <td className="p-3 tabular-nums">
+                        {f.ingresos === null ? (
+                          <span className="text-muted-foreground">Sin datos</span>
+                        ) : (
+                          formatCurrency(f.ingresos)
+                        )}
+                      </td>
+                      <td className="p-3 text-right">
+                        <MenuFila
+                          etiqueta={`Acciones de ${f.programa} · ${f.cohorte ?? SIN_COHORTE}`}
+                          acciones={[
+                            {
+                              texto: 'Descargar CSV',
+                              onClick: () => void descargarCsv(f.clave),
+                              disabled: descargando !== null,
+                            },
+                          ]}
+                        />
+                      </td>
+                    </FilaFicha>
+                  ))}
+                </Tabla>
               </section>
             </>
           )}
 
-          <section aria-labelledby="conectores-origen" className="rounded-xl border border-border bg-card">
-            <div className="border-b border-border p-4">
-              <h2 id="conectores-origen" className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                <Plug className="h-4 w-4 shrink-0 text-brand-400" aria-hidden="true" />
-                Conectores de origen por prioridad
-              </h2>
-              <p className="mt-1 text-xs text-muted-foreground">
-                La prioridad se guarda por subcuenta. El estado se lee de las claves configuradas en Configuración →
-                Integraciones; aquí no se guardan ni se muestran secretos. Si un origen no está conectado, todo sigue
-                funcionando con enlaces manuales, hub e importación CSV.
-              </p>
-            </div>
+          <Plegado id="conectores-origen" titulo="De dónde llegan las formaciones" resumen="Orden y conexión">
+            <p className="px-4 pt-3 text-xs text-muted-foreground">
+              Si un alumno está en varias plataformas, manda la primera de la lista. Sin conexión todo sigue funcionando
+              con enlaces y CSV.{' '}
+              <Link href={`/${tenant}/settings/integraciones`} className="text-brand-400 hover:underline">
+                Conectar plataformas
+              </Link>
+            </p>
             <ul className="divide-y divide-border">
               {datos.conectores.map((c, i) => (
-                <li key={c.platform} className="flex flex-wrap items-start gap-x-4 gap-y-3 p-4">
-                  <div className="flex items-center gap-2">
-                    <span
-                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-muted text-xs font-bold tabular-nums text-foreground"
-                      aria-label={`Prioridad ${c.prioridad}`}
-                    >
-                      {c.prioridad}
-                    </span>
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => moverConector(i, -1)}
-                        disabled={i === 0 || guardandoPrioridad}
-                        aria-label={`Subir ${c.etiqueta}`}
-                        title={`Subir ${c.etiqueta}`}
-                        className={CLASE_BOTON_ICONO}
-                      >
-                        <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => moverConector(i, 1)}
-                        disabled={i === datos.conectores.length - 1 || guardandoPrioridad}
-                        aria-label={`Bajar ${c.etiqueta}`}
-                        title={`Bajar ${c.etiqueta}`}
-                        className={CLASE_BOTON_ICONO}
-                      >
-                        <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="w-full min-w-0 sm:w-auto sm:flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-sm font-semibold text-foreground">{c.etiqueta}</h3>
-                      <span className={`rounded-full border px-2 py-0.5 text-2xs ${CLASE_ESTADO[c.estado]}`}>
-                        {c.estado === 'conectado' && (
-                          <CheckCircle2 className="mr-1 inline h-3 w-3" aria-hidden="true" />
-                        )}
-                        {c.estado === 'manual' && <Info className="mr-1 inline h-3 w-3" aria-hidden="true" />}
-                        {c.estado === 'sin_conexion' && (
-                          <CircleDashed className="mr-1 inline h-3 w-3" aria-hidden="true" />
-                        )}
-                        {c.estado === 'incompleto' && (
-                          <AlertTriangle className="mr-1 inline h-3 w-3" aria-hidden="true" />
-                        )}
-                        {c.estado === 'credenciales' && <Info className="mr-1 inline h-3 w-3" aria-hidden="true" />}
-                        {c.estado_etiqueta}
-                      </span>
-                      <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-2xs text-muted-foreground">
-                        {c.formaciones} {c.formaciones === 1 ? 'formación' : 'formaciones'}
-                      </span>
-                      {(c.con_contrato || c.estado !== 'manual') && (
-                        <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-2xs text-muted-foreground">
-                          {c.con_contrato ? 'Con contrato' : 'Sin contrato todavía'}
-                        </span>
-                      )}
-                    </div>
-                    <p className="mt-1 text-xs text-muted-foreground">{c.descripcion}</p>
-                    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                      {c.estado !== 'manual' && c.estado !== 'conectado' && c.estado !== 'credenciales' && (
-                        <span className="text-amber-300">
-                          Faltan claves: {c.claves_faltantes.join(', ') || 'revisar integración'}
-                        </span>
-                      )}
-                      {c.estado === 'credenciales' && (
-                        <span>Sin conector de origen con contrato todavía: se usan enlaces manuales, hub y CSV.</span>
-                      )}
+                <li key={c.platform} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+                  <span
+                    className="w-4 text-sm tabular-nums text-muted-foreground"
+                    aria-label={`Prioridad ${c.prioridad}`}
+                  >
+                    {c.prioridad}
+                  </span>
+                  <div className="min-w-0 flex-1 basis-52">
+                    <h3 className="text-sm font-medium text-foreground">{c.etiqueta}</h3>
+                    <p className="text-xs text-muted-foreground">
+                      {c.formaciones === 1 ? '1 formación' : `${c.formaciones} formaciones`}
                       {c.webhook_listo !== null && (
-                        <span>Webhook entrante: {c.webhook_listo ? 'configurado' : 'pendiente'}</span>
+                        <span> · Webhook entrante: {c.webhook_listo ? 'configurado' : 'pendiente'}</span>
                       )}
-                    </div>
+                    </p>
+                  </div>
+                  <Estado tono={TONO_ESTADO[c.estado]}>{c.estado_etiqueta}</Estado>
+                  <div className="flex items-center">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => moverConector(i, -1)}
+                      disabled={i === 0 || guardandoPrioridad}
+                      aria-label={`Subir ${c.etiqueta}`}
+                    >
+                      <ArrowUp />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => moverConector(i, 1)}
+                      disabled={i === datos.conectores.length - 1 || guardandoPrioridad}
+                      aria-label={`Bajar ${c.etiqueta}`}
+                    >
+                      <ArrowDown />
+                    </Button>
                   </div>
                 </li>
               ))}
             </ul>
-          </section>
+          </Plegado>
 
-          <details className="rounded-xl border border-border bg-card p-4">
-            <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 sm:min-h-9">
-              <Info className="h-4 w-4 shrink-0 text-brand-400" aria-hidden="true" />
-              Cómo se calcula cada KPI
-            </summary>
-            <ul className="mt-3 space-y-2 text-xs text-muted-foreground">
+          <Plegado titulo="Cómo se calcula cada KPI">
+            <ul className="space-y-2 p-4 text-xs text-muted-foreground">
               {DEFINICIONES_KPI.map((d) => (
                 <li key={d.clave}>
                   <span className="font-medium text-foreground">{d.etiqueta}:</span> {d.detalle}
                 </li>
               ))}
               <li>
-                Las ventas canceladas no cuentan como alumnos ni como ingresos. Los porcentajes sin base se muestran
-                como «Sin datos» y el CSV deja la celda vacía.
+                Las ventas canceladas no cuentan como alumnos ni como ingresos. Sin base se dice «Sin datos» y el CSV
+                deja la celda vacía.
               </li>
             </ul>
-          </details>
+          </Plegado>
         </>
       )}
     </div>

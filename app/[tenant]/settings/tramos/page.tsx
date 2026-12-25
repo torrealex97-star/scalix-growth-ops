@@ -5,7 +5,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useCallback, useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
-import { Trophy, Plus, Trash2, Loader2, Save } from 'lucide-react'
+import { Plus, Trash2, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useTenantId } from '@/lib/tenant-context'
 import { formatNumber } from '@/lib/utils'
@@ -32,7 +32,7 @@ export default function TramosSettingsPage() {
   const [period, setPeriod] = useState<Period>('month')
   const [loading, setLoading] = useState(true)
   const [savingCfg, setSavingCfg] = useState(false)
-  const [tableMissing, setTableMissing] = useState(false)
+  const [fallo, setFallo] = useState<string | null>(null)
 
   // Nuevo tramo
   const [nName, setNName] = useState('')
@@ -47,7 +47,7 @@ export default function TramosSettingsPage() {
       sb.from('sales_tramos').select('*').eq('tenant_id', tenantId).order('threshold', { ascending: true }),
       sb.from('sales_tramos_config').select('metric, period').eq('id', 1).eq('tenant_id', tenantId).maybeSingle(),
     ])
-    if (tRes.error && /relation .* does not exist|sales_tramos/.test(tRes.error.message)) setTableMissing(true)
+    setFallo(tRes.error?.message ?? cRes.error?.message ?? null)
     setTramos((tRes.data as Tramo[]) ?? [])
     const cfg = cRes.data as { metric?: Metric; period?: Period } | null
     if (cfg?.metric) setMetric(cfg.metric)
@@ -60,6 +60,9 @@ export default function TramosSettingsPage() {
   }, [load])
 
   const saveConfig = async (nextMetric: Metric, nextPeriod: Period) => {
+    const antes = { metric, period }
+    setMetric(nextMetric)
+    setPeriod(nextPeriod)
     setSavingCfg(true)
     const sb = createClient()
     const { error } = await sb
@@ -67,21 +70,24 @@ export default function TramosSettingsPage() {
       .upsert({ id: 1, tenant_id: tenantId, metric: nextMetric, period: nextPeriod })
     setSavingCfg(false)
     if (error) {
-      toast.error('No se pudo guardar la configuración', { description: error.message })
+      toast.error('No se pudo guardar', { description: error.message })
+      // La pantalla no puede enseñar algo que no se ha guardado.
+      setMetric(antes.metric)
+      setPeriod(antes.period)
       return
     }
-    toast.success('Configuración guardada')
+    toast.success('Guardado')
   }
 
   const addTramo = async () => {
     const name = nName.trim()
     const threshold = parseFloat(nThreshold)
     if (!name) {
-      toast.error('Ponle nombre al tramo')
+      toast.error('Ponle nombre al nivel')
       return
     }
     if (!Number.isFinite(threshold) || threshold <= 0) {
-      toast.error('Indica un umbral válido')
+      toast.error('Indica con cuánto se llega')
       return
     }
     setAdding(true)
@@ -101,7 +107,7 @@ export default function TramosSettingsPage() {
       .single()
     setAdding(false)
     if (error) {
-      toast.error('No se pudo crear el tramo', { description: error.message })
+      toast.error('No se pudo crear el nivel', { description: error.message })
       return
     }
     setTramos((prev) => [...prev, data as Tramo].sort((a, b) => Number(a.threshold) - Number(b.threshold)))
@@ -109,11 +115,11 @@ export default function TramosSettingsPage() {
     setNThreshold('')
     setNEmoji('')
     setNReward('')
-    toast.success('Tramo creado')
+    toast.success('Nivel creado')
   }
 
   const deleteTramo = async (id: string) => {
-    if (!window.confirm('¿Borrar este tramo?')) return
+    if (!window.confirm('¿Borrar este nivel?')) return
     const sb = createClient()
     const { error } = await sb.from('sales_tramos').delete().eq('id', id).eq('tenant_id', tenantId)
     if (error) {
@@ -127,43 +133,38 @@ export default function TramosSettingsPage() {
 
   return (
     <div className="space-y-6 max-w-3xl">
-      <div className="flex items-center gap-3">
-        <div className="w-10 h-10 rounded-lg bg-amber-500/10 flex items-center justify-center">
-          <Trophy className="w-5 h-5 text-amber-400" />
-        </div>
-        <div>
-          <h1 className="text-2xl font-bold text-foreground">Tramos / niveles de desbloqueo</h1>
-          <p className="text-muted-foreground text-sm">
-            Niveles que el equipo desbloquea en su dashboard (con confeti al llegar).
-          </p>
-        </div>
+      <div>
+        <h1 className="text-2xl font-bold text-foreground">Niveles del equipo</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Lo que cada uno desbloquea en su dashboard al llegar a una cifra
+        </p>
       </div>
 
-      {tableMissing && (
-        <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-300">
-          Falta aplicar la migración <code className="text-amber-200">scripts/migration-v26-tramos.sql</code> en
-          Supabase para activar los tramos.
+      {fallo && (
+        <div className="rounded-lg border border-border p-4 text-sm" role="alert">
+          No se han podido cargar los niveles. <span className="text-muted-foreground">{fallo}</span>{' '}
+          <button type="button" onClick={() => void load()} className="text-brand-400 hover:underline">
+            Reintentar
+          </button>
         </div>
       )}
 
       {/* Configuración global */}
       <div className="dashboard-card p-5 space-y-4">
-        <h2 className="text-sm font-semibold text-foreground">Configuración</h2>
+        <h2 className="text-sm font-semibold text-foreground">Cómo se mide</h2>
         <div className="grid sm:grid-cols-2 gap-4">
           <div className="space-y-1.5">
-            <label className="text-xs text-muted-foreground">Métrica del nivel</label>
+            <label className="text-xs text-muted-foreground">Qué cuenta</label>
             <select
               value={metric}
               onChange={(e) => {
-                const v = e.target.value as Metric
-                setMetric(v)
-                saveConfig(v, period)
+                void saveConfig(e.target.value as Metric, period)
               }}
               className={cls}
               disabled={savingCfg}
             >
-              <option value="sales">Nº de ventas completadas (no cuenta reserva)</option>
-              <option value="cash_collected">Cash collected (€)</option>
+              <option value="sales">Número de ventas (las reservas no cuentan)</option>
+              <option value="cash_collected">Dinero cobrado (€)</option>
             </select>
           </div>
           <div className="space-y-1.5">
@@ -171,22 +172,16 @@ export default function TramosSettingsPage() {
             <select
               value={period}
               onChange={(e) => {
-                const v = e.target.value as Period
-                setPeriod(v)
-                saveConfig(metric, v)
+                void saveConfig(metric, e.target.value as Period)
               }}
               className={cls}
               disabled={savingCfg}
             >
-              <option value="month">Mes en curso (se reinicia cada mes)</option>
-              <option value="all">Histórico (acumulado total)</option>
+              <option value="month">Cada mes empieza de cero</option>
+              <option value="all">Todo lo acumulado</option>
             </select>
           </div>
         </div>
-        <p className="text-xs text-muted-foreground">
-          Los umbrales de los tramos se miden en <span className="text-foreground">{unit}</span>. En «Nº de ventas»
-          cuentan todas las ventas cerradas salvo las reservas sin completar.
-        </p>
       </div>
 
       {/* Lista de tramos */}
@@ -195,7 +190,7 @@ export default function TramosSettingsPage() {
         {loading ? (
           <Skeleton className="h-20 bg-muted/50" />
         ) : tramos.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Aún no hay tramos. Crea el primero abajo.</p>
+          <p className="text-sm text-muted-foreground">Todavía no hay niveles. Crea el primero aquí debajo.</p>
         ) : (
           <div className="space-y-2">
             {tramos.map((t, i) => (
@@ -205,13 +200,18 @@ export default function TramosSettingsPage() {
                   <p className="text-sm text-foreground font-medium truncate">{t.name}</p>
                   {t.reward && <p className="text-xs text-muted-foreground truncate">{t.reward}</p>}
                 </div>
-                <span className="text-sm text-amber-300 font-semibold whitespace-nowrap">
+                <span className="text-sm font-semibold tabular-nums whitespace-nowrap">
                   {metric === 'cash_collected'
                     ? `${formatNumber(Number(t.threshold))} €`
-                    : `${Number(t.threshold)} ventas`}
+                    : `${formatNumber(Number(t.threshold))} ventas`}
                 </span>
                 <span className="text-xs text-muted-foreground w-6 text-center">#{i + 1}</span>
-                <button onClick={() => deleteTramo(t.id)} className="text-muted-foreground hover:text-red-400 p-1">
+                <button
+                  type="button"
+                  aria-label={`Borrar ${t.name}`}
+                  onClick={() => deleteTramo(t.id)}
+                  className="text-muted-foreground hover:text-red-400 p-1"
+                >
                   <Trash2 className="w-4 h-4" />
                 </button>
               </div>
@@ -220,7 +220,7 @@ export default function TramosSettingsPage() {
         )}
 
         {/* Nuevo tramo */}
-        <div className="border-t border-border pt-4 grid grid-cols-1 sm:grid-cols-[auto,1fr,140px] gap-2 items-end">
+        <div className="border-t border-border pt-4 grid grid-cols-1 sm:grid-cols-[auto_1fr_140px] gap-2 items-end">
           <div className="space-y-1">
             <label className="text-xs text-muted-foreground">Emoji</label>
             <input
@@ -236,7 +236,7 @@ export default function TramosSettingsPage() {
             <input value={nName} onChange={(e) => setNName(e.target.value)} placeholder="Nivel Oro" className={cls} />
           </div>
           <div className="space-y-1">
-            <label className="text-xs text-muted-foreground">Umbral ({unit})</label>
+            <label className="text-xs text-muted-foreground">Se llega con ({unit})</label>
             <input
               value={nThreshold}
               onChange={(e) => setNThreshold(e.target.value)}
@@ -247,7 +247,7 @@ export default function TramosSettingsPage() {
             />
           </div>
           <div className="space-y-1 sm:col-span-2">
-            <label className="text-xs text-muted-foreground">Recompensa / nota (opcional)</label>
+            <label className="text-xs text-muted-foreground">Premio (opcional)</label>
             <input
               value={nReward}
               onChange={(e) => setNReward(e.target.value)}

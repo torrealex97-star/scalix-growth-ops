@@ -233,7 +233,7 @@ export default function SociosSettingsPage() {
         )}
 
         <div
-          className={`border-t border-border pt-4 grid grid-cols-1 sm:grid-cols-[1fr,120px] gap-2 items-end ${canWrite ? '' : 'hidden'}`}
+          className={`border-t border-border pt-4 grid grid-cols-1 sm:grid-cols-[1fr_120px] gap-2 items-end ${canWrite ? '' : 'hidden'}`}
         >
           <div className="space-y-1">
             <label className="text-xs text-muted-foreground">Nombre del socio</label>

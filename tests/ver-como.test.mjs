@@ -133,7 +133,7 @@ test('estado no filtra tokens y dice si el que llama es super admin', () => {
 
 test('el botón Ver como solo se pinta para super admin y el banner es visible siempre en modo', () => {
   const ui = lee('app/[tenant]/settings/users/page.tsx')
-  assert.match(ui, /isSuperAdminSesion && \(/)
+  assert.match(ui, /isSuperAdminSesion && \{\s*texto: 'Ver como esta persona'/)
   assert.match(ui, /window\.location\.href = j\.url/)
   const banner = lee('components/os/BannerVerComo.tsx')
   assert.match(banner, /Volver a mi sesión/)

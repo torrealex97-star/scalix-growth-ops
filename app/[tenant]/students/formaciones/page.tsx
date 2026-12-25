@@ -18,6 +18,9 @@ import {
   Upload,
   Users,
 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Chips, Estado, FilaFicha, FilaVacia, MenuFila, Persona, Tabla } from '@/components/cobros/tabla'
+import { Aviso } from '@/components/marketing/graficas'
 import { SearchBox, normalizeText } from '@/components/ui/search-box'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -141,15 +144,6 @@ const CLASE_BOTON_PRIMARIO =
   'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-primary bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:opacity-50 sm:min-h-9'
 const CLASE_BOTON_PELIGRO =
   'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-xs font-medium text-red-400 transition-colors hover:bg-red-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 disabled:opacity-50 sm:min-h-9'
-
-function iniciales(nombre: string): string {
-  return nombre
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase() ?? '')
-    .join('')
-}
 
 export default function FormacionesPage() {
   const tenant = useTenant()
@@ -566,13 +560,11 @@ export default function FormacionesPage() {
     return (
       <div className="p-6 space-y-6">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold text-foreground">
-            <BookOpen className="h-6 w-6 text-brand-400" /> Formaciones y hubs
-          </h1>
+          <h1 className="text-2xl font-bold text-foreground">Formaciones y hubs</h1>
         </div>
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-400"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-4 text-sm"
         >
           <span>{errorCarga ?? 'No se pudieron cargar las formaciones.'}</span>
           <button type="button" onClick={() => setReintento((n) => n + 1)} className={CLASE_BOTON}>
@@ -593,12 +585,9 @@ export default function FormacionesPage() {
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> Volver a Alumnos
           </Link>
-          <h1 className="flex items-center gap-2 text-2xl font-bold text-foreground">
-            <BookOpen className="h-6 w-6 text-brand-400" /> Formaciones y hubs
-          </h1>
-          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            La ficha de cada alumno sale de su venta y contacto. Aquí defines su formación y publicas su hub privado de
-            recursos con un enlace que puedes enviarle.
+          <h1 className="text-2xl font-bold text-foreground">Formaciones y hubs</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            El espacio privado de cada alumno, con sus recursos y su enlace
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -625,60 +614,44 @@ export default function FormacionesPage() {
       </div>
 
       {(datos.muestra_completa === false || datos.ventas_truncadas) && (
-        <div role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-400">
-          Muestra parcial: una lectura alcanzó el máximo de páginas. Los KPIs y el listado pueden estar incompletos.
+        <div role="alert" className="rounded-xl border border-border p-4 text-sm">
+          Hay demasiados alumnos para leerlos todos de una vez: la lista puede estar incompleta.
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-        <div className="dashboard-card p-4">
-          <p className="text-xs text-muted-foreground">Alumnos</p>
-          <p className="mt-1 text-2xl font-bold text-foreground">{kpis.total}</p>
-        </div>
-        <div className="dashboard-card p-4">
-          <p className="text-xs text-muted-foreground">Con formación</p>
-          <p className="mt-1 text-2xl font-bold text-brand-400">{kpis.con}</p>
-        </div>
-        <div className="dashboard-card p-4">
-          <p className="text-xs text-muted-foreground">Sin formación</p>
-          <p className="mt-1 text-2xl font-bold text-amber-400">{kpis.sin}</p>
-        </div>
-        <div className="dashboard-card p-4">
-          <p className="text-xs text-muted-foreground">Hubs activos</p>
-          <p className="mt-1 text-2xl font-bold text-emerald-400">{kpis.activos}</p>
-        </div>
-      </div>
+      {kpis.sin > 0 && (
+        <Aviso
+          titulo={kpis.sin === 1 ? 'Un alumno sin formación' : `${kpis.sin} alumnos sin formación`}
+          accion={
+            filtro !== 'sin' && (
+              <Button variant="outline" onClick={() => setFiltro('sin')}>
+                {kpis.sin === 1 ? 'Verlo' : 'Verlos'}
+              </Button>
+            )
+          }
+        >
+          Han comprado, pero todavía no tienen su espacio con los recursos.
+        </Aviso>
+      )}
 
       <div className="flex flex-wrap items-center gap-3">
         <SearchBox
           value={q}
           onChange={setQ}
-          placeholder="Buscar alumno, email, programa..."
-          className="w-full sm:w-80"
+          placeholder="Alumno, correo o formación…"
+          className="w-full sm:w-72"
+          ariaLabel="Buscar alumnos"
         />
-        <div className="flex flex-wrap gap-1.5">
-          {(
-            [
-              { v: 'todos', label: `Todos (${kpis.total})` },
-              { v: 'con', label: `Con formación (${kpis.con})` },
-              { v: 'sin', label: `Sin formación (${kpis.sin})` },
-            ] as const
-          ).map((o) => (
-            <button
-              key={o.v}
-              type="button"
-              onClick={() => setFiltro(o.v)}
-              aria-pressed={filtro === o.v}
-              className={`min-h-11 rounded-md border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 sm:min-h-9 ${
-                filtro === o.v
-                  ? 'border-brand-600 bg-brand-600 text-white'
-                  : 'border-border bg-card text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              {o.label}
-            </button>
-          ))}
-        </div>
+        <Chips
+          etiqueta="Formación"
+          valor={filtro}
+          onCambio={setFiltro}
+          opciones={[
+            { key: 'todos', label: 'Todos', n: kpis.total },
+            { key: 'con', label: 'Con formación', n: kpis.con },
+            { key: 'sin', label: 'Sin formación', n: kpis.sin },
+          ]}
+        />
       </div>
 
       {filas.length === 0 ? (
@@ -692,108 +665,73 @@ export default function FormacionesPage() {
             formación y su hub.
           </p>
         </div>
-      ) : filtradas.length === 0 ? (
-        <div className="rounded-xl border border-border bg-card/60 p-8 text-center text-sm text-muted-foreground">
-          No hay alumnos que coincidan con el filtro o la búsqueda.
-        </div>
       ) : (
-        <ul className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-          {filtradas.map(({ alumno, formacion }) => (
-            <li key={alumno.sale_id} className="dashboard-card p-4 sm:p-5">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="flex min-w-0 items-start gap-3">
-                  <span
-                    aria-hidden="true"
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-brand-500/30 bg-brand-500/10 text-xs font-semibold text-brand-300"
-                  >
-                    {iniciales(alumno.nombre) || <GraduationCap className="h-4 w-4" />}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-foreground">{alumno.nombre}</p>
-                    {alumno.email && <p className="truncate text-xs text-muted-foreground">{alumno.email}</p>}
-                    {alumno.producto && <p className="mt-0.5 text-xs text-muted-foreground">{alumno.producto}</p>}
-                  </div>
-                </div>
-                {formacion ? (
-                  <span
-                    className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-3xs font-medium ${
-                      formacion.hub_visible
-                        ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
-                        : 'border-amber-500/30 bg-amber-500/10 text-amber-400'
-                    }`}
-                  >
-                    <span
-                      className={`h-1.5 w-1.5 rounded-full ${formacion.hub_visible ? 'bg-emerald-400' : 'bg-amber-400'}`}
-                    />
-                    {formacion.hub_visible
-                      ? 'Hub activo'
-                      : formacion.access_active
-                        ? 'Acceso revocado'
-                        : 'Hub desactivado'}
-                  </span>
-                ) : (
-                  <span className="inline-flex shrink-0 items-center rounded-md border border-border bg-muted px-2 py-0.5 text-3xs font-medium text-muted-foreground">
-                    Sin formación
-                  </span>
-                )}
-              </div>
-
-              {formacion ? (
-                <>
-                  <div className="mt-4 space-y-2 rounded-lg border border-border bg-muted/30 p-3 text-xs">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-medium text-foreground">{formacion.program_name}</span>
-                      {formacion.edition && (
-                        <span className="rounded border border-border bg-card px-1.5 py-0.5 text-3xs text-muted-foreground">
-                          Edición {formacion.edition}
-                        </span>
-                      )}
-                      {formacion.cohort && (
-                        <span className="rounded border border-border bg-card px-1.5 py-0.5 text-3xs text-muted-foreground">
-                          Cohorte {formacion.cohort}
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground">
-                      <span>Inicio: {formatearFechaDia(formacion.start_date)}</span>
-                      <span>Plataforma: {ETIQUETAS_PLATAFORMA[formacion.source_platform]}</span>
-                    </div>
-                  </div>
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <button type="button" onClick={() => abrirEditar(formacion)} className={CLASE_BOTON}>
-                      <Pencil className="h-3.5 w-3.5" aria-hidden="true" /> Editar
-                    </button>
-                    <button type="button" onClick={() => abrirRecursos(formacion)} className={CLASE_BOTON}>
-                      <BookOpen className="h-3.5 w-3.5" aria-hidden="true" /> Recursos
-                    </button>
-                    <button type="button" onClick={() => void copiarEnlace(formacion)} className={CLASE_BOTON}>
-                      <Copy className="h-3.5 w-3.5" aria-hidden="true" /> Copiar enlace
-                    </button>
-                    {formacion.hub_visible && (
-                      <a
-                        href={`${origen}/hub/${formacion.hub_token}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className={CLASE_BOTON}
-                      >
-                        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" /> Abrir hub
-                      </a>
+        <Tabla columnas={['Alumno', 'Formación', 'Empezó', 'Su espacio', '']} minimo="min-w-[760px]">
+          {!filtradas.length && <FilaVacia columnas={5}>Ningún alumno coincide con la búsqueda.</FilaVacia>}
+          {filtradas.map(({ alumno, formacion }) => {
+            const abrir = () => (formacion ? abrirRecursos(formacion) : abrirCrear(alumno.sale_id))
+            return (
+              <FilaFicha key={alumno.sale_id} href={null} onAbrir={abrir}>
+                <td className="max-w-64 p-3">
+                  <Persona href={null} onAbrir={abrir} nombre={alumno.nombre} detalle={alumno.email} />
+                </td>
+                <td className="max-w-64 p-3">
+                  <p className="truncate">{formacion?.program_name ?? alumno.producto ?? '—'}</p>
+                  {formacion && (
+                    <p className="truncate text-xs text-muted-foreground">
+                      {[
+                        formacion.edition && `Edición ${formacion.edition}`,
+                        formacion.cohort && `Cohorte ${formacion.cohort}`,
+                        formacion.source_platform !== 'otra' && ETIQUETAS_PLATAFORMA[formacion.source_platform],
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                  )}
+                </td>
+                <td className="p-3 text-muted-foreground">
+                  {formacion ? formatearFechaDia(formacion.start_date) : '—'}
+                </td>
+                <td className="p-3">
+                  {!formacion ? (
+                    <Estado tono="ambar">Sin formación</Estado>
+                  ) : formacion.hub_visible ? (
+                    <Estado tono="marca">Abierto</Estado>
+                  ) : (
+                    <Estado tono="gris">{formacion.access_active ? 'Acceso retirado' : 'Cerrado'}</Estado>
+                  )}
+                </td>
+                <td className="p-3">
+                  <div className="flex items-center justify-end gap-1">
+                    {formacion ? (
+                      <>
+                        <Button size="sm" variant="outline" onClick={() => void copiarEnlace(formacion)}>
+                          <Copy /> Copiar enlace
+                        </Button>
+                        <MenuFila
+                          etiqueta={`Acciones de ${alumno.nombre}`}
+                          acciones={[
+                            { texto: 'Recursos', onClick: () => abrirRecursos(formacion) },
+                            { texto: 'Editar formación', onClick: () => abrirEditar(formacion) },
+                            formacion.hub_visible && {
+                              texto: 'Ver lo que ve el alumno',
+                              onClick: () =>
+                                window.open(`${origen}/hub/${formacion.hub_token}`, '_blank', 'noopener,noreferrer'),
+                            },
+                          ]}
+                        />
+                      </>
+                    ) : (
+                      <Button size="sm" onClick={() => abrirCrear(alumno.sale_id)}>
+                        <Plus /> Crear formación
+                      </Button>
                     )}
                   </div>
-                </>
-              ) : (
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-                  <p className="text-xs text-muted-foreground">
-                    Sin formación asignada. Créala para enlazar su programa y publicar su hub.
-                  </p>
-                  <button type="button" onClick={() => abrirCrear(alumno.sale_id)} className={CLASE_BOTON_PRIMARIO}>
-                    <Plus className="h-3.5 w-3.5" aria-hidden="true" /> Crear formación
-                  </button>
-                </div>
-              )}
-            </li>
-          ))}
-        </ul>
+                </td>
+              </FilaFicha>
+            )
+          })}
+        </Tabla>
       )}
 
       {/* Crear / editar formación */}

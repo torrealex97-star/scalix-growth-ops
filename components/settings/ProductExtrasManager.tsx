@@ -4,8 +4,9 @@ import { useCallback, useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Plus, Gift, Trash2, Loader2 } from 'lucide-react'
+import { Plus, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { MenuFila } from '@/components/cobros/tabla'
 import { useTenantId } from '@/lib/tenant-context'
 
 type ProductExtra = {
@@ -79,6 +80,7 @@ export function ProductExtrasManager() {
   }
 
   const removeExtra = async (e: ProductExtra) => {
+    if (!window.confirm(`¿Borrar «${e.name}»? Si ya se ha vendido, es mejor apagarlo.`)) return
     const supabase = createClient()
     const { error } = await supabase.from('product_extras').delete().eq('id', e.id).eq('tenant_id', tenantId)
     if (error) {
@@ -91,26 +93,23 @@ export function ProductExtrasManager() {
   if (available === false) return null
 
   return (
-    <div className="rounded-xl border border-border bg-card/50 p-5 space-y-4">
-      <div className="flex items-center gap-2">
-        <Gift className="w-5 h-5 text-brand-400" />
-        <h3 className="text-sm font-semibold text-foreground">Extras / bonus</h3>
-      </div>
+    <div className="space-y-4">
       <p className="text-xs text-muted-foreground">
-        Extras que se pueden incluir en una venta (llamada 1-1, Honey, +1 mes de formación…). Aparecen en la venta y en
-        el export de alumnos.
+        Una llamada individual, un mes más de formación… Salen al registrar la venta y al exportar los alumnos.
       </p>
 
       <div className="flex flex-col sm:flex-row gap-2">
         <Input
           value={name}
           onChange={(e) => setName(e.target.value)}
+          aria-label="Nombre del extra"
           placeholder="Nombre (ej. Llamada 1-1)"
           className="bg-muted border-border"
         />
         <Input
           value={description}
           onChange={(e) => setDescription(e.target.value)}
+          aria-label="Descripción del extra"
           placeholder="Descripción (opcional)"
           className="bg-muted border-border"
         />
@@ -136,19 +135,13 @@ export function ProductExtrasManager() {
                 <span className={e.is_active ? 'text-foreground' : 'text-muted-foreground line-through'}>{e.name}</span>
                 {e.description && <span className="text-xs text-muted-foreground ml-2">{e.description}</span>}
               </div>
-              <div className="flex items-center gap-2">
-                <Button size="sm" variant="outline" onClick={() => toggleActive(e)}>
-                  {e.is_active ? 'Desactivar' : 'Activar'}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => removeExtra(e)}
-                  className="text-red-400 hover:text-red-300"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </Button>
-              </div>
+              <MenuFila
+                etiqueta={`Acciones de ${e.name}`}
+                acciones={[
+                  { texto: e.is_active ? 'Apagar' : 'Encender', onClick: () => void toggleActive(e) },
+                  { texto: 'Borrar', onClick: () => void removeExtra(e), peligro: true },
+                ]}
+              />
             </li>
           ))}
         </ul>

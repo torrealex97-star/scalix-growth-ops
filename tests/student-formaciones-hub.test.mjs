@@ -306,7 +306,7 @@ test('P1 API, hub público y pantalla: permisos, aislamiento, token y sin datos 
   assert.match(pagina, /Regenerar enlace/)
   assert.match(pagina, /agruparRecursosPorEtapa/)
   assert.match(pagina, /ventas_truncadas\?: boolean/)
-  assert.match(pagina, /Muestra parcial: una lectura alcanzó el máximo de páginas/)
+  assert.match(pagina, /la lista puede estar incompleta/)
 
   const hub = await leer('components/students/HubAlumnoPublico.tsx')
   assert.match(hub, /Este enlace no está activo/)

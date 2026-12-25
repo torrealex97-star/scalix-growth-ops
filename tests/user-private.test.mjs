@@ -122,6 +122,17 @@ test('ninguna escritura vuelve a poner datos privados en `users`', () => {
   assert.doesNotMatch(invite, /\.\.\.\(personalEmail \? \{ personal_email/)
 })
 
+test('Usuarios solo guarda los datos privados que han cambiado', () => {
+  // Si no se pudieron leer, la ficha sale con el sueldo y la meta vacíos: guardar todo los borraba.
+  const s = readFileSync('app/[tenant]/settings/users/page.tsx', 'utf8')
+  const ini = s.indexOf('await guardarPrivados(')
+  const llamada = s.slice(ini, s.indexOf('\n        })', ini))
+  assert.match(llamada, /cambiaSueldo \? \{ base_salary/)
+  assert.match(llamada, /cambiaFijo\s*\?\s*\{\s*fijo_unlock_type/)
+  assert.match(llamada, /antes\.monthly_goal[\s\S]*\? \{ monthly_goal/)
+  assert.doesNotMatch(llamada, /\n {10}(base_salary|monthly_goal|fijo_\w+):/)
+})
+
 test('la migración: RLS, sin acceso anónimo y solo la propia persona o quien la administra', () => {
   const sql = readFileSync('supabase/migrations/20261220140000_user_private.sql', 'utf8')
   assert.match(sql, /ENABLE ROW LEVEL SECURITY/)
