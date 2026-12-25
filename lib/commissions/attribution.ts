@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { firstMemberOf, resolveUserIdByTrackingCode, normalizeTrackingCode as norm } from '@/lib/tracking'
+import { leerTodas } from '@/lib/supabase/paginate'
 
 export type AttributionPatch = {
   setter_id?: string
@@ -130,11 +131,13 @@ export async function resolveSaleAttribution(
 
   // 4) Afiliado por utm_content → affiliate_code (con su % por defecto si la venta no lo trae)
   if (needAffiliate && !collaboratorAttributionBlocked && content) {
-    const { data: affs, error: affsErr } = await sb
-      .from('users')
-      .select('id, affiliate_code, default_affiliate_commission_percent')
-      .not('affiliate_code', 'is', null)
-      .limit(5000)
+    const { data: affs, error: affsErr } = await leerTodas(() =>
+      sb
+        .from('users')
+        .select('id, affiliate_code, default_affiliate_commission_percent')
+        .not('affiliate_code', 'is', null)
+        .order('id')
+    )
     if (affsErr) throw new Error(`No se pudieron leer los afiliados: ${affsErr.message}`)
     // `users` es GLOBAL: el afiliado tiene que ser miembro de ESTA subcuenta, o una venta de una
     // acabaría pagando comisión a un afiliado de otra.

@@ -1,7 +1,8 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireTenant } from '@/lib/auth/requireTenant'
-import { computeMonthlyPnl, FINANCE_QUERY_ROW_CAP } from '@/lib/finance/pnl'
+import { leerTodas } from '@/lib/supabase/paginate'
+import { computeMonthlyPnl } from '@/lib/finance/pnl'
 import { calcularRepartoSocios } from '@/lib/finance/socios'
 import type { AppRole } from '@/lib/auth/permissions'
 import { metodoDePlan } from '@/lib/metrics/agregados'
@@ -43,34 +44,36 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     }
 
     const [salesRes, collRes, refundsRes, expensesRes, commissionsRes, partnersRes] = await Promise.all([
-      sb
-        .from('sales')
-        // reservation_completed_at + payment_plans(method): `computeMonthlyPnl` excluye las reservas
-        // abiertas con `cuentaComoVenta`, pero solo si la fila trae estos datos. Sin ellos el
-        // descuento de una reserva sin completar rebajaba el beneficio que se reparte (MONEY D8).
-        .select('gross_amount, discount, status, sale_date, reservation_completed_at, payment_plans(method)')
-        .eq('tenant_id', t.tenantId)
-        .range(0, FINANCE_QUERY_ROW_CAP),
-      sb
-        .from('collections')
-        .select('id, gross_amount, processing_fee, collected_at, status')
-        .eq('tenant_id', t.tenantId)
-        .range(0, FINANCE_QUERY_ROW_CAP),
-      sb
-        .from('refunds')
-        .select('gross_refund_amount, refund_date')
-        .eq('tenant_id', t.tenantId)
-        .range(0, FINANCE_QUERY_ROW_CAP),
-      sb
-        .from('expenses')
-        .select('amount, category, expense_date')
-        .eq('tenant_id', t.tenantId)
-        .range(0, FINANCE_QUERY_ROW_CAP),
-      sb
-        .from('commissions')
-        .select('commission_amount, direction, collection_id, liquidation_month')
-        .eq('tenant_id', t.tenantId)
-        .range(0, FINANCE_QUERY_ROW_CAP),
+      leerTodas(() =>
+        sb
+          .from('sales')
+          // reservation_completed_at + payment_plans(method): `computeMonthlyPnl` excluye las reservas
+          // abiertas con `cuentaComoVenta`, pero solo si la fila trae estos datos. Sin ellos el
+          // descuento de una reserva sin completar rebajaba el beneficio que se reparte (MONEY D8).
+          .select('gross_amount, discount, status, sale_date, reservation_completed_at, payment_plans(method)')
+          .eq('tenant_id', t.tenantId)
+          .order('id')
+      ),
+      leerTodas(() =>
+        sb
+          .from('collections')
+          .select('id, gross_amount, processing_fee, collected_at, status')
+          .eq('tenant_id', t.tenantId)
+          .order('id')
+      ),
+      leerTodas(() =>
+        sb.from('refunds').select('gross_refund_amount, refund_date').eq('tenant_id', t.tenantId).order('id')
+      ),
+      leerTodas(() =>
+        sb.from('expenses').select('amount, category, expense_date').eq('tenant_id', t.tenantId).order('id')
+      ),
+      leerTodas(() =>
+        sb
+          .from('commissions')
+          .select('commission_amount, direction, collection_id, liquidation_month')
+          .eq('tenant_id', t.tenantId)
+          .order('id')
+      ),
       sb.from('partners').select('id, name, profit_percent, user_id').eq('tenant_id', t.tenantId).eq('is_active', true),
     ])
 

@@ -1,6 +1,6 @@
 'use client'
 
-import { SELECT_CITA } from '@/lib/appointments/columnas'
+import { SELECT_CITA, conFormulario } from '@/lib/appointments/columnas'
 import { anexarMotivoDescualificacion } from '@/lib/agenda/notas'
 import { tenantUsersQuery } from '@/lib/users'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -273,7 +273,7 @@ export default function SeguimientoPage() {
         for (let from = 0; ; from += PAGE_SIZE) {
           const { data, error } = await armar(lote).range(from, from + PAGE_SIZE - 1)
           if (error) return { data: null, error }
-          const batch = (data ?? []) as unknown as AppointmentWithRelations[]
+          const batch = (data ?? []).map(conFormulario)
           filas.push(...batch)
           if (batch.length < PAGE_SIZE) break
         }

@@ -4,6 +4,7 @@ import { useDeferredValue, useEffect, useMemo, useState, useCallback } from 'rea
 import { Skeleton } from '@/components/ui/skeleton'
 import Link from 'next/link'
 import { metodoDePlan } from '@/lib/metrics/agregados'
+import { leerTodas } from '@/lib/supabase/paginate'
 import { interpretarRespuestaFuturas, type FilaFutura } from '@/lib/commissions/future-response'
 import dynamic from 'next/dynamic'
 import { toast } from 'sonner'
@@ -66,7 +67,6 @@ import { AgendasPorPersona, type PersonaTab } from '@/components/os/AgendasPorPe
 import { CampaignAdAttributionTable } from '@/components/os/CampaignAdAttributionTable'
 import { canonicalizeAppointments, canonicalizeLeads } from '@/lib/canonical/dedup'
 import { formatCurrency } from '@/lib/utils'
-import { FINANCE_QUERY_ROW_CAP } from '@/lib/finance/pnl'
 import type { SavedDashboardView } from '@/lib/types/database'
 import { useSesion, useTenant } from '@/lib/tenant-context'
 
@@ -275,22 +275,26 @@ function DashboardEquipo() {
         collabRes,
         stripeRes,
       ] = await Promise.all([
-        supabase
-          .from('sales')
-          // reservation_completed_at + payment_plans(method): sin ellos una reserva abierta es
-          // indistinguible de una venta y vuelve a contarse como facturación (MONEY D8, F03).
-          .select(
-            'id, gross_amount, status, sale_date, closer_id, setter_id, affiliate_id, contact_id, product_id, reservation_completed_at, payment_plans(method)'
-          )
-          .eq('tenant_id', tenantId)
-          .abortSignal(cancelar.signal)
-          .range(0, FINANCE_QUERY_ROW_CAP),
-        supabase
-          .from('collections')
-          .select('id, sale_id, gross_amount, collected_at, status, payment_reference')
-          .eq('tenant_id', tenantId)
-          .abortSignal(cancelar.signal)
-          .range(0, FINANCE_QUERY_ROW_CAP),
+        leerTodas(() =>
+          supabase
+            .from('sales')
+            // reservation_completed_at + payment_plans(method): sin ellos una reserva abierta es
+            // indistinguible de una venta y vuelve a contarse como facturación (MONEY D8, F03).
+            .select(
+              'id, gross_amount, status, sale_date, closer_id, setter_id, affiliate_id, contact_id, product_id, reservation_completed_at, payment_plans(method)'
+            )
+            .eq('tenant_id', tenantId)
+            .abortSignal(cancelar.signal)
+            .order('id')
+        ),
+        leerTodas(() =>
+          supabase
+            .from('collections')
+            .select('id, sale_id, gross_amount, collected_at, status, payment_reference')
+            .eq('tenant_id', tenantId)
+            .abortSignal(cancelar.signal)
+            .order('id')
+        ),
         supabase
           .from('users')
           .select('id, full_name, tenant_members!inner(tenant_id)')
@@ -302,24 +306,30 @@ function DashboardEquipo() {
           .eq('tenant_members.tenant_id', tenantId)
           .abortSignal(cancelar.signal)
           .eq('is_active', true),
-        supabase
-          .from('contacts')
-          .select('id, email, phone, created_at, first_seen_at, first_contact_at')
-          .eq('tenant_id', tenantId)
-          .abortSignal(cancelar.signal)
-          .range(0, FINANCE_QUERY_ROW_CAP),
-        supabase
-          .from('contact_attributions')
-          .select('contact_id, source, utm_source, utm_campaign, utm_content, is_primary, collaborator_id')
-          .eq('tenant_id', tenantId)
-          .abortSignal(cancelar.signal)
-          .range(0, FINANCE_QUERY_ROW_CAP),
-        supabase
-          .from('appointments')
-          .select('id, appointment_datetime, status, setter_id, closer_id, cold_caller_id, affiliate_id, contact_id')
-          .eq('tenant_id', tenantId)
-          .abortSignal(cancelar.signal)
-          .range(0, FINANCE_QUERY_ROW_CAP),
+        leerTodas(() =>
+          supabase
+            .from('contacts')
+            .select('id, email, phone, created_at, first_seen_at, first_contact_at')
+            .eq('tenant_id', tenantId)
+            .abortSignal(cancelar.signal)
+            .order('id')
+        ),
+        leerTodas(() =>
+          supabase
+            .from('contact_attributions')
+            .select('contact_id, source, utm_source, utm_campaign, utm_content, is_primary, collaborator_id')
+            .eq('tenant_id', tenantId)
+            .abortSignal(cancelar.signal)
+            .order('id')
+        ),
+        leerTodas(() =>
+          supabase
+            .from('appointments')
+            .select('id, appointment_datetime, status, setter_id, closer_id, cold_caller_id, affiliate_id, contact_id')
+            .eq('tenant_id', tenantId)
+            .abortSignal(cancelar.signal)
+            .order('id')
+        ),
         supabase
           .from('targets')
           .select(
@@ -335,12 +345,14 @@ function DashboardEquipo() {
           .eq('tenant_id', tenantId)
           .abortSignal(cancelar.signal)
           .or(`user_id.eq.${sesion.userId},scope.eq.shared`),
-        supabase
-          .from('commissions')
-          .select('user_id, sale_id, commission_amount, direction, status')
-          .eq('tenant_id', tenantId)
-          .abortSignal(cancelar.signal)
-          .range(0, FINANCE_QUERY_ROW_CAP),
+        leerTodas(() =>
+          supabase
+            .from('commissions')
+            .select('user_id, sale_id, commission_amount, direction, status')
+            .eq('tenant_id', tenantId)
+            .abortSignal(cancelar.signal)
+            .order('id')
+        ),
         // Perfiles de colaborador de la subcuenta seleccionada: nombres del tab Colaboradores.
         supabase
           .from('collaborator_profiles')
@@ -348,14 +360,16 @@ function DashboardEquipo() {
           .eq('tenant_id', tenantId)
           .abortSignal(cancelar.signal)
           .eq('status', 'active'),
-        supabase
-          .from('stripe_payments')
-          .select(
-            'payment_id, charge_id, amount, refunded_amount, refunded_at, currency, fx_rate_to_eur, status, paid_at, customer_email'
-          )
-          .eq('tenant_id', tenantId)
-          .abortSignal(cancelar.signal)
-          .range(0, FINANCE_QUERY_ROW_CAP),
+        leerTodas(() =>
+          supabase
+            .from('stripe_payments')
+            .select(
+              'payment_id, charge_id, amount, refunded_amount, refunded_at, currency, fx_rate_to_eur, status, paid_at, customer_email'
+            )
+            .eq('tenant_id', tenantId)
+            .abortSignal(cancelar.signal)
+            .order('payment_id')
+        ),
       ])
 
       if (!mounted) return

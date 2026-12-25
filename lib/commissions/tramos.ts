@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { businessYm } from '@/lib/dates/business'
+import { leerTodas } from '@/lib/supabase/paginate'
 
 // Resolución del TRAMO/nivel de gamificación (sales_tramos) de un rep, en el SERVIDOR.
 // Replica la lógica que el dashboard usa en cliente (app/${tenant}/dashboard/page.tsx) para que
@@ -66,12 +67,14 @@ async function repTramoValue(
 ): Promise<number> {
   const monthOnly = config.period === 'month'
 
-  const { data: salesData, error: salesError } = await sb
-    .from('sales')
-    .select('id, status, sale_date, reservation_completed_at, payment_plans(method)')
-    .eq('tenant_id', tenantId)
-    .or(`closer_id.eq.${repId},setter_id.eq.${repId}`)
-    .limit(10000)
+  const { data: salesData, error: salesError } = await leerTodas(() =>
+    sb
+      .from('sales')
+      .select('id, status, sale_date, reservation_completed_at, payment_plans(method)')
+      .eq('tenant_id', tenantId)
+      .or(`closer_id.eq.${repId},setter_id.eq.${repId}`)
+      .order('id')
+  )
   // Un error leído como "0 ventas" hundiría al rep al tramo más bajo en silencio — igual de fail
   // ruidoso que el resto del motor de comisiones (ver docstring de loadTramoContext).
   if (salesError) throw new Error(`No se pudieron leer las ventas de ${repId} para su tramo: ${salesError.message}`)
@@ -86,13 +89,15 @@ async function repTramoValue(
   if (config.metric === 'cash_collected') {
     const saleIds = sales.map((s) => s.id)
     if (!saleIds.length) return 0
-    const { data: colls, error: collsError } = await sb
-      .from('collections')
-      .select('gross_amount, collected_at, status')
-      .eq('tenant_id', tenantId)
-      .in('sale_id', saleIds)
-      .eq('status', 'collected')
-      .limit(10000)
+    const { data: colls, error: collsError } = await leerTodas(() =>
+      sb
+        .from('collections')
+        .select('gross_amount, collected_at, status')
+        .eq('tenant_id', tenantId)
+        .in('sale_id', saleIds)
+        .eq('status', 'collected')
+        .order('id')
+    )
     if (collsError)
       throw new Error(`No se pudo leer el cash collected de ${repId} para su tramo: ${collsError.message}`)
     return (colls ?? [])

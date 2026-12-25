@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { requireTenant } from '@/lib/auth/requireTenant'
-import { fetchAllRows } from '@/lib/supabase/paginate'
+import { fetchAllRows, leerTodas } from '@/lib/supabase/paginate'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { parseAccountIds } from '@/lib/meta/accounts'
 import { consultarMetricas } from '@/lib/metrics/consulta'
@@ -199,12 +199,14 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     const atribuciones: AtribucionContacto[] = []
     let atribOk = true
     for (let i = 0; i < ids.length && atribOk; i += LOTE_CONTACTOS) {
-      const { data, error } = await sb
-        .from('contact_attributions')
-        .select('contact_id, utm_source, utm_medium, first_utm_source, last_utm_source, is_primary, updated_at')
-        .eq('tenant_id', tenantId)
-        .in('contact_id', ids.slice(i, i + LOTE_CONTACTOS))
-        .limit(5000)
+      const { data, error } = await leerTodas(() =>
+        sb
+          .from('contact_attributions')
+          .select('contact_id, utm_source, utm_medium, first_utm_source, last_utm_source, is_primary, updated_at')
+          .eq('tenant_id', tenantId)
+          .in('contact_id', ids.slice(i, i + LOTE_CONTACTOS))
+          .order('id')
+      )
       if (error) {
         atribOk = false
         huecos.push({
@@ -259,13 +261,17 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
   let clasificacionLeida = false
   if (camp) {
     const [internasR, clasesR] = await Promise.all([
-      sb.from('campaigns').select('id, external_id').eq('tenant_id', tenantId).eq('provider', 'meta').limit(2000),
-      sb
-        .from('meta_entidades')
-        .select('external_id, clase')
-        .eq('tenant_id', tenantId)
-        .eq('nivel', 'campana')
-        .limit(2000),
+      leerTodas(() =>
+        sb.from('campaigns').select('id, external_id').eq('tenant_id', tenantId).eq('provider', 'meta').order('id')
+      ),
+      leerTodas(() =>
+        sb
+          .from('meta_entidades')
+          .select('external_id, clase')
+          .eq('tenant_id', tenantId)
+          .eq('nivel', 'campana')
+          .order('id')
+      ),
     ])
     if (internasR.error || clasesR.error) {
       huecos.push({
@@ -355,14 +361,16 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     const previos: { sale_id: string; collected_at: string }[] = []
     let ok = true
     for (let i = 0; i < ventaIds.length && ok; i += LOTE_VENTAS) {
-      const { data, error } = await sb
-        .from('collections')
-        .select('sale_id, collected_at')
-        .eq('tenant_id', tenantId)
-        .eq('is_confirmed', true)
-        .in('sale_id', ventaIds.slice(i, i + LOTE_VENTAS))
-        .lt('collected_at', ini)
-        .limit(5000)
+      const { data, error } = await leerTodas(() =>
+        sb
+          .from('collections')
+          .select('sale_id, collected_at')
+          .eq('tenant_id', tenantId)
+          .eq('is_confirmed', true)
+          .in('sale_id', ventaIds.slice(i, i + LOTE_VENTAS))
+          .lt('collected_at', ini)
+          .order('id')
+      )
       if (error) ok = false
       else previos.push(...((data ?? []) as { sale_id: string; collected_at: string }[]))
     }

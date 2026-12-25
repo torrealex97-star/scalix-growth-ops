@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { createClient } from '@/lib/supabase/client'
+import { leerTodas } from '@/lib/supabase/paginate'
 
 // Regla de negocio "quién puede ocupar cada rol de venta", antes duplicada literalmente entre
 // el wizard de creación (ventas/registro/nueva) y el diálogo de edición (ventas/registro/[id]):
@@ -66,11 +67,9 @@ export type TenantUser = { id: string; full_name: string }
 
 /** Usuarios activos de una subcuenta (id + nombre), resueltos a través de `tenant_members`. */
 export async function tenantActiveUsers(sb: SupabaseClient, tenantId: string): Promise<TenantUser[]> {
-  const { data } = await sb
-    .from('tenant_members')
-    .select('users!inner(id, full_name, is_active)')
-    .eq('tenant_id', tenantId)
-    .limit(5000)
+  const { data } = await leerTodas(() =>
+    sb.from('tenant_members').select('users!inner(id, full_name, is_active)').eq('tenant_id', tenantId).order('id')
+  )
   const rows = (data ?? []) as unknown as Array<{ users: MemberUser | MemberUser[] | null }>
   return rows
     .map((row) => (Array.isArray(row.users) ? row.users[0] : row.users))

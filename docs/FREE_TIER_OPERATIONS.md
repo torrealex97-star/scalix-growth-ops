@@ -436,3 +436,14 @@ Listar con `vercel api "/v6/deployments?app=<proyecto>&limit=100&teamId=app-b1af
   Nunca `select('*')` de `appointments` en una lista.
 - **Pendiente:** Agendas, Contactos, Ventas y Dashboard leen todo el histórico en el navegador, por páginas. Hoy (unas 1.000
   citas) tarda poco; el siguiente paso es filtrar por fechas en la base de datos.
+
+### Lecturas completas y peso de Agendas (25-dic-2026)
+
+- **El servidor corta en 1.000 filas** (`max_rows`), se pida `.range(0, 49999)` o `.limit(10000)`, y no avisa. Para leerlo
+  todo: `leerTodas` (`lib/supabase/paginate.ts`), ordenando por una columna única. Si no cabe, da error; nunca un dato corto.
+  Lo impone `tests/lecturas-completas.test.mjs`.
+- `.limit(N)` con N > 1.000 solo vale como «los N últimos»; en la práctica son 1.000.
+- **Agendas y Seguimiento** piden columnas, no la fila entera: fuera el envío original del proveedor (solo sus respuestas de
+  formulario, `conFormulario`) y del contacto solo los 9 campos que se usan. Medido en BD con 1.039 citas: 9,3 MB → 5,0 MB.
+  Lo que más pesa ahora: `f_*` (1,2 MB), `ai_summary` y `qualification` (0,5 MB cada una).
+- **Salud de datos** cuenta los eventos en BD en vez de descargarlos.

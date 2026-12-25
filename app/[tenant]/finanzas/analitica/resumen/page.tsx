@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { useTenantId } from '@/lib/tenant-context'
+import { leerTodas } from '@/lib/supabase/paginate'
 import { createClient } from '@/lib/supabase/client'
 import { anexarPrivados } from '@/lib/user-private'
 import { mensajeDeCarga, primerError } from '@/lib/supabase/resultado'
@@ -17,7 +18,7 @@ import { cuentaComoVenta, lastNMonths, prevMonth, monthLabel, pctDelta } from '@
 import { metodoDePlan } from '@/lib/metrics/agregados'
 import { formatCurrency, formatNumber, formatPercent } from '@/lib/utils'
 import { canonicalCash, type StripePaymentRow } from '@/lib/canonical/cash'
-import { computeMonthlyPnl, FINANCE_QUERY_ROW_CAP } from '@/lib/finance/pnl'
+import { computeMonthlyPnl } from '@/lib/finance/pnl'
 import { clasificarCobrosPorMes, type FilaCobroParaClasificar } from '@/lib/finance/nuevo-vs-recurrente'
 
 type SaleRow = {
@@ -119,47 +120,51 @@ export default function FinanzasPage() {
       setLoading(true)
       const supabase = createClient()
       const [salesRes, collRes, expensesRes, refundsRes, commissionsRes, usersRes, stripeRes] = await Promise.all([
-        supabase
-          .from('sales')
-          // reservation_completed_at + payment_plans(method): sin ellos una reserva abierta es
-          // indistinguible de una venta y vuelve a contarse como facturación (MONEY D8, F03).
-          .select('id, gross_amount, discount, sale_date, status, reservation_completed_at, payment_plans(method)')
-          .eq('tenant_id', tenantId)
-          .range(0, FINANCE_QUERY_ROW_CAP),
-        supabase
-          .from('collections')
-          .select(
-            'id, sale_id, gross_amount, commissionable_amount, processing_fee, vat, collected_at, status, expected_installment_id, payment_reference'
-          )
-          .eq('tenant_id', tenantId)
-          .range(0, FINANCE_QUERY_ROW_CAP),
-        supabase
-          .from('expenses')
-          .select('amount, category, expense_date')
-          .eq('tenant_id', tenantId)
-          .range(0, FINANCE_QUERY_ROW_CAP),
-        supabase
-          .from('refunds')
-          .select('gross_refund_amount, refund_date')
-          .eq('tenant_id', tenantId)
-          .range(0, FINANCE_QUERY_ROW_CAP),
-        supabase
-          .from('commissions')
-          .select('commission_amount, direction, collection_id, liquidation_month, status')
-          .eq('tenant_id', tenantId)
-          .range(0, FINANCE_QUERY_ROW_CAP),
+        leerTodas(() =>
+          supabase
+            .from('sales')
+            // reservation_completed_at + payment_plans(method): sin ellos una reserva abierta es
+            // indistinguible de una venta y vuelve a contarse como facturación (MONEY D8, F03).
+            .select('id, gross_amount, discount, sale_date, status, reservation_completed_at, payment_plans(method)')
+            .eq('tenant_id', tenantId)
+            .order('id')
+        ),
+        leerTodas(() =>
+          supabase
+            .from('collections')
+            .select(
+              'id, sale_id, gross_amount, commissionable_amount, processing_fee, vat, collected_at, status, expected_installment_id, payment_reference'
+            )
+            .eq('tenant_id', tenantId)
+            .order('id')
+        ),
+        leerTodas(() =>
+          supabase.from('expenses').select('amount, category, expense_date').eq('tenant_id', tenantId).order('id')
+        ),
+        leerTodas(() =>
+          supabase.from('refunds').select('gross_refund_amount, refund_date').eq('tenant_id', tenantId).order('id')
+        ),
+        leerTodas(() =>
+          supabase
+            .from('commissions')
+            .select('commission_amount, direction, collection_id, liquidation_month, status')
+            .eq('tenant_id', tenantId)
+            .order('id')
+        ),
         supabase
           .from('users')
           .select('id, tenant_members!inner(tenant_id)')
           .eq('tenant_members.tenant_id', tenantId)
           .eq('is_active', true),
-        supabase
-          .from('stripe_payments')
-          .select(
-            'payment_id, charge_id, amount, refunded_amount, refunded_at, currency, fx_rate_to_eur, status, paid_at, customer_email'
-          )
-          .eq('tenant_id', tenantId)
-          .range(0, FINANCE_QUERY_ROW_CAP),
+        leerTodas(() =>
+          supabase
+            .from('stripe_payments')
+            .select(
+              'payment_id, charge_id, amount, refunded_amount, refunded_at, currency, fx_rate_to_eur, status, paid_at, customer_email'
+            )
+            .eq('tenant_id', tenantId)
+            .order('payment_id')
+        ),
       ])
       if (!mounted) return
       const fallo = primerError(salesRes, collRes, expensesRes, refundsRes, commissionsRes, usersRes, stripeRes)

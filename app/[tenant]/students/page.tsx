@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
+import { leerTodas } from '@/lib/supabase/paginate'
 import {
   GraduationCap,
   ChevronDown,
@@ -405,7 +406,14 @@ export default function StudentsPage() {
         `id, sale_date, ${verImportes ? 'gross_amount, ' : ''}onboarding_date, onboarding_scheduled_at, onboarding_session_at, first_coaching_date, graduation_date, status, course_access_granted_at, course_access_revoked_at, contacts(id, full_name, email, phone, engagement_score, ttfv_date, nps, promise_fulfilled), products(name, duration_months), payment_plans(method, name)` as '*'
       // Ventas, tracking de contratos y pipeline del journey, en paralelo.
       const [salesRes, contractsRes, journey] = await Promise.all([
-        supabase.from('sales').select(columnasVenta).eq('tenant_id', tenantId).order('sale_date', { ascending: false }),
+        leerTodas(() =>
+          supabase
+            .from('sales')
+            .select(columnasVenta)
+            .eq('tenant_id', tenantId)
+            .order('sale_date', { ascending: false })
+            .order('id')
+        ),
         supabase
           .from('contracts')
           .select('id, sale_id, contact_id, accesos_enviados_at, accesos_abiertos_at, signed_at, signed_pdf_url')

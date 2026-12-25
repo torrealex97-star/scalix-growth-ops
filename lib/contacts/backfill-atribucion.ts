@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { type ToqueAtribucion, atribuirDesdePayload } from '@/lib/contacts/atribucion'
+import { leerTodas } from '@/lib/supabase/paginate'
 
 /**
  * BACKFILL DE ATRIBUCIÓN LOCAL (sin llamadas externas).
@@ -36,11 +37,14 @@ export async function backfillAtribucionLocal(
 
   // 1) Contactos cuyo toque está SIN UTM (o sin fila de atribución activa) — el hueco.
   // `is_primary` es el único toque canónico; el resto son histórico de colaboradores.
-  const { data: attrs, error: attrErr } = await sb
-    .from('contact_attributions')
-    .select('contact_id, first_utm_source, utm_source, is_primary')
-    .eq('tenant_id', tenantId)
-    .eq('is_primary', true)
+  const { data: attrs, error: attrErr } = await leerTodas(() =>
+    sb
+      .from('contact_attributions')
+      .select('contact_id, first_utm_source, utm_source, is_primary')
+      .eq('tenant_id', tenantId)
+      .eq('is_primary', true)
+      .order('id')
+  )
   if (attrErr) throw new Error(`No se pudo leer contact_attributions: ${attrErr.message}`)
   const huecos = new Set<string>()
   const conOrigen = new Set<string>()
@@ -57,34 +61,41 @@ export async function backfillAtribucionLocal(
 
   // 2) Contactos del tenant sin fila primary de atribución también son hueco (los nuevos que
   // llegan fuera de la ventana del backfill de la sync). La seek los cubre al fijar el objetivo.
-  const { data: filas, error: filasErr } = await sb
-    .from('contact_attributions')
-    .select('contact_id')
-    .eq('tenant_id', tenantId)
-    .eq('is_primary', true)
+  const { data: filas, error: filasErr } = await leerTodas(() =>
+    sb.from('contact_attributions').select('contact_id').eq('tenant_id', tenantId).eq('is_primary', true).order('id')
+  )
   if (!filasErr) for (const f of filas ?? []) huecos.add((f as { contact_id: string }).contact_id)
 
   // contactos del tenant que NO tienen NINGUNA filas primary con utm — se suman.
-  const { data: contactoConAttr } = await sb.from('contacts').select('id').eq('tenant_id', tenantId)
+  const { data: contactoConAttr } = await leerTodas(() =>
+    sb.from('contacts').select('id').eq('tenant_id', tenantId).order('id')
+  )
   const idTodas = new Set((contactoConAttr ?? []).map((c) => (c as { id: string }).id))
-  const { data: attrs2 } = await sb
-    .from('contact_attributions')
-    .select('contact_id')
-    .eq('tenant_id', tenantId)
-    .not('utm_source', 'is', null)
+  const { data: attrs2 } = await leerTodas(() =>
+    sb
+      .from('contact_attributions')
+      .select('contact_id')
+      .eq('tenant_id', tenantId)
+      .not('utm_source', 'is', null)
+      .order('id')
+  )
   const conOrigenSet = new Set((attrs2 ?? []).map((a) => (a as { contact_id: string }).contact_id))
   const sinFila = [...idTodas].filter((i) => !conOrigenSet.has(i))
   for (const i of sinFila) huecos.add(i)
 
   // 3) Objetivos: el toque lo aporta LA CITA MÁS ANTIGUA con utm — el origen del lead es su
   // primera agenda con procedencia, no la última. Todas las citas del contacto ordenadas asc.
-  const { data: citas, error: citasErr } = await sb
-    .from('appointments')
-    .select('contact_id, utm_source, utm_medium, utm_campaign, utm_content, utm_term, appointment_datetime, created_at')
-    .eq('tenant_id', tenantId)
-    .not('utm_source', 'is', null)
-    .order('appointment_datetime', { ascending: true })
-    .limit(5_000)
+  const { data: citas, error: citasErr } = await leerTodas(() =>
+    sb
+      .from('appointments')
+      .select(
+        'contact_id, utm_source, utm_medium, utm_campaign, utm_content, utm_term, appointment_datetime, created_at'
+      )
+      .eq('tenant_id', tenantId)
+      .not('utm_source', 'is', null)
+      .order('appointment_datetime', { ascending: true })
+      .order('id')
+  )
   if (citasErr) throw new Error(`No se pudo leer appointments: ${citasErr.message}`)
 
   const primerToquePorContacto = new Map<string, Record<string, string | null>>()

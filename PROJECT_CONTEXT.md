@@ -412,7 +412,7 @@ Todo en el JSONB `ai_analysis` (sin DDL). Detalle, decisiones, verificación y c
   botón que solo aparece al pasar el ratón es inalcanzable en un teléfono. Se abre al pulsar.
 - **App abierta durante un despliegue:** los trozos viejos desaparecen y la pantalla falla.
   `lib/observability/version-vieja.ts` recarga sola, como mucho una vez por minuto.
-- **Listas cortadas a 1.000:** Supabase devuelve 1.000 filas como máximo. Para leerlo todo, `fetchAllRows`.
+- **Listas cortadas a 1.000:** Supabase devuelve 1.000 filas como máximo. Para leerlo todo, `leerTodas` (o `fetchAllRows`). Un `.range(0, 49999)` o un `.limit(10000)` NO salta ese tope.
 - **Medir cortes en el móvil:** `scrollWidth` del documento no basta: `<main>` tiene su propio desplazamiento y esconde
   botones fuera de la pantalla. Hay que mirar la posición de cada control.
 

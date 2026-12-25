@@ -6,6 +6,7 @@
 import { emailsDeContacto } from '@/lib/sales/identidad-pago'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { stripeList } from '@/lib/stripe/client'
+import { leerTodas } from '@/lib/supabase/paginate'
 
 type StripeCustomerStatus = 'cliente' | 'activo_mensual' | 'moroso' | 'cancelado'
 
@@ -152,12 +153,14 @@ export async function syncStripeCustomers(
     // `.limit(10000)` explícito: sin él PostgREST devuelve como mucho 1.000 filas y el resto de los
     // contactos simplemente no existiría para el cruce — los clientes de Stripe saldrían "sin
     // contacto" por un tope de la API, no porque falte el contacto.
-    const { data: contacts, error } = await sb
-      .from('contacts')
-      .select('id,email,custom_fields')
-      .eq('tenant_id', tenantId)
-      .not('email', 'is', null)
-      .limit(10000)
+    const { data: contacts, error } = await leerTodas(() =>
+      sb
+        .from('contacts')
+        .select('id,email,custom_fields')
+        .eq('tenant_id', tenantId)
+        .not('email', 'is', null)
+        .order('id')
+    )
     if (error) throw new Error(error.message)
     for (const c of (contacts ?? []) as { id: string; email: string | null; custom_fields?: unknown }[]) {
       // Principal y alternativos: quien paga con un correo ya vinculado a su contacto encaja solo.
@@ -172,12 +175,14 @@ export async function syncStripeCustomers(
   // se borraría en la siguiente sincronización y el cobro volvería a quedar sin contacto.
   const vinculoManual = new Map<string, string>()
   {
-    const { data: previos, error: errPrevios } = await sb
-      .from('stripe_customers')
-      .select('stripe_customer_id,contact_id')
-      .eq('tenant_id', tenantId)
-      .not('contact_id', 'is', null)
-      .limit(10000)
+    const { data: previos, error: errPrevios } = await leerTodas(() =>
+      sb
+        .from('stripe_customers')
+        .select('stripe_customer_id,contact_id')
+        .eq('tenant_id', tenantId)
+        .not('contact_id', 'is', null)
+        .order('stripe_customer_id')
+    )
     if (errPrevios) throw new Error(errPrevios.message)
     for (const r of (previos ?? []) as { stripe_customer_id: string; contact_id: string }[]) {
       vinculoManual.set(r.stripe_customer_id, r.contact_id)

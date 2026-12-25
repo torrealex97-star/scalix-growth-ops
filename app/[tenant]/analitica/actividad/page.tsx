@@ -4,6 +4,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 
 import { useEffect, useMemo, useState } from 'react'
 import { useTenantId } from '@/lib/tenant-context'
+import { leerTodas } from '@/lib/supabase/paginate'
 import { metodoDePlan } from '@/lib/metrics/agregados'
 import { createClient } from '@/lib/supabase/client'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -154,24 +155,27 @@ export default function ProspectingPage() {
       const supabase = createClient()
 
       const [usersRes, salesRes] = await Promise.all([
-        supabase
-          .from('users')
-          .select('id, full_name, is_active, roles(key), tenant_members!inner(tenant_id)', { count: 'exact' })
-          .eq('tenant_members.tenant_id', tenantId)
-          .eq('is_active', true)
-          .range(0, 49999),
-        supabase
-          .from('sales')
-          .select(
-            'setter_id, closer_id, gross_amount, status, sale_date, reservation_completed_at, payment_plans(method)',
-            { count: 'exact' }
-          )
-          .eq('tenant_id', tenantId)
-          .range(0, 49999),
+        leerTodas(() =>
+          supabase
+            .from('users')
+            .select('id, full_name, is_active, roles(key), tenant_members!inner(tenant_id)')
+            .eq('tenant_members.tenant_id', tenantId)
+            .eq('is_active', true)
+            .order('id')
+        ),
+        leerTodas(() =>
+          supabase
+            .from('sales')
+            .select(
+              'setter_id, closer_id, gross_amount, status, sale_date, reservation_completed_at, payment_plans(method)'
+            )
+            .eq('tenant_id', tenantId)
+            .order('id')
+        ),
       ])
 
       if (!mounted) return
-      if ([usersRes, salesRes].some((r) => r.error || (r.count ?? 0) > (r.data?.length ?? 0))) {
+      if ([usersRes, salesRes].some((r) => r.error)) {
         setLoadError(true)
         setLoading(false)
         return
@@ -198,17 +202,19 @@ export default function ProspectingPage() {
       const lastDay = new Date(y, m, 0).getDate()
       const to = `${ym}-${String(lastDay).padStart(2, '0')}`
 
-      const { data, error, count } = await supabase
-        .from('kpi_daily_reports')
-        .select('user_id, role_key, report_date, data', { count: 'exact' })
-        .eq('tenant_id', tenantId)
-        .range(0, 49999)
-        .gte('report_date', from)
-        .lte('report_date', to)
+      const { data, error } = await leerTodas(() =>
+        supabase
+          .from('kpi_daily_reports')
+          .select('user_id, role_key, report_date, data')
+          .eq('tenant_id', tenantId)
+          .gte('report_date', from)
+          .lte('report_date', to)
+          .order('id')
+      )
 
       if (!mounted) return
       setReportsLoading(false)
-      if (error || (count ?? 0) > (data?.length ?? 0)) {
+      if (error) {
         setReportError(true)
         return
       }

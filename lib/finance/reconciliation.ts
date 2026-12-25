@@ -6,6 +6,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { reconcileStripePayments } from './stripeReconciliation'
 import { formatCurrency } from '@/lib/utils'
+import { leerTodas } from '@/lib/supabase/paginate'
 
 type ConciliacionPlatform = 'stripe' | 'sequra' | 'transferencia' | 'bizum' | 'paypal' | 'otro'
 export type ConciliacionStatus = 'conciliado' | 'descuadre' | 'pendiente'
@@ -57,19 +58,25 @@ export async function buildConciliacion(
     { data: refunds, error: refErr },
     { data: manualRecords, error: manualErr },
   ] = await Promise.all([
-    sb
-      .from('collections')
-      .select('id,sale_id,gross_amount,status,payment_method,collected_at,sales(contacts(id,full_name,email))')
-      .eq('tenant_id', tenantId)
-      .order('collected_at', { ascending: false })
-      .limit(1000),
-    sb.from('refunds').select('sale_id,refund_date,gross_refund_amount').eq('tenant_id', tenantId).limit(1000),
-    sb
-      .from('manual_platform_records')
-      .select('id,platform,reference,amount,transacted_at,matched_collection_id,notes')
-      .eq('tenant_id', tenantId)
-      .order('transacted_at', { ascending: false })
-      .limit(1000),
+    leerTodas(() =>
+      sb
+        .from('collections')
+        .select('id,sale_id,gross_amount,status,payment_method,collected_at,sales(contacts(id,full_name,email))')
+        .eq('tenant_id', tenantId)
+        .order('collected_at', { ascending: false })
+        .order('id')
+    ),
+    leerTodas(() =>
+      sb.from('refunds').select('sale_id,refund_date,gross_refund_amount').eq('tenant_id', tenantId).order('id')
+    ),
+    leerTodas(() =>
+      sb
+        .from('manual_platform_records')
+        .select('id,platform,reference,amount,transacted_at,matched_collection_id,notes')
+        .eq('tenant_id', tenantId)
+        .order('transacted_at', { ascending: false })
+        .order('id')
+    ),
   ])
   if (collErr) throw new Error(collErr.message)
   if (refErr) throw new Error(refErr.message)

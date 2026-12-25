@@ -1,4 +1,5 @@
 import { estaPagada, leerEstadoDeCuotas } from '@/lib/sales/cuotas-servidor'
+import { leerTodas } from '@/lib/supabase/paginate'
 import { createClient } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
 import { requireTenant } from '@/lib/auth/requireTenant'
@@ -81,13 +82,16 @@ export async function GET(_req: Request, { params }: { params: Promise<{ tenant:
     const ventasConCalendario = new Set(
       (instsCrudas ?? []).map((r) => (r as unknown as { sales: { id: string } }).sales.id)
     )
-    const { data: ventasSinCalendario, error: ventasErr } = await sb
-      .from('sales')
-      .select(
-        'id, sale_date, gross_amount, installments_count, installments_start_date, payment_plan_id, setter_id, closer_id, affiliate_id, affiliate_commission_percent, contacts(full_name)'
-      )
-      .eq('status', 'active')
-      .eq('tenant_id', t.tenantId)
+    const { data: ventasSinCalendario, error: ventasErr } = await leerTodas(() =>
+      sb
+        .from('sales')
+        .select(
+          'id, sale_date, gross_amount, installments_count, installments_start_date, payment_plan_id, setter_id, closer_id, affiliate_id, affiliate_commission_percent, contacts(full_name)'
+        )
+        .eq('status', 'active')
+        .eq('tenant_id', t.tenantId)
+        .order('id')
+    )
     if (ventasErr) throw new Error(`No se pudieron leer las ventas sin calendario de cuotas: ${ventasErr.message}`)
     const idsSinCal = (ventasSinCalendario ?? []).filter((v) => !ventasConCalendario.has(v.id)).map((v) => v.id)
     let cobrosSinCal: { sale_id: string; gross_amount: number | string; collected_at: string; status: string }[]
@@ -150,15 +154,18 @@ export async function GET(_req: Request, { params }: { params: Promise<{ tenant:
     // Cuotas de un plan personalizado YA cobradas pero en revisión manual de cobros: siguen sin
     // comisión real hasta que el equipo las apruebe, así que se proyectan aquí igual que las
     // pendientes (ver /api/${tenant}/evergreen/collections/approve-review para la aprobación).
-    const { data: reviewColls, error: reviewErr } = await sb
-      .from('collections')
-      .select(
-        'id, collected_at, commissionable_amount, sales!inner(id, setter_id, closer_id, affiliate_id, affiliate_commission_percent, status, tenant_id, contacts(full_name))'
-      )
-      .eq('needs_commission_review', true)
-      .eq('status', 'collected')
-      .eq('sales.status', 'active')
-      .eq('sales.tenant_id', t.tenantId)
+    const { data: reviewColls, error: reviewErr } = await leerTodas(() =>
+      sb
+        .from('collections')
+        .select(
+          'id, collected_at, commissionable_amount, sales!inner(id, setter_id, closer_id, affiliate_id, affiliate_commission_percent, status, tenant_id, contacts(full_name))'
+        )
+        .eq('needs_commission_review', true)
+        .eq('status', 'collected')
+        .eq('sales.status', 'active')
+        .eq('sales.tenant_id', t.tenantId)
+        .order('id')
+    )
     if (reviewErr) throw new Error(`No se pudieron leer los cobros en revisión de comisión: ${reviewErr.message}`)
 
     // Fechas de los cobros ya RECOGIDOS por venta: clasifican cada cuota futura como

@@ -4,6 +4,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createClient } from '@/lib/supabase/client'
+import { leerTodas } from '@/lib/supabase/paginate'
 import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { formatCurrency, formatDate, formatPercent } from '@/lib/utils'
@@ -129,11 +130,14 @@ export default function DropsPage() {
           .select('*, contacts(full_name), handler:handled_by(full_name)')
           .eq('tenant_id', tenantId)
           .order('created_at', { ascending: false }),
-        supabase
-          .from('sales')
-          .select('contact_id, contacts(full_name)')
-          .eq('tenant_id', tenantId)
-          .order('sale_date', { ascending: false }),
+        leerTodas(() =>
+          supabase
+            .from('sales')
+            .select('contact_id, contacts(full_name)')
+            .eq('tenant_id', tenantId)
+            .order('sale_date', { ascending: false })
+            .order('id')
+        ),
       ])
       if (sequence !== loadSequence.current) return
       setError(!!(dRes.error || cRes.error))

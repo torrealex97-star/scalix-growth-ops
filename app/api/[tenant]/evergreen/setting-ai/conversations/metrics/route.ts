@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { requireTenant } from '@/lib/auth/requireTenant'
+import { leerTodas } from '@/lib/supabase/paginate'
 import { leerSnapshot } from '@/lib/instagram/snapshot'
 import { calcularMetricas, type ContactoIg } from '@/lib/instagram/conversation-metrics'
 import { calcularMetricasGhl } from '@/lib/ghl/conversaciones-metricas'
@@ -63,11 +64,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
 
   const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
 
-  const { data: contactosRaw, error: contactosErr } = await sb
-    .from('contacts')
-    .select('id, instagram')
-    .eq('tenant_id', t.tenantId)
-    .not('instagram', 'is', null)
+  const { data: contactosRaw, error: contactosErr } = await leerTodas(() =>
+    sb.from('contacts').select('id, instagram').eq('tenant_id', t.tenantId).not('instagram', 'is', null).order('id')
+  )
   if (contactosErr) {
     return NextResponse.json({ error: `No se pudieron leer los contactos: ${contactosErr.message}` }, { status: 500 })
   }

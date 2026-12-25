@@ -4,12 +4,12 @@ import { Skeleton } from '@/components/ui/skeleton'
 
 import { useEffect, useMemo, useState } from 'react'
 import { useTenantId } from '@/lib/tenant-context'
+import { leerTodas } from '@/lib/supabase/paginate'
 import { createClient } from '@/lib/supabase/client'
 import { cuentaComoVenta, monthLabel } from '@/lib/analytics'
 import { metodoDePlan } from '@/lib/metrics/agregados'
 import { sinDecimales } from '@/components/cobros/tabla'
 import { formatCurrency, formatPercent } from '@/lib/utils'
-import { FINANCE_QUERY_ROW_CAP } from '@/lib/finance/pnl'
 import {
   buildCohorts,
   COHORT_WINDOWS,
@@ -36,18 +36,22 @@ export default function CohortsPage() {
       setLoading(true)
       const supabase = createClient()
       const [salesRes, collRes] = await Promise.all([
-        supabase
-          .from('sales')
-          // reservation_completed_at + payment_plans(method): sin ellos una reserva abierta es
-          // indistinguible de una venta y vuelve a contarse como facturación (MONEY D8, F03).
-          .select('id, sale_date, gross_amount, status, contact_id, reservation_completed_at, payment_plans(method)')
-          .eq('tenant_id', tenantId)
-          .range(0, FINANCE_QUERY_ROW_CAP),
-        supabase
-          .from('collections')
-          .select('sale_id, gross_amount, collected_at, status')
-          .eq('tenant_id', tenantId)
-          .range(0, FINANCE_QUERY_ROW_CAP),
+        leerTodas(() =>
+          supabase
+            .from('sales')
+            // reservation_completed_at + payment_plans(method): sin ellos una reserva abierta es
+            // indistinguible de una venta y vuelve a contarse como facturación (MONEY D8, F03).
+            .select('id, sale_date, gross_amount, status, contact_id, reservation_completed_at, payment_plans(method)')
+            .eq('tenant_id', tenantId)
+            .order('id')
+        ),
+        leerTodas(() =>
+          supabase
+            .from('collections')
+            .select('sale_id, gross_amount, collected_at, status')
+            .eq('tenant_id', tenantId)
+            .order('id')
+        ),
       ])
       if (!mounted) return
       // Un fallo de lectura NO es "esa fuente a cero": cohortes con ventas o cobros parciales

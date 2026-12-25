@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { leerTodas } from '../../lib/supabase/paginate.ts'
 import ts from 'typescript'
 import { createClient } from '@supabase/supabase-js'
 
@@ -57,12 +58,12 @@ for (const page of pages) {
       const run = new Function(
         'supabase',
         'tenantId',
-        'FINANCE_QUERY_ROW_CAP',
+        'leerTodas',
         'sesion',
         'cancelar',
         `return ${batch ? batch.getText(ast) : `Promise.all([${suelta.getText(ast)}])`}`
       )
-      const responses = await run(supabase, tenantId, 49999, { userId: 'user-fixture' }, new AbortController())
+      const responses = await run(supabase, tenantId, leerTodas, { userId: 'user-fixture' }, new AbortController())
       assert.ok(requests > 0)
       for (const response of responses) {
         assert.equal(response.error, null)

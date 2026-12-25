@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { resolverCampanaPorUtm, type CampanaCatalogo } from '@/lib/contacts/resolver-campana'
+import { leerTodas } from '@/lib/supabase/paginate'
 
 /**
  * BACKFILL DE campaign_id POR CONTACTO desde la primera ATribuCIÓN con utm_campaign.
@@ -46,11 +47,14 @@ export async function backfillCampaignId(
   // Primera atribución con utm_campaign por contacto (UI en tenant: is_primary). Pendiente por
   // contacto elegimos el MÁS RECENTE con utm_campaign no-orgánico... no: el PRIMER utm_campaign
   // que el contacto mostró, y eso es `first_utm_campaign` — columnas hechas exactamente para esto.
-  const { data: attrs, error: attrsErr } = await sb
-    .from('contact_attributions')
-    .select('contact_id, first_utm_campaign, utm_campaign, first_utm_source, utm_source')
-    .eq('tenant_id', tenantId)
-    .not('utm_campaign', 'is', null)
+  const { data: attrs, error: attrsErr } = await leerTodas(() =>
+    sb
+      .from('contact_attributions')
+      .select('contact_id, first_utm_campaign, utm_campaign, first_utm_source, utm_source')
+      .eq('tenant_id', tenantId)
+      .not('utm_campaign', 'is', null)
+      .order('id')
+  )
   if (attrsErr) throw new Error(`No se pudo leer contact_attributions: ${attrsErr.message}`)
 
   // El nombre de "primera atribución" es first_utm_campaign si existe, y si no utm_campaign
@@ -74,11 +78,9 @@ export async function backfillCampaignId(
   }
 
   // Contactos con campaña ya asignada NO se tocan. Organicas no cuentan como hueco.
-  const { data: conId, error: conIdErr } = await sb
-    .from('contacts')
-    .select('id')
-    .eq('tenant_id', tenantId)
-    .not('campaign_id', 'is', null)
+  const { data: conId, error: conIdErr } = await leerTodas(() =>
+    sb.from('contacts').select('id').eq('tenant_id', tenantId).not('campaign_id', 'is', null).order('id')
+  )
   if (conIdErr) throw new Error(`No se pudo leer contacts: ${conIdErr.message}`)
   const yaAsignados = new Set((conId ?? []).map((c) => (c as { id: string }).id))
 

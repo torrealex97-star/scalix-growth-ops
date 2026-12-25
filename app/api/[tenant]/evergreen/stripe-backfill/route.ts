@@ -5,6 +5,7 @@ import { getTenantConfigWithFallback } from '@/lib/config'
 import { classifyForBackfill, summarizeBackfill, type BackfillRow } from '@/lib/finance/stripeBackfill'
 import type { StripeIntent } from '@/lib/finance/stripeReconciliation'
 import { stripeList } from '@/lib/stripe/client'
+import { leerTodas } from '@/lib/supabase/paginate'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -45,24 +46,23 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
   )
 
   // Referencias de pago ya registradas, para no proponer lo que ya está.
-  const { data: collections, error: colError } = await sb
-    .from('collections')
-    .select('payment_reference')
-    .eq('tenant_id', session.tenantId)
-    .not('payment_reference', 'is', null)
-    .limit(10000)
+  const { data: collections, error: colError } = await leerTodas(() =>
+    sb
+      .from('collections')
+      .select('payment_reference')
+      .eq('tenant_id', session.tenantId)
+      .not('payment_reference', 'is', null)
+      .order('id')
+  )
   if (colError) return NextResponse.json({ error: colError.message }, { status: 500 })
   const knownReferences = new Set(
     (collections ?? []).map((c) => (c as { payment_reference: string }).payment_reference).filter(Boolean)
   )
 
   // Contactos por email, para poder identificar al cliente sin inventarlo.
-  const { data: contacts, error: contError } = await sb
-    .from('contacts')
-    .select('id,email')
-    .eq('tenant_id', session.tenantId)
-    .not('email', 'is', null)
-    .limit(10000)
+  const { data: contacts, error: contError } = await leerTodas(() =>
+    sb.from('contacts').select('id,email').eq('tenant_id', session.tenantId).not('email', 'is', null).order('id')
+  )
   if (contError) return NextResponse.json({ error: contError.message }, { status: 500 })
   const contactsByEmail = new Map<string, string>()
   for (const c of contacts ?? []) {

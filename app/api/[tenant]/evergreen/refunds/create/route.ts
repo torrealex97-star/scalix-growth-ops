@@ -5,6 +5,7 @@ import { calculateNegativeCommissionsForRefund } from '@/lib/commissions/calcula
 import { recomputeRepCommissionTiers, feesForCollections } from '@/lib/commissions/generate'
 import type { Refund, Commission, Collection } from '@/lib/types/database'
 import { businessToday } from '@/lib/dates/business'
+import { leerTodas } from '@/lib/supabase/paginate'
 
 export const runtime = 'nodejs'
 
@@ -63,13 +64,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     }
 
     // Importes: por defecto se devuelve lo COBRADO (cash collected)
-    const { data: collections, error: collectionsErr } = await sb
-      .from('collections')
-      .select('gross_amount, commissionable_amount, status')
-      .eq('tenant_id', t.tenantId)
-      .eq('sale_id', saleId)
-      .eq('status', 'collected')
-      .limit(10000)
+    const { data: collections, error: collectionsErr } = await leerTodas(() =>
+      sb
+        .from('collections')
+        .select('gross_amount, commissionable_amount, status')
+        .eq('tenant_id', t.tenantId)
+        .eq('sale_id', saleId)
+        .eq('status', 'collected')
+        .order('id')
+    )
     // Un fallo de lectura se leía como "no se cobró nada" → 409 «ya está devuelta por completo».
     // Es un hueco pintado como cero: se declara el fallo, no se decide sobre él.
     if (collectionsErr)
@@ -82,12 +85,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
 
     // Lo YA devuelto de esta venta: sin descontarlo, una segunda devolución (o un doble envío) pasaba el tope contra lo
     // cobrado y reclamaba otra vez las mismas comisiones.
-    const { data: previas, error: previasErr } = await sb
-      .from('refunds')
-      .select('gross_refund_amount')
-      .eq('tenant_id', t.tenantId)
-      .eq('sale_id', saleId)
-      .limit(10000)
+    const { data: previas, error: previasErr } = await leerTodas(() =>
+      sb.from('refunds').select('gross_refund_amount').eq('tenant_id', t.tenantId).eq('sale_id', saleId).order('id')
+    )
     // Sin lo ya devuelto, el tope se comparaba contra el total cobrado y un reintento podía reclamar
     // dos veces las mismas comisiones (el borrado de abajo ya no se ejecuta sobre un cero falso).
     if (previasErr)
