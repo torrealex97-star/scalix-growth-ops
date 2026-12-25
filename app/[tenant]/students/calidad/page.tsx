@@ -1,10 +1,13 @@
 'use client'
 
-import { KPICard } from '@/components/os/DashboardKPICard'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { toast } from 'sonner'
-import { AlertTriangle, ArrowLeft, Award, ChevronDown, ChevronUp, ClipboardCheck, Plus, RefreshCw } from 'lucide-react'
+import { ArrowLeft, ClipboardCheck, Plus, RefreshCw } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Estado, FilaFicha, Persona, TONO, Tabla } from '@/components/cobros/tabla'
+import { Aviso, BarraFila, Plegado, PrimerPaso, Tarjeta } from '@/components/marketing/graficas'
+import { formatNumber } from '@/lib/utils'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
@@ -42,8 +45,48 @@ function fechaCorta(fecha: string | null | undefined): string {
   )
 }
 
-const bruto = (n: number | null): string => (n === null ? 'Sin datos' : n.toFixed(2))
-const tendencia = (n: number | null): string => (n === null ? '—' : `${n > 0 ? '+' : ''}${n.toFixed(2)}`)
+const nota = (n: number | null) =>
+  n === null ? null : formatNumber(n, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+
+/** Por debajo de 4 sobre 5 hay algo que mirar: es el mismo corte que usan los avisos. */
+function Nota({ valor, n }: { valor: number | null; n: number }) {
+  if (valor === null) return <span className="text-muted-foreground">Sin valorar</span>
+  return (
+    <span className="inline-flex items-baseline gap-2 whitespace-nowrap tabular-nums">
+      {valor < 4 && (
+        <span className="h-1.5 w-1.5 self-center rounded-full" style={{ background: TONO.ambar }} aria-hidden />
+      )}
+      <span className="font-medium text-foreground">{nota(valor)}</span>
+      <span className="text-xs text-muted-foreground">{n === 1 ? '1 voto' : `${n} votos`}</span>
+    </span>
+  )
+}
+
+/** Notas de 1 a 5 en barras, de peor a mejor: lo que hay que mirar queda arriba. */
+function Ranking({ filas, vacio }: { filas: ResumenCalidad['profesores']; vacio: string }) {
+  const orden = [...filas].sort((a, b) => (a.media ?? 6) - (b.media ?? 6))
+  if (!orden.length) return <p className="py-10 text-center text-sm text-muted-foreground">{vacio}</p>
+  return (
+    <ul className="mt-5 space-y-3.5">
+      {orden.map((f) => (
+        <BarraFila key={f.nombre} etiqueta={f.nombre} pct={((f.media ?? 0) / 5) * 100}>
+          {f.media === null ? (
+            'Sin valorar'
+          ) : (
+            <span title={f.respuestas === 1 ? '1 voto' : `${f.respuestas} votos`}>
+              <span className="font-medium text-foreground">{nota(f.media)}</span>
+              {f.tendencia !== null && Math.abs(f.tendencia) >= 0.1 && (
+                <span className="ml-1.5 text-xs">
+                  {f.tendencia > 0 ? '↑' : '↓'} {nota(Math.abs(f.tendencia))}
+                </span>
+              )}
+            </span>
+          )}
+        </BarraFila>
+      ))}
+    </ul>
+  )
+}
 
 function NuevaClaseDialog({
   tenant,
@@ -291,7 +334,7 @@ function ChecklistDialog({
     <Dialog open={Boolean(clase)} onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Checklist de calidad</DialogTitle>
+          <DialogTitle>Repaso de la clase</DialogTitle>
         </DialogHeader>
         {clase && (
           <div className="space-y-3">
@@ -347,10 +390,9 @@ function ChecklistDialog({
 function SkeletonCalidad() {
   return (
     <div className="space-y-4" aria-label="Cargando calidad de clases">
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-        {Array.from({ length: 5 }).map((_, i) => (
-          <Skeleton key={i} className="h-20 rounded-xl" />
-        ))}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Skeleton className="h-52 rounded-xl" />
+        <Skeleton className="h-52 rounded-xl" />
       </div>
       <Skeleton className="h-48 rounded-xl" />
     </div>
@@ -367,7 +409,6 @@ export default function CalidadPage() {
   const [reintento, setReintento] = useState(0)
   const [nuevaAbierta, setNuevaAbierta] = useState(false)
   const [checklistClase, setChecklistClase] = useState<ClaseCalidadResumen | null>(null)
-  const [comentariosAbiertos, setComentariosAbiertos] = useState(false)
 
   const cargar = useCallback(
     async (signal?: AbortSignal, silencioso = false) => {
@@ -418,37 +459,31 @@ export default function CalidadPage() {
           >
             <ArrowLeft className="h-3.5 w-3.5" /> Volver a Alumnos
           </Link>
-          <h1 className="mt-1 flex items-center gap-2 text-2xl font-bold text-foreground">
-            <Award className="h-6 w-6 text-brand-400" /> Calidad de clases
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Clases grabadas y en directo, valoración de alumnos y checklist del equipo. Sin respuestas se muestra «sin
-            datos», nunca un cero.
-          </p>
+          <h1 className="mt-1 text-2xl font-bold text-foreground">Calidad de clases</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Qué clases gustan y cuáles hay que repasar</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={() => setReintento((n) => n + 1)} className={CLASE_BOTON}>
-            <RefreshCw className="h-3.5 w-3.5" /> Actualizar
-          </button>
-          <button
-            type="button"
-            onClick={() => setNuevaAbierta(true)}
-            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-primary bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 sm:min-h-9"
-          >
-            <Plus className="h-3.5 w-3.5" /> Nueva clase
-          </button>
+          <Button variant="outline" onClick={() => setReintento((n) => n + 1)}>
+            <RefreshCw /> Actualizar
+          </Button>
+          <Button onClick={() => setNuevaAbierta(true)}>
+            <Plus /> Nueva clase
+          </Button>
         </div>
       </div>
 
       {errorCarga && (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm"
-        >
-          <span className="text-foreground">{errorCarga}</span>
-          <button type="button" onClick={() => setReintento((n) => n + 1)} className="text-brand-400 hover:underline">
-            Reintentar
-          </button>
+        <div role="alert">
+          <Aviso
+            titulo={r ? 'No se ha podido actualizar' : 'No se ha podido cargar la calidad de las clases'}
+            accion={
+              <Button variant="outline" onClick={() => setReintento((n) => n + 1)}>
+                Reintentar
+              </Button>
+            }
+          >
+            {r ? 'Ves lo último que se cargó.' : errorCarga}
+          </Aviso>
         </div>
       )}
 
@@ -461,262 +496,137 @@ export default function CalidadPage() {
               Hay más datos de los que se pueden cargar de una vez: las medias pueden estar incompletas.
             </p>
           )}
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-            <KPICard title="Clases" value={String(r.sesiones)} description={`${r.con_checklist} con checklist`} />
-            <KPICard title="Valoraciones" value={String(r.valoraciones)} description="notas de clase recibidas" />
-            <KPICard
-              title="Media de clases"
-              value={hayValoraciones ? bruto(r.media_clases) : 'Sin datos'}
-              description={hayValoraciones ? `${r.valoraciones} valoraciones` : 'sin valoraciones todavía'}
-            />
-            <KPICard
-              title="Media de profesores"
-              value={r.media_profesores === null ? 'Sin datos' : bruto(r.media_profesores)}
-              description={r.media_profesores === null ? 'sin notas de profesor' : 'solo nota del profesor'}
-            />
-            <KPICard
-              title="Avisos"
-              value={String(r.alertas.length)}
-              description={r.alertas.length === 0 ? 'sin alertas' : 'clases o profesores a revisar'}
-            />
-          </div>
+          {r.clases.length === 0 ? (
+            <PrimerPaso
+              titulo="Aún no hay clases registradas"
+              accion={
+                <Button onClick={() => setNuevaAbierta(true)}>
+                  <Plus /> Nueva clase
+                </Button>
+              }
+            >
+              Registra una clase y tus alumnos podrán valorarla desde su espacio. Aquí verás cuáles gustan y cuáles hay
+              que repasar.
+            </PrimerPaso>
+          ) : (
+            <>
+              {r.alertas.length > 0 && (
+                <Tarjeta titulo="Necesitan revisión">
+                  <ul className="mt-3 divide-y divide-border">
+                    {r.alertas.map((a, i) => (
+                      <li key={`${a.tipo}-${i}`} className="flex items-baseline gap-3 py-2.5 text-sm">
+                        <span
+                          className="h-2 w-2 shrink-0 rounded-full"
+                          style={{ background: TONO.ambar }}
+                          aria-hidden
+                        />
+                        <span>
+                          <span className="font-medium">{a.titulo}</span>
+                          <span className="text-muted-foreground"> · {a.detalle}</span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </Tarjeta>
+              )}
 
-          <section className="dashboard-card p-5">
-            <h2 className="text-sm font-semibold text-foreground">Necesitan revisión</h2>
-            {r.alertas.length === 0 ? (
-              <p className="mt-2 text-sm text-muted-foreground">
-                {hayValoraciones
-                  ? 'Sin alertas de calidad ahora mismo.'
-                  : 'Sin datos de valoración todavía. Cuando los alumnos valoren sus clases aparecerán aquí las medias bajas o las caídas.'}
-              </p>
-            ) : (
-              <ul className="mt-3 space-y-2">
-                {r.alertas.map((a, i) => (
-                  <li
-                    key={`${a.tipo}-${i}`}
-                    className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm"
+              {hayValoraciones ? (
+                <div className="grid gap-4 lg:grid-cols-2">
+                  <Tarjeta
+                    titulo="Profesores"
+                    nota={r.media_profesores === null ? undefined : `Media ${nota(r.media_profesores)} de 5`}
                   >
-                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
-                    <div>
-                      <p className="font-medium text-foreground">{a.titulo}</p>
-                      <p className="text-xs text-muted-foreground">{a.detalle}</p>
-                    </div>
+                    <Ranking filas={r.profesores} vacio="Nadie ha puntuado a los profesores todavía." />
+                  </Tarjeta>
+                  <Tarjeta
+                    titulo="Formaciones"
+                    nota={r.media_clases === null ? undefined : `Media ${nota(r.media_clases)} de 5`}
+                  >
+                    <Ranking filas={r.formaciones} vacio="Nadie ha puntuado las clases todavía." />
+                  </Tarjeta>
+                </div>
+              ) : (
+                <Aviso titulo="Ningún alumno ha puntuado todavía">
+                  Las clases se valoran desde el espacio de cada alumno. Mientras tanto puedes repasarlas tú con la
+                  checklist.
+                </Aviso>
+              )}
+
+              <section className="space-y-3" aria-labelledby="clases">
+                <h2 id="clases" className="text-sm font-semibold text-foreground">
+                  Clases
+                </h2>
+                <Tabla columnas={['Clase', 'Fecha', 'Nota', 'Profesor', 'Repaso del equipo', '']}>
+                  {r.clases.map((c) => (
+                    <FilaFicha key={c.id} href={null} onAbrir={() => setChecklistClase(c)}>
+                      <td className="max-w-80 p-3">
+                        <Persona
+                          href={null}
+                          onAbrir={() => setChecklistClase(c)}
+                          nombre={c.title}
+                          detalle={[ETIQUETAS_SESION[c.kind], c.module, c.program_name].filter(Boolean).join(' · ')}
+                        />
+                      </td>
+                      <td className="whitespace-nowrap p-3 text-muted-foreground">{fechaCorta(c.held_at)}</td>
+                      <td className="p-3">
+                        <Nota valor={c.media_clase} n={c.respuestas} />
+                      </td>
+                      <td className="p-3">
+                        {c.teacher ? (
+                          <>
+                            <span className="block">{c.teacher}</span>
+                            <Nota valor={c.media_profesor} n={c.muestras_profesor} />
+                          </>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </td>
+                      <td className="max-w-56 p-3">
+                        {!c.checklist ? (
+                          <Estado tono="gris">Sin revisar</Estado>
+                        ) : c.checklist.fallos.length ? (
+                          <>
+                            <Estado tono="ambar">Falla algo</Estado>
+                            <span className="mt-1 block truncate text-xs text-muted-foreground">
+                              No cumple: {c.checklist.fallos.map((f) => f.etiqueta.toLowerCase()).join(', ')}
+                            </span>
+                          </>
+                        ) : (
+                          <Estado tono="verde">Todo bien</Estado>
+                        )}
+                      </td>
+                      <td className="p-3 text-right">
+                        <Button size="sm" variant="outline" onClick={() => setChecklistClase(c)}>
+                          <ClipboardCheck /> {c.checklist ? 'Editar repaso' : 'Repasar'}
+                        </Button>
+                      </td>
+                    </FilaFicha>
+                  ))}
+                </Tabla>
+              </section>
+            </>
+          )}
+
+          {comentarios.length > 0 && (
+            <Plegado titulo="Comentarios de alumnos" resumen={formatNumber(comentarios.length)}>
+              <ul className="divide-y divide-border">
+                {comentarios.map((c, i) => (
+                  <li key={i} className="px-4 py-3 text-sm">
+                    <p className="whitespace-pre-wrap text-foreground">{c.comment}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {c.rating} de 5 · {c.clase} · {c.formacion} · {fechaCorta(c.fecha.slice(0, 10))}
+                    </p>
                   </li>
                 ))}
               </ul>
-            )}
-          </section>
-
-          <section className="overflow-x-auto rounded-xl border border-border">
-            <div className="border-b border-border px-4 py-3">
-              <h2 className="text-sm font-semibold text-foreground">Clases</h2>
-              <p className="mt-0.5 text-2xs text-muted-foreground">
-                Medias con su muestra visible. «Sin datos» significa que ningún alumno ha valorado esa clase.
-              </p>
-            </div>
-            {r.clases.length === 0 ? (
-              <p className="px-4 py-8 text-center text-sm text-muted-foreground">
-                Aún no hay clases registradas. Crea una con «Nueva clase» para empezar a medir su calidad.
-              </p>
-            ) : (
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
-                    <th className="px-4 py-2 font-medium">Fecha</th>
-                    <th className="px-4 py-2 font-medium">Clase</th>
-                    <th className="px-4 py-2 text-right font-medium">Media clase</th>
-                    <th className="px-4 py-2 text-right font-medium">Profesor</th>
-                    <th className="px-4 py-2 text-right font-medium">Checklist</th>
-                    <th className="px-4 py-2" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {r.clases.map((c) => (
-                    <tr key={c.id} className="border-b border-border/60 align-top last:border-0">
-                      <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">{fechaCorta(c.held_at)}</td>
-                      <td className="px-4 py-3">
-                        <p className="font-medium text-foreground">{c.title}</p>
-                        <p className="mt-0.5 text-xs text-muted-foreground">
-                          {[ETIQUETAS_SESION[c.kind], c.module, c.teacher, c.program_name].filter(Boolean).join(' · ')}
-                        </p>
-                        {c.alertas.length > 0 && (
-                          <p className="mt-1 text-2xs text-amber-400">{c.alertas.map((a) => a.titulo).join(' · ')}</p>
-                        )}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
-                        <span
-                          className={
-                            c.media_clase !== null && c.media_clase < 4 ? 'font-medium text-red-400' : 'text-foreground'
-                          }
-                        >
-                          {bruto(c.media_clase)}
-                        </span>
-                        {c.respuestas > 0 && (
-                          <span className="block text-2xs text-muted-foreground">({c.respuestas})</span>
-                        )}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
-                        <span
-                          className={
-                            c.media_profesor !== null && c.media_profesor < 4
-                              ? 'font-medium text-red-400'
-                              : 'text-foreground'
-                          }
-                        >
-                          {c.teacher ? bruto(c.media_profesor) : '—'}
-                        </span>
-                        {c.teacher && c.muestras_profesor > 0 && (
-                          <span className="block text-2xs text-muted-foreground">({c.muestras_profesor})</span>
-                        )}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
-                        {c.checklist ? (
-                          <>
-                            <span className={c.checklist.fallos.length > 0 ? 'text-amber-400' : 'text-emerald-400'}>
-                              {c.checklist.porcentaje} %
-                            </span>
-                            {c.checklist.fallos.length > 0 && (
-                              <span className="block text-2xs text-muted-foreground">
-                                falla: {c.checklist.fallos.map((f) => f.etiqueta).join(', ')}
-                              </span>
-                            )}
-                          </>
-                        ) : (
-                          <span className="text-muted-foreground">Sin revisar</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => setChecklistClase(c)}
-                          className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground hover:border-brand-500/60 sm:min-h-9"
-                        >
-                          <ClipboardCheck className="h-3.5 w-3.5" />
-                          {c.checklist ? 'Editar checklist' : 'Checklist'}
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </section>
-
-          <div className="grid gap-4 lg:grid-cols-2">
-            <section className="overflow-x-auto dashboard-card">
-              <h2 className="px-5 pt-4 text-sm font-semibold text-foreground">Profesores</h2>
-              {r.profesores.length === 0 ? (
-                <p className="px-5 py-4 text-sm text-muted-foreground">
-                  Sin datos de valoración de profesores todavía.
-                </p>
-              ) : (
-                <table className="mt-2 w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
-                      <th className="px-5 py-2 font-medium">Profesor</th>
-                      <th className="px-5 py-2 text-right font-medium">Muestra</th>
-                      <th className="px-5 py-2 text-right font-medium">Media</th>
-                      <th className="px-5 py-2 text-right font-medium">Tendencia</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {r.profesores.map((p) => (
-                      <tr key={p.nombre} className="border-b border-border/60 last:border-0">
-                        <td className="px-5 py-2.5">
-                          <span className="text-foreground">{p.nombre}</span>
-                          {p.alerta && (
-                            <span className="ml-2 text-2xs text-amber-400">
-                              {p.alerta === 'baja' ? 'media baja' : 'a la baja'}
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-5 py-2.5 text-right tabular-nums text-muted-foreground">{p.respuestas}</td>
-                        <td
-                          className={`px-5 py-2.5 text-right font-medium tabular-nums ${p.media !== null && p.media < 4 ? 'text-red-400' : 'text-foreground'}`}
-                        >
-                          {bruto(p.media)}
-                        </td>
-                        <td className="px-5 py-2.5 text-right tabular-nums text-muted-foreground">
-                          {tendencia(p.tendencia)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-              <p className="px-5 pb-3 pt-2 text-2xs text-muted-foreground">
-                Tendencia: media de las últimas 4 semanas frente a las 4 anteriores (— si no hay muestra en las dos).
-              </p>
-            </section>
-
-            <section className="overflow-x-auto dashboard-card">
-              <h2 className="px-5 pt-4 text-sm font-semibold text-foreground">Formaciones</h2>
-              {r.formaciones.length === 0 ? (
-                <p className="px-5 py-4 text-sm text-muted-foreground">
-                  Sin datos de valoración por formación todavía.
-                </p>
-              ) : (
-                <table className="mt-2 w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
-                      <th className="px-5 py-2 font-medium">Formación</th>
-                      <th className="px-5 py-2 text-right font-medium">Muestra</th>
-                      <th className="px-5 py-2 text-right font-medium">Media clases</th>
-                      <th className="px-5 py-2 text-right font-medium">Tendencia</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {r.formaciones.map((f) => (
-                      <tr key={f.nombre} className="border-b border-border/60 last:border-0">
-                        <td className="px-5 py-2.5 text-foreground">{f.nombre}</td>
-                        <td className="px-5 py-2.5 text-right tabular-nums text-muted-foreground">{f.respuestas}</td>
-                        <td
-                          className={`px-5 py-2.5 text-right font-medium tabular-nums ${f.media !== null && f.media < 4 ? 'text-red-400' : 'text-foreground'}`}
-                        >
-                          {bruto(f.media)}
-                        </td>
-                        <td className="px-5 py-2.5 text-right tabular-nums text-muted-foreground">
-                          {tendencia(f.tendencia)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </section>
-          </div>
-
-          {comentarios.length > 0 && (
-            <section className="dashboard-card p-5">
-              <button
-                type="button"
-                onClick={() => setComentariosAbiertos((v) => !v)}
-                className="flex items-center gap-2 text-sm font-semibold text-foreground"
-                aria-expanded={comentariosAbiertos}
-              >
-                Comentarios de alumnos ({comentarios.length})
-                {comentariosAbiertos ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-              </button>
-              {comentariosAbiertos && (
-                <ul className="mt-3 space-y-3">
-                  {comentarios.map((c, i) => (
-                    <li key={i} className="rounded-lg bg-muted/50 p-3 text-sm">
-                      <p className="mb-1 text-xs text-muted-foreground">
-                        {c.clase} · {c.formacion} · {c.rating}/5 · {c.fecha.slice(0, 10)}
-                      </p>
-                      <p className="whitespace-pre-wrap text-foreground">{c.comment}</p>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <p className="mt-2 text-2xs text-muted-foreground">
-                El NPS y el feedback de formularios siguen en{' '}
+              <p className="border-t border-border px-4 py-3 text-xs text-muted-foreground">
+                Lo que responden en formularios está en{' '}
                 <Link href={`/${tenant}/students/feedback`} className="text-brand-400 hover:underline">
                   Feedback de alumnos
                 </Link>
                 .
               </p>
-            </section>
+            </Plegado>
           )}
         </>
       )}

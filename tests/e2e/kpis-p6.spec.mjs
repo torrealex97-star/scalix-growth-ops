@@ -22,7 +22,7 @@ const fixtures = JSON.parse(readFileSync(join(root, 'test-results', 'e2e-fixture
 const tenant = fixtures.slug
 const panelUrl = `/api/${tenant}/evergreen/students/kpis`
 const connectorsUrl = `${panelUrl}/connectors`
-const seccionConectores = 'section[aria-labelledby="conectores-origen"]'
+const seccionConectores = '#conectores-origen'
 const seccionTabla = 'section[aria-labelledby="tabla-cohortes"]'
 
 /** Espera el CSV que dispara un botón (el panel lo descarga como blob con un enlace temporal). */
@@ -36,7 +36,8 @@ test.describe('KPIs por cohorte — conectores y exportación CSV', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto(`/${tenant}/students/kpis`)
     await expect(page.getByRole('heading', { name: 'KPIs por cohorte', exact: true })).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Conectores de origen por prioridad', exact: true })).toBeVisible()
+    // Empieza plegado: es ajuste, no lectura diaria.
+    await page.getByRole('heading', { name: 'De dónde llegan las formaciones', exact: true }).click()
   })
 
   test('el aviso de webhook pendiente aparece una sola vez en cada conector', async ({ page }) => {

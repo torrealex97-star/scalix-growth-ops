@@ -1,14 +1,22 @@
 'use client'
 
-import { KPICard } from '@/components/os/DashboardKPICard'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Loader2 } from 'lucide-react'
 import { useTenant } from '@/lib/tenant-context'
+import { Button } from '@/components/ui/button'
+import { FilaFicha, Persona, Tabla } from '@/components/cobros/tabla'
+import { Aviso, BarraFila, Tarjeta } from '@/components/marketing/graficas'
 import { formatNumber, formatPercent } from '@/lib/utils'
 import { useFeedback, type RespuestaSinFicha } from '@/components/forms/useFeedback'
 
 const sel = 'rounded-md border border-border bg-card px-2 py-1.5 text-sm text-foreground'
+
+const unDecimal = (n: number) => formatNumber(n, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+
+/** «2026-11-02» → «Del 2 nov». */
+const semana = (lunes: string) =>
+  `Del ${new Date(`${lunes}T00:00:00Z`).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', timeZone: 'UTC' })}`
 
 type Contacto = { id: string; full_name: string | null; email: string | null }
 
@@ -164,15 +172,18 @@ export default function FeedbackResumenPage() {
   const [asignar, setAsignar] = useState<RespuestaSinFicha | null>(null)
   const { data, error, recargar } = useFeedback(tenant, days)
   const s = data?.summary
+  const bajas = s
+    ? Object.entries(s.rating.distribution)
+        .filter(([k]) => Number(k) < 4)
+        .reduce((a, [, v]) => a + v, 0)
+    : 0
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-foreground">Feedback de alumnos</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Valoraciones de clases en directo, módulos y NPS, de todos tus formularios de feedback.
-          </p>
+          <p className="mt-1 text-sm text-muted-foreground">Qué nota ponen a las clases y si os recomendarían</p>
         </div>
         <select className={sel} value={days} onChange={(e) => setDays(e.target.value)} aria-label="Periodo">
           <option value="30">Últimos 30 días</option>
@@ -205,186 +216,149 @@ export default function FeedbackResumenPage() {
       )}
       {s && data && data.forms.length > 0 && (
         <>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-            <KPICard
-              title="Respuestas"
-              value={formatNumber(s.responses)}
-              description={`${formatNumber(s.linked)} vinculadas a un alumno`}
-            />
-            <KPICard
-              title="Valoración media"
-              value={s.rating.average === null ? '—' : s.rating.average.toFixed(2)}
-              description={`${formatNumber(s.rating.responses)} valoraciones`}
-            />
-            <KPICard
-              title="NPS"
-              value={s.nps.score === null ? '—' : String(s.nps.score)}
-              description={`${formatNumber(s.nps.responses)} respuestas`}
-            />
-            <KPICard
-              title="Valoraciones bajas"
-              value={
-                s.rating.responses
-                  ? formatPercent(
-                      (Object.entries(s.rating.distribution)
-                        .filter(([k]) => Number(k) < 4)
-                        .reduce((a, [, v]) => a + v, 0) /
-                        s.rating.responses) *
-                        100,
-                      0
-                    )
-                  : '—'
-              }
-              description="menos de 4 estrellas"
-            />
-            <KPICard
-              title="Sin ficha"
-              value={data.sinFicha.error ? '—' : formatNumber(data.sinFicha.total)}
-              description={
-                data.sinFicha.error
-                  ? 'no se pudo leer'
-                  : data.sinFicha.total === 0
-                    ? 'todo vinculado'
-                    : 'pendientes, todas las fechas'
-              }
-            />
-          </div>
-          {(data.sinFicha.error || data.sinFicha.total > 0) && (
-            <section className="dashboard-card p-5">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h2 className="text-sm font-semibold text-foreground">
-                  Respuestas sin ficha{' '}
-                  {!data.sinFicha.error && (
-                    <span className="ml-1 rounded bg-amber-500/15 px-1.5 py-0.5 text-2xs font-medium text-amber-500">
-                      {formatNumber(data.sinFicha.total)}
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Tarjeta
+              titulo="Qué nota ponen"
+              nota={s.rating.responses === 1 ? '1 valoración' : `${formatNumber(s.rating.responses)} valoraciones`}
+            >
+              {s.rating.average === null ? (
+                <p className="py-14 text-center text-sm text-muted-foreground">Nadie ha puntuado en este periodo.</p>
+              ) : (
+                <>
+                  <p className="mt-3 flex items-baseline gap-2">
+                    <span className="text-3xl font-bold tabular-nums tracking-tight">
+                      {unDecimal(s.rating.average)}
                     </span>
-                  )}
-                </h2>
-                <p className="text-2xs text-muted-foreground">
-                  Cola de revisión, sin filtro de periodo: una respuesta sin vincular no caduca.
+                    <span className="text-sm text-muted-foreground">
+                      de 5{bajas > 0 && ` · ${formatPercent((bajas / s.rating.responses) * 100, 0)} por debajo de 4`}
+                    </span>
+                  </p>
+                  <ul className="mt-5 space-y-2.5">
+                    {[5, 4, 3, 2, 1].map((n) => {
+                      const votos = Number(s.rating.distribution[n] ?? 0)
+                      return (
+                        <BarraFila
+                          key={n}
+                          etiqueta={n === 1 ? '1 estrella' : `${n} estrellas`}
+                          pct={(votos / s.rating.responses) * 100}
+                          apagada={n < 4}
+                        >
+                          {formatNumber(votos)}
+                        </BarraFila>
+                      )
+                    })}
+                  </ul>
+                </>
+              )}
+            </Tarjeta>
+            <Tarjeta titulo="¿Nos recomendarían?" nota="NPS, de −100 a 100">
+              {s.nps.score === null ? (
+                <p className="py-14 text-center text-sm text-muted-foreground">
+                  Nadie ha contestado al NPS en este periodo.
                 </p>
-              </div>
-              {data.sinFicha.error && (
-                <div className="mt-3 flex items-center gap-3 text-sm text-muted-foreground">
-                  <span>{data.sinFicha.error}</span>
-                  <button type="button" onClick={recargar} className="text-brand-400 hover:underline">
-                    Reintentar
-                  </button>
-                </div>
+              ) : (
+                <>
+                  <p className="mt-3 flex items-baseline gap-2">
+                    <span className="text-3xl font-bold tabular-nums tracking-tight">{s.nps.score}</span>
+                    <span className="text-sm text-muted-foreground">
+                      {s.nps.responses === 1 ? '1 respuesta' : `${formatNumber(s.nps.responses)} respuestas`}
+                    </span>
+                  </p>
+                  <ul className="mt-5 space-y-2.5">
+                    {(
+                      [
+                        ['Sí (9 y 10)', s.nps.promoters],
+                        ['Dudan (7 y 8)', s.nps.passives],
+                        ['No (0 a 6)', s.nps.detractors],
+                      ] as const
+                    ).map(([texto, n], i) => (
+                      <BarraFila key={texto} etiqueta={texto} pct={(n / s.nps.responses) * 100} apagada={i > 0}>
+                        {formatNumber(n)}
+                      </BarraFila>
+                    ))}
+                  </ul>
+                </>
               )}
-              {!data.sinFicha.error && (
-                <div className="mt-3 overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
-                        <th className="px-2 py-2 font-medium">Fecha</th>
-                        <th className="px-2 py-2 font-medium">Formulario</th>
-                        <th className="px-2 py-2 font-medium">Email</th>
-                        <th className="px-2 py-2 text-right font-medium">Valoración</th>
-                        <th className="px-2 py-2" />
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {data.sinFicha.rows.map((r) => (
-                        <tr key={r.id} className="border-b border-border/60 last:border-0">
-                          <td className="whitespace-nowrap px-2 py-2 text-muted-foreground">
-                            {new Date(r.created_at).toLocaleDateString('es-ES', { day: '2-digit', month: 'short' })}
-                          </td>
-                          <td className="px-2 py-2 text-foreground">{r.form_name}</td>
-                          <td className="px-2 py-2">
-                            {r.email ? (
-                              <span className="text-foreground">{r.email}</span>
-                            ) : (
-                              <span className="text-muted-foreground">sin email</span>
-                            )}
-                          </td>
-                          <td className="px-2 py-2 text-right tabular-nums text-foreground">
-                            {r.rating !== null ? `${r.rating} / 5` : r.nps !== null ? `NPS ${r.nps}` : '—'}
-                          </td>
-                          <td className="px-2 py-2 text-right">
-                            {data.sinFicha.canAssign ? (
-                              <button
-                                type="button"
-                                onClick={() => setAsignar(r)}
-                                className="text-brand-400 hover:underline"
-                              >
-                                Asignar
-                              </button>
-                            ) : null}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-              {!data.sinFicha.error && data.sinFicha.truncated && (
-                <p className="mt-2 text-2xs text-muted-foreground">Se muestran las 50 más recientes.</p>
-              )}
-            </section>
+            </Tarjeta>
+          </div>
+          {data.sinFicha.error && (
+            <Aviso
+              titulo="No se han podido leer las respuestas sin ficha"
+              accion={
+                <Button variant="outline" onClick={recargar}>
+                  Reintentar
+                </Button>
+              }
+            >
+              {data.sinFicha.error}
+            </Aviso>
           )}
-          <div className="overflow-x-auto rounded-xl border border-border">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
-                  <th className="px-4 py-3 font-medium">Formulario</th>
-                  <th className="px-4 py-3 text-right font-medium">Respuestas</th>
-                  <th className="px-4 py-3 text-right font-medium">Media</th>
-                  <th className="px-4 py-3 text-right font-medium">NPS</th>
-                  <th className="px-4 py-3" />
-                </tr>
-              </thead>
-              <tbody>
-                {data.forms.map((f) => (
-                  <tr key={f.id} className="border-b border-border/60 last:border-0">
-                    <td className="px-4 py-3 text-foreground">
-                      {f.name}
-                      {f.status !== 'published' && (
-                        <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-2xs text-muted-foreground">
-                          borrador
-                        </span>
+          {!data.sinFicha.error && data.sinFicha.total > 0 && (
+            <section className="space-y-3" aria-labelledby="sin-ficha">
+              <h2 id="sin-ficha" className="text-sm font-semibold text-foreground">
+                {data.sinFicha.total === 1
+                  ? 'Una respuesta no se sabe de quién es'
+                  : `${formatNumber(data.sinFicha.total)} respuestas no se sabe de quién son`}
+              </h2>
+              <Tabla columnas={['Quién', 'Formulario', 'Fecha', 'Nota', '']} minimo="min-w-[640px]">
+                {data.sinFicha.rows.map((r) => (
+                  <tr key={r.id} className="border-b border-border/50 last:border-0">
+                    <td className="p-3">{r.email ?? <span className="text-muted-foreground">Sin correo</span>}</td>
+                    <td className="p-3 text-muted-foreground">{r.form_name}</td>
+                    <td className="whitespace-nowrap p-3 text-muted-foreground">
+                      {new Date(r.created_at).toLocaleDateString('es-ES', { day: '2-digit', month: 'short' })}
+                    </td>
+                    <td className="p-3 tabular-nums">
+                      {r.rating !== null ? `${r.rating} de 5` : r.nps !== null ? `${r.nps} de 10` : '—'}
+                    </td>
+                    <td className="p-3 text-right">
+                      {data.sinFicha.canAssign && (
+                        <Button size="sm" variant="outline" onClick={() => setAsignar(r)}>
+                          Asignar
+                        </Button>
                       )}
-                    </td>
-                    <td className="px-4 py-3 text-right tabular-nums">{formatNumber(f.responses)}</td>
-                    <td className="px-4 py-3 text-right tabular-nums">
-                      {f.average === null ? '—' : f.average.toFixed(2)}
-                    </td>
-                    <td className="px-4 py-3 text-right tabular-nums">{f.nps ?? '—'}</td>
-                    <td className="px-4 py-3 text-right">
-                      <Link
-                        href={`/${tenant}/students/feedback/respuestas?form=${f.id}`}
-                        className="text-brand-400 hover:underline"
-                      >
-                        Ver respuestas
-                      </Link>
                     </td>
                   </tr>
                 ))}
-              </tbody>
-            </table>
-          </div>
-          {s.weekly.length > 1 && (
-            <section className="dashboard-card p-5">
-              <h2 className="mb-3 text-sm font-semibold text-foreground">Valoración media por semana</h2>
-              <ul className="space-y-2">
-                {s.weekly.map((w) => (
-                  <li key={w.week} className="flex items-center gap-3 text-sm">
-                    <span className="w-24 shrink-0 text-muted-foreground">{w.week.slice(5)}</span>
-                    <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
-                      <div
-                        className="h-full rounded-full"
-                        style={{ width: `${((w.average ?? 0) / 5) * 100}%`, background: 'hsl(var(--brand-500))' }}
-                      />
-                    </div>
-                    <span className="w-24 shrink-0 text-right tabular-nums text-foreground">
-                      {w.average === null ? '—' : w.average.toFixed(2)}{' '}
-                      <span className="text-muted-foreground">({w.responses})</span>
-                    </span>
-                  </li>
-                ))}
-              </ul>
+              </Tabla>
+              {data.sinFicha.truncated && (
+                <p className="text-xs text-muted-foreground">Se muestran las 50 más recientes.</p>
+              )}
             </section>
           )}
+          {s.weekly.length > 1 && (
+            <Tarjeta titulo="Semana a semana" nota="Nota media, de 1 a 5">
+              <ul className="mt-5 space-y-2.5">
+                {s.weekly.map((w) => (
+                  <BarraFila key={w.week} etiqueta={semana(w.week)} pct={((w.average ?? 0) / 5) * 100}>
+                    <span title={w.responses === 1 ? '1 valoración' : `${w.responses} valoraciones`}>
+                      {w.average === null ? 'Sin notas' : unDecimal(w.average)}
+                    </span>
+                  </BarraFila>
+                ))}
+              </ul>
+            </Tarjeta>
+          )}
+          <section className="space-y-3" aria-labelledby="formularios">
+            <h2 id="formularios" className="text-sm font-semibold text-foreground">
+              Formularios
+            </h2>
+            <Tabla columnas={['Formulario', 'Respuestas', 'Nota', 'NPS']} minimo="min-w-[560px]">
+              {data.forms.map((f) => {
+                const href = `/${tenant}/students/feedback/respuestas?form=${f.id}`
+                return (
+                  <FilaFicha key={f.id} href={href}>
+                    <td className="p-3">
+                      <Persona href={href} nombre={f.name} detalle={f.status !== 'published' && 'Borrador'} />
+                    </td>
+                    <td className="p-3 tabular-nums">{formatNumber(f.responses)}</td>
+                    <td className="p-3 tabular-nums">{f.average === null ? '—' : unDecimal(f.average)}</td>
+                    <td className="p-3 tabular-nums">{f.nps ?? '—'}</td>
+                  </FilaFicha>
+                )
+              })}
+            </Tabla>
+          </section>
         </>
       )}
     </div>
