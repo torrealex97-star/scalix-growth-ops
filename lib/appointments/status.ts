@@ -24,8 +24,8 @@ export function isRescheduled(status: string | null | undefined): boolean {
 export const STATUS_LABELS: Record<AppointmentStatus, string> = {
   scheduled: 'Programada',
   confirmed: 'Confirmada',
-  show: 'Se presento',
-  no_show: 'No Show',
+  show: 'Se presentó',
+  no_show: 'No se presentó',
   cancelled: 'Cancelada',
   rescheduled: 'Reagendada',
   completed: 'Completada',
@@ -149,7 +149,7 @@ export const CATEGORY_LABELS: Record<AppointmentDisplayCategory, string> = {
   programada: 'Programada',
   seguimiento: 'Seguimiento',
   se_presenta: 'Se presentó',
-  no_show: 'No Show',
+  no_show: 'No se presentó',
   cancelada: 'Cancelada',
 }
 

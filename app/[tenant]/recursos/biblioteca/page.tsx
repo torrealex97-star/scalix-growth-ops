@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Input } from '@/components/ui/input'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Video, ExternalLink, FileText, Star, EyeOff, Eye, Drama, Plus, Trash2, X, Loader2 } from 'lucide-react'
-import { formatDateTime } from '@/lib/utils'
+import { Drama, FileText, Loader2, PlayCircle, Plus, Video, X } from 'lucide-react'
+import { Estado, FilaFicha, FilaVacia, MenuFila, Persona, Tabla } from '@/components/cobros/tabla'
+import { Aviso, PrimerPaso } from '@/components/marketing/graficas'
+import { formatDateTime, formatNumber } from '@/lib/utils'
 import { isLeadership, type AppRole } from '@/lib/auth/permissions'
 import { createClient } from '@/lib/supabase/client'
 import { activeUserNamesQuery } from '@/lib/users'
@@ -45,6 +46,21 @@ const STATUS_LABELS: Record<string, string> = {
 
 type TeamUser = { id: string; full_name: string }
 
+const abrir = (url: string | null) => (url ? () => void window.open(url, '_blank', 'noopener,noreferrer') : undefined)
+
+/** Nota de 0 a 10. Sin nota no es un cero: es que nadie la ha puntuado. */
+function NotaIA({ valor }: { valor: number | null }) {
+  if (valor == null) return <span className="text-muted-foreground">Sin nota</span>
+  return (
+    <span className="flex items-center gap-2">
+      <span className="h-1.5 w-12 overflow-hidden rounded-full bg-foreground/10" aria-hidden>
+        <span className="block h-full rounded-full bg-brand-500" style={{ width: `${Math.min(10, valor) * 10}%` }} />
+      </span>
+      <span className="font-medium">{formatNumber(valor, { maximumFractionDigits: 1 })}</span>
+    </span>
+  )
+}
+
 export default function BibliotecaPage() {
   const tenant = useTenant()
   const tenantId = useTenantId()
@@ -52,6 +68,7 @@ export default function BibliotecaPage() {
   const [role, setRole] = useState<AppRole | ''>('')
   const [calls, setCalls] = useState<Call[]>([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
   const [closerFilter, setCloserFilter] = useState('all')
   const [minScore, setMinScore] = useState('all')
   const [search, setSearch] = useState('')
@@ -83,12 +100,11 @@ export default function BibliotecaPage() {
       if (!res.ok) throw new Error(data?.error || 'Error')
       setRole((data.leadership ? 'admin' : 'closer') as AppRole)
       setCalls((data.calls as Call[]) ?? [])
+      setError(false)
     } catch {
-      setCalls([])
+      setError(true)
     }
     setLoading(false)
-    // Migración idempotente de library_shared (solo surte efecto para admin/director).
-    fetch(`/api/${tenant}/evergreen/admin/migrate-page-overrides`, { method: 'POST' }).catch(() => {})
   }, [tenant])
   useEffect(() => {
     load()
@@ -148,9 +164,9 @@ export default function BibliotecaPage() {
   const removeRoleplay = async (id: string) => {
     if (!confirm('¿Eliminar este roleplay?')) return
     const sb = createClient()
-    const { error } = await sb.from('roleplays').delete().eq('id', id).eq('tenant_id', tenantId)
-    if (error) {
-      toast.error('No se pudo eliminar', { description: error.message })
+    const { data, error } = await sb.from('roleplays').delete().eq('id', id).eq('tenant_id', tenantId).select('id')
+    if (error || !data?.length) {
+      toast.error('No se ha podido eliminar', { description: error?.message })
       return
     }
     setRoleplays((prev) => prev.filter((r) => r.id !== id))
@@ -197,13 +213,8 @@ export default function BibliotecaPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
-          <Video className="w-6 h-6 text-brand-400" /> Biblioteca de llamadas
-        </h1>
-        <p className="text-muted-foreground text-sm mt-1">
-          Graba tu progreso y aprende de las llamadas del equipo. Filtra por closer o por nota para encontrar las
-          mejores.
-        </p>
+        <h1 className="text-2xl font-bold text-foreground">Biblioteca de llamadas</h1>
+        <p className="mt-1 text-sm text-muted-foreground">Aprende de las mejores llamadas del equipo</p>
       </div>
 
       {/* Tabs: Llamadas / Roleplays / SOPs */}
@@ -281,76 +292,82 @@ export default function BibliotecaPage() {
             )}
           </div>
 
+          {error && (
+            <div role="alert">
+              <Aviso
+                titulo="No se han podido cargar las llamadas"
+                accion={
+                  <Button variant="outline" onClick={() => void load()}>
+                    Reintentar
+                  </Button>
+                }
+              >
+                {calls.length ? 'Ves lo último que se cargó.' : 'Puede haber llamadas aunque no salgan aquí.'}
+              </Aviso>
+            </div>
+          )}
+
           {loading ? (
             <Skeleton className="h-48" />
-          ) : filtered.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-20 text-center">
-              <Video className="w-12 h-12 text-muted-foreground mb-4" />
-              <h3 className="text-lg font-medium text-foreground mb-2">Sin llamadas</h3>
-              <p className="text-muted-foreground text-sm">Las llamadas con enlace de grabación aparecerán aquí.</p>
-            </div>
+          ) : calls.length === 0 ? (
+            !error && (
+              <PrimerPaso titulo="Aún no hay llamadas grabadas">
+                Cuando una llamada tenga su grabación, aparecerá aquí con su nota y su resumen.
+              </PrimerPaso>
+            )
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <Tabla columnas={['Llamada', 'Closer', 'Nota', 'Resumen', '']} minimo="min-w-[860px]">
+              {!filtered.length && <FilaVacia columnas={5}>Ninguna llamada coincide con los filtros.</FilaVacia>}
               {filtered.map((c) => (
-                <div
-                  key={c.id}
-                  className={`card-interactive rounded-lg border p-4 flex flex-col gap-3 ${c.library_shared ? 'border-border bg-card/50 hover:border-brand-500/40' : 'border-amber-700/40 bg-card/30'}`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-foreground font-medium truncate">{c.contacts?.full_name || 'Contacto'}</p>
-                      <p className="text-xs text-muted-foreground">{formatDateTime(c.appointment_datetime)}</p>
+                <FilaFicha key={c.id} href={null} onAbrir={abrir(c.recording_url)}>
+                  <td className="max-w-60 p-3">
+                    <Persona
+                      href={null}
+                      onAbrir={abrir(c.recording_url)}
+                      nombre={c.contacts?.full_name || 'Sin nombre'}
+                      detalle={formatDateTime(c.appointment_datetime)}
+                    />
+                  </td>
+                  <td className="p-3">
+                    <span className="block">{c.closer?.full_name || '—'}</span>
+                    <span className="text-xs text-muted-foreground">{STATUS_LABELS[c.status] ?? c.status}</span>
+                  </td>
+                  <td className="whitespace-nowrap p-3 tabular-nums">
+                    <NotaIA valor={c.ai_call_score} />
+                  </td>
+                  <td className="max-w-80 p-3">
+                    <p className="line-clamp-2 text-xs text-muted-foreground" title={c.ai_summary ?? undefined}>
+                      {c.ai_summary ?? 'Sin analizar'}
+                    </p>
+                  </td>
+                  <td className="p-3">
+                    <div className="flex items-center justify-end gap-2">
+                      {!c.library_shared && <Estado tono="gris">Solo dirección</Estado>}
+                      {c.recording_url && (
+                        <Button asChild size="sm" variant="outline">
+                          <a href={c.recording_url} target="_blank" rel="noopener noreferrer">
+                            <PlayCircle /> Ver
+                          </a>
+                        </Button>
+                      )}
+                      <MenuFila
+                        etiqueta={`Acciones de la llamada de ${c.contacts?.full_name || 'contacto'}`}
+                        acciones={[
+                          !!c.transcript_drive_url && {
+                            texto: 'Leer la transcripción',
+                            onClick: () => window.open(c.transcript_drive_url!, '_blank', 'noopener,noreferrer'),
+                          },
+                          leadership && {
+                            texto: c.library_shared ? 'Ocultar al equipo' : 'Compartir con el equipo',
+                            onClick: () => void toggleShared(c),
+                          },
+                        ]}
+                      />
                     </div>
-                    {c.ai_call_score != null && (
-                      <Badge className="bg-brand-500/20 text-brand-300 border-brand-500/30 border flex items-center gap-1 shrink-0">
-                        <Star className="w-3 h-3" /> {c.ai_call_score}/10
-                      </Badge>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2 flex-wrap text-xs">
-                    <span className="text-muted-foreground">
-                      Closer: <span className="text-foreground">{c.closer?.full_name || '—'}</span>
-                    </span>
-                    <Badge className="bg-muted text-foreground border-border border text-3xs">
-                      {STATUS_LABELS[c.status] ?? c.status}
-                    </Badge>
-                    {!c.library_shared && (
-                      <Badge className="bg-amber-500/20 text-amber-400 border-amber-500/30 border text-3xs">
-                        Oculta
-                      </Badge>
-                    )}
-                  </div>
-                  {c.ai_summary && <p className="text-xs text-muted-foreground line-clamp-3">{c.ai_summary}</p>}
-                  <div className="flex items-center gap-2 mt-auto pt-1">
-                    {c.recording_url && (
-                      <Button asChild size="sm" className="h-8">
-                        <a href={c.recording_url} target="_blank" rel="noopener noreferrer">
-                          <ExternalLink className="w-3.5 h-3.5 mr-1" /> Ver llamada
-                        </a>
-                      </Button>
-                    )}
-                    {c.transcript_drive_url && (
-                      <Button asChild size="sm" variant="outline" className="border-border text-foreground h-8">
-                        <a href={c.transcript_drive_url} target="_blank" rel="noopener noreferrer">
-                          <FileText className="w-3.5 h-3.5 mr-1" /> Transcripción
-                        </a>
-                      </Button>
-                    )}
-                    {leadership && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="ml-auto h-8 text-muted-foreground hover:text-foreground"
-                        onClick={() => toggleShared(c)}
-                        title={c.library_shared ? 'Ocultar del equipo' : 'Compartir con el equipo'}
-                      >
-                        {c.library_shared ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                      </Button>
-                    )}
-                  </div>
-                </div>
+                  </td>
+                </FilaFicha>
               ))}
-            </div>
+            </Tabla>
           )}
         </>
       )}
@@ -358,9 +375,7 @@ export default function BibliotecaPage() {
       {tab === 'roleplays' && (
         <>
           <div className="flex items-center justify-between">
-            <p className="text-muted-foreground text-sm">
-              Guarda aquí los roleplays de entrenamiento del equipo (grabación + transcripción + nota).
-            </p>
+            <p className="text-sm text-muted-foreground">Entrenamientos del equipo</p>
             {leadership && (
               <Button size="sm" onClick={() => setShowNewRp(true)}>
                 <Plus className="w-4 h-4 mr-1.5" /> Añadir roleplay
@@ -369,70 +384,65 @@ export default function BibliotecaPage() {
           </div>
 
           {roleplays.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-20 text-center">
-              <Drama className="w-12 h-12 text-muted-foreground mb-4" />
-              <h3 className="text-lg font-medium text-foreground mb-2">Sin roleplays</h3>
-              <p className="text-muted-foreground text-sm">Los roleplays de entrenamiento aparecerán aquí.</p>
-            </div>
+            <PrimerPaso titulo="Aún no hay roleplays">
+              Guarda aquí los entrenamientos del equipo, con su grabación y su nota.
+            </PrimerPaso>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <Tabla columnas={['Roleplay', 'Quién', 'Nota', 'Qué se practicó', '']} minimo="min-w-[760px]">
               {roleplays.map((r) => (
-                <div
-                  key={r.id}
-                  className="card-interactive rounded-lg border border-border bg-card/50 p-4 flex flex-col gap-3 hover:border-brand-500/40"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-foreground font-medium truncate">{r.title}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {participantLabel(r)} · {formatDateTime(r.created_at)}
-                      </p>
+                <FilaFicha key={r.id} href={null} onAbrir={abrir(r.recording_url)}>
+                  <td className="max-w-64 p-3">
+                    <Persona
+                      href={null}
+                      onAbrir={abrir(r.recording_url)}
+                      nombre={r.title}
+                      detalle={formatDateTime(r.created_at)}
+                    />
+                  </td>
+                  <td className="p-3">{participantLabel(r)}</td>
+                  <td className="whitespace-nowrap p-3 tabular-nums">
+                    <NotaIA valor={r.score} />
+                  </td>
+                  <td className="max-w-80 p-3">
+                    <p className="line-clamp-2 text-xs text-muted-foreground" title={r.notes ?? undefined}>
+                      {r.notes || '—'}
+                    </p>
+                  </td>
+                  <td className="p-3">
+                    <div className="flex items-center justify-end gap-2">
+                      {r.recording_url && (
+                        <Button asChild size="sm" variant="outline">
+                          <a href={r.recording_url} target="_blank" rel="noopener noreferrer">
+                            <PlayCircle /> Ver
+                          </a>
+                        </Button>
+                      )}
+                      <MenuFila
+                        etiqueta={`Acciones de ${r.title}`}
+                        acciones={[
+                          !!r.transcript_url && {
+                            texto: 'Leer la transcripción',
+                            onClick: () => window.open(r.transcript_url!, '_blank', 'noopener,noreferrer'),
+                          },
+                          leadership && {
+                            texto: 'Eliminar',
+                            peligro: true,
+                            onClick: () => void removeRoleplay(r.id),
+                          },
+                        ]}
+                      />
                     </div>
-                    {r.score != null && (
-                      <Badge className="bg-brand-500/20 text-brand-300 border-brand-500/30 border flex items-center gap-1 shrink-0">
-                        <Star className="w-3 h-3" /> {r.score}/10
-                      </Badge>
-                    )}
-                  </div>
-                  {r.notes && <p className="text-xs text-muted-foreground line-clamp-3">{r.notes}</p>}
-                  <div className="flex items-center gap-2 mt-auto pt-1 flex-wrap">
-                    {r.recording_url && (
-                      <Button asChild size="sm" className="h-8">
-                        <a href={r.recording_url} target="_blank" rel="noopener noreferrer">
-                          <ExternalLink className="w-3.5 h-3.5 mr-1" /> Ver roleplay
-                        </a>
-                      </Button>
-                    )}
-                    {r.transcript_url && (
-                      <Button asChild size="sm" variant="outline" className="border-border text-foreground h-8">
-                        <a href={r.transcript_url} target="_blank" rel="noopener noreferrer">
-                          <FileText className="w-3.5 h-3.5 mr-1" /> Transcripción
-                        </a>
-                      </Button>
-                    )}
-                    {leadership && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="ml-auto h-8 text-muted-foreground hover:text-red-400"
-                        onClick={() => removeRoleplay(r.id)}
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </Button>
-                    )}
-                  </div>
-                </div>
+                  </td>
+                </FilaFicha>
               ))}
-            </div>
+            </Tabla>
           )}
 
           {showNewRp && (
             <Dialog open={showNewRp} onOpenChange={(open) => !savingRp && setShowNewRp(open)}>
               <DialogContent className="w-full max-w-lg gap-3">
                 <DialogHeader>
-                  <DialogTitle className="flex items-center gap-2">
-                    <Drama className="w-4 h-4 text-brand-400" /> Nuevo roleplay
-                  </DialogTitle>
+                  <DialogTitle className="flex items-center gap-2">Nuevo roleplay</DialogTitle>
                 </DialogHeader>
                 <div className="space-y-1">
                   <label className="text-xs text-muted-foreground">Título</label>

@@ -8,10 +8,12 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { Badge } from '@/components/ui/badge'
+import { FilaFicha, MenuFila, Persona, Tabla } from '@/components/cobros/tabla'
+import { Aviso, PrimerPaso } from '@/components/marketing/graficas'
+import { ROLE_LABELS, type AppRole } from '@/lib/auth/permissions'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { FileText, Plus, Edit2, Loader2, Trash2, Sparkles, Upload } from 'lucide-react'
+import { Plus, Loader2, Sparkles, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import type { ContractTemplate } from '@/lib/types/database'
 import { useTenant, useTenantId } from '@/lib/tenant-context'
@@ -64,6 +66,7 @@ export default function PlantillasPage() {
   const tenantId = useTenantId()
   const [templates, setTemplates] = useState<ContractTemplate[]>([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
   const [dialog, setDialog] = useState(false)
   const [editing, setEditing] = useState<ContractTemplate | null>(null)
   const [saving, setSaving] = useState(false)
@@ -80,12 +83,13 @@ export default function PlantillasPage() {
 
   const load = useCallback(async () => {
     const sb = createClient()
-    const { data } = await sb
+    const { data, error } = await sb
       .from('contract_templates')
       .select('*')
       .eq('tenant_id', tenantId)
       .order('created_at', { ascending: false })
-    setTemplates((data ?? []) as ContractTemplate[])
+    setError(!!error)
+    if (!error) setTemplates((data ?? []) as ContractTemplate[])
     setLoading(false)
   }, [tenantId])
   useEffect(() => {
@@ -208,9 +212,14 @@ export default function PlantillasPage() {
   const remove = async (t: ContractTemplate) => {
     if (!confirm(`¿Eliminar la plantilla "${t.name}"?`)) return
     const sb = createClient()
-    const { error } = await sb.from('contract_templates').delete().eq('id', t.id).eq('tenant_id', tenantId)
-    if (error) {
-      toast.error('No se pudo eliminar', { description: error.message })
+    const { data, error } = await sb
+      .from('contract_templates')
+      .delete()
+      .eq('id', t.id)
+      .eq('tenant_id', tenantId)
+      .select('id')
+    if (error || !data?.length) {
+      toast.error('No se ha podido eliminar', { description: error?.message })
       return
     }
     toast.success('Plantilla eliminada')
@@ -221,13 +230,10 @@ export default function PlantillasPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-foreground">Plantillas de contrato</h1>
-          <p className="text-muted-foreground text-sm mt-1">
-            Crea plantillas por tipo (alumno / tomador / equipo) y asócialas a un método de pago: al generar la venta se
-            enviará la plantilla del método seleccionado.
-          </p>
+          <p className="mt-1 text-sm text-muted-foreground">Qué texto recibe cada persona según lo que firma</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <input
@@ -252,60 +258,64 @@ export default function PlantillasPage() {
         </div>
       </div>
 
+      {error && (
+        <div role="alert">
+          <Aviso
+            titulo="No se han podido cargar las plantillas"
+            accion={
+              <Button variant="outline" onClick={() => void load()}>
+                Reintentar
+              </Button>
+            }
+          >
+            {templates.length ? 'Ves lo último que se cargó.' : 'Puede haber plantillas aunque no salgan aquí.'}
+          </Aviso>
+        </div>
+      )}
+
       {loading ? (
         <Skeleton className="h-48" />
       ) : templates.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-20 text-center">
-          <FileText className="w-12 h-12 text-muted-foreground mb-4" />
-          <h3 className="text-lg font-medium text-foreground mb-2">No hay plantillas</h3>
-          <p className="text-muted-foreground text-sm">Crea una plantilla de contrato.</p>
-        </div>
+        !error && (
+          <PrimerPaso
+            titulo="Aún no hay plantillas"
+            accion={
+              <Button onClick={openNew}>
+                <Plus /> Nueva plantilla
+              </Button>
+            }
+          >
+            Pega tu contrato o súbelo en PDF y la app rellena los datos de cada persona. Puedes tener una por forma de
+            pago.
+          </PrimerPaso>
+        )
       ) : (
-        <div className="grid gap-3 md:grid-cols-2">
+        <Tabla columnas={['Plantilla', 'La firma', 'Cuándo se usa', '']} minimo="min-w-[640px]">
           {templates.map((t) => (
-            <div key={t.id} className="rounded-lg border border-border bg-card/50 p-4">
-              <div className="flex items-start justify-between">
-                <div>
-                  <p className="text-foreground font-medium">{t.name}</p>
-                  <div className="flex flex-wrap gap-1 mt-1">
-                    <Badge className="border text-xs bg-brand-700/30 text-brand-300 border-brand-600/40">
-                      {kindLabel(t.kind)}
-                    </Badge>
-                    {(t.kind === 'alumno' || t.kind === 'tomador') && (
-                      <Badge className="border text-xs bg-muted/40 text-foreground border-border">
-                        {methodLabel(t.payment_method)}
-                      </Badge>
-                    )}
-                    {t.role_key && (
-                      <Badge className="border text-xs bg-muted/40 text-foreground border-border">{t.role_key}</Badge>
-                    )}
-                  </div>
-                </div>
-                <div className="flex gap-1">
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-7 w-7 text-muted-foreground hover:text-foreground"
-                    aria-label="Editar plantilla"
-                    onClick={() => openEdit(t)}
-                  >
-                    <Edit2 className="w-3.5 h-3.5" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-7 w-7 text-muted-foreground hover:text-red-400"
-                    aria-label="Eliminar plantilla"
-                    onClick={() => remove(t)}
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </Button>
-                </div>
-              </div>
-              <p className="mt-2 text-xs text-muted-foreground line-clamp-3 whitespace-pre-wrap">{t.body}</p>
-            </div>
+            <FilaFicha key={t.id} href={null} onAbrir={() => openEdit(t)}>
+              <td className="max-w-96 p-3">
+                <Persona href={null} onAbrir={() => openEdit(t)} nombre={t.name} detalle={t.body} />
+              </td>
+              <td className="p-3">{kindLabel(t.kind)}</td>
+              <td className="p-3 text-muted-foreground">
+                {t.kind === 'alumno' || t.kind === 'tomador'
+                  ? methodLabel(t.payment_method)
+                  : t.role_key
+                    ? (ROLE_LABELS[t.role_key as AppRole] ?? t.role_key)
+                    : 'Cualquier rol'}
+              </td>
+              <td className="p-3 text-right">
+                <MenuFila
+                  etiqueta={`Acciones de ${t.name}`}
+                  acciones={[
+                    { texto: 'Editar', onClick: () => openEdit(t) },
+                    { texto: 'Eliminar', peligro: true, onClick: () => void remove(t) },
+                  ]}
+                />
+              </td>
+            </FilaFicha>
           ))}
-        </div>
+        </Tabla>
       )}
 
       <Dialog open={dialog} onOpenChange={setDialog}>
