@@ -1,9 +1,12 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
-import { FileText, ChevronDown, ChevronRight, Eye, Download } from 'lucide-react'
-import { toast } from 'sonner'
+import { Download } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { FilaFicha, FilaVacia, Persona, Tabla } from '@/components/cobros/tabla'
+import { Aviso, PrimerPaso } from '@/components/marketing/graficas'
 import { SearchBox, normalizeText } from '@/components/ui/search-box'
 import { useTenant } from '@/lib/tenant-context'
 
@@ -21,11 +24,6 @@ const KIND_LABEL: Record<string, string> = {
   tomador: 'Tomador (pagador)',
 }
 
-const KIND_STYLE: Record<string, string> = {
-  alumno: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30',
-  tomador: 'bg-sky-500/20 text-sky-400 border-sky-500/30',
-}
-
 const PAYMENT_LABEL: Record<string, string> = {
   reserva: 'Reserva',
   sequra: 'Financiación Sequra',
@@ -39,26 +37,30 @@ export default function ContratosProductoPage() {
   const [templates, setTemplates] = useState<ProductTemplate[]>([])
   const [loading, setLoading] = useState(true)
   const [q, setQ] = useState('')
-  const [openId, setOpenId] = useState<string | null>(null)
+  const [abierto, setAbierto] = useState<ProductTemplate | null>(null)
+  const [error, setError] = useState(false)
 
-  useEffect(() => {
-    const load = async () => {
+  const load = useCallback(
+    async (signal?: AbortSignal) => {
       try {
-        const res = await fetch(`/api/${tenant}/evergreen/contracts/templates/product`)
-        const json = await res.json().catch(() => ({}))
-        if (!res.ok) {
-          toast.error('No se pudieron cargar los contratos', { description: json.error })
-          setLoading(false)
-          return
-        }
+        const res = await fetch(`/api/${tenant}/evergreen/contracts/templates/product`, { signal })
+        const json = await res.json()
+        if (!res.ok) throw new Error(json.error)
         setTemplates(json.templates ?? [])
+        setError(false)
       } catch {
-        toast.error('No se pudieron cargar los contratos')
+        if (signal?.aborted) return
+        setError(true)
       }
       setLoading(false)
-    }
-    load()
-  }, [tenant])
+    },
+    [tenant]
+  )
+  useEffect(() => {
+    const ac = new AbortController()
+    void load(ac.signal)
+    return () => ac.abort()
+  }, [load])
 
   const filtered = useMemo(() => {
     const nq = normalizeText(q.trim())
@@ -72,89 +74,87 @@ export default function ContratosProductoPage() {
   }, [templates, q])
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
-            <FileText className="w-6 h-6 text-brand-400" /> Contratos de producto
-          </h1>
-          <p className="text-muted-foreground text-sm mt-1">
-            Consulta el texto de los contratos del producto para enseñárselos al cliente antes de la venta. Solo
-            lectura.
-          </p>
+          <h1 className="text-2xl font-bold text-foreground">Contratos de producto</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Para enseñárselos al cliente antes de comprar</p>
         </div>
-        <SearchBox
-          value={q}
-          onChange={setQ}
-          placeholder="Buscar por nombre o contenido..."
-          className="w-full sm:w-80"
-        />
+        {templates.length > 3 && (
+          <SearchBox
+            value={q}
+            onChange={setQ}
+            placeholder="Buscar por nombre o contenido…"
+            className="w-full sm:w-80"
+          />
+        )}
       </div>
+
+      {error && (
+        <div role="alert">
+          <Aviso
+            titulo="No se han podido cargar los contratos"
+            accion={
+              <Button variant="outline" onClick={() => void load()}>
+                Reintentar
+              </Button>
+            }
+          >
+            Puede haber contratos aunque no salgan aquí.
+          </Aviso>
+        </div>
+      )}
 
       {loading ? (
         <Skeleton className="h-64" />
-      ) : filtered.length === 0 ? (
-        <div className="dashboard-card p-10 text-center">
-          <FileText className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
-          <p className="text-muted-foreground text-sm">
-            {templates.length === 0
-              ? 'Todavía no hay contratos de producto disponibles.'
-              : 'Ningún contrato coincide con la búsqueda.'}
-          </p>
-        </div>
+      ) : templates.length === 0 ? (
+        !error && (
+          <PrimerPaso titulo="Todavía no hay contratos de producto">
+            Dirección los prepara en Contratos, en la pestaña de plantillas.
+          </PrimerPaso>
+        )
       ) : (
-        <div className="space-y-3">
-          {filtered.map((t) => {
-            const open = openId === t.id
-            return (
-              <div key={t.id} className="dashboard-card overflow-hidden">
-                <div className="w-full flex items-center gap-3 px-4 py-3">
-                  <button
-                    onClick={() => setOpenId(open ? null : t.id)}
-                    className="flex items-center gap-3 flex-1 text-left"
-                  >
-                    {open ? (
-                      <ChevronDown className="w-4 h-4 text-muted-foreground shrink-0" />
-                    ) : (
-                      <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
-                    )}
-                    <span className="text-foreground font-medium flex-1">{t.name}</span>
-                  </button>
-                  {t.payment_method && (
-                    <span className="text-2xs px-2 py-0.5 rounded-md border border-border text-muted-foreground">
-                      {PAYMENT_LABEL[t.payment_method] || t.payment_method}
-                    </span>
-                  )}
-                  <span
-                    className={`text-2xs px-2 py-0.5 rounded-md border ${KIND_STYLE[t.kind] || 'border-border text-foreground'}`}
-                  >
-                    {KIND_LABEL[t.kind] || t.kind}
-                  </span>
+        <Tabla columnas={['Contrato', 'Quién lo firma', 'Forma de pago', '']} minimo="min-w-[680px]">
+          {!filtered.length && <FilaVacia columnas={4}>Ningún contrato coincide con la búsqueda.</FilaVacia>}
+          {filtered.map((t) => (
+            <FilaFicha key={t.id} href={null} onAbrir={() => setAbierto(t)}>
+              <td className="max-w-80 p-3">
+                <Persona href={null} onAbrir={() => setAbierto(t)} nombre={t.name} />
+              </td>
+              <td className="p-3 text-muted-foreground">{KIND_LABEL[t.kind] || t.kind}</td>
+              <td className="p-3 text-muted-foreground">
+                {t.payment_method ? PAYMENT_LABEL[t.payment_method] || t.payment_method : 'Cualquiera'}
+              </td>
+              <td className="p-3 text-right">
+                <Button asChild size="sm" variant="outline">
                   <a
                     href={`/api/${tenant}/evergreen/contracts/templates/${t.id}/pdf`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    title="Descargar plantilla en PDF"
-                    className="inline-flex items-center gap-1 text-2xs px-2 py-1 rounded-md border border-border text-muted-foreground hover:text-foreground hover:bg-muted/60 shrink-0"
+                    aria-label={`PDF de ${t.name}`}
                   >
-                    <Download className="w-3.5 h-3.5" /> PDF
+                    <Download /> PDF
                   </a>
-                </div>
-                {open && (
-                  <div className="border-t border-border px-4 py-4 bg-background/40">
-                    {t.welcome_message && (
-                      <div className="mb-4 rounded-lg border border-brand-500/20 bg-brand-500/10 p-3 text-sm text-brand-100">
-                        {t.welcome_message}
-                      </div>
-                    )}
-                    <div className="whitespace-pre-wrap text-[13.5px] leading-relaxed text-foreground">{t.body}</div>
-                  </div>
-                )}
-              </div>
-            )
-          })}
-        </div>
+                </Button>
+              </td>
+            </FilaFicha>
+          ))}
+        </Tabla>
       )}
+
+      <Dialog open={!!abierto} onOpenChange={(o) => !o && setAbierto(null)}>
+        <DialogContent className="max-h-[88vh] max-w-3xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{abierto?.name}</DialogTitle>
+          </DialogHeader>
+          {abierto?.welcome_message && (
+            <p className="whitespace-pre-wrap rounded-lg border border-border bg-foreground/[0.03] p-3 text-sm">
+              {abierto.welcome_message}
+            </p>
+          )}
+          <div className="whitespace-pre-wrap text-sm leading-relaxed">{abierto?.body}</div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

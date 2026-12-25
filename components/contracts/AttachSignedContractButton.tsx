@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react'
 import { Loader2, Upload } from 'lucide-react'
 import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
 
 export function AttachSignedContractButton({
   tenant,
@@ -52,16 +53,17 @@ export function AttachSignedContractButton({
           if (file) void attach(file)
         }}
       />
-      <button
+      <Button
         type="button"
+        size="sm"
+        variant="outline"
         disabled={busy}
         onClick={() => inputRef.current?.click()}
-        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs bg-amber-600/20 text-amber-300 border border-amber-600/30 hover:bg-amber-600/30 disabled:opacity-60 whitespace-nowrap"
         title="Adjuntar un contrato firmado fuera de la app"
       >
-        {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+        {busy ? <Loader2 className="animate-spin" /> : <Upload />}
         Adjuntar firmado
-      </button>
+      </Button>
     </>
   )
 }

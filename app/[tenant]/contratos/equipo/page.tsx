@@ -10,10 +10,12 @@ import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
-import { Badge } from '@/components/ui/badge'
+import { Estado, MenuFila, Persona, Tabla, type Tono } from '@/components/cobros/tabla'
+import { Aviso, PrimerPaso } from '@/components/marketing/graficas'
+import { formatDate } from '@/lib/utils'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { FileSignature, Plus, Loader2, Copy, ExternalLink, Trash2 } from 'lucide-react'
+import { Plus, Loader2, Copy, ExternalLink } from 'lucide-react'
 import { toast } from 'sonner'
 import type { CommissionRule, ContractTemplate, User, Role, Contract } from '@/lib/types/database'
 import { buildDefaultTerms, type ContractTerms } from '@/lib/contracts/terms'
@@ -25,10 +27,10 @@ import { useTenant, useTenantId } from '@/lib/tenant-context'
 type UserWithRole = User & { roles: Role }
 type TeamContract = Contract & { users: { full_name: string; roles: { name: string } | null } | null }
 
-const STATUS_STYLES: Record<string, string> = {
-  pendiente: 'bg-zinc-500/20 text-muted-foreground border-border/30',
-  enviado: 'bg-sky-500/20 text-sky-400 border-sky-500/30',
-  firmado: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30',
+const ESTADO: Record<string, { texto: string; tono: Tono }> = {
+  pendiente: { texto: 'Sin enviar', tono: 'ambar' },
+  enviado: { texto: 'Esperando firma', tono: 'marca' },
+  firmado: { texto: 'Firmado', tono: 'verde' },
 }
 
 export default function ContratosEquipoPage() {
@@ -39,6 +41,7 @@ export default function ContratosEquipoPage() {
   const [templates, setTemplates] = useState<ContractTemplate[]>([])
   const [contracts, setContracts] = useState<TeamContract[]>([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
   const router = useRouter()
 
   const [openingPdfId, setOpeningPdfId] = useState<string | null>(null)
@@ -81,7 +84,8 @@ export default function ContratosEquipoPage() {
     setUsers(await anexarPrivados(sb, (u.data ?? []) as UserWithRole[]))
     setRules((r.data ?? []) as CommissionRule[])
     setTemplates((t.data ?? []) as ContractTemplate[])
-    setContracts((c.data ?? []) as TeamContract[])
+    setError(!!c.error)
+    if (!c.error) setContracts((c.data ?? []) as TeamContract[])
     setLoading(false)
   }, [tenantId])
   useEffect(() => {
@@ -164,17 +168,53 @@ export default function ContratosEquipoPage() {
     load()
   }
 
+  const abrirPdf = async (c: TeamContract) => {
+    setOpeningPdfId(c.id)
+    try {
+      const res = await fetch(`/api/${tenant}/evergreen/contracts/pdf-url?contractId=${c.id}`)
+      const d = await res.json().catch(() => ({}))
+      if (res.ok && d.url) window.open(d.url, '_blank', 'noopener,noreferrer')
+      else toast.error('No se pudo abrir el PDF', { description: d?.error })
+    } catch {
+      toast.error('No se pudo abrir el PDF')
+    } finally {
+      setOpeningPdfId(null)
+    }
+  }
+
+  // La persona lo firmó fuera de la app: se da por firmado y se le deja acceder.
+  const firmadoFuera = async (c: TeamContract) => {
+    if (!window.confirm('¿Dar este contrato por firmado fuera de la app? Se le dejará acceder al panel.')) return
+    try {
+      const res = await fetch(`/api/${tenant}/evergreen/contracts/mark-external`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contractId: c.id }),
+      })
+      const d = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        toast.error('No se pudo marcar', { description: d?.error })
+        return
+      }
+      toast.success('Contrato marcado como firmado fuera de la app')
+      void load()
+    } catch {
+      toast.error('No se pudo marcar', { description: 'Revisa la conexión e inténtalo de nuevo.' })
+    }
+  }
+
   const copyLink = (url: string) => {
     navigator.clipboard?.writeText(url)
     toast.success('Enlace copiado')
   }
 
   const del = async (c: TeamContract) => {
-    if (!confirm('¿Eliminar este contrato?')) return
+    const firmado = c.status === 'firmado' ? ' Está firmado: perderás el documento.' : ''
+    if (!confirm(`¿Eliminar el contrato de ${c.users?.full_name ?? c.title}?${firmado}`)) return
     const sb = createClient()
-    const { error } = await sb.from('contracts').delete().eq('id', c.id).eq('tenant_id', tenantId)
-    if (error) {
-      toast.error('No se pudo eliminar', { description: error.message })
+    const { data, error } = await sb.from('contracts').delete().eq('id', c.id).eq('tenant_id', tenantId).select('id')
+    if (error || !data?.length) {
+      toast.error('No se ha podido eliminar', { description: error?.message })
       return
     }
     load()
@@ -182,118 +222,98 @@ export default function ContratosEquipoPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-foreground">Contratos de equipo</h1>
-          <p className="text-muted-foreground text-sm mt-1">
-            Genera y envía contratos a firmar con las condiciones del miembro (fijo + comisiones).
+          <p className="mt-1 text-sm text-muted-foreground">
+            Quién ha firmado sus condiciones: sueldo fijo y comisiones
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => router.push(`/${tenant}/contratos/plantillas`)}>
             Plantillas
           </Button>
           <Button onClick={() => setDialog(true)}>
-            <Plus className="w-4 h-4 mr-2" />
-            Nuevo contrato
+            <Plus /> Nuevo contrato
           </Button>
         </div>
       </div>
 
+      {error && (
+        <div role="alert">
+          <Aviso
+            titulo="No se han podido cargar los contratos"
+            accion={
+              <Button variant="outline" onClick={() => void load()}>
+                Reintentar
+              </Button>
+            }
+          >
+            {contracts.length ? 'Ves lo último que se cargó.' : 'Puede haber contratos aunque no salgan aquí.'}
+          </Aviso>
+        </div>
+      )}
+
       {loading ? (
         <Skeleton className="h-48" />
       ) : contracts.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-20 text-center">
-          <FileSignature className="w-12 h-12 text-muted-foreground mb-4" />
-          <h3 className="text-lg font-medium text-foreground mb-2">Sin contratos de equipo</h3>
-          <p className="text-muted-foreground text-sm">Genera el primero con el botón &quot;Nuevo contrato&quot;.</p>
-        </div>
+        !error && (
+          <PrimerPaso titulo="Nadie del equipo tiene contrato todavía">
+            Elige a la persona y la app rellena su rol, su fijo y sus comisiones. Le llega un enlace para firmarlo.
+          </PrimerPaso>
+        )
       ) : (
-        <div className="rounded-lg border border-border divide-y divide-border overflow-hidden">
-          {contracts.map((c) => (
-            <div key={c.id} className="flex items-center justify-between gap-4 p-4 bg-card/40">
-              <div className="min-w-0">
-                <p className="text-foreground font-medium truncate">{c.users?.full_name ?? c.title}</p>
-                <p className="text-xs text-muted-foreground truncate">{c.title}</p>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <Badge className={`border text-xs ${STATUS_STYLES[c.status]}`}>{c.status}</Badge>
-                {c.status !== 'firmado' && c.signing_token && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="text-muted-foreground hover:text-foreground"
-                    onClick={() => copyLink(`${window.location.origin}/firmar/${c.signing_token}`)}
-                  >
-                    <Copy className="w-3.5 h-3.5 mr-1" /> Enlace
-                  </Button>
-                )}
-                {c.status !== 'firmado' && (
-                  <AttachSignedContractButton tenant={tenant} contractId={c.id} onDone={load} />
-                )}
-                {c.status !== 'firmado' && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="text-muted-foreground hover:text-foreground"
-                    title="La persona lo firmó fuera de la app: se da por firmado y se le deja acceder"
-                    onClick={async () => {
-                      if (
-                        !window.confirm(
-                          '¿Dar este contrato por firmado fuera de la app? Se le dejará acceder al panel.'
-                        )
-                      )
-                        return
-                      const res = await fetch(`/api/${tenant}/evergreen/contracts/mark-external`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ contractId: c.id }),
-                      })
-                      const d = await res.json().catch(() => ({}))
-                      if (res.ok) {
-                        toast.success('Contrato marcado como firmado fuera de la app')
-                        void load()
-                      } else toast.error('No se pudo marcar', { description: d?.error })
-                    }}
-                  >
-                    Firmado fuera
-                  </Button>
-                )}
-                {c.signed_pdf_url && (
-                  <button
-                    type="button"
-                    disabled={openingPdfId === c.id}
-                    onClick={async () => {
-                      setOpeningPdfId(c.id)
-                      try {
-                        const res = await fetch(`/api/${tenant}/evergreen/contracts/pdf-url?contractId=${c.id}`)
-                        const d = await res.json().catch(() => ({}))
-                        if (res.ok && d.url) window.open(d.url, '_blank', 'noopener,noreferrer')
-                        else toast.error('No se pudo abrir el PDF', { description: d?.error })
-                      } catch {
-                        toast.error('No se pudo abrir el PDF')
-                      } finally {
-                        setOpeningPdfId(null)
-                      }
-                    }}
-                    className="text-sm text-emerald-400 hover:underline flex items-center gap-1 disabled:opacity-60"
-                  >
-                    {openingPdfId === c.id ? 'Abriendo…' : 'PDF'} <ExternalLink className="w-3.5 h-3.5" />
-                  </button>
-                )}
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-7 w-7 text-muted-foreground hover:text-red-400"
-                  aria-label="Eliminar contrato"
-                  onClick={() => del(c)}
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </Button>
-              </div>
-            </div>
-          ))}
-        </div>
+        <Tabla columnas={['Persona', 'Estado', 'Creado', 'Firmado', '']} minimo="min-w-[720px]">
+          {contracts.map((c) => {
+            const estado = ESTADO[c.status] ?? { texto: c.status, tono: 'gris' as const }
+            const firmado = c.status === 'firmado'
+            return (
+              <tr key={c.id} className="border-b border-border/50 last:border-0">
+                <td className="max-w-80 p-3">
+                  <Persona href={null} nombre={c.users?.full_name ?? c.title} detalle={c.title} />
+                </td>
+                <td className="p-3">
+                  <Estado tono={estado.tono}>{estado.texto}</Estado>
+                </td>
+                <td className="whitespace-nowrap p-3 text-muted-foreground">{formatDate(c.created_at)}</td>
+                <td className="whitespace-nowrap p-3 text-muted-foreground">
+                  {firmado && c.signed_at ? formatDate(c.signed_at) : '—'}
+                </td>
+                <td className="p-3">
+                  <div className="flex items-center justify-end gap-2">
+                    {!firmado && c.signing_token && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => copyLink(`${window.location.origin}/firmar/${c.signing_token}`)}
+                      >
+                        <Copy /> Copiar enlace
+                      </Button>
+                    )}
+                    {!firmado && <AttachSignedContractButton tenant={tenant} contractId={c.id} onDone={load} />}
+                    {c.signed_pdf_url && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={openingPdfId === c.id}
+                        onClick={() => void abrirPdf(c)}
+                      >
+                        <ExternalLink /> {openingPdfId === c.id ? 'Abriendo…' : 'Ver contrato'}
+                      </Button>
+                    )}
+                    <MenuFila
+                      etiqueta={`Acciones del contrato de ${c.users?.full_name ?? c.title}`}
+                      acciones={[
+                        !firmado && { texto: 'Lo firmó fuera de la app', onClick: () => void firmadoFuera(c) },
+                        { texto: 'Eliminar', peligro: true, onClick: () => void del(c) },
+                      ]}
+                    />
+                  </div>
+                </td>
+              </tr>
+            )
+          })}
+        </Tabla>
       )}
 
       {/* Dialog generar */}
@@ -380,9 +400,8 @@ export default function ContratosEquipoPage() {
           </DialogHeader>
           <div className="space-y-4 mt-2">
             {result?.emailed ? (
-              <div className="rounded-lg bg-emerald-500/10 border border-emerald-500/30 p-3 text-sm text-emerald-300">
-                ✓ Email enviado automáticamente a{' '}
-                <span className="text-foreground">{result.email ?? result.personalEmail}</span>
+              <div className="rounded-lg border border-border p-3 text-sm text-muted-foreground">
+                Correo enviado a <span className="text-foreground">{result.email ?? result.personalEmail}</span>
                 {result.personalEmail && result.email && (
                   <>
                     {' '}
@@ -392,7 +411,7 @@ export default function ContratosEquipoPage() {
                 . También puedes compartir el enlace manualmente:
               </div>
             ) : (
-              <div className="rounded-lg bg-amber-500/10 border border-amber-500/30 p-3 text-xs text-amber-300">
+              <div className="rounded-lg border border-border p-3 text-sm text-muted-foreground">
                 {result?.emailError ? (
                   <>No se pudo enviar el email automático ({result.emailError}). Comparte el enlace manualmente:</>
                 ) : (
@@ -407,7 +426,7 @@ export default function ContratosEquipoPage() {
               Al firmarlo, el PDF se guarda automáticamente aquí y se puede descargar.
             </p>
             <div className="flex items-center gap-2">
-              <code className="flex-1 bg-muted border border-border rounded-lg px-3 py-2.5 text-xs text-sky-400 font-mono break-all select-all">
+              <code className="flex-1 bg-muted border border-border rounded-lg px-3 py-2.5 text-xs text-foreground font-mono break-all select-all">
                 {result?.url}
               </code>
               <Button variant="outline" size="icon" onClick={() => result && copyLink(result.url)} title="Copiar">

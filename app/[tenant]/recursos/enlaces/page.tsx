@@ -7,26 +7,14 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Checkbox } from '@/components/ui/checkbox'
-import {
-  Link2,
-  Copy,
-  Check,
-  Plus,
-  Pencil,
-  Trash2,
-  Loader2,
-  AlertTriangle,
-  ExternalLink,
-  FolderOpen,
-  FolderPlus,
-  Database,
-  X,
-} from 'lucide-react'
+import { Check, Copy, Loader2, Plus } from 'lucide-react'
+import { Chips, Estado, FilaFicha, FilaVacia, MenuFila, Persona, Tabla } from '@/components/cobros/tabla'
+import { Aviso, Plegado, PrimerPaso } from '@/components/marketing/graficas'
 import { toast } from 'sonner'
+import { cn } from '@/lib/utils'
 import { PERMISSIONS, ROLE_LABELS, type AppRole } from '@/lib/auth/permissions'
 import type { LinkTemplate, ResourceLink, ResourceLinkDivision } from '@/lib/types/database'
 import { useSesion, useTenant, useTenantId } from '@/lib/tenant-context'
@@ -62,6 +50,8 @@ export default function EnlacesPage() {
   const [divisions, setDivisions] = useState<ResourceLinkDivision[]>([])
   const [resourceTableMissing, setResourceTableMissing] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
+  const [carpeta, setCarpeta] = useState<string>('todas')
   const [copiedId, setCopiedId] = useState<string | null>(null)
 
   // Admin management (plantillas UTM)
@@ -118,6 +108,7 @@ export default function EnlacesPage() {
     }
     setUser(current)
 
+    let fallo = false
     const isManager = PERMISSIONS.canManageLinkTemplates(role)
 
     if (isManager) {
@@ -126,7 +117,8 @@ export default function EnlacesPage() {
         .select('*')
         .eq('tenant_id', tenantId)
         .order('created_at', { ascending: false })
-      if (!error) setAllTemplates((data as LinkTemplate[]) ?? [])
+      if (error) fallo = true
+      else setAllTemplates((data as LinkTemplate[]) ?? [])
     }
 
     // Divisiones (carpetas) + enlaces varios. RLS filtra por applies_to; admin/director ven todo.
@@ -145,7 +137,7 @@ export default function EnlacesPage() {
         .order('name', { ascending: true })
       if (divErr) {
         if (isMissing(divErr)) tableMissing = true
-        else toast.error('Error al cargar las divisiones', { description: divErr.message })
+        else fallo = true
       } else {
         setDivisions((divData as ResourceLinkDivision[]) ?? [])
       }
@@ -157,7 +149,7 @@ export default function EnlacesPage() {
         .order('name', { ascending: true })
       if (resErr) {
         if (isMissing(resErr)) tableMissing = true
-        else toast.error('Error al cargar los recursos', { description: resErr.message })
+        else fallo = true
       } else {
         setResources((resData as ResourceLink[]) ?? [])
       }
@@ -173,7 +165,7 @@ export default function EnlacesPage() {
         .eq('affiliate_id', current.id)
         .eq('tenant_id', tenantId)
       if (campErr) {
-        toast.error('Error al cargar tus campañas')
+        fallo = true
       } else {
         const camps = (
           (memberRows as unknown as {
@@ -185,6 +177,7 @@ export default function EnlacesPage() {
           .sort((a, b) => a.name.localeCompare(b.name))
         setAffiliateCampaigns(camps.map(({ id, name, base_url }) => ({ id, name, base_url })))
       }
+      setError(fallo)
       setLoading(false)
       return
     }
@@ -198,10 +191,11 @@ export default function EnlacesPage() {
       .order('name')
 
     if (templatesError) {
-      toast.error('Error al cargar las plantillas de enlaces')
+      fallo = true
     } else {
       setTemplates((activeTemplates as LinkTemplate[]) ?? [])
     }
+    setError(fallo)
 
     setLoading(false)
     // `sesion` entra en las dependencias: sin ella, la carga se quedaría con el valor capturado en el
@@ -235,46 +229,9 @@ export default function EnlacesPage() {
   }, [templates, affiliateCampaigns, user, userCode])
 
   const divisionName = useCallback(
-    (id: string | null) => divisions.find((d) => d.id === id)?.name ?? 'Sin división',
+    (id: string | null) => divisions.find((d) => d.id === id)?.name ?? 'Sin carpeta',
     [divisions]
   )
-
-  // Recursos ACTIVOS agrupados por división (para la vista de todos)
-  const activeGrouped = useMemo(() => {
-    const active = resources.filter((r) => r.is_active)
-    const byDiv = new Map<string | null, ResourceLink[]>()
-    for (const r of active) {
-      const key = r.division_id ?? null
-      if (!byDiv.has(key)) byDiv.set(key, [])
-      byDiv.get(key)!.push(r)
-    }
-    const groups: { id: string | null; name: string; items: ResourceLink[] }[] = []
-    for (const d of divisions) {
-      const items = byDiv.get(d.id)
-      if (items && items.length) groups.push({ id: d.id, name: d.name, items })
-    }
-    const orphan = byDiv.get(null)
-    if (orphan && orphan.length) groups.push({ id: null, name: 'Sin división', items: orphan })
-    return groups
-  }, [resources, divisions])
-
-  // Vista admin: TODAS las divisiones (aunque estén vacías) + huérfanos, con inactivos incluidos
-  const adminGrouped = useMemo(() => {
-    const byDiv = new Map<string | null, ResourceLink[]>()
-    for (const r of resources) {
-      const key = r.division_id ?? null
-      if (!byDiv.has(key)) byDiv.set(key, [])
-      byDiv.get(key)!.push(r)
-    }
-    const groups: { id: string | null; name: string; items: ResourceLink[] }[] = divisions.map((d) => ({
-      id: d.id,
-      name: d.name,
-      items: byDiv.get(d.id) ?? [],
-    }))
-    const orphan = byDiv.get(null)
-    if (orphan && orphan.length) groups.push({ id: null, name: 'Sin división', items: orphan })
-    return groups
-  }, [resources, divisions])
 
   const handleCopy = async (id: string, url: string) => {
     try {
@@ -316,7 +273,7 @@ export default function EnlacesPage() {
 
   const handleSubmit = async () => {
     if (!name || !baseUrl || appliesTo.length === 0) {
-      toast.error('Completa nombre, URL base y al menos un rol')
+      toast.error('Completa nombre, dirección y al menos un rol')
       return
     }
 
@@ -335,45 +292,54 @@ export default function EnlacesPage() {
       created_by: sesion?.userId ?? null,
     }
 
-    const { error } = editingId
-      ? await supabase.from('link_templates').update(payload).eq('id', editingId).eq('tenant_id', tenantId)
-      : await supabase.from('link_templates').insert({ ...payload, tenant_id: tenantId })
+    const { data, error } = editingId
+      ? await supabase.from('link_templates').update(payload).eq('id', editingId).eq('tenant_id', tenantId).select('id')
+      : await supabase
+          .from('link_templates')
+          .insert({ ...payload, tenant_id: tenantId })
+          .select('id')
 
     setSubmitting(false)
-    if (error) {
-      toast.error(editingId ? 'Error al actualizar la plantilla' : 'Error al crear la plantilla', {
-        description: error.message,
+    if (error || !data?.length) {
+      toast.error(editingId ? 'Error al actualizar la página' : 'Error al crear la página', {
+        description: error?.message,
       })
       return
     }
 
-    toast.success(editingId ? 'Plantilla actualizada' : 'Plantilla creada')
+    toast.success(editingId ? 'Página actualizada' : 'Página creada')
     setDialogOpen(false)
     resetForm()
     fetchAll()
   }
 
   const handleDelete = async (template: LinkTemplate) => {
-    if (!confirm(`¿Eliminar la plantilla "${template.name}"?`)) return
+    if (!confirm(`¿Eliminar la página "${template.name}"?`)) return
     const supabase = createClient()
-    const { error } = await supabase.from('link_templates').delete().eq('id', template.id).eq('tenant_id', tenantId)
-    if (error) {
-      toast.error('Error al eliminar la plantilla', { description: error.message })
+    const { data, error } = await supabase
+      .from('link_templates')
+      .delete()
+      .eq('id', template.id)
+      .eq('tenant_id', tenantId)
+      .select('id')
+    if (error || !data?.length) {
+      toast.error('Error al eliminar la página', { description: error?.message })
       return
     }
-    toast.success('Plantilla eliminada')
+    toast.success('Página eliminada')
     fetchAll()
   }
 
   const toggleActive = async (template: LinkTemplate) => {
     const supabase = createClient()
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('link_templates')
       .update({ is_active: !template.is_active })
       .eq('id', template.id)
       .eq('tenant_id', tenantId)
-    if (error) {
-      toast.error('Error al actualizar la plantilla')
+      .select('id')
+    if (error || !data?.length) {
+      toast.error('Error al actualizar la página')
       return
     }
     fetchAll()
@@ -393,10 +359,10 @@ export default function EnlacesPage() {
     })
     setSavingDivision(false)
     if (error) {
-      toast.error('Error al crear la división', { description: error.message })
+      toast.error('No se ha podido crear la carpeta', { description: error?.message })
       return
     }
-    toast.success('División creada')
+    toast.success('Carpeta creada')
     setNewDivisionName('')
     fetchAll()
   }
@@ -405,13 +371,14 @@ export default function EnlacesPage() {
     const nm = editingDivisionName.trim()
     if (!nm) return
     const supabase = createClient()
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('resource_link_divisions')
       .update({ name: nm })
       .eq('id', id)
       .eq('tenant_id', tenantId)
-    if (error) {
-      toast.error('Error al renombrar', { description: error.message })
+      .select('id')
+    if (error || !data?.length) {
+      toast.error('Error al renombrar', { description: error?.message })
       return
     }
     setEditingDivisionId(null)
@@ -423,16 +390,21 @@ export default function EnlacesPage() {
     const count = resources.filter((r) => r.division_id === d.id).length
     const msg =
       count > 0
-        ? `¿Eliminar la división "${d.name}"? Sus ${count} enlace(s) quedarán como "Sin división" (no se borran).`
-        : `¿Eliminar la división "${d.name}"?`
+        ? `¿Eliminar la carpeta "${d.name}"? Sus enlaces no se borran: quedan sin carpeta.`
+        : `¿Eliminar la carpeta "${d.name}"?`
     if (!confirm(msg)) return
     const supabase = createClient()
-    const { error } = await supabase.from('resource_link_divisions').delete().eq('id', d.id).eq('tenant_id', tenantId)
-    if (error) {
-      toast.error('Error al eliminar la división', { description: error.message })
+    const { data, error } = await supabase
+      .from('resource_link_divisions')
+      .delete()
+      .eq('id', d.id)
+      .eq('tenant_id', tenantId)
+      .select('id')
+    if (error || !data?.length) {
+      toast.error('No se ha podido eliminar la carpeta', { description: error?.message })
       return
     }
-    toast.success('División eliminada')
+    toast.success('Carpeta eliminada')
     fetchAll()
   }
 
@@ -470,7 +442,7 @@ export default function EnlacesPage() {
 
   const handleResSubmit = async () => {
     if (!resName || !resUrl) {
-      toast.error('Completa nombre y URL')
+      toast.error('Completa nombre y dirección')
       return
     }
     let normalizedUrl = resUrl.trim()
@@ -494,14 +466,19 @@ export default function EnlacesPage() {
       created_by: sesion?.userId ?? null,
     }
 
-    const { error } = resEditingId
-      ? await supabase.from('resource_links').update(payload).eq('id', resEditingId).eq('tenant_id', tenantId)
-      : await supabase.from('resource_links').insert(payload)
+    const { data, error } = resEditingId
+      ? await supabase
+          .from('resource_links')
+          .update(payload)
+          .eq('id', resEditingId)
+          .eq('tenant_id', tenantId)
+          .select('id')
+      : await supabase.from('resource_links').insert(payload).select('id')
 
     setResSubmitting(false)
-    if (error) {
+    if (error || !data?.length) {
       toast.error(resEditingId ? 'Error al actualizar el enlace' : 'Error al crear el enlace', {
-        description: error.message,
+        description: error?.message,
       })
       return
     }
@@ -514,9 +491,14 @@ export default function EnlacesPage() {
   const handleResDelete = async (r: ResourceLink) => {
     if (!confirm(`¿Eliminar el enlace "${r.name}"?`)) return
     const supabase = createClient()
-    const { error } = await supabase.from('resource_links').delete().eq('id', r.id).eq('tenant_id', tenantId)
-    if (error) {
-      toast.error('Error al eliminar el enlace', { description: error.message })
+    const { data, error } = await supabase
+      .from('resource_links')
+      .delete()
+      .eq('id', r.id)
+      .eq('tenant_id', tenantId)
+      .select('id')
+    if (error || !data?.length) {
+      toast.error('Error al eliminar el enlace', { description: error?.message })
       return
     }
     toast.success('Enlace eliminado')
@@ -525,12 +507,13 @@ export default function EnlacesPage() {
 
   const toggleResActive = async (r: ResourceLink) => {
     const supabase = createClient()
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('resource_links')
       .update({ is_active: !r.is_active })
       .eq('id', r.id)
       .eq('tenant_id', tenantId)
-    if (error) {
+      .select('id')
+    if (error || !data?.length) {
       toast.error('Error al actualizar el enlace')
       return
     }
@@ -559,418 +542,301 @@ export default function EnlacesPage() {
     return <Skeleton className="h-48" />
   }
 
+  const recursos = canManage ? resources : resources.filter((r) => r.is_active)
+  const visibles = recursos
+    .filter((r) => carpeta === 'todas' || (r.division_id ?? NO_DIVISION) === carpeta)
+    .sort((a, b) => divisionName(a.division_id).localeCompare(divisionName(b.division_id)))
+  const carpetas = [
+    { key: 'todas', label: 'Todas', n: recursos.length },
+    ...divisions.map((d) => ({
+      key: d.id,
+      label: d.name,
+      n: recursos.filter((r) => r.division_id === d.id).length,
+    })),
+    { key: NO_DIVISION, label: 'Sin carpeta', n: recursos.filter((r) => !r.division_id).length },
+  ].filter((c) => c.key === 'todas' || c.n > 0)
+  const roles = (lista: readonly string[] | null | undefined) =>
+    lista?.length ? lista.map((r) => ROLE_LABELS[r as AppRole] ?? r).join(', ') : 'Todos'
+
+  const botonCopiar = (id: string, url: string, nombre: string) => (
+    <Button size="sm" variant="outline" onClick={() => void handleCopy(id, url)} aria-label={`Copiar ${nombre}`}>
+      {copiedId === id ? <Check /> : <Copy />} {copiedId === id ? 'Copiado' : 'Copiar'}
+    </Button>
+  )
+
   return (
-    <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <div className="w-10 h-10 rounded-lg bg-brand-500/10 flex items-center justify-center">
-          <Link2 className="w-5 h-5 text-brand-400" />
-        </div>
-        <div>
-          <h1 className="text-2xl font-bold text-foreground">Enlaces</h1>
-          <p className="text-muted-foreground text-sm mt-1">
-            Tus enlaces de tracking con UTM y recursos varios listos para compartir
-          </p>
-        </div>
+    <div className="space-y-8">
+      <div>
+        <h1 className="text-2xl font-bold text-foreground">Enlaces</h1>
+        <p className="mt-1 text-sm text-muted-foreground">Copia el enlace que necesitas y compártelo</p>
       </div>
 
-      {/* ============ ENLACES CON UTM (tracking por usuario) ============ */}
+      {error && (
+        <div role="alert">
+          <Aviso
+            titulo="No se han podido cargar todos los enlaces"
+            accion={
+              <Button variant="outline" onClick={() => void fetchAll()}>
+                Reintentar
+              </Button>
+            }
+          >
+            Puede haber enlaces aunque no salgan aquí.
+          </Aviso>
+        </div>
+      )}
+
+      {/* Enlaces propios: cada venta o agenda que entre por ellos se apunta a quien los comparte. */}
       {isTrackedRole &&
         (!userCode ? (
-          <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-400 flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 shrink-0" />
-            Tu código de tracking aún no está generado, contacta con un administrador.
-          </div>
-        ) : generatedLinks.length === 0 ? (
-          <div className="rounded-lg border border-border bg-card/40 p-6 text-center">
-            <Link2 className="w-8 h-8 text-muted-foreground mb-3 mx-auto" />
-            <h3 className="text-sm font-medium text-foreground mb-1">
-              {user?.role === 'affiliate'
-                ? 'Aún no tienes campañas asignadas'
-                : 'No hay plantillas de enlaces disponibles'}
-            </h3>
-            <p className="text-muted-foreground text-xs">
-              {user?.role === 'affiliate'
-                ? 'Cuando te asignen a una campaña, tus enlaces aparecerán aquí.'
-                : 'Contacta con un administrador para configurar plantillas de enlaces.'}
-            </p>
-          </div>
+          <Aviso titulo="Aún no tienes tus enlaces personales">Pídele a tu responsable que te genere el código.</Aviso>
         ) : (
-          <div>
-            <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-3">
-              Tus enlaces con tracking
-            </h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {generatedLinks.map(({ id, name, url }) => (
-                <div key={id} className="rounded-lg border border-border bg-card p-4 space-y-3">
-                  <p className="text-foreground font-medium">{name}</p>
-                  <div className="flex items-center gap-2">
-                    <input
-                      readOnly
-                      value={url}
-                      onFocus={(e) => e.currentTarget.select()}
-                      className="flex-1 min-w-0 bg-muted border border-border rounded-md px-3 py-2 text-xs font-mono text-foreground truncate"
-                    />
-                    <Button variant="outline" size="icon" onClick={() => handleCopy(id, url)} title="Copiar">
-                      {copiedId === id ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
-                    </Button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+          (generatedLinks.length > 0 || !error) && (
+            <section className="space-y-3">
+              <div>
+                <h2 className="text-base font-semibold text-foreground">Tus enlaces</h2>
+                <p className="text-sm text-muted-foreground">Lo que entre por ellos se apunta a tu nombre</p>
+              </div>
+              {generatedLinks.length === 0 ? (
+                <PrimerPaso
+                  titulo={
+                    user?.role === 'affiliate' ? 'Aún no tienes campañas asignadas' : 'Aún no hay enlaces para ti'
+                  }
+                >
+                  {user?.role === 'affiliate'
+                    ? 'Cuando te asignen a una campaña, tus enlaces aparecerán aquí.'
+                    : 'Cuando dirección los prepare, aparecerán aquí con tu código puesto.'}
+                </PrimerPaso>
+              ) : (
+                <Tabla columnas={['Enlace', '']} minimo="min-w-0 table-fixed">
+                  {generatedLinks.map(({ id, name, url }) => (
+                    <tr key={id} className="border-b border-border/50 last:border-0">
+                      <td className="p-3">
+                        <Persona href={null} nombre={name} detalle={<span title={url}>{url}</span>} />
+                      </td>
+                      <td className="p-3 text-right">{botonCopiar(id, url, name)}</td>
+                    </tr>
+                  ))}
+                </Tabla>
+              )}
+            </section>
+          )
         ))}
 
-      {/* ============ RECURSOS VARIOS (sin UTM, por división) ============ */}
-      {activeGrouped.length > 0 && (
-        <div className="pt-2">
-          <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-3">
-            Recursos y enlaces varios
-          </h2>
-          <div className="space-y-5">
-            {activeGrouped.map((group) => (
-              <div key={group.id ?? '__none__'}>
-                <div className="flex items-center gap-2 mb-2">
-                  <FolderOpen className="w-4 h-4 text-brand-400" />
-                  <h3 className="text-sm font-semibold text-foreground">{group.name}</h3>
-                  <span className="text-xs text-muted-foreground">({group.items.length})</span>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {group.items.map((r) => (
-                    <div key={r.id} className="rounded-lg border border-border bg-card p-4 space-y-2">
-                      <div className="flex items-start justify-between gap-2">
-                        <p className="text-foreground font-medium leading-tight">{r.name}</p>
-                        <a href={r.url} target="_blank" rel="noopener noreferrer" title="Abrir">
-                          <ExternalLink className="w-4 h-4 text-muted-foreground hover:text-brand-400 shrink-0" />
-                        </a>
-                      </div>
-                      {r.description && <p className="text-xs text-muted-foreground">{r.description}</p>}
-                      <div className="flex items-center gap-2">
-                        <input
-                          readOnly
-                          value={r.url}
-                          onFocus={(e) => e.currentTarget.select()}
-                          className="flex-1 min-w-0 bg-muted border border-border rounded-md px-3 py-1.5 text-xs font-mono text-foreground truncate"
-                        />
-                        <Button variant="outline" size="icon" onClick={() => handleCopy(r.id, r.url)} title="Copiar">
-                          {copiedId === r.id ? (
-                            <Check className="w-4 h-4 text-emerald-400" />
-                          ) : (
-                            <Copy className="w-4 h-4" />
-                          )}
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+      {/* Una sola lista: quien gestiona ve además a quién le sale y las acciones. */}
+      {resourceTableMissing && canManage ? (
+        <Aviso
+          titulo="Falta preparar esta sección"
+          accion={
+            <Button variant="outline" onClick={() => void runResourceMigration()} disabled={migrating}>
+              {migrating && <Loader2 className="animate-spin" />} Prepararla
+            </Button>
+          }
+        >
+          Hay que crear el espacio donde se guardan los enlaces del equipo.
+        </Aviso>
+      ) : (
+        (canManage || recursos.length > 0) && (
+          <section className="space-y-3">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-base font-semibold text-foreground">Enlaces del equipo</h2>
+                <p className="text-sm text-muted-foreground">Páginas de pago, documentos y accesos</p>
               </div>
-            ))}
-          </div>
-        </div>
+              {canManage && (
+                <Button onClick={() => openResCreate(carpeta !== 'todas' && carpeta !== NO_DIVISION ? carpeta : null)}>
+                  <Plus /> Añadir enlace
+                </Button>
+              )}
+            </div>
+            {carpetas.length > 2 && (
+              <Chips etiqueta="Filtrar por carpeta" opciones={carpetas} valor={carpeta} onCambio={setCarpeta} />
+            )}
+            {recursos.length === 0 ? (
+              !error && (
+                <PrimerPaso titulo="Aún no hay enlaces del equipo">
+                  Añade los que se piden a menudo y dejaréis de buscarlos por los chats.
+                </PrimerPaso>
+              )
+            ) : (
+              <Tabla
+                columnas={canManage ? ['Enlace', '', 'Carpeta', 'Quién lo ve', ''] : ['Enlace', '']}
+                minimo={canManage ? 'min-w-[720px]' : 'min-w-0'}
+              >
+                {!visibles.length && (
+                  <FilaVacia columnas={canManage ? 5 : 2}>No queda ningún enlace en esta carpeta.</FilaVacia>
+                )}
+                {visibles.map((r) => (
+                  <tr key={r.id} className="border-b border-border/50 last:border-0">
+                    <td className="max-w-44 p-3 sm:max-w-80">
+                      <a
+                        href={r.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="block truncate font-medium text-foreground hover:text-brand-400"
+                      >
+                        {r.name}
+                      </a>
+                      <p className="truncate text-xs text-muted-foreground" title={r.url}>
+                        {r.description || r.url}
+                      </p>
+                    </td>
+                    <td className={cn('p-3', !canManage && 'text-right')}>{botonCopiar(r.id, r.url, r.name)}</td>
+                    {canManage && (
+                      <td className="p-3 text-muted-foreground">{r.division_id ? divisionName(r.division_id) : '—'}</td>
+                    )}
+                    {canManage && (
+                      <td className="max-w-56 p-3">
+                        {r.is_active ? (
+                          <p className="line-clamp-2 text-muted-foreground">{roles(r.applies_to)}</p>
+                        ) : (
+                          <Estado tono="gris">Apagado</Estado>
+                        )}
+                      </td>
+                    )}
+                    {canManage && (
+                      <td className="p-3">
+                        <div className="flex justify-end">
+                          <MenuFila
+                            etiqueta={`Acciones de ${r.name}`}
+                            acciones={[
+                              { texto: 'Editar', onClick: () => openResEdit(r) },
+                              { texto: r.is_active ? 'Apagar' : 'Encender', onClick: () => void toggleResActive(r) },
+                              { texto: 'Eliminar', peligro: true, onClick: () => void handleResDelete(r) },
+                            ]}
+                          />
+                        </div>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </Tabla>
+            )}
+            {canManage && (
+              <Plegado
+                titulo="Carpetas"
+                resumen={divisions.length ? `${divisions.length} para ordenar los enlaces` : 'Para ordenar los enlaces'}
+              >
+                <div className="space-y-3">
+                  <div className="flex max-w-lg items-center gap-2">
+                    <Input
+                      value={newDivisionName}
+                      onChange={(e) => setNewDivisionName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') void createDivision()
+                      }}
+                      aria-label="Nombre de la carpeta nueva"
+                      placeholder="Ej.: Enlaces de pago"
+                    />
+                    <Button
+                      variant="outline"
+                      onClick={() => void createDivision()}
+                      disabled={savingDivision || !newDivisionName.trim()}
+                    >
+                      Crear carpeta
+                    </Button>
+                  </div>
+                  {divisions.length > 0 && (
+                    <ul className="divide-y divide-border/50">
+                      {divisions.map((d) => (
+                        <li key={d.id} className="flex min-h-12 items-center justify-between gap-3 text-sm">
+                          {editingDivisionId === d.id ? (
+                            <div className="flex w-full max-w-lg items-center gap-2 py-1.5">
+                              <Input
+                                value={editingDivisionName}
+                                onChange={(e) => setEditingDivisionName(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') void saveDivisionName(d.id)
+                                  if (e.key === 'Escape') setEditingDivisionId(null)
+                                }}
+                                aria-label={`Nombre de la carpeta ${d.name}`}
+                                autoFocus
+                              />
+                              <Button size="sm" onClick={() => void saveDivisionName(d.id)}>
+                                Guardar
+                              </Button>
+                              <Button size="sm" variant="ghost" onClick={() => setEditingDivisionId(null)}>
+                                Cancelar
+                              </Button>
+                            </div>
+                          ) : (
+                            <>
+                              <span className="min-w-0 truncate">{d.name}</span>
+                              <MenuFila
+                                etiqueta={`Acciones de la carpeta ${d.name}`}
+                                acciones={[
+                                  {
+                                    texto: 'Cambiar el nombre',
+                                    onClick: () => {
+                                      setEditingDivisionId(d.id)
+                                      setEditingDivisionName(d.name)
+                                    },
+                                  },
+                                  { texto: 'Eliminar', peligro: true, onClick: () => void deleteDivision(d) },
+                                ]}
+                              />
+                            </>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </Plegado>
+            )}
+          </section>
+        )
       )}
 
-      {/* ============ GESTIÓN ADMIN: PLANTILLAS UTM ============ */}
       {canManage && (
-        <div className="space-y-4 pt-6 border-t border-border">
-          <div className="flex items-center justify-between">
+        <section className="space-y-3">
+          <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h2 className="text-lg font-semibold text-foreground">Plantillas de enlaces (UTM)</h2>
-              <p className="text-muted-foreground text-sm">
-                Plantillas base a partir de las cuales se generan los enlaces con tracking por usuario
+              <h2 className="text-base font-semibold text-foreground">Enlaces personales</h2>
+              <p className="text-sm text-muted-foreground">
+                Pones la página una vez y cada persona recibe su enlace con su código
               </p>
             </div>
-            <Button onClick={openCreate}>
-              <Plus className="w-4 h-4 mr-2" />
-              Añadir plantilla
+            <Button variant="outline" onClick={openCreate}>
+              <Plus /> Añadir página
             </Button>
           </div>
-
           {allTemplates.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-12 text-center border border-border rounded-lg">
-              <Link2 className="w-10 h-10 text-muted-foreground mb-3" />
-              <p className="text-muted-foreground text-sm mb-4">No hay plantillas configuradas</p>
-              <Button onClick={openCreate} size="sm">
-                <Plus className="w-4 h-4 mr-2" />
-                Añadir plantilla
-              </Button>
-            </div>
+            !error && (
+              <PrimerPaso titulo="Aún no hay páginas con enlace personal">
+                Con la primera, cada setter y cada colaborador tendrá su enlace y sabrás qué trae cada uno.
+              </PrimerPaso>
+            )
           ) : (
-            <div className="rounded-lg border border-border overflow-hidden divide-y divide-border">
-              {allTemplates.map((template) => (
-                <div key={template.id} className="p-4 flex items-center justify-between gap-4">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <p className="text-foreground font-medium">{template.name}</p>
-                      <Badge
-                        variant={template.is_active ? 'success' : 'secondary'}
-                        className="cursor-pointer"
-                        onClick={() => toggleActive(template)}
-                      >
-                        {template.is_active ? 'Activa' : 'Inactiva'}
-                      </Badge>
-                      {template.applies_to?.map((r) => (
-                        <Badge key={r} variant="outline" className="text-xs">
-                          {ROLE_LABELS[r as AppRole] ?? r}
-                        </Badge>
-                      ))}
+            <Tabla columnas={['Página', 'Para quién', 'Estado', '']} minimo="min-w-[680px]">
+              {allTemplates.map((t) => (
+                <FilaFicha key={t.id} href={null} onAbrir={() => openEdit(t)}>
+                  <td className="max-w-80 p-3">
+                    <Persona href={null} onAbrir={() => openEdit(t)} nombre={t.name} detalle={t.base_url} />
+                  </td>
+                  <td className="max-w-56 p-3 text-muted-foreground">
+                    {t.applies_to?.length ? roles(t.applies_to) : 'Nadie'}
+                  </td>
+                  <td className="p-3">
+                    <Estado tono={t.is_active ? 'marca' : 'gris'}>{t.is_active ? 'Activa' : 'Apagada'}</Estado>
+                  </td>
+                  <td className="p-3">
+                    <div className="flex justify-end">
+                      <MenuFila
+                        etiqueta={`Acciones de ${t.name}`}
+                        acciones={[
+                          { texto: 'Editar', onClick: () => openEdit(t) },
+                          { texto: t.is_active ? 'Apagar' : 'Encender', onClick: () => void toggleActive(t) },
+                          { texto: 'Eliminar', peligro: true, onClick: () => void handleDelete(t) },
+                        ]}
+                      />
                     </div>
-                    <p className="text-muted-foreground text-xs font-mono mt-1 truncate">{template.base_url}</p>
-                  </div>
-                  <div className="flex items-center gap-1 shrink-0">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 text-muted-foreground hover:text-foreground"
-                      onClick={() => openEdit(template)}
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 text-muted-foreground hover:text-red-400"
-                      onClick={() => handleDelete(template)}
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </Button>
-                  </div>
-                </div>
+                  </td>
+                </FilaFicha>
               ))}
-            </div>
+            </Tabla>
           )}
-        </div>
-      )}
-
-      {/* ============ GESTIÓN ADMIN: RECURSOS VARIOS + DIVISIONES ============ */}
-      {canManage && (
-        <div className="space-y-4 pt-6 border-t border-border">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-lg font-semibold text-foreground">Recursos y enlaces varios</h2>
-              <p className="text-muted-foreground text-sm">
-                Organiza los enlaces (sin UTM) en divisiones: pagos de productos, playbook, accesos a plataformas…
-              </p>
-            </div>
-            {!resourceTableMissing && (
-              <Button onClick={() => openResCreate()}>
-                <Plus className="w-4 h-4 mr-2" />
-                Añadir enlace
-              </Button>
-            )}
-          </div>
-
-          {resourceTableMissing ? (
-            <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-4 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2 text-sm text-amber-300/90">
-                <Database className="w-4 h-4 shrink-0" />
-                Primero crea las tablas de recursos en la base de datos.
-              </div>
-              <Button variant="outline" size="sm" onClick={runResourceMigration} disabled={migrating}>
-                {migrating ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Database className="w-4 h-4 mr-2" />}
-                Aplicar migración
-              </Button>
-            </div>
-          ) : (
-            <>
-              {/* Gestión de divisiones */}
-              <div className="rounded-lg border border-border bg-card/40 p-4 space-y-3">
-                <div className="flex items-center gap-2">
-                  <FolderPlus className="w-4 h-4 text-brand-400" />
-                  <span className="text-sm font-semibold text-foreground">Divisiones</span>
-                  <span className="text-xs text-muted-foreground">Crea carpetas para agrupar los enlaces</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Input
-                    value={newDivisionName}
-                    onChange={(e) => setNewDivisionName(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') createDivision()
-                    }}
-                    className="bg-muted border-border h-9"
-                    placeholder="Nombre de la división (ej: Enlaces de ventas)"
-                  />
-                  <Button onClick={createDivision} disabled={savingDivision || !newDivisionName.trim()}>
-                    {savingDivision ? (
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                    ) : (
-                      <Plus className="w-4 h-4 mr-2" />
-                    )}
-                    Crear división
-                  </Button>
-                </div>
-                {divisions.length > 0 && (
-                  <div className="flex flex-wrap gap-2">
-                    {divisions.map((d) => (
-                      <div
-                        key={d.id}
-                        className="flex items-center gap-1 bg-muted border border-border rounded-md pl-3 pr-1 py-1"
-                      >
-                        {editingDivisionId === d.id ? (
-                          <>
-                            <input
-                              value={editingDivisionName}
-                              onChange={(e) => setEditingDivisionName(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') saveDivisionName(d.id)
-                                if (e.key === 'Escape') {
-                                  setEditingDivisionId(null)
-                                  setEditingDivisionName('')
-                                }
-                              }}
-                              autoFocus
-                              className="bg-card border border-border rounded px-2 py-0.5 text-sm text-foreground w-40"
-                            />
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-6 w-6 text-emerald-400"
-                              aria-label="Guardar nombre de la división"
-                              onClick={() => saveDivisionName(d.id)}
-                            >
-                              <Check className="w-3.5 h-3.5" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-6 w-6 text-muted-foreground"
-                              aria-label="Cancelar edición de la división"
-                              onClick={() => {
-                                setEditingDivisionId(null)
-                                setEditingDivisionName('')
-                              }}
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </Button>
-                          </>
-                        ) : (
-                          <>
-                            <FolderOpen className="w-3.5 h-3.5 text-brand-400" />
-                            <span className="text-sm text-foreground">{d.name}</span>
-                            <span className="text-3xs text-muted-foreground">
-                              {resources.filter((r) => r.division_id === d.id).length}
-                            </span>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-6 w-6 text-muted-foreground hover:text-foreground"
-                              aria-label="Renombrar división"
-                              onClick={() => {
-                                setEditingDivisionId(d.id)
-                                setEditingDivisionName(d.name)
-                              }}
-                            >
-                              <Pencil className="w-3 h-3" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-6 w-6 text-muted-foreground hover:text-red-400"
-                              aria-label="Eliminar división"
-                              onClick={() => deleteDivision(d)}
-                            >
-                              <Trash2 className="w-3 h-3" />
-                            </Button>
-                          </>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Enlaces agrupados por división */}
-              {resources.length === 0 && divisions.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-12 text-center border border-border rounded-lg">
-                  <FolderOpen className="w-10 h-10 text-muted-foreground mb-3" />
-                  <p className="text-muted-foreground text-sm mb-4">Crea una división y empieza a añadir enlaces</p>
-                  <Button onClick={() => openResCreate()} size="sm">
-                    <Plus className="w-4 h-4 mr-2" />
-                    Añadir enlace
-                  </Button>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  {adminGrouped.map((group) => (
-                    <div key={group.id ?? '__none__'} className="rounded-lg border border-border overflow-hidden">
-                      <div className="flex items-center justify-between gap-2 px-4 py-2.5 bg-card/60 border-b border-border">
-                        <div className="flex items-center gap-2">
-                          <FolderOpen className="w-4 h-4 text-brand-400" />
-                          <span className="text-sm font-semibold text-foreground">{group.name}</span>
-                          <span className="text-xs text-muted-foreground">({group.items.length})</span>
-                        </div>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 text-xs text-muted-foreground hover:text-foreground"
-                          onClick={() => openResCreate(group.id)}
-                        >
-                          <Plus className="w-3.5 h-3.5 mr-1" />
-                          Añadir aquí
-                        </Button>
-                      </div>
-                      {group.items.length === 0 ? (
-                        <p className="px-4 py-3 text-xs text-muted-foreground">
-                          División vacía. Usa &quot;Añadir aquí&quot; para meter enlaces.
-                        </p>
-                      ) : (
-                        <div className="divide-y divide-border">
-                          {group.items.map((r) => (
-                            <div key={r.id} className="p-4 flex items-center justify-between gap-4">
-                              <div className="min-w-0 flex-1">
-                                <div className="flex items-center gap-2 flex-wrap">
-                                  <p className="text-foreground font-medium">{r.name}</p>
-                                  <Badge
-                                    variant={r.is_active ? 'success' : 'secondary'}
-                                    className="cursor-pointer"
-                                    onClick={() => toggleResActive(r)}
-                                  >
-                                    {r.is_active ? 'Activo' : 'Inactivo'}
-                                  </Badge>
-                                  {(r.applies_to ?? []).length === 0 ? (
-                                    <Badge variant="outline" className="text-xs">
-                                      Todos
-                                    </Badge>
-                                  ) : (
-                                    r.applies_to.map((role) => (
-                                      <Badge key={role} variant="outline" className="text-xs">
-                                        {ROLE_LABELS[role as AppRole] ?? role}
-                                      </Badge>
-                                    ))
-                                  )}
-                                </div>
-                                {r.description && (
-                                  <p className="text-muted-foreground text-xs mt-0.5">{r.description}</p>
-                                )}
-                                <p className="text-muted-foreground text-xs font-mono mt-1 truncate">{r.url}</p>
-                              </div>
-                              <div className="flex items-center gap-1 shrink-0">
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  className="h-7 text-muted-foreground hover:text-foreground"
-                                  onClick={() => openResEdit(r)}
-                                >
-                                  <Pencil className="w-3.5 h-3.5" />
-                                </Button>
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  className="h-7 text-muted-foreground hover:text-red-400"
-                                  onClick={() => handleResDelete(r)}
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </Button>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </>
-          )}
-        </div>
+        </section>
       )}
 
       {/* Dialog: plantilla UTM */}
@@ -983,7 +849,7 @@ export default function EnlacesPage() {
       >
         <DialogContent className="bg-card border-border text-foreground max-w-md max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>{editingId ? 'Editar plantilla' : 'Añadir plantilla'}</DialogTitle>
+            <DialogTitle>{editingId ? 'Editar página' : 'Añadir página'}</DialogTitle>
           </DialogHeader>
           <div className="space-y-4 mt-2">
             <div className="space-y-2">
@@ -997,21 +863,18 @@ export default function EnlacesPage() {
             </div>
 
             <div className="space-y-2">
-              <Label>URL base *</Label>
+              <Label>Dirección de la página *</Label>
               <Input
                 value={baseUrl}
                 onChange={(e) => setBaseUrl(e.target.value)}
                 className="bg-muted border-border"
                 placeholder="https://tudominio.com/landing"
               />
-              <p className="text-xs text-muted-foreground">
-                Se añadirá automáticamente utm_term (setter/cold caller) o utm_content (afiliado) con el código de cada
-                usuario.
-              </p>
+              <p className="text-xs text-muted-foreground">A cada persona le sale con su código ya puesto.</p>
             </div>
 
             <div className="space-y-2">
-              <Label>Aplica a *</Label>
+              <Label>Para quién *</Label>
               <div className="grid grid-cols-2 gap-2">
                 {LINK_ROLES.map((role) => (
                   <label
@@ -1032,7 +895,7 @@ export default function EnlacesPage() {
                 onCheckedChange={(checked) => setIsActive(checked === true)}
               />
               <Label htmlFor="template-active" className="cursor-pointer">
-                Plantilla activa
+                Activa
               </Label>
             </div>
 
@@ -1049,7 +912,7 @@ export default function EnlacesPage() {
                 ) : editingId ? (
                   'Guardar cambios'
                 ) : (
-                  'Crear plantilla'
+                  'Añadir página'
                 )}
               </Button>
             </div>
@@ -1071,13 +934,13 @@ export default function EnlacesPage() {
           </DialogHeader>
           <div className="space-y-4 mt-2">
             <div className="space-y-2">
-              <Label>División / carpeta</Label>
+              <Label>Carpeta</Label>
               <Select value={resDivisionId} onValueChange={setResDivisionId}>
                 <SelectTrigger className="bg-muted border-border">
-                  <SelectValue placeholder="Elige una división" />
+                  <SelectValue placeholder="Elige una carpeta" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={NO_DIVISION}>Sin división</SelectItem>
+                  <SelectItem value={NO_DIVISION}>Sin carpeta</SelectItem>
                   {divisions.map((d) => (
                     <SelectItem key={d.id} value={d.id}>
                       {d.name}
@@ -1086,8 +949,8 @@ export default function EnlacesPage() {
                 </SelectContent>
               </Select>
               {divisions.length === 0 && (
-                <p className="text-xs text-amber-400/80">
-                  Aún no hay divisiones. Créalas arriba para organizar los enlaces.
+                <p className="text-xs text-muted-foreground">
+                  Aún no hay carpetas. Se crean en «Carpetas», debajo de la lista.
                 </p>
               )}
             </div>
@@ -1103,7 +966,7 @@ export default function EnlacesPage() {
             </div>
 
             <div className="space-y-2">
-              <Label>URL *</Label>
+              <Label>Dirección *</Label>
               <Input
                 value={resUrl}
                 onChange={(e) => setResUrl(e.target.value)}
@@ -1113,7 +976,7 @@ export default function EnlacesPage() {
             </div>
 
             <div className="space-y-2">
-              <Label>Mini descripción</Label>
+              <Label>Para qué sirve</Label>
               <Textarea
                 value={resDescription}
                 onChange={(e) => setResDescription(e.target.value)}

@@ -3,11 +3,23 @@
 import { Skeleton } from '@/components/ui/skeleton'
 
 import { useCallback, useEffect, useState } from 'react'
-import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
-import { FileText, Plus, ExternalLink, Send, Webhook, RefreshCw } from 'lucide-react'
+import { ExternalLink, Plus, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { formatDate } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
+import {
+  Chips,
+  Estado,
+  FilaFicha,
+  FilaVacia,
+  MenuFila,
+  Persona,
+  Tabla,
+  useFicha,
+  type Tono,
+} from '@/components/cobros/tabla'
+import { Aviso, Plegado, PrimerPaso } from '@/components/marketing/graficas'
 import { SearchBox, normalizeText } from '@/components/ui/search-box'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { AttachSignedContractButton } from '@/components/contracts/AttachSignedContractButton'
@@ -21,11 +33,8 @@ const STATUSES = [
   { value: 'firmado', label: 'Firmado' },
 ] as const
 
-const STATUS_STYLES: Record<string, string> = {
-  pendiente: 'bg-amber-500/20 text-amber-400 border-amber-500/30',
-  enviado: 'bg-sky-500/20 text-sky-400 border-sky-500/30',
-  firmado: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30',
-}
+const TONO_ESTADO: Record<string, Tono> = { pendiente: 'ambar', enviado: 'marca', firmado: 'verde' }
+type Filtro = 'todos' | (typeof STATUSES)[number]['value']
 
 type Contact = { id: string; full_name: string }
 
@@ -52,7 +61,11 @@ export default function ContratosPage() {
   const [contracts, setContracts] = useState<Contract[]>([])
   const [contacts, setContacts] = useState<Contact[]>([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
   const [q, setQ] = useState('')
+  const [filtro, setFiltro] = useState<Filtro>('todos')
+  const [creando, setCreando] = useState(false)
+  const ficha = useFicha()
   const [showNew, setShowNew] = useState(false)
   const [nc, setNc] = useState({ contact_id: '', title: '', url: '', status: 'pendiente' })
   const [importing, setImporting] = useState(false)
@@ -71,7 +84,9 @@ export default function ContratosPage() {
         .order('created_at', { ascending: false }),
       supabase.from('contacts').select('id, full_name').eq('tenant_id', tenantId).order('full_name'),
     ])
-    setContracts((cRes.data as Contract[]) || [])
+    // Un fallo de lectura no es «no hay contratos»: se dice y se conserva lo que ya se veía.
+    setError(!!cRes.error)
+    if (!cRes.error) setContracts((cRes.data as Contract[]) || [])
     setContacts((contactsRes.data as Contact[]) || [])
     setLoading(false)
   }, [tenantId])
@@ -80,32 +95,20 @@ export default function ContratosPage() {
   }, [load])
 
   const updateStatus = async (id: string, status: string) => {
-    setContracts((prev) => prev.map((c) => (c.id === id ? { ...c, status } : c)))
     const supabase = createClient()
     const payload: Record<string, unknown> = { status }
     if (status === 'firmado') payload.signed_at = new Date().toISOString()
-    const { error } = await supabase.from('contracts').update(payload).eq('id', id)
-    if (error) {
-      toast.error('No se pudo actualizar el estado')
-      load()
+    // Sin permiso la base no da error, simplemente no cambia nada: se comprueba que volvió la fila.
+    const { data, error } = await supabase.from('contracts').update(payload).eq('id', id).select('id')
+    if (error || !data?.length) {
+      toast.error('No se ha podido cambiar el estado')
       return
     }
-    if (status === 'firmado') load()
-  }
-
-  const sendContract = async (id: string) => {
-    setContracts((prev) => prev.map((c) => (c.id === id ? { ...c, status: 'enviado' } : c)))
-    const supabase = createClient()
-    const { error } = await supabase.from('contracts').update({ status: 'enviado' }).eq('id', id)
-    if (error) {
-      toast.error('No se pudo marcar como enviado')
-      load()
-      return
-    }
-    toast.success('Contrato marcado como enviado', {
-      description:
-        'Recuerda enviarlo desde tu herramienta de firma. Al firmarse, el webhook lo marcará automáticamente como "firmado".',
-    })
+    toast.success(
+      `Marcado como ${status}`,
+      status === 'enviado' ? { description: 'La app no lo envía: hazlo desde tu herramienta de firma.' } : undefined
+    )
+    load()
   }
 
   const create = async () => {
@@ -113,6 +116,8 @@ export default function ContratosPage() {
       toast.error('Pon un título')
       return
     }
+    if (creando) return
+    setCreando(true)
     const supabase = createClient()
     const { error } = await supabase.from('contracts').insert({
       tenant_id: tenantId,
@@ -122,6 +127,7 @@ export default function ContratosPage() {
       status: nc.status,
       created_by: sesion?.userId ?? null,
     })
+    setCreando(false)
     if (error) {
       toast.error('Error al crear', { description: error.message })
       return
@@ -156,198 +162,152 @@ export default function ContratosPage() {
     }
   }
 
-  const total = contracts.length
-  const firmados = contracts.filter((c) => c.status === 'firmado').length
-  const pendientes = contracts.filter((c) => c.status === 'pendiente').length
-
+  const cuantos = (f: Filtro) => (f === 'todos' ? contracts.length : contracts.filter((c) => c.status === f).length)
   const nq = normalizeText(q.trim())
-  const filtered = nq
-    ? contracts.filter(
-        (c) =>
-          normalizeText(c.contacts?.full_name || '').includes(nq) ||
-          normalizeText(c.title || '').includes(nq) ||
-          normalizeText(c.status || '').includes(nq)
-      )
-    : contracts
+  const filtered = contracts.filter(
+    (c) =>
+      (filtro === 'todos' || c.status === filtro) &&
+      (!nq || normalizeText(c.contacts?.full_name || '').includes(nq) || normalizeText(c.title || '').includes(nq))
+  )
 
   return (
     <div className="p-6 space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
-            <FileText className="w-6 h-6 text-brand-400" /> Contratos
-          </h1>
-          <p className="text-muted-foreground text-sm mt-1">Biblioteca de contratos de alumnos</p>
+          <h1 className="text-2xl font-bold text-foreground">Contratos</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Qué alumnos han firmado y a quién hay que reclamárselo</p>
         </div>
-        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap sm:gap-3">
-          <SearchBox
-            value={q}
-            onChange={setQ}
-            placeholder="Buscar por alumno, título o estado..."
-            className="w-full sm:w-64"
-          />
+        <div className="flex flex-wrap items-center gap-2">
           {puedeImportar && (
-            <button
-              onClick={importFromGhl}
-              disabled={importing}
-              className="flex flex-1 items-center justify-center gap-2 px-3 py-2 rounded-lg text-sm border border-border bg-card text-foreground hover:border-brand-500/60 disabled:opacity-60 whitespace-nowrap sm:flex-none"
-            >
-              <RefreshCw className={`w-4 h-4 ${importing ? 'animate-spin' : ''}`} />
+            <Button variant="outline" onClick={importFromGhl} disabled={importing}>
+              <RefreshCw className={importing ? 'animate-spin' : ''} />
               {importing ? 'Importando…' : 'Importar de GHL'}
-            </button>
+            </Button>
           )}
-          <button
-            onClick={() => setShowNew(true)}
-            className="flex flex-1 items-center justify-center gap-2 px-3 py-2 rounded-lg text-sm bg-primary text-primary-foreground hover:bg-primary/90 whitespace-nowrap sm:flex-none"
+          <Button onClick={() => setShowNew(true)}>
+            <Plus /> Añadir contrato
+          </Button>
+        </div>
+      </div>
+
+      {error && (
+        <div role="alert">
+          <Aviso
+            titulo="No se han podido cargar los contratos"
+            accion={
+              <Button variant="outline" onClick={() => void load()}>
+                Reintentar
+              </Button>
+            }
           >
-            <Plus className="w-4 h-4" /> Añadir contrato
-          </button>
+            {contracts.length ? 'Ves lo último que se cargó.' : 'Puede haber contratos aunque no salgan aquí.'}
+          </Aviso>
         </div>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="dashboard-card p-4">
-          <p className="text-xs text-muted-foreground mb-1">Total</p>
-          <p className="text-2xl font-bold text-foreground">{total}</p>
-        </div>
-        <div className="dashboard-card p-4">
-          <p className="text-xs text-muted-foreground mb-1">Firmados</p>
-          <p className="text-2xl font-bold text-emerald-400">{firmados}</p>
-        </div>
-        <div className="dashboard-card p-4">
-          <p className="text-xs text-muted-foreground mb-1">Pendientes</p>
-          <p className="text-2xl font-bold text-amber-400">{pendientes}</p>
-        </div>
-      </div>
-
-      <div className="bg-card/60 border border-border rounded-lg p-4 flex items-start gap-3">
-        <Webhook className="w-5 h-5 text-brand-400 mt-0.5 shrink-0" />
-        <div className="text-xs text-muted-foreground space-y-1">
-          <p className="text-foreground font-medium">
-            Webhook de firma (configúralo en tu herramienta de e-sign / GHL)
-          </p>
-          <p>
-            <span className="text-muted-foreground">URL: </span>
-            <code className="text-brand-300 bg-muted px-1.5 py-0.5 rounded">
-              {typeof window !== 'undefined' ? window.location.origin : ''}/api/{tenant}/evergreen/webhooks/contract
-            </code>
-          </p>
-          <p>
-            Método <code className="text-foreground">POST</code> · cabecera{' '}
-            <code className="text-foreground">x-ghl-secret</code> · body con{' '}
-            <code className="text-foreground">contractId</code> o <code className="text-foreground">saleId</code> o{' '}
-            <code className="text-foreground">email</code> + <code className="text-foreground">signedUrl</code>.
-          </p>
-          <p className="text-muted-foreground">
-            Cuando la herramienta confirme la firma, el contrato pasará a &quot;Firmado&quot; automáticamente.
-          </p>
-        </div>
-      </div>
+      )}
 
       {loading ? (
         <Skeleton className="h-64" />
-      ) : filtered.length === 0 ? (
-        <div className="dashboard-card p-10 text-center">
-          <FileText className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
-          <p className="text-muted-foreground text-sm">
-            {contracts.length === 0 ? 'Todavía no hay contratos.' : 'Ningún contrato coincide con la búsqueda.'}
-          </p>
-        </div>
+      ) : contracts.length === 0 ? (
+        !error && (
+          <PrimerPaso titulo="Todavía no hay contratos">
+            Se crean solos al registrar una venta con plantilla. También puedes añadir aquí uno que ya tengas.
+          </PrimerPaso>
+        )
       ) : (
-        <div className="dashboard-card overflow-x-auto">
-          <table className="w-full contracts-table text-sm">
-            <thead>
-              <tr className="border-b border-border text-left text-muted-foreground text-xs uppercase tracking-wide">
-                <th className="px-4 py-3">Alumno</th>
-                <th className="px-4 py-3">Título</th>
-                <th className="px-4 py-3">Estado</th>
-                <th className="px-4 py-3">Fecha firma</th>
-                <th className="px-4 py-3">Enlace</th>
-                <th className="px-4 py-3">Venta</th>
-                <th className="px-4 py-3">Acción</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((c) => (
-                <tr key={c.id} className="border-b border-border/60 last:border-0 hover:bg-muted/30">
-                  <td className="px-4 py-3 text-foreground">{c.contacts?.full_name || '—'}</td>
-                  <td className="px-4 py-3 text-foreground">{c.title}</td>
-                  <td className="px-4 py-3">
-                    <select
-                      value={c.status}
-                      onChange={(e) => updateStatus(c.id, e.target.value)}
-                      className={`text-xs rounded border px-2 py-1 bg-card ${STATUS_STYLES[c.status] || 'border-border text-foreground'}`}
-                    >
-                      {STATUSES.map((s) => (
-                        <option key={s.value} value={s.value}>
-                          {s.label}
-                        </option>
-                      ))}
-                    </select>
+        <>
+          <div className="flex flex-wrap items-center gap-3">
+            <SearchBox
+              value={q}
+              onChange={setQ}
+              placeholder="Alumno o título…"
+              className="w-full sm:w-72"
+              ariaLabel="Buscar contratos"
+            />
+            <Chips
+              etiqueta="Estado"
+              valor={filtro}
+              onCambio={setFiltro}
+              opciones={[
+                { key: 'todos' as Filtro, label: 'Todos', n: cuantos('todos') },
+                ...STATUSES.map((x) => ({ key: x.value as Filtro, label: x.label, n: cuantos(x.value) })),
+              ]}
+            />
+          </div>
+          <Tabla columnas={['Alumno', 'Estado', 'Creado', 'Firmado', '']} minimo="min-w-[720px]">
+            {!filtered.length && <FilaVacia columnas={5}>Ningún contrato coincide con la búsqueda.</FilaVacia>}
+            {filtered.map((c) => {
+              const href = ficha(c.contact_id)
+              const firmado = c.status === 'firmado'
+              return (
+                <FilaFicha key={c.id} href={href}>
+                  <td className="max-w-80 p-3">
+                    <Persona href={href} nombre={c.contacts?.full_name || 'Sin alumno'} detalle={c.title} />
                   </td>
-                  <td className="px-4 py-3 text-muted-foreground">{c.signed_at ? formatDate(c.signed_at) : '—'}</td>
-                  <td className="px-4 py-3">
-                    {c.status === 'firmado' && (c.url || c.signed_pdf_url) ? (
-                      c.signed_pdf_url ? (
-                        <SignedContractPdfButton tenant={tenant} contractId={c.id} label="Ver contrato firmado" />
-                      ) : (
+                  <td className="p-3">
+                    <Estado tono={TONO_ESTADO[c.status] ?? 'gris'}>
+                      {STATUSES.find((x) => x.value === c.status)?.label ?? c.status}
+                    </Estado>
+                  </td>
+                  <td className="whitespace-nowrap p-3 text-muted-foreground">{formatDate(c.created_at)}</td>
+                  <td className="whitespace-nowrap p-3 text-muted-foreground">
+                    {firmado && c.signed_at ? formatDate(c.signed_at) : '—'}
+                  </td>
+                  <td className="p-3">
+                    <div className="flex items-center justify-end gap-2">
+                      {!firmado ? (
+                        <AttachSignedContractButton tenant={tenant} contractId={c.id} onDone={load} />
+                      ) : c.signed_pdf_url ? (
+                        <SignedContractPdfButton tenant={tenant} contractId={c.id} label="Ver contrato" />
+                      ) : c.url ? (
                         <a
-                          href={c.url!}
+                          href={c.url}
                           target="_blank"
                           rel="noreferrer"
-                          className="text-brand-400 hover:text-brand-300 inline-flex items-center gap-1 whitespace-nowrap"
+                          className="inline-flex items-center gap-1 whitespace-nowrap text-brand-400 hover:underline"
                         >
-                          Ver contrato firmado <ExternalLink className="w-3 h-3" />
+                          Ver contrato <ExternalLink className="h-3 w-3" aria-hidden />
                         </a>
-                      )
-                    ) : c.url ? (
-                      <a
-                        href={c.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-brand-400 hover:text-brand-300 inline-flex items-center gap-1 whitespace-nowrap"
-                      >
-                        Ver <ExternalLink className="w-3 h-3" />
-                      </a>
-                    ) : (
-                      <span className="text-muted-foreground">—</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3">
-                    {c.sale_id ? (
-                      <Link
-                        href={`/${tenant}/ventas/registro/${c.sale_id}`}
-                        className="text-brand-400 hover:text-brand-300 text-xs whitespace-nowrap"
-                      >
-                        Ver venta
-                      </Link>
-                    ) : (
-                      <span className="text-muted-foreground">—</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                      {c.status === 'pendiente' && (
-                        <button
-                          onClick={() => sendContract(c.id)}
-                          className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs bg-sky-600/20 text-sky-300 border border-sky-600/30 hover:bg-sky-600/30 whitespace-nowrap"
-                        >
-                          <Send className="w-3.5 h-3.5" /> Enviar
-                        </button>
-                      )}
-                      {c.status !== 'firmado' && (
-                        <AttachSignedContractButton tenant={tenant} contractId={c.id} onDone={load} />
-                      )}
-                      {c.status === 'firmado' && !c.url && !c.signed_pdf_url && (
-                        <span className="text-muted-foreground">—</span>
-                      )}
+                      ) : null}
+                      <MenuFila
+                        etiqueta={`Acciones del contrato de ${c.contacts?.full_name || c.title}`}
+                        acciones={[
+                          !firmado &&
+                            !!c.url && {
+                              texto: 'Abrir el documento',
+                              onClick: () => window.open(c.url!, '_blank', 'noopener,noreferrer'),
+                            },
+                          !!c.sale_id && { texto: 'Ver la venta', href: `/${tenant}/ventas/registro/${c.sale_id}` },
+                          ...STATUSES.filter((x) => x.value !== c.status).map((x) => ({
+                            texto: `Marcar como ${x.label.toLowerCase()}`,
+                            onClick: () => void updateStatus(c.id, x.value),
+                          })),
+                        ]}
+                      />
                     </div>
                   </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                </FilaFicha>
+              )
+            })}
+          </Tabla>
+        </>
+      )}
+
+      {puedeImportar && (
+        <Plegado titulo="Conectar una herramienta de firma" resumen="Para que se marquen solos">
+          <div className="space-y-2 p-4 text-sm text-muted-foreground">
+            <p>Cuando alguien firme, tu herramienta avisa a esta dirección y el contrato pasa a «Firmado».</p>
+            <p className="break-all">
+              <code className="rounded bg-muted px-1.5 py-0.5 text-xs text-foreground">
+                {typeof window !== 'undefined' ? window.location.origin : ''}/api/{tenant}/evergreen/webhooks/contract
+              </code>
+            </p>
+            <p className="text-xs">
+              Método <code className="text-foreground">POST</code>, cabecera{' '}
+              <code className="text-foreground">x-ghl-secret</code>. En el cuerpo: <code>contractId</code>,{' '}
+              <code>saleId</code> o <code>email</code>, y <code>signedUrl</code>.
+            </p>
+          </div>
+        </Plegado>
       )}
 
       {showNew && (
@@ -388,12 +348,12 @@ export default function ContratosPage() {
               ))}
             </select>
             <div className="flex justify-end gap-2 pt-1">
-              <button onClick={() => setShowNew(false)} className="px-3 py-2 text-sm text-muted-foreground">
+              <Button variant="ghost" onClick={() => setShowNew(false)}>
                 Cancelar
-              </button>
-              <button onClick={create} className="px-3 py-2 text-sm bg-primary text-primary-foreground rounded-lg">
-                Crear
-              </button>
+              </Button>
+              <Button onClick={create} disabled={creando}>
+                {creando ? 'Creando…' : 'Crear'}
+              </Button>
             </div>
           </DialogContent>
         </Dialog>

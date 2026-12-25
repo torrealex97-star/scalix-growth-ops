@@ -1,11 +1,13 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
-import { Award, Copy, Loader2, PlayCircle, Check, X, Pencil, AlertTriangle, Plus } from 'lucide-react'
+import { PlayCircle, Plus } from 'lucide-react'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Chips, Estado, FilaFicha, FilaVacia, MenuFila, Persona, Tabla } from '@/components/cobros/tabla'
+import { Aviso, PrimerPaso } from '@/components/marketing/graficas'
 import { toast } from 'sonner'
 import { testimonioPitch, youtubeThumb, type Testimonio } from '@/lib/testimonios-shared'
 import { NuevoTestimonioDialog } from '@/components/testimonios/NuevoTestimonioDialog'
@@ -14,18 +16,12 @@ import { SearchBox, normalizeText } from '@/components/ui/search-box'
 
 type Filter = 'todos' | 'con-cifras' | 'proceso' | 'sin-video'
 
-const FILTERS: { key: Filter; label: string }[] = [
-  { key: 'todos', label: 'Todos' },
-  { key: 'con-cifras', label: 'Con cifras' },
-  { key: 'proceso', label: 'De proceso' },
-  { key: 'sin-video', label: 'Sin vídeo' },
-]
-
 export default function TestimoniosPage() {
   const tenant = useTenant()
   const [items, setItems] = useState<Testimonio[]>([])
   const [canWrite, setCanWrite] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState<Filter>('todos')
   const [editing, setEditing] = useState<string | null>(null)
@@ -40,8 +36,9 @@ export default function TestimoniosPage() {
       const json = await res.json()
       setItems(json.testimonios || [])
       setCanWrite(!!json.canWrite)
-    } catch (e) {
-      toast.error('No se pudieron cargar los testimonios: ' + (e as Error).message)
+      setError(false)
+    } catch {
+      setError(true)
     } finally {
       setLoading(false)
     }
@@ -64,11 +61,21 @@ export default function TestimoniosPage() {
     })
   }, [items, q, filter])
 
-  const sinVideo = items.filter((t) => !t.youtubeUrl).length
+  const conCifras = items.filter((t) => t.hasRevenue).length
+  const opciones: { key: Filter; label: string; n: number }[] = [
+    { key: 'todos', label: 'Todos', n: items.length },
+    { key: 'con-cifras', label: 'Con cifras', n: conCifras },
+    { key: 'proceso', label: 'Sin cifras', n: items.length - conCifras },
+    { key: 'sin-video', label: 'Falta el vídeo', n: items.filter((t) => !t.youtubeUrl).length },
+  ]
 
-  const copy = (text: string, msg: string) => {
-    navigator.clipboard.writeText(text)
-    toast.success(msg)
+  const copy = async (text: string, msg: string) => {
+    try {
+      await navigator.clipboard.writeText(text)
+      toast.success(msg)
+    } catch {
+      toast.error('No se ha podido copiar')
+    }
   }
 
   const saveUrl = async (id: string) => {
@@ -91,217 +98,157 @@ export default function TestimoniosPage() {
     }
   }
 
+  const editar = (t: Testimonio) => {
+    setEditing(t.id)
+    setDraftUrl(t.youtubeUrl || '')
+  }
+
   return (
-    <div className="max-w-6xl mx-auto">
-      <div className="flex items-start justify-between mb-6 gap-4 flex-wrap">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
-            <Award className="h-6 w-6 text-brand-400" />
-            Testimonios
-          </h1>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            Casos de éxito con foto, vídeo y la historia de cambio. Para tenerlos a mano en llamada y para añadir prueba
-            social a los guiones.
-          </p>
+          <h1 className="text-2xl font-bold text-foreground">Testimonios</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Casos de éxito listos para usar en llamada y en guiones</p>
         </div>
-        <div className="flex items-center gap-2">
-          <SearchBox value={q} onChange={setQ} placeholder="Buscar por nombre, sector o cifra…" className="w-64" />
-          {canWrite && (
-            <Button
-              onClick={() => setNuevoOpen(true)}
-              className="bg-primary hover:bg-primary/90 text-primary-foreground gap-1.5"
-            >
-              <Plus className="h-4 w-4" /> Nuevo testimonio
-            </Button>
-          )}
-        </div>
+        {canWrite && (
+          <Button onClick={() => setNuevoOpen(true)}>
+            <Plus /> Nuevo testimonio
+          </Button>
+        )}
       </div>
 
-      <div className="flex items-center gap-2 mb-5 flex-wrap">
-        {FILTERS.map((f) => (
-          <button
-            key={f.key}
-            onClick={() => setFilter(f.key)}
-            className={cn(
-              'px-3 py-1.5 rounded-md text-xs font-medium border transition-colors',
-              filter === f.key
-                ? 'border-brand-400 bg-brand-600/10 text-brand-300'
-                : 'border-border text-muted-foreground hover:text-foreground'
-            )}
+      {error && (
+        <div role="alert">
+          <Aviso
+            titulo="No se han podido cargar los testimonios"
+            accion={
+              <Button variant="outline" onClick={() => void load()}>
+                Reintentar
+              </Button>
+            }
           >
-            {f.label}
-            {f.key === 'sin-video' && sinVideo > 0 && (
-              <span className="ml-1.5 text-3xs text-muted-foreground">({sinVideo})</span>
-            )}
-          </button>
-        ))}
-        <span className="text-xs text-muted-foreground ml-auto">
-          {shown.length} de {items.length}
-        </span>
-      </div>
+            {items.length ? 'Ves lo último que se cargó.' : 'Puede haber testimonios aunque no salgan aquí.'}
+          </Aviso>
+        </div>
+      )}
+
+      {items.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3">
+          <Chips etiqueta="Filtrar testimonios" opciones={opciones} valor={filter} onCambio={setFilter} />
+          <SearchBox
+            value={q}
+            onChange={setQ}
+            placeholder="Buscar por nombre, sector o cifra…"
+            className="w-full sm:ml-auto sm:w-72"
+          />
+        </div>
+      )}
 
       {loading ? (
-        <div className="py-20 flex justify-center">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-        </div>
+        <Skeleton className="h-64" />
+      ) : items.length === 0 ? (
+        !error && (
+          <PrimerPaso titulo="Todavía no hay ningún testimonio">
+            {canWrite
+              ? 'Añade el primero con «Nuevo testimonio».'
+              : 'Cuando dirección añada el primero, lo tendrás aquí para tus llamadas.'}
+          </PrimerPaso>
+        )
       ) : (
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <Tabla columnas={['Quién', 'Resultado', 'De dónde partía y dónde está', 'Vídeo', '']} minimo="min-w-[900px]">
+          {!shown.length && <FilaVacia columnas={5}>Ningún testimonio coincide con el filtro.</FilaVacia>}
           {shown.map((t) => {
-            const thumb = youtubeThumb(t.youtubeUrl) || t.photoUrl
+            const ficha = `/${tenant}/recursos/testimonios/${t.id}`
+            const foto = t.photoUrl || youtubeThumb(t.youtubeUrl)
             return (
-              <div key={t.id} className="dashboard-card overflow-hidden flex flex-col">
-                <div className="relative aspect-video bg-background/40 overflow-hidden">
-                  {thumb ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={thumb} alt={t.name} className="w-full h-full object-cover" />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center">
-                      <Award className="h-8 w-8 text-muted-foreground opacity-40" />
-                    </div>
-                  )}
-                  {t.youtubeUrl && (
-                    <a
-                      href={t.youtubeUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="absolute inset-0 flex items-center justify-center bg-black/30 opacity-0 hover:opacity-100 transition-opacity"
-                      title="Ver el testimonio en YouTube"
-                    >
-                      <span className="flex items-center gap-2 px-3 py-2 rounded-lg bg-card/95 text-sm font-medium">
-                        <PlayCircle className="h-4 w-4 text-red-500" /> Ver vídeo
-                      </span>
-                    </a>
-                  )}
-                  {!t.hasRevenue && (
-                    <span className="absolute top-2 left-2 px-2 py-1 rounded-md bg-card/90 border border-border text-3xs font-medium text-muted-foreground">
-                      Sin cifras · proceso
+              <FilaFicha key={t.id} href={ficha}>
+                <td className="max-w-64 p-3">
+                  <div className="flex items-center gap-3">
+                    <span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-lg bg-foreground/[0.06] text-xs font-medium text-muted-foreground">
+                      {foto ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={foto} alt="" className="h-full w-full object-cover" />
+                      ) : (
+                        t.name.slice(0, 1).toUpperCase()
+                      )}
                     </span>
-                  )}
-                  {t.kind === 'cliente' && (
-                    <span className="absolute top-2 right-2 px-2 py-1 rounded-md bg-card/90 border border-border text-3xs font-medium text-muted-foreground">
-                      Cliente, no alumno
-                    </span>
-                  )}
-                </div>
-
-                <div className="p-3.5 flex-1 flex flex-col gap-2">
-                  <div>
-                    <Link
-                      href={`/${tenant}/recursos/testimonios/${t.id}`}
-                      className="text-sm font-semibold text-foreground hover:text-brand-300 transition-colors"
-                    >
-                      {t.name}
-                    </Link>
-                    <p className="text-2xs text-muted-foreground">{[t.avatar, t.sector].filter(Boolean).join(' · ')}</p>
+                    <Persona
+                      href={ficha}
+                      nombre={t.name}
+                      detalle={
+                        [t.kind === 'cliente' && 'Cliente', t.avatar, t.sector].filter(Boolean).join(' · ') || undefined
+                      }
+                    />
                   </div>
-
-                  {t.cifra && <p className="text-xs text-brand-300 font-medium leading-snug">{t.cifra}</p>}
-
-                  <div className="text-2xs text-muted-foreground space-y-1 leading-relaxed">
-                    {t.puntoA && (
-                      <p>
-                        <span className="text-foreground/70 font-medium">Antes:</span> {t.puntoA}
-                      </p>
-                    )}
-                    {t.puntoB && (
-                      <p>
-                        <span className="text-foreground/70 font-medium">Ahora:</span> {t.puntoB}
-                      </p>
-                    )}
-                  </div>
-
-                  {!t.consent && (
-                    <p className="text-3xs text-amber-500/90 flex items-center gap-1">
-                      <AlertTriangle className="h-3 w-3" /> Consentimiento sin verificar
-                    </p>
-                  )}
-
-                  <div className="mt-auto pt-2 flex items-center gap-1.5 flex-wrap">
-                    <Link
-                      href={`/${tenant}/recursos/testimonios/${t.id}`}
-                      className="flex items-center gap-1 text-2xs px-2 py-1 rounded-md border border-border text-muted-foreground hover:text-foreground"
-                    >
-                      <Award className="h-3 w-3" /> Ficha
-                    </Link>
-                    <button
-                      onClick={() => copy(testimonioPitch(t), 'Testimonio copiado')}
-                      className="flex items-center gap-1 text-2xs px-2 py-1 rounded-md border border-border text-muted-foreground hover:text-foreground"
-                    >
-                      <Copy className="h-3 w-3" /> Copiar
-                    </button>
-                    {t.youtubeUrl ? (
-                      <button
-                        onClick={() => copy(t.youtubeUrl!, 'Enlace copiado')}
-                        className="flex items-center gap-1 text-2xs px-2 py-1 rounded-md border border-border text-muted-foreground hover:text-foreground"
-                      >
-                        <PlayCircle className="h-3 w-3" /> Enlace
-                      </button>
-                    ) : (
-                      <span className="text-2xs text-amber-500/90">Falta el vídeo</span>
-                    )}
-                    {canWrite && editing !== t.id && (
-                      <button
-                        onClick={() => {
-                          setEditing(t.id)
-                          setDraftUrl(t.youtubeUrl || '')
-                        }}
-                        className="flex items-center gap-1 text-2xs px-2 py-1 rounded-md border border-border text-muted-foreground hover:text-foreground ml-auto"
-                      >
-                        <Pencil className="h-3 w-3" /> {t.youtubeUrl ? 'Cambiar' : 'Añadir vídeo'}
-                      </button>
-                    )}
-                  </div>
-
-                  {editing === t.id && (
-                    <div className="flex items-center gap-1.5 pt-1">
+                </td>
+                <td className="max-w-56 p-3">
+                  <p className={cn('line-clamp-2', t.cifra ? 'font-medium' : 'text-muted-foreground')}>
+                    {t.cifra || (t.hasRevenue ? '—' : 'Sin cifras')}
+                  </p>
+                </td>
+                <td className="max-w-80 p-3 text-xs text-muted-foreground">
+                  {t.puntoA && <p className="line-clamp-1">Antes: {t.puntoA}</p>}
+                  {t.puntoB && <p className="line-clamp-1 text-foreground">Ahora: {t.puntoB}</p>}
+                  {!t.puntoA && !t.puntoB && '—'}
+                </td>
+                <td className="p-3">
+                  {editing === t.id ? (
+                    <div className="flex items-center gap-1.5">
                       <Input
                         value={draftUrl}
                         onChange={(e) => setDraftUrl(e.target.value)}
                         placeholder="https://youtu.be/…"
-                        className="h-8 text-xs"
+                        aria-label={`Enlace del vídeo de ${t.name}`}
+                        className="h-8 w-44 text-xs"
                         autoFocus
                         onKeyDown={(e) => {
-                          if (e.key === 'Enter') saveUrl(t.id)
+                          if (e.key === 'Enter') void saveUrl(t.id)
                           if (e.key === 'Escape') setEditing(null)
                         }}
                       />
-                      <button
-                        onClick={() => saveUrl(t.id)}
-                        disabled={saving}
-                        className="h-8 w-8 rounded-md border border-border flex items-center justify-center text-brand-300 hover:bg-brand-600/10 shrink-0"
-                        title="Guardar"
-                      >
-                        {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
-                      </button>
-                      <button
-                        onClick={() => setEditing(null)}
-                        className="h-8 w-8 rounded-md border border-border flex items-center justify-center text-muted-foreground hover:text-foreground shrink-0"
-                        title="Cancelar"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
+                      <Button size="sm" onClick={() => void saveUrl(t.id)} disabled={saving}>
+                        Guardar
+                      </Button>
                     </div>
+                  ) : t.youtubeUrl ? (
+                    <Button asChild size="sm" variant="outline">
+                      <a href={t.youtubeUrl} target="_blank" rel="noopener noreferrer">
+                        <PlayCircle /> Ver
+                      </a>
+                    </Button>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">Falta el vídeo</span>
                   )}
-                </div>
-              </div>
+                </td>
+                <td className="p-3">
+                  <div className="flex items-center justify-end gap-2">
+                    {!t.consent && <Estado tono="ambar">Sin permiso verificado</Estado>}
+                    <MenuFila
+                      etiqueta={`Acciones de ${t.name}`}
+                      acciones={[
+                        {
+                          texto: 'Copiar la historia',
+                          onClick: () => void copy(testimonioPitch(t), 'Historia copiada'),
+                        },
+                        !!t.youtubeUrl && {
+                          texto: 'Copiar el enlace del vídeo',
+                          onClick: () => void copy(t.youtubeUrl!, 'Enlace copiado'),
+                        },
+                        canWrite && {
+                          texto: t.youtubeUrl ? 'Cambiar el vídeo' : 'Añadir el vídeo',
+                          onClick: () => editar(t),
+                        },
+                      ]}
+                    />
+                  </div>
+                </td>
+              </FilaFicha>
             )
           })}
-        </div>
+        </Tabla>
       )}
 
       <NuevoTestimonioDialog open={nuevoOpen} onOpenChange={setNuevoOpen} onCreated={load} />
-
-      {!loading && shown.length === 0 && (
-        <div className="border border-dashed border-border rounded-xl py-16 text-center">
-          {/* Dos situaciones distintas: culpar al filtro cuando la biblioteca está vacía mandaba a
-              probar otros filtros sobre algo que simplemente aún no existe. */}
-          <p className="text-sm text-muted-foreground">
-            {items.length === 0
-              ? 'Todavía no hay ningún testimonio. Añade el primero con «Nuevo testimonio».'
-              : 'No hay testimonios que encajen con ese filtro.'}
-          </p>
-        </div>
-      )}
     </div>
   )
 }

@@ -1,7 +1,7 @@
 # Ficha de cambio: Ajustes y Alumnos
 
 > **Construida el 25-dic-2026.** TESTED con tests y navegador simulado con datos inventados (escritorio, móvil y tema
-> claro). Falta verla en producción.
+> claro). En producción (#925).
 
 | Pantalla           | Antes                                    | Después                                                   |
 | ------------------ | ---------------------------------------- | --------------------------------------------------------- |

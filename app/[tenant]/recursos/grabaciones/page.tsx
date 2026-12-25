@@ -2,7 +2,10 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
-import { AlertTriangle, Check, FileAudio, Loader2, RotateCcw, Upload, X } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Estado, FilaFicha, MenuFila, Persona, Tabla, type Tono } from '@/components/cobros/tabla'
+import { Aviso, PrimerPaso } from '@/components/marketing/graficas'
+import { AlertTriangle, Check, FileAudio, Loader2, RotateCcw, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase/client'
 import { useTenant, useTenantId } from '@/lib/tenant-context'
@@ -45,10 +48,10 @@ async function sha256Hex(file: File): Promise<string> {
     .join('')
 }
 
-const STATUS_STYLE: Record<Item['status'], string> = {
-  pendiente: 'text-amber-400',
-  aprobada: 'text-emerald-400',
-  rechazada: 'text-muted-foreground line-through',
+const ESTADO: Record<Item['status'], { texto: string; tono: Tono }> = {
+  pendiente: { texto: 'Por revisar', tono: 'ambar' },
+  aprobada: { texto: 'Aprobada', tono: 'verde' },
+  rechazada: { texto: 'Rechazada', tono: 'gris' },
 }
 
 export default function GrabacionesPage() {
@@ -56,15 +59,20 @@ export default function GrabacionesPage() {
   const tenantId = useTenantId()
   const [items, setItems] = useState<Item[]>([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
   const [uploads, setUploads] = useState<Upload[]>([])
   const [working, setWorking] = useState(false)
 
   const load = useCallback(async () => {
-    setLoading(true)
-    const r = await fetch(`/api/${tenant}/evergreen/grabaciones`)
-    const j = await r.json().catch(() => ({}))
-    if (!r.ok) toast.error(j.error || 'No se pudo cargar el banco')
-    else setItems(j.items ?? [])
+    try {
+      const r = await fetch(`/api/${tenant}/evergreen/grabaciones`)
+      const j = await r.json()
+      if (!r.ok) throw new Error(j.error)
+      setItems(j.items ?? [])
+      setError(false)
+    } catch {
+      setError(true)
+    }
     setLoading(false)
   }, [tenant])
 
@@ -162,8 +170,7 @@ export default function GrabacionesPage() {
       <div>
         <h1 className="text-2xl font-bold text-foreground">Banco de grabaciones</h1>
         <p className="text-muted-foreground text-sm mt-1">
-          Audios, vídeos y transcripciones de llamadas. Se guardan en un bucket privado y no se usan hasta que alguien
-          las aprueba: es material con voz de clientes reales.
+          Llamadas para entrenar. Son privadas y no se usan hasta que alguien las aprueba.
         </p>
       </div>
 
@@ -200,8 +207,7 @@ export default function GrabacionesPage() {
           )}
         </div>
         <p className="text-xs text-muted-foreground">
-          La categoría se decide por el tipo del archivo, no con IA. Los repetidos se detectan por el contenido (hash),
-          así que puedes reintentar una subida interrumpida sin duplicar nada.
+          Audio, vídeo, texto o PDF. Si se corta una subida, repítela: los archivos repetidos no se duplican.
         </p>
 
         {uploads.length > 0 && (
@@ -242,62 +248,62 @@ export default function GrabacionesPage() {
         )}
       </div>
 
+      {error && (
+        <div role="alert">
+          <Aviso
+            titulo="No se han podido cargar las grabaciones"
+            accion={
+              <Button variant="outline" onClick={() => void load()}>
+                Reintentar
+              </Button>
+            }
+          >
+            {items.length ? 'Ves lo último que se cargó.' : 'Puede haber grabaciones aunque no salgan aquí.'}
+          </Aviso>
+        </div>
+      )}
+
       {loading ? (
         <Skeleton className="h-40" />
       ) : items.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Todavía no hay ninguna grabación en el banco.</p>
+        !error && (
+          <PrimerPaso titulo="Todavía no hay grabaciones">Sube la primera y quedará pendiente de revisar.</PrimerPaso>
+        )
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-border">
-          <table className="w-full min-w-[720px] text-sm">
-            <thead className="bg-muted/50 text-left text-xs uppercase text-muted-foreground">
-              <tr>
-                <th className="p-3">Archivo</th>
-                <th className="p-3">Categoría</th>
-                <th className="p-3 text-right">Tamaño</th>
-                <th className="p-3">Estado</th>
-                <th className="p-3 text-right">Acciones</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((it) => (
-                <tr key={it.id} className="border-t border-border">
-                  <td className="p-3">
-                    <button
-                      onClick={() => void openSignedStorageFile(BUCKET, it.storage_path, (m) => toast.error(m))}
-                      className="truncate text-left text-foreground hover:underline"
-                      title="Abrir con un enlace firmado de vida corta"
-                    >
-                      {it.file_name}
-                    </button>
-                  </td>
-                  <td className="p-3 text-muted-foreground">{CATEGORY_LABELS[it.category]}</td>
-                  <td className="p-3 text-right font-mono text-muted-foreground">{fmtSize(it.size_bytes)}</td>
-                  <td className={`p-3 ${STATUS_STYLE[it.status]}`}>{it.status}</td>
-                  <td className="p-3 text-right">
-                    {it.status === 'pendiente' ? (
-                      <span className="inline-flex gap-2">
-                        <button
-                          onClick={() => void revisar(it.id, 'aprobada')}
-                          className="inline-flex items-center gap-1 text-xs text-emerald-400 hover:underline"
-                        >
-                          <Check className="h-3.5 w-3.5" /> Aprobar
-                        </button>
-                        <button
-                          onClick={() => void revisar(it.id, 'rechazada')}
-                          className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-red-400"
-                        >
-                          <X className="h-3.5 w-3.5" /> Rechazar
-                        </button>
-                      </span>
-                    ) : (
-                      <span className="text-xs text-muted-foreground">Revisada</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Tabla columnas={['Archivo', 'Tipo', 'Tamaño', 'Estado', '']} minimo="min-w-[720px]">
+          {items.map((it) => {
+            const abrir = () => void openSignedStorageFile(BUCKET, it.storage_path, (m) => toast.error(m))
+            const estado = ESTADO[it.status]
+            return (
+              <FilaFicha key={it.id} href={null} onAbrir={abrir}>
+                <td className="max-w-96 p-3">
+                  <Persona href={null} onAbrir={abrir} nombre={it.file_name} />
+                </td>
+                <td className="p-3 text-muted-foreground">{CATEGORY_LABELS[it.category]}</td>
+                <td className="whitespace-nowrap p-3 tabular-nums text-muted-foreground">{fmtSize(it.size_bytes)}</td>
+                <td className="p-3">
+                  <Estado tono={estado.tono}>{estado.texto}</Estado>
+                </td>
+                <td className="p-3">
+                  {it.status === 'pendiente' && (
+                    <div className="flex items-center justify-end gap-1">
+                      <Button size="sm" variant="outline" onClick={() => void revisar(it.id, 'aprobada')}>
+                        <Check /> Aprobar
+                      </Button>
+                      <MenuFila
+                        etiqueta={`Acciones de ${it.file_name}`}
+                        acciones={[
+                          { texto: 'Escuchar o ver', onClick: abrir },
+                          { texto: 'Rechazar', peligro: true, onClick: () => void revisar(it.id, 'rechazada') },
+                        ]}
+                      />
+                    </div>
+                  )}
+                </td>
+              </FilaFicha>
+            )
+          })}
+        </Tabla>
       )}
     </div>
   )

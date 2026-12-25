@@ -94,7 +94,7 @@ test('la pantalla de enlaces filtra y escribe SIEMPRE con la subcuenta', () => {
   const payload = page.slice(inicio, inicio + 260)
   assert.match(payload, /tenant_id: tenantId/, 'el payload de enlaces debe llevar la subcuenta')
   // Y la edición (update) también se acota a la subcuenta.
-  assert.match(page, /\.update\(payload\)\.eq\('id', resEditingId\)\.eq\('tenant_id', tenantId\)/)
+  assert.match(page, /\.update\(payload\)\s*\.eq\('id', resEditingId\)\s*\.eq\('tenant_id', tenantId\)/)
 })
 
 test('la ruta de migración «en caliente» de enlaces ya no puede reabrir el hueco (políticas con subcuenta y capa restrictiva)', () => {
