@@ -41,7 +41,8 @@ import {
   type FilaPersona,
   type VentaCartera,
 } from '@/lib/payments/cartera'
-import { useTenant } from '@/lib/tenant-context'
+import { PERMISSIONS, type AppRole } from '@/lib/auth/permissions'
+import { useSesion, useTenant } from '@/lib/tenant-context'
 import { cn, formatDate } from '@/lib/utils'
 
 const COLUMNAS = ['Persona', 'Cuotas', 'Pagado', 'Próxima', 'Estado', '']
@@ -64,6 +65,8 @@ function Proxima({ fila, hoy }: { fila: VentaCartera; hoy: string }) {
 
 export default function PaymentsPipelinePage() {
   const tenant = useTenant()
+  const sesion = useSesion()
+  const puedeAnotar = !!sesion && (sesion.isSuperAdmin || PERMISSIONS.canManagePayments(sesion.rol as AppRole))
   const ficha = useFicha()
   const { ventas, hoy, fuera, cargando, error, cargar, anotar } = useCartera()
 
@@ -293,7 +296,7 @@ export default function PaymentsPipelinePage() {
                         etiqueta={`Más opciones de ${f.contacto}`}
                         acciones={[
                           href ? { texto: 'Abrir ficha', href } : null,
-                          f.propia ? { texto: 'Registrar intento', onClick: () => setIntentoDe(f) } : null,
+                          puedeAnotar ? { texto: 'Registrar intento', onClick: () => setIntentoDe(f) } : null,
                           href ? { texto: 'Ver la venta', href: `/${tenant}/ventas/registro/${f.id}` } : null,
                         ]}
                       />

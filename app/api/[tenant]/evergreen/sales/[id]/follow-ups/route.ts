@@ -13,8 +13,8 @@ function serviceClient() {
 }
 
 // Seguimiento (notas) del pipeline de pagos: historial append-only por venta, para anotar
-// llamadas de cobro, promesas de pago, acuerdos... Cualquier rol de la plataforma puede leer y
-// añadir notas (igual que el resto del CRM); no se editan ni se borran una vez creadas.
+// llamadas de cobro, promesas de pago, acuerdos... Solo añade notas quien gestiona los cobros
+// (`canManagePayments`, igual que la RLS); no se editan ni se borran una vez creadas.
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ tenant: string; id: string }> }) {
   try {
@@ -59,13 +59,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     const t = await requireTenant(tenant)
     if ('error' in t) return t.error
 
+    if (!t.isSuperAdmin && !PERMISSIONS.canManagePayments(t.role as AppRole)) {
+      return NextResponse.json(
+        { error: 'Solo quien gestiona los cobros puede añadir notas de cobro.' },
+        { status: 403 }
+      )
+    }
+
     const { note, revision } = await req.json()
     let texto = typeof note === 'string' ? note.trim() : ''
     if (revision !== undefined) {
-      // Decide si se reclama o no: solo quien gestiona los cobros.
-      if (!t.isSuperAdmin && !PERMISSIONS.canManagePayments(t.role as AppRole)) {
-        return NextResponse.json({ error: 'Solo quien gestiona los cobros puede revisar un impago.' }, { status: 403 })
-      }
       const r = textoRevision(String(revision), texto)
       if (!r) return NextResponse.json({ error: 'Elige qué ha pasado' }, { status: 400 })
       texto = r
