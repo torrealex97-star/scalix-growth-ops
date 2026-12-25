@@ -17,6 +17,11 @@ function getClient(): ReturnType<typeof postgres> {
     prepare: false,
     idle_timeout: 20,
     max_lifetime: 60 * 30,
+    // Supavisor (puerto 6543) puede no contestar nunca a consultas encadenadas en una conexión: con el
+    // valor por defecto, dos lecturas a la vez dejaban el reproductor 60 s esperando. De una en una, y
+    // si aun así el pooler calla, la consulta falla y se reconecta en vez de agotar la función.
+    max_pipeline: 1,
+    query_timeout: 20,
   })
   return client
 }

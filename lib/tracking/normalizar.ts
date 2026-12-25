@@ -7,6 +7,9 @@ import { EVENTOS_CAPI, despacharCapi } from '@/lib/meta/capi-dispatch'
 // Eventos en los que el visitante se identifica (correo/teléfono en properties).
 const IDENTITY_EVENTS = new Set(['lead', 'form_submit', 'appointment_booked', 'purchase'])
 
+// Dos eventos de la misma página llegan a la vez: el segundo pierde la carrera y usa la fila del primero.
+const YA_EXISTE = '23505'
+
 export type TrackBody = {
   fbc?: string
   fbp?: string
@@ -114,8 +117,16 @@ export async function normalizarEventoRaw(
       .insert({ tenant_id: tenantId, anonymous_id: anonymousId })
       .select('id')
       .single()
-    if (visitorErr) console.error('[track] no se pudo crear analytics_visitors:', visitorErr.message)
     visitorId = newVisitor?.id ?? null
+    if (visitorErr?.code === YA_EXISTE) {
+      const { data } = await sb
+        .from('analytics_visitors')
+        .select('id')
+        .eq('tenant_id', tenantId)
+        .eq('anonymous_id', anonymousId)
+        .maybeSingle()
+      visitorId = data?.id ?? null
+    } else if (visitorErr) console.error('[track] no se pudo crear analytics_visitors:', visitorErr.message)
   }
   if (!visitorId) {
     const { error: flagErr } = await sb
@@ -171,8 +182,16 @@ export async function normalizarEventoRaw(
         })
         .select('id')
         .single()
-      if (sessionErr) console.error('[track] no se pudo crear analytics_sessions:', sessionErr.message)
       sessionId = newSession?.id ?? null
+      if (sessionErr?.code === YA_EXISTE) {
+        const { data } = await sb
+          .from('analytics_sessions')
+          .select('id')
+          .eq('tenant_id', tenantId)
+          .eq('external_session_id', externalSessionId)
+          .maybeSingle()
+        sessionId = data?.id ?? null
+      } else if (sessionErr) console.error('[track] no se pudo crear analytics_sessions:', sessionErr.message)
     }
   }
 

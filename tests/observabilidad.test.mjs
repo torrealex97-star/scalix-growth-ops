@@ -53,7 +53,7 @@ test('no se etiqueta nada que identifique a una persona', () => {
 
 test('las rutas de navegador no exponen el slug de la subcuenta', async () => {
   const { normalizarRutaTenant } = await import(join(root, 'lib/observability/peticion.ts'))
-  assert.equal(normalizarRutaTenant('/women-digital-closer/ventas/registro/123'), '/:tenant/ventas/registro/:n')
+  assert.equal(normalizarRutaTenant('/una-subcuenta/ventas/registro/123'), '/:tenant/ventas/registro/:n')
   assert.equal(normalizarRutaTenant('/evergreen/dashboard'), '/:tenant/dashboard')
 })
 

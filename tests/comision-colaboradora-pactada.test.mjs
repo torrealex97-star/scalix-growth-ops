@@ -15,3 +15,11 @@ test('no hay una comisión general para colaboradoras', () => {
   assert.doesNotMatch(leer('app/[tenant]/settings/afiliados/page.tsx'), /default_commission_percent/)
   assert.doesNotMatch(leer('app/api/[tenant]/evergreen/afiliados/registro/route.ts'), /commissionPct/)
 })
+
+test('no se da de alta ni se envía contrato sin el % acordado, y se comprueba antes de invitar', () => {
+  const src = leer('app/api/[tenant]/evergreen/colaboradores/route.ts')
+  const corte = src.indexOf('if (porcentaje === null)')
+  assert.ok(corte > 0 && corte < src.indexOf('inviteUserByEmail'))
+  assert.match(src, /affiliatePercent: porcentaje,/)
+  assert.match(leer('components/colaboraciones/ProspectoDetalle.tsx'), /!altaEmail\.trim\(\) \|\| !altaPorcentaje/)
+})

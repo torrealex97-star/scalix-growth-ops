@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { necesitaTrackingCode, presetDeRol } from '@/lib/auth/role-presets'
+import { necesitaTrackingCode, normalizarPorcentaje, presetDeRol } from '@/lib/auth/role-presets'
 import { asegurarCodigoTracking } from '@/lib/tracking/provision'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { generateUniqueTrackingCode } from '@/lib/tracking'
@@ -108,6 +108,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       notes?: string
     }
 
+    // Antes de invitar a nadie: el alta envía el contrato, y el % se pacta con cada persona (MONEY.md D11).
+    const porcentaje = normalizarPorcentaje(body.defaultCommissionPercent)
+    if (porcentaje === null) {
+      return NextResponse.json({ error: 'Indica la comisión acordada, entre 0 y 100 %.' }, { status: 400 })
+    }
+
     const sb = (await import('@supabase/supabase-js')).createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.SUPABASE_SERVICE_ROLE_KEY!,
@@ -210,7 +216,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
           code,
           name: body.fullName ?? null,
           status,
-          default_commission_percent: body.defaultCommissionPercent ?? null,
+          default_commission_percent: porcentaje,
           notes: body.notes ?? null,
         },
         { onConflict: 'tenant_id,user_id' }
@@ -236,7 +242,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
         createdBy: t.userId,
         baseUrl: process.env.NEXT_PUBLIC_SITE_URL || req.nextUrl.origin,
         roleKey: 'affiliate',
-        affiliatePercent: body.defaultCommissionPercent ?? null,
+        affiliatePercent: porcentaje,
       })
       if (contrato.ok) {
         // Contrato en firme (recién enviado o ya enviado antes) → pendiente de
