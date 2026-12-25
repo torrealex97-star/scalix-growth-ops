@@ -39,12 +39,12 @@ test.describe('Contratos de equipo — adjuntar firmado externamente', () => {
     await expect(filaColab).toBeVisible()
     await expect(filaColab.getByText('Contrato pendiente', { exact: true })).toBeVisible()
 
-    // 2. Contratos de equipo: la fila del contrato en 'enviado' ofrece 'Adjuntar firmado'
+    // 2. Contratos de equipo: la fila del contrato en espera de firma ofrece 'Adjuntar firmado'
     //    (y el enlace de firma nativa, que desaparecerá al firmar).
     await page.goto(`/${tenant}/contratos/equipo`)
     await expect(page.getByRole('heading', { name: 'Contratos de equipo', level: 1 })).toBeVisible()
-    const filaContrato = page.locator('div.divide-y > div', { hasText: 'E2E Contrato Colaborador' })
-    await expect(filaContrato.getByText('enviado', { exact: true })).toBeVisible()
+    const filaContrato = page.locator('tbody tr', { hasText: 'E2E Contrato Colaborador' })
+    await expect(filaContrato.getByText('Esperando firma', { exact: true })).toBeVisible()
     const botonAdjuntar = filaContrato.getByRole('button', { name: 'Adjuntar firmado' })
     await expect(botonAdjuntar).toBeVisible()
 
@@ -58,9 +58,9 @@ test.describe('Contratos de equipo — adjuntar firmado externamente', () => {
     })
 
     // 4. El contrato queda 'firmado' con PDF descargable y ya no se puede re-adjuntar.
-    await expect(filaContrato.getByText('firmado', { exact: true })).toBeVisible({ timeout: 20_000 })
+    await expect(filaContrato.getByText('Firmado', { exact: true })).toBeVisible({ timeout: 20_000 })
     await expect(filaContrato.getByRole('button', { name: 'Adjuntar firmado' })).toHaveCount(0)
-    await expect(filaContrato.getByRole('button', { name: 'PDF' })).toBeVisible()
+    await expect(filaContrato.getByRole('button', { name: 'Ver contrato' })).toBeVisible()
 
     // 5. Cierre de la cadena: el perfil del colaborador se activó SOLO.
     await page.goto(`/${tenant}/marketing/afiliados/afiliados`)

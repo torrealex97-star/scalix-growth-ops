@@ -209,14 +209,7 @@ export default function ContratosPage() {
         <Skeleton className="h-64" />
       ) : contracts.length === 0 ? (
         !error && (
-          <PrimerPaso
-            titulo="Todavía no hay contratos"
-            accion={
-              <Button onClick={() => setShowNew(true)}>
-                <Plus /> Añadir contrato
-              </Button>
-            }
-          >
+          <PrimerPaso titulo="Todavía no hay contratos">
             Se crean solos al registrar una venta con plantilla. También puedes añadir aquí uno que ya tengas.
           </PrimerPaso>
         )

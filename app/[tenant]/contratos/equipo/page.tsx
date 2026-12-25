@@ -258,14 +258,7 @@ export default function ContratosEquipoPage() {
         <Skeleton className="h-48" />
       ) : contracts.length === 0 ? (
         !error && (
-          <PrimerPaso
-            titulo="Nadie del equipo tiene contrato todavía"
-            accion={
-              <Button onClick={() => setDialog(true)}>
-                <Plus /> Nuevo contrato
-              </Button>
-            }
-          >
+          <PrimerPaso titulo="Nadie del equipo tiene contrato todavía">
             Elige a la persona y la app rellena su rol, su fijo y sus comisiones. Le llega un enlace para firmarlo.
           </PrimerPaso>
         )
