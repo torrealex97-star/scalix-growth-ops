@@ -1085,7 +1085,7 @@ export default function IntegracionesPage() {
         j.accion as 'ya_activa' | 'creada' | 'recreada'
       ]
       toast.success(`Webhook de Calendly ${etiqueta}`, {
-        description: 'Las citas nuevas entran ya al instante, no solo con el cron diario.',
+        description: 'Las citas nuevas entran ya al instante.',
       })
     } catch (error) {
       toast.error('No se pudo crear la suscripción del webhook', {
@@ -1668,10 +1668,9 @@ export default function IntegracionesPage() {
                           <section className="mb-5 space-y-2 rounded-lg border border-border p-3 text-sm">
                             <p className="font-medium">Citas en tiempo real</p>
                             <p className="text-muted-foreground text-xs">
-                              Sin esto, las citas nuevas solo entran una vez al día (cron de respaldo): alguien que
-                              agenda hoy no aparece en el CRM hasta la próxima pasada. Crea la suscripción de webhook
-                              del lado de Calendly para que entren al instante. Puedes pulsarlo varias veces: si ya está
-                              activa, no duplica nada.
+                              Sin esto, las citas nuevas entran una sola vez al día. Al pulsar, la app crea el webhook
+                              en tu Calendly y las citas llegan al instante. Puedes pulsarlo varias veces: si ya está
+                              activo, no duplica nada.
                             </p>
                             <Button
                               variant="outline"

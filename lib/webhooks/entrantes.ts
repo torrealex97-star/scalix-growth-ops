@@ -133,15 +133,13 @@ export const WEBHOOKS_ENTRANTES: WebhookEntrante[] = [
     auth: { tipo: 'firma', nombre: 'calendly-webhook-signature', configKey: 'CALENDLY_WEBHOOK_SECRET' },
     eventos: ['invitee.created', 'invitee.canceled'],
     evidencia: 'audit_calendly',
-    aviso:
-      'La Signing Key se lee del entorno del servidor (CALENDLY_WEBHOOK_SECRET en Vercel): si la cambias aquí no se aplica hasta actualizarla en Vercel.',
     guia: {
       donde:
-        'Calendly crea la suscripción del webhook por su API con tu token personal; al crearla te da una Signing Key.',
+        'No lo creas a mano: guarda el token y la clave de firma, y pulsa «Activar tiempo real» aquí mismo. La app da de alta el webhook en tu Calendly con la dirección de arriba.',
       secreto:
-        'Copia esa Signing Key y guárdala en Vercel como CALENDLY_WEBHOOK_SECRET (ver el aviso de abajo): es la que verifica cada reserva.',
+        'La clave de firma la eliges tú y se guarda aquí, en «Webhook Signing Key». Al activar, la app le pasa ese mismo valor a Calendly: no tienes que pegarlo allí.',
       prueba: 'Haz una reserva de prueba en un enlace de Calendly. Aquí, «Último evento» debe cambiar.',
-      secretoLoEligesTu: false,
+      secretoLoEligesTu: true,
     },
   },
   {
@@ -391,7 +389,7 @@ export function evaluarSecret(cfg: EntradaClave | undefined): EstadoSecretInfo {
     estado: 'sin_configurar',
     longitud: null,
     fuente: 'ninguno',
-    pista: 'Sin valor en el panel ni en el entorno: los eventos entrantes serán rechazados con 401.',
+    pista: 'Falta guardar la clave. Hasta entonces no entrará ningún evento.',
   }
 }
 

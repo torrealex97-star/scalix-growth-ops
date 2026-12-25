@@ -25,7 +25,6 @@ import { canonicalizeAppointments } from '@/lib/canonical/dedup'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
-import { KPICard } from '@/components/os/DashboardKPICard'
 import { TrendingUp, Search, ArrowLeft, Copy, Check, ArrowRight } from 'lucide-react'
 import { metodoDePlan } from '@/lib/metrics/agregados'
 import { cuentaComoVenta } from '@/lib/analytics'
@@ -42,7 +41,7 @@ import {
   sinDecimales,
   type Tono,
 } from '@/components/cobros/tabla'
-import { EmbudoCinta, Plegado, QuienTraeDinero, Tarjeta } from '@/components/marketing/graficas'
+import { BarraFila, EmbudoCinta, Plegado, QuienTraeDinero, Tarjeta } from '@/components/marketing/graficas'
 import { pasoEtapa } from '@/lib/marketing/retorno'
 import { enlaceDeColaborador, enlaceDeRol } from '@/lib/tracking/enlaces'
 import { PeriodFilterBar } from '@/components/os/PeriodFilterBar'
@@ -1304,6 +1303,16 @@ function FichaColaborador({
     [comisiones]
   )
 
+  const periodo = PERIOD_LABELS[periodPreset].toLowerCase()
+  const partesComision: [string, number][] = [
+    ['Este mes', desglose.cashEsteMes],
+    ['Meses anteriores', desglose.cashMesesAnteriores],
+    ...(desglose.sinCashVinculado !== 0
+      ? ([['Sin cobro asociado', desglose.sinCashVinculado]] as [string, number][])
+      : []),
+  ]
+  const maxParte = Math.max(1, ...partesComision.map(([, n]) => n))
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1334,13 +1343,13 @@ function FichaColaborador({
         </div>
         <div className="flex items-center gap-3 text-xs">
           <Link href={`/${tenant}/comisiones`} className="text-brand-400 hover:underline underline-offset-4">
-            Ver ledger en Comisiones
+            Ver sus comisiones
           </Link>{' '}
           <Link
             href={`/${tenant}/marketing/adquisicion/atribucion`}
             className="text-brand-400 hover:underline underline-offset-4"
           >
-            Ver origen en Atribución
+            Ver de dónde vienen
           </Link>
         </div>
       </div>
@@ -1364,63 +1373,72 @@ function FichaColaborador({
         </div>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <KPICard title="Contactos atribuidos" value={kpi.contactos} description="atribución estructurada total" />
-        <KPICard
-          title="Agendas"
-          value={kpi.citas}
-          description={`${kpi.asistidas} asistidas · ${kpi.canceladas} canceladas`}
-        />
-        <KPICard
-          title="Ventas activas"
-          value={kpi.ventas}
-          description={`en ${PERIOD_LABELS[periodPreset].toLowerCase()}`}
-        />
-        <KPICard
-          title="Cobros de ventas del periodo"
-          value={formatCurrency(kpi.cash)}
-          description="Cobros brutos registrados, vinculados a ventas del periodo"
-        />
-        <KPICard
-          title="Comisiones del periodo"
-          value={formatCurrency(kpi.comisiones)}
-          description={`en ${PERIOD_LABELS[periodPreset].toLowerCase()} · % por defecto: ${
-            perfil.default_commission_percent != null ? `${num(perfil.default_commission_percent)}%` : '—'
-          }`}
-        />
-        <KPICard
-          title="Comisión completa (ledger)"
-          value={formatCurrency(desglose.total)}
-          description={`histórico sin canceladas${
-            desglose.sinCashVinculado !== 0
-              ? ` · ${formatCurrency(desglose.sinCashVinculado)} sin cash vinculado (cuotas futuras, devoluciones y ajustes)`
-              : ''
-          }`}
-        />
-        <KPICard
-          title="Comisiones de cash de este mes"
-          value={formatCurrency(desglose.cashEsteMes)}
-          description="por el día en que el cobro (collected_at) entró el cash"
-        />
-        <KPICard
-          title="Comisiones de cash de meses anteriores"
-          value={formatCurrency(desglose.cashMesesAnteriores)}
-          description="por el día en que su cobro (collected_at) entró el cash"
-        />
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.35fr_1fr]">
+        <Tarjeta titulo="Lo que ha traído" nota={`agendas y ventas: ${periodo}`}>
+          <EmbudoCinta
+            etapas={[
+              { nombre: 'Contactos', valor: kpi.contactos, detalle: 'a su nombre, en total' },
+              { nombre: 'Agendas', valor: kpi.citas, detalle: `${formatNumber(kpi.canceladas)} canceladas` },
+              {
+                nombre: 'Asistieron',
+                valor: kpi.asistidas,
+                detalle:
+                  kpi.asistidas + kpi.noPresentadas > 0
+                    ? `${formatPercent((kpi.asistidas / (kpi.asistidas + kpi.noPresentadas)) * 100, 0)} de asistencia`
+                    : '—',
+              },
+              {
+                nombre: 'Compraron',
+                valor: kpi.ventas,
+                detalle: pasoEtapa(kpi.ventas, kpi.asistidas, 'de asistentes', (n) => formatPercent(n, 0)),
+              },
+            ]}
+          />
+        </Tarjeta>
+        <Tarjeta
+          titulo="Dinero y comisión"
+          nota={
+            perfil.default_commission_percent != null
+              ? `${formatPercent(num(perfil.default_commission_percent), 0)} pactado`
+              : 'sin % pactado'
+          }
+        >
+          <p className="mt-3 text-2xl font-semibold tabular-nums text-foreground">{formatCurrency(kpi.cash)}</p>
+          <p className="text-xs text-muted-foreground">cobrado de sus ventas, {periodo}</p>
+          <p className="mt-3 text-sm text-foreground">
+            <span className="font-medium tabular-nums">{formatCurrency(kpi.comisiones)}</span>{' '}
+            <span className="text-muted-foreground">de comisión, {periodo}</span>
+          </p>
+          <div className="mt-4 border-t border-border pt-3">
+            <p className="text-xs text-muted-foreground">
+              Desde el principio: <span className="tabular-nums text-foreground">{formatCurrency(desglose.total)}</span>{' '}
+              de comisión. Según cuándo pagó el cliente:
+            </p>
+            <ul className="mt-3 space-y-2.5">
+              {partesComision.map(([etiqueta, importe], i) => (
+                <BarraFila key={etiqueta} etiqueta={etiqueta} pct={(importe / maxParte) * 100} apagada={i > 0}>
+                  {formatCurrency(importe)}
+                </BarraFila>
+              ))}
+            </ul>
+            {desglose.sinCashVinculado !== 0 && (
+              <p className="mt-2 text-xs text-muted-foreground">
+                Sin cobro asociado: cuotas futuras, devoluciones y ajustes.
+              </p>
+            )}
+          </div>
+        </Tarjeta>
       </div>
 
       {/* CUALIFICACIÓN: lo que respondieron SUS leads al agendar (webhook GHL/Calendly) */}
       <div className="dashboard-card overflow-hidden">
         <div className="px-4 py-3 border-b border-border">
           <h3 className="text-sm font-semibold text-foreground">Cualificación de sus leads</h3>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Respuestas que dieron al formulario de agendar — cómo de cualificados llegan, no solo cuántos
-          </p>
+          <p className="text-xs text-muted-foreground mt-0.5">Lo que contestaron en el formulario al agendar</p>
         </div>
         {cualificacionAgregada.length === 0 ? (
           <div className="p-6 text-center text-sm text-muted-foreground">
-            Aún no hay respuestas de formulario en su scope — aparecerán cuando GHL/Calendly envíe las respuestas de sus
-            citas.
+            Todavía no hay respuestas. Aparecerán cuando sus contactos agenden y rellenen el formulario.
           </div>
         ) : (
           <div className="p-4 grid gap-4 md:grid-cols-2">
@@ -1451,7 +1469,7 @@ function FichaColaborador({
           <h3 className="text-sm font-semibold text-foreground">Ventas de sus contactos</h3>
         </div>
         {ventasDelColaborador.length === 0 ? (
-          <div className="p-6 text-center text-sm text-muted-foreground">Sin ventas activas en su scope.</div>
+          <div className="p-6 text-center text-sm text-muted-foreground">Sus contactos todavía no han comprado.</div>
         ) : (
           <table className="w-full text-sm">
             <thead>
@@ -1532,7 +1550,7 @@ function FichaColaborador({
       {/* Últimas comisiones del LEDGER real (la vista completa vive en /comisiones) */}
       <div className="dashboard-card overflow-hidden">
         <div className="px-4 py-3 border-b border-border flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-foreground">Últimas comisiones del ledger</h3>
+          <h3 className="text-sm font-semibold text-foreground">Últimas comisiones</h3>
           <Link href={`/${tenant}/comisiones`} className="text-xs text-brand-400 hover:underline">
             Ver todas →
           </Link>

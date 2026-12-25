@@ -92,7 +92,13 @@ export function PeriodFilterBar({
     <div
       className={`space-y-3 ${enLinea ? '' : 'dashboard-period-filter rounded-lg border border-border bg-card/50 p-4'} ${className}`}
     >
-      <div className={enLinea ? 'hidden' : 'flex items-center justify-between'}>
+      <div
+        className={
+          enLinea
+            ? 'hidden'
+            : `flex items-center justify-between ${onExport || (onClear && hasActiveFilters) ? '' : 'max-sm:hidden'}`
+        }
+      >
         <span className="text-sm font-medium text-foreground">Filtros</span>
         <div className="flex items-center gap-2">
           {onClear && hasActiveFilters && (
@@ -115,7 +121,7 @@ export function PeriodFilterBar({
         </div>
       </div>
       <div className="flex flex-wrap items-end gap-3">
-        <div className="space-y-1.5">
+        <div className={`space-y-1.5 ${enLinea ? '' : 'max-sm:w-full'}`}>
           <Label htmlFor={`${id}-preset`} className={enLinea ? 'sr-only' : 'block text-xs text-muted-foreground'}>
             Periodo
           </Label>
@@ -125,7 +131,7 @@ export function PeriodFilterBar({
                 id={`${id}-preset`}
                 type="button"
                 variant="outline"
-                className="h-9 min-w-52 justify-between bg-muted text-left font-normal"
+                className={`h-9 min-w-52 justify-between bg-muted text-left font-normal ${enLinea ? '' : 'max-sm:w-full'}`}
                 aria-haspopup="dialog"
                 aria-expanded={open}
               >
@@ -191,10 +197,10 @@ export function PeriodFilterBar({
         </div>
 
         {roles && onRoleChange && (
-          <div className="space-y-1.5">
+          <div className="min-w-32 space-y-1.5 max-sm:flex-1">
             <Label className="text-xs text-muted-foreground">{roleLabel}</Label>
             <Select value={role ?? 'all'} onValueChange={onRoleChange}>
-              <SelectTrigger className="bg-muted border-border h-9">
+              <SelectTrigger className="h-9 border-border bg-muted max-sm:w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent className="bg-card border-border">
@@ -210,10 +216,10 @@ export function PeriodFilterBar({
         )}
 
         {members && onMemberChange && (
-          <div className="space-y-1.5">
+          <div className="min-w-32 space-y-1.5 max-sm:flex-1">
             <Label className="text-xs text-muted-foreground">{memberLabel}</Label>
             <Select value={member ?? 'all'} onValueChange={onMemberChange}>
-              <SelectTrigger className="bg-muted border-border h-9">
+              <SelectTrigger className="h-9 border-border bg-muted max-sm:w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent className="bg-card border-border">

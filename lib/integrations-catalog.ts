@@ -443,12 +443,12 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
       {
         titulo: 'Inventa la clave de firma y guárdala aquí',
         detalle:
-          'No la da Calendly: la eliges tú, como una contraseña. Usa algo largo y aleatorio, guárdalo en el campo de abajo y tenlo a mano para el paso siguiente.',
+          'No la da Calendly: la eliges tú, como una contraseña. Usa algo largo y aleatorio y guárdalo, junto con el token, en los campos de abajo.',
       },
       {
-        titulo: 'Da de alta el webhook con la dirección de arriba',
+        titulo: 'Pulsa «Activar tiempo real»',
         detalle:
-          'En la misma pantalla de API y webhooks, crea una suscripción con la dirección que aparece aquí arriba y pega como signing key la clave del paso 2. Suscríbete a invitee.created e invitee.canceled: alta y baja de reserva.',
+          'La app crea el webhook en tu Calendly y le pasa la clave del paso 2: no tienes que tocar nada allí. Después haz una reserva de prueba y comprueba que aparece en Agendas.',
       },
     ],
     fields: [

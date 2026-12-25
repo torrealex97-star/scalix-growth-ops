@@ -152,7 +152,7 @@ export default function CarruselesDashboard() {
   return (
     <div className="max-w-6xl mx-auto">
       {/* Header */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
             <Sparkles className="h-6 w-6 text-brand-400" />
@@ -162,7 +162,7 @@ export default function CarruselesDashboard() {
             Cada formato con su propio estilo. Chatea, previsualiza y exporta en PNG.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" onClick={() => setEjemplosOpen(true)} className="gap-1.5">
             <Sparkles className="h-4 w-4" /> Mis ejemplos
           </Button>
@@ -180,7 +180,8 @@ export default function CarruselesDashboard() {
             onClick={() => setCreateOpen(true)}
             className="bg-primary hover:bg-primary/90 text-primary-foreground gap-1.5"
           >
-            <Plus className="h-4 w-4" /> Nuevo {{ historias: 'historias', carrusel: 'carrusel', flyer: 'flyer' }[tipo]}
+            <Plus className="h-4 w-4" />{' '}
+            {{ historias: 'Nueva historia', carrusel: 'Nuevo carrusel', flyer: 'Nuevo flyer' }[tipo]}
           </Button>
         </div>
       </div>

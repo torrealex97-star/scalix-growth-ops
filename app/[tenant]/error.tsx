@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation'
 import * as Sentry from '@sentry/nextjs'
 import { AlertTriangle, RotateCcw } from 'lucide-react'
 import { normalizarRutaTenant } from '@/lib/observability/peticion'
+import { esVersionVieja, puedeRecargar } from '@/lib/observability/version-vieja'
 
 // Red de seguridad: sin esto, un error de render en cualquier página de /evergreen dejaba la
 // pantalla en blanco/"congelada" sin ninguna pista de qué había pasado (el reporte de "la app se
@@ -15,7 +16,13 @@ export default function EvergreenError({ error, reset }: { error: Error & { dige
   const pathname = usePathname()
   const [eventId, setEventId] = useState<string | null>(null)
 
+  const versionVieja = esVersionVieja(error)
+
   useEffect(() => {
+    if (esVersionVieja(error) && puedeRecargar(window.sessionStorage)) {
+      window.location.reload()
+      return
+    }
     const capturedId = Sentry.captureException(error, {
       tags: { route: normalizarRutaTenant(pathname) },
     })
@@ -28,10 +35,13 @@ export default function EvergreenError({ error, reset }: { error: Error & { dige
         <div className="flex items-start gap-3">
           <AlertTriangle className="w-6 h-6 text-red-400 shrink-0 mt-0.5" />
           <div>
-            <h2 className="text-foreground font-semibold">Algo ha fallado en esta pantalla</h2>
+            <h2 className="text-foreground font-semibold">
+              {versionVieja ? 'Hay una versión nueva de la app' : 'Algo ha fallado en esta pantalla'}
+            </h2>
             <p className="text-sm text-muted-foreground mt-1">
-              Ha ocurrido un error y no se ha podido pintar la página. Puedes reintentar sin perder la ruta en la que
-              estabas.
+              {versionVieja
+                ? 'Recarga la página para seguir. Vuelves a esta misma pantalla.'
+                : 'Ha ocurrido un error y no se ha podido pintar la página. Puedes reintentar sin perder la ruta en la que estabas.'}
             </p>
           </div>
         </div>
@@ -42,10 +52,10 @@ export default function EvergreenError({ error, reset }: { error: Error & { dige
         )}
         <button
           type="button"
-          onClick={reset}
+          onClick={() => (versionVieja ? window.location.reload() : reset())}
           className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <RotateCcw className="w-4 h-4" /> Reintentar
+          <RotateCcw className="w-4 h-4" /> {versionVieja ? 'Recargar' : 'Reintentar'}
         </button>
       </div>
     </div>

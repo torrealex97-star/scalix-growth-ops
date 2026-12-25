@@ -1071,8 +1071,7 @@ function DashboardEquipo() {
         >
           <span>
             <span className="font-medium text-red-300">No se pudieron leer las comisiones futuras</span>{' '}
-            <span className="text-muted-foreground">({futureError})</span> — la comisión futura y el desglose por month
-            no son fiables.
+            <span className="text-muted-foreground">No te fíes de la comisión futura ni del reparto por mes.</span>
           </span>
           <button
             type="button"

@@ -510,7 +510,7 @@ export function CommissionMonthlyStatement({
           <span>
             <span className="font-medium text-red-300">No se pudieron leer las cuotas por cobrar</span>{' '}
             <span className="text-muted-foreground">
-              ({futureError}) — los meses siguientes no incluyen la previsión y sus importes no son fiables.
+              Los meses siguientes no incluyen la previsión, así que no te fíes de sus importes.
             </span>
           </span>
           <button

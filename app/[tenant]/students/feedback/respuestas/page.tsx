@@ -2,9 +2,12 @@
 
 import { Suspense, useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
+import Link from 'next/link'
 import { Loader2 } from 'lucide-react'
 import { useTenant } from '@/lib/tenant-context'
 import { ResponsesTable } from '@/components/forms/ResponsesTable'
+import { PrimerPaso } from '@/components/marketing/graficas'
+import { Button } from '@/components/ui/button'
 
 interface F {
   id: string
@@ -48,9 +51,17 @@ function RespuestasAlumnos() {
     )
   if (forms.length === 0)
     return (
-      <p className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-        No hay formularios todavía.
-      </p>
+      <PrimerPaso
+        titulo="Aquí verás lo que contestan tus alumnos"
+        accion={
+          <Button asChild>
+            <Link href={`/${tenant}/marketing/formularios/plantillas`}>Elegir una plantilla</Link>
+          </Button>
+        }
+      >
+        Todavía no hay ningún formulario de feedback. Crea uno desde una plantilla y sus respuestas aparecerán en esta
+        página.
+      </PrimerPaso>
     )
   const current = forms.find((f) => f.id === formId)?.id ?? forms[0].id
 

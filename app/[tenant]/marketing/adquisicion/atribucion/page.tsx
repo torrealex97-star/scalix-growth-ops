@@ -747,7 +747,7 @@ export default function AttributionPage() {
           <div
             role="group"
             aria-label="Modelo de atribución"
-            className="inline-flex overflow-hidden rounded-lg border border-border text-xs"
+            className="inline-flex max-w-full overflow-x-auto rounded-lg border border-border text-xs"
           >
             {(
               [
@@ -762,7 +762,7 @@ export default function AttributionPage() {
                 type="button"
                 aria-pressed={modelo === valor}
                 onClick={() => setModelo(valor)}
-                className={`px-3 py-1.5 ${modelo === valor ? 'bg-primary text-primary-foreground' : 'bg-card text-muted-foreground hover:text-foreground'}`}
+                className={`whitespace-nowrap px-3 py-1.5 max-sm:px-2 ${modelo === valor ? 'bg-primary text-primary-foreground' : 'bg-card text-muted-foreground hover:text-foreground'}`}
               >
                 {etiqueta}
               </button>

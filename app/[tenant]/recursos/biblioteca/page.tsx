@@ -218,23 +218,23 @@ export default function BibliotecaPage() {
       </div>
 
       {/* Tabs: Llamadas / Roleplays / SOPs */}
-      <div className="flex items-center gap-1 border-b border-border">
+      <div className="flex flex-wrap items-center gap-1 border-b border-border">
         <button
           onClick={() => setTab('calls')}
-          className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px flex items-center gap-2 ${tab === 'calls' ? 'border-brand-500 text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
+          className={`px-4 max-sm:px-2.5 py-2 text-sm font-medium border-b-2 -mb-px flex items-center gap-2 ${tab === 'calls' ? 'border-brand-500 text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
         >
           <Video className="w-4 h-4" /> Llamadas
         </button>
         <button
           onClick={() => setTab('roleplays')}
-          className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px flex items-center gap-2 ${tab === 'roleplays' ? 'border-brand-500 text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
+          className={`px-4 max-sm:px-2.5 py-2 text-sm font-medium border-b-2 -mb-px flex items-center gap-2 ${tab === 'roleplays' ? 'border-brand-500 text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
         >
           <Drama className="w-4 h-4" /> Roleplays{' '}
           <span className="text-xs text-muted-foreground">{roleplays.length}</span>
         </button>
         <button
           onClick={() => setTab('sops')}
-          className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px flex items-center gap-2 ${tab === 'sops' ? 'border-brand-500 text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
+          className={`px-4 max-sm:px-2.5 py-2 text-sm font-medium border-b-2 -mb-px flex items-center gap-2 ${tab === 'sops' ? 'border-brand-500 text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
         >
           <FileText className="w-4 h-4" /> SOPs
         </button>

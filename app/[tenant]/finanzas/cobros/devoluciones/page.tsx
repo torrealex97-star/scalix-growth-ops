@@ -296,7 +296,7 @@ export default function RefundsPage() {
           <h1 className="text-2xl font-bold text-foreground">Devoluciones</h1>
           <p className="mt-1 text-sm text-muted-foreground">¿A quién se le ha devuelto, cuánto y por qué?</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={exportar} disabled={!filas.length}>
             <Download />
             Exportar CSV
