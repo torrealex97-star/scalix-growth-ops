@@ -258,6 +258,7 @@ Ver `.env.local.example` para la lista completa. Resumen:
 - **Servidor:** un job launchd por hebra (`growthops-preview-<puerto>`); cada hebra conserva su propio puerto (vistos en paralelo: 3000, 3002, 3003, 3010) y el clon `/tmp` es compartido entre hebras
 - **Node:** el binario de Playwright (`/Users/*/Library/Caches/ms-playwright-go/*/node`) — resolver con glob, nunca rutas personales
 - **Sync:** Editar en checkout principal → copiar archivos modificados al clon → hot-reload
+- **`npm audit fix` puede mover `@react-email/render` a producción** (cumple un `peer` opcional) y el CI lo bloquea. Tras tocar `package-lock.json`, corre `npm run audit:production` además de `quality`.
 - **Conexión directa a Postgres:** `db.<ref>.supabase.co` no resuelve desde el sandbox (IPv6-only). Vía verificada: transaction pooler `aws-1-eu-west-1.pooler.supabase.com:6543` con usuario `postgres.<ref>`, `ssl: 'require'` y `prepare: false` en postgres-js (fallback `aws-0`; existe también el 5432 de sesión)
 - **Run doc:** `.freebuff/run.md` con procedimientos detallados
 - **Preview:** http://localhost:3000/ (verifica con `preview_evaluate` y `preview_screenshot`)
