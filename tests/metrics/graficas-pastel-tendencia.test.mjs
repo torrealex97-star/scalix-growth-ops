@@ -3,7 +3,6 @@ import test from 'node:test'
 import { readFileSync } from 'node:fs'
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8')
-const donut = read('../../components/os/ShareDonut.tsx')
 const trend = read('../../components/os/TrendChart.tsx')
 const css = read('../../app/globals.css')
 
@@ -14,23 +13,6 @@ test('la paleta categórica está en tokens y NO se cicla', () => {
   // Definidos también para modo oscuro: no es un volteo automático.
   const oscuro = css.slice(css.lastIndexOf('.dark {'))
   assert.match(oscuro, /--serie-1:/)
-  // El color identifica a la categoría: con más de seis, el resto va a "Otros" en vez de generar un
-  // séptimo tono que dejaría de estar validado.
-  assert.match(donut, /label: 'Otros'/)
-  assert.match(donut, /positivas\.length <= maxSlices/)
-})
-
-test('el donut responde la pregunta en el centro y nunca depende solo del color', () => {
-  // El total en el agujero: es el dato que se busca primero.
-  assert.match(donut, /resaltada \? resaltada\.value : total/)
-  // Leyenda siempre, con valor y porcentaje.
-  assert.match(donut, /<ul className=/)
-  assert.match(donut, /formatPercent\(a\.pct, a\.pct < 10 \? 1 : 0\)/)
-  assert.doesNotMatch(donut, /toFixed\(/, 'los porcentajes visibles deben respetar el formato español')
-  // Hueco de separación entre porciones, para que los bloques no se peguen.
-  assert.match(donut, /fraccion \* CIRCUNFERENCIA - 1\.5/)
-  // Sin datos se dice; no se pinta un pastel vacío.
-  assert.match(donut, /Sin datos en el periodo seleccionado/)
 })
 
 test('la tendencia usa UN eje y no interpola los huecos', () => {
@@ -53,18 +35,18 @@ test('la variación se compara contra el periodo anterior y no inventa porcentaj
   assert.match(trend, /summarizeTrend\(data, aggregate, previousTotal\)/)
 })
 
-test('las dos gráficas usan el color de marca de la subcuenta', () => {
+test('la tendencia usa el color de marca de la subcuenta', () => {
   assert.match(trend, /COLOR\.marca/)
   assert.match(read('../../components/os/grafica.tsx'), /marca: 'hsl\(var\(--brand-500\)\)'/)
   assert.doesNotMatch(trend, /--primary\)/, 'el neutro deja la línea en blanco')
-  assert.match(donut, /hsl\(var\(--serie-\$\{i\}\)\)/)
-  for (const c of [donut, trend]) assert.ok(!/#[0-9a-fA-F]{6}/.test(c), 'sin colores hardcodeados')
+  assert.ok(!/#[0-9a-fA-F]{6}/.test(trend), 'sin colores hardcodeados')
 })
 
-test('están cableadas en Gastos, con el reparto y el histórico del periodo activo', () => {
+test('están en Gastos, con el reparto y el histórico del periodo activo', () => {
   const page = read('../../app/[tenant]/finanzas/gastos-facturas/gastos/page.tsx')
   assert.match(page, /<TrendChart/)
-  assert.match(page, /<ShareDonut/)
+  // El reparto va en barras de un solo color, de más a menos: siete tonos distintos no decían más.
+  assert.match(page, /gastoPorCategoria\.map\(\(c\) => \(\s*<BarraFila/)
   // Derivan del MISMO conjunto filtrado por el periodo que el resto de la pantalla.
   assert.match(page, /const gastoPorCategoria = useMemo\(\(\) => \{[\s\S]{0,400}monthItems/)
   assert.match(page, /const serieDiaria = useMemo\(\(\) => \{[\s\S]{0,400}monthItems/)

@@ -638,15 +638,13 @@ export function CommissionInvoicePanel({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
             <div className="rounded-lg border border-border p-3">
               <p className="text-xs text-muted-foreground">Facturas pendientes de pago</p>
-              <p className="text-lg font-bold text-amber-400 tabular-nums">
+              <p className="text-lg font-bold tabular-nums">
                 {formatCurrency(totalFacturas(['recibida', 'aprobada']))}
               </p>
             </div>
             <div className="rounded-lg border border-border p-3">
               <p className="text-xs text-muted-foreground">Facturas pagadas</p>
-              <p className="text-lg font-bold text-emerald-400 tabular-nums">
-                {formatCurrency(totalFacturas(['pagada']))}
-              </p>
+              <p className="text-lg font-bold tabular-nums">{formatCurrency(totalFacturas(['pagada']))}</p>
             </div>
             <div className="rounded-lg border border-border p-3">
               <p className="text-xs text-muted-foreground">Nº de facturas</p>
@@ -669,8 +667,8 @@ export function CommissionInvoicePanel({
                   {resumenPagos.map((f) => (
                     <tr key={f.mes} className="border-b border-border/60">
                       <td className="py-2 pr-3 text-foreground">{mayuscula(monthLabel(`${f.mes}-01`))}</td>
-                      <td className="py-2 pr-3 text-emerald-400 tabular-nums">{formatCurrency(f.pagado)}</td>
-                      <td className="py-2 text-amber-400 tabular-nums">{formatCurrency(f.porPagar)}</td>
+                      <td className="py-2 pr-3 text-muted-foreground tabular-nums">{formatCurrency(f.pagado)}</td>
+                      <td className="py-2 font-medium tabular-nums">{formatCurrency(f.porPagar)}</td>
                     </tr>
                   ))}
                 </tbody>

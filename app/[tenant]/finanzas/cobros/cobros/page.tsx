@@ -1,201 +1,258 @@
 'use client'
 
-import { Skeleton } from '@/components/ui/skeleton'
-
-import { useState, useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { createClient } from '@/lib/supabase/client'
-import { CollectionsTable } from '@/components/collections/CollectionsTable'
+import { DollarSign, Download, Plus } from 'lucide-react'
+import {
+  Chips,
+  Estado,
+  FilaFicha,
+  FilaVacia,
+  MenuFila,
+  Persona,
+  Tabla,
+  useFicha,
+  type Tono,
+} from '@/components/cobros/tabla'
+import { DeDondeVienen, VendidoEnPeriodo } from '@/components/sales/ResumenVentas'
 import { Button } from '@/components/ui/button'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Label } from '@/components/ui/label'
-import { Plus, DollarSign, Download, X } from 'lucide-react'
-import { toast } from 'sonner'
-import { SearchBox, normalizeText, phoneMatches } from '@/components/ui/search-box'
-import type { CollectionWithRelations } from '@/lib/types/database'
-import { useTenant, useTenantId } from '@/lib/tenant-context'
-import { DEFAULT_PERIOD, getCustomDateRange, inPeriod } from '@/lib/filters/period'
-import { getPeriodRange, PERIOD_LABELS, PERIOD_PRESETS_MESES, type PeriodPreset } from '@/lib/filters/period'
-import { MonthRangeInputs } from '@/components/os/MonthRangeInputs'
 import { DateRangeCalendarPopover } from '@/components/ui/calendar-popover'
+import { EmptyState } from '@/components/ui/empty-state'
+import { SearchBox, normalizeText, phoneMatches } from '@/components/ui/search-box'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Skeleton } from '@/components/ui/skeleton'
+import {
+  DEFAULT_PERIOD,
+  PERIOD_LABELS,
+  PERIOD_PRESETS_MESES,
+  downloadCSV,
+  getPeriodRange,
+  inPeriod,
+  periodFileTag,
+  toDateInputValue,
+  type PeriodPreset,
+} from '@/lib/filters/period'
+import { nombreMetodo } from '@/lib/sales/importes-venta'
+import { serieVentas } from '@/lib/sales/serie-ventas'
+import { createClient } from '@/lib/supabase/client'
+import { fetchAllRows } from '@/lib/supabase/paginate'
+import { useTenant, useTenantId } from '@/lib/tenant-context'
+import { formatCurrency, formatDate } from '@/lib/utils'
 
-function csvEscape(value: string): string {
-  if (value == null) return ''
-  const str = String(value)
-  if (/[",\n]/.test(str)) {
-    return `"${str.replace(/"/g, '""')}"`
-  }
-  return str
+type Cobro = {
+  id: string
+  sale_id: string
+  collected_at: string | null
+  gross_amount: number
+  commissionable_amount: number | null
+  payment_method: string | null
+  is_eligible_for_commission: boolean
+  status: string
+  sales: {
+    contact_id: string | null
+    contacts: { full_name: string | null; email: string | null; phone: string | null } | null
+    payment_plans: { name: string | null } | null
+  } | null
 }
 
-function downloadCSV(filename: string, headers: string[], rows: (string | number)[][]) {
-  const lines = [headers, ...rows].map((r) => r.map((c) => csvEscape(String(c))).join(','))
-  const csv = '﻿' + lines.join('\n')
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  document.body.appendChild(a)
-  a.click()
-  document.body.removeChild(a)
-  URL.revokeObjectURL(url)
+const COLUMNAS =
+  'id, sale_id, collected_at, gross_amount, commissionable_amount, payment_method, is_eligible_for_commission, status, sales(contact_id, contacts(full_name, email, phone), payment_plans(name))'
+
+const ESTADOS: Record<string, { texto: string; plural: string; tono: Tono }> = {
+  collected: { texto: 'Cobrado', plural: 'Cobrados', tono: 'verde' },
+  disputed: { texto: 'Disputado', plural: 'Disputados', tono: 'rojo' },
+  reversed: { texto: 'Revertido', plural: 'Revertidos', tono: 'gris' },
 }
+
+const diaDe = (c: Cobro) => (c.collected_at ? toDateInputValue(new Date(c.collected_at)) : null)
 
 export default function CollectionsPage() {
   const tenant = useTenant()
   const tenantId = useTenantId()
   const router = useRouter()
-  const [collections, setCollections] = useState<CollectionWithRelations[]>([])
-  const [loading, setLoading] = useState(true)
+  const ficha = useFicha()
+  // `null`: aún sin leer o ilegible. Un fallo de lectura no es «no hay cobros».
+  const [cobros, setCobros] = useState<Cobro[] | null>(null)
+  const [error, setError] = useState(false)
+  const [intento, setIntento] = useState(0)
 
-  // Filters
   const [q, setQ] = useState('')
-  const [eligibleFilter, setEligibleFilter] = useState('all')
-  const [statusFilter, setStatusFilter] = useState('all')
-  const [dateFrom, setDateFrom] = useState('')
-  const [dateTo, setDateTo] = useState('')
-
-  // Periodo
-  const [periodPreset, setPeriodPreset] = useState<PeriodPreset>(DEFAULT_PERIOD)
-  const [customFrom, setCustomFrom] = useState<string>('')
-  const [customTo, setCustomTo] = useState<string>('')
+  const [comision, setComision] = useState('all')
+  const [estado, setEstado] = useState('all')
+  const [periodo, setPeriodo] = useState<PeriodPreset>(DEFAULT_PERIOD)
+  const [desde, setDesde] = useState('')
+  const [hasta, setHasta] = useState('')
 
   useEffect(() => {
-    const fetchData = async () => {
-      const supabase = createClient()
-      const { data, error } = await supabase
-        .from('collections')
-        .select(`*, sales(*, contacts(*), payment_plans(*))`)
-        .eq('tenant_id', tenantId)
-        .order('collected_at', { ascending: false })
-
-      if (error) {
-        toast.error('Error al cargar cobros')
-      } else {
-        setCollections(data as CollectionWithRelations[])
-      }
-      setLoading(false)
-    }
-    fetchData()
-  }, [tenantId])
-
-  const periodRange = useMemo(
-    () => getPeriodRange(periodPreset, customFrom, customTo),
-    [periodPreset, customFrom, customTo]
-  )
-  const directDateRange = useMemo(() => getCustomDateRange(dateFrom, dateTo), [dateFrom, dateTo])
-
-  const filtered = useMemo(() => {
-    const nq = normalizeText(q.trim())
-    return collections.filter((c) => {
-      if (nq) {
-        const ct = c.sales?.contacts as { full_name?: string; email?: string | null; phone?: string | null } | null
-        const ok =
-          normalizeText(ct?.full_name || '').includes(nq) ||
-          normalizeText(ct?.email || '').includes(nq) ||
-          phoneMatches(ct?.phone, q) ||
-          normalizeText(c.sales?.payment_plans?.name || '').includes(nq)
-        if (!ok) return false
-      }
-      if (eligibleFilter === 'yes' && !c.is_eligible_for_commission) return false
-      if (eligibleFilter === 'no' && c.is_eligible_for_commission) return false
-      if (statusFilter !== 'all' && c.status !== statusFilter) return false
-      if ((dateFrom || dateTo) && !inPeriod(c.collected_at, directDateRange)) return false
-
-      if (periodPreset !== 'all') {
-        const relevant = c.collected_at ? new Date(c.collected_at) : null
-        if (!relevant) return false
-        if (periodRange.from && relevant < periodRange.from) return false
-        if (periodRange.to && relevant > periodRange.to) return false
-      }
-
-      return true
+    let vigente = true
+    setError(false)
+    fetchAllRows<Cobro>(
+      () =>
+        createClient()
+          .from('collections')
+          .select(COLUMNAS)
+          .eq('tenant_id', tenantId)
+          .order('collected_at', { ascending: false })
+          .order('id') as never
+    ).then((r) => {
+      if (!vigente) return
+      if (r.error || r.truncated) setError(true)
+      else setCobros(r.rows)
     })
-  }, [collections, q, eligibleFilter, statusFilter, dateFrom, dateTo, directDateRange, periodPreset, periodRange])
-
-  const hasActiveFilters =
-    !!q || eligibleFilter !== 'all' || statusFilter !== 'all' || dateFrom || dateTo || periodPreset !== 'all'
-
-  const clearFilters = () => {
-    setQ('')
-    setEligibleFilter('all')
-    setStatusFilter('all')
-    setDateFrom('')
-    setDateTo('')
-    setPeriodPreset('all')
-    setCustomFrom('')
-    setCustomTo('')
-  }
-
-  const periodFileTag = useMemo(() => {
-    if (periodPreset === 'all') return 'todos'
-    if (periodPreset === 'custom') {
-      return `${customFrom || 'inicio'}_a_${customTo || 'fin'}`
+    return () => {
+      vigente = false
     }
-    return periodPreset
-  }, [periodPreset, customFrom, customTo])
+  }, [tenantId, intento])
 
-  const handleExportCSV = () => {
-    const headers = ['Fecha', 'Cliente', 'Plan', 'Importe', 'Elegible comision', 'Estado']
-    const rows = filtered.map((c) => [
-      c.collected_at ? new Date(c.collected_at).toLocaleDateString('es-ES') : '',
-      c.sales?.contacts?.full_name ?? '',
-      c.sales?.payment_plans?.name ?? '',
-      c.gross_amount,
-      c.is_eligible_for_commission ? 'Si' : 'No',
-      c.status,
-    ])
-    downloadCSV(`cobros_${periodFileTag}.csv`, headers, rows)
+  const rango = useMemo(() => getPeriodRange(periodo, desde, hasta), [periodo, desde, hasta])
+
+  /** Todo menos el estado: los recuentos de los chips salen de aquí. */
+  const enVista = useMemo(() => {
+    const nq = normalizeText(q.trim())
+    return (cobros ?? []).filter((c) => {
+      const ct = c.sales?.contacts
+      if (
+        nq &&
+        ![ct?.full_name, ct?.email, c.sales?.payment_plans?.name].some((t) => normalizeText(t || '').includes(nq)) &&
+        !phoneMatches(ct?.phone, q)
+      )
+        return false
+      if (comision !== 'all' && c.is_eligible_for_commission !== (comision === 'yes')) return false
+      return inPeriod(c.collected_at, rango)
+    })
+  }, [cobros, q, comision, rango])
+
+  const filas = useMemo(() => enVista.filter((c) => estado === 'all' || c.status === estado), [enVista, estado])
+
+  const resumen = useMemo(() => {
+    const dentro = enVista.filter((c) => c.status === 'collected')
+    const hoy = toDateInputValue()
+    const fin = rango.to ? toDateInputValue(rango.to) : hoy
+    const porMetodo = new Map<string, { channel: string; count: number; revenue: number }>()
+    for (const c of dentro) {
+      const channel = nombreMetodo(c.payment_method)
+      const m = porMetodo.get(channel) ?? { channel, count: 0, revenue: 0 }
+      m.count += 1
+      m.revenue += Number(c.gross_amount || 0)
+      porMetodo.set(channel, m)
+    }
+    return {
+      n: dentro.length,
+      total: dentro.reduce((t, c) => t + Number(c.gross_amount || 0), 0),
+      metodos: [...porMetodo.values()].sort((a, b) => b.revenue - a.revenue),
+      serie: serieVentas(
+        dentro.map((c) => ({ fecha: diaDe(c), importe: Number(c.gross_amount || 0) })),
+        rango.from ? toDateInputValue(rango.from) : null,
+        fin < hoy ? fin : hoy
+      ),
+    }
+  }, [enVista, rango])
+
+  const conFiltros = !!q || comision !== 'all' || estado !== 'all' || periodo !== 'all'
+  const limpiar = () => {
+    setQ('')
+    setComision('all')
+    setEstado('all')
+    setPeriodo('all')
+    setDesde('')
+    setHasta('')
   }
+
+  const exportar = () =>
+    downloadCSV(
+      `cobros_${periodFileTag(periodo, desde, hasta)}.csv`,
+      ['Fecha', 'Cliente', 'Plan', 'Importe', 'Método', 'Comisiona ya', 'Estado'],
+      filas.map((c) => [
+        c.collected_at ? formatDate(c.collected_at) : '',
+        c.sales?.contacts?.full_name ?? '',
+        c.sales?.payment_plans?.name ?? '',
+        c.gross_amount,
+        nombreMetodo(c.payment_method),
+        c.is_eligible_for_commission ? 'Sí' : 'No',
+        ESTADOS[c.status]?.texto ?? c.status,
+      ])
+    )
+
+  const nuevo = () => router.push(`/${tenant}/finanzas/cobros/cobros/new`)
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-foreground">Cobros</h1>
-          <p className="text-muted-foreground text-sm mt-1">Registro de todos los pagos recibidos</p>
+          <p className="mt-1 text-sm text-muted-foreground">¿Cuánto ha entrado, de quién y por dónde?</p>
         </div>
-        <Button onClick={() => router.push(`/${tenant}/finanzas/cobros/cobros/new`)}>
-          <Plus className="w-4 h-4 mr-2" />
-          Registrar Cobro
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={exportar} disabled={!filas.length}>
+            <Download className="h-4 w-4" />
+            Exportar CSV
+          </Button>
+          <Button onClick={nuevo}>
+            <Plus className="h-4 w-4" />
+            Registrar cobro
+          </Button>
+        </div>
       </div>
 
-      {/* Filters */}
-      <div className="rounded-lg border border-border bg-card/50 p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <span className="text-sm font-medium text-foreground">Filtros</span>
-          <div className="flex items-center gap-2">
-            {hasActiveFilters && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-7 text-xs text-muted-foreground hover:text-foreground"
-                onClick={clearFilters}
-              >
-                <X className="w-3.5 h-3.5 mr-1" />
-                Limpiar filtros
-              </Button>
-            )}
-            <Button variant="outline" size="sm" className="h-7 text-xs" onClick={handleExportCSV}>
-              <Download className="w-3.5 h-3.5 mr-1" />
-              Exportar CSV
+      {error ? (
+        <EmptyState
+          icon={DollarSign}
+          title="No se han podido cargar los cobros"
+          description="No significa que no haya: no se han podido leer."
+          action={
+            <Button variant="outline" onClick={() => setIntento((n) => n + 1)}>
+              Reintentar
             </Button>
+          }
+        />
+      ) : !cobros ? (
+        <div className="space-y-4">
+          <div className="grid gap-4 lg:grid-cols-[1.5fr_1fr]">
+            <Skeleton className="h-64" />
+            <Skeleton className="h-64" />
           </div>
+          <Skeleton className="h-80" />
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-          <div className="space-y-1.5 lg:col-span-2">
-            <Label className="text-xs text-muted-foreground">Buscar cliente</Label>
-            <SearchBox value={q} onChange={setQ} placeholder="Nombre, email, teléfono o plan..." className="w-full" />
+      ) : !cobros.length ? (
+        <EmptyState
+          icon={DollarSign}
+          title="Todavía no hay cobros"
+          description="Los de Stripe entran solos. Los demás se registran a mano."
+          action={<Button onClick={nuevo}>Registrar el primero</Button>}
+        />
+      ) : (
+        <>
+          <div className="grid gap-4 lg:grid-cols-[1.5fr_1fr]">
+            <VendidoEnPeriodo
+              titulo="Cobrado"
+              unidad={['cobro', 'cobros']}
+              nota="antes de devoluciones"
+              periodo={PERIOD_LABELS[periodo].toLowerCase()}
+              vendido={resumen.total}
+              ventas={resumen.n}
+              serie={resumen.serie}
+            />
+            <DeDondeVienen
+              titulo="Por dónde entra"
+              nota="método de pago"
+              ayuda="Método guardado en cada cobro. «Sin indicar» son cobros sin método registrado."
+              unidad={['cobro', 'cobros']}
+              canales={resumen.metodos}
+            />
           </div>
-          <div className="space-y-1.5">
-            <Label className="text-xs text-muted-foreground">Periodo</Label>
-            <Select value={periodPreset} onValueChange={(v) => setPeriodPreset(v as PeriodPreset)}>
-              <SelectTrigger className="bg-muted border-border h-9">
+
+          <div className="flex flex-wrap items-center gap-3">
+            <SearchBox
+              value={q}
+              onChange={setQ}
+              placeholder="Nombre, email, teléfono o plan…"
+              className="w-full sm:w-72"
+            />
+            <Select value={periodo} onValueChange={(v) => setPeriodo(v as PeriodPreset)}>
+              <SelectTrigger className="w-full sm:w-44" aria-label="Periodo">
                 <SelectValue />
               </SelectTrigger>
-              <SelectContent className="bg-card border-border">
+              <SelectContent>
                 {PERIOD_PRESETS_MESES.map((p) => (
                   <SelectItem key={p} value={p}>
                     {PERIOD_LABELS[p]}
@@ -203,78 +260,94 @@ export default function CollectionsPage() {
                 ))}
               </SelectContent>
             </Select>
-          </div>
-
-          {periodPreset === 'custom' && (
-            <div className="space-y-1.5 sm:col-span-2">
-              <Label className="text-xs text-muted-foreground">Rango de meses</Label>
-              <MonthRangeInputs from={customFrom} to={customTo} onFromChange={setCustomFrom} onToChange={setCustomTo} />
-            </div>
-          )}
-
-          <div className="space-y-1.5">
-            <Label className="text-xs text-muted-foreground">Elegibilidad</Label>
-            <Select value={eligibleFilter} onValueChange={setEligibleFilter}>
-              <SelectTrigger className="bg-muted border-border h-9">
-                <SelectValue placeholder="Elegibilidad" />
+            {periodo === 'custom' && (
+              <DateRangeCalendarPopover
+                from={desde}
+                to={hasta}
+                onFromChange={setDesde}
+                onToChange={setHasta}
+                className="w-full sm:w-72"
+              />
+            )}
+            <Select value={comision} onValueChange={setComision}>
+              <SelectTrigger className="w-full sm:w-44" aria-label="Comisión">
+                <SelectValue />
               </SelectTrigger>
-              <SelectContent className="bg-card border-border">
-                <SelectItem value="all">Todos</SelectItem>
-                <SelectItem value="yes">Elegibles</SelectItem>
-                <SelectItem value="no">No elegibles</SelectItem>
+              <SelectContent>
+                <SelectItem value="all">Con y sin comisión</SelectItem>
+                <SelectItem value="yes">Ya comisionan</SelectItem>
+                <SelectItem value="no">Aún no comisionan</SelectItem>
               </SelectContent>
             </Select>
+            {conFiltros && (
+              <button type="button" onClick={limpiar} className="text-sm text-muted-foreground hover:text-foreground">
+                Quitar filtros
+              </button>
+            )}
           </div>
 
-          <div className="space-y-1.5">
-            <Label className="text-xs text-muted-foreground">Estado</Label>
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="bg-muted border-border h-9">
-                <SelectValue placeholder="Estado" />
-              </SelectTrigger>
-              <SelectContent className="bg-card border-border">
-                <SelectItem value="all">Todos los estados</SelectItem>
-                <SelectItem value="collected">Cobrado</SelectItem>
-                <SelectItem value="reversed">Revertido</SelectItem>
-                <SelectItem value="disputed">Disputado</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+          <Chips
+            etiqueta="Estado del cobro"
+            valor={estado}
+            onCambio={setEstado}
+            opciones={[
+              { key: 'all', label: 'Todos', n: enVista.length },
+              ...Object.entries(ESTADOS).map(([key, e]) => ({
+                key,
+                label: e.plural,
+                n: enVista.filter((c) => c.status === key).length,
+              })),
+            ]}
+          />
 
-          <div className="space-y-1.5 sm:col-span-2">
-            <Label className="text-xs text-muted-foreground">Fechas del cobro</Label>
-            <DateRangeCalendarPopover
-              from={dateFrom}
-              to={dateTo}
-              onFromChange={setDateFrom}
-              onToChange={setDateTo}
-              className="h-9"
-            />
-          </div>
-        </div>
-      </div>
-
-      {loading ? (
-        <div className="space-y-3">
-          {[...Array(5)].map((_, i) => (
-            <Skeleton key={i} className="h-12" />
-          ))}
-        </div>
-      ) : collections.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-20 text-center">
-          <DollarSign className="w-12 h-12 text-muted-foreground mb-4" />
-          <h3 className="text-lg font-medium text-foreground mb-2">No hay cobros</h3>
-          <p className="text-muted-foreground text-sm mb-4">Registra el primer cobro</p>
-          <Button onClick={() => router.push(`/${tenant}/finanzas/cobros/cobros/new`)}>
-            <Plus className="w-4 h-4 mr-2" />
-            Registrar Cobro
-          </Button>
-        </div>
-      ) : (
-        <>
-          <CollectionsTable collections={filtered} />
+          <Tabla columnas={['Fecha', 'Persona', 'Importe', 'Método', 'Comisión', 'Estado', '']}>
+            {!filas.length && <FilaVacia columnas={7}>Ningún cobro con estos filtros.</FilaVacia>}
+            {filas.map((c) => {
+              const venta = `/${tenant}/ventas/registro/${c.sale_id}`
+              const href = ficha(c.sales?.contact_id) ?? venta
+              const nombre = c.sales?.contacts?.full_name || 'Sin nombre'
+              const e = ESTADOS[c.status]
+              return (
+                <FilaFicha key={c.id} href={href}>
+                  <td className="whitespace-nowrap p-3 text-muted-foreground">
+                    {c.collected_at ? formatDate(c.collected_at) : '—'}
+                  </td>
+                  <td className="max-w-64 p-3">
+                    <Persona href={href} nombre={nombre} detalle={c.sales?.payment_plans?.name} />
+                  </td>
+                  <td className="p-3 font-semibold tabular-nums">{formatCurrency(c.gross_amount)}</td>
+                  <td className="p-3 text-muted-foreground">{nombreMetodo(c.payment_method)}</td>
+                  <td className="p-3">
+                    <p className={c.is_eligible_for_commission ? undefined : 'text-muted-foreground'}>
+                      {c.is_eligible_for_commission ? 'Ya comisiona' : 'Aún no'}
+                    </p>
+                    {c.commissionable_amount != null && (
+                      <p className="text-xs text-muted-foreground tabular-nums">
+                        sobre {formatCurrency(c.commissionable_amount)}
+                      </p>
+                    )}
+                  </td>
+                  <td className="p-3">
+                    <Estado tono={e?.tono ?? 'gris'}>{e?.texto ?? c.status}</Estado>
+                  </td>
+                  <td className="p-3 text-right">
+                    <MenuFila
+                      etiqueta={`Acciones de ${nombre}`}
+                      acciones={[
+                        { texto: 'Ver la venta', href: venta },
+                        {
+                          texto: 'Registrar otro cobro',
+                          href: `/${tenant}/finanzas/cobros/cobros/new?saleId=${c.sale_id}`,
+                        },
+                      ]}
+                    />
+                  </td>
+                </FilaFicha>
+              )
+            })}
+          </Tabla>
           <p className="text-xs text-muted-foreground">
-            {filtered.length} de {collections.length} cobros
+            {filas.length} de {cobros.length} cobros
           </p>
         </>
       )}

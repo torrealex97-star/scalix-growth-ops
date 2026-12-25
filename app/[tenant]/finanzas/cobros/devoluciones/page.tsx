@@ -1,175 +1,90 @@
 'use client'
 
-import { EmptyState } from '@/components/ui/empty-state'
-import { Skeleton } from '@/components/ui/skeleton'
-
-import { useState, useEffect, useCallback, useMemo } from 'react'
-import { createClient } from '@/lib/supabase/client'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { Badge } from '@/components/ui/badge'
+import { useEffect, useMemo, useState } from 'react'
+import { Download, Loader2, Plus, RotateCcw } from 'lucide-react'
+import { toast } from 'sonner'
+import {
+  Estado,
+  FilaFicha,
+  FilaVacia,
+  MenuFila,
+  Persona,
+  Tabla,
+  sinDecimales,
+  useFicha,
+  type Tono,
+} from '@/components/cobros/tabla'
+import { MonthRangeInputs } from '@/components/os/MonthRangeInputs'
+import { BuscarVenta, VentaElegida, type VentaElegible } from '@/components/sales/BuscarVenta'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { EmptyState } from '@/components/ui/empty-state'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
+import { SearchBox, normalizeText, phoneMatches } from '@/components/ui/search-box'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Plus, RotateCcw, Search, Loader2, Download, X } from 'lucide-react'
-import { formatDate, formatCurrency } from '@/lib/utils'
-import { toast } from 'sonner'
-import type { Refund, SaleWithRelations } from '@/lib/types/database'
-import { useTenant, useTenantId } from '@/lib/tenant-context'
-import { DEFAULT_PERIOD, getCustomDateRange } from '@/lib/filters/period'
-import { getPeriodRange, PERIOD_LABELS, PERIOD_PRESETS_MESES, type PeriodPreset } from '@/lib/filters/period'
-import { MonthRangeInputs } from '@/components/os/MonthRangeInputs'
-import { DateRangeCalendarPopover } from '@/components/ui/calendar-popover'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Textarea } from '@/components/ui/textarea'
+import { businessToday } from '@/lib/dates/business'
+import {
+  DEFAULT_PERIOD,
+  PERIOD_LABELS,
+  PERIOD_PRESETS_MESES,
+  downloadCSV,
+  getPeriodRange,
+  inPeriod,
+  periodFileTag,
+  type PeriodPreset,
+} from '@/lib/filters/period'
+import { importesVenta } from '@/lib/sales/importes-venta'
+import { createClient } from '@/lib/supabase/client'
+import { fetchAllRows } from '@/lib/supabase/paginate'
+import { useSesion, useTenant, useTenantId } from '@/lib/tenant-context'
+import { formatCurrency, formatDate } from '@/lib/utils'
 
-type RefundWithSale = Refund & { sales?: SaleWithRelations }
-
-function csvEscape(value: string): string {
-  if (value == null) return ''
-  const str = String(value)
-  if (/[",\n]/.test(str)) {
-    return `"${str.replace(/"/g, '""')}"`
-  }
-  return str
+type Devolucion = {
+  id: string
+  sale_id: string
+  refund_date: string | null
+  gross_refund_amount: number
+  commissionable_refund_amount: number
+  reason: string | null
+  status: string
+  sales: {
+    contact_id: string | null
+    contacts: { full_name: string | null; email: string | null; phone: string | null } | null
+    payment_plans: { name: string | null } | null
+  } | null
 }
 
-function downloadCSV(filename: string, headers: string[], rows: (string | number)[][]) {
-  const lines = [headers, ...rows].map((r) => r.map((c) => csvEscape(String(c))).join(','))
-  const csv = '﻿' + lines.join('\n')
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  document.body.appendChild(a)
-  a.click()
-  document.body.removeChild(a)
-  URL.revokeObjectURL(url)
+const COLUMNAS =
+  'id, sale_id, refund_date, gross_refund_amount, commissionable_refund_amount, reason, status, sales(contact_id, contacts(full_name, email, phone), payment_plans(name))'
+
+const ESTADOS: Record<string, { texto: string; tono: Tono }> = {
+  processed: { texto: 'Devuelta', tono: 'gris' },
+  pending: { texto: 'Pendiente', tono: 'ambar' },
+  rejected: { texto: 'Rechazada', tono: 'gris' },
 }
 
-export default function RefundsPage() {
+function RegistrarDevolucion({ onHecho }: { onHecho: () => void }) {
   const tenant = useTenant()
-  const tenantId = useTenantId()
-  const [refunds, setRefunds] = useState<RefundWithSale[]>([])
-  const [loading, setLoading] = useState(true)
-  const [dialogOpen, setDialogOpen] = useState(false)
-  const [submitting, setSubmitting] = useState(false)
-
-  // Form state
-  const [saleSearch, setSaleSearch] = useState('')
-  const [saleResults, setSaleResults] = useState<SaleWithRelations[]>([])
-  const [selectedSale, setSelectedSale] = useState<SaleWithRelations | null>(null)
+  const [venta, setVenta] = useState<VentaElegible | null>(null)
   const [refundAmount, setRefundAmount] = useState('')
-  const [reason, setReason] = useState('')
-  const [refundDate, setRefundDate] = useState(new Date().toISOString().split('T')[0])
-  const [searchLoading, setSearchLoading] = useState(false)
+  const [motivo, setMotivo] = useState('')
+  const [fecha, setFecha] = useState(businessToday())
+  const [enviando, setEnviando] = useState(false)
 
-  // Periodo
-  const [periodPreset, setPeriodPreset] = useState<PeriodPreset>(DEFAULT_PERIOD)
-  const [customFrom, setCustomFrom] = useState<string>('')
-  const [customTo, setCustomTo] = useState<string>('')
+  const devolvible = venta ? importesVenta(venta).devolvible : 0
+  const importe = parseFloat(refundAmount)
+  // Las mismas dos reglas que aplica el servidor, dichas antes de enviar y no después.
+  const plazo = venta?.refund_deadline_at?.slice(0, 10) ?? null
+  const fueraDePlazo = !!venta && (!plazo || fecha > plazo)
+  const importeMal = !!refundAmount && !(importe > 0 && importe <= devolvible + 0.01)
+  const listo = !!venta && importe > 0 && !importeMal && !!motivo.trim() && !fueraDePlazo
 
-  const fetchRefunds = useCallback(async () => {
-    const supabase = createClient()
-    const { data, error } = await supabase
-      .from('refunds')
-      .select(`*, sales(*, contacts(*), payment_plans(*))`)
-      .eq('tenant_id', tenantId)
-      .order('refund_date', { ascending: false })
-
-    if (error) {
-      toast.error('Error al cargar devoluciones')
-    } else {
-      setRefunds(data as RefundWithSale[])
-    }
-    setLoading(false)
-  }, [tenantId])
-
-  useEffect(() => {
-    fetchRefunds()
-  }, [fetchRefunds])
-
-  const searchSales = useCallback(
-    async (query: string) => {
-      if (!query || query.length < 2) {
-        setSaleResults([])
-        return
-      }
-      setSearchLoading(true)
-      const supabase = createClient()
-      const { data } = await supabase
-        .from('sales')
-        .select(
-          `*, contacts(*), payment_plans(*), setter:setter_id(id, full_name), closer:closer_id(id, full_name), affiliate:affiliate_id(id, full_name), products(*)`
-        )
-        .neq('status', 'refunded')
-        .eq('tenant_id', tenantId)
-        .limit(6)
-
-      setSaleResults((data ?? []) as SaleWithRelations[])
-      setSearchLoading(false)
-    },
-    [tenantId]
-  )
-
-  useEffect(() => {
-    const timer = setTimeout(() => searchSales(saleSearch), 300)
-    return () => clearTimeout(timer)
-  }, [saleSearch, searchSales])
-
-  const periodRange = useMemo(
-    () => getPeriodRange(periodPreset, customFrom, customTo),
-    [periodPreset, customFrom, customTo]
-  )
-
-  const filteredRefunds = useMemo(() => {
-    return refunds.filter((r) => {
-      if (periodPreset !== 'all') {
-        const relevant = r.refund_date ? new Date(r.refund_date) : null
-        if (!relevant) return false
-        if (periodRange.from && relevant < periodRange.from) return false
-        if (periodRange.to && relevant > periodRange.to) return false
-      }
-      return true
-    })
-  }, [refunds, periodPreset, periodRange])
-
-  const periodFileTag = useMemo(() => {
-    if (periodPreset === 'all') return 'todas'
-    if (periodPreset === 'custom') {
-      return `${customFrom || 'inicio'}_a_${customTo || 'fin'}`
-    }
-    return periodPreset
-  }, [periodPreset, customFrom, customTo])
-
-  const clearFilters = () => {
-    setPeriodPreset('all')
-    setCustomFrom('')
-    setCustomTo('')
-  }
-
-  const handleExportCSV = () => {
-    const headers = ['Fecha', 'Cliente', 'Plan', 'Importe devuelto', 'Importe comisionable', 'Motivo', 'Estado']
-    const rows = filteredRefunds.map((r) => [
-      r.refund_date ? new Date(r.refund_date).toLocaleDateString('es-ES') : '',
-      r.sales?.contacts?.full_name ?? '',
-      r.sales?.payment_plans?.name ?? '',
-      r.gross_refund_amount,
-      r.commissionable_refund_amount,
-      r.reason ?? '',
-      r.status,
-    ])
-    downloadCSV(`devoluciones_${periodFileTag}.csv`, headers, rows)
-  }
-
-  const handleSubmit = async () => {
-    if (!selectedSale || !refundAmount || !reason) {
-      toast.error('Completa todos los campos obligatorios')
-      return
-    }
-
-    setSubmitting(true)
+  const enviar = async () => {
+    if (!venta || !listo) return
+    setEnviando(true)
     // Por la ruta canónica (POST /refunds/create) en vez de escribir desde el navegador.
     //
     // POR QUÉ. Esta pantalla era una SEGUNDA implementación de "registrar una devolución", y se
@@ -182,14 +97,14 @@ export default function RefundsPage() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        saleId: selectedSale.id,
-        grossRefundAmount: parseFloat(refundAmount),
-        reason,
-        refundDate,
+        saleId: venta.id,
+        grossRefundAmount: importe,
+        reason: motivo.trim(),
+        refundDate: fecha,
       }),
     }).catch(() => {
       // Red caída: el botón no puede quedarse deshabilitado para siempre.
-      setSubmitting(false)
+      setEnviando(false)
       toast.error('Error de red al registrar la devolución. Revisa tu conexión e inténtalo de nuevo.')
       return null
     })
@@ -203,67 +118,226 @@ export default function RefundsPage() {
       toast.error(payload.outOfWindow ? 'Fuera del plazo de devolución' : 'Error al registrar la devolucion', {
         description: payload.error,
       })
-      setSubmitting(false)
+      setEnviando(false)
       return
     }
 
     toast.success(
       payload.negativeCommissions
-        ? `Devolución registrada — se han restado ${payload.negativeCommissions} comisiones`
-        : 'Devolución registrada correctamente'
+        ? `Devolución registrada. Se han restado ${payload.negativeCommissions} comisiones.`
+        : 'Devolución registrada'
     )
-    setDialogOpen(false)
-    fetchRefunds()
-    setSubmitting(false)
-    setSelectedSale(null)
-    setSaleSearch('')
-    setRefundAmount('')
-    setReason('')
+    setEnviando(false)
+    onHecho()
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-foreground">Devoluciones</h1>
-          <p className="text-muted-foreground text-sm mt-1">Gestion de reembolsos y cancelaciones</p>
-        </div>
-        <Button onClick={() => setDialogOpen(true)}>
-          <Plus className="w-4 h-4 mr-2" />
-          Registrar Devolucion
-        </Button>
+    <div className="mt-2 space-y-4">
+      <div className="space-y-2">
+        <Label>Venta</Label>
+        {venta ? (
+          <VentaElegida
+            venta={venta}
+            detalle={`se le pueden devolver ${sinDecimales(devolvible)}`}
+            onCambiar={() => {
+              setVenta(null)
+              setRefundAmount('')
+            }}
+          />
+        ) : (
+          <BuscarVenta
+            soloConCobros
+            onElegir={(v) => {
+              setVenta(v)
+              setRefundAmount(String(importesVenta(v).devolvible))
+            }}
+          />
+        )}
       </div>
 
-      {/* Filtros */}
-      <div className="rounded-lg border border-border bg-card/50 p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <span className="text-sm font-medium text-foreground">Filtros</span>
-          <div className="flex items-center gap-2">
-            {periodPreset !== 'all' && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-7 text-xs text-muted-foreground hover:text-foreground"
-                onClick={clearFilters}
-              >
-                <X className="w-3.5 h-3.5 mr-1" />
-                Limpiar filtros
-              </Button>
-            )}
-            <Button variant="outline" size="sm" className="h-7 text-xs" onClick={handleExportCSV}>
-              <Download className="w-3.5 h-3.5 mr-1" />
-              Exportar CSV
-            </Button>
-          </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-2">
+          <Label htmlFor="dev-fecha">Fecha</Label>
+          <Input
+            id="dev-fecha"
+            type="date"
+            max={businessToday()}
+            value={fecha}
+            onChange={(e) => setFecha(e.target.value)}
+          />
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-          <div className="space-y-1.5">
-            <Label className="text-xs text-muted-foreground">Periodo</Label>
-            <Select value={periodPreset} onValueChange={(v) => setPeriodPreset(v as PeriodPreset)}>
-              <SelectTrigger className="bg-muted border-border h-9">
+        <div className="space-y-2">
+          <Label htmlFor="dev-importe">Importe a devolver</Label>
+          <Input
+            id="dev-importe"
+            type="number"
+            min="0"
+            step="0.01"
+            value={refundAmount}
+            onChange={(e) => setRefundAmount(e.target.value)}
+            aria-invalid={importeMal}
+            placeholder="0,00"
+          />
+        </div>
+      </div>
+      {venta && importeMal && (
+        <p className="text-sm text-red-400">Tiene que ser más de cero y como mucho {formatCurrency(devolvible)}.</p>
+      )}
+      {fueraDePlazo && (
+        <p className="text-sm text-amber-400">
+          {plazo
+            ? `El plazo de devolución terminó el ${formatDate(plazo)}.`
+            : 'Esta venta no tiene plazo de devolución.'}{' '}
+          Con esta fecha no se puede registrar.
+        </p>
+      )}
+
+      <div className="space-y-2">
+        <Label htmlFor="dev-motivo">Motivo</Label>
+        <Textarea
+          id="dev-motivo"
+          value={motivo}
+          onChange={(e) => setMotivo(e.target.value)}
+          className="min-h-20"
+          placeholder="Qué ha dicho para pedirla"
+        />
+      </div>
+
+      <p className="text-xs text-muted-foreground">
+        Resta las comisiones de esta venta en proporción. El dinero no se mueve desde aquí: devuélvelo también en la
+        pasarela de pago.
+      </p>
+      <div className="flex justify-end">
+        <Button variant="destructive" onClick={enviar} disabled={enviando || !listo}>
+          {enviando && <Loader2 className="animate-spin" />}
+          {enviando ? 'Registrando…' : 'Registrar devolución'}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+export default function RefundsPage() {
+  const tenant = useTenant()
+  const tenantId = useTenantId()
+  const sesion = useSesion()
+  const ficha = useFicha()
+  // La ruta solo deja a administración y dirección: a los demás no se les ofrece un botón que va a fallar.
+  const puedeRegistrar = !!sesion && (sesion.isSuperAdmin || ['admin', 'director'].includes(sesion.rol ?? ''))
+  // `null`: aún sin leer o ilegible. Un fallo de lectura no es «no hay devoluciones».
+  const [devoluciones, setDevoluciones] = useState<Devolucion[] | null>(null)
+  const [error, setError] = useState(false)
+  const [lectura, setLectura] = useState(0)
+  const [abierto, setAbierto] = useState(false)
+
+  const [q, setQ] = useState('')
+  const [periodo, setPeriodo] = useState<PeriodPreset>(DEFAULT_PERIOD)
+  const [desde, setDesde] = useState('')
+  const [hasta, setHasta] = useState('')
+
+  useEffect(() => {
+    let vigente = true
+    setError(false)
+    fetchAllRows<Devolucion>(
+      () =>
+        createClient()
+          .from('refunds')
+          .select(COLUMNAS)
+          .eq('tenant_id', tenantId)
+          .order('refund_date', { ascending: false })
+          .order('id') as never
+    ).then((r) => {
+      if (!vigente) return
+      if (r.error || r.truncated) setError(true)
+      else setDevoluciones(r.rows)
+    })
+    return () => {
+      vigente = false
+    }
+  }, [tenantId, lectura])
+
+  const filas = useMemo(() => {
+    const rango = getPeriodRange(periodo, desde, hasta)
+    const nq = normalizeText(q.trim())
+    return (devoluciones ?? []).filter((r) => {
+      const c = r.sales?.contacts
+      if (
+        nq &&
+        ![c?.full_name, c?.email].some((t) => normalizeText(t || '').includes(nq)) &&
+        !phoneMatches(c?.phone, q)
+      )
+        return false
+      return inPeriod(r.refund_date, rango)
+    })
+  }, [devoluciones, q, periodo, desde, hasta])
+  const total = filas
+    .filter((r) => r.status === 'processed')
+    .reduce((t, r) => t + Number(r.gross_refund_amount || 0), 0)
+
+  const exportar = () =>
+    downloadCSV(
+      `devoluciones_${periodFileTag(periodo, desde, hasta)}.csv`,
+      ['Fecha', 'Cliente', 'Plan', 'Importe devuelto', 'Importe comisionable', 'Motivo', 'Estado'],
+      filas.map((r) => [
+        r.refund_date ? formatDate(r.refund_date) : '',
+        r.sales?.contacts?.full_name ?? '',
+        r.sales?.payment_plans?.name ?? '',
+        r.gross_refund_amount,
+        r.commissionable_refund_amount,
+        r.reason ?? '',
+        ESTADOS[r.status]?.texto ?? r.status,
+      ])
+    )
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-foreground">Devoluciones</h1>
+          <p className="mt-1 text-sm text-muted-foreground">¿A quién se le ha devuelto, cuánto y por qué?</p>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={exportar} disabled={!filas.length}>
+            <Download />
+            Exportar CSV
+          </Button>
+          {puedeRegistrar && (
+            <Button onClick={() => setAbierto(true)}>
+              <Plus />
+              Registrar devolución
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {error ? (
+        <EmptyState
+          icon={RotateCcw}
+          title="No se han podido cargar las devoluciones"
+          description="No significa que no haya: no se han podido leer."
+          action={
+            <Button variant="outline" onClick={() => setLectura((n) => n + 1)}>
+              Reintentar
+            </Button>
+          }
+        />
+      ) : !devoluciones ? (
+        <Skeleton className="h-72" />
+      ) : !devoluciones.length ? (
+        <EmptyState
+          icon={RotateCcw}
+          title="Ninguna devolución"
+          description="Cuando se registre una, aquí verás a quién, cuánto y el motivo."
+        />
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-3">
+            <SearchBox value={q} onChange={setQ} placeholder="Nombre, email o teléfono…" className="w-full sm:w-72" />
+            <Select value={periodo} onValueChange={(v) => setPeriodo(v as PeriodPreset)}>
+              <SelectTrigger className="w-full sm:w-44" aria-label="Periodo">
                 <SelectValue />
               </SelectTrigger>
-              <SelectContent className="bg-card border-border">
+              <SelectContent>
                 {PERIOD_PRESETS_MESES.map((p) => (
                   <SelectItem key={p} value={p}>
                     {PERIOD_LABELS[p]}
@@ -271,188 +345,62 @@ export default function RefundsPage() {
                 ))}
               </SelectContent>
             </Select>
+            {periodo === 'custom' && (
+              <MonthRangeInputs from={desde} to={hasta} onFromChange={setDesde} onToChange={setHasta} />
+            )}
+            <p className="text-sm text-muted-foreground sm:ml-auto">
+              <b className="font-semibold text-foreground tabular-nums">{sinDecimales(total)}</b> devueltos ·{' '}
+              {filas.length} de {devoluciones.length}
+            </p>
           </div>
 
-          {periodPreset === 'custom' && (
-            <div className="space-y-1.5 sm:col-span-2">
-              <Label className="text-xs text-muted-foreground">Rango de meses</Label>
-              <MonthRangeInputs from={customFrom} to={customTo} onFromChange={setCustomFrom} onToChange={setCustomTo} />
-            </div>
-          )}
-        </div>
-      </div>
-
-      {loading ? (
-        <div className="space-y-3">
-          {[...Array(4)].map((_, i) => (
-            <Skeleton key={i} className="h-12" />
-          ))}
-        </div>
-      ) : filteredRefunds.length === 0 ? (
-        <EmptyState
-          icon={RotateCcw}
-          title="No hay devoluciones"
-          description="Las devoluciones registradas apareceran aqui"
-          className="[&>p]:max-w-none"
-        />
-      ) : (
-        <div className="rounded-lg border border-border overflow-hidden">
-          <Table>
-            <TableHeader>
-              <TableRow className="border-border hover:bg-transparent">
-                <TableHead className="text-muted-foreground">Fecha</TableHead>
-                <TableHead className="text-muted-foreground">Venta</TableHead>
-                <TableHead className="text-muted-foreground">Importe devuelto</TableHead>
-                <TableHead className="text-muted-foreground">Motivo</TableHead>
-                <TableHead className="text-muted-foreground">Estado</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filteredRefunds.map((r) => (
-                <TableRow key={r.id} className="border-border">
-                  <TableCell className="text-foreground text-sm">{formatDate(r.refund_date)}</TableCell>
-                  <TableCell>
-                    <p className="text-foreground text-sm">{r.sales?.contacts?.full_name || '—'}</p>
-                    <p className="text-muted-foreground text-xs">{r.sales?.payment_plans?.name || ''}</p>
-                  </TableCell>
-                  <TableCell className="text-red-400 font-medium">{formatCurrency(r.gross_refund_amount)}</TableCell>
-                  <TableCell className="text-muted-foreground text-sm max-w-xs truncate">{r.reason || '—'}</TableCell>
-                  <TableCell>
-                    <Badge
-                      variant={
-                        r.status === 'processed' ? 'destructive' : r.status === 'pending' ? 'warning' : 'secondary'
-                      }
-                    >
-                      {r.status}
-                    </Badge>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+          <Tabla columnas={['Fecha', 'Persona', 'Devuelto', 'Motivo', 'Estado', '']} minimo="min-w-[760px]">
+            {!filas.length && <FilaVacia columnas={6}>Ninguna devolución con estos filtros.</FilaVacia>}
+            {filas.map((r) => {
+              const deVenta = `/${tenant}/ventas/registro/${r.sale_id}`
+              const href = ficha(r.sales?.contact_id) ?? deVenta
+              const nombre = r.sales?.contacts?.full_name || 'Sin nombre'
+              const e = ESTADOS[r.status]
+              return (
+                <FilaFicha key={r.id} href={href}>
+                  <td className="whitespace-nowrap p-3 text-muted-foreground">
+                    {r.refund_date ? formatDate(r.refund_date) : '—'}
+                  </td>
+                  <td className="max-w-64 p-3">
+                    <Persona href={href} nombre={nombre} detalle={r.sales?.payment_plans?.name} />
+                  </td>
+                  <td className="p-3 font-semibold tabular-nums">{formatCurrency(r.gross_refund_amount)}</td>
+                  <td className="max-w-xs truncate p-3 text-muted-foreground" title={r.reason ?? undefined}>
+                    {r.reason || '—'}
+                  </td>
+                  <td className="p-3">
+                    <Estado tono={e?.tono ?? 'gris'}>{e?.texto ?? r.status}</Estado>
+                  </td>
+                  <td className="p-3 text-right">
+                    <MenuFila
+                      etiqueta={`Acciones de ${nombre}`}
+                      acciones={[{ texto: 'Ver la venta', href: deVenta }]}
+                    />
+                  </td>
+                </FilaFicha>
+              )
+            })}
+          </Tabla>
+        </>
       )}
 
-      {/* Dialog */}
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="bg-card border-border text-foreground max-w-lg">
+      <Dialog open={abierto} onOpenChange={setAbierto}>
+        <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>Registrar Devolucion</DialogTitle>
+            <DialogTitle>Registrar devolución</DialogTitle>
+            <DialogDescription>Busca a la persona y comprueba la venta antes de seguir.</DialogDescription>
           </DialogHeader>
-
-          <div className="space-y-4 mt-2">
-            {/* Buscar venta */}
-            <div className="space-y-2">
-              <Label>Venta *</Label>
-              {selectedSale ? (
-                <div className="bg-muted border border-border rounded-lg p-3 flex items-center justify-between">
-                  <div>
-                    <p className="font-medium text-foreground text-sm">{selectedSale.contacts?.full_name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {selectedSale.payment_plans?.name} — {formatCurrency(selectedSale.gross_amount)}
-                    </p>
-                  </div>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="text-muted-foreground text-xs"
-                    onClick={() => setSelectedSale(null)}
-                  >
-                    Cambiar
-                  </Button>
-                </div>
-              ) : (
-                <div className="relative">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                  <Input
-                    placeholder="Buscar venta..."
-                    value={saleSearch}
-                    onChange={(e) => setSaleSearch(e.target.value)}
-                    className="pl-9 bg-muted border-border"
-                  />
-                  {(saleResults.length > 0 || searchLoading) && (
-                    <div className="absolute top-full left-0 right-0 z-10 mt-1 border border-border rounded-lg overflow-hidden bg-card">
-                      {searchLoading ? (
-                        <div className="p-3 text-center text-muted-foreground text-sm">Buscando...</div>
-                      ) : (
-                        saleResults.map((s) => (
-                          <button
-                            key={s.id}
-                            className="w-full text-left px-4 py-3 hover:bg-muted border-b border-border last:border-0 text-sm"
-                            onClick={() => {
-                              setSelectedSale(s)
-                              setSaleSearch('')
-                              setSaleResults([])
-                              setRefundAmount(String(s.gross_amount))
-                            }}
-                          >
-                            <p className="text-foreground font-medium">{s.contacts?.full_name}</p>
-                            <p className="text-muted-foreground text-xs">{s.payment_plans?.name}</p>
-                          </button>
-                        ))
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Fecha */}
-            <div className="space-y-2">
-              <Label>Fecha *</Label>
-              <Input
-                type="date"
-                value={refundDate}
-                onChange={(e) => setRefundDate(e.target.value)}
-                className="bg-muted border-border"
-              />
-            </div>
-
-            {/* Importe */}
-            <div className="space-y-2">
-              <Label>Importe a devolver *</Label>
-              <Input
-                type="number"
-                min="0"
-                step="0.01"
-                value={refundAmount}
-                onChange={(e) => setRefundAmount(e.target.value)}
-                className="bg-muted border-border"
-                placeholder="0.00"
-              />
-            </div>
-
-            {/* Motivo */}
-            <div className="space-y-2">
-              <Label>Motivo *</Label>
-              <Textarea
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                className="bg-muted border-border min-h-[80px]"
-                placeholder="Razon de la devolucion..."
-              />
-            </div>
-
-            <div className="flex justify-end gap-3 pt-2">
-              <Button variant="outline" onClick={() => setDialogOpen(false)} disabled={submitting}>
-                Cancelar
-              </Button>
-              <Button
-                variant="destructive"
-                onClick={handleSubmit}
-                disabled={submitting || !selectedSale || !refundAmount || !reason}
-              >
-                {submitting ? (
-                  <>
-                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                    Procesando...
-                  </>
-                ) : (
-                  'Registrar Devolucion'
-                )}
-              </Button>
-            </div>
-          </div>
+          <RegistrarDevolucion
+            onHecho={() => {
+              setAbierto(false)
+              setLectura((n) => n + 1)
+            }}
+          />
         </DialogContent>
       </Dialog>
     </div>

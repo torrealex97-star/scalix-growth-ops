@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react'
 import { CalendarDays, ChevronDown, Filter, Repeat2, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatCurrency } from '@/lib/utils'
 import {
@@ -145,6 +146,9 @@ function GrupoDetalle({
     </div>
   )
 }
+
+/** Con más gente, una tira de botones ocupa media pantalla: pasa a desplegable. */
+const MAX_BOTONES = 5
 
 export function CommissionMonthlyStatement({
   rows,
@@ -290,7 +294,7 @@ export function CommissionMonthlyStatement({
           titulo="Venta nueva"
           ayuda="Primer cobro de cada venta: clientes que entran este mes."
           icono={<Sparkles className="h-4 w-4" aria-hidden="true" />}
-          acento="text-emerald-400"
+          acento="text-foreground"
           grupo={m.nuevo}
           vacio="Ninguna venta nueva comisiona este mes."
           plano={personal}
@@ -299,7 +303,7 @@ export function CommissionMonthlyStatement({
           titulo="Recurrencia"
           ayuda="Cuotas posteriores de ventas ya cerradas."
           icono={<Repeat2 className="h-4 w-4" aria-hidden="true" />}
-          acento="text-sky-400"
+          acento="text-foreground"
           grupo={m.recurrente}
           vacio="No hay cuotas recurrentes este mes."
           plano={personal}
@@ -317,7 +321,7 @@ export function CommissionMonthlyStatement({
               : 'Suman al total (p. ej. correcciones de cobros anteriores). No son venta nueva ni recurrencia.'
           }
           icono={<Filter className="h-4 w-4" aria-hidden="true" />}
-          acento={m.ajuste.amount < 0 ? 'text-red-400' : 'text-emerald-400'}
+          acento={m.ajuste.amount < 0 ? 'text-red-400' : 'text-foreground'}
           grupo={m.ajuste}
           vacio=""
           plano={personal}
@@ -358,13 +362,13 @@ export function CommissionMonthlyStatement({
               </span>
             )}
             {esFuturo && m.prevista > 0 && (
-              <span className="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-xs text-amber-400">Prevista</span>
+              <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">Prevista</span>
             )}
           </span>
           <span className="text-right text-sm font-semibold sm:order-last sm:text-base">
             <Importe
               value={pendienteDe(m)}
-              className={pendienteDe(m) > 0 ? 'text-amber-400' : 'text-muted-foreground'}
+              className={pendienteDe(m) > 0 ? 'text-foreground' : 'text-muted-foreground'}
             />
             {pagoPasadoCuentaComoPagado && m.prevista > 0 && (
               <span className="block text-xs font-normal text-muted-foreground">
@@ -375,11 +379,11 @@ export function CommissionMonthlyStatement({
           <span className="col-span-2 grid grid-cols-3 gap-2 pl-6 text-xs sm:hidden">
             <span>
               <span className="block text-muted-foreground">Nueva</span>
-              <Importe value={m.nuevo.amount} className="text-emerald-400" />
+              <Importe value={m.nuevo.amount} />
             </span>
             <span>
               <span className="block text-muted-foreground">Recurrencia</span>
-              <Importe value={m.recurrente.amount} className="text-sky-400" />
+              <Importe value={m.recurrente.amount} />
             </span>
             <span>
               <span className="block text-muted-foreground">Pagado</span>
@@ -387,10 +391,10 @@ export function CommissionMonthlyStatement({
             </span>
           </span>
           <span className="hidden text-right text-sm sm:block">
-            <Importe value={m.nuevo.amount} className="text-emerald-400" />
+            <Importe value={m.nuevo.amount} />
           </span>
           <span className="hidden text-right text-sm sm:block">
-            <Importe value={m.recurrente.amount} className="text-sky-400" />
+            <Importe value={m.recurrente.amount} />
           </span>
           <span className="hidden text-right text-sm text-muted-foreground sm:block">
             <Importe value={m.pagado} />
@@ -430,40 +434,54 @@ export function CommissionMonthlyStatement({
               <>
                 Elige el mes arriba. <span className="text-brand-300">Mes vencido</span> = lo que ya generaste y tienes{' '}
                 <strong className="font-medium text-foreground">por cobrar</strong>: lo que tus clientes pagan en un mes
-                lo cobras el siguiente. Verás de dónde viene: <span className="text-emerald-400">venta nueva</span> (su
-                primer pago) o <span className="text-sky-400">recurrencia</span> (sus pagos siguientes).
+                lo cobras el siguiente. Verás de dónde viene: <b className="font-medium text-foreground">venta nueva</b>{' '}
+                (su primer pago) o <b className="font-medium text-foreground">recurrencia</b> (sus pagos siguientes).
               </>
             ) : personal ? (
               <>
                 Una fila por mes. Pulsa un mes para ver qué clientes te la generan:{' '}
-                <span className="text-emerald-400">venta nueva</span> (su primer pago) o{' '}
-                <span className="text-sky-400">recurrencia</span> (sus pagos siguientes). Cada mes es cuando se paga: lo
-                que tu cliente abona en octubre lo cobras en noviembre.
+                <b className="font-medium text-foreground">venta nueva</b> (su primer pago) o{' '}
+                <b className="font-medium text-foreground">recurrencia</b> (sus pagos siguientes). Cada mes es cuando se
+                paga: lo que tu cliente abona en octubre lo cobras en noviembre.
               </>
             ) : porCobro ? (
               <>
-                Pulsa un mes para ver de dónde viene: <span className="text-emerald-400">venta nueva</span> (primer
-                cobro de una venta) o <span className="text-sky-400">recurrencia</span> (cuotas posteriores), y quién la
-                genera. Cada mes es el que se genera:{' '}
+                Pulsa un mes para ver de dónde viene: <b className="font-medium text-foreground">venta nueva</b> (primer
+                cobro de una venta) o <b className="font-medium text-foreground">recurrencia</b> (cuotas posteriores), y
+                quién la genera.{' '}
                 <strong className="font-medium text-foreground">
-                  lo que los clientes pagan en diciembre se paga en enero
+                  Lo que los clientes pagan en diciembre se paga en enero
                 </strong>
-                . Se paga a principios de cada mes: los meses cuyo pago ya pasó salen como pagados, y «Por pagar» queda
-                solo para los que tocan. Lo que el cliente aún no ha pagado es{' '}
-                <span className="text-amber-400">previsión</span>: no se paga hasta que se cobre.
+                . La previsión no se paga hasta que el cliente pague su cuota.
               </>
             ) : (
               <>
-                Pulsa un mes para ver de dónde viene: <span className="text-emerald-400">venta nueva</span> (primer
-                cobro de una venta) o <span className="text-sky-400">recurrencia</span> (cuotas posteriores), y quién la
-                genera. Cada mes es el de pago: lo que el cliente abona en octubre se paga en noviembre.
+                Pulsa un mes para ver de dónde viene: <b className="font-medium text-foreground">venta nueva</b> (primer
+                cobro de una venta) o <b className="font-medium text-foreground">recurrencia</b> (cuotas posteriores), y
+                quién la genera. Cada mes es el de pago: lo que el cliente abona en octubre se paga en noviembre.
               </>
             )}
           </p>
         </div>
       </div>
 
-      {personas.length > 1 && (
+      {personas.length > MAX_BOTONES ? (
+        <div className="border-b border-border px-5 py-3 sm:px-6">
+          <Select value={selectedMemberId} onValueChange={onSelectMember}>
+            <SelectTrigger className="w-full sm:w-64" aria-label="Ver las comisiones de">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Todo el equipo</SelectItem>
+              {personas.map((p) => (
+                <SelectItem key={p.id} value={p.id}>
+                  {p.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      ) : personas.length > 1 ? (
         <div className="flex flex-wrap items-center gap-2 border-b border-border px-5 py-3 sm:px-6">
           <span className="text-xs text-muted-foreground">Ver:</span>
           {[{ id: 'all', name: 'Todo el equipo' }, ...personas].map((p) => (
@@ -482,7 +500,7 @@ export function CommissionMonthlyStatement({
             </button>
           ))}
         </div>
-      )}
+      ) : null}
 
       {futureError && (
         <div

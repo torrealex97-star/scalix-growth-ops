@@ -3,9 +3,9 @@
 import { Skeleton } from '@/components/ui/skeleton'
 
 import { useEffect, useMemo, useState } from 'react'
-import { Handshake } from 'lucide-react'
+import { sinDecimales } from '@/components/cobros/tabla'
 import { lastNMonths, monthLabel } from '@/lib/analytics'
-import { formatCurrency, formatPercent } from '@/lib/utils'
+import { cn, formatCurrency, formatPercent } from '@/lib/utils'
 import { useTenant } from '@/lib/tenant-context'
 
 type RepartoSocio = { id: string; name: string; profitPercent: number; amount: number }
@@ -46,6 +46,8 @@ export default function SociosGananciasPage() {
           return
         }
         setData(d)
+      } catch {
+        if (mounted) setError('No hay conexión con el servidor. Recarga la página.')
       } finally {
         if (mounted) setLoading(false)
       }
@@ -62,16 +64,11 @@ export default function SociosGananciasPage() {
   return (
     <div className="dashboard-surface space-y-5 max-w-3xl">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-amber-500/10 flex items-center justify-center">
-            <Handshake className="w-5 h-5 text-amber-400" />
-          </div>
-          <div>
-            <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">Socios</h1>
-            <p className="text-muted-foreground text-sm mt-1">
-              Reparto de beneficio real del periodo — no es comisión de venta.
-            </p>
-          </div>
+        <div>
+          <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">Socios</h1>
+          <p className="text-muted-foreground text-sm mt-1">
+            Cuánto toca a cada socio del beneficio del mes. No son comisiones de venta.
+          </p>
         </div>
         <label className="flex items-center gap-2 text-sm">
           <span className="text-muted-foreground">Mes</span>
@@ -103,37 +100,51 @@ export default function SociosGananciasPage() {
         </div>
       ) : (
         <>
-          {esRepartoCompleto(data) && (
-            <div className="dashboard-card p-6 space-y-1">
-              <p className="text-xs uppercase tracking-wide text-muted-foreground">
-                Beneficio real del periodo (Pre-Tax Profit)
-              </p>
-              <p className="text-3xl font-semibold tabular-nums text-foreground">{formatCurrency(data.preTaxProfit)}</p>
-              <p className="text-xs text-muted-foreground">
-                Ya descuenta gastos y comisiones de venta del periodo. Reparto activo:{' '}
-                {formatPercent(data.totalPercent, 0)}
-                {data.totalPercent > 100 && (
-                  <span className="text-red-400"> — supera el 100%, revisa Configuración → Socios</span>
-                )}
-              </p>
-            </div>
-          )}
-
-          <div className="dashboard-card divide-y divide-border">
-            {data.socios.map((s) => (
-              <div key={s.id} className="flex items-center justify-between gap-3 p-4">
-                <div>
-                  <p className="text-sm font-medium text-foreground">{s.name}</p>
-                  <p className="text-xs text-muted-foreground">{formatPercent(s.profitPercent, 2)} del beneficio</p>
-                </div>
+          <section className="dashboard-card p-5">
+            {esRepartoCompleto(data) && (
+              <div className="mb-6">
+                <h2 className="text-sm font-semibold">Beneficio de {monthLabel(data.ym)}</h2>
                 <p
-                  className={`text-lg font-semibold tabular-nums ${s.amount < 0 ? 'text-red-400' : 'text-emerald-400'}`}
+                  className={cn(
+                    'mt-2 text-3xl font-bold tracking-tight tabular-nums',
+                    data.preTaxProfit < 0 && 'text-red-400'
+                  )}
                 >
-                  {formatCurrency(s.amount)}
+                  {sinDecimales(data.preTaxProfit)}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Antes de impuestos, ya sin gastos ni comisiones. Repartido: {formatPercent(data.totalPercent, 0)}
+                  {data.totalPercent < 100 && `, queda en la empresa el ${formatPercent(100 - data.totalPercent, 0)}`}
+                  {data.totalPercent > 100 && (
+                    <span className="text-red-400"> — pasa del 100%, revisa Configuración → Socios</span>
+                  )}
                 </p>
               </div>
-            ))}
-          </div>
+            )}
+            <ul className="space-y-4">
+              {data.socios.map((s) => (
+                <li key={s.id}>
+                  <div className="mb-1.5 flex items-baseline justify-between gap-3 text-sm">
+                    <span className="min-w-0 truncate">
+                      {s.name}{' '}
+                      <span className="text-muted-foreground">
+                        · {formatPercent(s.profitPercent, s.profitPercent % 1 ? 2 : 0)}
+                      </span>
+                    </span>
+                    <span className={cn('font-semibold tabular-nums', s.amount < 0 && 'text-red-400')}>
+                      {formatCurrency(s.amount)}
+                    </span>
+                  </div>
+                  <div className="h-2 rounded-full bg-foreground/[0.07]" aria-hidden>
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-brand-500/55 to-brand-500"
+                      style={{ width: `${Math.min(100, Math.max(0, s.profitPercent))}%` }}
+                    />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
 
           {!esRepartoCompleto(data) && (
             <p className="text-xs text-muted-foreground">

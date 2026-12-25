@@ -266,12 +266,13 @@ export function periodFileTag(preset: PeriodPreset, customFrom: string, customTo
 function csvEscape(value: string | number | null | undefined): string {
   if (value == null) return ''
   const str = String(value)
-  if (/[",\n]/.test(str)) return `"${str.replace(/"/g, '""')}"`
+  if (/[",;\n]/.test(str)) return `"${str.replace(/"/g, '""')}"`
   return str
 }
 
-export function downloadCSV(filename: string, headers: string[], rows: (string | number)[][]) {
-  const lines = [headers, ...rows].map((r) => r.map((c) => csvEscape(c)).join(','))
+/** `sep`: con `;` el Excel en español lo abre ya en columnas; la coma es para reimportar en otra herramienta. */
+export function downloadCSV(filename: string, headers: string[], rows: (string | number)[][], sep: ',' | ';' = ',') {
+  const lines = [headers, ...rows].map((r) => r.map((c) => csvEscape(c)).join(sep))
   const csv = '﻿' + lines.join('\n')
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
   const url = URL.createObjectURL(blob)

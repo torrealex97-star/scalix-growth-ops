@@ -17,11 +17,12 @@ import { MonthRangeInputs } from '@/components/os/MonthRangeInputs'
 import { CommissionMonthlyStatement } from '@/components/commissions/CommissionMonthlyStatement'
 import { construirResumenMensual, impagosVencidos } from '@/lib/commissions/mensual'
 import { CollaboratorSalesReview } from '@/components/commissions/CollaboratorSalesReview'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
-import { ArrowLeft, Check, Copy, ExternalLink, Link2, X, Download, Wrench, Loader2 } from 'lucide-react'
+import { ArrowLeft, Check, ChevronDown, Copy, ExternalLink, Link2, Download, Wrench, Loader2 } from 'lucide-react'
 import { formatCurrency } from '@/lib/utils'
 import { toast } from 'sonner'
 import { SearchBox, normalizeText } from '@/components/ui/search-box'
@@ -344,6 +345,12 @@ export default function CommissionsPage() {
   const [reconciling, setReconciling] = useState(false)
 
   const handleReconcileAll = async () => {
+    if (
+      !confirm(
+        'Se vuelven a calcular las comisiones de todas las ventas a partir de sus cobros reales.\n\nÚsalo si un cobro no generó su comisión. No toca las ya pagadas y se puede repetir sin duplicar nada.'
+      )
+    )
+      return
     setReconciling(true)
     try {
       const res = await fetch(`/api/${tenant}/evergreen/sales/reconcile-all`, { method: 'POST' })
@@ -656,6 +663,8 @@ export default function CommissionsPage() {
     return mapa
   })()
 
+  const masFiltros = [filterMonth, filterType].filter((f) => f !== 'all').length
+
   const copyMemberLink = async () => {
     if (!activeMemberLink) return
     try {
@@ -703,13 +712,6 @@ export default function CommissionsPage() {
           </Button>
         )}
       </div>
-      {canApprove && (
-        <p className="text-muted-foreground -mt-4 text-xs">
-          &quot;Reparar comisiones&quot; reconstruye las comisiones de todas las ventas a partir de sus cobros reales.
-          Úsalo si un cobro no generó su comisión. No toca las ya liquidadas y se puede repetir sin duplicar nada.
-        </p>
-      )}
-
       <CommissionMonthlyStatement
         rows={scopedCommissions}
         basis={commissions}
@@ -801,112 +803,99 @@ export default function CommissionsPage() {
         </section>
       )}
 
-      {/* Filtros */}
-      <div className="rounded-lg border border-border bg-card/50 p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <span className="text-sm font-medium text-foreground">Filtros</span>
-          <div className="flex items-center gap-2">
-            {hasActiveFilters && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-7 text-xs text-muted-foreground hover:text-foreground"
-                onClick={clearFilters}
-              >
-                <X className="w-3.5 h-3.5 mr-1" />
-                Limpiar filtros
-              </Button>
-            )}
-            <Button variant="outline" size="sm" className="h-7 text-xs" onClick={handleExportCSV}>
-              <Download className="w-3.5 h-3.5 mr-1" />
-              Exportar CSV
+      <div className="flex flex-wrap items-center gap-3">
+        <SearchBox
+          value={q}
+          onChange={setQ}
+          placeholder={canApprove ? 'Persona o cliente…' : 'Cliente…'}
+          className="w-full sm:w-64"
+        />
+        <Select value={periodPreset} onValueChange={(v) => setPeriodPreset(v as PeriodPreset)}>
+          <SelectTrigger className="w-full sm:w-44" aria-label="Periodo">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {PERIOD_PRESETS_MESES.map((p) => (
+              <SelectItem key={p} value={p}>
+                {PERIOD_LABELS[p]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {periodPreset === 'custom' && (
+          <MonthRangeInputs from={customFrom} to={customTo} onFromChange={setCustomFrom} onToChange={setCustomTo} />
+        )}
+        {canApprove && (
+          <Select value={filterMember} onValueChange={setMemberFilter}>
+            <SelectTrigger className="w-full sm:w-44" aria-label="Persona">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Todo el equipo</SelectItem>
+              {members.map((m) => (
+                <SelectItem key={m.id} value={m.id}>
+                  {m.full_name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button variant="outline">
+              Más filtros{masFiltros > 0 && ` (${masFiltros})`}
+              <ChevronDown className="opacity-50" />
             </Button>
-          </div>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-          <div className="space-y-1.5 lg:col-span-2">
-            <Label className="text-xs text-muted-foreground">Buscar</Label>
-            <SearchBox value={q} onChange={setQ} placeholder="Miembro o cliente..." className="w-full" />
-          </div>
-          <div className="space-y-1.5">
-            <Label className="text-xs text-muted-foreground">Periodo</Label>
-            <Select value={periodPreset} onValueChange={(v) => setPeriodPreset(v as PeriodPreset)}>
-              <SelectTrigger className="bg-muted border-border h-9">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent className="bg-card border-border">
-                {PERIOD_PRESETS_MESES.map((p) => (
-                  <SelectItem key={p} value={p}>
-                    {PERIOD_LABELS[p]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          {periodPreset === 'custom' && (
-            <div className="space-y-1.5 sm:col-span-2">
-              <Label className="text-xs text-muted-foreground">Rango de meses</Label>
-              <MonthRangeInputs from={customFrom} to={customTo} onFromChange={setCustomFrom} onToChange={setCustomTo} />
-            </div>
-          )}
-
-          <div className="space-y-1.5">
-            <Label className="text-xs text-muted-foreground">Mes de liquidación</Label>
-            <Select value={filterMonth} onValueChange={setFilterMonth}>
-              <SelectTrigger className="bg-muted border-border h-9">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent className="bg-card border-border">
-                <SelectItem value="all">Todos los meses</SelectItem>
-                {availableMonths.map((m) => (
-                  <SelectItem key={m} value={m} className="capitalize">
-                    {monthLabel(m)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          {canApprove && (
+          </PopoverTrigger>
+          <PopoverContent align="start" className="vidrio w-64 space-y-3 rounded-xl">
             <div className="space-y-1.5">
-              <Label className="text-xs text-muted-foreground">Colaborador / miembro</Label>
-              <Select value={filterMember} onValueChange={setMemberFilter}>
-                <SelectTrigger className="bg-muted border-border h-9">
+              <Label className="text-xs text-muted-foreground">Mes en que se paga</Label>
+              <Select value={filterMonth} onValueChange={setFilterMonth}>
+                <SelectTrigger aria-label="Mes en que se paga">
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent className="bg-card border-border">
-                  <SelectItem value="all">Todos</SelectItem>
-                  {members.map((m) => (
-                    <SelectItem key={m.id} value={m.id}>
-                      {m.full_name}
+                <SelectContent>
+                  <SelectItem value="all">Todos los meses</SelectItem>
+                  {availableMonths.map((m) => (
+                    <SelectItem key={m} value={m}>
+                      {monthLabel(m)}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
-          )}
-
-          <div className="space-y-1.5">
-            <Label className="text-xs text-muted-foreground">Tipo / colaboradora</Label>
-            <Select value={filterType} onValueChange={setFilterType}>
-              <SelectTrigger className="bg-muted border-border h-9">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent className="bg-card border-border">
-                <SelectItem value="all">Todos</SelectItem>
-                {!esColaborador && <SelectItem value="setter">Setter</SelectItem>}
-                {!esColaborador && <SelectItem value="closer">Closer</SelectItem>}
-                <SelectItem value="affiliate">Colaborador (clásico)</SelectItem>
-                <SelectItem value="collaborator">Colaborador</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs text-muted-foreground">Tipo</Label>
+              <Select value={filterType} onValueChange={setFilterType}>
+                <SelectTrigger aria-label="Tipo">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todos</SelectItem>
+                  {!esColaborador && <SelectItem value="setter">Setter</SelectItem>}
+                  {!esColaborador && <SelectItem value="closer">Closer</SelectItem>}
+                  <SelectItem value="affiliate">Colaborador (clásico)</SelectItem>
+                  <SelectItem value="collaborator">Colaborador</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </PopoverContent>
+        </Popover>
+        {hasActiveFilters && (
+          <button type="button" onClick={clearFilters} className="text-sm text-muted-foreground hover:text-foreground">
+            Quitar filtros
+          </button>
+        )}
+        <Button variant="outline" onClick={handleExportCSV} className="sm:ml-auto">
+          <Download />
+          Exportar CSV
+        </Button>
       </div>
 
       <CommissionControlCenter
         rows={filteredCommissions}
+        filasSinFecha={scopedCommissions}
+        personal={!canApprove}
         future={filteredFuture}
         futureError={futureError}
         loading={loading}
@@ -1026,13 +1015,9 @@ export default function CommissionsPage() {
         </TabsContent>
         <TabsContent value="future" className="mt-4">
           <p className="text-xs text-muted-foreground mb-2">
-            Comisión <span className="text-amber-400 font-medium">esperada</span> de las cuotas que el cliente aún tiene
-            que pagar (autofinanciado / Sequra), más las cuotas de un plan{' '}
-            <span className="text-blue-400 font-medium">personalizado</span> ya cobradas pero en revisión manual de
-            cobros. Se convierte en comisión real cuando se cobra (o, en revisión, cuando el equipo la aprueba).{' '}
-            <span className="text-emerald-400 font-medium">Nuevo</span> = primera cuota de ventas que aún no han
-            cobrado; <span className="text-sky-400 font-medium">recurrente</span> = cuotas del plan de ventas que ya
-            cobraron (el MRR que sostiene el negocio).
+            Comisión de cuotas que el cliente aún tiene que pagar, y de cuotas de un plan personalizado que están en
+            revisión. Se paga cuando se cobran o se aprueban. <b className="font-medium text-foreground">Nuevo</b> es la
+            primera cuota de una venta; <b className="font-medium text-foreground">recurrente</b>, las siguientes.
           </p>
           {futurasExentas.length > 0 && (
             <div role="note" className="mb-3 rounded-lg border border-zinc-500/30 bg-zinc-500/10 px-4 py-2.5 text-sm">
@@ -1095,7 +1080,7 @@ export default function CommissionsPage() {
                           </span>
                           {f.tipo === 'nuevo' && (
                             <span
-                              className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 shrink-0"
+                              className="text-xs px-2 py-0.5 rounded-full bg-muted text-foreground shrink-0"
                               title="Primera cuota de una venta que aún no ha cobrado nada"
                             >
                               Nuevo
@@ -1103,7 +1088,7 @@ export default function CommissionsPage() {
                           )}
                           {f.tipo === 'recurrente' && (
                             <span
-                              className="text-xs px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-400 shrink-0"
+                              className="text-xs px-2 py-0.5 rounded-full bg-muted text-muted-foreground shrink-0"
                               title="Cuota del plan de una venta que ya ha cobrado (MRR)"
                             >
                               Recurrente
@@ -1118,7 +1103,7 @@ export default function CommissionsPage() {
                             </span>
                           ) : null}
                           {f.source === 'review' && (
-                            <span className="text-xs px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-400 shrink-0">
+                            <span className="text-xs px-2 py-0.5 rounded-full bg-brand-500/15 text-brand-300 shrink-0">
                               En revisión
                             </span>
                           )}
@@ -1134,7 +1119,7 @@ export default function CommissionsPage() {
                               {formatCurrency((f.base * f.percent) / 100)}
                             </span>
                           ) : (
-                            <span className="text-sm font-medium text-amber-400">{formatCurrency(f.amount)}</span>
+                            <span className="text-sm font-medium tabular-nums">{formatCurrency(f.amount)}</span>
                           )}
                           {f.source === 'review' && canReview && f.collectionId && (
                             <Button
@@ -1149,7 +1134,7 @@ export default function CommissionsPage() {
                           )}
                           <Link
                             href={`/${tenant}/ventas/registro/${f.saleId}`}
-                            className="inline-flex items-center gap-1 text-xs text-blue-400 hover:text-blue-300"
+                            className="inline-flex items-center gap-1 text-xs text-brand-400 hover:text-brand-300"
                           >
                             Venta
                             <ExternalLink className="w-3 h-3" />

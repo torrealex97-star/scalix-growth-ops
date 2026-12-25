@@ -33,5 +33,5 @@ test('la cuenta propia y el pago no se inventan a partir de la factura', () => {
 
 test('la ruta mantiene revisión humana antes de confirmar', () => {
   assert.match(invoiceRoute, /needs_review/)
-  assert.match(gastos, /Datos extraídos con IA — revisa antes de crear/)
+  assert.match(gastos, /Leído de la factura: repásalo antes de crear/)
 })

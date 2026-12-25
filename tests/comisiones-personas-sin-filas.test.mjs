@@ -40,3 +40,11 @@ test('el panel enseña el enlace personal de cada persona, o dice qué falta (c�
   assert.match(panel, /Sin destino de enlace para este rol/)
   assert.match(panel, /!restricted && enlaces\[person\.userId\]/)
 })
+
+// Lo que se paga en diciembre se generó en noviembre: con el filtro «Este mes» puesto, la cifra salía a cero.
+test('lo que hay que pagar este mes no depende del filtro de fechas', () => {
+  assert.match(leer('app/[tenant]/comisiones/page.tsx'), /filasSinFecha=\{scopedCommissions\}/)
+  const panel = leer('components/commissions/CommissionControlCenter.tsx')
+  assert.match(panel, /commissionSettlementSummary\(filasSinFecha\)/)
+  assert.match(panel, /filasSinFecha\.filter\(\(r\) => String\(r\.liquidation_month/)
+})

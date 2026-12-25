@@ -5,10 +5,10 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useEffect, useMemo, useState } from 'react'
 import { useTenantId } from '@/lib/tenant-context'
 import { createClient } from '@/lib/supabase/client'
-import { CalendarRange } from 'lucide-react'
 import { cuentaComoVenta, monthLabel } from '@/lib/analytics'
 import { metodoDePlan } from '@/lib/metrics/agregados'
-import { formatCurrency } from '@/lib/utils'
+import { sinDecimales } from '@/components/cobros/tabla'
+import { formatCurrency, formatPercent } from '@/lib/utils'
 import { FINANCE_QUERY_ROW_CAP } from '@/lib/finance/pnl'
 import {
   buildCohorts,
@@ -77,11 +77,10 @@ export default function CohortsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <div className="flex items-center gap-2">
-          <CalendarRange className="w-5 h-5 text-brand-400" />
-          <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">Cohortes</h1>
-        </div>
-        <p className="text-muted-foreground text-sm mt-1">Cobro por cohorte de venta a 30/60/90/180 días</p>
+        <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">Cohortes</h1>
+        <p className="text-muted-foreground text-sm mt-1">
+          De lo que vendiste cada mes, cuánto habías cobrado a los 30, 60, 90 y 180 días
+        </p>
       </div>
 
       <div className="dashboard-card overflow-hidden">
@@ -103,12 +102,12 @@ export default function CohortsPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border text-muted-foreground text-xs uppercase tracking-wider">
-                  <th className="text-left px-4 py-3">Cohorte</th>
-                  <th className="text-right px-4 py-3">Contratado</th>
+                  <th className="text-left px-4 py-3">Vendido en</th>
+                  <th className="text-right px-4 py-3">Importe</th>
                   <th className="text-right px-4 py-3">Clientes</th>
                   {WINDOWS.map((w) => (
-                    <th key={w} className="text-right px-4 py-3">
-                      %{w}d
+                    <th key={w} className="text-left px-1.5 py-3">
+                      A los {w} días
                     </th>
                   ))}
                 </tr>
@@ -123,13 +122,22 @@ export default function CohortsPage() {
                       const collected = row.collectedAt[w]
                       const pct = row.contracted ? (collected / row.contracted) * 100 : 0
                       return (
-                        <td key={w} className="px-4 py-3 text-right">
-                          <div className="font-semibold text-foreground">
-                            {row.mature[w] && row.contracted ? `${pct.toFixed(0)}%` : '—'}
-                          </div>
-                          <div className="text-xs text-muted-foreground">
-                            {row.mature[w] ? formatCurrency(collected) : 'En maduración'}
-                          </div>
+                        <td key={w} className="p-1.5">
+                          {row.mature[w] && row.contracted ? (
+                            <div
+                              className="rounded-md px-3 py-2"
+                              style={{
+                                background: `hsl(var(--brand-500) / ${(0.06 + Math.min(pct, 100) * 0.0062).toFixed(3)})`,
+                              }}
+                            >
+                              <div className="font-semibold tabular-nums text-foreground">{formatPercent(pct, 0)}</div>
+                              <div className="text-xs tabular-nums text-foreground/75">{sinDecimales(collected)}</div>
+                            </div>
+                          ) : (
+                            <div className="px-3 py-2 text-muted-foreground" title="Todavía no han pasado esos días">
+                              —
+                            </div>
+                          )}
                         </td>
                       )
                     })}
@@ -142,9 +150,9 @@ export default function CohortsPage() {
       </div>
 
       <p className="text-xs text-muted-foreground max-w-3xl">
-        Fuente: cobros confirmados del libro interno, vinculados a ventas activas. Las ventanas se muestran cuando ha
-        transcurrido su duración desde el final del mes de la cohorte. Antes de comparar resultados, comprueba
-        cobertura, vinculación y maduración. Estos porcentajes no representan retención de clientes.
+        Cuanto más azul, antes cobras. Cuenta los cobros apuntados en la app y enlazados a su venta; cada casilla
+        aparece cuando han pasado los días desde el final de ese mes. Mide velocidad de cobro, no cuántos clientes se
+        quedan.
       </p>
     </div>
   )

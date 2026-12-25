@@ -1,12 +1,13 @@
 'use client'
 
-import { KPICard } from '@/components/os/DashboardKPICard'
+import { TablaFacturas, nombreCategoria } from '@/components/finanzas/TablaFacturas'
+import { QueQueda } from '@/components/finanzas/QueQueda'
 import { Skeleton } from '@/components/ui/skeleton'
 
 import { useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { Receipt, ExternalLink, Download } from 'lucide-react'
-import { formatCurrency, formatDate } from '@/lib/utils'
+import { Download } from 'lucide-react'
+import { formatCurrency } from '@/lib/utils'
 import { lastNMonths, monthLabel } from '@/lib/analytics'
 import { computeMonthlyPnl, FINANCE_QUERY_ROW_CAP, type PnlSaleRow, type PnlCommissionRow } from '@/lib/finance/pnl'
 import { useTenantId } from '@/lib/tenant-context'
@@ -40,17 +41,6 @@ const ymOf = (d: string | null | undefined) => (d ? String(d).slice(0, 7) : '')
 function nowYm() {
   const d = new Date()
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
-}
-
-const CATEGORY_LABELS: Record<string, string> = {
-  publicidad: 'Publicidad',
-  sueldos: 'Sueldos',
-  comisiones: 'Comisiones',
-  herramientas: 'Herramientas',
-  eventos: 'Eventos',
-  cogs: 'COGS',
-  impuestos: 'Impuestos',
-  otros: 'Otros',
 }
 
 // --- Utilidades CSV ---
@@ -170,9 +160,23 @@ export default function GestoriaPage() {
     const totalExpenses = monthExpenses.reduce((a, e) => a + num(e.amount), 0)
     const totalRefunds = monthRefunds.reduce((a, r) => a + num(r.gross_refund_amount), 0)
     const pnl = computeMonthlyPnl(ym, { sales, collections, refunds, expenses, commissions })
+    // Los impuestos se apuntan como gasto, pero no restan del resultado antes de impuestos: van aparte para que cuadre.
+    const gastosDelResultado = pnl.cogs + pnl.salarios + pnl.adspend + pnl.software + pnl.otros
     const netResult = pnl.preTaxProfit
     const margin = pnl.preTaxMargin === null ? null : pnl.preTaxMargin * 100
-    return { cashCollected, platformFees, vat, totalExpenses, totalRefunds, netResult, margin }
+    return {
+      cashCollected,
+      platformFees,
+      vat,
+      totalExpenses,
+      gastosDelResultado,
+      gastosAparte: totalExpenses - gastosDelResultado,
+      totalRefunds,
+      descuentos: pnl.totalDiscounts,
+      comisiones: pnl.comisiones,
+      netResult,
+      margin,
+    }
   }, [monthCollections, monthExpenses, monthRefunds, ym, sales, collections, refunds, expenses, commissions])
 
   const fmt = (n: number) => formatCurrency(n)
@@ -184,8 +188,11 @@ export default function GestoriaPage() {
       ['Mes', monthLabel(ym)],
       ['Cash Collected (libro interno, bruto)', summary.cashCollected.toFixed(2)],
       ['Devoluciones', (-summary.totalRefunds).toFixed(2)],
+      ['Descuentos', (-summary.descuentos).toFixed(2)],
       ['Gastos totales', (-summary.totalExpenses).toFixed(2)],
+      ['De ellos, impuestos (no restan del resultado)', (-summary.gastosAparte).toFixed(2)],
       ['Comisiones de plataforma', (-summary.platformFees).toFixed(2)],
+      ['Comisiones del equipo', (-summary.comisiones).toFixed(2)],
       ['IVA repercutido (informativo)', summary.vat.toFixed(2)],
       ['Resultado neto', summary.netResult.toFixed(2)],
       ['Margen (%)', summary.margin === null ? '—' : summary.margin.toFixed(1)],
@@ -195,14 +202,14 @@ export default function GestoriaPage() {
 
   const exportInvoicesCsv = () => {
     const rows: string[][] = [
-      ['Concepto', 'Proveedor', 'Categoria', 'Importe', 'Fecha', 'Enlace factura'],
+      ['Concepto', 'Proveedor', 'Categoria', 'Importe', 'Fecha', 'Archivo'],
       ...monthInvoices.map((e) => [
         e.concept || '',
         e.counterparty || '',
-        CATEGORY_LABELS[e.category] || e.category,
+        nombreCategoria(e.category),
         num(e.amount).toFixed(2),
         e.expense_date || '',
-        e.invoice_url || '',
+        e.invoice_url?.split('/').pop() || '',
       ]),
     ]
     downloadCsv(`facturas_${ym}.csv`, rows)
@@ -212,16 +219,11 @@ export default function GestoriaPage() {
     <div className="p-6 space-y-6">
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-brand-500/10 flex items-center justify-center">
-            <Receipt className="w-5 h-5 text-brand-400" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold text-foreground">Gestoría</h1>
-            <p className="text-muted-foreground text-sm mt-1">
-              Resumen mensual de ingresos, gastos y facturas — listo para exportar
-            </p>
-          </div>
+        <div>
+          <h1 className="text-2xl font-bold text-foreground">Gestoría</h1>
+          <p className="text-muted-foreground text-sm mt-1">
+            Ingresos, gastos y facturas del mes, listos para enviar a tu gestoría
+          </p>
         </div>
         <label className="flex items-center gap-2 text-sm">
           <span className="text-muted-foreground">Mes</span>
@@ -272,39 +274,28 @@ export default function GestoriaPage() {
                 <Download className="w-3.5 h-3.5 text-brand-400" /> Exportar CSV
               </button>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
-              <KPICard title="Cash Collected (libro interno, bruto)" value={fmt(summary.cashCollected)} />
-              <KPICard
-                title="Devoluciones"
-                value={`− ${fmt(summary.totalRefunds)}`}
-                tone={summary.totalRefunds > 0 ? 'mal' : undefined}
-              />
-              <KPICard
-                title="Gastos totales"
-                value={`− ${fmt(summary.totalExpenses)}`}
-                tone={summary.totalExpenses > 0 ? 'mal' : undefined}
-              />
-              <KPICard
-                title="Comisiones de plataforma"
-                value={`− ${fmt(summary.platformFees)}`}
-                tone={summary.platformFees > 0 ? 'mal' : undefined}
-              />
-              <KPICard title="IVA" value={fmt(summary.vat)} description="repercutido en cobros" />
-              <div className="rounded-lg border border-border bg-card p-4">
-                <p className="text-xs text-muted-foreground mb-1">Resultado neto</p>
-                <p
-                  className={`text-xl font-bold tabular-nums ${
-                    summary.netResult >= 0 ? 'text-emerald-400' : 'text-red-400'
-                  }`}
-                >
-                  {fmt(summary.netResult)}
-                </p>
-                <p className="text-2xs text-muted-foreground mt-1">margen {pct(summary.margin)}</p>
-              </div>
-            </div>
-            <p className="text-2xs text-muted-foreground mt-2">
-              Resultado neto = mismo cálculo que I&amp;G (Dirección › Métricas): Net Revenue − COGS − OpEx
-            </p>
+            <QueQueda
+              mes={monthLabel(ym)}
+              entra={summary.cashCollected}
+              restas={[
+                { label: 'Devoluciones', amount: summary.totalRefunds },
+                { label: 'Descuentos', amount: summary.descuentos },
+                { label: 'Gastos', amount: summary.gastosDelResultado },
+                { label: 'Comisiones equipo', amount: summary.comisiones },
+                { label: 'Pasarelas de pago', amount: summary.platformFees },
+              ]}
+              queda={summary.netResult}
+              margen={summary.margin}
+              pie={
+                <span className="flex flex-wrap justify-between gap-2">
+                  {summary.gastosAparte > 0 && (
+                    <span>Impuestos apuntados como gasto, no restan aquí: {fmt(summary.gastosAparte)}</span>
+                  )}
+                  <span>IVA repercutido en los cobros, solo informativo: {fmt(summary.vat)}</span>
+                  <span>Mismo resultado que Resumen financiero e I&amp;G</span>
+                </span>
+              }
+            />
           </div>
 
           {/* Facturas del mes */}
@@ -320,55 +311,7 @@ export default function GestoriaPage() {
                 <Download className="w-3.5 h-3.5 text-brand-400" /> Exportar CSV
               </button>
             </div>
-            <div className="bg-card/50 border border-border rounded-lg overflow-hidden">
-              {monthInvoices.length === 0 ? (
-                <div className="p-8 text-center text-muted-foreground text-sm">
-                  No hay facturas registradas para este mes
-                </div>
-              ) : (
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-border text-left text-xs text-muted-foreground uppercase tracking-wide">
-                      <th className="px-4 py-3 font-medium">Concepto</th>
-                      <th className="px-4 py-3 font-medium">Proveedor</th>
-                      <th className="px-4 py-3 font-medium">Categoría</th>
-                      <th className="px-4 py-3 font-medium">Importe</th>
-                      <th className="px-4 py-3 font-medium">Fecha</th>
-                      <th className="px-4 py-3 font-medium">Factura</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {monthInvoices.map((e) => (
-                      <tr key={e.id} className="border-b border-border/50 hover:bg-card/50">
-                        <td className="px-4 py-3 text-foreground">{e.concept}</td>
-                        <td className="px-4 py-3 text-muted-foreground">{e.counterparty || '—'}</td>
-                        <td className="px-4 py-3">
-                          <span className="text-xs px-2 py-1 rounded bg-muted text-foreground">
-                            {CATEGORY_LABELS[e.category] || e.category}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-foreground font-medium">{fmt(num(e.amount))}</td>
-                        <td className="px-4 py-3 text-muted-foreground">{formatDate(e.expense_date)}</td>
-                        <td className="px-4 py-3">
-                          {e.invoice_url ? (
-                            <a
-                              href={e.invoice_url}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="text-xs text-brand-400 hover:text-brand-300 inline-flex items-center gap-1"
-                            >
-                              Ver/Descargar <ExternalLink className="w-3 h-3" />
-                            </a>
-                          ) : (
-                            <span className="text-xs text-muted-foreground">—</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
+            <TablaFacturas facturas={monthInvoices} vacio="No hay facturas registradas para este mes" />
           </div>
         </>
       )}

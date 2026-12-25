@@ -75,7 +75,7 @@ test('el centro de comisiones permite abrir cada persona y ofrece autoservicio a
   const control = read('components/commissions/CommissionControlCenter.tsx')
 
   assert.match(control, /comisiones\?member=\$\{person\.userId\}/)
-  assert.match(control, /Abrir perfil de comisiones de/)
+  assert.match(control, /Ver sus comisiones/)
   assert.match(page, /ownCommissionableMember/)
   assert.match(page, /Tu enlace personal de atribución/)
   assert.match(page, /affiliate_campaign_members/)
