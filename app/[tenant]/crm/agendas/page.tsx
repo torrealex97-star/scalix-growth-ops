@@ -76,6 +76,7 @@ import {
 } from '@/lib/filters/period'
 import { SearchBox, normalizeText, phoneMatches } from '@/components/ui/search-box'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { AgendaMovil } from '@/components/appointments/AgendaMovil'
 import {
   CATEGORY_BADGE_CLASSES,
   CATEGORY_BLOCK_CLASSES,
@@ -176,6 +177,8 @@ type AtribucionContacto = {
 const enPeriodo = <T,>(filas: T[], fecha: (f: T) => string | null, rango: PeriodRange) =>
   filas.filter((f) => inPeriod(fecha(f), rango))
 type CitaDeMetricas = Omit<AppointmentWithRelations, 'setter' | 'closer'> & CitaDesglosada
+
+const SELECT_CITA = '*, contacts(*), setter:setter_id(id, full_name), closer:closer_id(id, full_name)'
 
 export default function AppointmentsPage() {
   const tenant = useTenant()
@@ -410,7 +413,7 @@ export default function AppointmentsPage() {
       for (let from = 0; ; from += APPOINTMENTS_PAGE_SIZE) {
         let query = supabase
           .from('appointments')
-          .select(`*, contacts(*), setter:setter_id(id, full_name), closer:closer_id(id, full_name)`)
+          .select(SELECT_CITA)
           .eq('tenant_id', tenantId)
           .order('appointment_datetime', { ascending: false })
           .order('id', { ascending: false })
@@ -544,6 +547,34 @@ export default function AppointmentsPage() {
       }
       setNaSelectedContact(data)
       setShowNewModal(true)
+    })()
+    return () => {
+      vivo = false
+    }
+  }, [tenantId])
+
+  // Desde la línea de tiempo de un contacto (?appointmentId=<id>): abre la ficha de esa cita.
+  useEffect(() => {
+    const url = new URL(window.location.href)
+    const citaId = url.searchParams.get('appointmentId')
+    if (!citaId) return
+    let vivo = true
+    ;(async () => {
+      const { data, error } = await createClient()
+        .from('appointments')
+        .select(SELECT_CITA)
+        .eq('tenant_id', tenantId)
+        .eq('id', citaId)
+        .maybeSingle()
+      if (!vivo) return
+      url.searchParams.delete('appointmentId')
+      window.history.replaceState(null, '', url)
+      if (error || !data) {
+        toast.error('No se pudo abrir esa cita', { description: error?.message })
+        return
+      }
+      setSelectedAppointment(data as unknown as AppointmentWithRelations)
+      setSheetOpen(true)
     })()
     return () => {
       vivo = false
@@ -1938,7 +1969,7 @@ export default function AppointmentsPage() {
             </div>
           ) : (
             <div className="rounded-lg border border-border overflow-x-auto">
-              <Table>
+              <Table lista>
                 <TableHeader>
                   {table.getHeaderGroups().map((hg) => (
                     <TableRow key={hg.id} className="border-border hover:bg-transparent">
@@ -2127,7 +2158,25 @@ export default function AppointmentsPage() {
           )}
 
           {/* Grid semanal / diario */}
-          <div className="rounded-lg border border-border overflow-x-auto overscroll-x-contain">
+          <AgendaMovil
+            citas={navAppointments.map((a) => {
+              const categoria = getAppointmentCategory(a.status, hasPurchased(a))
+              return {
+                id: a.id,
+                fecha: a.appointment_datetime,
+                nombre: a.contacts?.full_name || 'Sin nombre',
+                detalle: `${a.closer?.full_name || 'Sin closer'} · ${leadOriginFor(a).shortLabel}`,
+                estado: CATEGORY_LABELS[categoria],
+                claseEstado: CATEGORY_BADGE_CLASSES[categoria],
+                tenue: categoria === 'cancelada',
+              }
+            })}
+            onAbrir={(id) => {
+              setSelectedAppointment(navAppointments.find((a) => a.id === id) ?? null)
+              setSheetOpen(true)
+            }}
+          />
+          <div className="max-sm:hidden rounded-lg border border-border overflow-x-auto overscroll-x-contain">
             <div style={{ minWidth: calMode === 'day' ? 60 + calColumns.length * 170 : 900 }}>
               {/* Cabecera: días (semana) o closers (día) */}
               <div
@@ -2433,7 +2482,7 @@ export default function AppointmentsPage() {
       <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
         <SheetContent className="bg-card border-border text-foreground w-full sm:max-w-xl overflow-y-auto">
           {navAppointments.length > 1 && selectedNavIndex !== -1 && (
-            <div className="mb-4 flex items-center justify-between gap-2">
+            <div className="mb-4 flex items-center justify-between gap-2 max-sm:mr-8">
               <Button
                 variant="outline"
                 size="sm"

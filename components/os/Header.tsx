@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
-  Menu,
   Bell,
   AlertTriangle,
   ChevronDown,
@@ -47,8 +46,6 @@ import { performLogout } from '@/lib/auth/logout'
 
 interface HeaderProps {
   user: User & { roles: { key: string; name: string } }
-  onMenuClick: () => void
-  menuOpen?: boolean
   title?: string
   isSuperAdmin?: boolean
   branding: TenantBranding
@@ -98,7 +95,7 @@ function GrupoAvisos({
   )
 }
 
-export function Header({ user, onMenuClick, menuOpen = false, title, isSuperAdmin, branding }: HeaderProps) {
+export function Header({ user, title, isSuperAdmin, branding }: HeaderProps) {
   const [logoFailed, setLogoFailed] = useState(false)
   const role = user.roles.key as AppRole
   const tenant = useTenant()
@@ -297,19 +294,7 @@ export function Header({ user, onMenuClick, menuOpen = false, title, isSuperAdmi
   }
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center border-b border-border bg-background/95 backdrop-blur-xl px-4 lg:px-7">
-      <Button
-        variant="ghost"
-        size="icon"
-        className="lg:hidden mr-2 text-muted-foreground"
-        aria-label="Abrir menú de navegación"
-        aria-controls="mobile-navigation"
-        aria-expanded={menuOpen}
-        onClick={onMenuClick}
-      >
-        <Menu className="w-5 h-5" />
-      </Button>
-
+    <header className="sticky top-0 z-30 flex h-16 max-lg:h-[calc(3.5rem+env(safe-area-inset-top))] max-lg:pt-[env(safe-area-inset-top)] items-center border-b border-border bg-background/95 backdrop-blur-xl px-4 lg:px-7">
       <div className="flex-1 min-w-0 flex items-center gap-3">
         {title && <h1 className="text-sm font-medium text-muted-foreground truncate">{title}</h1>}
         {isSuperAdmin && (
@@ -341,8 +326,10 @@ export function Header({ user, onMenuClick, menuOpen = false, title, isSuperAdmi
         )}
       </div>
 
-      <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+      <div className="flex items-center gap-1 sm:gap-3 shrink-0">
         <GlobalSearch user={user} isSuperAdmin={isSuperAdmin} />
+        {/* Aquí coloca su botón el asistente en el móvil (components/ai/AgentLauncher.tsx). */}
+        <div id="hueco-asistente" className="lg:hidden" />
         <FeedbackDialog />
         <Popover open={notificationsOpen} onOpenChange={setNotificationsOpen}>
           <PopoverTrigger asChild>

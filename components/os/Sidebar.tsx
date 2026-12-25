@@ -170,7 +170,7 @@ export function Sidebar({ user, isOpen, onClose, isSuperAdmin = false }: Sidebar
                           onClick={mobile ? onClose : undefined}
                           aria-current={active ? 'page' : undefined}
                           className={cn(
-                            'relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors group',
+                            'relative flex items-center gap-3 rounded-lg px-3 py-2 max-lg:py-3 text-sm font-medium transition-colors group',
                             active
                               ? 'bg-brand-500/10 text-foreground border border-brand-500/25'
                               : 'text-muted-foreground hover:text-foreground hover:bg-muted/60 border border-transparent'
@@ -206,7 +206,7 @@ export function Sidebar({ user, isOpen, onClose, isSuperAdmin = false }: Sidebar
                                   onClick={mobile ? onClose : undefined}
                                   aria-current={childActive ? 'page' : undefined}
                                   className={cn(
-                                    'flex items-center gap-3 px-3 py-1.5 rounded-lg text-sm transition-colors',
+                                    'flex items-center gap-3 px-3 py-1.5 max-lg:py-2.5 rounded-lg text-sm transition-colors',
                                     childActive
                                       ? 'text-brand-400'
                                       : 'text-muted-foreground hover:text-foreground hover:bg-muted'
@@ -240,7 +240,7 @@ export function Sidebar({ user, isOpen, onClose, isSuperAdmin = false }: Sidebar
         <SheetContent
           id="mobile-navigation"
           side="left"
-          className="flex w-64 max-w-64 flex-col gap-0 border-border bg-background p-0 text-foreground lg:hidden"
+          className="flex w-[85vw] max-w-80 flex-col gap-0 pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] border-border bg-background p-0 text-foreground lg:hidden"
         >
           <SheetHeader className="sr-only">
             <SheetTitle>Navegación</SheetTitle>

@@ -1329,51 +1329,56 @@ export default function ContactDetailPage() {
         {/* Alumno */}
         {isAlumno && (
           <TabsContent value="alumno" className="mt-4 space-y-4">
-            <div className="dashboard-card p-6">
-              <h3 className="text-sm font-medium text-muted-foreground mb-4 flex items-center gap-2">
-                <GraduationCap className="w-4 h-4" />
-                Seguimiento de alumno
-              </h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div>
-                  <dt className="text-xs text-muted-foreground mb-1">Engagement</dt>
-                  <dd>
-                    {contact.engagement_score ? (
-                      <Badge className={`border text-xs ${ENGAGEMENT_COLORS[contact.engagement_score] ?? ''}`}>
-                        {contact.engagement_score}
-                      </Badge>
-                    ) : (
-                      <span className="text-sm text-foreground">—</span>
-                    )}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-muted-foreground mb-1">NPS</dt>
-                  <dd className="text-sm text-foreground font-medium">{contact.nps ?? '—'}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-muted-foreground mb-1">Fecha NPS</dt>
-                  <dd className="text-sm text-foreground font-medium">
-                    {contact.nps_date ? formatDate(contact.nps_date) : '—'}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-muted-foreground mb-1">Promesa cumplida</dt>
-                  <dd className="text-sm text-foreground font-medium">{contact.promise_fulfilled ?? '—'}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-muted-foreground mb-1">TTFV (Time to First Value)</dt>
-                  <dd className="text-sm text-foreground font-medium">
-                    {contact.ttfv_date ? formatDate(contact.ttfv_date) : '—'}
-                  </dd>
-                </div>
-              </div>
-            </div>
-
             {/* Journey, pagos y feedback de ESTA alumna: cada bloque se pide por sus ventas o por su contacto. */}
             <BloqueJourney tenant={tenant} ventas={ventasAlumno} />
             <BloquePagos lineas={desgloseAlumno} onVerCuotas={() => setTab('sales')} />
             <BloqueFeedback tenant={tenant} contactId={contact.id} onVerFormularios={() => setTab('forms')} />
+            {(contact.engagement_score ||
+              contact.nps != null ||
+              contact.nps_date ||
+              contact.promise_fulfilled ||
+              contact.ttfv_date) && (
+              <div className="dashboard-card p-6">
+                <h3 className="text-sm font-medium text-muted-foreground mb-4 flex items-center gap-2">
+                  <GraduationCap className="w-4 h-4" />
+                  Seguimiento de alumno
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <div>
+                    <dt className="text-xs text-muted-foreground mb-1">Implicación</dt>
+                    <dd>
+                      {contact.engagement_score ? (
+                        <Badge className={`border text-xs ${ENGAGEMENT_COLORS[contact.engagement_score] ?? ''}`}>
+                          {contact.engagement_score}
+                        </Badge>
+                      ) : (
+                        <span className="text-sm text-foreground">—</span>
+                      )}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted-foreground mb-1">NPS</dt>
+                    <dd className="text-sm text-foreground font-medium">{contact.nps ?? '—'}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted-foreground mb-1">Fecha NPS</dt>
+                    <dd className="text-sm text-foreground font-medium">
+                      {contact.nps_date ? formatDate(contact.nps_date) : '—'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted-foreground mb-1">Promesa cumplida</dt>
+                    <dd className="text-sm text-foreground font-medium">{contact.promise_fulfilled ?? '—'}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted-foreground mb-1">Primer resultado</dt>
+                    <dd className="text-sm text-foreground font-medium">
+                      {contact.ttfv_date ? formatDate(contact.ttfv_date) : '—'}
+                    </dd>
+                  </div>
+                </div>
+              </div>
+            )}
           </TabsContent>
         )}
 
@@ -1427,7 +1432,7 @@ export default function ContactDetailPage() {
                 <p className="text-muted-foreground">No hay agendas para este contacto</p>
               </div>
             ) : (
-              <Table>
+              <Table lista>
                 <TableHeader>
                   <TableRow className="border-border">
                     <TableHead className="text-muted-foreground">Fecha/Hora</TableHead>
@@ -1640,7 +1645,7 @@ export default function ContactDetailPage() {
                 </div>
               </div>
               <div className="mt-3 overflow-x-auto">
-                <Table>
+                <Table lista>
                   <TableHeader>
                     <TableRow className="border-border">
                       <TableHead className="text-muted-foreground">Cuota</TableHead>
@@ -1688,7 +1693,7 @@ export default function ContactDetailPage() {
               {comisiones.length > 0 && (
                 <div className="mt-3 pt-3 border-t border-border">
                   <p className="text-xs font-medium text-foreground mb-2">Comisiones de esta venta</p>
-                  <Table>
+                  <Table lista>
                     <TableHeader>
                       <TableRow className="border-border">
                         <TableHead className="text-muted-foreground">Rol</TableHead>
@@ -1761,7 +1766,7 @@ export default function ContactDetailPage() {
                 <p className="text-muted-foreground">No hay ventas para este contacto</p>
               </div>
             ) : (
-              <Table>
+              <Table lista>
                 <TableHeader>
                   <TableRow className="border-border">
                     <TableHead className="text-muted-foreground">Fecha</TableHead>

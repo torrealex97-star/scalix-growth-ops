@@ -71,7 +71,7 @@ Ver `.env.local.example` para la lista completa. Resumen:
   - **Higiene del tenant QA:** la actividad transaccional (ventas, cobros, comisiones, contratos, cuotas, auditoría de negocio…) se borra en `global-teardown.mjs` al TERMINAR la suite (pase o falle) y de nuevo en el setup ANTES de correr — doble red. Núcleo compartido: `lib/e2e/limpieza.ts` (`limpiarActividadTenant`), orden de borrado FK-safe (`ORDEN_BORRADO`) con test que lo cruza contra las migraciones (`tests/e2e-limpieza.test.mjs`): si alguien añade una FK nueva hacia `sales`, el test falla hasta que se incluya en el orden. Los fixtures (contactos, productos, planes, usuario) NO se borran. Lección del caso: el reset antiguo (`collections` + `sales`) llevaba semanas sin borrar nada — el DELETE de ventas moría por FK con los contratos colgando y el error se ignoraba → 13 ventas fantasma acumuladas.
 - **Quality gate completo:** `npm run quality` (format + lint + typecheck + test + test:metrics).
 - **Helpers de formato:** Usar `formatNumber`/`formatPercent` de `@/lib/utils` (NO inline `toLocaleString`).
-- **Componentes UI:** Radix UI + Tailwind. Seguir patrón existente en `components/ui/`.
+- **Componentes UI:** Radix UI + Tailwind. Qué pieza usar para cada cosa y reglas del móvil: `docs/DISENO.md` (fuente única de diseño).
 - **Estado global:** React Context (`lib/tenant-context.tsx`), NO Zustand/Redux.
 - **Supabase client:** `lib/supabase/client.ts` (browser) y `lib/supabase/server.ts` (server).
 - **⚠️ Queries de BD SIN tipo (deuda técnica):** los clientes de Supabase NO llevan el genérico `Database` — TypeScript NO valida columnas de selects/filtros/inserts contra el esquema, así que tsc y los tests NO pillan columnas fantasma (entraron `calendly_event_id` y `start_time`; 5 queries rotas corregidas el 20-sep, PR #89). Antes de añadir una columna a una query, verifícala contra el esquema vivo (`information_schema` vía pooler, §7) o contra `lib/types/database-generated.ts`. Pendiente en PENDIENTES.md: tipar los clientes y gatear la auditoría de columnas en CI.
@@ -402,3 +402,15 @@ vía conexión «youtube» de solo lectura) con el mismo patrón visual que Inst
 Todo en el JSONB `ai_analysis` (sin DDL). Detalle, decisiones, verificación y checklist pendiente:
 `docs/CONTENIDO_ESTILO_REELS_YOUTUBE.md`.
 
+## 17. GOTCHAS de estilos y móvil (diciembre 2026)
+
+- **CSS viejo en producción:** Vercel restaura `.next/cache/webpack` y el CSS de Tailwind salía de la compilación
+  anterior: las clases nuevas no existían y la pantalla parecía sin cambios. `prebuild` borra esa caché. Tras publicar
+  estilos, comprobar que la clase nueva está en el CSS servido; que el despliegue ponga READY no lo demuestra.
+- **`hover` no existe en el móvil:** Tailwind v4 mete `hover:` y `group-hover:` en `@media (hover: hover)`. Un menú o un
+  botón que solo aparece al pasar el ratón es inalcanzable en un teléfono. Se abre al pulsar.
+- **App abierta durante un despliegue:** los trozos viejos desaparecen y la pantalla falla.
+  `lib/observability/version-vieja.ts` recarga sola, como mucho una vez por minuto.
+- **Listas cortadas a 1.000:** Supabase devuelve 1.000 filas como máximo. Para leerlo todo, `fetchAllRows`.
+- **Medir cortes en el móvil:** `scrollWidth` del documento no basta: `<main>` tiene su propio desplazamiento y esconde
+  botones fuera de la pantalla. Hay que mirar la posición de cada control.

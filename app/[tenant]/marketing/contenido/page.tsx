@@ -48,6 +48,7 @@ import {
 import { LeerGuion } from '@/components/content/LeerGuion'
 import { VideoDePieza } from '@/components/content/VideoDePieza'
 import { useMostrarMas } from '@/lib/hooks/useMostrarMas'
+import { TablaLista } from '@/components/ui/tabla-movil'
 
 const STATUSES = ESTADOS_PIEZA
 const TYPES = TIPOS_PIEZA
@@ -957,7 +958,7 @@ function TableView({
 
   return (
     <div className="overflow-x-auto rounded-xl border border-border">
-      <table className="w-full text-sm">
+      <TablaLista className="w-full text-sm">
         <thead>
           <tr className="text-left text-2xs uppercase tracking-wider text-muted-foreground border-b border-border bg-card/50">
             <th className="px-3 py-2 font-semibold w-10">#</th>
@@ -1108,7 +1109,7 @@ function TableView({
             </tr>
           )}
         </tbody>
-      </table>
+      </TablaLista>
     </div>
   )
 }

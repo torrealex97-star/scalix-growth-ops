@@ -8,7 +8,8 @@
 // - Datos de VSL, atribución, seguimiento, notas — todo junto
 // - Sin duplicar el menú de navegación
 
-import { Fragment, useCallback, useEffect, useMemo, useState, useRef } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useState, useRef, type ReactNode } from 'react'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { resolverScopeColaborador, contactIdsDeScope } from '@/lib/collaborators/scope'
@@ -43,6 +44,7 @@ import { recogerVueltaALista, recordarLista, type VueltaALista } from '@/lib/crm
 import { fetchAllRows, type RangeQuery } from '@/lib/supabase/paginate'
 import { useSesion, useTenant, useTenantId } from '@/lib/tenant-context'
 import { formatDate, capitalizeName } from '@/lib/utils'
+import { TablaLista } from '@/components/ui/tabla-movil'
 
 // ── Tipos ────────────────────────────────────────────────────────────────────
 
@@ -246,6 +248,30 @@ const latestNote = (l: ContactRow): Note | null => {
 }
 
 // ── Componente principal ─────────────────────────────────────────────────────
+
+/** Se abre al pulsar: antes se abría al pasar el ratón y en un teléfono no había forma de usarlo. */
+function FiltroDesplegable({ titulo, children }: { titulo: ReactNode; children: ReactNode }) {
+  const [abierto, setAbierto] = useState(false)
+  return (
+    <Popover open={abierto} onOpenChange={setAbierto}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className="flex items-center gap-1.5 whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-medium border bg-card text-muted-foreground border-border hover:border-brand-500/50"
+        >
+          {titulo}
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        className="max-h-80 w-52 overflow-y-auto p-1 max-sm:[&_button]:py-2.5"
+        onClick={() => setAbierto(false)}
+      >
+        {children}
+      </PopoverContent>
+    </Popover>
+  )
+}
 
 export function ContactsAllView() {
   const tenant = useTenant()
@@ -685,7 +711,7 @@ export function ContactsAllView() {
       </div>
 
       {/* Filtros principales — fila horizontal */}
-      <div className="flex flex-wrap gap-2">
+      <div className="sin-barra flex flex-wrap gap-2 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:[&>button]:shrink-0 max-sm:[&>button]:py-2.5">
         <button
           onClick={() => setStatusFilter('all')}
           className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${statusFilter === 'all' ? 'bg-brand-600 text-white border-brand-600' : 'bg-card text-muted-foreground border-border hover:border-brand-500/50'}`}
@@ -704,7 +730,7 @@ export function ContactsAllView() {
       </div>
 
       {/* Filtros secundarios: seguimiento + canal + VSL */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="sin-barra flex flex-wrap items-center gap-2 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:[&>button]:shrink-0 max-sm:[&>button]:py-2.5">
         <button
           onClick={() => setHotOnly((v) => !v)}
           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${hotOnly ? 'bg-orange-500/20 text-orange-300 border-orange-500/50' : 'bg-card text-muted-foreground border-border hover:border-brand-500/50'}`}
@@ -719,90 +745,93 @@ export function ContactsAllView() {
         </button>
 
         {/* Filtro avanzado: Seguimiento */}
-        <div className="relative group">
-          <button className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border bg-card text-muted-foreground border-border hover:border-brand-500/50">
-            <Filter className="w-3 h-3" /> Seguimiento <ChevronDown className="w-3 h-3" />
+        <FiltroDesplegable
+          titulo={
+            <>
+              <Filter className="w-3 h-3" /> Seguimiento <ChevronDown className="w-3 h-3" />
+            </>
+          }
+        >
+          <button
+            onClick={() => setFollowupFilter('all')}
+            className={`w-full text-left px-2 py-1.5 rounded-md text-xs ${followupFilter === 'all' ? 'bg-brand-600/20 text-brand-300' : 'text-foreground hover:bg-muted'}`}
+          >
+            Todos ({leads.length})
           </button>
-          <div className="hidden group-hover:block absolute left-0 mt-1 w-48 rounded-lg border border-border bg-card shadow-xl z-20 p-1">
+          {FOLLOWUP.map((f) => (
             <button
-              onClick={() => setFollowupFilter('all')}
-              className={`w-full text-left px-2 py-1.5 rounded-md text-xs ${followupFilter === 'all' ? 'bg-brand-600/20 text-brand-300' : 'text-foreground hover:bg-muted'}`}
+              key={f.value}
+              onClick={() => setFollowupFilter(followupFilter === f.value ? 'all' : f.value)}
+              className={`w-full text-left px-2 py-1.5 rounded-md text-xs flex items-center gap-2 ${followupFilter === f.value ? 'bg-brand-600/20 text-brand-300' : 'text-foreground hover:bg-muted'}`}
             >
-              Todos ({leads.length})
+              <span className={`w-1.5 h-1.5 rounded-full ${f.dot}`} />
+              {f.label} ({followupCounts[f.value] || 0})
             </button>
-            {FOLLOWUP.map((f) => (
-              <button
-                key={f.value}
-                onClick={() => setFollowupFilter(followupFilter === f.value ? 'all' : f.value)}
-                className={`w-full text-left px-2 py-1.5 rounded-md text-xs flex items-center gap-2 ${followupFilter === f.value ? 'bg-brand-600/20 text-brand-300' : 'text-foreground hover:bg-muted'}`}
-              >
-                <span className={`w-1.5 h-1.5 rounded-full ${f.dot}`} />
-                {f.label} ({followupCounts[f.value] || 0})
-              </button>
-            ))}
-          </div>
-        </div>
+          ))}
+        </FiltroDesplegable>
 
         {/* Filtro avanzado: Canal */}
-        <div className="relative group">
-          <button className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border bg-card text-muted-foreground border-border hover:border-brand-500/50">
-            <Filter className="w-3 h-3" /> Canal <ChevronDown className="w-3 h-3" />
+        <FiltroDesplegable
+          titulo={
+            <>
+              <Filter className="w-3 h-3" /> Canal <ChevronDown className="w-3 h-3" />
+            </>
+          }
+        >
+          <button
+            onClick={() => setChannelFilter('all')}
+            className={`w-full text-left px-2 py-1.5 rounded-md text-xs ${channelFilter === 'all' ? 'bg-brand-600/20 text-brand-300' : 'text-foreground hover:bg-muted'}`}
+          >
+            Todos
           </button>
-          <div className="hidden group-hover:block absolute left-0 mt-1 w-40 rounded-lg border border-border bg-card shadow-xl z-20 p-1">
+          {[
+            { v: 'whatsapp', l: 'WhatsApp' },
+            { v: 'llamada', l: 'Llamada' },
+            { v: 'email', l: 'Email' },
+            { v: 'otro', l: 'Otro' },
+          ].map((c) => (
             <button
-              onClick={() => setChannelFilter('all')}
-              className={`w-full text-left px-2 py-1.5 rounded-md text-xs ${channelFilter === 'all' ? 'bg-brand-600/20 text-brand-300' : 'text-foreground hover:bg-muted'}`}
+              key={c.v}
+              onClick={() => setChannelFilter(channelFilter === c.v ? 'all' : c.v)}
+              className={`w-full text-left px-2 py-1.5 rounded-md text-xs ${channelFilter === c.v ? 'bg-brand-600/20 text-brand-300' : 'text-foreground hover:bg-muted'}`}
             >
-              Todos
+              {c.l}
             </button>
-            {[
-              { v: 'whatsapp', l: 'WhatsApp' },
-              { v: 'llamada', l: 'Llamada' },
-              { v: 'email', l: 'Email' },
-              { v: 'otro', l: 'Otro' },
-            ].map((c) => (
-              <button
-                key={c.v}
-                onClick={() => setChannelFilter(channelFilter === c.v ? 'all' : c.v)}
-                className={`w-full text-left px-2 py-1.5 rounded-md text-xs ${channelFilter === c.v ? 'bg-brand-600/20 text-brand-300' : 'text-foreground hover:bg-muted'}`}
-              >
-                {c.l}
-              </button>
-            ))}
-          </div>
-        </div>
+          ))}
+        </FiltroDesplegable>
 
         {/* Filtro avanzado: campos personalizados — contactos que TIENEN valor en el campo. */}
         {customDefs.length > 0 && (
-          <div className="relative group">
-            <button className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border bg-card text-muted-foreground border-border hover:border-brand-500/50">
-              <Filter className="w-3 h-3" /> {customDefs.find((d) => d.id === customFilterId)?.label ?? 'Campos'}{' '}
-              <ChevronDown className="w-3 h-3" />
+          <FiltroDesplegable
+            titulo={
+              <>
+                <Filter className="w-3 h-3" /> {customDefs.find((d) => d.id === customFilterId)?.label ?? 'Campos'}{' '}
+                <ChevronDown className="w-3 h-3" />
+              </>
+            }
+          >
+            <button
+              onClick={() => setCustomFilterId('all')}
+              className={`w-full text-left px-2 py-1.5 rounded-md text-xs ${customFilterId === 'all' ? 'bg-brand-600/20 text-brand-300' : 'text-foreground hover:bg-muted'}`}
+            >
+              Todos
             </button>
-            <div className="hidden group-hover:block absolute left-0 mt-1 w-48 rounded-lg border border-border bg-card shadow-xl z-20 p-1">
+            {customDefs.map((d) => (
               <button
-                onClick={() => setCustomFilterId('all')}
-                className={`w-full text-left px-2 py-1.5 rounded-md text-xs ${customFilterId === 'all' ? 'bg-brand-600/20 text-brand-300' : 'text-foreground hover:bg-muted'}`}
+                key={d.id}
+                onClick={() => setCustomFilterId(customFilterId === d.id ? 'all' : d.id)}
+                className={`w-full text-left px-2 py-1.5 rounded-md text-xs truncate ${customFilterId === d.id ? 'bg-brand-600/20 text-brand-300' : 'text-foreground hover:bg-muted'}`}
               >
-                Todos
+                {d.label}
               </button>
-              {customDefs.map((d) => (
-                <button
-                  key={d.id}
-                  onClick={() => setCustomFilterId(customFilterId === d.id ? 'all' : d.id)}
-                  className={`w-full text-left px-2 py-1.5 rounded-md text-xs truncate ${customFilterId === d.id ? 'bg-brand-600/20 text-brand-300' : 'text-foreground hover:bg-muted'}`}
-                >
-                  {d.label}
-                </button>
-              ))}
-            </div>
-          </div>
+            ))}
+          </FiltroDesplegable>
         )}
       </div>
 
       {/* Tabla */}
       <div className="rounded-lg border border-border overflow-x-auto">
-        <table className="w-full text-sm">
+        <TablaLista className="w-full text-sm">
           <thead>
             <tr className="text-2xs uppercase tracking-wider text-muted-foreground border-b border-border">
               {isVisible('nombre') && <th className="text-left font-medium p-3">Nombre</th>}
@@ -1083,7 +1112,7 @@ export function ContactsAllView() {
               </tr>
             </tfoot>
           )}
-        </table>
+        </TablaLista>
       </div>
 
       {/* Diálogo nuevo contacto */}

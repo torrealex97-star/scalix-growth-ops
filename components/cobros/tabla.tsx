@@ -12,6 +12,7 @@ import { allowedPrefixesFor, type AppRole } from '@/lib/auth/permissions'
 import type { Etapa, Tramo } from '@/lib/payments/cartera'
 import { useSesion, useTenant } from '@/lib/tenant-context'
 import { cn, formatCurrency } from '@/lib/utils'
+import { TablaLista } from '@/components/ui/tabla-movil'
 
 export const TONO = {
   verde: 'hsl(var(--serie-3))',
@@ -122,7 +123,7 @@ export function Tabla({
 }) {
   return (
     <div className="overflow-x-auto rounded-lg border border-border">
-      <table className={cn('w-full text-sm', minimo)}>
+      <TablaLista className={cn('w-full text-sm', minimo)}>
         <thead>
           <tr className="border-b border-border text-2xs uppercase tracking-wider text-muted-foreground">
             {columnas.map((c, i) => (
@@ -133,7 +134,7 @@ export function Tabla({
           </tr>
         </thead>
         <tbody>{children}</tbody>
-      </table>
+      </TablaLista>
     </div>
   )
 }
@@ -260,7 +261,7 @@ export function MenuFila({
           type="button"
           aria-label={etiqueta}
           className={cn(
-            'grid h-8 w-8 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground',
+            'grid h-8 w-8 max-sm:h-10 max-sm:w-10 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground',
             className
           )}
         >
@@ -306,7 +307,11 @@ export function Chips<T extends string>({
   etiqueta: string
 }) {
   return (
-    <div role="group" aria-label={etiqueta} className="flex flex-wrap gap-2">
+    <div
+      role="group"
+      aria-label={etiqueta}
+      className="sin-barra flex flex-wrap gap-2 max-sm:flex-nowrap max-sm:overflow-x-auto"
+    >
       {opciones.map((o) => (
         <button
           key={o.key}
@@ -314,7 +319,7 @@ export function Chips<T extends string>({
           aria-pressed={valor === o.key}
           onClick={() => onCambio(o.key)}
           className={cn(
-            'rounded-lg border px-3 py-1.5 text-xs transition-colors',
+            'rounded-lg border px-3 py-1.5 text-xs transition-colors max-sm:shrink-0 max-sm:py-2.5',
             valor === o.key
               ? 'border-brand-600 bg-brand-600 font-medium text-white'
               : 'border-border text-muted-foreground hover:text-foreground'

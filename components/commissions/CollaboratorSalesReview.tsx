@@ -101,7 +101,7 @@ export function CollaboratorSalesReview({
       ) : (
         <>
           <div className="hidden overflow-x-auto md:block">
-            <Table>
+            <Table lista>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
                   <TableHead>Cliente / venta</TableHead>

@@ -99,7 +99,7 @@ export default function CohortsPage() {
           <p className="text-sm text-muted-foreground py-10 text-center">Sin datos todavía</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table data-fija className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border text-muted-foreground text-xs uppercase tracking-wider">
                   <th className="text-left px-4 py-3">Vendido en</th>

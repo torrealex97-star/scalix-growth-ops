@@ -345,7 +345,7 @@ export function KPIReportPanel() {
                 No hay informes en el periodo seleccionado.
               </div>
             ) : (
-              <Table>
+              <Table lista>
                 <TableHeader>
                   <TableRow className="border-border">
                     <TableHead className="text-muted-foreground">Fecha</TableHead>

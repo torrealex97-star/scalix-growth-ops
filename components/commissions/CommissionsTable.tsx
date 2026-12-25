@@ -237,7 +237,7 @@ export function CommissionsTable({
       )}
 
       <div className="rounded-lg border border-border overflow-hidden">
-        <Table>
+        <Table lista>
           <TableHeader>
             {table.getHeaderGroups().map((hg) => (
               <TableRow key={hg.id} className="border-border hover:bg-transparent">

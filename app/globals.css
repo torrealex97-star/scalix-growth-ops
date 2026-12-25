@@ -497,3 +497,121 @@ html:not(.dark) :is(.text-brand-200, .text-brand-300, .text-brand-400, .text-bra
     --muted-foreground: 0 0% 82%;
   }
 }
+
+/* ── Teléfono: que se use como una app ─────────────────────────────────────────────────────────── */
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+.sin-barra {
+  scrollbar-width: none;
+}
+.sin-barra::-webkit-scrollbar {
+  display: none;
+}
+@media (max-width: 639px) {
+  body {
+    overscroll-behavior-y: none;
+  }
+  button,
+  a,
+  [role='button'],
+  [role='tab'] {
+    touch-action: manipulation;
+  }
+  /* Con menos de 16 px, el iPhone hace zoom al tocar un campo y descoloca la pantalla. */
+  input:not([type='checkbox'], [type='radio'], [type='range']),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+  /* En el móvil los menús se abren encima de las fichas y el texto de debajo se leía a través: opacos. */
+  .dark [data-radix-popper-content-wrapper] > :is([role='menu'], [role='listbox'], [role='dialog']) {
+    background: hsl(var(--card));
+  }
+  /* Un solo margen: el de <main>. Las pantallas traen además el suyo, pensado para ordenador. */
+  main[class] > :is(.p-4, .p-5, .p-6, .p-8):not(.dashboard-card, .rounded-lg, .rounded-xl),
+  main[class] > div > :is(.p-4, .p-5, .p-6, .p-8):not(.dashboard-card, .rounded-lg, .rounded-xl, .border) {
+    padding: 0;
+  }
+
+  /* Tabla como lista: cada fila es una ficha. Las etiquetas las pone components/ui/tabla-movil.ts. */
+  table[data-movil] {
+    display: block;
+    min-width: 0;
+  }
+  table[data-movil] > thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  table[data-movil] > tbody {
+    display: block;
+  }
+  table[data-movil] > tbody > tr {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.625rem 1rem;
+    padding: 0.875rem 1rem;
+  }
+  table[data-movil] > tbody > tr:active {
+    background: hsl(var(--muted) / 0.5);
+  }
+  table[data-movil] > tbody > tr > td {
+    display: block;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    padding: 0;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  table[data-movil] > tbody > tr > td[data-titulo],
+  table[data-movil] > tbody > tr > td[colspan] {
+    grid-column: 1 / -1;
+  }
+  table[data-movil] > tbody > tr:has(> td[data-accion]) > td[data-titulo] {
+    padding-right: 2.75rem;
+  }
+  table[data-movil] > tbody > tr > td[data-label]:not([data-titulo], [colspan], [data-accion])::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 0.125rem;
+    font-size: 0.6875rem;
+    color: hsl(var(--muted-foreground));
+  }
+  table[data-movil] > tbody > tr > td[data-accion] {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+  }
+  table[data-movil] > tbody > tr > td[data-accion] :is(button, a):not([role='menuitem']) {
+    display: inline-flex;
+    min-width: 2.5rem;
+    min-height: 2.5rem;
+    align-items: center;
+    justify-content: center;
+  }
+  table[data-movil] > tbody > tr > td > select {
+    width: 100%;
+  }
+  table[data-movil] > tbody > tr > td[data-vacio] {
+    display: none;
+  }
+
+  /* Tablas de cifras: se desplazan de lado, pero sin perder de vista de qué es cada fila. */
+  table[data-fija] > :is(thead, tbody) > tr > :first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: hsl(var(--card));
+  }
+}
+/* Sin ratón no existe «pasar por encima»: lo que solo aparecía así tiene que verse siempre. */
+@media (hover: none) {
+  .group .group-hover\:opacity-100 {
+    opacity: 1;
+  }
+}

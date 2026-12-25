@@ -72,6 +72,12 @@ export default function HomePage() {
     // El contador de reintentos re-dispara la lectura cuando Supabase vuelve a responder.
   }, [autenticado, reintentos])
 
+  // Abierta desde el icono del teléfono: directa a la última subcuenta, sin pasar por el selector.
+  useEffect(() => {
+    if (autenticado === null || !ultima || !new URLSearchParams(window.location.search).has('app')) return
+    router.replace(autenticado ? `/${ultima}/dashboard` : `/${ultima}/login`)
+  }, [autenticado, ultima, router])
+
   // Acceso directo sin sesión: el usuario escribe el identificador de su subcuenta y
   // saltamos a su login. NO revela subcuentas (misma privacidad que antes) — solo
   // transporta al espacio privado indicado, igual que escribir la URL a mano.

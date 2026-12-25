@@ -21,7 +21,7 @@ export default function MorosidadLayout({ children }: { children: React.ReactNod
 
   return (
     <div>
-      <div className="px-6 pt-6">
+      <div className="max-sm:mb-5 sm:px-6 sm:pt-6">
         <RouteTabs tabs={TABS} relPathname={relPathname} />
       </div>
       {children}

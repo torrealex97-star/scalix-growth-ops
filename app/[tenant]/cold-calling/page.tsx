@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTenant } from '@/lib/tenant-context'
 import { cn, formatCurrency, formatDateTime, formatNumber } from '@/lib/utils'
+import { TablaLista } from '@/components/ui/tabla-movil'
 
 // Móvil: botones de 44 px y campos de 16 px (iOS no hace zoom al enfocar).
 const BOTON_TACTIL = 'min-h-11 sm:min-h-0'
@@ -347,7 +348,7 @@ function Panel() {
               <p className="mt-2 text-sm text-muted-foreground">No hay cold callers activas en esta subcuenta.</p>
             ) : (
               <div className="mt-3 overflow-x-auto">
-                <table className="w-full text-sm">
+                <TablaLista className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
                       <th className="px-2 py-2 font-medium">Cold caller</th>
@@ -391,7 +392,7 @@ function Panel() {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </TablaLista>
               </div>
             )}
             {!launch.abierto && (
@@ -412,7 +413,7 @@ function Panel() {
               <p className="mt-2 text-sm text-muted-foreground">Nada pendiente: ningún lead se ha quedado frío.</p>
             ) : (
               <div className="mt-3 overflow-x-auto">
-                <table className="w-full text-sm">
+                <TablaLista className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
                       <th className="px-2 py-2 font-medium">Lead</th>
@@ -449,7 +450,7 @@ function Panel() {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </TablaLista>
               </div>
             )}
           </section>
@@ -463,7 +464,7 @@ function Panel() {
               <p className="mt-2 text-sm text-muted-foreground">No hay capturas de llamada en este lanzamiento.</p>
             ) : (
               <div className="mt-3 overflow-x-auto">
-                <table className="w-full text-sm">
+                <TablaLista className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
                       <th className="px-2 py-2 font-medium">Lead</th>
@@ -551,7 +552,7 @@ function Panel() {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </TablaLista>
               </div>
             )}
           </section>

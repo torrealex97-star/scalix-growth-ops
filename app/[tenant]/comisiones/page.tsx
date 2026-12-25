@@ -29,8 +29,14 @@ import { SearchBox, normalizeText } from '@/components/ui/search-box'
 import type { ParticipantType } from '@/lib/types/database'
 import { useSesion, useTenant, useTenantId } from '@/lib/tenant-context'
 import { resolverScopeColaborador } from '@/lib/collaborators/scope'
-import { DEFAULT_PERIOD } from '@/lib/filters/period'
-import { getPeriodRange, PERIOD_LABELS, PERIOD_PRESETS_MESES, type PeriodPreset } from '@/lib/filters/period'
+import {
+  DEFAULT_PERIOD,
+  downloadCSV,
+  getPeriodRange,
+  PERIOD_LABELS,
+  PERIOD_PRESETS_MESES,
+  type PeriodPreset,
+} from '@/lib/filters/period'
 import { DateRangeCalendarPopover } from '@/components/ui/calendar-popover'
 import { tenantActiveUsers } from '@/lib/users'
 import type { CommissionDashboardRow, PersonaComisionable } from '@/lib/commissions/dashboard'
@@ -54,29 +60,6 @@ const PARTICIPANT_LABELS: Record<ParticipantType, string> = {
   affiliate: 'Colaborador (clásico)',
   collaborator: 'Colaborador',
   cold_caller: 'Cold Caller',
-}
-
-function csvEscape(value: string): string {
-  if (value == null) return ''
-  const str = String(value)
-  if (/[",\n]/.test(str)) {
-    return `"${str.replace(/"/g, '""')}"`
-  }
-  return str
-}
-
-function downloadCSV(filename: string, headers: string[], rows: (string | number)[][]) {
-  const lines = [headers, ...rows].map((r) => r.map((c) => csvEscape(String(c))).join(','))
-  const csv = '﻿' + lines.join('\n')
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  document.body.appendChild(a)
-  a.click()
-  document.body.removeChild(a)
-  URL.revokeObjectURL(url)
 }
 
 export default function CommissionsPage() {

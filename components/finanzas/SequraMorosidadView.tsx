@@ -9,6 +9,7 @@ import { AlertTriangle, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { SearchBox, normalizeText } from '@/components/ui/search-box'
 import { useTenant, useTenantId } from '@/lib/tenant-context'
+import { TablaLista } from '@/components/ui/tabla-movil'
 
 type StatusKey = 'pendiente' | 'contactado' | 'recuperado' | 'incobrable'
 
@@ -191,7 +192,7 @@ export function SequraMorosidadView() {
             </div>
           ) : (
             <div className="bg-card/50 border border-border rounded-lg overflow-x-auto">
-              <table className="w-full text-sm">
+              <TablaLista className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-border text-left text-muted-foreground text-xs uppercase tracking-wide">
                     <th className="px-4 py-3 font-medium">Cliente</th>
@@ -247,7 +248,7 @@ export function SequraMorosidadView() {
                     )
                   })}
                 </tbody>
-              </table>
+              </TablaLista>
             </div>
           )}
         </>

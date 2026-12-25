@@ -9,13 +9,13 @@ const read = (path) => readFileSync(join(root, path), 'utf8')
 
 test('el menú móvil reutiliza Sheet para foco, Escape y retorno al disparador', () => {
   const sidebar = read('components/os/Sidebar.tsx')
-  const header = read('components/os/Header.tsx')
+  const barra = read('components/os/BarraMovil.tsx')
 
   assert.match(sidebar, /<Sheet open=\{isOpen\}/)
   assert.match(sidebar, /<SheetContent[\s\S]*id="mobile-navigation"/)
   assert.match(sidebar, /<SheetTitle>Navegación<\/SheetTitle>/)
-  assert.match(header, /aria-controls="mobile-navigation"/)
-  assert.match(header, /aria-expanded=\{menuOpen\}/)
+  assert.match(barra, /aria-controls="mobile-navigation"/)
+  assert.match(barra, /aria-expanded=\{menuOpen\}/)
 })
 
 test('la navegación expone estado actual y secciones colapsables', () => {

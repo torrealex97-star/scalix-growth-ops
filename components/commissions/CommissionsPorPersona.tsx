@@ -95,7 +95,7 @@ export function CommissionsPorPersona({
         <span className="font-medium text-foreground">{formatCurrency(total)}</span> en total
       </p>
       <div className="overflow-hidden rounded-lg border border-border">
-        <Table>
+        <Table lista>
           <TableHeader>
             <TableRow className="border-border hover:bg-transparent">
               <TableHead className="text-muted-foreground">Persona</TableHead>

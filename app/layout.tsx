@@ -1,4 +1,4 @@
-import type { Metadata } from 'next'
+import type { Metadata, Viewport } from 'next'
 import { Geist } from 'next/font/google'
 import { Toaster } from 'sonner'
 import { WebVitalsReporter } from '@/components/observability/WebVitalsReporter'
@@ -11,6 +11,16 @@ export const metadata: Metadata = {
   description: 'Operating system de negocio GrowthOps',
   metadataBase: new URL('https://app.scalixsystems.com/'),
   robots: 'noindex, nofollow',
+  appleWebApp: { capable: true, title: 'GrowthOps', statusBarStyle: 'black-translucent' },
+  icons: { icon: '/icono-192.png', apple: '/icono-180.png' },
+}
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  // La app ocupa también la zona de la muesca; las barras fijas dejan su margen con env(safe-area-inset-*).
+  viewportFit: 'cover',
+  themeColor: 'hsl(0 0% 4%)',
 }
 
 // Aplica el tema guardado (oscuro por defecto) antes de pintar, para evitar el flash.
@@ -26,7 +36,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <WebVitalsReporter />
         {/* Sonner: ~80 pantallas llaman a toast() pero nadie lo había montado — los avisos
             (incluidos los de error de la vista de Colaboradores) se tragaban en silencio. */}
-        <Toaster position="bottom-right" richColors closeButton />
+        <Toaster
+          position="bottom-right"
+          richColors
+          closeButton
+          mobileOffset={{ bottom: 'calc(4.5rem + env(safe-area-inset-bottom))' }}
+        />
         {children}
       </body>
     </html>

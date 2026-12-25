@@ -1,0 +1,81 @@
+# Diseño de la app: la guía que manda
+
+Fuente única. Si otro documento o una skill dice otra cosa, gana este. Cada regla sale de una decisión del dueño o de un
+fallo que ya ocurrió. **Cuando el dueño corrija algo visual, se añade aquí en el mismo PR.**
+
+## 1. Antes de tocar una pantalla
+
+1. **Quién la usa y qué decide con ella.** Punto de partida: `docs/superpowers/informes/roles.md` y los SOPs. Sin
+   documento, «sin evidencia» y se pregunta.
+2. **Una pantalla responde a una pregunta.** Se escribe como subtítulo: «¿Cuánto ha entrado, de quién y por dónde?».
+3. **Imagen de antes y de después**, en ordenador y móvil, con datos inventados. Van a `docs/superpowers/cambios/`.
+4. Se repasa con cada rol que entra en ella.
+
+## 2. Decisiones del dueño
+
+| Regla                                                                                      | Motivo                                            |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------- |
+| El menú y el inicio conservan diseño, nombres, iconos y entradas                           | La versión plana «pierde mucho visualmente»       |
+| Fondo negro neutro, sin tinte azul. Tecnológico y premium: Stripe, Mercury, Apple, iOS     | «Ese fondo azul no me gusta»                      |
+| Un solo azul, el de marca. Ámbar y rojo solo avisan. Verde solo es cobrado o terminado     | Demasiados colores «no se ven premium»            |
+| Nada de montones de cajas negras con números: gráfica con personalidad que responda a algo | «No es lo mejor a nivel de UX/UI»                 |
+| Listas de personas en tabla como Contactos, no en tarjetas grandes                         | Las tarjetas salían «raras» y muy grandes         |
+| La fila entera se pulsa y abre la ficha con todo                                           | «Que pueda hacer clic y entrar en sus fichas»     |
+| Pocos botones: varias opciones van en un desplegable                                       | «En vez de tener tantos botones»                  |
+| En el móvil, tan cómodo como una app instalada                                             | Petición de diciembre de 2026                     |
+| Sin funciones nuevas salvo las que él pida                                                 | Que lo que hay funcione como lo mejor del mercado |
+| La IA no inventa: cada afirmación lleva de dónde sale                                      | Análisis de chats, formularios y llamadas         |
+
+## 3. Color, letra y superficie
+
+- Todo por tokens de `app/globals.css`; nunca un hex. `--ok`, `--aviso` y `--mal` para estados.
+- Botón principal blanco sobre negro (`primary`). El azul queda para enlaces, foco, selección y datos.
+- Tarjeta: `dashboard-card`. Se despega del fondo por luz, no por color. El cristal, solo en lo que flota.
+- Geist. Cifras tabulares, alineadas a la derecha en tablas. Euros sin `,00` cuando es resumen (`sinDecimales`).
+- El color nunca es la única pista: siempre va con texto.
+
+## 4. Qué pieza usar
+
+| Para                                  | Pieza                                                                                  |
+| ------------------------------------- | -------------------------------------------------------------------------------------- |
+| Lista de personas, ventas o casos     | `Tabla`, `FilaFicha`, `Persona`, `Estado`, `MenuFila` de `components/cobros/tabla.tsx` |
+| Lista con columnas propias            | `TablaLista` (`components/ui/tabla-movil.tsx`) o `<Table lista>`                       |
+| Cifras que se comparan entre columnas | `<table data-fija>`: en el móvil se desliza con la primera columna fija                |
+| Filtro por estado con recuento        | `Chips`                                                                                |
+| Periodo                               | `PeriodFilterBar`                                                                      |
+| Pestañas de sección                   | `RouteTabs`; dentro de una pantalla, `Tabs`                                            |
+| Acciones secundarias de una fila      | `MenuFila` (tres puntos); la principal, a la vista                                     |
+| Crear o editar algo corto             | `Dialog`. Ver el detalle sin perder la lista: `Sheet`                                  |
+| Menú o filtro que se abre             | `Popover` o `Select`; nunca al pasar el ratón                                          |
+| Gráfica                               | Recharts con `hsl(var(--brand-500) / alfa)`; anillos de 5 porciones como mucho         |
+
+## 5. Móvil
+
+- **Barra inferior** (`components/os/BarraMovil.tsx`): cuatro accesos por rol y «Menú». Se configuran en
+  `lib/nav-movil.ts`; solo entradas del menú y solo si ese rol ya las ve.
+- **Nada se desplaza de lado** salvo pestañas, chips y tablas de cifras. Una lista se ve como fichas: título arriba,
+  datos etiquetados en dos columnas y acciones arriba a la derecha.
+- **Pestañas y chips en una fila** que se desliza (`sin-barra`), con la activa a la vista.
+- **Ventanas desde abajo**, a todo el ancho, con los botones cerca del pulgar. Ya lo hace `Dialog`.
+- **Nada flota encima del contenido.** El asistente va en la cabecera; los avisos salen por encima de la barra.
+- **Un solo margen lateral**, el de `<main>`.
+- **Tocar con el dedo:** 40 px de alto como mínimo en lo que se pulsa. Campos de 16 px para que el iPhone no haga zoom.
+- **Zonas seguras:** lo fijo arriba o abajo suma `env(safe-area-inset-*)`. Altura con `dvh`, no con `vh`.
+- **Sin ratón:** lo que solo aparece con `hover` no existe.
+- El arreglo del móvil no cambia el ordenador: `max-sm:` (hasta 639 px); la barra y la cabecera, `max-lg:`.
+
+## 6. Textos
+
+- Castellano llano y corto. Sin jerga ni siglas sueltas: «Primer resultado», no «TTFV».
+- **Vacío:** qué es, por qué está vacío y un botón con el primer paso.
+- **Error:** qué ha pasado y qué hacer, con «Reintentar». Nunca el mensaje técnico, y nunca disfrazado de vacío ni de 0.
+- Los botones dicen lo que hacen: «Registrar cobro», no «Aceptar».
+
+## 7. Lista de comprobación
+
+- [ ] 390 px y 1.440 px: nada cortado, tapado ni desbordado.
+- [ ] Tocado de verdad: menú, filtros, ventana, fila y botón principal.
+- [ ] Con datos, vacía, cargando y con error.
+- [ ] Con cada rol que la usa.
+- [ ] Un azul; ámbar, rojo y verde solo con su significado.
+- [ ] Ficha con antes y después en `docs/superpowers/cambios/` y, si hay regla nueva, este documento.
