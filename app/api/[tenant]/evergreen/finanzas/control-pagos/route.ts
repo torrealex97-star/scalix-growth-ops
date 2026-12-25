@@ -5,6 +5,7 @@ import { requireTenant } from '@/lib/auth/requireTenant'
 import { contactIdsDeScope, resolverScopeColaborador } from '@/lib/collaborators/scope'
 import { businessToday, businessYm } from '@/lib/dates/business'
 import { situacionDeVenta, type VentaCartera } from '@/lib/payments/cartera'
+import { revisionVigente } from '@/lib/payments/revision-cobro'
 import { fetchAllRows } from '@/lib/supabase/paginate'
 import type { CobroDeVenta, CuotaDeCalendario } from '@/lib/sales/cuotas-cubiertas'
 
@@ -38,7 +39,13 @@ type VentaFila = {
 }
 type CobroFila = CobroDeVenta & { sale_id: string; collected_at: string | null }
 type CuotaFila = CuotaDeCalendario & { sale_id: string; flagged_delinquent: boolean | null }
-type NotaFila = { sale_id: string; note: string; created_at: string; users: Uno<{ full_name: string | null }> }
+type NotaFila = {
+  sale_id: string
+  note: string
+  created_at: string
+  created_by: string | null
+  users: Uno<{ full_name: string | null }>
+}
 
 const VEN_TODO = ['admin', 'director', 'manager', 'cobros']
 const VIVAS = ['active', 'partial_refund']
@@ -90,7 +97,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ tenant:
       fetchAllRows<NotaFila>(() =>
         sb
           .from('payment_follow_ups')
-          .select('sale_id, note, created_at, users(full_name)')
+          .select('sale_id, note, created_at, created_by, users(full_name)')
           .eq('tenant_id', t)
           .order('created_at', { ascending: false })
       ),
@@ -101,8 +108,13 @@ export async function GET(_req: Request, { params }: { params: Promise<{ tenant:
 
     const cobrosDe = Map.groupBy(cobros.rows, (c) => c.sale_id)
     const cuotasDe = Map.groupBy(cuotas.rows, (q) => q.sale_id)
-    const notaDe = new Map<string, NotaFila>()
-    for (const n of notas.rows) if (!notaDe.has(n.sale_id)) notaDe.set(n.sale_id, n)
+    const notasDe = Map.groupBy(
+      notas.rows.map((n) => ({
+        ...n,
+        quien: uno(n.users)?.full_name ?? (n.created_by ? 'Alguien' : 'Sistema'),
+      })),
+      (n) => n.sale_id
+    )
 
     const hoy = businessToday()
     const permitidos = contactIds ? new Set(contactIds) : null
@@ -116,7 +128,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ tenant:
         const plan = uno(v.payment_plans)
         const suyos = cobrosDe.get(v.id) ?? []
         const suyas = cuotasDe.get(v.id) ?? []
-        const nota = notaDe.get(v.id)
+        const suyasNotas = notasDe.get(v.id) ?? []
+        const nota = suyasNotas[0]
         const propia = veTodo || !!permitidos || v.closer_id === auth.userId || v.setter_id === auth.userId
         const cobradoPorMes: Record<string, number> = {}
         for (const c of suyos) {
@@ -156,10 +169,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ tenant:
               vencida: q.status === 'overdue' || (!!q.due_date && q.due_date < hoy),
             })),
           cobradoPorMes,
-          ultimoIntento:
-            nota && propia
-              ? { nota: nota.note, cuando: nota.created_at, quien: uno(nota.users)?.full_name ?? 'Alguien' }
-              : null,
+          ultimoIntento: nota && propia ? { nota: nota.note, cuando: nota.created_at, quien: nota.quien } : null,
+          revision: propia ? revisionVigente(suyasNotas) : null,
         }
       })
 

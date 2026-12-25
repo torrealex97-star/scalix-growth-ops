@@ -22,6 +22,7 @@ fallo que ya ocurrió. **Cuando el dueño corrija algo visual, se añade aquí e
 | Listas de personas en tabla como Contactos, no en tarjetas grandes                         | Las tarjetas salían «raras» y muy grandes         |
 | La fila entera se pulsa y abre la ficha con todo                                           | «Que pueda hacer clic y entrar en sus fichas»     |
 | Pocos botones: varias opciones van en un desplegable                                       | «En vez de tener tantos botones»                  |
+| Lo pendiente de decidir se revisa y se marca en su pantalla, no por chat ni en un Excel    | «Ya ahí en morosos poder marcar las opciones»     |
 | En el móvil, tan cómodo como una app instalada                                             | Petición de diciembre de 2026                     |
 | Sin funciones nuevas salvo las que él pida                                                 | Que lo que hay funcione como lo mejor del mercado |
 | La IA no inventa: cada afirmación lleva de dónde sale                                      | Análisis de chats, formularios y llamadas         |
