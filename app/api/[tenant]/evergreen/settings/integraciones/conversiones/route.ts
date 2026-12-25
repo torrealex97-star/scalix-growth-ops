@@ -14,6 +14,7 @@ import {
 } from '@/lib/conversiones/catalogo'
 import { destinosExtra, estadoConversiones } from '@/lib/conversiones/config'
 import { despacharConversion } from '@/lib/conversiones/despacho'
+import { leerTodas } from '@/lib/supabase/paginate'
 
 export const runtime = 'nodejs'
 
@@ -44,13 +45,15 @@ export async function GET(_req: Request, { params }: { params: Promise<{ tenant:
     auth: { autoRefreshToken: false, persistSession: false },
   })
   const desde = new Date(Date.now() - SIETE_DIAS_MS).toISOString()
-  const { data, error } = await sb
-    .from('delivery_attempts')
-    .select('destination, status')
-    .eq('tenant_id', auth.tenantId)
-    .in('destination', Object.values(DESTINO_ENTREGA))
-    .gte('sent_at', desde)
-    .limit(5000)
+  const { data, error } = await leerTodas(() =>
+    sb
+      .from('delivery_attempts')
+      .select('destination, status')
+      .eq('tenant_id', auth.tenantId)
+      .in('destination', Object.values(DESTINO_ENTREGA))
+      .gte('sent_at', desde)
+      .order('id')
+  )
 
   // Si el rastro no se puede leer se dice (`envios7d: null`); un fallo de lectura no es «0 envíos».
   const envios7d = error
@@ -69,12 +72,14 @@ export async function GET(_req: Request, { params }: { params: Promise<{ tenant:
       )
 
   // Registro del barrido (conversion_envios): por plataforma y estado, últimos 7 días. Si no se puede leer, null.
-  const registro = await sb
-    .from('conversion_envios')
-    .select('plataforma, estado')
-    .eq('tenant_id', auth.tenantId)
-    .gte('ultimo_intento', desde)
-    .limit(5000)
+  const registro = await leerTodas(() =>
+    sb
+      .from('conversion_envios')
+      .select('plataforma, estado')
+      .eq('tenant_id', auth.tenantId)
+      .gte('ultimo_intento', desde)
+      .order('id')
+  )
   const barrido7d = registro.error
     ? null
     : Object.fromEntries(

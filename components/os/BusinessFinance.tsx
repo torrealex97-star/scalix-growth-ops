@@ -3,8 +3,9 @@
 import { KPICard } from '@/components/os/DashboardKPICard'
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
+import { leerTodas } from '@/lib/supabase/paginate'
 import { mensajeDeCarga, primerError } from '@/lib/supabase/resultado'
-import { computeMonthlyPnl, FINANCE_QUERY_ROW_CAP, type MonthlyPnl } from '@/lib/finance/pnl'
+import { computeMonthlyPnl, type MonthlyPnl } from '@/lib/finance/pnl'
 import { metodoDePlan } from '@/lib/metrics/agregados'
 import { clasificarCobrosPorMes } from '@/lib/finance/nuevo-vs-recurrente'
 import { formatCurrency, formatPercent } from '@/lib/utils'
@@ -34,35 +35,33 @@ export function BusinessFinance({ tenantId, from, to }: { tenantId: string; from
       try {
         const db = createClient()
         const [sales, collections, refunds, expenses, commissions] = await Promise.all([
-          db
-            .from('sales')
-            .select('id, gross_amount, discount, sale_date, status, reservation_completed_at, payment_plans(method)', {
-              count: 'exact',
-            })
-            .eq('tenant_id', tenantId)
-            .range(0, FINANCE_QUERY_ROW_CAP),
-          db
-            .from('collections')
-            .select('id, sale_id, gross_amount, processing_fee, collected_at, status', { count: 'exact' })
-            .eq('tenant_id', tenantId)
-            .range(0, FINANCE_QUERY_ROW_CAP),
-          db
-            .from('refunds')
-            .select('gross_refund_amount, refund_date', { count: 'exact' })
-            .eq('tenant_id', tenantId)
-            .range(0, FINANCE_QUERY_ROW_CAP),
-          db
-            .from('expenses')
-            .select('amount, category, expense_date', { count: 'exact' })
-            .eq('tenant_id', tenantId)
-            .range(0, FINANCE_QUERY_ROW_CAP),
-          db
-            .from('commissions')
-            .select('commission_amount, direction, collection_id, liquidation_month, participant_type, status', {
-              count: 'exact',
-            })
-            .eq('tenant_id', tenantId)
-            .range(0, FINANCE_QUERY_ROW_CAP),
+          leerTodas(() =>
+            db
+              .from('sales')
+              .select('id, gross_amount, discount, sale_date, status, reservation_completed_at, payment_plans(method)')
+              .eq('tenant_id', tenantId)
+              .order('id')
+          ),
+          leerTodas(() =>
+            db
+              .from('collections')
+              .select('id, sale_id, gross_amount, processing_fee, collected_at, status')
+              .eq('tenant_id', tenantId)
+              .order('id')
+          ),
+          leerTodas(() =>
+            db.from('refunds').select('gross_refund_amount, refund_date').eq('tenant_id', tenantId).order('id')
+          ),
+          leerTodas(() =>
+            db.from('expenses').select('amount, category, expense_date').eq('tenant_id', tenantId).order('id')
+          ),
+          leerTodas(() =>
+            db
+              .from('commissions')
+              .select('commission_amount, direction, collection_id, liquidation_month, participant_type, status')
+              .eq('tenant_id', tenantId)
+              .order('id')
+          ),
         ])
         if (!active) return
         const failure = primerError(sales, collections, refunds, expenses, commissions)
@@ -70,12 +69,6 @@ export function BusinessFinance({ tenantId, from, to }: { tenantId: string; from
           setError(mensajeDeCarga('el resultado financiero', failure))
           return
         }
-        if (
-          [sales, collections, refunds, expenses, commissions].some(
-            (r) => r.count !== null && r.count > (r.data?.length ?? 0)
-          )
-        )
-          throw new Error('La consulta financiera está incompleta. No se muestra un resultado parcial.')
         const data = {
           sales: (sales.data || []).map((s) => ({ ...s, payment_plan_method: metodoDePlan(s) })),
           collections: collections.data || [],

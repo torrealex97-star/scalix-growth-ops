@@ -51,7 +51,8 @@ import {
 } from 'lucide-react'
 import { formatDateTime, formatDate, formatCurrency } from '@/lib/utils'
 import { toast } from 'sonner'
-import { SELECT_CITA } from '@/lib/appointments/columnas'
+import { SELECT_CITA, conFormulario } from '@/lib/appointments/columnas'
+import { leerTodas } from '@/lib/supabase/paginate'
 import type { AppointmentWithRelations, AppointmentStatus, User, Contact, Sale } from '@/lib/types/database'
 import { guessContactTimezone, DEFAULT_TIMEZONE, TIMEZONE_OPTIONS } from '@/lib/timezone'
 import {
@@ -428,7 +429,7 @@ export default function AppointmentsPage() {
 
         const page = await query.range(from, from + APPOINTMENTS_PAGE_SIZE - 1)
         if (page.error) return { data: null, error: page.error }
-        const batch = (page.data ?? []) as unknown as AppointmentWithRelations[]
+        const batch = (page.data ?? []).map(conFormulario)
         rows.push(...batch)
         if (batch.length < APPOINTMENTS_PAGE_SIZE) return { data: rows, error: null }
       }
@@ -454,21 +455,23 @@ export default function AppointmentsPage() {
     // Consulta auxiliar de ventas (pinta las citas con compra). Para un colaborador, acotada a SUS
     // contactos: sin esto, su navegador recibiría ventas de contactos ajenos y podría inferir los
     // importes del tenant entero (§17/§49 — también las fugas indirectas).
-    let salesQuery = supabase
-      .from('sales')
-      .select(
-        'id, contact_id, appointment_id, closer_id, setter_id, status, gross_amount, sale_date, reservation_completed_at, payment_plans(method)'
-      )
-      .eq('tenant_id', tenantId)
-    if (scopeColab.tipo === 'collaborator') {
-      const contactIdsVentas = await contactIdsDeScope(supabase, tenantId, scopeColab)
-      salesQuery = salesQuery.in('contact_id', contactIdsVentas ?? [])
-    }
+    const contactIdsVentas =
+      scopeColab.tipo === 'collaborator' ? ((await contactIdsDeScope(supabase, tenantId, scopeColab)) ?? []) : null
+    const leerVentas = () =>
+      leerTodas(() => {
+        const q = supabase
+          .from('sales')
+          .select(
+            'id, contact_id, appointment_id, closer_id, setter_id, status, gross_amount, sale_date, reservation_completed_at, payment_plans(method)'
+          )
+          .eq('tenant_id', tenantId)
+        return (contactIdsVentas ? q.in('contact_id', contactIdsVentas) : q).order('id')
+      })
 
     const [appRes, usersRes, salesRes, attributionRes, collaboratorProfilesRes] = await Promise.all([
       loadAllAppointments(),
       tenantUsersQuery(supabase, tenantId, '*, roles(key)').eq('is_active', true),
-      salesQuery,
+      leerVentas(),
       loadAllContactAttributions(),
       supabase.from('collaborator_profiles').select('id, name').eq('tenant_id', tenantId),
     ])
@@ -575,7 +578,7 @@ export default function AppointmentsPage() {
         toast.error('No se pudo abrir esa cita', { description: error?.message })
         return
       }
-      setSelectedAppointment(data as unknown as AppointmentWithRelations)
+      setSelectedAppointment(conFormulario(data))
       setSheetOpen(true)
     })()
     return () => {

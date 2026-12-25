@@ -7,6 +7,7 @@ import { usuariosColaboradoresActivos } from '@/lib/collaborators/scope'
 import { fetchStripeFeesForReferences } from '@/lib/finance/stripeFees'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import type { Collection, Sale, CommissionRule, InsertCommission } from '@/lib/types/database'
+import { leerTodas } from '@/lib/supabase/paginate'
 
 type Role = 'setter' | 'closer'
 
@@ -63,13 +64,15 @@ export async function saleNeedsCommissionReview(
 // para que, si un cliente devuelve y el rep baja de tramo, el % se recalcule a la baja.
 export async function repNetCash(sb: SupabaseClient, tenantId: string, repId: string, role: Role): Promise<number> {
   const col = role === 'setter' ? 'setter_id' : 'closer_id'
-  const { data: colls, error: collsError } = await sb
-    .from('collections')
-    .select(`gross_amount, sales!inner(${col})`)
-    .eq('tenant_id', tenantId)
-    .eq('status', 'collected')
-    .eq(`sales.${col}`, repId)
-    .limit(10000)
+  const { data: colls, error: collsError } = await leerTodas(() =>
+    sb
+      .from('collections')
+      .select(`gross_amount, sales!inner(${col})`)
+      .eq('tenant_id', tenantId)
+      .eq('status', 'collected')
+      .eq(`sales.${col}`, repId)
+      .order('id')
+  )
   // Fail ruidoso: un error silenciado aquí se leería como "0 cobros" y bajaría al rep de tramo sin
   // que nadie lo note — exactamente lo que le pasó a `commission_rules` sin tenant_id (ver cabecera).
   if (collsError) throw new Error(`No se pudo leer el cash collected de ${repId} (${role}): ${collsError.message}`)
@@ -77,16 +80,18 @@ export async function repNetCash(sb: SupabaseClient, tenantId: string, repId: st
     (s: number, c: { gross_amount: number | string }) => s + Number(c.gross_amount || 0),
     0
   )
-  const { data: refs, error: refsError } = await sb
-    .from('refunds')
-    .select(`gross_refund_amount, sales!inner(${col})`)
-    .eq('tenant_id', tenantId)
-    .eq(`sales.${col}`, repId)
-    // SOLO refunds procesados descuentan del cash del rep (misma regla que el cash canónico):
-    // 'pending' no es dinero devuelto y 'rejected' se denegó — contarlos bajaría artificialmente
-    // el cash del rep, recalcularía sus tramos y podría hundir % de comisiones no liquidadas.
-    .eq('status', 'processed')
-    .limit(10000)
+  const { data: refs, error: refsError } = await leerTodas(() =>
+    sb
+      .from('refunds')
+      .select(`gross_refund_amount, sales!inner(${col})`)
+      .eq('tenant_id', tenantId)
+      .eq(`sales.${col}`, repId)
+      // SOLO refunds procesados descuentan del cash del rep (misma regla que el cash canónico):
+      // 'pending' no es dinero devuelto y 'rejected' se denegó — contarlos bajaría artificialmente
+      // el cash del rep, recalcularía sus tramos y podría hundir % de comisiones no liquidadas.
+      .eq('status', 'processed')
+      .order('id')
+  )
   if (refsError) throw new Error(`No se pudieron leer las devoluciones de ${repId} (${role}): ${refsError.message}`)
   const refunded = (refs ?? []).reduce(
     (s: number, r: { gross_refund_amount: number | string }) => s + Number(r.gross_refund_amount || 0),

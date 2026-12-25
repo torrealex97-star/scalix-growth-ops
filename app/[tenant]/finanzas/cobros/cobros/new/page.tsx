@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import { leerTodas } from '@/lib/supabase/paginate'
 import { BuscarVenta, VentaElegida } from '@/components/sales/BuscarVenta'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -91,12 +92,15 @@ export default function NewCollectionPage() {
       const acc: Record<string, number> = {}
       await Promise.all(
         reps.map(async (repId) => {
-          const { data } = await supabase
-            .from('collections')
-            .select('commissionable_amount, sales!inner(setter_id, closer_id)')
-            .or(`setter_id.eq.${repId},closer_id.eq.${repId}`, { foreignTable: 'sales' })
-            .eq('status', 'collected')
-            .eq('tenant_id', tenantId)
+          const { data } = await leerTodas(() =>
+            supabase
+              .from('collections')
+              .select('commissionable_amount, sales!inner(setter_id, closer_id)')
+              .or(`setter_id.eq.${repId},closer_id.eq.${repId}`, { foreignTable: 'sales' })
+              .eq('status', 'collected')
+              .eq('tenant_id', tenantId)
+              .order('id')
+          )
           acc[repId] = (data ?? []).reduce(
             (s, c: { commissionable_amount: number | string }) => s + Number(c.commissionable_amount || 0),
             0

@@ -1,6 +1,7 @@
 'use client'
 
 import { businessToday } from '@/lib/dates/business'
+import { leerTodas } from '@/lib/supabase/paginate'
 import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { createClient } from '@/lib/supabase/client'
@@ -20,7 +21,6 @@ import { cuentaComoVenta } from '@/lib/analytics'
 import { metodoDePlan } from '@/lib/metrics/agregados'
 import { formatCurrency, formatNumber, formatPercent } from '@/lib/utils'
 import { promedioPrimerPago } from '@/lib/finance/nuevo-vs-recurrente'
-import { FINANCE_QUERY_ROW_CAP } from '@/lib/finance/pnl'
 import {
   buildChannelRows,
   buildSalesOverview,
@@ -367,64 +367,82 @@ export default function UnitEconomicsPage() {
       const supabase = createClient()
       const [campRes, salesRes, collRes, stripeRes, contactsRes, apptRes, dailyRes, fathomRes, targetsRes, refundsRes] =
         await Promise.all([
-          supabase
-            .from('campaigns')
-            .select('id, channel, adspend, leads_generated, impressions, clicks, account_id')
-            .eq('tenant_id', tenantId)
-            .abortSignal(cancelar.signal)
-            .range(0, FINANCE_QUERY_ROW_CAP),
-          supabase
-            .from('sales')
-            .select('id, gross_amount, status, contact_id, sale_date, reservation_completed_at, payment_plans(method)')
-            .eq('tenant_id', tenantId)
-            .abortSignal(cancelar.signal)
-            .range(0, FINANCE_QUERY_ROW_CAP),
-          supabase
-            .from('collections')
-            .select('id, sale_id, gross_amount, collected_at, status, payment_reference')
-            .eq('tenant_id', tenantId)
-            .abortSignal(cancelar.signal)
-            .range(0, FINANCE_QUERY_ROW_CAP),
+          leerTodas(() =>
+            supabase
+              .from('campaigns')
+              .select('id, channel, adspend, leads_generated, impressions, clicks, account_id')
+              .eq('tenant_id', tenantId)
+              .abortSignal(cancelar.signal)
+              .order('id')
+          ),
+          leerTodas(() =>
+            supabase
+              .from('sales')
+              .select(
+                'id, gross_amount, status, contact_id, sale_date, reservation_completed_at, payment_plans(method)'
+              )
+              .eq('tenant_id', tenantId)
+              .abortSignal(cancelar.signal)
+              .order('id')
+          ),
+          leerTodas(() =>
+            supabase
+              .from('collections')
+              .select('id, sale_id, gross_amount, collected_at, status, payment_reference')
+              .eq('tenant_id', tenantId)
+              .abortSignal(cancelar.signal)
+              .order('id')
+          ),
           // Fuente PRIMARIA del cash (§2): espejo de pagos de Stripe (succeeded, neto de su
           // refunded_amount). Sin filas el merge resuelve por collections — y el desglose por
           // fuente lo deja visible en vez de suponer que Stripe está al día.
-          supabase
-            .from('stripe_payments')
-            .select(
-              'payment_id, charge_id, amount, refunded_amount, refunded_at, currency, fx_rate_to_eur, status, paid_at, customer_email'
-            )
-            .eq('tenant_id', tenantId)
-            .abortSignal(cancelar.signal)
-            .range(0, FINANCE_QUERY_ROW_CAP),
+          leerTodas(() =>
+            supabase
+              .from('stripe_payments')
+              .select(
+                'payment_id, charge_id, amount, refunded_amount, refunded_at, currency, fx_rate_to_eur, status, paid_at, customer_email'
+              )
+              .eq('tenant_id', tenantId)
+              .abortSignal(cancelar.signal)
+              .order('payment_id')
+          ),
           // email/phone entran para la consolidación canónica de leads (dedup por persona, §6/§17).
-          supabase
-            .from('contacts')
-            .select('id, campaign_id, created_at, first_seen_at, email, phone')
-            .eq('tenant_id', tenantId)
-            .abortSignal(cancelar.signal)
-            .range(0, FINANCE_QUERY_ROW_CAP),
-          supabase
-            .from('appointments')
-            .select('id, contact_id, status, appointment_datetime, pipe_value, offered, result')
-            .eq('tenant_id', tenantId)
-            .abortSignal(cancelar.signal)
-            .range(0, FINANCE_QUERY_ROW_CAP),
+          leerTodas(() =>
+            supabase
+              .from('contacts')
+              .select('id, campaign_id, created_at, first_seen_at, email, phone')
+              .eq('tenant_id', tenantId)
+              .abortSignal(cancelar.signal)
+              .order('id')
+          ),
+          leerTodas(() =>
+            supabase
+              .from('appointments')
+              .select('id, contact_id, status, appointment_datetime, pipe_value, offered, result')
+              .eq('tenant_id', tenantId)
+              .abortSignal(cancelar.signal)
+              .order('id')
+          ),
           // La serie DIARIA es lo que permite filtrar por periodo. El aviso que había aquí decía que no
           // se podía porque `campaigns.adspend` es un acumulado — cierto, pero `campaign_daily` existe
           // y tiene el gasto por día y campaña.
-          supabase
-            .from('campaign_daily')
-            .select('campaign_id, date, spend, impressions, clicks, leads, account_id')
-            .eq('tenant_id', tenantId)
-            .abortSignal(cancelar.signal)
-            .range(0, FINANCE_QUERY_ROW_CAP),
-          supabase
-            .from('fathom_match_review')
-            .select('meeting_started_at, invitee_email')
-            .eq('tenant_id', tenantId)
-            .eq('status', 'pendiente')
-            .abortSignal(cancelar.signal)
-            .range(0, FINANCE_QUERY_ROW_CAP),
+          leerTodas(() =>
+            supabase
+              .from('campaign_daily')
+              .select('campaign_id, date, spend, impressions, clicks, leads, account_id')
+              .eq('tenant_id', tenantId)
+              .abortSignal(cancelar.signal)
+              .order('id')
+          ),
+          leerTodas(() =>
+            supabase
+              .from('fathom_match_review')
+              .select('meeting_started_at, invitee_email')
+              .eq('tenant_id', tenantId)
+              .eq('status', 'pendiente')
+              .abortSignal(cancelar.signal)
+              .order('id')
+          ),
           supabase
             .from('targets')
             .select('id, metric_key, scope_type, is_active, period_type, period_start, period_end, target_value')
@@ -432,12 +450,14 @@ export default function UnitEconomicsPage() {
             .abortSignal(cancelar.signal)
             .eq('scope_type', 'company'),
           // Devoluciones de cobros internos: sin ellas el ROAS contaría dinero ya devuelto.
-          supabase
-            .from('refunds')
-            .select('collection_id, refund_date, gross_refund_amount, status')
-            .eq('tenant_id', tenantId)
-            .abortSignal(cancelar.signal)
-            .range(0, FINANCE_QUERY_ROW_CAP),
+          leerTodas(() =>
+            supabase
+              .from('refunds')
+              .select('collection_id, refund_date, gross_refund_amount, status')
+              .eq('tenant_id', tenantId)
+              .abortSignal(cancelar.signal)
+              .order('id')
+          ),
         ])
       if (!mounted) return
       const fallo = primerError(

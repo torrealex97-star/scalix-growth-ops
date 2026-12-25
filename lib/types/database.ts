@@ -385,8 +385,14 @@ export type AffiliateProgramSettings = {
   updated_at: string
 }
 
+/** Lo que las listas de citas piden del contacto (`SELECT_CITA`). */
+export type ContactoDeCita = Pick<
+  Contact,
+  'id' | 'full_name' | 'email' | 'phone' | 'country' | 'instagram' | 'lead_status' | 'set_source' | 'campaign_id'
+>
+
 export type AppointmentWithRelations = Appointment & {
-  contacts: Contact
+  contacts: ContactoDeCita
   setter: User | null
   closer: User | null
 }

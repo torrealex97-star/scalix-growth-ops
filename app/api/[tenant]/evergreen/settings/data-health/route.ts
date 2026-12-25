@@ -14,6 +14,7 @@ import { eventosStripe, ultimoEventoEnAudit, type ActaAudit, type RawStripe } fr
 import { lastRunsByJob } from '@/lib/integrations/sync-runs'
 import { cuentaComoVenta } from '@/lib/analytics'
 import { metodoDePlan } from '@/lib/metrics/agregados'
+import { leerTodas } from '@/lib/supabase/paginate'
 
 /** Tope de la lectura de cobros no elegibles: si se alcanza la lectura es parcial y el control dice «no se pudo comprobar». */
 const LIMITE_COBROS_NO_ELEGIBLES = 5000
@@ -66,29 +67,41 @@ export async function GET(_request: Request, { params }: { params: Promise<{ ten
     })
     const cfg = await getTenantConfigWithFallback(auth.tenantId, true)
     const [contactsResult, appointmentsResult, campaignsResult, instagramResult, eventsResult] = await Promise.all([
-      sb
-        .from('contacts')
-        .select('id,email,phone,ghl_contact_id,lead_channel,merged_into,updated_at')
-        .eq('tenant_id', auth.tenantId)
-        .limit(10000),
-      sb
-        .from('appointments')
-        .select(
-          'id,contact_id,external_source,external_id,appointment_datetime,recording_url,transcript,ai_summary,updated_at'
-        )
-        .eq('tenant_id', auth.tenantId)
-        .limit(10000),
+      leerTodas(() =>
+        sb
+          .from('contacts')
+          .select('id,email,phone,ghl_contact_id,lead_channel,merged_into,updated_at')
+          .eq('tenant_id', auth.tenantId)
+          .order('id')
+      ),
+      leerTodas(() =>
+        sb
+          .from('appointments')
+          .select(
+            'id,contact_id,external_source,external_id,appointment_datetime,recording_url,transcript,ai_summary,updated_at'
+          )
+          .eq('tenant_id', auth.tenantId)
+          .order('id')
+      ),
       // `name` entra porque el control de atribución compara por NOMBRE contra utm_campaign: sin
       // seleccionarlo, `c.name` era undefined y NINGUNA campaña podía reconocerse como atribuida,
       // así que el control inventaba huecos de atribución que no existían (auditoría F17).
+      leerTodas(() =>
+        sb
+          .from('campaigns')
+          .select('id,name,synced_at')
+          .eq('tenant_id', auth.tenantId)
+          .eq('provider', 'meta')
+          .order('id')
+      ),
+      leerTodas(() => sb.from('ig_media').select('id,synced_at').eq('tenant_id', auth.tenantId).order('id')),
+      // Solo cuántos hay y cuándo llegó el último: son decenas de miles y no se descargan.
       sb
-        .from('campaigns')
-        .select('id,name,synced_at')
+        .from('canonical_events')
+        .select('id,received_at', { count: 'exact' })
         .eq('tenant_id', auth.tenantId)
-        .eq('provider', 'meta')
-        .limit(10000),
-      sb.from('ig_media').select('id,synced_at').eq('tenant_id', auth.tenantId).limit(10000),
-      sb.from('canonical_events').select('id,received_at').eq('tenant_id', auth.tenantId).limit(10000),
+        .order('received_at', { ascending: false })
+        .limit(1),
     ])
     const queryError = [contactsResult, appointmentsResult, campaignsResult, instagramResult, eventsResult].find(
       (result) => result.error
@@ -109,23 +122,39 @@ export async function GET(_request: Request, { params }: { params: Promise<{ ten
       cobrosResult,
       cobrosNoElegiblesResult,
     ] = await Promise.all([
-      sb
-        .from('sales')
-        // Para `salesWithoutSetter` abajo: solo cuenta como venta real lo que cuentaComoVenta()
-        // acepta (D8 de MONEY.md — una reserva sin completar no es venta ni comisiona).
-        .select('id,contact_id,status,setter_id,reservation_completed_at,payment_plans(method)')
-        .eq('tenant_id', auth.tenantId)
-        .limit(10000),
-      sb.from('stripe_customers').select('id,contact_id').eq('tenant_id', auth.tenantId).limit(10000),
-      sb.from('contact_attributions').select('utm_campaign').eq('tenant_id', auth.tenantId).limit(10000),
-      sb.from('campaigns').select('account_id').eq('tenant_id', auth.tenantId).eq('provider', 'meta').limit(10000),
-      sb.from('stripe_payments').select('payment_id,charge_id,status').eq('tenant_id', auth.tenantId).limit(10000),
-      sb
-        .from('collections')
-        .select('payment_reference')
-        .eq('tenant_id', auth.tenantId)
-        .not('payment_reference', 'is', null)
-        .limit(10000),
+      leerTodas(() =>
+        sb
+          .from('sales')
+          // Para `salesWithoutSetter` abajo: solo cuenta como venta real lo que cuentaComoVenta()
+          // acepta (D8 de MONEY.md — una reserva sin completar no es venta ni comisiona).
+          .select('id,contact_id,status,setter_id,reservation_completed_at,payment_plans(method)')
+          .eq('tenant_id', auth.tenantId)
+          .order('id')
+      ),
+      leerTodas(() =>
+        sb.from('stripe_customers').select('id,contact_id').eq('tenant_id', auth.tenantId).order('stripe_customer_id')
+      ),
+      leerTodas(() =>
+        sb.from('contact_attributions').select('utm_campaign').eq('tenant_id', auth.tenantId).order('id')
+      ),
+      leerTodas(() =>
+        sb.from('campaigns').select('account_id').eq('tenant_id', auth.tenantId).eq('provider', 'meta').order('id')
+      ),
+      leerTodas(() =>
+        sb
+          .from('stripe_payments')
+          .select('payment_id,charge_id,status')
+          .eq('tenant_id', auth.tenantId)
+          .order('payment_id')
+      ),
+      leerTodas(() =>
+        sb
+          .from('collections')
+          .select('payment_reference')
+          .eq('tenant_id', auth.tenantId)
+          .not('payment_reference', 'is', null)
+          .order('id')
+      ),
       // Cobros cobrados que no comisionan y no están en revisión (control `cobro_sin_comision_visible`).
       sb
         .from('collections')
@@ -141,7 +170,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ ten
     ])
 
     // EVIDENCIA DE RECEPCIÓN REAL de los webhooks entrantes. A diferencia de la lectura masiva de
-    // arriba (limite 10000), son queries acotadas y ordenadas: el dato que hace falta es UNA fecha
+    // arriba, son queries acotadas y ordenadas: el dato que hace falta es UNA fecha
     // por webhook, no el histórico. Un fallo NO aborta: sin la fecha, su control dirá "no se pudo
     // comprobar" (desconocido) y el resto de la pantalla sigue informando.
     //  · GHL y Stripe: sobre en `raw_events` (GHL escribe desde F1; Stripe escribe TODO, incluidos
@@ -363,7 +392,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ ten
           'tracking',
           'Tracking canónico',
           Boolean(cfg.TRACKING_INGEST_KEY),
-          events.length,
+          eventsResult.count ?? 0,
           latest(events, 'received_at')
         ),
       ],

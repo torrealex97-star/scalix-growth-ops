@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { findDuplicateContactGroups, findDuplicateAppointmentGroups } from '@/lib/data-health'
+import { leerTodas } from '@/lib/supabase/paginate'
 
 export const runtime = 'nodejs'
 
@@ -29,17 +30,21 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ ten
 
     const sb = svc()
     const [contactsRes, appointmentsRes] = await Promise.all([
-      sb
-        .from('contacts')
-        .select('id,full_name,email,phone,created_at')
-        .eq('tenant_id', auth.tenantId)
-        .is('merged_into', null)
-        .limit(10000),
-      sb
-        .from('appointments')
-        .select('id,external_source,external_id,appointment_datetime,created_at')
-        .eq('tenant_id', auth.tenantId)
-        .limit(10000),
+      leerTodas(() =>
+        sb
+          .from('contacts')
+          .select('id,full_name,email,phone,created_at')
+          .eq('tenant_id', auth.tenantId)
+          .is('merged_into', null)
+          .order('id')
+      ),
+      leerTodas(() =>
+        sb
+          .from('appointments')
+          .select('id,external_source,external_id,appointment_datetime,created_at')
+          .eq('tenant_id', auth.tenantId)
+          .order('id')
+      ),
     ])
     if (contactsRes.error) return NextResponse.json({ error: contactsRes.error.message }, { status: 500 })
     if (appointmentsRes.error) return NextResponse.json({ error: appointmentsRes.error.message }, { status: 500 })

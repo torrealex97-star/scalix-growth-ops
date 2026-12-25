@@ -4,6 +4,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
+import { leerTodas } from '@/lib/supabase/paginate'
 import { ClipboardCopy } from 'lucide-react'
 import { toast } from 'sonner'
 import { formatCurrency, formatDate } from '@/lib/utils'
@@ -34,12 +35,15 @@ export default function FacturasPage() {
   const load = useCallback(async () => {
     setLoading(true)
     const supabase = createClient()
-    const { data, error } = await supabase
-      .from('expenses')
-      .select('*')
-      .eq('tenant_id', tenantId)
-      .not('invoice_url', 'is', null)
-      .order('expense_date', { ascending: false })
+    const { data, error } = await leerTodas(() =>
+      supabase
+        .from('expenses')
+        .select('*')
+        .eq('tenant_id', tenantId)
+        .not('invoice_url', 'is', null)
+        .order('expense_date', { ascending: false })
+        .order('id')
+    )
     // Un fallo de lectura no es «no hay facturas»: se dice y no se pinta la lista a cero.
     setFallo(error ? error.message : null)
     setItems((data as Factura[]) || [])

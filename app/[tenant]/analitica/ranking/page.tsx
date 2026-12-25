@@ -5,6 +5,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 
 import { useEffect, useMemo, useState } from 'react'
 import { useTenantId } from '@/lib/tenant-context'
+import { leerTodas } from '@/lib/supabase/paginate'
 import { metodoDePlan } from '@/lib/metrics/agregados'
 import { canonicalizeAppointments } from '@/lib/canonical/dedup'
 import { createClient } from '@/lib/supabase/client'
@@ -148,57 +149,60 @@ export default function PipelinePage() {
       setLoadError(false)
       const supabase = createClient()
       const [contactsRes, apptRes, salesRes, collectionsRes, usersRes, usersRolesRes, targetsRes] = await Promise.all([
-        supabase
-          .from('contacts')
-          .select('id, created_at, first_seen_at, first_contact_at, lead_status', { count: 'exact' })
-          .eq('tenant_id', tenantId)
-          .range(0, 49999),
-        supabase
-          .from('appointments')
-          .select(
-            'id, status, result, offered, setter_id, closer_id, triager_id, cold_caller_id, appointment_datetime, contact_id',
-            { count: 'exact' }
-          )
-          .eq('tenant_id', tenantId)
-          .range(0, 49999),
-        supabase
-          .from('sales')
-          .select(
-            'id, gross_amount, status, sale_date, closer_id, setter_id, contact_id, reservation_completed_at, payment_plans(method)',
-            { count: 'exact' }
-          )
-          .eq('tenant_id', tenantId)
-          .range(0, 49999),
-        supabase
-          .from('collections')
-          .select('sale_id, gross_amount, collected_at, status', { count: 'exact' })
-          .eq('tenant_id', tenantId)
-          .range(0, 49999),
-        supabase
-          .from('users')
-          .select('id, full_name, tenant_members!inner(tenant_id)', { count: 'exact' })
-          .eq('tenant_members.tenant_id', tenantId)
-          .range(0, 49999)
-          .eq('is_active', true),
-        supabase
-          .from('users')
-          .select('id, full_name, roles(key), tenant_members!inner(tenant_id)', { count: 'exact' })
-          .eq('tenant_members.tenant_id', tenantId)
-          .range(0, 49999)
-          .eq('is_active', true),
-        supabase
-          .from('targets')
-          .select('*', { count: 'exact' })
-          .eq('tenant_id', tenantId)
-          .eq('is_active', true)
-          .range(0, 49999),
+        leerTodas(() =>
+          supabase
+            .from('contacts')
+            .select('id, created_at, first_seen_at, first_contact_at, lead_status')
+            .eq('tenant_id', tenantId)
+            .order('id')
+        ),
+        leerTodas(() =>
+          supabase
+            .from('appointments')
+            .select(
+              'id, status, result, offered, setter_id, closer_id, triager_id, cold_caller_id, appointment_datetime, contact_id'
+            )
+            .eq('tenant_id', tenantId)
+            .order('id')
+        ),
+        leerTodas(() =>
+          supabase
+            .from('sales')
+            .select(
+              'id, gross_amount, status, sale_date, closer_id, setter_id, contact_id, reservation_completed_at, payment_plans(method)'
+            )
+            .eq('tenant_id', tenantId)
+            .order('id')
+        ),
+        leerTodas(() =>
+          supabase
+            .from('collections')
+            .select('sale_id, gross_amount, collected_at, status')
+            .eq('tenant_id', tenantId)
+            .order('id')
+        ),
+        leerTodas(() =>
+          supabase
+            .from('users')
+            .select('id, full_name, tenant_members!inner(tenant_id)')
+            .eq('tenant_members.tenant_id', tenantId)
+            .eq('is_active', true)
+            .order('id')
+        ),
+        leerTodas(() =>
+          supabase
+            .from('users')
+            .select('id, full_name, roles(key), tenant_members!inner(tenant_id)')
+            .eq('tenant_members.tenant_id', tenantId)
+            .eq('is_active', true)
+            .order('id')
+        ),
+        leerTodas(() =>
+          supabase.from('targets').select('*').eq('tenant_id', tenantId).eq('is_active', true).order('id')
+        ),
       ])
       if (!mounted) return
-      if (
-        [contactsRes, apptRes, salesRes, collectionsRes, usersRes, usersRolesRes, targetsRes].some(
-          (r) => r.error || (r.count ?? 0) > (r.data?.length ?? 0)
-        )
-      ) {
+      if ([contactsRes, apptRes, salesRes, collectionsRes, usersRes, usersRolesRes, targetsRes].some((r) => r.error)) {
         setLoadError(true)
         setLoading(false)
         return

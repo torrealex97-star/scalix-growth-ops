@@ -4,8 +4,7 @@
 // Supabase) y NO avisa de que ha recortado: la consulta responde `ok` con las primeras 1.000. Una
 // suma sobre eso —gasto de campañas, cash collected, comisiones del mes— da un número más pequeño
 // que el real y con toda la pinta de ser correcto. Es el fallo silencioso más caro de esta base de
-// datos, y ya se arregló a mano en las pantallas de Finanzas con `.range(0, CAP)`; esto lo hace
-// bien (recorre TODAS las páginas) y en un solo sitio.
+// datos. Aquí se recorren TODAS las páginas, en un solo sitio.
 //
 // El tipo es estructural a propósito: encaja con cualquier query builder de supabase-js sin
 // arrastrar sus genéricos.
@@ -44,4 +43,19 @@ export async function fetchAllRows<T>(
     if (batch.length < pageSize) return { rows, error: null, truncated: false }
   }
   return { rows, error: null, truncated: true }
+}
+
+/**
+ * `fetchAllRows` con la forma `{ data, error }` de supabase-js, para usarla dentro de un `Promise.all`.
+ *
+ * Sustituye a `.range(0, 49999)`: pedir 50.000 filas NO salta el tope de 1.000 del servidor, solo lo esconde. `make` tiene
+ * que ordenar por una columna única. Si se llega al tope de páginas es un ERROR, no un dato corto con pinta de correcto.
+ */
+export async function leerTodas<T>(
+  make: () => RangeQuery<T>
+): Promise<{ data: T[] | null; error: { message: string } | null }> {
+  const { rows, error, truncated } = await fetchAllRows(make)
+  if (error) return { data: null, error: { message: error } }
+  if (truncated) return { data: null, error: { message: 'Hay más datos de los que se pueden leer de una vez' } }
+  return { data: rows, error: null }
 }

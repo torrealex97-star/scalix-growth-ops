@@ -13,9 +13,9 @@ import type {
 import { leerSuscripciones } from '@/lib/finance/stripeSubscriptions'
 import { leerVentasCerradas } from '@/lib/payments/ventas-cerradas'
 import { getTenantConfigWithFallback } from '@/lib/config'
+import { leerTodas } from '@/lib/supabase/paginate'
 
 const DIAS = 120
-const LIMITE = 3000
 
 export async function cargarAuditoria(
   sb: SupabaseClient,
@@ -23,31 +23,39 @@ export async function cargarAuditoria(
 ): Promise<{ hallazgos: Hallazgo[]; truncado: boolean; avisos: string[] }> {
   const desde = new Date(Date.now() - DIAS * 86400000).toISOString()
   const [cobros, pagos, cuotas, ventas, refunds, ventasCerradas] = await Promise.all([
-    sb
-      .from('collections')
-      .select('id,sale_id,gross_amount,collected_at,status,payment_reference,processing_fee')
-      .eq('tenant_id', t)
-      .gte('collected_at', desde)
-      .limit(LIMITE),
-    sb
-      .from('stripe_payments')
-      .select('payment_id,charge_id,customer_email,amount,refunded_amount,stripe_fee,status,paid_at')
-      .eq('tenant_id', t)
-      .gte('paid_at', desde)
-      .limit(LIMITE),
-    sb
-      .from('sale_expected_installments')
-      .select('id,sale_id,due_date,expected_gross_amount,status')
-      .eq('tenant_id', t)
-      .in('status', ['pending', 'overdue'])
-      .limit(LIMITE),
-    sb
-      .from('sales')
-      .select('id,contact_id,status,gross_amount,created_at,payment_plans(method)')
-      .eq('tenant_id', t)
-      .eq('status', 'active')
-      .limit(LIMITE),
-    sb.from('refunds').select('collection_id').eq('tenant_id', t).limit(LIMITE),
+    leerTodas(() =>
+      sb
+        .from('collections')
+        .select('id,sale_id,gross_amount,collected_at,status,payment_reference,processing_fee')
+        .eq('tenant_id', t)
+        .gte('collected_at', desde)
+        .order('id')
+    ),
+    leerTodas(() =>
+      sb
+        .from('stripe_payments')
+        .select('payment_id,charge_id,customer_email,amount,refunded_amount,stripe_fee,status,paid_at')
+        .eq('tenant_id', t)
+        .gte('paid_at', desde)
+        .order('payment_id')
+    ),
+    leerTodas(() =>
+      sb
+        .from('sale_expected_installments')
+        .select('id,sale_id,due_date,expected_gross_amount,status')
+        .eq('tenant_id', t)
+        .in('status', ['pending', 'overdue'])
+        .order('id')
+    ),
+    leerTodas(() =>
+      sb
+        .from('sales')
+        .select('id,contact_id,status,gross_amount,created_at,payment_plans(method)')
+        .eq('tenant_id', t)
+        .eq('status', 'active')
+        .order('id')
+    ),
+    leerTodas(() => sb.from('refunds').select('collection_id').eq('tenant_id', t).order('id')),
     leerVentasCerradas(sb, t),
   ])
   const error = [cobros, pagos, cuotas, ventas, refunds].find((r) => r.error)?.error
@@ -109,6 +117,6 @@ export async function cargarAuditoria(
     }),
     refundCobroIds: new Set((refunds.data ?? []).map((r) => r.collection_id as string)),
   })
-  const truncado = [cobros, pagos, cuotas, ventas].some((r) => (r.data?.length ?? 0) >= LIMITE)
-  return { hallazgos, truncado, avisos }
+  // Si no cabe todo, `leerTodas` da error arriba: aquí ya no hay lectura a medias.
+  return { hallazgos, truncado: false, avisos }
 }

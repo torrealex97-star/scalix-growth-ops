@@ -4,6 +4,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createClient } from '@/lib/supabase/client'
+import { leerTodas } from '@/lib/supabase/paginate'
 import { activeUserNamesQuery } from '@/lib/users'
 import { Download, Plus, Sparkles, X } from 'lucide-react'
 import { toast } from 'sonner'
@@ -249,7 +250,14 @@ export default function ExpensesPage() {
     setLoading(true)
     const supabase = createClient()
     const [eRes, uRes] = await Promise.all([
-      supabase.from('expenses').select('*').eq('tenant_id', tenantId).order('expense_date', { ascending: false }),
+      leerTodas(() =>
+        supabase
+          .from('expenses')
+          .select('*')
+          .eq('tenant_id', tenantId)
+          .order('expense_date', { ascending: false })
+          .order('id')
+      ),
       activeUserNamesQuery(supabase, tenantId),
     ])
     // Sin esto, un fallo de RLS al cargar gastos dejaba la pantalla vacía en silencio,

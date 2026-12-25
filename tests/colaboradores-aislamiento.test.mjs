@@ -62,7 +62,11 @@ test('ventas y pagos llevan el scope; la venta auxiliar de agendas también', ()
   const agendas = sinComentarios(leer('app/[tenant]/crm/agendas/page.tsx'))
   // La consulta que pinta las citas con compra: sin scope, el navegador del colaborador recibiría
   // ventas de contactos ajenos (fuga indirecta §17/§49).
-  assert.match(agendas, /salesQuery = salesQuery\.in\('contact_id', contactIdsVentas \?\? \[\]\)/)
+  assert.match(
+    agendas,
+    /=== 'collaborator' \? \(\(await contactIdsDeScope\(supabase, tenantId, scopeColab\)\) \?\? \[\]\) : null/
+  )
+  assert.match(agendas, /contactIdsVentas \? q\.in\('contact_id', contactIdsVentas\) : q/)
 })
 
 // --------------------------------------------------------------------------------------------

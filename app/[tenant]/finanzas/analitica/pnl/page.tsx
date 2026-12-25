@@ -4,11 +4,12 @@ import { Skeleton } from '@/components/ui/skeleton'
 
 import { useEffect, useMemo, useState } from 'react'
 import { useTenantId } from '@/lib/tenant-context'
+import { leerTodas } from '@/lib/supabase/paginate'
 import { createClient } from '@/lib/supabase/client'
 import { lastNMonths, monthLabel } from '@/lib/analytics'
 import { metodoDePlan } from '@/lib/metrics/agregados'
 import { cn, formatCurrency, formatPercent } from '@/lib/utils'
-import { computeMonthlyPnl, FINANCE_QUERY_ROW_CAP } from '@/lib/finance/pnl'
+import { computeMonthlyPnl } from '@/lib/finance/pnl'
 
 type SaleRow = {
   gross_amount: number | string
@@ -114,33 +115,43 @@ export default function PnlPage() {
       setLoading(true)
       const supabase = createClient()
       const [salesRes, collRes, refundsRes, expensesRes, commissionsRes] = await Promise.all([
-        supabase
-          .from('sales')
-          // reservation_completed_at + payment_plans(method): sin ellos una reserva abierta es
-          // indistinguible de una venta y vuelve a contarse como facturación (MONEY D8, F03).
-          .select('gross_amount, discount, status, sale_date, reservation_completed_at, payment_plans(method)')
-          .eq('tenant_id', tenantId)
-          .range(0, FINANCE_QUERY_ROW_CAP),
-        supabase
-          .from('collections')
-          .select('id, gross_amount, processing_fee, collected_at, status')
-          .eq('tenant_id', tenantId)
-          .range(0, FINANCE_QUERY_ROW_CAP),
-        supabase
-          .from('refunds')
-          .select('gross_refund_amount, refund_date, status')
-          .eq('tenant_id', tenantId)
-          .range(0, FINANCE_QUERY_ROW_CAP),
-        supabase
-          .from('expenses')
-          .select('amount, category, expense_date, status')
-          .eq('tenant_id', tenantId)
-          .range(0, FINANCE_QUERY_ROW_CAP),
-        supabase
-          .from('commissions')
-          .select('commission_amount, direction, collection_id, liquidation_month, status')
-          .eq('tenant_id', tenantId)
-          .range(0, FINANCE_QUERY_ROW_CAP),
+        leerTodas(() =>
+          supabase
+            .from('sales')
+            // reservation_completed_at + payment_plans(method): sin ellos una reserva abierta es
+            // indistinguible de una venta y vuelve a contarse como facturación (MONEY D8, F03).
+            .select('gross_amount, discount, status, sale_date, reservation_completed_at, payment_plans(method)')
+            .eq('tenant_id', tenantId)
+            .order('id')
+        ),
+        leerTodas(() =>
+          supabase
+            .from('collections')
+            .select('id, gross_amount, processing_fee, collected_at, status')
+            .eq('tenant_id', tenantId)
+            .order('id')
+        ),
+        leerTodas(() =>
+          supabase
+            .from('refunds')
+            .select('gross_refund_amount, refund_date, status')
+            .eq('tenant_id', tenantId)
+            .order('id')
+        ),
+        leerTodas(() =>
+          supabase
+            .from('expenses')
+            .select('amount, category, expense_date, status')
+            .eq('tenant_id', tenantId)
+            .order('id')
+        ),
+        leerTodas(() =>
+          supabase
+            .from('commissions')
+            .select('commission_amount, direction, collection_id, liquidation_month, status')
+            .eq('tenant_id', tenantId)
+            .order('id')
+        ),
       ])
       if (!mounted) return
       // Un fallo aislado de lectura NO se convierte en "esa fuente está a cero": el P&L pintaría

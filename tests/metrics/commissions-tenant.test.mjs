@@ -88,6 +88,8 @@ function fakeSb({ insertError = null, insertReturns } = {}) {
       in: () => chain,
       or: () => chain,
       limit: () => chain,
+      order: () => chain,
+      range: () => chain,
       maybeSingle: async () => ({ data: null, error: null }),
       single: async () => ({ data: null, error: null }),
       insert: (rows) => {

@@ -42,7 +42,7 @@ import { metodoDePlan } from '@/lib/metrics/agregados'
 import { situacionDeVenta, type Situacion } from '@/lib/payments/cartera'
 import type { CobroDeVenta, CuotaDeCalendario } from '@/lib/sales/cuotas-cubiertas'
 import { serieVentas } from '@/lib/sales/serie-ventas'
-import { fetchAllRows } from '@/lib/supabase/paginate'
+import { fetchAllRows, leerTodas } from '@/lib/supabase/paginate'
 
 type CobroFila = CobroDeVenta & { sale_id: string }
 type CuotaFila = CuotaDeCalendario & { sale_id: string }
@@ -154,10 +154,13 @@ export default function SalesPage() {
         salesScoped,
         tenantUsersQuery(supabase, tenantId, '*, roles(key)').eq('is_active', true),
         supabase.from('products').select('*').eq('is_active', true).eq('tenant_id', tenantId),
-        supabase
-          .from('contact_attributions')
-          .select('contact_id, first_utm_source, utm_source, collaborator_id')
-          .eq('tenant_id', tenantId),
+        leerTodas(() =>
+          supabase
+            .from('contact_attributions')
+            .select('contact_id, first_utm_source, utm_source, collaborator_id')
+            .eq('tenant_id', tenantId)
+            .order('id')
+        ),
         fetchAllRows<CobroFila>(() =>
           supabase
             .from('collections')

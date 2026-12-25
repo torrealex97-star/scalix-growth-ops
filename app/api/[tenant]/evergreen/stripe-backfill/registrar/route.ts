@@ -10,6 +10,7 @@ import { reconcileSaleCommissions } from '@/lib/commissions/generate'
 import { resolveSaleAppointment } from '@/lib/sales/appointment-link'
 import type { StripeIntent } from '@/lib/finance/stripeReconciliation'
 import { asegurarFichaSinBloquear } from '@/lib/students/fichas-auto'
+import { leerTodas } from '@/lib/supabase/paginate'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -138,13 +139,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
   // Estado ACTUAL para volver a clasificar: no se confía en lo que el navegador diga que vio. Entre
   // que se pintó la lista y se pulsó el botón, un pago puede haberse reembolsado o registrado.
   const [collections, contacts] = await Promise.all([
-    sb
-      .from('collections')
-      .select('payment_reference')
-      .eq('tenant_id', session.tenantId)
-      .not('payment_reference', 'is', null)
-      .limit(10000),
-    sb.from('contacts').select('id,email').eq('tenant_id', session.tenantId).not('email', 'is', null).limit(10000),
+    leerTodas(() =>
+      sb
+        .from('collections')
+        .select('payment_reference')
+        .eq('tenant_id', session.tenantId)
+        .not('payment_reference', 'is', null)
+        .order('id')
+    ),
+    leerTodas(() =>
+      sb.from('contacts').select('id,email').eq('tenant_id', session.tenantId).not('email', 'is', null).order('id')
+    ),
   ])
   if (collections.error) return NextResponse.json({ error: collections.error.message }, { status: 500 })
   if (contacts.error) return NextResponse.json({ error: contacts.error.message }, { status: 500 })
