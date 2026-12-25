@@ -151,7 +151,7 @@ export async function leerClientes(sb: SupabaseClient, conexion: ConexionApp): P
       if (estado.get(q.id)?.estado !== 'vencida') continue
       // D15: «No cobrar», «Pagará más tarde» o «Se acordó otro plan» no es un impago; una cuota posterior sí.
       const revision = revisiones.get(q.sale_id)
-      if (revision && revision.clave !== 'cobrar' && cubierta(revision, q.due_date)) continue
+      if (revision && revision.clave !== 'cobrar' && cubierta(revision, q.due_date, hoy)) continue
       const previa = debeDesde.get(q.sale_id)
       if (!previa || q.due_date < previa) debeDesde.set(q.sale_id, q.due_date)
     }
