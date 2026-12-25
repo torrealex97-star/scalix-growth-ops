@@ -5,8 +5,6 @@ import { tenantUsersQuery } from '@/lib/users'
 
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -22,10 +20,13 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { Plus, Percent, Loader2, Pencil, Trash2 } from 'lucide-react'
+import { Plus, Loader2 } from 'lucide-react'
 import { formatDate, formatNumber, formatPercent } from '@/lib/utils'
 import { toast } from 'sonner'
+import { Estado, FilaFicha, MenuFila, Persona, Tabla, type Tono } from '@/components/cobros/tabla'
+import { toDateInputValue } from '@/lib/filters/period'
 import type { CommissionRule, ParticipantType } from '@/lib/types/database'
+import { PORCENTAJE_SIN_REGLA } from '@/lib/commissions/calculator'
 import { useSesion, useTenantId } from '@/lib/tenant-context'
 
 const PARTICIPANT_LABELS: Record<ParticipantType, string> = {
@@ -39,12 +40,20 @@ const PARTICIPANT_LABELS: Record<ParticipantType, string> = {
   cold_caller: 'Cold Caller',
 }
 
-const PARTICIPANT_COLORS: Record<ParticipantType, string> = {
-  setter: 'bg-amber-500/20 text-amber-400 border-amber-500/30',
-  closer: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30',
-  affiliate: 'bg-zinc-500/20 text-muted-foreground border-border/30',
-  collaborator: 'bg-brand-500/20 text-brand-400 border-brand-500/30',
-  cold_caller: 'bg-lime-500/20 text-lime-400 border-lime-500/30',
+const PLURAL: Record<ParticipantType, string> = {
+  setter: 'Todos los setters',
+  closer: 'Todos los closers',
+  affiliate: 'Todos los colaboradores (clásico)',
+  collaborator: 'Todos los colaboradores',
+  cold_caller: 'Todos los cold callers',
+}
+
+/** Una regla «activa» con la fecha pasada ya no se aplica: decir «Activa» engañaba. */
+function estadoRegla(r: CommissionRule, hoy: string): { texto: string; tono: Tono } {
+  if (!r.is_active) return { texto: 'Apagada', tono: 'gris' }
+  if (r.active_to && r.active_to.slice(0, 10) < hoy) return { texto: 'Caducada', tono: 'gris' }
+  if (r.active_from && r.active_from.slice(0, 10) > hoy) return { texto: 'Aún no empieza', tono: 'ambar' }
+  return { texto: 'Se aplica', tono: 'marca' }
 }
 
 type SimpleUser = {
@@ -69,11 +78,12 @@ export default function CommissionRulesPage() {
   const [users, setUsers] = useState<SimpleUser[]>([])
   const [tramos, setTramos] = useState<SimpleTramo[]>([])
   const [loading, setLoading] = useState(true)
+  const [fallo, setFallo] = useState<string | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [currentUserRole, setCurrentUserRole] = useState<string>('')
 
-  // Edicion / borrado
+  // Edición / borrado
   const [editingRuleId, setEditingRuleId] = useState<string | null>(null)
   const [ruleToDelete, setRuleToDelete] = useState<CommissionRule | null>(null)
   const [deleting, setDeleting] = useState(false)
@@ -86,7 +96,7 @@ export default function CommissionRulesPage() {
   const [percent, setPercent] = useState('')
   const [label, setLabel] = useState('')
   const [tramoId, setTramoId] = useState<string>('none')
-  const [activeFrom, setActiveFrom] = useState(new Date().toISOString().split('T')[0])
+  const [activeFrom, setActiveFrom] = useState(toDateInputValue())
   const [activeTo, setActiveTo] = useState('')
 
   const isEditing = editingRuleId !== null
@@ -101,9 +111,8 @@ export default function CommissionRulesPage() {
       .order('participant_type')
       .order('min_cash', { ascending: true })
 
-    if (error) {
-      toast.error('Error al cargar reglas')
-    } else {
+    setFallo(error?.message ?? null)
+    if (!error) {
       setRules(data ?? [])
     }
     setLoading(false)
@@ -164,7 +173,7 @@ export default function CommissionRulesPage() {
     return map
   }, [tramos])
 
-  // Al cambiar el tipo manualmente (no al precargar edicion), resetea el rep seleccionado si ya no aplica
+  // Al cambiar el tipo manualmente (no al precargar la edición), resetea el rep seleccionado si ya no aplica
   const skipUserResetRef = useRef(false)
   useEffect(() => {
     if (skipUserResetRef.current) {
@@ -183,7 +192,7 @@ export default function CommissionRulesPage() {
     setPercent('')
     setLabel('')
     setTramoId('none')
-    setActiveFrom(new Date().toISOString().split('T')[0])
+    setActiveFrom(toDateInputValue())
     setActiveTo('')
   }
 
@@ -202,7 +211,7 @@ export default function CommissionRulesPage() {
     setPercent(String(rule.percent ?? ''))
     setLabel(rule.label ?? '')
     setTramoId(rule.tramo_id ?? 'none')
-    setActiveFrom(rule.active_from ? rule.active_from.split('T')[0] : new Date().toISOString().split('T')[0])
+    setActiveFrom(rule.active_from ? rule.active_from.split('T')[0] : toDateInputValue())
     setActiveTo(rule.active_to ? rule.active_to.split('T')[0] : '')
     setDialogOpen(true)
   }
@@ -299,133 +308,122 @@ export default function CommissionRulesPage() {
     })
   }, [rules])
 
+  const hoy = toDateInputValue()
+  // Sin regla general, el cálculo usa un porcentaje fijo: tiene que verse aquí, no descubrirse en la nómina.
+  const sinRegla = (['closer', 'setter'] as const).filter(
+    (rol) =>
+      !rules.some(
+        (r) => r.participant_type === rol && !r.user_id && !r.tramo_id && estadoRegla(r, hoy).texto === 'Se aplica'
+      )
+  )
+  const abrirPara = (rol: ParticipantType) => {
+    resetForm()
+    setParticipantType(rol)
+    setDialogOpen(true)
+  }
+
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Reglas de Comision</h1>
-          <p className="text-muted-foreground text-sm mt-1">
-            Configura porcentajes por tipo de participante, tramos de cash collected y reps concretos. Deja &quot;Activa
-            hasta&quot; vacio para que la regla sea indefinida (de siempre).
-          </p>
+          <h1 className="text-2xl font-bold text-foreground">Reglas de comisión</h1>
+          <p className="text-muted-foreground text-sm mt-1">Qué porcentaje cobra cada uno y desde cuándo</p>
         </div>
         {canManageRules && (
           <Button onClick={openCreateDialog}>
-            <Plus className="w-4 h-4 mr-2" />
-            Anadir Regla
+            <Plus /> Nueva regla
           </Button>
         )}
       </div>
 
       {loading ? (
         <Skeleton className="h-48" />
-      ) : sortedRules.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-20 text-center">
-          <Percent className="w-12 h-12 text-muted-foreground mb-4" />
-          <h3 className="text-lg font-medium text-foreground mb-2">No hay reglas configuradas</h3>
-          {canManageRules && (
-            <Button onClick={openCreateDialog}>
-              <Plus className="w-4 h-4 mr-2" />
-              Anadir Regla
-            </Button>
-          )}
+      ) : fallo ? (
+        <div className="rounded-lg border border-border p-8 text-center text-sm" role="alert">
+          <p>No se han podido cargar las reglas.</p>
+          <p className="mt-1 text-xs text-muted-foreground">{fallo}</p>
+          <button type="button" onClick={() => void fetchRules()} className="mt-3 text-brand-400 hover:underline">
+            Reintentar
+          </button>
         </div>
       ) : (
-        <div className="rounded-lg border border-border overflow-hidden">
-          <Table>
-            <TableHeader>
-              <TableRow className="border-border hover:bg-transparent">
-                <TableHead className="text-muted-foreground">Tipo</TableHead>
-                <TableHead className="text-muted-foreground">Rep</TableHead>
-                <TableHead className="text-muted-foreground">Tramo cash collected</TableHead>
-                <TableHead className="text-muted-foreground">Tramo gamificacion</TableHead>
-                <TableHead className="text-muted-foreground">Etiqueta</TableHead>
-                <TableHead className="text-muted-foreground">Porcentaje</TableHead>
-                <TableHead className="text-muted-foreground">Vigencia</TableHead>
-                <TableHead className="text-muted-foreground">Estado</TableHead>
-                <TableHead className="text-muted-foreground">Acciones</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {sortedRules.map((rule) => (
-                <TableRow key={rule.id} className="border-border">
-                  <TableCell>
-                    <Badge className={`border text-xs ${PARTICIPANT_COLORS[rule.participant_type]}`}>
-                      {PARTICIPANT_LABELS[rule.participant_type]}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="text-foreground text-sm">
-                    {rule.user_id ? (
-                      (userNameById.get(rule.user_id) ?? 'Rep desconocido')
-                    ) : (
-                      <span className="text-muted-foreground">Todos</span>
-                    )}
-                  </TableCell>
-                  <TableCell className="text-muted-foreground text-sm">
-                    {rule.max_cash !== null
-                      ? `${formatMoney(rule.min_cash)}€ – ${formatMoney(rule.max_cash)}€`
-                      : `${formatMoney(rule.min_cash)}€+`}
-                  </TableCell>
-                  <TableCell className="text-muted-foreground text-sm">
-                    {rule.tramo_id ? (
-                      <Badge variant="secondary" className="text-xs">
-                        {tramoNameById.get(rule.tramo_id) ?? 'Tramo eliminado'}
-                      </Badge>
-                    ) : (
-                      <span className="text-muted-foreground">—</span>
-                    )}
-                  </TableCell>
-                  <TableCell className="text-muted-foreground text-sm">
-                    {rule.label ?? <span className="text-muted-foreground">—</span>}
-                  </TableCell>
-                  <TableCell className="text-foreground font-medium">{formatPercent(rule.percent)}</TableCell>
-                  <TableCell className="text-muted-foreground text-sm">
-                    {formatDate(rule.active_from)} → {rule.active_to ? formatDate(rule.active_to) : 'sin caducidad'}
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant={rule.is_active ? 'success' : 'secondary'}>
-                      {rule.is_active ? 'Activa' : 'Inactiva'}
-                    </Badge>
-                  </TableCell>
-                  <TableCell>
-                    {canManageRules ? (
-                      <div className="flex items-center gap-1">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 text-muted-foreground hover:text-foreground text-xs"
-                          onClick={() => toggleActive(rule)}
-                        >
-                          {rule.is_active ? 'Desactivar' : 'Activar'}
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-7 w-7 text-muted-foreground hover:text-foreground"
-                          onClick={() => openEditDialog(rule)}
-                          title="Editar regla"
-                        >
-                          <Pencil className="w-3.5 h-3.5" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-7 w-7 text-red-400/80 hover:text-red-300"
-                          onClick={() => setRuleToDelete(rule)}
-                          title="Eliminar regla"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </Button>
-                      </div>
-                    ) : (
-                      <span className="text-muted-foreground text-xs">—</span>
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+        <Tabla columnas={['Para quién', 'Cobra', 'Cuándo', 'Vigencia', 'Estado', '']} minimo="min-w-[760px]">
+          {sinRegla.map((rol) => (
+            <tr key={rol} className="border-b border-border/50 last:border-0">
+              <td className="p-3">
+                <Persona href={null} nombre={PLURAL[rol]} detalle="Si no tienen una regla propia" />
+              </td>
+              <td className="p-3 font-medium tabular-nums">{formatPercent(PORCENTAJE_SIN_REGLA[rol])}</td>
+              <td className="p-3 text-muted-foreground">Siempre</td>
+              <td className="p-3 text-muted-foreground">Hasta que crees una regla</td>
+              <td className="p-3">
+                <Estado tono="gris">Por defecto</Estado>
+              </td>
+              <td className="p-3">
+                <div className="flex justify-end">
+                  <MenuFila
+                    etiqueta={`Acciones de ${PLURAL[rol]}`}
+                    acciones={[canManageRules && { texto: 'Crear su regla', onClick: () => abrirPara(rol) }]}
+                  />
+                </div>
+              </td>
+            </tr>
+          ))}
+          {sortedRules.map((rule) => {
+            const estado = estadoRegla(rule, hoy)
+            const abrir = canManageRules ? () => openEditDialog(rule) : undefined
+            const quien = rule.user_id
+              ? (userNameById.get(rule.user_id) ?? 'Alguien que ya no está')
+              : PLURAL[rule.participant_type]
+            const cobrado =
+              rule.max_cash !== null
+                ? `Con ${formatMoney(rule.min_cash)} – ${formatMoney(rule.max_cash)} € cobrados`
+                : rule.min_cash > 0
+                  ? `A partir de ${formatMoney(rule.min_cash)} € cobrados`
+                  : 'Siempre'
+            return (
+              <FilaFicha key={rule.id} href={null} onAbrir={abrir}>
+                <td className="max-w-72 p-3">
+                  <Persona
+                    href={null}
+                    onAbrir={abrir}
+                    nombre={quien}
+                    detalle={[rule.user_id && PARTICIPANT_LABELS[rule.participant_type], rule.label]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  />
+                </td>
+                <td className="p-3 font-medium tabular-nums">{formatPercent(rule.percent)}</td>
+                <td className="p-3 text-muted-foreground">
+                  {rule.tramo_id ? `En el nivel ${tramoNameById.get(rule.tramo_id) ?? 'eliminado'}` : cobrado}
+                </td>
+                <td className="p-3 whitespace-nowrap text-muted-foreground">
+                  Desde {formatDate(rule.active_from)}
+                  {rule.active_to && ` hasta ${formatDate(rule.active_to)}`}
+                </td>
+                <td className="p-3">
+                  <Estado tono={estado.tono}>{estado.texto}</Estado>
+                </td>
+                <td className="p-3">
+                  <div className="flex justify-end">
+                    <MenuFila
+                      etiqueta={`Acciones de la regla: ${quien}`}
+                      acciones={
+                        canManageRules
+                          ? [
+                              { texto: 'Editar', onClick: () => openEditDialog(rule) },
+                              { texto: rule.is_active ? 'Apagar' : 'Encender', onClick: () => void toggleActive(rule) },
+                              { texto: 'Eliminar', onClick: () => setRuleToDelete(rule), peligro: true },
+                            ]
+                          : []
+                      }
+                    />
+                  </div>
+                </td>
+              </FilaFicha>
+            )
+          })}
+        </Tabla>
       )}
 
       <Dialog
@@ -437,11 +435,11 @@ export default function CommissionRulesPage() {
       >
         <DialogContent className="bg-card border-border text-foreground max-w-md max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>{isEditing ? 'Editar Regla de Comision' : 'Anadir Regla de Comision'}</DialogTitle>
+            <DialogTitle>{isEditing ? 'Editar regla' : 'Nueva regla'}</DialogTitle>
           </DialogHeader>
           <div className="space-y-4 mt-2">
             <div className="space-y-2">
-              <Label>Tipo de participante *</Label>
+              <Label>Rol *</Label>
               <Select value={participantType} onValueChange={(v) => setParticipantType(v as ParticipantType)}>
                 <SelectTrigger className="bg-muted border-border">
                   <SelectValue />
@@ -455,8 +453,15 @@ export default function CommissionRulesPage() {
               </Select>
             </div>
 
+            {(participantType === 'affiliate' || participantType === 'collaborator') && (
+              <p className="rounded-lg border border-border p-3 text-xs text-muted-foreground">
+                A los colaboradores se les paga el porcentaje de su ficha. Esta regla solo sirve para rellenar su
+                contrato.
+              </p>
+            )}
+
             <div className="space-y-2">
-              <Label>Rep concreto</Label>
+              <Label>Para quién</Label>
               <Select value={userId} onValueChange={setUserId}>
                 <SelectTrigger className="bg-muted border-border">
                   <SelectValue />
@@ -472,17 +477,18 @@ export default function CommissionRulesPage() {
               </Select>
               <p className="text-xs text-muted-foreground">
                 &quot;Todos&quot; aplica a cualquier {PARTICIPANT_LABELS[participantType].toLowerCase()} sin regla
-                especifica propia.
+                propia.
               </p>
             </div>
 
             <div className="space-y-2">
-              <Label>Tramo de cash collected</Label>
+              <Label>Según lo que lleva cobrado</Label>
               <div className="grid grid-cols-2 gap-3">
                 <Input
                   type="number"
                   min="0"
                   step="1"
+                  aria-label="Desde (€)"
                   value={minCash}
                   onChange={(e) => setMinCash(e.target.value)}
                   className="bg-muted border-border"
@@ -492,25 +498,27 @@ export default function CommissionRulesPage() {
                   type="number"
                   min="0"
                   step="1"
+                  aria-label="Hasta (€)"
                   value={maxCash}
                   onChange={(e) => setMaxCash(e.target.value)}
                   className="bg-muted border-border"
-                  placeholder="Hasta (€) — vacio = sin limite"
+                  placeholder="Hasta (€), o vacío"
                 />
               </div>
               <p className="text-xs text-muted-foreground">
-                El % se aplica cuando el cash collected acumulado del rep esta dentro de este tramo.
+                Cuenta todo lo cobrado de sus ventas desde el principio, menos lo devuelto. Al pasar de tramo cambian
+                también sus comisiones que aún no se han pagado.
               </p>
             </div>
 
             <div className="space-y-2">
-              <Label>Tramo de gamificacion</Label>
+              <Label>Según su nivel</Label>
               <Select value={tramoId} onValueChange={setTramoId}>
                 <SelectTrigger className="bg-muted border-border">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="bg-card border-border">
-                  <SelectItem value="none">Sin tramo (regla general)</SelectItem>
+                  <SelectItem value="none">No depende del nivel</SelectItem>
                   {tramos.map((t) => (
                     <SelectItem key={t.id} value={t.id}>
                       {t.emoji ? `${t.emoji} ` : ''}
@@ -520,7 +528,7 @@ export default function CommissionRulesPage() {
                 </SelectContent>
               </Select>
               <p className="text-xs text-muted-foreground">
-                Si el rep esta en este tramo (nivel), este % gana sobre el modelo por cash collected.
+                Si está en este nivel, este porcentaje manda sobre el que depende de lo cobrado.
               </p>
             </div>
 
@@ -565,13 +573,12 @@ export default function CommissionRulesPage() {
                   value={activeTo}
                   onChange={(e) => setActiveTo(e.target.value)}
                   className="bg-muted border-border"
-                  placeholder="Vacio = indefinida / de siempre"
+                  placeholder="Sin fecha de fin"
                 />
               </div>
             </div>
             <p className="text-xs text-muted-foreground -mt-2">
-              Vacio en &quot;Activa hasta&quot; significa que la regla es <strong>indefinida (de siempre)</strong>, sin
-              fecha de caducidad.
+              Sin fecha de fin, la regla se aplica hasta que la apagues.
             </p>
 
             <div className="flex justify-end gap-3 pt-2">
@@ -585,9 +592,9 @@ export default function CommissionRulesPage() {
                     {isEditing ? 'Guardando...' : 'Creando...'}
                   </>
                 ) : isEditing ? (
-                  'Guardar Cambios'
+                  'Guardar'
                 ) : (
-                  'Crear Regla'
+                  'Crear regla'
                 )}
               </Button>
             </div>
@@ -598,9 +605,9 @@ export default function CommissionRulesPage() {
       <AlertDialog open={ruleToDelete !== null} onOpenChange={(open) => !open && setRuleToDelete(null)}>
         <AlertDialogContent className="bg-card border-border text-foreground">
           <AlertDialogHeader>
-            <AlertDialogTitle>Eliminar regla de comision</AlertDialogTitle>
+            <AlertDialogTitle>Eliminar regla de comisión</AlertDialogTitle>
             <AlertDialogDescription className="text-muted-foreground">
-              Esta accion no se puede deshacer. Se eliminara la regla
+              Esta acción no se puede deshacer. Se eliminará la regla
               {ruleToDelete?.label ? ` "${ruleToDelete.label}"` : ''} para{' '}
               {ruleToDelete ? PARTICIPANT_LABELS[ruleToDelete.participant_type] : ''}.
             </AlertDialogDescription>
