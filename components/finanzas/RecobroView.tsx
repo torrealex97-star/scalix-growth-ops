@@ -8,6 +8,7 @@ import { formatCurrency, formatDate } from '@/lib/utils'
 import { AlertTriangle, Building2, CheckCircle2, Download, FileUp, Mail, Plus, RefreshCw } from 'lucide-react'
 import { ETIQUETA_ESTADO, type EstadoCaso } from '@/lib/recovery/casos'
 import type { CasoRecobro, DatosRecobro, RespuestaImportacion } from '@/lib/recovery/servidor'
+import { TablaLista } from '@/components/ui/tabla-movil'
 
 const ESTADO_BADGE: Record<EstadoCaso, string> = {
   borrador: 'bg-muted/50 text-muted-foreground border-border/40',
@@ -354,7 +355,7 @@ export function RecobroView() {
         </div>
         {data && data.agencias.length > 0 ? (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <TablaLista className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border text-left text-muted-foreground text-xs uppercase tracking-wide">
                   <th className="px-3 py-2 font-medium">Nombre</th>
@@ -387,7 +388,7 @@ export function RecobroView() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </TablaLista>
           </div>
         ) : (
           <p className="text-xs text-muted-foreground">
@@ -558,7 +559,7 @@ export function RecobroView() {
           </div>
         ) : (
           <div className="bg-card/50 border border-border rounded-lg overflow-x-auto">
-            <table className="w-full text-sm">
+            <TablaLista className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border text-left text-muted-foreground text-xs uppercase tracking-wide">
                   <th className="px-4 py-3 font-medium">Contacto</th>
@@ -598,7 +599,7 @@ export function RecobroView() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </TablaLista>
           </div>
         )}
       </section>
@@ -680,7 +681,7 @@ export function RecobroView() {
           </div>
         ) : (
           <div className="bg-card/50 border border-border rounded-lg overflow-x-auto">
-            <table className="w-full text-sm">
+            <TablaLista className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border text-left text-muted-foreground text-xs uppercase tracking-wide">
                   <th className="px-4 py-3 font-medium">Contacto</th>
@@ -767,7 +768,7 @@ export function RecobroView() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </TablaLista>
           </div>
         )}
       </section>
@@ -850,7 +851,7 @@ export function RecobroView() {
                 : `Vista previa: ${filasAplicables} cambio${filasAplicables === 1 ? '' : 's'} listo${filasAplicables === 1 ? '' : 's'}, ${preview.errores} fila${preview.errores === 1 ? '' : 's'} con error.`}
             </p>
             <div className="overflow-x-auto border border-border rounded-md">
-              <table className="w-full text-sm">
+              <TablaLista className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-border text-left text-muted-foreground text-xs uppercase tracking-wide">
                     <th className="px-3 py-2 font-medium">Línea</th>
@@ -887,7 +888,7 @@ export function RecobroView() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </TablaLista>
             </div>
           </div>
         )}

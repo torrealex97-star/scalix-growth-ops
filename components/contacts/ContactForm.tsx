@@ -114,7 +114,7 @@ export function ContactForm({
         {errors.email && <p className="text-xs text-red-400">{errors.email.message}</p>}
       </div>
 
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-2 gap-4 max-sm:grid-cols-1">
         <div className="space-y-2">
           <Label htmlFor="phone">Teléfono</Label>
           <div className="flex gap-2">

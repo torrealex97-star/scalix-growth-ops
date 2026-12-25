@@ -51,6 +51,12 @@ Scripts equivalentes sin instalación global: `npm run mcp:supabase`, `mcp:searc
 
 ## Convenciones clave
 
+- **Diseño (obligatorio antes de tocar cualquier pantalla):** lee `docs/DISENO.md`. Es la fuente única: decisiones del
+  dueño, qué pieza usar para cada cosa, reglas del móvil y lista de comprobación. Si el dueño corrige algo visual, se
+  añade allí en el mismo PR.
+- **Aprendizajes:** todo PR que descubra una regla, un gotcha o una corrección del dueño actualiza el MD que manda:
+  diseño → `docs/DISENO.md`; dinero → `docs/MONEY.md`; métricas → `docs/METRICS.md`; coste y despliegue →
+  `docs/FREE_TIER_OPERATIONS.md`; código y sesiones → `PROJECT_CONTEXT.md`. No se crea un MD nuevo si ya hay uno.
 - **Rendimiento/coste (obligatorio antes de tocar queries, crons, caché, índices o despliegue):** lee
   `docs/FREE_TIER_OPERATIONS.md`. Mide antes de optimizar; limita columnas/filas/egress; filtra por
   tenant en BD; cancela peticiones al desmontar; no dupliques índices, polling, keepalives, crons ni

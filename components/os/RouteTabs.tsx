@@ -1,5 +1,6 @@
 'use client'
 
+import { useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { cn } from '@/lib/utils'
@@ -34,10 +35,19 @@ export function RouteTabs({
   /** Clases extra para cada pestaña (se combinan con tailwind-merge). */
   itemClassName?: string
 }) {
+  const fila = useRef<HTMLDivElement>(null)
+  // En el móvil van en una sola fila que se desliza: la activa tiene que quedar a la vista.
+  useEffect(() => {
+    const caja = fila.current
+    const activa = caja?.querySelector<HTMLElement>('[aria-current]')
+    if (caja && activa) caja.scrollLeft = activa.offsetLeft - (caja.clientWidth - activa.offsetWidth) / 2
+  }, [relPathname])
+
   return (
     <div
+      ref={fila}
       className={cn(
-        'flex flex-wrap items-center gap-1 rounded-lg bg-muted p-1 text-muted-foreground w-fit max-w-full',
+        'sin-barra relative max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:overscroll-x-contain flex flex-wrap items-center gap-1 rounded-lg bg-muted p-1 text-muted-foreground w-fit max-w-full',
         className
       )}
     >
@@ -51,7 +61,7 @@ export function RouteTabs({
             href={t.href}
             aria-current={active ? 'page' : undefined}
             className={cn(
-              'inline-flex items-center justify-center whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium transition-all',
+              'inline-flex items-center justify-center whitespace-nowrap rounded-md px-3 py-1.5 max-sm:shrink-0 max-sm:py-2 text-sm font-medium transition-all',
               active ? 'bg-card text-foreground shadow' : 'hover:text-foreground',
               itemClassName
             )}

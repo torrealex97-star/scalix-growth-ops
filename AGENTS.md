@@ -1,5 +1,8 @@
 # Guía operativa para agentes
 
+**Diseño de la app: `docs/DISENO.md` manda** (decisiones del dueño, piezas y reglas del móvil). Si una skill dice otra
+cosa, gana ese documento.
+
 **Skill de diseño instalada**: `.codebuff/skills/design-taste-frontend/SKILL.md` (taste-skill v2,
 anti-slop). Cárgala SIEMPRE antes de construir o rediseñar landings, embeds públicos o UI nueva —
 declarando primero el "Design Read" (§0.B) y aplicando el pre-flight check (§10). No reescribe

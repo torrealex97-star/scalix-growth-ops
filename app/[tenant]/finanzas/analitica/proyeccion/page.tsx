@@ -233,7 +233,7 @@ export default function ProyeccionPage() {
           </section>
 
           <div className="dashboard-card overflow-x-auto">
-            <table className="w-full min-w-[520px] text-sm">
+            <table data-fija className="w-full min-w-[520px] text-sm">
               <thead>
                 <tr className="border-b border-border text-2xs uppercase tracking-wider text-muted-foreground">
                   <th scope="col" className="px-5 py-3 text-left font-medium">

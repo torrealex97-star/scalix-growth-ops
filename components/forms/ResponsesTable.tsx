@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { useTenant } from '@/lib/tenant-context'
 import { cn, formatDateTime, formatNumber } from '@/lib/utils'
 import { REVIEW_STATUSES } from '@/lib/forms/types'
+import { TablaLista } from '@/components/ui/tabla-movil'
 
 interface Who {
   name: string | null
@@ -227,7 +228,7 @@ export function ResponsesTable({ formId: id }: { formId: string }) {
       )}
       {rows && rows.length > 0 && (
         <div className="overflow-x-auto rounded-xl border border-border">
-          <table className="w-full text-sm">
+          <TablaLista className="w-full text-sm">
             <thead>
               <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
                 <th className="px-4 py-3 font-medium">Fecha</th>
@@ -282,7 +283,7 @@ export function ResponsesTable({ formId: id }: { formId: string }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </TablaLista>
         </div>
       )}
       {pages > 1 && (

@@ -4,6 +4,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 
 import { useCallback, useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
+import { fetchAllRows } from '@/lib/supabase/paginate'
 import { ExternalLink, Plus, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { formatDate } from '@/lib/utils'
@@ -75,19 +76,25 @@ export default function ContratosPage() {
   const load = useCallback(async () => {
     const supabase = createClient()
     const [cRes, contactsRes] = await Promise.all([
-      supabase
-        .from('contracts')
-        .select('*, contacts(full_name), sales(id)')
-        .eq('tenant_id', tenantId)
-        // Los de equipo son confidenciales y tienen su propia pantalla (Contratos de equipo).
-        .neq('kind', 'equipo')
-        .order('created_at', { ascending: false }),
-      supabase.from('contacts').select('id, full_name').eq('tenant_id', tenantId).order('full_name'),
+      // Por páginas: la base corta cada lectura en 1.000 filas sin avisar.
+      fetchAllRows<Contract>(() =>
+        supabase
+          .from('contracts')
+          .select('*, contacts(full_name), sales(id)')
+          .eq('tenant_id', tenantId)
+          // Los de equipo son confidenciales y tienen su propia pantalla (Contratos de equipo).
+          .neq('kind', 'equipo')
+          .order('created_at', { ascending: false })
+          .order('id')
+      ),
+      fetchAllRows<Contact>(() =>
+        supabase.from('contacts').select('id, full_name').eq('tenant_id', tenantId).order('full_name').order('id')
+      ),
     ])
     // Un fallo de lectura no es «no hay contratos»: se dice y se conserva lo que ya se veía.
     setError(!!cRes.error)
-    if (!cRes.error) setContracts((cRes.data as Contract[]) || [])
-    setContacts((contactsRes.data as Contact[]) || [])
+    if (!cRes.error) setContracts(cRes.rows)
+    setContacts(contactsRes.rows)
     setLoading(false)
   }, [tenantId])
   useEffect(() => {

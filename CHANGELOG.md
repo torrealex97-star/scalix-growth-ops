@@ -7,6 +7,12 @@
 
 ---
 
+## Publicado 25-dic-2026 — el móvil, como una app
+
+- `[mejora]` **Móvil como app instalada**: barra inferior por rol, listas en fichas, agenda por horas, ventanas desde abajo y pestañas en una fila. Detalle en `docs/superpowers/cambios/movil-como-app.md`.
+- `[fix]` **Los estilos nuevos no llegaban a producción**: Vercel reutilizaba la caché de webpack. `prebuild` la borra.
+- `[nuevo]` **`docs/DISENO.md`**: guía única de diseño, enlazada desde `CLAUDE.md`, `AGENTS.md` y `PROJECT_CONTEXT.md`.
+
 ## Publicado 29-nov-2026 — BD: data repair aplicado y escritura de `anon` cerrada
 
 - `[fix]` **Data repair `20261009200000` aplicado y verificado**: la migración estaba registrada sin haberse ejecutado; enlaza **9 ventas** con su única cita con asistencia en 90 días (1 tenant, 7 filas de comisión con base afectada). Sonda posterior: **0** candidatas, **0** enlaces inconsistentes, 49 ventas con `appointment_id`. Autorizado por el dueño en la misión.

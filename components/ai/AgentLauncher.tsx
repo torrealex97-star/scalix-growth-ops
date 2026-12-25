@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { usePathname } from 'next/navigation'
 import { Sparkles, X, ArrowUp, Loader2 } from 'lucide-react'
 import { useTenant } from '@/lib/tenant-context'
@@ -65,6 +66,8 @@ export function AgentLauncher() {
   const screen = screenNameFor(relPath)
 
   const [open, setOpen] = useState(false)
+  const [hueco, setHueco] = useState<HTMLElement | null>(null)
+  useEffect(() => setHueco(document.getElementById('hueco-asistente')), [])
   const [messages, setMessages] = useState<ChatMsg[]>([])
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
@@ -147,28 +150,49 @@ export function AgentLauncher() {
     }
   }
 
+  const boton = {
+    type: 'button' as const,
+    onClick: () => setOpen((v) => !v),
+    'aria-label': open ? 'Cerrar el agente de IA' : 'Abrir el agente de IA',
+  }
+  const contenidoBoton = (
+    <>
+      {open ? <X className="h-5 w-5" /> : <Sparkles className="h-4 w-4 lg:h-5 lg:w-5" />}
+      {!open && unseenCount > 0 && (
+        <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-3xs font-semibold text-white lg:-right-1 lg:-top-1">
+          {unseenCount}
+        </span>
+      )}
+    </>
+  )
+
   return (
     <>
       {/* Launcher: superficie sobria, sin glow/gradiente/esfera — un botón más del producto. */}
       <button
-        onClick={() => setOpen((v) => !v)}
-        aria-label={open ? 'Cerrar el agente de IA' : 'Abrir el agente de IA'}
-        className="fixed bottom-5 right-5 z-40 flex h-12 w-12 items-center justify-center rounded-xl border border-border bg-card text-foreground shadow-lg transition-colors hover:border-brand-500/50 hover:text-brand-400"
+        {...boton}
+        className="fixed bottom-5 right-5 z-40 hidden h-12 w-12 items-center justify-center rounded-xl border border-border bg-card text-foreground shadow-lg transition-colors hover:border-brand-500/50 hover:text-brand-400 lg:flex"
       >
-        {open ? <X className="h-5 w-5" /> : <Sparkles className="h-5 w-5" />}
-        {!open && unseenCount > 0 && (
-          <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-3xs font-semibold text-white">
-            {unseenCount}
-          </span>
-        )}
+        {contenidoBoton}
       </button>
+      {/* En el móvil va en la cabecera: flotando tapaba cifras y botones. */}
+      {hueco &&
+        createPortal(
+          <button
+            {...boton}
+            className="relative grid h-10 w-10 place-items-center rounded-md text-muted-foreground hover:text-foreground"
+          >
+            {contenidoBoton}
+          </button>,
+          hueco
+        )}
 
       {open && (
         <div
           role="dialog"
           aria-label="Agente de IA"
           className="fixed z-40 flex flex-col overflow-hidden border border-border bg-card shadow-2xl
-            inset-0 sm:inset-auto sm:bottom-20 sm:right-5 sm:h-[32rem] sm:w-[400px] sm:rounded-xl"
+            inset-0 max-sm:pt-[env(safe-area-inset-top)] max-sm:pb-[env(safe-area-inset-bottom)] sm:inset-auto sm:bottom-20 sm:right-5 sm:h-[32rem] sm:w-[400px] sm:rounded-xl"
         >
           <div className="flex items-center justify-between border-b border-border px-4 py-3">
             <div>

@@ -954,7 +954,7 @@ export default function SaleDetailPage() {
             </div>
           )}
           <div className="dashboard-card overflow-hidden">
-            <Table>
+            <Table lista>
               <TableHeader>
                 <TableRow className="border-border">
                   <TableHead className="text-muted-foreground">Fecha</TableHead>
@@ -1102,7 +1102,7 @@ export default function SaleDetailPage() {
             </p>
           )}
           <div className="dashboard-card overflow-hidden">
-            <Table>
+            <Table lista>
               <TableHeader>
                 <TableRow className="border-border">
                   <TableHead className="text-muted-foreground">Cuota</TableHead>
@@ -1217,7 +1217,7 @@ export default function SaleDetailPage() {
                   Se muestra la comisión <span className="text-amber-400 font-medium">esperada</span> estimada:
                 </p>
                 <div className="bg-card border border-amber-500/30 rounded-lg overflow-hidden">
-                  <Table>
+                  <Table lista>
                     <TableHeader>
                       <TableRow className="border-border">
                         <TableHead className="text-muted-foreground">Usuario</TableHead>
@@ -1254,7 +1254,7 @@ export default function SaleDetailPage() {
             )}
 
             <div className="dashboard-card overflow-hidden">
-              <Table>
+              <Table lista>
                 <TableHeader>
                   <TableRow className="border-border">
                     <TableHead className="text-muted-foreground">Usuario</TableHead>
@@ -1363,7 +1363,7 @@ export default function SaleDetailPage() {
 
         <TabsContent value="history" className="mt-4">
           <div className="dashboard-card overflow-hidden">
-            <Table>
+            <Table lista>
               <TableHeader>
                 <TableRow className="border-border">
                   <TableHead className="text-muted-foreground">Fecha</TableHead>

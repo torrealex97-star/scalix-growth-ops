@@ -1,13 +1,16 @@
 import * as React from 'react'
 import { cn } from '@/lib/utils'
+import { TablaLista } from '@/components/ui/tabla-movil'
 
-const Table = React.forwardRef<HTMLTableElement, React.HTMLAttributes<HTMLTableElement>>(
-  ({ className, ...props }, ref) => (
+/** Con `lista`, en el móvil cada fila se ve como una ficha en vez de desplazarse de lado. */
+function Table({ className, lista, ...props }: React.HTMLAttributes<HTMLTableElement> & { lista?: boolean }) {
+  const Tabla = lista ? TablaLista : 'table'
+  return (
     <div className="relative w-full overflow-auto">
-      <table ref={ref} className={cn('w-full caption-bottom text-sm', className)} {...props} />
+      <Tabla className={cn('w-full caption-bottom text-sm', className)} {...props} />
     </div>
   )
-)
+}
 Table.displayName = 'Table'
 
 const TableHeader = React.forwardRef<HTMLTableSectionElement, React.HTMLAttributes<HTMLTableSectionElement>>(
