@@ -44,6 +44,8 @@ const PUBLIC_PATHS = [
   '/api/mcp',
   '/.well-known/oauth-protected-resource',
   '/.well-known/oauth-authorization-server',
+  // API para otras apps: la clave Bearer identifica la subcuenta (lib/conexiones-app). Sin sesión.
+  '/api/conexiones/',
   // Página intermedia de "Ver como": se autentica con el token OTP de un solo uso que trae en la
   // query (el middleware NO puede exigir sesión — la sesión que crea es justamente su output).
   // Vive fuera de /[tenant] porque el layout del tenant exige sesión (punto muerto).
