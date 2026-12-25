@@ -2162,6 +2162,44 @@ export type EsquemaPublico = {
         tenant_id: string | undefined
       }
     }
+    ConexionesApp: {
+      Row: {
+        id: string
+        tenant_id: string
+        nombre: string
+        clave_hash: string
+        clave_final: string
+        producto_ids: string[] | null
+        creada_por: string | null
+        creada_at: string
+        ultimo_uso_at: string | null
+        revocada_at: string | null
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        nombre: string
+        clave_hash: string
+        clave_final: string
+        producto_ids: string[] | null | undefined
+        creada_por: string | null | undefined
+        creada_at: string | undefined
+        ultimo_uso_at: string | null | undefined
+        revocada_at: string | null | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        nombre: string | undefined
+        clave_hash: string | undefined
+        clave_final: string | undefined
+        producto_ids: string[] | undefined
+        creada_por: string | undefined
+        creada_at: string | undefined
+        ultimo_uso_at: string | undefined
+        revocada_at: string | undefined
+      }
+    }
     ContactAttributions: {
       Row: {
         id: string
