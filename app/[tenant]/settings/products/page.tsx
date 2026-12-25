@@ -260,6 +260,9 @@ export default function ProductsPage() {
             const precios = activos.map((pl) => Number(pl.gross_price))
             const desde = Math.min(...precios)
             const hasta = Math.max(...precios)
+            const precio =
+              precios.length > 0 &&
+              (desde === hasta ? sinDecimales(desde) : `${sinDecimales(desde)} – ${sinDecimales(hasta)}`)
             return (
               <section key={product.id} className="overflow-hidden rounded-lg border border-border">
                 <div className="flex items-center gap-3 pr-3 hover:bg-card/60">
@@ -287,12 +290,9 @@ export default function ProductsPage() {
                           .filter(Boolean)
                           .join(' · ')}
                       </span>
+                      {precio && <span className="mt-1 block text-sm tabular-nums sm:hidden">{precio}</span>}
                     </span>
-                    {precios.length > 0 && (
-                      <span className="shrink-0 font-medium tabular-nums">
-                        {desde === hasta ? sinDecimales(desde) : `${sinDecimales(desde)} – ${sinDecimales(hasta)}`}
-                      </span>
-                    )}
+                    {precio && <span className="hidden shrink-0 font-medium tabular-nums sm:block">{precio}</span>}
                   </button>
                   {!product.is_active && <Estado tono="gris">No se vende</Estado>}
                   <MenuFila

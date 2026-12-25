@@ -1443,7 +1443,7 @@ export default function IntegracionesPage() {
           <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             {CATEGORY_LABELS[cat]}
           </h2>
-          <div className="grid gap-px overflow-hidden rounded-lg border border-border bg-border lg:grid-cols-2 lg:[&>button:last-of-type:nth-of-type(odd)]:col-span-2">
+          <div className="grid gap-px overflow-hidden rounded-lg border border-border bg-background lg:grid-cols-2">
             {visibles
               .filter((g) => g.category === cat)
               .map((g) => {
@@ -1468,7 +1468,7 @@ export default function IntegracionesPage() {
                           ? router.push(`/${tenant}/settings/integraciones/tracking`)
                           : setSelectedId(g.id)
                       }
-                      className="flex min-w-0 items-center gap-3 bg-background p-3 text-left transition-colors hover:bg-card"
+                      className="flex min-w-0 items-center gap-3 bg-background p-3 text-left shadow-[0_0_0_1px_hsl(var(--border))] transition-colors hover:bg-card focus-visible:bg-card"
                     >
                       <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-border bg-card">
                         {brand ? (
