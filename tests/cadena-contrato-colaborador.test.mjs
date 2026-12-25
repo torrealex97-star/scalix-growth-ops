@@ -48,7 +48,7 @@ test('el alta admin de colaboradores encadena el contrato y pasa a pending_contr
   assert.match(src, /roleKey: 'affiliate'/)
   assert.match(src, /pending_contract/)
   // El % que el admin puso en el alta es el que entra en el contrato.
-  assert.match(src, /affiliatePercent: body\.defaultCommissionPercent/)
+  assert.match(src, /affiliatePercent: porcentaje/)
   // El fallo del contrato NO bloquea el alta: queda 'invited' y se puede enviar a mano.
   assert.match(src, /No bloquea el alta/)
 })
