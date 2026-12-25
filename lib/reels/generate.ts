@@ -9,7 +9,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { transcribeAudio } from '@/lib/ai/groq'
 import { generateScript, type ReelAnalysis } from '@/lib/ai/claude'
 import { tenantAiEnv } from '@/lib/ai/provider'
-import { readStylePrompt, contextoParaIA } from '@/lib/app-settings'
+import { readStylePrompt, contextoParaIA, llamadaPropia } from '@/lib/app-settings'
 import { ctasForPrompt } from '@/lib/ctas'
 
 export type CompetitorMediaRow = {
@@ -24,7 +24,6 @@ export type CompetitorMediaRow = {
   published_at: string | null
 }
 
-const DEFAULT_CTA = 'CLASE'
 // Descarga el media_url y lo transcribe con Groq Whisper. Lanza si no hay vídeo
 // o si supera el límite gratuito de 25MB.
 async function transcribeMediaUrl(mediaUrl: string, groqKey: string | undefined): Promise<string> {
@@ -85,11 +84,20 @@ export async function generateDraftForMedia(
         console.warn(`[reels/generate] no se pudo cachear la transcripción de ${media.id}:`, cacheErr.message)
     }
 
-    const [styleBlock, businessContext] = await Promise.all([readStylePrompt(tenantId), contextoParaIA(tenantId)])
+    const [styleBlock, businessContext, ctaPropia] = await Promise.all([
+      readStylePrompt(tenantId),
+      contextoParaIA(tenantId),
+      llamadaPropia(tenantId),
+    ])
     const draft = await generateScript(
       { transcript, caption: media.caption || undefined, analysis: media.ai_analysis || null },
       undefined,
-      { businessContext, ctasBlock: ctasForPrompt(), forcedCta: DEFAULT_CTA, styleBlock: styleBlock || undefined },
+      {
+        businessContext,
+        ctasBlock: ctasForPrompt(),
+        forcedCta: ctaPropia || undefined,
+        styleBlock: styleBlock || undefined,
+      },
       await tenantAiEnv(tenantId)
     )
     const adaptedScript = `HOOK: ${draft.hook}\n\n${draft.script}\n\nCAPTION: ${draft.caption}`

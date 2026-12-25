@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { generateScript, type ReelAnalysis } from '@/lib/ai/claude'
-import { readStylePrompt, contextoParaIA } from '@/lib/app-settings'
-import { ctasForPrompt, CTA_CODES } from '@/lib/ctas'
+import { readStylePrompt, contextoParaIA, llamadaPropia } from '@/lib/app-settings'
+import { ctasForPrompt } from '@/lib/ctas'
 import { getTestimonio, listTestimonios } from '@/lib/testimonios'
 // Directo de la fuente: testimonioForPrompt vive en testimonios-shared y lib/testimonios ya no
 // lo re-exporta (knip). Los CRUD sí van por lib/testimonios (RLS por tenant).
@@ -88,7 +88,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     const conId = !!(mediaId || competitorMediaId || socialPostId)
     if (!conId && !gancho && !(typeof transcriptOverride === 'string' && transcriptOverride.trim()))
       return NextResponse.json({ error: 'Pega antes la transcripción de la referencia' }, { status: 400 })
-    const forcedCta = cta && CTA_CODES.includes(String(cta).toUpperCase()) ? String(cta).toUpperCase() : undefined
 
     const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
     const role = t.role
@@ -135,7 +134,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
         : media.transcript || undefined
 
     // Estilo + contexto de negocio + CTAs alimentan la generación nichada.
-    const [styleBlock, businessContext] = await Promise.all([readStylePrompt(t.tenantId), contextoParaIA(t.tenantId)])
+    const [styleBlock, businessContext, ctaPropia] = await Promise.all([
+      readStylePrompt(t.tenantId),
+      contextoParaIA(t.tenantId),
+      llamadaPropia(t.tenantId),
+    ])
+    // Manda la escrita para este guion; si no, la de la subcuenta.
+    const forcedCta = (typeof cta === 'string' && cta.trim().slice(0, 200)) || ctaPropia || undefined
 
     // Prueba social opcional: "auto" deja que la IA elija el caso que mejor encaje con
     // el tema del reel; un id concreto fuerza ese testimonio. Vacío = guión sin testimonio.

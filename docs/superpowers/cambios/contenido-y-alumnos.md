@@ -183,18 +183,39 @@ servicios simulados; falta VERIFIED con Bunny, Groq y la IA reales.
 - Por rol: administración, dirección, manager, marketing y editor proponen hooks. Solo administración y dirección
   describen el negocio.
 
-## K-05 B y K-06 · Editor con IA y publicación (propuesta, sin construir)
+## Cuarta tanda: buscar virales y adaptarlos
 
-Subir → la IA monta una versión con subtítulos, cortes y grafismos → verla y pedir cambios → aprobar → publicar.
+![Buscar virales y adaptarlos](img/v-79-buscar-virales.png)
 
-| Opción                | A favor                                               | En contra                                                  |
-| --------------------- | ----------------------------------------------------- | ---------------------------------------------------------- |
-| Submagic por conexión | Subtítulos, planos de apoyo, zooms y cortes ya hechos | Plan Business (41-69 €/mes) y 0,10-0,23 € por minuto extra |
-| Descript por conexión | Se le pide el cambio escribiendo; mejor vídeo largo   | Clave por persona; el gasto por vídeo no es fijo           |
-| Motor propio Remotion | Marca y grafismos propios, vista previa en la app     | Mucho más trabajo; con más de 3 personas, mín. 100 $/mes   |
+- **Antes:** el radar dependía de un proveedor de pago sin saldo y llevaba parado desde el 5 de diciembre.
+- **Después:** lee gratis los perfiles que sigues, cada noche o al pulsar «Buscar virales ahora». Destaca lo que hizo al
+  menos el doble de lo normal de su creador.
+- «Adaptar a mi negocio» conserva el mecanismo del vídeo y cambia las palabras, el tema y el cierre.
+- Límite: solo cuentas profesionales públicas, y hasta 20 perfiles por pasada.
+- Por rol: administración, dirección, manager, marketing y editor buscan y adaptan. El negocio y el cierre los fijan
+  administración y dirección.
+- TESTED con datos inventados; falta VERIFIED con la cuenta real.
 
-**Recomendación:** la app manda (pieza, revisión, aprobación, publicación y resultado) y el montaje se conecta por fuera,
-cambiable. Primero una prueba con 3 vídeos reales; motor propio solo si las plantillas se quedan cortas.
+## K-06 · Publicar en todas las redes (propuesta, sin construir)
 
-Publicar: Instagram admite 100 al día por cuenta; YouTube, 100 subidas al día por proyecto; TikTok lo deja todo en privado
-hasta que audita la aplicación. Precios y límites consultados el 25-dic-2026 en las webs oficiales.
+Decisión del dueño (25-dic-2026): **nada de editor con IA por ahora**. El editor sube el vídeo terminado y, cuando alguien
+lo aprueba, se publica solo.
+
+1. El editor sube el vídeo a la pieza (ya existe) y pulsa «Listo para revisar».
+2. Administración, dirección, manager o marketing lo ve con el texto, elige redes y fecha, y pulsa «Aprobar y publicar».
+3. La app publica a su hora y enseña el estado y el enlace de cada red. Si una falla, las demás siguen.
+
+| Red             | Qué falta para publicar                                               |
+| --------------- | --------------------------------------------------------------------- |
+| Instagram Reels | Comprobar que la conexión actual tiene el permiso de publicar         |
+| YouTube         | Autorizar «publicar»: la conexión actual puede ser solo de lectura    |
+| Facebook Reels  | Permiso de publicar en la página                                      |
+| TikTok          | Que TikTok audite la aplicación; hasta entonces todo queda en privado |
+
+- **Tabla nueva** con una fila por pieza y red: estado, fecha, quién aprobó, enlace y error. Solo escribe el servidor.
+- **Nunca dos veces:** cada fila se reserva antes de publicar. Si no se sabe si llegó a salir, se para y se pregunta.
+- **Se aprueba un vídeo concreto:** si se sustituye después, la aprobación caduca.
+- El editor no puede aprobar lo suyo; lo impone el servidor.
+- Primera publicación real: con el dueño delante, en una sola red.
+- Límites consultados el 25-dic-2026: Instagram, 100 al día por cuenta; YouTube, 100 subidas al día por proyecto;
+  Facebook, 30 al día por página.

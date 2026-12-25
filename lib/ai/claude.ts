@@ -330,19 +330,19 @@ ${
 1) EMPIEZA con el gancho PALABRA POR PALABRA. No lo cambies.
 2) CUMPLE enseguida lo que promete: una sola idea, concreta y útil, que lleve de forma natural a lo que vende el negocio según el CONTEXTO DE NEGOCIO.`
     : `Tu tarea: a partir de la TRANSCRIPCIÓN de un reel de referencia que ya funcionó, escribir un guión NUEVO siguiendo esta estructura OBLIGATORIA:
-1) MANTÉN el hook y la primera parte del original (el gancho que enganchó), adaptándolo mínimamente — que suene igual de potente. NO lo cambies de tema todavía.
-2) A partir de ahí, ENNICHA: reconduce de forma natural y fluida el contenido hacia lo que vende el negocio según el CONTEXTO DE NEGOCIO. El puente debe sentirse orgánico, no forzado.`
+1) CONSERVA LO QUE LO HIZO FUNCIONAR: el mecanismo del hook (la pregunta que abre, el contraste, la tensión, el ritmo) y el orden de las partes. Escríbelo con palabras NUEVAS, para la persona del CONTEXTO DE NEGOCIO y un problema suyo. No copies frases del original.
+2) DESARROLLA la misma estructura con un tema del negocio, de modo que lleve de forma natural a lo que vende. Que tenga sentido para quien nunca vio el original.`
 }
-3) CIERRA con UNO de nuestros CTAs: invita a comentar la palabra clave del CTA para recibir el recurso. Elige el CTA que mejor encaje con el tema y con la persona a la que se dirige, salvo que se te indique uno concreto.
+3) CIERRA con una sola llamada a la acción: ${opts?.forcedCta ? 'la que se te da abajo, con su palabra clave exacta si la tiene' : 'invita a comentar la palabra clave del CTA que mejor encaje con el tema y con la persona a la que se dirige'}.
 4) NO INVENTES: ni cifras, ni casos, ni resultados, ni servicios que no estén en lo que se te da. Si hace falta un dato, escribe [dato] para que lo rellene la persona.
 
 ${opts?.businessContext ? `CONTEXTO DE NEGOCIO:\n${opts.businessContext}\n` : ''}
-${opts?.ctasBlock ? `CTAs DISPONIBLES (usa la palabra clave EXACTA entre comillas al cerrar):\n${opts.ctasBlock}\n` : ''}
-${opts?.forcedCta ? `CTA OBLIGATORIO A USAR: "${opts.forcedCta}".\n` : ''}
+${opts?.ctasBlock && !opts.forcedCta ? `CTAs DISPONIBLES (usa la palabra clave EXACTA entre comillas al cerrar):\n${opts.ctasBlock}\n` : ''}
+${opts?.forcedCta ? `LLAMADA A LA ACCIÓN A USAR: "${opts.forcedCta}".\n` : ''}
 ${opts?.styleBlock ? `ESTILO A RESPETAR SIEMPRE:\n${opts.styleBlock}\n` : ''}
 ${opts?.testimonioBlock ? `${opts.testimonioBlock}\n` : ''}
 Devuelves SOLO un objeto JSON:
-{"title": string (título corto de la idea), "hook": string (los primeros 3s, ${opts?.gancho ? 'el gancho dado sin cambiarlo' : 'tomando el del original'}), "script": string (lo que se dice DESPUÉS del hook, sin repetirlo; ${opts?.largo ? 'vídeo de 6-10 min: de 4 a 6 bloques separados por una línea en blanco, cada uno con las frases clave que hay que decir' : 'guión completo para grabar con beats/pausas marcadas, 30-70s'}, con el puente al negocio y el CTA al final), "caption": string (caption con el CTA), "notes": string (breve: por qué el puente funciona), "cta_used": string (código del CTA usado)${opts?.testimonioBlock ? ', "testimonio_used": string (nombre del caso de éxito mencionado en el guión)' : ''}}
+{"title": string (título corto de la idea), "hook": string (los primeros 3s, ${opts?.gancho ? 'el gancho dado sin cambiarlo' : 'mismo mecanismo que el original, con palabras nuevas'}), "script": string (lo que se dice DESPUÉS del hook, sin repetirlo; ${opts?.largo ? 'vídeo de 6-10 min: de 4 a 6 bloques separados por una línea en blanco, cada uno con las frases clave que hay que decir' : 'guión completo para grabar con beats/pausas marcadas, 30-70s'}, con el puente al negocio y el CTA al final), "caption": string (caption con el CTA), "notes": string (breve: por qué el puente funciona), "cta_used": string (código del CTA usado)${opts?.testimonioBlock ? ', "testimonio_used": string (nombre del caso de éxito mencionado en el guión)' : ''}}
 Responde en español.`
   const ref = `${opts?.gancho ? `GANCHO ELEGIDO: "${opts.gancho}"\n` : ''}${reference.analysis ? `Análisis del original: ${JSON.stringify(reference.analysis)}\n` : ''}${reference.caption ? `Caption original: ${reference.caption}\n` : ''}${reference.transcript ? `Transcripción original:\n"""${reference.transcript.slice(0, 12000)}"""\n` : ''}${instruction ? `\nInstrucción concreta del creador para ESTE guión: ${instruction}` : ''}`
 

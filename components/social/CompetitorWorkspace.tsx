@@ -28,7 +28,6 @@ import {
   ScanLine,
   Loader2,
 } from 'lucide-react'
-import { CTAS } from '@/lib/ctas'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import type { Testimonio } from '@/lib/testimonios-shared'
 import { createClient } from '@/lib/supabase/client'
@@ -118,6 +117,7 @@ export function CompetitorWorkspace() {
   const [settingsTab, setSettingsTab] = useState<'estilo' | 'negocio' | null>(null)
   const [style, setStyle] = useState('')
   const [business, setBusiness] = useState('')
+  const [cta, setCta] = useState('')
   const [savingSettings, setSavingSettings] = useState(false)
 
   const load = useCallback(async () => {
@@ -144,6 +144,9 @@ export function CompetitorWorkspace() {
     fetch(`/api/${tenant}/evergreen/settings/ig-style?key=ig_business_context`)
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => j && setBusiness(j.prompt || ''))
+    fetch(`/api/${tenant}/evergreen/settings/ig-style?key=ig_cta`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => j && setCta(j.prompt || ''))
     // Catálogo de casos de éxito para el selector de prueba social del guión.
     fetch(`/api/${tenant}/evergreen/testimonios`)
       .then((r) => (r.ok ? r.json() : null))
@@ -285,15 +288,22 @@ export function CompetitorWorkspace() {
     if (!settingsTab) return
     setSavingSettings(true)
     try {
-      const key = settingsTab === 'estilo' ? 'ig_style_prompt' : 'ig_business_context'
-      const prompt = settingsTab === 'estilo' ? style : business
-      const res = await fetch(`/api/${tenant}/evergreen/settings/ig-style`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ key, prompt }),
-      })
-      const json = await res.json()
-      if (!res.ok) throw new Error(json.error)
+      const cambios =
+        settingsTab === 'estilo'
+          ? [{ key: 'ig_style_prompt', prompt: style }]
+          : [
+              { key: 'ig_business_context', prompt: business },
+              { key: 'ig_cta', prompt: cta },
+            ]
+      for (const cambio of cambios) {
+        const res = await fetch(`/api/${tenant}/evergreen/settings/ig-style`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(cambio),
+        })
+        const json = await res.json()
+        if (!res.ok) throw new Error(json.error)
+      }
       toast.success('Guardado')
       setSettingsTab(null)
     } catch (e) {
@@ -756,7 +766,7 @@ export function CompetitorWorkspace() {
                   onClick={() => setSettingsTab('negocio')}
                   className={`px-3 py-1.5 rounded-lg text-sm ${settingsTab === 'negocio' ? 'bg-pink-600 text-foreground' : 'bg-muted text-foreground'}`}
                 >
-                  Negocio y CTAs
+                  Negocio y cierre
                 </button>
               </div>
               <DialogTitle className="sr-only">Ajustes de guiones</DialogTitle>
@@ -777,8 +787,7 @@ export function CompetitorWorkspace() {
             ) : (
               <>
                 <p className="text-xs text-muted-foreground mb-2">
-                  Modelo de negocio, avatares y funnel. La IA lo usa para ennichar el guión hacia tu oferta. Los 6 CTAs
-                  están definidos abajo (para editar sus enlaces avísame).
+                  Qué vendes, a quién y qué consigue. La IA adapta cada guion a esto.
                 </p>
                 <textarea
                   value={business}
@@ -787,13 +796,16 @@ export function CompetitorWorkspace() {
                   placeholder="Describe tu negocio, avatares y funnel…"
                   className="w-full bg-muted border border-border rounded-lg p-3 text-sm text-foreground focus:outline-none focus:border-pink-500"
                 />
-                <div className="mt-2 text-2xs text-muted-foreground space-y-0.5 max-h-32 overflow-y-auto">
-                  {CTAS.map((c) => (
-                    <div key={c.code}>
-                      <span className="text-pink-400 font-medium">{c.code}</span> — {c.description}
-                    </div>
-                  ))}
-                </div>
+                <label className="mt-3 block text-xs text-muted-foreground">
+                  Cómo cierras tus vídeos
+                  <input
+                    value={cta}
+                    onChange={(e) => setCta(e.target.value)}
+                    maxLength={200}
+                    placeholder="Ej.: Comenta GUÍA y te la envío"
+                    className="mt-1 w-full rounded-lg border border-border bg-muted p-3 text-sm text-foreground focus:border-brand-500 focus:outline-none"
+                  />
+                </label>
               </>
             )}
             <div className="flex justify-end gap-2 mt-3">

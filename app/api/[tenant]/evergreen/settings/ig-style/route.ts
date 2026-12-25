@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
-import { contextoPropio, readStylePrompt, readBusinessContext } from '@/lib/app-settings'
+import { contextoPropio, llamadaPropia, readStylePrompt, readBusinessContext } from '@/lib/app-settings'
 import { requireTenant } from '@/lib/auth/requireTenant'
 
 export const runtime = 'nodejs'
 
 // Claves permitidas para editar desde este endpoint.
-const KEYS = ['ig_style_prompt', 'ig_business_context'] as const
+const KEYS = ['ig_style_prompt', 'ig_business_context', 'ig_cta'] as const
 type Key = (typeof KEYS)[number]
 const keyFrom = (v: string | null): Key => (KEYS.includes(v as Key) ? (v as Key) : 'ig_style_prompt')
 
@@ -33,7 +33,11 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
       return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
     const key = keyFrom(req.nextUrl.searchParams.get('key'))
     const prompt =
-      key === 'ig_business_context' ? await readBusinessContext(t.tenantId) : await readStylePrompt(t.tenantId)
+      key === 'ig_business_context'
+        ? await readBusinessContext(t.tenantId)
+        : key === 'ig_cta'
+          ? await llamadaPropia(t.tenantId)
+          : await readStylePrompt(t.tenantId)
     // `propio`: ya hay algo escrito, no la plantilla de ejemplo.
     const propio = key === 'ig_business_context' ? !!(await contextoPropio(t.tenantId)) : !!prompt.trim()
     return NextResponse.json({ key, prompt, propio })

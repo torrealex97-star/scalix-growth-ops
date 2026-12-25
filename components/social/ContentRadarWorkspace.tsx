@@ -3,13 +3,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
+import { toast } from 'sonner'
 import {
   AlertTriangle,
   ArrowUpRight,
   Clapperboard,
   Gauge,
   Loader2,
-  RefreshCw,
+  Search,
   Sparkles,
   TrendingUp,
   UsersRound,
@@ -69,11 +70,20 @@ type RadarData = {
   automation: {
     enabled: boolean
     configuredTargets: number
+    oficial: boolean
     lastRunStatus: string | null
     lastRunAt: string | null
     parado: RadarParado | null
   }
 }
+const PERIODOS = [
+  { dias: 2, label: 'Últimas 48 h' },
+  { dias: 7, label: 'Últimos 7 días' },
+  { dias: 30, label: 'Últimos 30 días' },
+  { dias: 90, label: 'Últimos 90 días' },
+]
+const periodo = (horas: number) => PERIODOS.find((p) => p.dias * 24 === horas)?.label.toLowerCase() ?? ''
+
 const metric = (value: number | null, suffix = '') =>
   value == null ? 'No disponible' : `${formatNumber(value, { notation: 'compact', maximumFractionDigits: 1 })}${suffix}`
 
@@ -112,7 +122,7 @@ function AvisoParado({ parado, tenant, antiguas }: { parado: RadarParado; tenant
         {parado.motivo === 'limite'
           ? 'El proveedor ha llegado a su límite de uso.'
           : 'El proveedor devuelve un error al leer publicaciones.'}
-        {antiguas && ' Mientras tanto ves lo que más destacó en los últimos 90 días.'}
+        {antiguas && ' Mientras tanto ves lo último que se leyó.'}
       </p>
       <Link href={`/${tenant}/settings/integraciones`} className="shrink-0 font-semibold hover:underline">
         Ver integración
@@ -136,7 +146,7 @@ function Oportunidades({ data }: { data: RadarData }) {
         <div className="relative grid gap-6 lg:grid-cols-[1.5fr_0.8fr]">
           <div>
             <p className="text-xs font-medium uppercase tracking-widest text-brand-400">
-              {antiguas ? 'Lo que más destacó · últimos 90 días' : `Pulso de oportunidad · ${data.windowHours} h`}
+              Lo que más destaca · {periodo(data.windowHours)}
             </p>
             <h2 className="mt-3 max-w-2xl text-2xl font-semibold">
               {leader
@@ -201,7 +211,7 @@ function Oportunidades({ data }: { data: RadarData }) {
         <div className="border-b p-5">
           <h2 className="font-semibold">Oportunidades detectadas</h2>
           <p className="mt-1 text-xs text-muted-foreground">
-            Las cifras son observadas por investigación externa, no métricas oficiales de tu cuenta.
+            Reels que hicieron al menos el doble de lo normal de su creador. Si ninguno llega, salen los más vistos.
           </p>
         </div>
         {data.posts.length ? (
@@ -279,14 +289,15 @@ function Oportunidades({ data }: { data: RadarData }) {
             <Sparkles className="h-8 w-8 text-muted-foreground" />
             <h3 className="font-semibold">Todavía no hay señal suficiente</h3>
             <p className="max-w-md text-sm text-muted-foreground">
-              Investiga perfiles o reels públicos para alimentar el radar. Se amplía automáticamente de 24 a 48 horas
-              cuando la muestra es pequeña.
+              {data.automation.configuredTargets
+                ? 'Pulsa «Buscar virales ahora» para leer los perfiles que sigues, o elige un periodo más largo.'
+                : 'Añade los perfiles de tu sector que quieres vigilar y el radar leerá sus reels cada día.'}
             </p>
             <Link
-              href={`/${tenant}/instagram/investigacion`}
+              href={`/${tenant}/instagram/radar?view=competidores`}
               className="inline-flex min-h-10 items-center text-sm font-medium text-brand-400 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
-              Analizar un reel
+              Añadir perfiles
             </Link>
           </div>
         )}
@@ -304,11 +315,15 @@ export function ContentRadarWorkspace({ initialView }: { initialView: ContentRad
   const [data, setData] = useState<RadarData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [dias, setDias] = useState('')
+  const [buscando, setBuscando] = useState(false)
   const load = useCallback(async () => {
     setLoading(true)
     setError(null)
     try {
-      const response = await fetch(`/api/${tenant}/evergreen/social/radar`, { cache: 'no-store' })
+      const response = await fetch(`/api/${tenant}/evergreen/social/radar${dias ? `?dias=${dias}` : ''}`, {
+        cache: 'no-store',
+      })
       const payload = await response.json()
       if (!response.ok) throw new Error(payload.error || 'No se pudo cargar el radar')
       setData(payload)
@@ -317,7 +332,31 @@ export function ContentRadarWorkspace({ initialView }: { initialView: ContentRad
     } finally {
       setLoading(false)
     }
-  }, [tenant])
+  }, [tenant, dias])
+  const buscar = async () => {
+    setBuscando(true)
+    try {
+      const response = await fetch(`/api/${tenant}/evergreen/social/radar`, { method: 'POST' })
+      const r = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(r.error || 'Inténtalo de nuevo en unos minutos.')
+      const sinLeer = r.fallidos.length
+        ? `No se pudo leer a ${r.fallidos.map((u: string) => `@${u}`).join(', ')}: tiene que ser una cuenta profesional pública.`
+        : r.pendientes
+          ? `Quedan ${r.pendientes} perfiles: vuelve a pulsar para seguir.`
+          : undefined
+      if (r.leidos.length)
+        toast.success(
+          `${r.leidos.length} ${r.leidos.length === 1 ? 'perfil leído' : 'perfiles leídos'} · ${formatNumber(r.publicaciones)} reels`,
+          { description: sinLeer }
+        )
+      else toast.error('No se pudo leer ningún perfil', { description: sinLeer })
+      await load()
+    } catch (reason) {
+      toast.error('No se pudo buscar', { description: reason instanceof Error ? reason.message : '' })
+    } finally {
+      setBuscando(false)
+    }
+  }
   useEffect(() => {
     if (activeView === 'oportunidades') void load()
   }, [activeView, load])
@@ -335,14 +374,32 @@ export function ContentRadarWorkspace({ initialView }: { initialView: ContentRad
           </p>
         </div>
         {activeView === 'oportunidades' && (
-          <button
-            onClick={() => void load()}
-            disabled={loading}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border px-4 py-2 text-sm font-medium transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50"
-          >
-            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-            Actualizar lectura
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Periodo"
+              value={dias}
+              onChange={(e) => setDias(e.target.value)}
+              className="min-h-11 rounded-lg border border-border bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <option value="">Lo más reciente</option>
+              {PERIODOS.map((p) => (
+                <option key={p.dias} value={p.dias}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
+            {(!data || data.automation.oficial) && (
+              <button
+                type="button"
+                onClick={() => void buscar()}
+                disabled={buscando || loading}
+                className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50 sm:flex-none"
+              >
+                {buscando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
+                {buscando ? 'Buscando…' : 'Buscar virales ahora'}
+              </button>
+            )}
+          </div>
         )}
       </header>
 

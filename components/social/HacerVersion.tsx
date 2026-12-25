@@ -6,14 +6,14 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { Check, ExternalLink, FileText, Loader2, PenLine, Sparkles, TrendingUp } from 'lucide-react'
+import { Check, ExternalLink, FileText, Loader2, PenLine, Sparkles, TrendingUp, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { ExternalThumbnail } from '@/components/social/ExternalThumbnail'
+import { NegocioParaIA } from '@/components/video/NegocioParaIA'
 import { claveReferencia, componerGuion, partesDeReferencia } from '@/lib/content/piezas'
 import { puntuarHook } from '@/lib/content/hookscore'
 import { ESTADOS_PIEZA, TIPOS_PIEZA } from '@/lib/content/catalogo'
-import { CTAS } from '@/lib/ctas'
 import { createClient } from '@/lib/supabase/client'
 import { useSesion, useTenant, useTenantId } from '@/lib/tenant-context'
 import type { Testimonio } from '@/lib/testimonios-shared'
@@ -38,7 +38,7 @@ type Pieza = { id: string; status: string }
 const PAGINA = 1000
 // Un vídeo del canal no está en nuestras tablas: al servidor solo se le manda su texto.
 const ID_API = { propio: 'mediaId', competidor: 'competitorMediaId', radar: 'socialPostId', youtube: null } as const
-const SIN_TRANSCRIBIR = new Set<Referencia['origen']>(['radar', 'youtube'])
+const SIN_TRANSCRIBIR = new Set<Referencia['origen']>(['youtube'])
 
 /** Referencias que ya tienen pieza en Contenido (las que esta persona puede ver). */
 export function useReferenciasUsadas() {
@@ -144,6 +144,7 @@ export function EditorVersion({
   const [testimonio, setTestimonio] = useState('')
   const [editor, setEditor] = useState('')
   const [cta, setCta] = useState('')
+  const [aviso, setAviso] = useState('')
   const [instruccion, setInstruccion] = useState('')
   const [ocupado, setOcupado] = useState<'' | 'transcribir' | 'ia' | 'guardar'>('')
   const [testimonios, setTestimonios] = useState<Testimonio[]>([])
@@ -154,6 +155,10 @@ export function EditorVersion({
     fetch(`/api/${tenant}/evergreen/testimonios`, { signal: corte.signal })
       .then((x) => (x.ok ? x.json() : null))
       .then((j) => j && setTestimonios((j.testimonios || []).filter((t: Testimonio) => t.active)))
+      .catch(() => {})
+    fetch(`/api/${tenant}/evergreen/settings/ig-style?key=ig_cta`, { signal: corte.signal })
+      .then((x) => (x.ok ? x.json() : null))
+      .then((j) => j?.prompt && setCta((v) => v || j.prompt))
       .catch(() => {})
     if (!esEditor)
       void activeUserNamesQuery(createClient(), tenantId).then(({ data }) => {
@@ -198,6 +203,22 @@ export function EditorVersion({
     } catch (e) {
       toast.error('No se pudo transcribir', { description: e instanceof Error ? e.message : '' })
     } finally {
+      setOcupado('')
+    }
+  }
+
+  // Instagram no entrega muchos vídeos de terceros: quien lo tenga descargado saca el texto desde aquí.
+  const transcribirArchivo = async (archivo: File) => {
+    setOcupado('transcribir')
+    try {
+      const { pedirPalabras } = await import('@/components/content/pedirPalabras')
+      const { palabras } = await pedirPalabras(tenant, archivo, setAviso)
+      setTranscript(palabras.map((p) => p.w.trim()).join(' '))
+      setEditarTexto(false)
+    } catch (e) {
+      toast.error('No se pudo sacar el texto', { description: e instanceof Error ? e.message : '' })
+    } finally {
+      setAviso('')
       setOcupado('')
     }
   }
@@ -330,8 +351,8 @@ export function EditorVersion({
                     <p className="text-xs text-muted-foreground">
                       Esta referencia no tiene transcripción.{' '}
                       {SIN_TRANSCRIBIR.has(r.origen)
-                        ? 'Pégala aquí si la tienes o escribe a partir del texto de la publicación.'
-                        : 'Sácala del vídeo o pégala aquí.'}
+                        ? 'Sube el vídeo o pégala aquí.'
+                        : 'Sácala del vídeo, súbelo tú o pégala aquí.'}
                     </p>
                   )}
                   <textarea
@@ -342,20 +363,44 @@ export function EditorVersion({
                     placeholder="Transcripción de la referencia"
                     className={campo}
                   />
-                  {!transcript && !SIN_TRANSCRIBIR.has(r.origen) && (
-                    <button
-                      type="button"
-                      onClick={transcribir}
-                      disabled={!!ocupado}
-                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-xs font-medium hover:bg-muted disabled:opacity-50"
-                    >
-                      {ocupado === 'transcribir' ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <FileText className="h-3.5 w-3.5" />
+                  {!transcript && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {!SIN_TRANSCRIBIR.has(r.origen) && (
+                        <button
+                          type="button"
+                          onClick={transcribir}
+                          disabled={!!ocupado}
+                          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-xs font-medium hover:bg-muted disabled:opacity-50"
+                        >
+                          {ocupado === 'transcribir' ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <FileText className="h-3.5 w-3.5" />
+                          )}
+                          Transcribir el vídeo
+                        </button>
                       )}
-                      Transcribir el vídeo
-                    </button>
+                      <label
+                        className={cn(
+                          'inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground focus-within:ring-2 focus-within:ring-primary',
+                          ocupado && 'pointer-events-none opacity-50'
+                        )}
+                      >
+                        <Upload className="h-3.5 w-3.5" />
+                        {aviso || 'Subir el vídeo'}
+                        <input
+                          type="file"
+                          accept="video/*,audio/*"
+                          className="sr-only"
+                          disabled={!!ocupado}
+                          onChange={(e) => {
+                            const f = e.target.files?.[0]
+                            e.target.value = ''
+                            if (f) void transcribirArchivo(f)
+                          }}
+                        />
+                      </label>
+                    </div>
                   )}
                 </div>
               ) : (
@@ -389,6 +434,7 @@ export function EditorVersion({
           </section>
 
           <section aria-label="Tu versión" className="space-y-4 p-5">
+            <NegocioParaIA />
             <div>
               <label htmlFor="version-gancho" className={rotulo}>
                 Tu gancho
@@ -446,7 +492,7 @@ export function EditorVersion({
                   ) : (
                     <Sparkles className="h-3.5 w-3.5" />
                   )}
-                  {ocupado === 'ia' ? 'Escribiendo…' : 'Escribir borrador con mi estilo'}
+                  {ocupado === 'ia' ? 'Escribiendo…' : 'Adaptar a mi negocio'}
                 </button>
               </div>
               <textarea
@@ -468,21 +514,20 @@ export function EditorVersion({
                   </label>
                   <label>
                     <span className={rotulo}>Llamada a la acción</span>
-                    <select value={cta} onChange={(e) => setCta(e.target.value)} className={campo}>
-                      <option value="">La que mejor encaje</option>
-                      {CTAS.map((c) => (
-                        <option key={c.code} value={c.code}>
-                          {c.label}
-                        </option>
-                      ))}
-                    </select>
+                    <input
+                      value={cta}
+                      onChange={(e) => setCta(e.target.value)}
+                      maxLength={200}
+                      placeholder="Ej.: Comenta GUÍA y te la envío"
+                      className={campo}
+                    />
                   </label>
                   <label>
                     <span className={rotulo}>Indicación para el borrador</span>
                     <input
                       value={instruccion}
                       onChange={(e) => setInstruccion(e.target.value)}
-                      placeholder="Ej.: para dueños de agencia"
+                      placeholder="Ej.: más corto y con un ejemplo"
                       className={campo}
                     />
                   </label>

@@ -422,3 +422,9 @@ Todo en el JSONB `ai_analysis` (sin DDL). Detalle, decisiones, verificación y c
   subcuenta o, si falta, productos activos. Escribir «agencia» o similar en `lib/ai/` rompe la app para las demás ofertas.
 - Todo prompt que redacte incluye la regla de no inventar: lo que falte se marca `[dato]`.
 - Crear una pieza desde cualquier pantalla: `crearPieza` (`lib/content/crear-pieza.ts`) y `CrearPiezaBoton`.
+- **La descripción del negocio se puede guardar en dos sitios** (`app_settings.ig_business_context` y la clave
+  `IG_BUSINESS_CONTEXT`). Se lee siempre con `contextoPropio`, que usa la más reciente; nunca una de las dos directamente.
+- **Business Discovery de Instagram sí da `view_count`** en los reels de cuentas profesionales públicas. Casi nunca da el
+  vídeo de terceros: el texto se saca subiendo el archivo.
+- **Una publicación del radar se identifica por el código de su enlace**, no por el id numérico: así Apify y la vía oficial
+  no la duplican.
