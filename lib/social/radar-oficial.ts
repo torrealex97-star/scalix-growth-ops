@@ -86,8 +86,8 @@ async function leerUno(sb: SupabaseClient, tenantId: string, cfg: IgConfig, igUs
   if (error || !data) throw new Error('no se pudo guardar el perfil')
   const filas = filasDeVideo(tenantId, data.id as string, media, ahora)
   if (filas.length) {
-    const { error: e } = await sb.from('social_posts').upsert(filas, { onConflict: 'tenant_id,platform,external_id' })
-    if (e) throw new Error('no se pudieron guardar sus publicaciones')
+    const { error } = await sb.from('social_posts').upsert(filas, { onConflict: 'tenant_id,platform,external_id' })
+    if (error) throw new Error('no se pudieron guardar sus publicaciones')
   }
   return filas.length
 }
