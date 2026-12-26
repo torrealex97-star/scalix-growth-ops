@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { ROLES_IA } from '@/lib/conversaciones/acciones'
 import { analizarConversacionesTenant, type ResultadoAnalisisTenant } from '@/lib/conversaciones/analisis-bd'
-import { repartirTurno } from '@/lib/perf/presupuesto-cron'
+import { marcarOmitidas, repartirTurno } from '@/lib/perf/presupuesto-cron'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -46,12 +46,7 @@ export async function GET(req: NextRequest) {
       string,
       ResultadoAnalisisTenant | { omitida: true; motivo: string } | { error: string }
     > = {}
-    for (const tn of omitidas) {
-      porSubcuenta[tn.slug] = {
-        omitida: true,
-        motivo: 'Sin tiempo en esta pasada: va primera en la siguiente',
-      }
-    }
+    marcarOmitidas(porSubcuenta, omitidas)
     for (const { item: tn, cuota } of atender) {
       try {
         porSubcuenta[tn.slug] = await analizarSubcuenta(sb, tn.id, cuota.deadlineMs)

@@ -5,6 +5,8 @@ import {
   crearPresupuestoCron,
   cuantasCaben,
   cuotaAgotada,
+  marcarOmitidas,
+  MOTIVO_SIN_TIEMPO,
   porAntiguedad,
   repartirTurno,
 } from '../lib/perf/presupuesto-cron.ts'
@@ -103,10 +105,10 @@ test('repartirTurno: con 1, 6 y 50 subcuentas todas reciben turno y por encima d
       assert.ok(r.atender.length >= 1, 'al menos una por pasada')
       for (const { item, cuota } of r.atender) {
         assert.ok(cuota.cuotaMs >= 15_000, `con ${n} subcuentas la cuota ${cuota.cuotaMs} baja del mínimo útil`)
+        assert.ok(cuota.deadlineMs <= base + d * DIA + 45_000, 'el turno cabe en el presupuesto global')
         atendidas.add(item.id)
         ultima.set(item.id, new Date(base + d * DIA).toISOString())
       }
-      assert.ok(r.presupuesto.stopAt <= base + d * DIA + 45_000, 'el turno cabe en el presupuesto global')
     }
     assert.equal(atendidas.size, n, `con ${n} subcuentas ninguna puede quedarse sin turno`)
   }
@@ -137,6 +139,14 @@ test('repartirTurno: con 6 subcuentas un turno de 2 no atiende a las mismas cada
     for (const { item } of repartirTurno(items, 45_000, 20_000, new Map(), Date.UTC(2026, 11, 26) + d * DIA).atender)
       turnos.add(item.id)
   assert.equal(turnos.size, 6)
+})
+
+test('marcarOmitidas declara la omisión con el motivo por defecto o el específico', () => {
+  const destino = {}
+  marcarOmitidas(destino, [{ slug: 'a' }])
+  marcarOmitidas(destino, [{ slug: 'b' }], 'Sin configurar')
+  assert.deepEqual(destino.a, { omitida: true, motivo: MOTIVO_SIN_TIEMPO })
+  assert.deepEqual(destino.b, { omitida: true, motivo: 'Sin configurar' })
 })
 
 test('la que lleva más tiempo sin hacerse va primero: nadie se queda fuera para siempre', () => {

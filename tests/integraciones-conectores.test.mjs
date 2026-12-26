@@ -260,7 +260,11 @@ test('toda ruta que sincroniza Meta le pasa la config explícita de su subcuenta
     if (!/runMetaSync|runMetaDailySync|runMetaAdsSync/.test(src)) continue
     const code = sinComentarios(src)
     assert.doesNotMatch(code, /ensureConfig\(/, `${ruta} sigue volcando credenciales en process.env`)
-    assert.match(code, /getTenantConfigWithFallback\(/, `${ruta} no lee la config de su subcuenta`)
+    assert.match(
+      code,
+      /configsDeSubcuentas\(|getTenantConfigWithFallback\(/,
+      `${ruta} no lee la config de su subcuenta`
+    )
     assert.match(code, /runMeta\w*Sync\(sb, [\w.]+, cfg/, `${ruta} no pasa la config a la sync`)
     // Y toda ejecución queda registrada: sin historial, "la tabla está vacía" no tiene causa.
     assert.match(code, /recordSyncRun\(/, `${ruta} sincroniza sin dejar constancia de la ejecución`)
@@ -283,7 +287,11 @@ test('las rutas de Instagram reciben la config explícita de su subcuenta', () =
   for (const ruta of rutas) {
     const code = sinComentarios(read(ruta))
     assert.doesNotMatch(code, /ensureConfig\(/, `${ruta} vuelca credenciales en process.env`)
-    assert.match(code, /getTenantConfigWithFallback\(/, `${ruta} no lee la config de su subcuenta`)
+    assert.match(
+      code,
+      /configsDeSubcuentas\(|getTenantConfigWithFallback\(/,
+      `${ruta} no lee la config de su subcuenta`
+    )
     assert.doesNotMatch(code, /getInstagramConfig\(\)/, `${ruta} lee las credenciales del entorno global`)
   }
   const client = sinComentarios(read('lib/instagram/client.ts'))

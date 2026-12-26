@@ -2,9 +2,14 @@ import { NextRequest, NextResponse } from 'next/server'
 import { clienteServicio } from '@/lib/supabase/servicio'
 import { syncStripePaymentsAlDia } from '@/lib/finance/stripePaymentsSync'
 import { syncReservationRefunds } from '@/lib/finance/reservationRefundSync'
-import { getTenantConfigWithFallback } from '@/lib/config'
-import { clavesQueFaltan, recordSyncRun, SyncBusyError, ultimasEjecuciones } from '@/lib/integrations/sync-runs'
-import { cuantasCaben, repartirTurno } from '@/lib/perf/presupuesto-cron'
+import { configsDeSubcuentas } from '@/lib/config'
+import {
+  partirPorClaves,
+  recordSyncRun,
+  SyncBusyError,
+  ultimasEjecucionesSiHaceFalta,
+} from '@/lib/integrations/sync-runs'
+import { marcarOmitidas, repartirTurno } from '@/lib/perf/presupuesto-cron'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -40,30 +45,19 @@ export async function GET(req: NextRequest) {
     // llegaba a sincronizar. El reparto deja 45 s de trabajo global; la que no cabe se declara
     // omitida y la pasada siguiente continúa. Config EXPLÍCITA por subcuenta: la clave de Stripe de
     // una no puede acabar sincronizando la cuenta de otra (mismo invariant que stripe-customers).
-    const preparadas = await Promise.all(
-      (tenants || []).map(async (tn) => ({ ...tn, cfg: await getTenantConfigWithFallback(tn.id, true) }))
+    const preparadas = await configsDeSubcuentas(tenants || [])
+    const { conClaves: conStripe, sinClaves } = partirPorClaves(preparadas, CLAVES)
+    // Sin clave no es un fallo: esa subcuenta simplemente no usa Stripe.
+    marcarOmitidas(porSubcuenta, sinClaves, 'Stripe no está configurado en esta subcuenta')
+    const ultima = await ultimasEjecucionesSiHaceFalta(
+      sb,
+      'stripe-payments',
+      conStripe.length,
+      PRESUPUESTO_MS,
+      MINIMO_MS
     )
-    for (const tn of preparadas) {
-      if (clavesQueFaltan(CLAVES, tn.cfg).length > 0) {
-        // Sin clave no es un fallo: esa subcuenta simplemente no usa Stripe.
-        porSubcuenta[tn.slug] = {
-          omitida: true,
-          motivo: 'Stripe no está configurado en esta subcuenta',
-        }
-      }
-    }
-    const conStripe = preparadas.filter((tn) => clavesQueFaltan(CLAVES, tn.cfg).length === 0)
-    const ultima =
-      cuantasCaben(PRESUPUESTO_MS, MINIMO_MS, conStripe.length) < conStripe.length
-        ? await ultimasEjecuciones(sb, 'stripe-payments')
-        : new Map<string, string>()
     const { atender, omitidas } = repartirTurno(conStripe, PRESUPUESTO_MS, MINIMO_MS, ultima, Date.now())
-    for (const tn of omitidas) {
-      porSubcuenta[tn.slug] = {
-        omitida: true,
-        motivo: 'Sin tiempo en esta pasada: va primera en la siguiente',
-      }
-    }
+    marcarOmitidas(porSubcuenta, omitidas)
     for (const { item: tn, cuota } of atender) {
       const cfg = tn.cfg
       try {

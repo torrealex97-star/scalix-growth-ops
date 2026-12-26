@@ -3,7 +3,7 @@ import { clienteServicio } from '@/lib/supabase/servicio'
 import { NextRequest, NextResponse } from 'next/server'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { businessToday } from '@/lib/dates/business'
-import { repartirTurno } from '@/lib/perf/presupuesto-cron'
+import { marcarOmitidas, repartirTurno } from '@/lib/perf/presupuesto-cron'
 import { sweepPendingDeliveries } from '@/lib/forms/webhooks'
 import { ventasConCobroAtrasado } from '@/lib/commissions/retencion-morosidad'
 import { comisionesNoPagables, type ComisionAComprobar } from '@/lib/commissions/pagables'
@@ -215,12 +215,7 @@ export async function GET(req: NextRequest) {
     const { atender, omitidas } = repartirTurno(tenants || [], TIME_BUDGET_MS, MINIMO_MS, new Map(), Date.now())
     const perTenant: Record<string, TenantResult | { error: string } | { omitida: true; motivo: string }> = {}
     let huboFallos = false
-    for (const tn of omitidas) {
-      perTenant[tn.slug] = {
-        omitida: true,
-        motivo: 'Sin tiempo en esta pasada: va primera en la siguiente',
-      }
-    }
+    marcarOmitidas(perTenant, omitidas)
     for (const { item: tn, cuota } of atender) {
       try {
         perTenant[tn.slug] = await runForTenant(sb, tn.id, cuota.deadlineMs)

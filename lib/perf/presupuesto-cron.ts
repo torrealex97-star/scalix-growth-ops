@@ -76,7 +76,18 @@ export type TurnoCron<T> = {
   atender: { item: T; cuota: CuotaSubcuenta }[]
   /** Las que quedan para la siguiente pasada: entran delante en el turno de mañana. */
   omitidas: T[]
-  presupuesto: PresupuestoCron
+}
+
+/** Motivo único que se devuelve a una subcuenta que no entra en el turno de esta pasada. */
+export const MOTIVO_SIN_TIEMPO = 'Sin tiempo en esta pasada: va primera en la siguiente'
+
+/** Marca en la respuesta del cron las subcuentas que no entran en el turno (o no están configuradas). */
+export function marcarOmitidas<T extends { slug: string }>(
+  destino: Record<string, unknown>,
+  subcuentas: T[],
+  motivo: string = MOTIVO_SIN_TIEMPO
+): void {
+  for (const tn of subcuentas) destino[tn.slug] = { omitida: true, motivo }
 }
 
 /**
@@ -107,10 +118,9 @@ export function repartirTurno<T extends { id: string }>(
       (posicion.get(a.id) ?? 0) - (posicion.get(b.id) ?? 0) ||
       a.id.localeCompare(b.id)
   )
-  const presupuesto = crearPresupuestoCron(presupuestoMs, nowMs, caben)
+  const { cuotas } = crearPresupuestoCron(presupuestoMs, nowMs, caben)
   return {
-    atender: orden.slice(0, caben).map((item, i) => ({ item, cuota: presupuesto.cuotas[i] })),
+    atender: orden.slice(0, caben).map((item, i) => ({ item, cuota: cuotas[i] })),
     omitidas: orden.slice(caben),
-    presupuesto,
   }
 }

@@ -4,16 +4,16 @@ import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextRequest, NextResponse } from 'next/server'
 import { syncSequraDelinquents } from '@/lib/sequra/syncDelinquents'
-import { getTenantConfigWithFallback } from '@/lib/config'
+import { configsDeSubcuentas, getTenantConfigWithFallback } from '@/lib/config'
 import {
-  clavesQueFaltan,
+  partirPorClaves,
   recordSyncRun,
   SyncBusyError,
   SyncOmitidaError,
-  ultimasEjecuciones,
+  ultimasEjecucionesSiHaceFalta,
 } from '@/lib/integrations/sync-runs'
 import { requireTenant } from '@/lib/auth/requireTenant'
-import { cuantasCaben, repartirTurno } from '@/lib/perf/presupuesto-cron'
+import { marcarOmitidas, repartirTurno } from '@/lib/perf/presupuesto-cron'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -54,26 +54,18 @@ async function handle(req: NextRequest, tenantSlug: string) {
     // turnos (ver lib/perf/presupuesto-cron): repartido entre TODAS, al crecer el número ninguna
     // llegaba a sincronizar. Configuración EXPLÍCITA por subcuenta: la de una no puede sincronizar
     // el comercio de otra.
-    const preparadas = await Promise.all(
-      (tenants || []).map(async (tn) => ({ ...tn, cfg: await getTenantConfigWithFallback(tn.id, true) }))
+    const preparadas = await configsDeSubcuentas(tenants || [])
+    const { conClaves: conSequra, sinClaves } = partirPorClaves(preparadas, CLAVES)
+    marcarOmitidas(perTenant, sinClaves, 'SeQura no está configurado en esta subcuenta')
+    const ultima = await ultimasEjecucionesSiHaceFalta(
+      sb,
+      'sequra-morosos',
+      conSequra.length,
+      PRESUPUESTO_MS,
+      MINIMO_MS
     )
-    for (const tn of preparadas) {
-      if (clavesQueFaltan(CLAVES, tn.cfg).length > 0) {
-        perTenant[tn.slug] = { omitida: true, motivo: 'SeQura no está configurado en esta subcuenta' }
-      }
-    }
-    const conSequra = preparadas.filter((tn) => clavesQueFaltan(CLAVES, tn.cfg).length === 0)
-    const ultima =
-      cuantasCaben(PRESUPUESTO_MS, MINIMO_MS, conSequra.length) < conSequra.length
-        ? await ultimasEjecuciones(sb, 'sequra-morosos')
-        : new Map<string, string>()
     const { atender, omitidas } = repartirTurno(conSequra, PRESUPUESTO_MS, MINIMO_MS, ultima, Date.now())
-    for (const tn of omitidas) {
-      perTenant[tn.slug] = {
-        omitida: true,
-        motivo: 'Sin tiempo en esta pasada: va primera en la siguiente',
-      }
-    }
+    marcarOmitidas(perTenant, omitidas)
     for (const { item: tn } of atender) {
       const cfg = tn.cfg
       try {

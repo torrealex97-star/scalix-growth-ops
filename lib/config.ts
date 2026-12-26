@@ -207,6 +207,17 @@ export async function getTenantConfigWithFallback(tenantId: string, force = fals
   return { ...fallback, ...tenant }
 }
 
+/**
+ * Configuración explícita de cada subcuenta, leída en paralelo. Los crons reparten el turno por
+ * credenciales: una subcuenta sin la clave de la integración no gasta turno. Nunca process.env
+ * suelto entre vueltas del bucle: una subcuenta heredaba el token de la anterior.
+ */
+export async function configsDeSubcuentas<T extends { id: string }>(
+  tenants: T[]
+): Promise<Array<T & { cfg: Record<string, string> }>> {
+  return Promise.all(tenants.map(async (tn) => ({ ...tn, cfg: await getTenantConfigWithFallback(tn.id, true) })))
+}
+
 // Invalida la caché (llamar tras guardar en el panel). Sin tenantId, invalida TODAS
 // las subcuentas (usar solo en contextos sin tenant conocido).
 export function invalidateConfigCache(tenantId?: string) {

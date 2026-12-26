@@ -10,6 +10,7 @@
 //   · Nada de credenciales en el historial. `redactSecrets` limpia el mensaje ANTES de guardarlo.
 //   · Si la tabla no existe (migración sin aplicar), la sync NO se cae: se ejecuta sin historial.
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { cuantasCaben } from '@/lib/perf/presupuesto-cron'
 
 type SyncRunStatus = 'running' | 'ok' | 'error' | 'timeout'
 export type SyncTrigger = 'cron' | 'manual' | 'historico'
@@ -107,6 +108,23 @@ export function clavesQueFaltan(
     }
   }
   return faltan
+}
+
+/**
+ * Parte las subcuentas en las que tienen todas las claves de la integración y las que no. Las que
+ * no las tienen son una omisión declarada (no avería) y no gastan turno del cron.
+ */
+export function partirPorClaves<T extends { cfg: Record<string, string | undefined> }>(
+  items: T[],
+  claves: Array<string | string[]>
+): { conClaves: T[]; sinClaves: T[] } {
+  const conClaves: T[] = []
+  const sinClaves: T[] = []
+  for (const it of items) {
+    if (clavesQueFaltan(claves, it.cfg).length === 0) conClaves.push(it)
+    else sinClaves.push(it)
+  }
+  return { conClaves, sinClaves }
 }
 
 export class SyncBusyError extends Error {
@@ -285,6 +303,21 @@ export async function ultimasEjecuciones(sb: SupabaseClient, job: string): Promi
     if (!ultima.has(run.tenant_id)) ultima.set(run.tenant_id, run.started_at)
   }
   return ultima
+}
+
+/**
+ * Historial de turno solo cuando hace falta: si caben todas las subcuentas elegibles no se lee la
+ * tabla. Con más subcuentas que turnos, las que llevan más tiempo sin hacerse van primero.
+ */
+export async function ultimasEjecucionesSiHaceFalta(
+  sb: SupabaseClient,
+  job: string,
+  nElegibles: number,
+  presupuestoMs: number,
+  minimoMs: number
+): Promise<Map<string, string>> {
+  if (!job || cuantasCaben(presupuestoMs, minimoMs, nElegibles) >= nElegibles) return new Map()
+  return ultimasEjecuciones(sb, job)
 }
 
 /**

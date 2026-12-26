@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { clienteServicio } from '@/lib/supabase/servicio'
-import { getTenantConfigWithFallback } from '@/lib/config'
+import { configsDeSubcuentas } from '@/lib/config'
 import { apiActiva } from '@/lib/recovery/api'
 import { sincronizarAgenciasApi } from '@/lib/recovery/api-servidor'
-import { repartirTurno } from '@/lib/perf/presupuesto-cron'
+import { marcarOmitidas, repartirTurno } from '@/lib/perf/presupuesto-cron'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -31,22 +31,15 @@ export async function GET(req: NextRequest) {
   // El tiempo se reparte solo entre las subcuentas con el canal API encendido, con un mínimo útil y
   // por turnos (ver lib/perf/presupuesto-cron): repartido entre TODAS, al crecer el número ninguna
   // llegaba a sincronizar.
-  const preparadas = await Promise.all(
-    (tenants || []).map(async (tn) => ({ ...tn, cfg: await getTenantConfigWithFallback(tn.id, true) }))
+  const preparadas = await configsDeSubcuentas(tenants || [])
+  marcarOmitidas(
+    perTenant,
+    preparadas.filter((tn) => !apiActiva(tn.cfg)),
+    'Canal API de recobro apagado'
   )
-  for (const tn of preparadas) {
-    if (!apiActiva(tn.cfg)) {
-      perTenant[tn.slug] = { omitida: true, motivo: 'Canal API de recobro apagado' }
-    }
-  }
   const conApi = preparadas.filter((tn) => apiActiva(tn.cfg))
   const { atender, omitidas } = repartirTurno(conApi, PRESUPUESTO_MS, MINIMO_MS, new Map(), Date.now())
-  for (const tn of omitidas) {
-    perTenant[tn.slug] = {
-      omitida: true,
-      motivo: 'Sin tiempo en esta pasada: va primera en la siguiente',
-    }
-  }
+  marcarOmitidas(perTenant, omitidas)
   for (const { item: tn, cuota } of atender) {
     try {
       perTenant[tn.slug] = await sincronizarAgenciasApi(sb, tn.id, null, cuota.deadlineMs)

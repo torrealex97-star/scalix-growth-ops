@@ -5,7 +5,7 @@ import { requireTenant } from '@/lib/auth/requireTenant'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { detectAnomalies } from '@/lib/ai/insights/detectors'
 import { formatCurrency } from '@/lib/utils'
-import { repartirTurno } from '@/lib/perf/presupuesto-cron'
+import { marcarOmitidas, repartirTurno } from '@/lib/perf/presupuesto-cron'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -80,12 +80,7 @@ export async function GET(req: NextRequest) {
   // detectores leen varias tablas por subcuenta y repartido entre TODAS, al crecer el número
   // ninguna llegaba a analizarse.
   const { atender, omitidas } = repartirTurno(tenants || [], PRESUPUESTO_MS, MINIMO_MS, new Map(), Date.now())
-  for (const t of omitidas) {
-    perTenant[t.slug] = {
-      omitida: true,
-      motivo: 'Sin tiempo en esta pasada: va primera en la siguiente',
-    }
-  }
+  marcarOmitidas(perTenant, omitidas)
   for (const { item: t } of atender) {
     try {
       perTenant[t.slug] = await detectForTenant(sb, t.id)

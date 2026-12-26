@@ -49,7 +49,7 @@ test('toda ruta cron que recorre subcuentas reparte el turno con mínimo útil',
     )
     assert.match(src, /repartirTurno\(/, `${nombre}: no reparte el turno`)
     assert.match(src, /const MINIMO_MS = [\d_]+/, `${nombre}: falta el mínimo útil por subcuenta`)
-    assert.match(src, /omitida: true/, `${nombre}: una subcuenta sin turno debe declararse omitida, no fallar`)
+    assert.match(src, /marcarOmitidas\(/, `${nombre}: una subcuenta sin turno debe declararse omitida, no fallar`)
   }
 })
 
@@ -73,7 +73,7 @@ test('los crons de integraciones eligen solo las subcuentas que usan la integrac
   // Con onfiguración ausente no se gasta turno: la subcuenta se declara omitida sin ejecutarse.
   for (const nombre of ['meta', 'meta-daily', 'meta-ads', 'stripe-customers', 'stripe-payments', 'sequra-morosos']) {
     const src = leer(cron(nombre))
-    assert.match(src, /clavesQueFaltan\(CLAVES,/, `${nombre}: debe filtrar por credenciales`)
+    assert.match(src, /partirPorClaves\(preparadas, CLAVES\)/, `${nombre}: debe filtrar por credenciales`)
     assert.match(src, /no está configurado en esta subcuenta/, `${nombre}: la omisión se declara`)
   }
   assert.match(leer(cron('sequra-morosos')), /omitida: e instanceof SyncBusyError \|\| e instanceof SyncOmitidaError/)
@@ -85,8 +85,8 @@ test('los crons de integraciones eligen solo las subcuentas que usan la integrac
 
 test('instagram reparte solo entre quienes lo usan y nunca por debajo del mínimo útil', () => {
   const src = leer(cron('instagram'))
-  assert.match(src, /cuantasCaben\(PRESUPUESTO_MS, MINIMO_MS, conInstagram\.length\)/)
-  assert.match(src, /crearPresupuestoCron\(PRESUPUESTO_MS, Date\.now\(\), caben\)/)
+  assert.match(src, /repartirTurno\(conInstagram, PRESUPUESTO_MS, MINIMO_MS, ultima, Date\.now\(\)\)/)
+  assert.match(src, /const MINIMO_MS = [\d_]+/)
   assert.doesNotMatch(src, /\(tenants \|\| \[\]\)\.length/, 'el número de subcuentas no recorta el tiempo')
   assert.match(
     src,

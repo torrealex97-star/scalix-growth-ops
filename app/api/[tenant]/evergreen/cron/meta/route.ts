@@ -1,17 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getTenantConfigWithFallback } from '@/lib/config'
+import { configsDeSubcuentas } from '@/lib/config'
 import { clienteServicio } from '@/lib/supabase/servicio'
 import { runMetaSync } from '@/lib/meta/sync'
 import {
-  clavesQueFaltan,
+  partirPorClaves,
   recordSyncRun,
   SyncBusyError,
   SyncOmitidaError,
-  ultimasEjecuciones,
+  ultimasEjecucionesSiHaceFalta,
 } from '@/lib/integrations/sync-runs'
 import { comprobarYGuardar } from '@/lib/integrations/comprobaciones'
 import { comprobarSaludMeta } from '@/lib/meta/salud'
-import { cuantasCaben, repartirTurno } from '@/lib/perf/presupuesto-cron'
+import { marcarOmitidas, repartirTurno } from '@/lib/perf/presupuesto-cron'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -43,26 +43,12 @@ export async function GET(req: NextRequest) {
     // (ver lib/perf/presupuesto-cron): repartido entre TODAS, al crecer el número ninguna llegaba a
     // sincronizar. Configuración EXPLÍCITA por subcuenta (antes ensureConfig() dejaba la de la
     // subcuenta anterior en process.env y una sin token heredaba el de su vecina).
-    const preparadas = await Promise.all(
-      (tenants || []).map(async (tn) => ({ ...tn, cfg: await getTenantConfigWithFallback(tn.id, true) }))
-    )
-    for (const tn of preparadas) {
-      if (clavesQueFaltan(CLAVES, tn.cfg).length > 0) {
-        perTenant[tn.slug] = { omitida: true, motivo: 'Meta no está configurado en esta subcuenta' }
-      }
-    }
-    const conMeta = preparadas.filter((tn) => clavesQueFaltan(CLAVES, tn.cfg).length === 0)
-    const ultima =
-      cuantasCaben(PRESUPUESTO_MS, MINIMO_MS, conMeta.length) < conMeta.length
-        ? await ultimasEjecuciones(sb, 'meta')
-        : new Map<string, string>()
+    const preparadas = await configsDeSubcuentas(tenants || [])
+    const { conClaves: conMeta, sinClaves } = partirPorClaves(preparadas, CLAVES)
+    marcarOmitidas(perTenant, sinClaves, 'Meta no está configurado en esta subcuenta')
+    const ultima = await ultimasEjecucionesSiHaceFalta(sb, 'meta', conMeta.length, PRESUPUESTO_MS, MINIMO_MS)
     const { atender, omitidas } = repartirTurno(conMeta, PRESUPUESTO_MS, MINIMO_MS, ultima, Date.now())
-    for (const tn of omitidas) {
-      perTenant[tn.slug] = {
-        omitida: true,
-        motivo: 'Sin tiempo en esta pasada: va primera en la siguiente',
-      }
-    }
+    marcarOmitidas(perTenant, omitidas)
     for (const { item: tn, cuota } of atender) {
       const cfg = tn.cfg
       // Guarda el veredicto de «Comprobar ahora» ANTES de sincronizar (ver cron/instagram): queda

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { clienteServicio } from '@/lib/supabase/servicio'
 import { cliente } from '@/lib/recovery/servidor'
 import { enviarInformesPendientes } from '@/lib/recovery/correo'
-import { repartirTurno } from '@/lib/perf/presupuesto-cron'
+import { marcarOmitidas, repartirTurno } from '@/lib/perf/presupuesto-cron'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -29,12 +29,7 @@ export async function GET(req: NextRequest) {
   // El tiempo se reparte con un mínimo útil y por turnos (ver lib/perf/presupuesto-cron): repartido
   // entre TODAS las subcuentas activas, al crecer el número ninguna llegaba a enviar.
   const { atender, omitidas } = repartirTurno(tenants || [], PRESUPUESTO_MS, MINIMO_MS, new Map(), Date.now())
-  for (const tn of omitidas) {
-    perTenant[tn.slug] = {
-      omitida: true,
-      motivo: 'Sin tiempo en esta pasada: va primera en la siguiente',
-    }
-  }
+  marcarOmitidas(perTenant, omitidas)
   for (const { item: tn } of atender) {
     try {
       perTenant[tn.slug] = await enviarInformesPendientes(cliente(), tn.id)

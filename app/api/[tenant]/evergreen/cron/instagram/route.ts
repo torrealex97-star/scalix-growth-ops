@@ -1,11 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { clienteServicio } from '@/lib/supabase/servicio'
 import { runInstagramSync } from '@/lib/instagram/sync'
-import { getTenantConfigWithFallback } from '@/lib/config'
-import { clavesQueFaltan, recordSyncRun, SyncBusyError, SyncOmitidaError } from '@/lib/integrations/sync-runs'
+import { configsDeSubcuentas } from '@/lib/config'
+import {
+  partirPorClaves,
+  recordSyncRun,
+  SyncBusyError,
+  SyncOmitidaError,
+  ultimasEjecucionesSiHaceFalta,
+} from '@/lib/integrations/sync-runs'
 import { comprobarYGuardar } from '@/lib/integrations/comprobaciones'
 import { comprobarSaludInstagram } from '@/lib/instagram/salud'
-import { crearPresupuestoCron, cuantasCaben, cuotaAgotada, porAntiguedad } from '@/lib/perf/presupuesto-cron'
+import { marcarOmitidas, repartirTurno } from '@/lib/perf/presupuesto-cron'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -43,38 +49,15 @@ export async function GET(req: NextRequest) {
     // El tiempo se reparte solo entre las subcuentas con Instagram y nunca por debajo del mínimo útil. Repartido entre
     // todas, al dar de alta la sexta tocaban 7,5 s a cada una y ninguna se sincronizaba (19 al 26-dic-2026).
     // Config EXPLÍCITA por subcuenta: con process.env, una sin token heredaba el de la anterior.
-    const conInstagram = (
-      await Promise.all(
-        (tenants || []).map(async (tn) => ({ ...tn, cfg: await getTenantConfigWithFallback(tn.id, true) }))
-      )
-    ).filter((tn) => clavesQueFaltan(CLAVES, tn.cfg).length === 0)
-    const caben = cuantasCaben(PRESUPUESTO_MS, MINIMO_MS, conInstagram.length)
-    const ultima = new Map<string, string>()
-    if (caben < conInstagram.length) {
-      const { data, error } = await sb
-        .from('integration_sync_runs')
-        .select('tenant_id, started_at')
-        .eq('job', 'instagram')
-        .order('started_at', { ascending: false })
-        .limit(1000)
-      if (error) throw new Error(error.message)
-      for (const run of data ?? []) if (!ultima.has(run.tenant_id)) ultima.set(run.tenant_id, run.started_at)
-    }
-    const turno = porAntiguedad(conInstagram, ultima)
-    for (const tn of turno.slice(caben)) {
-      console.warn(`[cron/instagram] ${tn.slug} queda para la siguiente pasada`)
-      perTenant[tn.slug] = { omitida: true, motivo: 'Sin tiempo en esta pasada: va primera en la siguiente' }
-    }
-    const presupuesto = crearPresupuestoCron(PRESUPUESTO_MS, Date.now(), caben)
-    let indice = -1
-    for (const tn of turno.slice(0, caben)) {
-      indice++
+    const preparadas = await configsDeSubcuentas(tenants || [])
+    const { conClaves: conInstagram, sinClaves } = partirPorClaves(preparadas, CLAVES)
+    marcarOmitidas(perTenant, sinClaves, 'Instagram no está configurado en esta subcuenta')
+    const ultima = await ultimasEjecucionesSiHaceFalta(sb, 'instagram', conInstagram.length, PRESUPUESTO_MS, MINIMO_MS)
+    const { atender, omitidas } = repartirTurno(conInstagram, PRESUPUESTO_MS, MINIMO_MS, ultima, Date.now())
+    for (const tn of omitidas) console.warn(`[cron/instagram] ${tn.slug} queda para la siguiente pasada`)
+    marcarOmitidas(perTenant, omitidas)
+    for (const { item: tn, cuota } of atender) {
       const { cfg } = tn
-      const cuota = presupuesto.cuotas[indice]
-      if (!cuota || cuotaAgotada(cuota.deadlineMs, Date.now())) {
-        perTenant[tn.slug] = { omitida: true, motivo: 'Presupuesto global del cron agotado' }
-        continue
-      }
       // El veredicto de «Comprobar ahora» se guarda ANTES de sincronizar: si la función se corta por
       // tiempo a mitad de la sincronización, el estado ya está registrado. Sin esto, «Sin comprobar»
       // duraba hasta que alguien pulsaba «Probar».

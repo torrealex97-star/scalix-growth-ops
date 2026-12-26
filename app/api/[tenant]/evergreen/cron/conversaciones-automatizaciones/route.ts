@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { clienteServicio } from '@/lib/supabase/servicio'
-import { getTenantConfigWithFallback } from '@/lib/config'
+import { configsDeSubcuentas } from '@/lib/config'
 import { depsReales } from '@/lib/conversaciones/deps-reales'
 import { procesarOutboxTenant, type ResultadoOutbox } from '@/lib/conversaciones/automatizaciones-bd'
-import { repartirTurno } from '@/lib/perf/presupuesto-cron'
+import { partirPorClaves } from '@/lib/integrations/sync-runs'
+import { marcarOmitidas, repartirTurno } from '@/lib/perf/presupuesto-cron'
+
+const CLAVES = ['GHL_API_TOKEN', 'GHL_LOCATION_ID']
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -29,19 +32,11 @@ export async function GET(req: NextRequest) {
     const porSubcuenta: Record<string, ResultadoOutbox | { error: string } | { omitida: true; motivo: string }> = {}
     // El tiempo se reparte solo entre las subcuentas con GHL, con mínimo útil y por turnos (ver
     // lib/perf/presupuesto-cron): repartido entre TODAS, al crecer el número ninguna llegaba a procesar.
-    const preparadas = await Promise.all(
-      lista.map(async (tn) => ({ ...tn, cfg: await getTenantConfigWithFallback(tn.id, true) }))
-    )
-    for (const tn of preparadas) {
-      if (!tn.cfg.GHL_API_TOKEN?.trim() || !tn.cfg.GHL_LOCATION_ID?.trim()) {
-        porSubcuenta[tn.slug] = { omitida: true, motivo: 'GHL no está configurado en esta subcuenta' }
-      }
-    }
-    const conGhl = preparadas.filter((tn) => tn.cfg.GHL_API_TOKEN?.trim() && tn.cfg.GHL_LOCATION_ID?.trim())
+    const preparadas = await configsDeSubcuentas(lista)
+    const { conClaves: conGhl, sinClaves } = partirPorClaves(preparadas, CLAVES)
+    marcarOmitidas(porSubcuenta, sinClaves, 'GHL no está configurado en esta subcuenta')
     const { atender, omitidas } = repartirTurno(conGhl, TIME_BUDGET_MS, MINIMO_MS, new Map(), Date.now())
-    for (const tn of omitidas) {
-      porSubcuenta[tn.slug] = { omitida: true, motivo: 'Sin tiempo en esta pasada: va primera en la siguiente' }
-    }
+    marcarOmitidas(porSubcuenta, omitidas)
     for (const { item: tn, cuota } of atender) {
       try {
         const deps = await depsReales(tn.id)

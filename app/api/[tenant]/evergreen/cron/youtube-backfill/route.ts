@@ -2,9 +2,9 @@ import { NextRequest, NextResponse } from 'next/server'
 import { clienteServicio } from '@/lib/supabase/servicio'
 import { getInstagramConfig } from '@/lib/instagram/client'
 import { runYoutubeSync } from '@/lib/youtube/backfill'
-import { getTenantConfigWithFallback } from '@/lib/config'
+import { configsDeSubcuentas } from '@/lib/config'
 import { loadYoutubeEnv } from '@/lib/youtube/client'
-import { repartirTurno } from '@/lib/perf/presupuesto-cron'
+import { marcarOmitidas, repartirTurno } from '@/lib/perf/presupuesto-cron'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -37,27 +37,20 @@ export async function GET(req: NextRequest) {
     // (ver lib/perf/presupuesto-cron): subir un reel es un efecto externo y no puede encadenarse por
     // todas las subcuentas. Config explícita por subcuenta (ver cron/instagram): process.env no se
     // limpia entre iteraciones y la segunda subcuenta heredaba el token de la primera.
-    const preparadas = await Promise.all(
-      (tenants || []).map(async (tn) => ({
-        ...tn,
-        cfg: getInstagramConfig(await getTenantConfigWithFallback(tn.id, true)),
-      }))
-    )
+    const preparadas = (await configsDeSubcuentas(tenants || [])).map((tn) => ({
+      ...tn,
+      ig: getInstagramConfig(tn.cfg),
+    }))
     for (const tn of preparadas) {
-      if (!tn.cfg) perTenant[tn.slug] = null
+      if (!tn.ig) perTenant[tn.slug] = null
     }
-    const conInstagram = preparadas.filter((tn) => tn.cfg !== null)
+    const conInstagram = preparadas.filter((tn) => tn.ig !== null)
     const { atender, omitidas } = repartirTurno(conInstagram, PRESUPUESTO_MS, MINIMO_MS, new Map(), Date.now())
-    for (const tn of omitidas) {
-      perTenant[tn.slug] = {
-        omitida: true,
-        motivo: 'Sin tiempo en esta pasada: va primera en la siguiente',
-      }
-    }
+    marcarOmitidas(perTenant, omitidas)
     for (const { item: tn, cuota } of atender) {
-      if (!tn.cfg) continue
+      if (!tn.ig) continue
       const youtubeEnv = await loadYoutubeEnv(sb, tn.id, 'youtube_publish')
-      perTenant[tn.slug] = await runYoutubeSync(sb, tn.cfg, tn.id, youtubeEnv, { deadlineMs: cuota.deadlineMs })
+      perTenant[tn.slug] = await runYoutubeSync(sb, tn.ig, tn.id, youtubeEnv, { deadlineMs: cuota.deadlineMs })
     }
     return NextResponse.json({ ok: true, uploaded: perTenant, at: new Date().toISOString() })
   } catch (e) {
