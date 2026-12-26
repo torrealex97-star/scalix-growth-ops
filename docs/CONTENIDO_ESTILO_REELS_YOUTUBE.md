@@ -69,7 +69,8 @@ Pintar
   └─ piezasDelReel(ai_analysis) deriva las piezas de la medición BRUTA (los umbrales pueden cambiar sin re-medir)
 Mi estilo
   └─ localStorage por subcuenta → guía Markdown/JSON · «Enviar a estilo de guiones» → app_settings.ig_style_prompt
-Espejo IG → YouTube (cron youtube-backfill)
+Copia IG → YouTube (dentro del sync de Instagram; apagada de fábrica)
+  └─ integration_settings.YOUTUBE_COPIAR_REELS = '1' → solo reels publicados desde que se activó
   └─ paqueteShort(caption, permalink, ai_analysis) → título por candidatos + descripción → videos.insert
 ```
 

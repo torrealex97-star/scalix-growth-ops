@@ -1,4 +1,5 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { clienteServicio } from '@/lib/supabase/servicio'
 import { NextRequest, NextResponse } from 'next/server'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { leerTodas } from '@/lib/supabase/paginate'
@@ -22,9 +23,7 @@ type Tenant = { id: string; slug: string }
 type Prepared = { tenant: Tenant; cfg: NonNullable<ReturnType<typeof getApifyConfig>>; usernames: string[] }
 
 function svc(): SupabaseClient {
-  return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  })
+  return clienteServicio()
 }
 
 async function launchRadar(sb: SupabaseClient, prepared: Prepared) {

@@ -137,9 +137,7 @@ test('youtube/backfill: sin reels ni subidas → 0, sin encolar ni lanzar', asyn
     YOUTUBE_CLIENT_SECRET: 'secreto',
     YOUTUBE_REFRESH_TOKEN: 'refresh',
   }
-  const n = await runYoutubeSync({ from: () => cadenaTodo() }, { igUserId: 'x', token: 'y' }, 't-1', env, {
-    backfillLimit: 1,
-  })
+  const n = await runYoutubeSync({ from: () => cadenaTodo() }, { igUserId: 'x', token: 'y' }, 't-1', env)
   assert.equal(n, 0)
 })
 

@@ -44,6 +44,10 @@ export function vaciarMiEstilo(tenant: string) {
   escribir(tenant, {})
 }
 
+export function restaurarMiEstilo(tenant: string, v: MiEstilo) {
+  escribir(tenant, v)
+}
+
 export function useMiEstilo(tenant: string): MiEstilo {
   const [v, setV] = useState<MiEstilo>({})
   useEffect(() => {

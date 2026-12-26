@@ -1,4 +1,5 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { clienteServicio } from '@/lib/supabase/servicio'
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextRequest, NextResponse } from 'next/server'
@@ -28,7 +29,7 @@ async function isCronAuthorized(req: NextRequest): Promise<boolean> {
 
 // El botón manual queda acotado a la subcuenta de la URL y usa la sesión.
 function svc(): SupabaseClient {
-  return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
+  return clienteServicio()
 }
 
 async function handle(req: NextRequest, tenantSlug: string) {

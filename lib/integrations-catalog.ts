@@ -931,7 +931,15 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
           'Pulsa «Conectar» junto a «Publicación de Shorts» con la cuenta de Google que administra el canal. Consultar datos nunca concede escritura. Para probarlo, aprueba una pieza en Marketing › Contenido.',
       },
     ],
-    fields: [],
+    fields: [
+      {
+        key: 'YOUTUBE_COPIAR_REELS',
+        label: 'Copiar cada reel nuevo a YouTube Shorts',
+        type: 'boolean',
+        secret: false,
+        help: 'Apagado de fábrica. Al activarlo, cada reel que publiques en Instagram desde ese momento sale también como Short público, sin pasar por la aprobación. Los anteriores no se copian. Necesita «Publicación de Shorts» conectada.',
+      },
+    ],
   },
   {
     id: 'sequra',

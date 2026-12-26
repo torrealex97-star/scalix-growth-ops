@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@supabase/supabase-js'
+import { clienteServicio } from '@/lib/supabase/servicio'
 import { syncStripePaymentsAlDia } from '@/lib/finance/stripePaymentsSync'
 import { syncReservationRefunds } from '@/lib/finance/reservationRefundSync'
 import { getTenantConfigWithFallback } from '@/lib/config'
@@ -25,9 +25,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
   }
   try {
-    const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
-      auth: { autoRefreshToken: false, persistSession: false },
-    })
+    const sb = clienteServicio()
     const { data: tenants, error: tenantsErr } = await sb.from('tenants').select('id, slug').eq('status', 'active')
     if (tenantsErr) throw new Error(tenantsErr.message)
 

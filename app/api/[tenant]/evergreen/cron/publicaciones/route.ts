@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@supabase/supabase-js'
+import { clienteServicio } from '@/lib/supabase/servicio'
 import { publicarLoPendiente } from '@/lib/content/publicaciones'
 
 export const runtime = 'nodejs'
@@ -12,7 +12,7 @@ export async function GET(req: NextRequest) {
   if (!process.env.CRON_SECRET || auth !== `Bearer ${process.env.CRON_SECRET}`) {
     return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
   }
-  const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
+  const sb = clienteServicio()
   try {
     return NextResponse.json({ ok: true, ...(await publicarLoPendiente(sb, Date.now() + 30_000)) })
   } catch (e) {

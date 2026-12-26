@@ -1,4 +1,5 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { clienteServicio } from '@/lib/supabase/servicio'
 import { tenantUsersQuery } from '@/lib/users'
 import { NextRequest, NextResponse } from 'next/server'
 import { fetchAllRows } from '@/lib/supabase/paginate'
@@ -210,7 +211,7 @@ async function runForTenant(sb: SupabaseClient, tenantId: string, deadline: numb
 // subcuentas activas y corre la generación de gastos mensuales una vez por cada una
 // (filtrando/estampando tenant_id en cada lectura/escritura de runForTenant).
 async function run(deadline: number) {
-  const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
+  const sb = clienteServicio()
   const { data: tenants, error: tenantsErr } = await sb.from('tenants').select('id, slug').eq('status', 'active')
   if (tenantsErr) throw errorDe('No se pudieron leer las subcuentas activas', tenantsErr)
 
@@ -270,7 +271,7 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ te
   // botones de la UI leen (`period`, `inserted`), y con la forma anterior ({ tenants: { slug } })
   // mostraban "Generados undefined gastos de undefined".
   try {
-    const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
+    const sb = clienteServicio()
     return NextResponse.json({ ok: true, ...(await runForTenant(sb, session.tenantId, Date.now() + TIME_BUDGET_MS)) })
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : String(err) }, { status: 500 })

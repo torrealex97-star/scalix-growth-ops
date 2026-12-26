@@ -20,7 +20,7 @@ import { ExternalThumbnail } from '@/components/social/ExternalThumbnail'
 import { BotonVersion, EditorVersion, useReferenciasUsadas, type Referencia } from '@/components/social/HacerVersion'
 import { ReelAnalysisView, type AnalisisReelUI } from '@/components/social/ReelAnalysisView'
 
-type Job = { id: string; status: string; created_at: string }
+type Job = { id: string; job_type: string; status: string; error_message: string | null; created_at: string }
 type Analysis = AnalisisReelUI & {
   hook: string
   estructura: string
@@ -30,6 +30,7 @@ type Analysis = AnalisisReelUI & {
 }
 type Post = {
   id: string
+  job_id: string | null
   caption: string | null
   post_url: string | null
   thumbnail_url: string | null
@@ -61,6 +62,14 @@ const compact = (value: number | null) =>
 // Un análisis tarda minutos, así que 20 s cambia poco para el usuario y quita el 75 % de las llamadas.
 const SONDEO_MS = 20_000
 
+/** Por qué falló, dicho para quien lo pidió. El texto del proveedor no se enseña. */
+const motivoDeFallo = (error: string | null) =>
+  /usage|limit|billing/i.test(error || '')
+    ? 'El proveedor que lee reels públicos (Apify) ha gastado su cupo del mes. Se renueva solo al empezar el siguiente ciclo o al ampliar el plan.'
+    : 'El proveedor no pudo leer ese reel. Comprueba que el enlace es público y vuelve a intentarlo.'
+
+const codigoDe = (url: string | null) => url?.match(/\/(?:reel|reels|p|tv)\/([^/?#]+)/)?.[1] ?? null
+
 export default function AnalyzeReelPage() {
   const tenant = useTenant()
   const [url, setUrl] = useState('')
@@ -71,18 +80,28 @@ export default function AnalyzeReelPage() {
   const { usadas, recargar } = useReferenciasUsadas()
   const [referencia, setReferencia] = useState<Referencia | null>(null)
   const [analyzingId, setAnalyzingId] = useState<string | null>(null)
+  const [elegido, setElegido] = useState<string | null>(null)
+  const [estado, setEstado] = useState<'cargando' | 'listo' | 'error'>('cargando')
   const load = useCallback(async () => {
-    const response = await fetch(`/api/${tenant}/evergreen/social/research`, { cache: 'no-store' })
-    if (!response.ok) return
-    const data = await response.json()
-    setEnabled(data.enabled)
-    setJobs(data.jobs || [])
-    setPosts(data.posts || [])
+    try {
+      const response = await fetch(`/api/${tenant}/evergreen/social/research`, { cache: 'no-store' })
+      if (!response.ok) throw new Error()
+      const data = await response.json()
+      setEnabled(data.enabled)
+      setJobs(data.jobs || [])
+      setPosts(data.posts || [])
+      setEstado('listo')
+    } catch {
+      setEstado('error')
+    }
   }, [tenant])
   useEffect(() => {
     void load()
   }, [load])
-  const active = jobs.some((job) => ['pending', 'processing'].includes(job.status))
+  // Los trabajos de perfiles son del radar: aquí solo cuenta lo pedido por enlace.
+  const pedido = jobs.find((job) => job.job_type === 'reel')
+  const active = !!pedido && ['pending', 'processing'].includes(pedido.status)
+  const fallo = pedido && ['failed', 'aborted'].includes(pedido.status) ? pedido : null
   useEffect(() => {
     if (!active) return
     const timer = window.setInterval(() => void load(), SONDEO_MS)
@@ -91,6 +110,14 @@ export default function AnalyzeReelPage() {
 
   const submit = async () => {
     if (!url.trim()) return
+    // Si ya está leído con su transcripción, se abre sin volver a gastar.
+    const codigo = codigoDe(url)
+    const yaLeido = codigo && posts.find((p) => p.transcript && codigoDe(p.post_url) === codigo)
+    if (yaLeido) {
+      setElegido(yaLeido.id)
+      setUrl('')
+      return
+    }
     setSubmitting(true)
     try {
       const response = await fetch(`/api/${tenant}/evergreen/social/research`, {
@@ -100,8 +127,9 @@ export default function AnalyzeReelPage() {
       })
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || 'No se pudo analizar el enlace')
-      toast.success('Reel recibido. Extraeremos datos y transcripción en segundo plano.')
+      toast.success('Reel recibido. Estará listo en unos minutos.')
       setUrl('')
+      setElegido(null)
       await load()
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Error inesperado')
@@ -119,7 +147,7 @@ export default function AnalyzeReelPage() {
       })
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || 'No se pudo generar el análisis')
-      toast.success('Análisis estratégico completado')
+      toast.success('Análisis listo')
       await load()
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Error inesperado')
@@ -127,18 +155,25 @@ export default function AnalyzeReelPage() {
       setAnalyzingId(null)
     }
   }
-  const latest = useMemo(() => posts.find((post) => post.analysis_json) || posts[0], [posts])
+  const latest = useMemo(
+    () =>
+      posts.find((p) => p.id === elegido) ||
+      posts.find((p) => pedido && p.job_id === pedido.id) ||
+      posts.find((p) => p.analysis_json),
+    [posts, elegido, pedido]
+  )
+  const elegir = (id: string) => {
+    setElegido(id)
+    document.getElementById('reel-abierto')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
 
   return (
     <div className="space-y-6">
       <header className="flex flex-col gap-2">
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Sparkles className="h-4 w-4 text-brand-400" /> Instagram Intelligence
-        </div>
         <h1 className="text-3xl font-semibold tracking-tight">¿Por qué funciona este reel?</h1>
         <p className="max-w-2xl text-sm text-muted-foreground">
-          Pega un reel público y obtén sus números observados, transcripción, hook, estructura y aprendizajes
-          accionables. La investigación pública procede de un proveedor externo; tu cuenta propia usa Meta oficial.
+          Pega un reel público y mira su gancho, su estructura y su transcripción. Después, haz tu versión con un clic.
+          Los datos los trae un proveedor externo.
         </p>
       </header>
       <section className="dashboard-card overflow-hidden p-1">
@@ -167,20 +202,38 @@ export default function AnalyzeReelPage() {
       {enabled === false && (
         <div className="flex gap-3 rounded-xl border border-amber-500/25 bg-amber-500/10 p-4 text-sm">
           <AlertTriangle className="h-5 w-5 shrink-0 text-amber-500" />
-          <p>
-            Conecta Apify en Integraciones para investigar contenido público. La cuenta propia seguirá usando Meta
-            oficial.
-          </p>
+          <p>Conecta Apify en Integraciones para leer reels de otras cuentas.</p>
         </div>
       )}
       {active && (
         <div className="flex items-center gap-3 rounded-xl border bg-card p-4 text-sm">
           <Loader2 className="h-4 w-4 animate-spin text-brand-400" />
-          <span>Extrayendo el reel en segundo plano. Puedes seguir navegando.</span>
+          <span>Leyendo el reel. Tarda unos minutos; puedes seguir con otra cosa.</span>
+        </div>
+      )}
+      {fallo && (
+        <div role="alert" className="flex gap-3 rounded-xl border border-amber-500/25 bg-amber-500/10 p-4 text-sm">
+          <AlertTriangle className="h-5 w-5 shrink-0 text-amber-500" />
+          <p>
+            <strong className="font-medium">No se pudo analizar el último reel.</strong>{' '}
+            {motivoDeFallo(fallo.error_message)}
+          </p>
+        </div>
+      )}
+      {estado === 'error' && (
+        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-4 text-sm">
+          <AlertTriangle className="h-5 w-5 shrink-0 text-amber-500" />
+          <p className="flex-1">No se han podido cargar los reels analizados.</p>
+          <button onClick={() => void load()} className="min-h-10 rounded-lg border px-3 font-medium hover:bg-muted">
+            Reintentar
+          </button>
         </div>
       )}
       {latest ? (
-        <section className="grid gap-6 xl:grid-cols-[minmax(280px,0.8fr)_minmax(0,1.6fr)]">
+        <section
+          id="reel-abierto"
+          className="grid scroll-mt-20 gap-6 xl:grid-cols-[minmax(280px,0.8fr)_minmax(0,1.6fr)]"
+        >
           <article className="dashboard-card overflow-hidden p-0">
             <div className="aspect-[4/5] max-h-[32rem] w-full overflow-hidden bg-muted xl:max-h-none">
               <ExternalThumbnail
@@ -216,23 +269,23 @@ export default function AnalyzeReelPage() {
             </div>
           </article>
           <div className="space-y-5">
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <dl className="dashboard-card grid grid-cols-2 gap-x-6 gap-y-3 px-5 py-4 sm:grid-cols-4">
               {[
                 ['Reproducciones', latest.views_count],
                 ['Me gusta', latest.likes_count],
                 ['Comentarios', latest.comments_count],
                 ['Compartidos', latest.shares_count],
               ].map(([label, value]) => (
-                <div key={String(label)} className="dashboard-card p-4">
-                  <p className="text-xs text-muted-foreground">{label}</p>
-                  <p className="mt-2 text-xl font-semibold tabular-nums">{compact(value as number | null)}</p>
+                <div key={String(label)}>
+                  <dt className="text-xs text-muted-foreground">{label}</dt>
+                  <dd className="mt-0.5 text-base font-semibold tabular-nums">{compact(value as number | null)}</dd>
                 </div>
               ))}
-            </div>
+            </dl>
             {latest.analysis_json ? (
               <div className="dashboard-card space-y-5 p-6">
                 <div>
-                  <p className="text-xs font-medium uppercase tracking-wider text-brand-400">Hook detectado</p>
+                  <p className="text-xs font-medium uppercase tracking-wider text-brand-400">Gancho</p>
                   <p className="mt-2 text-2xl font-semibold leading-tight">“{latest.analysis_json.hook}”</p>
                 </div>
                 <div className="grid gap-4 md:grid-cols-2">
@@ -262,11 +315,11 @@ export default function AnalyzeReelPage() {
             ) : (
               <div className="dashboard-card flex flex-col items-start gap-4 p-6">
                 <div>
-                  <h2 className="font-semibold">Datos reales listos</h2>
+                  <h2 className="font-semibold">Falta sacar el gancho y la estructura</h2>
                   <p className="mt-1 text-sm text-muted-foreground">
                     {latest.transcript
-                      ? 'La transcripción está disponible. Genera ahora el análisis estratégico.'
-                      : 'No hay transcripción disponible; no inventaremos hook ni formato.'}
+                      ? 'Ya tenemos la transcripción: con ella se analiza por qué funciona.'
+                      : 'Este reel no tiene transcripción, y sin ella no se puede analizar sin inventar.'}
                   </p>
                 </div>
                 <button
@@ -279,7 +332,7 @@ export default function AnalyzeReelPage() {
                   ) : (
                     <Sparkles className="h-4 w-4 text-brand-400" />
                   )}{' '}
-                  Extraer hook y formato
+                  Analizar gancho y estructura
                 </button>
               </div>
             )}
@@ -292,20 +345,23 @@ export default function AnalyzeReelPage() {
           </div>
         </section>
       ) : (
-        !active && (
+        !active &&
+        estado === 'listo' && (
           <div className="dashboard-card flex min-h-60 flex-col items-center justify-center gap-3 p-8 text-center">
             <CheckCircle2 className="h-8 w-8 text-muted-foreground" />
-            <h2 className="font-semibold">Empieza por un reel público</h2>
+            <h2 className="font-semibold">Elige un reel para analizar</h2>
             <p className="max-w-md text-sm text-muted-foreground">
-              Los datos desconocidos aparecerán como “No disponible”, nunca como cero.
+              {posts.length
+                ? 'Pega un enlace arriba o elige uno de los que ya tienes aquí abajo.'
+                : 'Pega su enlace arriba: en unos minutos verás por qué funciona.'}
             </p>
           </div>
         )
       )}
-      {posts.length > 1 && (
+      {posts.length > (latest ? 1 : 0) && (
         <section className="dashboard-card p-5">
           <div className="mb-4 flex items-center justify-between">
-            <h2 className="font-semibold">Biblioteca reciente</h2>
+            <h2 className="font-semibold">Ya leídos</h2>
             <button
               onClick={() => void load()}
               className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
@@ -315,24 +371,27 @@ export default function AnalyzeReelPage() {
             </button>
           </div>
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {posts.slice(0, 9).map((post) => (
-              <div key={post.id} className="flex flex-col gap-3 rounded-xl border p-4">
-                <a
-                  href={post.post_url || undefined}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex-1 hover:underline"
-                >
-                  <p className="line-clamp-2 text-sm font-medium">
-                    {post.analysis_json?.hook || post.caption || 'Reel sin título'}
-                  </p>
-                  <p className="mt-2 text-xs text-muted-foreground">{compact(post.views_count)} reproducciones</p>
-                </a>
-                <div>
-                  <BotonVersion referencia={aReferencia(post)} usadas={usadas} onAbrir={setReferencia} compacto />
+            {posts
+              .filter((p) => p.id !== latest?.id)
+              .slice(0, 9)
+              .map((post) => (
+                <div key={post.id} className="flex flex-col gap-3 rounded-xl border p-4">
+                  <button
+                    type="button"
+                    onClick={() => elegir(post.id)}
+                    aria-pressed={post.id === latest?.id}
+                    className="flex-1 text-left hover:underline"
+                  >
+                    <p className="line-clamp-2 text-sm font-medium">
+                      {post.analysis_json?.hook || post.caption || 'Reel sin título'}
+                    </p>
+                    <p className="mt-2 text-xs text-muted-foreground">{compact(post.views_count)} reproducciones</p>
+                  </button>
+                  <div>
+                    <BotonVersion referencia={aReferencia(post)} usadas={usadas} onAbrir={setReferencia} compacto />
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))}
           </div>
         </section>
       )}

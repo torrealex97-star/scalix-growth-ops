@@ -2,6 +2,24 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { refreshOwnMediaUrl, type IgConfig } from '@/lib/instagram/client'
 import { isYoutubeConfigured, uploadReelToYoutube, fetchVideoStats, type YoutubeEnv } from './client'
 import { paqueteShort } from './packaging'
+import { leerTodas } from '@/lib/supabase/paginate'
+
+/** Interruptor de la copia automática, por subcuenta y sin valor de respaldo global. */
+export const CLAVE_COPIA = 'YOUTUBE_COPIAR_REELS'
+
+/**
+ * Desde cuándo se copian los reels, o `null` si la copia está apagada (de fábrica). Autorizar «Publicación de Shorts»
+ * sirve para publicar lo APROBADO en Contenido; no puede poner en público, sin que nadie lo pida, reels ya publicados.
+ */
+export async function copiaDesde(sb: SupabaseClient, tenantId: string): Promise<string | null> {
+  const { data, error } = await sb
+    .from('integration_settings')
+    .select('value, updated_at')
+    .eq('tenant_id', tenantId)
+    .eq('key', CLAVE_COPIA)
+    .maybeSingle()
+  return !error && data?.value === '1' && data.updated_at ? String(data.updated_at) : null
+}
 
 type PendingMedia = {
   caption: string | null
@@ -13,18 +31,18 @@ type PendingMedia = {
 }
 type PendingRow = { ig_media_external_id: string; ig_media: PendingMedia | null }
 
-// Encola (status='pending') cualquier reel propio que aún no tenga fila en youtube_uploads.
-async function enqueuePendingReels(sb: SupabaseClient, tenantId: string): Promise<void> {
+// Encola (status='pending') los reels propios publicados desde que se activó la copia y que aún no tengan fila.
+async function enqueuePendingReels(sb: SupabaseClient, tenantId: string, desde: string): Promise<void> {
   const { data: allReels, error: reelsErr } = await sb
     .from('ig_media')
     .select('external_id, permalink')
     .eq('tenant_id', tenantId)
     .eq('media_product_type', 'REELS')
     .not('media_url', 'is', null)
-  const { data: known, error: knownErr } = await sb
-    .from('youtube_uploads')
-    .select('ig_media_external_id')
-    .eq('tenant_id', tenantId)
+    .gte('published_at', desde)
+  const { data: known, error: knownErr } = await leerTodas<{ ig_media_external_id: string }>(() =>
+    sb.from('youtube_uploads').select('ig_media_external_id').eq('tenant_id', tenantId).order('ig_media_external_id')
+  )
   // Si cualquiera de las dos lecturas falla, «lo ya subido» sale vacío y se re-encolaría todo: la
   // misma fila duplicada por cada pasada. No se encola nada y se deja rastro; el cron reintenta.
   // Lo que se aprobó y publicó desde la app ya salió en las redes elegidas: no se espeja aparte. Mientras haya un envío
@@ -201,47 +219,28 @@ async function refreshYoutubeStats(sb: SupabaseClient, tenantId: string, env: Yo
   }
 }
 
-// Espeja a YouTube (Shorts) los reels propios de Instagram. Dos flujos independientes:
-// - Reels NUEVOS (publicados después de activar la función, marca en app_settings): se suben
-//   siempre, sin límite, cada vez que corre el sync de Instagram (cada 6h) — salen a ritmo de
-//   ~1/día, así que nunca compiten por cupo.
-// - Reels ANTIGUOS (backfill, ya publicados antes de activar la función): se procesan del más
-//   reciente al más antiguo, como máximo `backfillLimit` por llamada. Para repartirlos a lo largo
-//   del día (mañana/mediodía/noche) en vez de subirlos todos de golpe, se llama con backfillLimit=1
-//   desde un cron dedicado programado 3 veces al día (ver /api/${tenant}/evergreen/cron/youtube-backfill).
-// Best-effort: un fallo en un reel no tumba el resto; queda marcado 'failed' con su error para
-// poder revisarlo sin reintentar los que ya se subieron bien.
+// Copia a YouTube (Shorts) los reels propios de Instagram, solo si la subcuenta lo ha activado y solo los publicados
+// desde ese momento. Best-effort: un fallo en un reel no para a los demás; queda «failed» con su error.
 export async function runYoutubeSync(
   sb: SupabaseClient,
   cfg: IgConfig,
   tenantId: string,
   env: YoutubeEnv,
-  opts: { backfillLimit: number; deadlineMs?: number }
+  opts: { deadlineMs?: number } = {}
 ): Promise<number> {
   if (!isYoutubeConfigured(env)) return 0
   const quedaTiempo = () => opts.deadlineMs == null || Date.now() < opts.deadlineMs
 
-  const { data: marker } = await sb
-    .from('app_settings')
-    .select('value')
-    .eq('tenant_id', tenantId)
-    .eq('key', 'youtube_sync_started_at')
-    .maybeSingle()
-  const startedAt = (marker?.value as string) || new Date().toISOString()
-
-  await enqueuePendingReels(sb, tenantId)
-  const rows = await loadPendingRows(sb, tenantId)
-  if (!rows.length) return 0
-
-  const isNew = (r: PendingRow) => (r.ig_media?.published_at ?? '') >= startedAt
-  const newOnes = rows.filter(isNew)
-  const backfillOnes = rows
-    .filter((r) => !isNew(r))
-    .sort((a, b) => (b.ig_media?.published_at ?? '').localeCompare(a.ig_media?.published_at ?? '')) // más recientes primero
-    .slice(0, Math.max(0, opts.backfillLimit))
+  const desde = await copiaDesde(sb, tenantId)
+  let rows: PendingRow[] = []
+  if (desde) {
+    await enqueuePendingReels(sb, tenantId, desde)
+    const inicio = Date.parse(desde)
+    rows = (await loadPendingRows(sb, tenantId)).filter((r) => Date.parse(r.ig_media?.published_at ?? '') >= inicio)
+  }
 
   let uploaded = 0
-  for (const row of [...newOnes, ...backfillOnes]) {
+  for (const row of rows) {
     // Con deadline no se arranca una subida que ya no cabe: la fila sigue 'pending' y la recoge la
     // pasada siguiente, mejor que dejar la función a medias con un 'uploading' colgado.
     if (!quedaTiempo()) break

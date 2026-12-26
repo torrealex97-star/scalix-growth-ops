@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@supabase/supabase-js'
+import { clienteServicio } from '@/lib/supabase/servicio'
 import { getInstagramConfig } from '@/lib/instagram/client'
 import { runYoutubeSync } from '@/lib/youtube/backfill'
 import { getTenantConfigWithFallback } from '@/lib/config'
@@ -9,10 +9,8 @@ import { crearPresupuestoCron, cuotaAgotada } from '@/lib/perf/presupuesto-cron'
 export const runtime = 'nodejs'
 export const maxDuration = 60
 
-// Backfill de reels antiguos a YouTube, repartido en 3 pasadas al día (mañana/mediodía/noche)
-// vía Supabase pg_cron, en vez de subir todo el cupo diario de golpe en una sola pasada del
-// sync de Instagram. Cada llamada sube como máximo 1 reel antiguo (el más reciente pendiente).
-// Se dispara con Authorization: Bearer CRON_SECRET.
+// Copia de reels a YouTube Shorts lanzada a mano. Mismas reglas que el sync de Instagram: solo subcuentas con la copia
+// activada y reels publicados desde entonces (lib/youtube/backfill.ts). Con Authorization: Bearer CRON_SECRET.
 //
 // BUGFIX (regresión de la migración multi-tenant, no hardening rutinario): runYoutubeSync ahora
 // exige tenantId — filtra/estampa tenant_id en youtube_uploads e ig_media, que son NOT NULL en
@@ -26,7 +24,7 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
+    const sb = clienteServicio()
     const { data: tenants, error: tenantsErr } = await sb.from('tenants').select('id, slug').eq('status', 'active')
     if (tenantsErr) throw new Error(tenantsErr.message)
 
@@ -54,7 +52,7 @@ export async function GET(req: NextRequest) {
         continue
       }
       const youtubeEnv = await loadYoutubeEnv(sb, tn.id, 'youtube_publish')
-      perTenant[tn.slug] = await runYoutubeSync(sb, cfg, tn.id, youtubeEnv, { backfillLimit: 1 })
+      perTenant[tn.slug] = await runYoutubeSync(sb, cfg, tn.id, youtubeEnv, { deadlineMs: cuota.deadlineMs })
     }
     return NextResponse.json({ ok: true, uploaded: perTenant, at: new Date().toISOString() })
   } catch (e) {

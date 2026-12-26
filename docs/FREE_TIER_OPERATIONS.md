@@ -449,3 +449,10 @@ Listar con `vercel api "/v6/deployments?app=<proyecto>&limit=100&teamId=app-b1af
   formulario, `conFormulario`) y del contacto solo los 9 campos que se usan. Medido en BD con 1.039 citas: 9,3 MB → 5,0 MB.
   Lo que más pesa ahora: `f_*` (1,2 MB), `ai_summary` y `qualification` (0,5 MB cada una).
 - **Salud de datos** cuenta los eventos en BD en vez de descargarlos.
+
+### Tareas programadas: `clienteServicio()` (26-dic-2026)
+
+- Una tarea diaria que falla en su primera lectura pierde el día. El 26-dic, una de cinco lecturas simultáneas con la misma
+  clave recibió un 401 (`PGRST303`) y el radar no se ejecutó: 1 caso en 72 h.
+- Todo cron usa `clienteServicio()` (`lib/supabase/servicio.ts`): repite una vez solo ante 401, que se rechaza antes de
+  ejecutar nada. Un 5xx no se repite: la escritura podría haberse aplicado.
