@@ -158,7 +158,10 @@ export function GraficaHookViews({ puntos }: { puntos: PuntoCorto[] }) {
           strokeDasharray="4 4"
           label={{ value: '55 trabajable', fill: EJE, fontSize: 10, position: 'top' }}
         />
-        <Globo formato={(v, n) => (n === 'Views' ? compacto(v) : formatNumber(v))} etiqueta={tituloDe} />
+        <Globo
+          formatoConPunto={(v, { nombre }) => (nombre === 'Views' ? compacto(v) : formatNumber(v))}
+          etiqueta={tituloDe}
+        />
         <Scatter data={datos} name="Vídeos" fill="hsl(var(--brand-500) / 0.85)" />
       </ScatterChart>
     </ChartCard>

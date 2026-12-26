@@ -212,8 +212,8 @@ export default function ProyeccionPage() {
                   <EjeY width={52} tickFormatter={(v: number) => formatNumber(v, { notation: 'compact' })} />
                   <Globo
                     barras
-                    formato={(v, _n, p) => {
-                      const n = (p as { cuotas?: number }).cuotas ?? 0
+                    formatoConPunto={(v, { punto }) => {
+                      const n = (punto as { cuotas?: number }).cuotas ?? 0
                       return `${sinDecimales(v)} · ${n === 1 ? '1 cuota' : `${n} cuotas`}`
                     }}
                     etiqueta={(l, p) => `Del ${l} al ${(p as { hasta?: string }).hasta ?? ''}`}

@@ -76,6 +76,9 @@ Caso real: Instagram estuvo del 19 al 26-dic sin actualizar publicaciones y ning
       filas dos días seguidos. Una omisión por falta de tiempo deja registro.
 - [ ] Unos 570 `catch` vacíos o que se tragan el error en `app`, `lib` y `components`. Clasificar: cuál oculta un dato que falta o un guardado
       perdido. Arreglar esos; los inocuos, con una línea que diga por qué.
+- [ ] Sentry no recibe algunos errores del navegador: el del 26-dic en Resumen financiero enseñó referencia, pero no llegó
+      (probable bloqueador de anuncios). Valorar `tunnelRoute` midiendo su coste en invocaciones.
+- [ ] Pruebas que solo cargan la pantalla no bastan: ratón, foco y despliegue en cada gráfica, menú y ventana.
 - [ ] Escrituras de Supabase cuyo `error` no se mira, sobre todo en ventas, cobros, comisiones y citas.
 
 ### CB-6 · Comprobar de verdad lo que solo se ha simulado

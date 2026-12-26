@@ -7,6 +7,10 @@
 
 ---
 
+## Publicado 26-dic-2026 — las gráficas de dinero ya no rompen la pantalla
+
+- `[fix]` **Resumen financiero**, **Unit Economics** y la gráfica de ventas del **Dashboard** se caían al pasar el ratón por encima («Algo ha fallado en esta pantalla»). Ahora enseñan los importes. Hay una prueba en navegador que lo vigila.
+
 ## Publicado 26-dic-2026 — Instagram vuelve a actualizarse cada noche
 
 - `[fix]` **Instagram** no actualizaba las publicaciones desde el 19-dic: el tiempo de la tarea se repartía entre todas las subcuentas, también las que no lo usan. Ahora solo entre las que lo tienen conectado, con tiempo suficiente y por turnos.
