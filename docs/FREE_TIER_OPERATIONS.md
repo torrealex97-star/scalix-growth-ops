@@ -434,8 +434,8 @@ Listar con `vercel api "/v6/deployments?app=<proyecto>&limit=100&teamId=app-b1af
 - **Agendas y Seguimiento descargaban unos 19 MB por apertura** (1.041 citas; 13,5 MB eran transcripciones). Ahora piden
   `SELECT_CITA` (`lib/appointments/columnas.ts`), sin `transcript`; la ficha lo lee al abrirse y no lo guarda si no lo leyó.
   Nunca `select('*')` de `appointments` en una lista.
-- **Pendiente:** Agendas, Contactos, Ventas y Dashboard leen todo el histórico en el navegador, por páginas. Hoy (unas 1.000
-  citas) tarda poco; el siguiente paso es filtrar por fechas en la base de datos.
+- **Pendiente:** Contactos, Ventas y Dashboard leen todo el histórico en el navegador, por páginas. Agendas ya no (ver
+  «Agendas por fechas»).
 
 ### Lecturas completas y peso de Agendas (25-dic-2026)
 
@@ -449,6 +449,14 @@ Listar con `vercel api "/v6/deployments?app=<proyecto>&limit=100&teamId=app-b1af
   formulario, `conFormulario`) y del contacto solo los 9 campos que se usan. Medido en BD con 1.039 citas: 9,3 MB → 5,0 MB.
   Lo que más pesa ahora: `f_*` (1,2 MB), `ai_summary` y `qualification` (0,5 MB cada una).
 - **Salud de datos** cuenta los eventos en BD en vez de descargarlos.
+
+### Agendas por fechas (26-dic-2026)
+
+- El calendario abre con 30 días atrás y todo lo futuro (`lib/appointments/ventana.ts`). Medido en BD: 1.039 → 176 citas.
+  Tabla, Análisis, Métricas y las semanas anteriores piden el histórico una vez; mientras llega no se pinta nada, porque una
+  métrica con parte de las citas parece una cifra buena.
+- **Listas de identificadores en la dirección (GET):** por tandas de 100. Con 828 contactos eran unos 30 KB, por encima de lo
+  que admite Vercel, y el aviso de «otro closer ya le atendió» fallaba en silencio.
 
 ### Tareas programadas: `clienteServicio()` (26-dic-2026)
 

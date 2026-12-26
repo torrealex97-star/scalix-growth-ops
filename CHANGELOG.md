@@ -7,6 +7,12 @@
 
 ---
 
+## Publicado 26-dic-2026 — Agendas por fechas y guía de uso
+
+- `[mejora]` **Agendas** abre con los últimos 30 días y lo futuro (1.039 → 176 citas). El histórico se carga al abrir Tabla, Análisis, Métricas o una semana anterior; si falla, se puede reintentar.
+- `[fix]` **Aviso de «contacto ya atendido por otro closer»**: con cientos de contactos la petición no cabía y no salía nunca.
+- `[nuevo]` **`docs/GUIA_DE_USO.md`**: qué ha mejorado, qué falta y cómo se usa la app por rol. Lo que queda por construir está arriba en `PENDIENTES.md`.
+
 ## Publicado 26-dic-2026 — nada sale en YouTube sin permiso y repaso de Contenido
 
 - `[fix]` **Copia automática a YouTube Shorts**: viene apagada. Antes, conectar «Publicación de Shorts» habría subido en público los reels de los últimos meses sin aprobación. Ahora se activa a propósito en Integraciones › YouTube y solo copia los que se publiquen desde entonces.
