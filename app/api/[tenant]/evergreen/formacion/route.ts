@@ -6,7 +6,7 @@ import { CURSO_ESTANDAR } from '@/lib/formacion/curso-estandar'
 import { gestionFormacion, puedeGestionarCurso, type GestionFormacion } from '@/lib/formacion/gestion'
 import { pantallaVisibleParaRol, validarPantallas } from '@/lib/formacion/pantallas'
 import { MAX_SOPS_POR_LECCION, validarSop } from '@/lib/formacion/recurso'
-import { departamentosDe, servicioFormacion } from '@/lib/formacion/servicio'
+import { servicioFormacion } from '@/lib/formacion/servicio'
 import { parsearVideo } from '@/lib/formacion/video'
 
 export const runtime = 'nodejs'
@@ -45,23 +45,14 @@ const publicoDe = (v: unknown): string[] | null | 'invalido' => {
   return roles as string[]
 }
 
-/** Qué formación gestiona quien llama. El departamento solo se lee si es manager: nadie más paga esa consulta. */
+/** Qué formación gestiona quien llama. Admin y manager: toda la subcuenta. Nadie más. */
 async function gestionDe(t: {
   administraTenant: boolean
   rolGlobal: string | null
   userId: string
 }): Promise<{ gestion: GestionFormacion | null } | { error: NextResponse }> {
   // Se mira el rol SIN recortar: un director invitado aquí como miembro se queda en `manager`, pero no dirige nada.
-  let departamentos: string[] | null = null
-  if (!t.administraTenant && t.rolGlobal === 'manager') {
-    const d = await departamentosDe(t.userId)
-    if (!d.ok) {
-      console.error('[formacion] departamento:', d.mensaje)
-      return { error: NextResponse.json({ error: 'No se pudo comprobar tu departamento' }, { status: 500 }) }
-    }
-    departamentos = d.departamentos
-  }
-  return { gestion: gestionFormacion({ administra: t.administraTenant, rol: t.rolGlobal, departamentos }) }
+  return { gestion: gestionFormacion({ administra: t.administraTenant, rol: t.rolGlobal }) }
 }
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ tenant: string }> }) {
