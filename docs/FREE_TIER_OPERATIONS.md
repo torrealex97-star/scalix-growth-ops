@@ -442,7 +442,9 @@ Listar con `vercel api "/v6/deployments?app=<proyecto>&limit=100&teamId=app-b1af
 - **El servidor corta en 1.000 filas** (`max_rows`), se pida `.range(0, 49999)` o `.limit(10000)`, y no avisa. Para leerlo
   todo: `leerTodas` (`lib/supabase/paginate.ts`), ordenando por una columna única. Si no cabe, da error; nunca un dato corto.
   Lo impone `tests/lecturas-completas.test.mjs`.
-- `.limit(N)` con N > 1.000 solo vale como «los N últimos»; en la práctica son 1.000.
+- «Los N últimos» con N > 1.000: `leerHasta(consulta, N)`, que dice si había más. Un `.limit(5000)` devuelve 1.000 y su aviso
+  de «parcial» no salta nunca; la misma prueba lo prohíbe.
+- Listas largas en `.in()`: por lotes de 150; la dirección de la consulta no admite miles de identificadores.
 - **Agendas y Seguimiento** piden columnas, no la fila entera: fuera el envío original del proveedor (solo sus respuestas de
   formulario, `conFormulario`) y del contacto solo los 9 campos que se usan. Medido en BD con 1.039 citas: 9,3 MB → 5,0 MB.
   Lo que más pesa ahora: `f_*` (1,2 MB), `ai_summary` y `qualification` (0,5 MB cada una).

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { attendeeFingerprint } from '@/lib/google/calendar-sync'
+import { leerHasta, leerTodas } from '@/lib/supabase/paginate'
 
 export type ReconciliationStatus =
   | 'PENDING'
@@ -121,17 +122,21 @@ export async function reconcileGoogleCalendarEvents(options: {
   userId: string
   fingerprintSecret: string
 }): Promise<{ reviewed: number; matched: number; unresolved: number; failures: string[] }> {
-  const eventsResult = await options.sb
-    .from('google_calendar_events')
-    .select(
-      'id, owner_user_id, provider_event_id, event_start_at, status, visibility, has_external_attendee, attendee_fingerprints'
-    )
-    .eq('tenant_id', options.tenantId)
-    .eq('owner_user_id', options.userId)
-    .order('event_start_at', { ascending: false })
-    .limit(1001)
+  const eventsResult = await leerHasta(
+    () =>
+      options.sb
+        .from('google_calendar_events')
+        .select(
+          'id, owner_user_id, provider_event_id, event_start_at, status, visibility, has_external_attendee, attendee_fingerprints'
+        )
+        .eq('tenant_id', options.tenantId)
+        .eq('owner_user_id', options.userId)
+        .order('event_start_at', { ascending: false })
+        .order('id'),
+    1000
+  )
   if (eventsResult.error) throw eventsResult.error
-  if ((eventsResult.data?.length ?? 0) > 1000) {
+  if (eventsResult.truncado) {
     throw new Error('La conciliación supera el límite seguro de 1.000 eventos por ejecución.')
   }
   const events = eventsResult.data ?? []
@@ -140,26 +145,32 @@ export async function reconcileGoogleCalendarEvents(options: {
 
   const minDate = new Date(Math.min(...dated) - MATCH_WINDOW_MS).toISOString()
   const maxDate = new Date(Math.max(...dated) + MATCH_WINDOW_MS).toISOString()
-  const appointmentsInRange = await options.sb
-    .from('appointments')
-    .select('id, contact_id, closer_id, external_id, appointment_datetime, status')
-    .eq('tenant_id', options.tenantId)
-    .gte('appointment_datetime', minDate)
-    .lte('appointment_datetime', maxDate)
-    .limit(2001)
+  const appointmentsInRange = await leerHasta(
+    () =>
+      options.sb
+        .from('appointments')
+        .select('id, contact_id, closer_id, external_id, appointment_datetime, status')
+        .eq('tenant_id', options.tenantId)
+        .gte('appointment_datetime', minDate)
+        .lte('appointment_datetime', maxDate)
+        .order('id'),
+    2000
+  )
   if (appointmentsInRange.error) throw appointmentsInRange.error
-  if ((appointmentsInRange.data?.length ?? 0) > 2000) {
+  if (appointmentsInRange.truncado) {
     throw new Error('La conciliación supera el límite seguro de 2.000 agendas por ejecución.')
   }
   const providerEventIds = [...new Set(events.map((event) => event.provider_event_id))]
   const exactAppointmentRows: NonNullable<typeof appointmentsInRange.data> = []
   for (let index = 0; index < providerEventIds.length; index += 100) {
-    const appointmentsByExternalId = await options.sb
-      .from('appointments')
-      .select('id, contact_id, closer_id, external_id, appointment_datetime, status')
-      .eq('tenant_id', options.tenantId)
-      .in('external_id', providerEventIds.slice(index, index + 100))
-      .limit(2000)
+    const appointmentsByExternalId = await leerTodas(() =>
+      options.sb
+        .from('appointments')
+        .select('id, contact_id, closer_id, external_id, appointment_datetime, status')
+        .eq('tenant_id', options.tenantId)
+        .in('external_id', providerEventIds.slice(index, index + 100))
+        .order('id')
+    )
     if (appointmentsByExternalId.error) throw appointmentsByExternalId.error
     exactAppointmentRows.push(...(appointmentsByExternalId.data ?? []))
   }

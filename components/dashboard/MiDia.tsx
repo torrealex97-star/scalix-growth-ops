@@ -10,6 +10,7 @@ import { cuentaComoVenta } from '@/lib/analytics'
 import { metodoDePlan } from '@/lib/metrics/agregados'
 import { businessToday } from '@/lib/dates/business'
 import { formatCurrency, formatPercent } from '@/lib/utils'
+import { leerTodas } from '@/lib/supabase/paginate'
 
 type FilaCita = {
   id: string
@@ -124,14 +125,16 @@ export default function MiDia({
       setVentas((v.data ?? []) as unknown as FilaVenta[])
       // Mis comisiones: filas ya generadas por el motor (D8 reservas y D9 veto se aplican al generar);
       // aquí se repite el veto en lectura, igual que Comisiones. Un fallo deja «—», no rompe «Mi día».
-      const { data: cm, error: ce } = await sb
-        .from('commissions')
-        .select(
-          'id, commission_amount, direction, status, liquidation_month, created_at, users!commissions_user_id_fkey(pays_commissions)'
-        )
-        .eq('tenant_id', tenantId)
-        .eq('user_id', userId)
-        .limit(1000)
+      const { data: cm, error: ce } = await leerTodas(() =>
+        sb
+          .from('commissions')
+          .select(
+            'id, commission_amount, direction, status, liquidation_month, created_at, users!commissions_user_id_fkey(pays_commissions)'
+          )
+          .eq('tenant_id', tenantId)
+          .eq('user_id', userId)
+          .order('id')
+      )
       if (!vivo || ce) return
       setComisiones(
         (

@@ -16,6 +16,7 @@ import {
 } from '@/lib/conversaciones/embudo'
 import { metodoDePlan } from '@/lib/metrics/agregados'
 import { escaparLike } from '@/lib/search/like'
+import { leerTodas } from '@/lib/supabase/paginate'
 
 export const runtime = 'nodejs'
 export const maxDuration = 30
@@ -77,33 +78,39 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
   for (let i = 0; i < conversaciones.length && mensajes.length < TOPE_FILAS; i += LOTE) {
     const ids = conversaciones.slice(i, i + LOTE).map((c) => c.id)
     const [m, o, ...ls] = await Promise.all([
-      sb
-        .from('conversation_messages')
-        .select('conversation_id,direction,author,sent_at')
-        .eq('tenant_id', tenantId)
-        .in('conversation_id', ids)
-        .gte('sent_at', desde)
-        .order('sent_at')
-        .limit(5000),
-      sb
-        .from('conversation_events')
-        .select('conversation_id,data')
-        .eq('tenant_id', tenantId)
-        .in('conversation_id', ids)
-        .eq('kind', 'origen')
-        .limit(1000),
+      leerTodas(() =>
+        sb
+          .from('conversation_messages')
+          .select('conversation_id,direction,author,sent_at')
+          .eq('tenant_id', tenantId)
+          .in('conversation_id', ids)
+          .gte('sent_at', desde)
+          .order('sent_at')
+          .order('id')
+      ),
+      leerTodas(() =>
+        sb
+          .from('conversation_events')
+          .select('conversation_id,data')
+          .eq('tenant_id', tenantId)
+          .in('conversation_id', ids)
+          .eq('kind', 'origen')
+          .order('id')
+      ),
       // Solo los SALIENTES que contienen algún enlace, sin traer cuerpos: el filtro vive en la base de datos
       // (una consulta por enlace distinto; suelen ser 1-3).
       ...patronesEnlace.map((patron) =>
-        sb
-          .from('conversation_messages')
-          .select('conversation_id,sent_at')
-          .eq('tenant_id', tenantId)
-          .in('conversation_id', ids)
-          .eq('direction', 'saliente')
-          .gte('sent_at', desde)
-          .ilike('body', patron)
-          .limit(2000)
+        leerTodas(() =>
+          sb
+            .from('conversation_messages')
+            .select('conversation_id,sent_at')
+            .eq('tenant_id', tenantId)
+            .in('conversation_id', ids)
+            .eq('direction', 'saliente')
+            .gte('sent_at', desde)
+            .ilike('body', patron)
+            .order('id')
+        )
       ),
     ])
     if (m.error || o.error) return NextResponse.json({ error: 'No se pudieron leer los mensajes' }, { status: 500 })
@@ -117,9 +124,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
       // Si la consulta de algún enlace falla, esa columna queda «sin datos» (no se enseña 0).
       if (l.error) enlaces = null
       else if (enlaces) enlaces.push(...((l.data ?? []) as FilaEnlaceE[]))
-      if ((l.data?.length ?? 0) >= 2000) parcial = true
     }
-    if ((m.data?.length ?? 0) >= 5000 || (o.data?.length ?? 0) >= 1000) parcial = true
   }
   if (mensajes.length >= TOPE_FILAS) parcial = true
 
@@ -132,20 +137,24 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
   const nombresSetter: Record<string, string> = {}
   if (ids.length > 0) {
     const [c, v, u] = await Promise.all([
-      sb
-        .from('appointments')
-        .select('contact_id,created_at,status,setter_id')
-        .eq('tenant_id', tenantId)
-        .in('contact_id', ids)
-        .gte('created_at', desde)
-        .limit(5000),
-      sb
-        .from('sales')
-        .select('contact_id,sale_date,status,reservation_completed_at,payment_plans(method)')
-        .eq('tenant_id', tenantId)
-        .in('contact_id', ids)
-        .gte('sale_date', desde.slice(0, 10))
-        .limit(5000),
+      leerTodas(() =>
+        sb
+          .from('appointments')
+          .select('contact_id,created_at,status,setter_id')
+          .eq('tenant_id', tenantId)
+          .in('contact_id', ids)
+          .gte('created_at', desde)
+          .order('id')
+      ),
+      leerTodas(() =>
+        sb
+          .from('sales')
+          .select('contact_id,sale_date,status,reservation_completed_at,payment_plans(method)')
+          .eq('tenant_id', tenantId)
+          .in('contact_id', ids)
+          .gte('sale_date', desde.slice(0, 10))
+          .order('id')
+      ),
       sb
         .from('users')
         .select('id,full_name,tenant_members!inner(tenant_id)')
@@ -166,7 +175,6 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
             reservation_completed_at: string | null
           }[]
         ).map((s) => ({ ...s, payment_plan_method: metodoDePlan(s as { payment_plans?: unknown }) }))
-    if ((c.data?.length ?? 0) >= 5000 || (v.data?.length ?? 0) >= 5000) parcial = true
   }
 
   const entrada = {

@@ -14,7 +14,7 @@ import { eventosStripe, ultimoEventoEnAudit, type ActaAudit, type RawStripe } fr
 import { lastRunsByJob } from '@/lib/integrations/sync-runs'
 import { cuentaComoVenta } from '@/lib/analytics'
 import { metodoDePlan } from '@/lib/metrics/agregados'
-import { leerTodas } from '@/lib/supabase/paginate'
+import { leerHasta, leerTodas } from '@/lib/supabase/paginate'
 
 /** Tope de la lectura de cobros no elegibles: si se alcanza la lectura es parcial y el control dice «no se pudo comprobar». */
 const LIMITE_COBROS_NO_ELEGIBLES = 5000
@@ -156,17 +156,21 @@ export async function GET(_request: Request, { params }: { params: Promise<{ ten
           .order('id')
       ),
       // Cobros cobrados que no comisionan y no están en revisión (control `cobro_sin_comision_visible`).
-      sb
-        .from('collections')
-        .select(
-          'id, sales!inner(status, setter_id, closer_id, affiliate_id, affiliate_commission_percent, reservation_completed_at, payment_plans(method))'
-        )
-        .eq('tenant_id', auth.tenantId)
-        .eq('status', 'collected')
-        .eq('is_eligible_for_commission', false)
-        .eq('needs_commission_review', false)
-        .order('collected_at', { ascending: false })
-        .limit(LIMITE_COBROS_NO_ELEGIBLES),
+      leerHasta(
+        () =>
+          sb
+            .from('collections')
+            .select(
+              'id, sales!inner(status, setter_id, closer_id, affiliate_id, affiliate_commission_percent, reservation_completed_at, payment_plans(method))'
+            )
+            .eq('tenant_id', auth.tenantId)
+            .eq('status', 'collected')
+            .eq('is_eligible_for_commission', false)
+            .eq('needs_commission_review', false)
+            .order('collected_at', { ascending: false })
+            .order('id'),
+        LIMITE_COBROS_NO_ELEGIBLES
+      ),
     ])
 
     // EVIDENCIA DE RECEPCIÓN REAL de los webhooks entrantes. A diferencia de la lectura masiva de
@@ -327,7 +331,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ ten
         : (cobrosResult.data ?? []).map((c) => c.payment_reference).filter(Boolean),
       // Con el tope alcanzado la lectura es PARCIAL: se dice «no se pudo comprobar» en vez de contar de menos.
       cobrosNoElegibles:
-        cobrosNoElegiblesResult.error || (cobrosNoElegiblesResult.data ?? []).length >= LIMITE_COBROS_NO_ELEGIBLES
+        cobrosNoElegiblesResult.error || cobrosNoElegiblesResult.truncado
           ? null
           : ((cobrosNoElegiblesResult.data ?? []) as unknown as FilaCobroNoElegible[]).map((c) =>
               aCobroNoElegible(c, exentosComision)

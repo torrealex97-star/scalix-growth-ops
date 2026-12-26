@@ -107,6 +107,7 @@ function sb(tablas) {
         gte: () => q,
         order: () => q,
         limit: () => q,
+        range: () => q,
         then: (res) => (consultas.push({ t, tenant: fl.tenant_id }), res({ data: tablas[t] ?? [], error: null })),
       }
       return q

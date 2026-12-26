@@ -5,6 +5,7 @@ import { toCsv } from '@/lib/forms/csv'
 import { formConfigSchema } from '@/lib/forms/schema'
 import { buscarContactosPorEmails } from '@/lib/contacts/buscar'
 import { respondentOf, type RespondentContact } from '@/lib/forms/respondent'
+import { leerHasta } from '@/lib/supabase/paginate'
 
 export const dynamic = 'force-dynamic'
 
@@ -97,32 +98,31 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     }
     const ids = [...new Set(rows.map((r) => r.contact_id).filter((x): x is string => !!x))]
     const contacts = new Map<string, RespondentContact>()
-    if (ids.length) {
+    // Por lotes: la exportación puede traer miles y la dirección de la consulta no los admite todos.
+    for (let i = 0; i < ids.length; i += 150) {
       const { data: cs } = await sb
         .from('contacts')
         .select('id, full_name, email')
         .eq('tenant_id', auth.tenantId)
-        .in('id', ids)
+        .in('id', ids.slice(i, i + 150))
       for (const c of (cs ?? []) as RespondentContact[]) contacts.set(c.id, c)
     }
     return rows.map((r) => ({ ...r, respondent: respondentOf(r, allQuestions, contacts) }))
   }
 
-  let qb = sb
-    .from('form_responses')
-    .select(COLS, { count: 'exact' })
-    .eq('tenant_id', auth.tenantId)
-    .eq('form_id', id)
-    .order('created_at', { ascending: false })
-  if (q.status) qb = qb.eq('status', q.status)
-  if (q.temperature) qb = qb.eq('temperature', q.temperature)
-  if (q.review) qb = qb.eq('review_status', q.review)
-  if (q.teacher) qb = qb.eq('teacher', q.teacher)
-  if (q.from) qb = qb.gte('created_at', `${q.from}T00:00:00Z`)
-  if (q.to) qb = qb.lte('created_at', `${q.to}T23:59:59Z`)
+  const consulta = () => {
+    let qb = sb.from('form_responses').select(COLS, { count: 'exact' }).eq('tenant_id', auth.tenantId).eq('form_id', id)
+    if (q.status) qb = qb.eq('status', q.status)
+    if (q.temperature) qb = qb.eq('temperature', q.temperature)
+    if (q.review) qb = qb.eq('review_status', q.review)
+    if (q.teacher) qb = qb.eq('teacher', q.teacher)
+    if (q.from) qb = qb.gte('created_at', `${q.from}T00:00:00Z`)
+    if (q.to) qb = qb.lte('created_at', `${q.to}T23:59:59Z`)
+    return qb.order('created_at', { ascending: false }).order('id')
+  }
 
   if (q.format === 'csv') {
-    const { data, error } = await qb.range(0, EXPORT_MAX - 1)
+    const { data, error } = await leerHasta(consulta, EXPORT_MAX)
     if (error) return NextResponse.json({ error: 'No se pudo exportar' }, { status: 500 })
     const labelOf = (qq: (typeof questions)[number], v: unknown) => {
       const one = (x: unknown) =>
@@ -177,7 +177,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     })
   }
 
-  const { data, count, error } = await qb.range(q.page * PAGE, q.page * PAGE + PAGE - 1)
+  const { data, count, error } = await consulta().range(q.page * PAGE, q.page * PAGE + PAGE - 1)
   if (error) return NextResponse.json({ error: 'No se pudieron cargar las respuestas' }, { status: 500 })
   return NextResponse.json({
     responses: await withRespondent(data ?? []),

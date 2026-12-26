@@ -99,6 +99,7 @@ async function runForTenant(sb: SupabaseClient, tenantId: string, deadline: numb
       .eq('tenant_id', tenantId)
       .eq('liquidation_month', firstOfMonth)
       .neq('status', 'cancelled')
+      .order('id')
   )
   if (commissionsErr) throw errorDe('No se pudieron leer las comisiones del periodo', { message: commissionsErr })
   if (truncated) throw new Error('No se pudieron leer TODAS las comisiones del periodo (tope de páginas)')

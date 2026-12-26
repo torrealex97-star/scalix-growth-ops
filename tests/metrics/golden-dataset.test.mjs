@@ -216,7 +216,7 @@ test('cobro sin comisión visible: lo no leído es DESCONOCIDO y la importación
   assert.match(ruta, /aCobroNoElegible\(/)
   assert.match(ruta, /usuariosExentosDeComision\(/)
   // lectura parcial (tope alcanzado) = no se pudo comprobar, nunca un recuento por debajo
-  assert.match(ruta, /length >= LIMITE_COBROS_NO_ELEGIBLES/)
+  assert.match(ruta, /cobrosNoElegiblesResult\.error \|\| cobrosNoElegiblesResult\.truncado\s+\? null/)
 })
 
 test('los ejemplos se limitan a cinco: son para ir a mirar, no un volcado', () => {

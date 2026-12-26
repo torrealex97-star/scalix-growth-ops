@@ -23,6 +23,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase/client'
+import { leerTodas } from '@/lib/supabase/paginate'
 import { isActiveSale } from '@/lib/analytics'
 import { contactIdsDeScope, type ScopeColaborador } from '@/lib/collaborators/scope'
 import { interpretarRespuestaFuturas, type FilaFutura } from '@/lib/commissions/future-response'
@@ -152,17 +153,20 @@ export default function ColaboradorDashboard({
               )
             : Promise.resolve([] as VentaPanel[]),
           // Ledger del propio colaborador (user_id = él), con cliente y cobro de origen.
-          sb
-            .from('commissions')
-            .select(
-              `id, sale_id, collection_id, user_id, participant_type, commission_amount, direction, status,
+          leerTodas(() =>
+            sb
+              .from('commissions')
+              .select(
+                `id, sale_id, collection_id, user_id, participant_type, commission_amount, direction, status,
                liquidation_month, created_at,
                users!commissions_user_id_fkey(id, full_name, pays_commissions),
                sales(id, contacts(full_name)),
                collections(id, collected_at)`
-            )
-            .eq('tenant_id', tenantId)
-            .eq('user_id', sesion.userId),
+              )
+              .eq('tenant_id', tenantId)
+              .eq('user_id', sesion.userId)
+              .order('id')
+          ),
         ])
         if (!vivo) return
         if (comData.error) throw new Error(comData.error.message)

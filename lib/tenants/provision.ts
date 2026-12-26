@@ -3,6 +3,7 @@
 // La decisión (qué slug es válido, qué se crea y qué no) vive en lib/tenants/blueprint.ts, que es
 // pura. Aquí solo se ejecuta, en un orden que se pueda repetir sin daño.
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { fetchAllRows, leerTodas } from '@/lib/supabase/paginate'
 import {
   type AssignableMemberRole,
   createTenantIdentity,
@@ -140,10 +141,9 @@ export async function tenantsReadiness(sb: SupabaseClient): Promise<TenantReadin
 
   // Los miembros se listan además de contarse: para dar o quitar acceso hay que ver quién está.
   const members = new Map<string, TenantReadiness['members']>()
-  const { data: memberRows, error: memberError } = await sb
-    .from('tenant_members')
-    .select('tenant_id,user_id,role,users(email,full_name)')
-    .limit(20_000)
+  const { data: memberRows, error: memberError } = await leerTodas(() =>
+    sb.from('tenant_members').select('tenant_id,user_id,role,users(email,full_name)').order('id')
+  )
   if (!memberError) {
     for (const row of (memberRows ?? []) as MemberRow[]) {
       if (!row.tenant_id) continue
@@ -165,8 +165,16 @@ export async function tenantsReadiness(sb: SupabaseClient): Promise<TenantReadin
     ['payment_plans', 'planes'],
     ['integration_settings', 'integraciones'],
   ]
+  // `integration_settings` no tiene `id`: su clave es subcuenta + ajuste.
+  const leerFilas = async (table: string) => {
+    const r = await fetchAllRows<{ tenant_id: string | null }>(() => {
+      const q = sb.from(table).select('tenant_id')
+      return table === 'integration_settings' ? q.order('tenant_id').order('key') : q.order('id')
+    })
+    return { data: r.rows, error: r.error ?? (r.truncated ? 'recortada' : null) }
+  }
   for (const [table, campo] of tablas) {
-    const { data, error: tableError } = await sb.from(table).select('tenant_id').limit(20_000)
+    const { data, error: tableError } = await leerFilas(table)
     // Un fallo al contar NO se convierte en 0: el contador se queda en `null` y la UI dice que no
     // se pudo leer, en vez de mostrar "0 productos" en una subcuenta que sí los tiene.
     if (tableError) continue

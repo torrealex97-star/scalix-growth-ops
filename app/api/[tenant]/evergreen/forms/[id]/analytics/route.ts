@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { authorizeForms, denyIfNotVisible } from '@/lib/forms/admin'
 import { computeAnalytics, type ResponseRow, type SessionRow } from '@/lib/forms/analytics'
 import { formConfigSchema } from '@/lib/forms/schema'
+import { leerHasta } from '@/lib/supabase/paginate'
 
 export const dynamic = 'force-dynamic'
 
@@ -50,42 +51,41 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
   const cfg = formConfigSchema.safeParse(cfgRaw)
   if (!cfg.success) return NextResponse.json({ error: 'Configuración no válida' }, { status: 422 })
 
-  let sq = sb
-    .from('form_sessions')
-    .select(
-      'status, device, variant, utm, referrer_host, last_question, max_question_index, question_times, created_at, started_at, completed_at'
-    )
-    .eq('tenant_id', auth.tenantId)
-    .eq('form_id', id)
-    .gte('created_at', since)
-    .order('created_at', { ascending: false })
-    .limit(MAX_SESSIONS)
-  let rq = sb
-    .from('form_responses')
-    .select(
-      'status, answers, rating, nps, score, temperature, outcome, variant, device, duration_ms, created_at, completed_at'
-    )
-    .eq('tenant_id', auth.tenantId)
-    .eq('form_id', id)
-    .eq('status', 'completed')
-    .gte('created_at', since)
-    .order('created_at', { ascending: false })
-    .limit(MAX_RESPONSES)
-  if (q.data.device) {
-    sq = sq.eq('device', q.data.device)
-    rq = rq.eq('device', q.data.device)
+  const { device, variant } = q.data
+  const leerSesiones = () => {
+    let sq = sb
+      .from('form_sessions')
+      .select(
+        'status, device, variant, utm, referrer_host, last_question, max_question_index, question_times, created_at, started_at, completed_at'
+      )
+      .eq('tenant_id', auth.tenantId)
+      .eq('form_id', id)
+      .gte('created_at', since)
+    if (device) sq = sq.eq('device', device)
+    if (variant) sq = sq.eq('variant', variant)
+    return sq.order('created_at', { ascending: false }).order('id')
   }
-  if (q.data.variant) {
-    sq = sq.eq('variant', q.data.variant)
-    rq = rq.eq('variant', q.data.variant)
+  const leerRespuestas = () => {
+    let rq = sb
+      .from('form_responses')
+      .select(
+        'status, answers, rating, nps, score, temperature, outcome, variant, device, duration_ms, created_at, completed_at'
+      )
+      .eq('tenant_id', auth.tenantId)
+      .eq('form_id', id)
+      .eq('status', 'completed')
+      .gte('created_at', since)
+    if (device) rq = rq.eq('device', device)
+    if (variant) rq = rq.eq('variant', variant)
+    return rq.order('created_at', { ascending: false }).order('id')
   }
-  const [s, r] = await Promise.all([sq, rq])
+  const [s, r] = await Promise.all([leerHasta(leerSesiones, MAX_SESSIONS), leerHasta(leerRespuestas, MAX_RESPONSES)])
   if (s.error || r.error) return NextResponse.json({ error: 'No se pudo calcular la analítica' }, { status: 500 })
 
   const analytics = computeAnalytics(cfg.data as never, (s.data ?? []) as SessionRow[], (r.data ?? []) as ResponseRow[])
   return NextResponse.json({
     analytics,
     days: q.data.days,
-    truncated: (s.data?.length ?? 0) >= MAX_SESSIONS || (r.data?.length ?? 0) >= MAX_RESPONSES,
+    truncated: s.truncado || r.truncado,
   })
 }

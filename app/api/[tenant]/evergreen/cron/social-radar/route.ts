@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 import { getTenantConfigWithFallback } from '@/lib/config'
+import { leerTodas } from '@/lib/supabase/paginate'
 import { recordSyncRun, SyncBusyError } from '@/lib/integrations/sync-runs'
 import { getInstagramConfig } from '@/lib/instagram/client'
 import { pasadaOficial, perfilesDelRadar } from '@/lib/social/radar-oficial'
@@ -118,7 +119,7 @@ export async function GET(req: NextRequest) {
       .from('integration_settings')
       .select('tenant_id, key, value')
       .in('key', ['APIFY_RADAR_AUTO_ENABLED', 'APIFY_RADAR_USERNAMES']),
-    sb.from('ig_competitors').select('tenant_id').limit(5000),
+    leerTodas(() => sb.from('ig_competitors').select('tenant_id').order('id')),
   ])
   if (tenantsError || runsError || settingsError || seguidosError) {
     return NextResponse.json({ error: 'No se pudo preparar el Radar automático' }, { status: 500 })

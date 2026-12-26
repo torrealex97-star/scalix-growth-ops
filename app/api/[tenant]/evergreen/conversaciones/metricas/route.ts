@@ -8,6 +8,7 @@ import {
   type FilaEvento,
   type FilaMensaje,
 } from '@/lib/conversaciones/metricas'
+import { leerTodas } from '@/lib/supabase/paginate'
 
 export const runtime = 'nodejs'
 export const maxDuration = 30
@@ -45,26 +46,29 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
   for (let i = 0; i < conversaciones.length && mensajes.length < TOPE_FILAS; i += LOTE) {
     const ids = conversaciones.slice(i, i + LOTE).map((c) => c.id)
     const [m, e] = await Promise.all([
-      sb
-        .from('conversation_messages')
-        .select('conversation_id,direction,author,sent_at')
-        .eq('tenant_id', sesion.tenantId)
-        .in('conversation_id', ids)
-        .gte('sent_at', desde)
-        .limit(5000),
-      sb
-        .from('conversation_events')
-        .select('conversation_id,kind,data')
-        .eq('tenant_id', sesion.tenantId)
-        .in('conversation_id', ids)
-        .in('kind', ['traspaso', 'borrador', 'ia_envio'])
-        .gte('created_at', desde)
-        .limit(5000),
+      leerTodas(() =>
+        sb
+          .from('conversation_messages')
+          .select('conversation_id,direction,author,sent_at')
+          .eq('tenant_id', sesion.tenantId)
+          .in('conversation_id', ids)
+          .gte('sent_at', desde)
+          .order('id')
+      ),
+      leerTodas(() =>
+        sb
+          .from('conversation_events')
+          .select('conversation_id,kind,data')
+          .eq('tenant_id', sesion.tenantId)
+          .in('conversation_id', ids)
+          .in('kind', ['traspaso', 'borrador', 'ia_envio'])
+          .gte('created_at', desde)
+          .order('id')
+      ),
     ])
     if (m.error || e.error) return NextResponse.json({ error: 'No se pudieron leer los mensajes' }, { status: 500 })
     mensajes.push(...((m.data ?? []) as FilaMensaje[]))
     eventos.push(...((e.data ?? []) as FilaEvento[]))
-    if ((m.data?.length ?? 0) >= 5000 || (e.data?.length ?? 0) >= 5000) parcial = true
   }
   if (mensajes.length >= TOPE_FILAS) parcial = true
 
@@ -72,13 +76,15 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
   let citas: { contact_id: string | null; created_at: string }[] | null = null
   const contactos = [...new Set(conversaciones.map((c) => c.contact_id).filter((x): x is string => !!x))].slice(0, 400)
   if (contactos.length > 0) {
-    const r = await sb
-      .from('appointments')
-      .select('contact_id,created_at')
-      .eq('tenant_id', sesion.tenantId)
-      .in('contact_id', contactos)
-      .gte('created_at', desde)
-      .limit(5000)
+    const r = await leerTodas(() =>
+      sb
+        .from('appointments')
+        .select('contact_id,created_at')
+        .eq('tenant_id', sesion.tenantId)
+        .in('contact_id', contactos)
+        .gte('created_at', desde)
+        .order('id')
+    )
     citas = r.error ? null : ((r.data ?? []) as { contact_id: string | null; created_at: string }[])
   } else citas = []
 

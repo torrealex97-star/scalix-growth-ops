@@ -130,14 +130,17 @@ export async function recomputeRepCommissionTiers(
     const rule = pickCommissionRule(rules, role, repId, now, total, tramoMap[repId] ?? null)
     const percent = rule?.percent ?? (role === 'setter' ? 5 : 10)
 
-    const { data: comms, error: commsError } = await sb
-      .from('commissions')
-      .select('id, base_amount, percent')
-      .eq('tenant_id', tenantId)
-      .eq('user_id', repId)
-      .eq('participant_type', role)
-      .eq('direction', 'positive')
-      .neq('status', 'liquidated')
+    const { data: comms, error: commsError } = await leerTodas(() =>
+      sb
+        .from('commissions')
+        .select('id, base_amount, percent')
+        .eq('tenant_id', tenantId)
+        .eq('user_id', repId)
+        .eq('participant_type', role)
+        .eq('direction', 'positive')
+        .neq('status', 'liquidated')
+        .order('id')
+    )
     // Una lectura fallida dejaría los porcentajes viejos sin decirlo (un hueco leído como "no hay
     // comisiones que recalcular"). Se propaga: el reintento es idempotente.
     if (commsError)

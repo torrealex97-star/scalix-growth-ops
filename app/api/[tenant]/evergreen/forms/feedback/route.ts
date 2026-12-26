@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { authorizeForms, ROLES_ASIGNAR_RESPUESTA } from '@/lib/forms/admin'
 import { computeFeedback, type FeedbackRow } from '@/lib/forms/feedback'
 import { formConfigSchema } from '@/lib/forms/schema'
+import { leerHasta } from '@/lib/supabase/paginate'
 
 export const dynamic = 'force-dynamic'
 
@@ -39,16 +40,20 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
 
   const formIds = forms.map((f) => f.id)
   const versionIds = forms.map((f) => f.published_version_id).filter(Boolean) as string[]
-  const [{ data: rows, error }, { data: versions, error: versionsErr }] = await Promise.all([
-    sb
-      .from('form_responses')
-      .select('form_id, rating, nps, teacher, module, class_name, created_at, contact_id, answers')
-      .eq('tenant_id', auth.tenantId)
-      .eq('status', 'completed')
-      .in('form_id', formIds)
-      .gte('created_at', since)
-      .order('created_at', { ascending: false })
-      .limit(MAX_ROWS),
+  const [{ data: rows, error, truncado }, { data: versions, error: versionsErr }] = await Promise.all([
+    leerHasta(
+      () =>
+        sb
+          .from('form_responses')
+          .select('form_id, rating, nps, teacher, module, class_name, created_at, contact_id, answers')
+          .eq('tenant_id', auth.tenantId)
+          .eq('status', 'completed')
+          .in('form_id', formIds)
+          .gte('created_at', since)
+          .order('created_at', { ascending: false })
+          .order('id'),
+      MAX_ROWS
+    ),
     sb.from('form_versions').select('form_id, config').eq('tenant_id', auth.tenantId).in('id', versionIds),
   ])
   if (error || versionsErr) return NextResponse.json({ error: 'No se pudo cargar el feedback' }, { status: 500 })
@@ -153,6 +158,6 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     summary: computeFeedback(feedbackRows),
     sinFicha,
     days: q.data.days,
-    truncated: (rows?.length ?? 0) >= MAX_ROWS,
+    truncated: truncado,
   })
 }

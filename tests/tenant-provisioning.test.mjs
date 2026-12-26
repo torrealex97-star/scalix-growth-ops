@@ -88,7 +88,11 @@ test('un aprovisionamiento a medias se reporta con el id delante', () => {
 test('un fallo al contar no se convierte en un cero', () => {
   const provision = read(PROVISION)
   assert.match(provision, /if \(tableError\) continue/)
-  assert.match(sinComentarios(provision), /limit\(20_000\)/, 'sin límite explícito PostgREST trunca en silencio')
+  assert.match(
+    sinComentarios(provision),
+    /r\.error \?\? \(r\.truncated \? 'recortada' : null\)/,
+    'una lectura a medias no cuenta'
+  )
 })
 
 test('la tarjeta de Control de plataforma solo se pinta para super admin', () => {

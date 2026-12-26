@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ACTIVE_SALE_STATUSES } from '@/lib/analytics'
+import { leerTodas } from '@/lib/supabase/paginate'
 
 // SEGMENTOS DE AUDIENCIA (servidor): quién pertenece a cada lista hoy. Cada segmento devuelve el conjunto de
 // contactos o un ERROR: una lectura incompleta (fallo o tope de filas) NO se trata como «lista vacía», porque
@@ -35,7 +36,6 @@ export function esSegmento(v: unknown): v is SegmentoId {
   return typeof v === 'string' && (SEGMENTOS_LISTA as string[]).includes(v)
 }
 
-const TOPE = 8000
 const VENTANA_DIAS = 60
 const ES_PRUEBA = /^x{3,}$/i
 
@@ -51,8 +51,6 @@ async function leer(
   const { data, error } = await consulta
   if (error) return { ok: false, error: `${etiqueta}: ${error.message}` }
   const filas = data ?? []
-  // Un tope alcanzado puede ser una lectura recortada: no se fía.
-  if (filas.length >= TOPE) return { ok: false, error: `${etiqueta}: lectura recortada por el tope de ${TOPE} filas` }
   return { ok: true, filas }
 }
 
@@ -65,41 +63,49 @@ export async function leerSegmentos(
   const [ventas, citas, leads, atribs] = await Promise.all([
     leer(
       'ventas',
-      sb
-        .from('sales')
-        .select('contact_id, status, reservation_completed_at, payment_plans(method)')
-        .eq('tenant_id', tenantId)
-        .in('status', ACTIVE_SALE_STATUSES)
-        .not('contact_id', 'is', null)
-        .limit(TOPE) as unknown as PromiseLike<{ data: Fila[] | null; error: { message: string } | null }>
+      leerTodas(() =>
+        sb
+          .from('sales')
+          .select('contact_id, status, reservation_completed_at, payment_plans(method)')
+          .eq('tenant_id', tenantId)
+          .in('status', ACTIVE_SALE_STATUSES)
+          .not('contact_id', 'is', null)
+          .order('id')
+      ) as unknown as PromiseLike<{ data: Fila[] | null; error: { message: string } | null }>
     ),
     leer(
       'citas',
-      sb
-        .from('appointments')
-        .select('contact_id, status, appointment_datetime, created_at')
-        .eq('tenant_id', tenantId)
-        .not('contact_id', 'is', null)
-        .limit(TOPE) as unknown as PromiseLike<{ data: Fila[] | null; error: { message: string } | null }>
+      leerTodas(() =>
+        sb
+          .from('appointments')
+          .select('contact_id, status, appointment_datetime, created_at')
+          .eq('tenant_id', tenantId)
+          .not('contact_id', 'is', null)
+          .order('id')
+      ) as unknown as PromiseLike<{ data: Fila[] | null; error: { message: string } | null }>
     ),
     leer(
       'formularios',
-      sb
-        .from('canonical_events')
-        .select('contact_id')
-        .eq('tenant_id', tenantId)
-        .eq('event_name', 'typeform.formulario.enviado')
-        .not('contact_id', 'is', null)
-        .gte('occurred_at', desde)
-        .limit(TOPE) as unknown as PromiseLike<{ data: Fila[] | null; error: { message: string } | null }>
+      leerTodas(() =>
+        sb
+          .from('canonical_events')
+          .select('contact_id')
+          .eq('tenant_id', tenantId)
+          .eq('event_name', 'typeform.formulario.enviado')
+          .not('contact_id', 'is', null)
+          .gte('occurred_at', desde)
+          .order('id')
+      ) as unknown as PromiseLike<{ data: Fila[] | null; error: { message: string } | null }>
     ),
     leer(
       'atribuciones de prueba',
-      sb
-        .from('contact_attributions')
-        .select('contact_id, utm_source, last_utm_source, first_utm_source')
-        .eq('tenant_id', tenantId)
-        .limit(TOPE) as unknown as PromiseLike<{ data: Fila[] | null; error: { message: string } | null }>
+      leerTodas(() =>
+        sb
+          .from('contact_attributions')
+          .select('contact_id, utm_source, last_utm_source, first_utm_source')
+          .eq('tenant_id', tenantId)
+          .order('id')
+      ) as unknown as PromiseLike<{ data: Fila[] | null; error: { message: string } | null }>
     ),
   ])
 

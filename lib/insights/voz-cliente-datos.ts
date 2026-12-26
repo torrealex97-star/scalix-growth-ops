@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { resolveFields, type Qualification } from '@/lib/launch/calidad'
 import { analizarVoz, ideasDeContenido, type Fragmento } from './voz-cliente'
+import { leerHasta, leerTodas } from '@/lib/supabase/paginate'
 
 // Lectura de la voz del cliente. Todo con `tenant_id` explícito (service-role: RLS no protege) y
 // proyección estricta. Fuentes:
@@ -57,12 +58,14 @@ export async function leerVozCliente(
   // Quién es cliente: venta activa que no sea una reserva abierta.
   const clientes = new Set<string>()
   {
-    const { data, error } = await sb
-      .from('sales')
-      .select('contact_id, reservation_completed_at, payment_plans(method)')
-      .eq('tenant_id', tenantId)
-      .eq('status', 'active')
-      .limit(5000)
+    const { data, error } = await leerTodas(() =>
+      sb
+        .from('sales')
+        .select('contact_id, reservation_completed_at, payment_plans(method)')
+        .eq('tenant_id', tenantId)
+        .eq('status', 'active')
+        .order('id')
+    )
     if (error) errores.push('ventas')
     for (const v of (data ?? []) as unknown as {
       contact_id: string | null
@@ -78,14 +81,18 @@ export async function leerVozCliente(
 
   // Formulario previo (potenciales o, si ya compraron, clientes).
   {
-    const { data, error } = await sb
-      .from('contacts')
-      .select('id, qualification')
-      .eq('tenant_id', tenantId)
-      .not('qualification', 'is', null)
-      .gte('created_at', desde)
-      .order('created_at', { ascending: false })
-      .limit(MAX_CONTACTOS)
+    const { data, error } = await leerHasta(
+      () =>
+        sb
+          .from('contacts')
+          .select('id, qualification')
+          .eq('tenant_id', tenantId)
+          .not('qualification', 'is', null)
+          .gte('created_at', desde)
+          .order('created_at', { ascending: false })
+          .order('id'),
+      MAX_CONTACTOS
+    )
     if (error) errores.push('formularios')
     for (const c of (data ?? []) as { id: string; qualification: Qualification | null }[]) {
       for (const texto of textosDeQualification(c.qualification))
@@ -100,13 +107,18 @@ export async function leerVozCliente(
 
   // Objeciones de la llamada de ventas.
   {
-    const { data, error } = await sb
-      .from('appointments')
-      .select('id, contact_id, objeciones:ai_analysis->objections')
-      .eq('tenant_id', tenantId)
-      .not('ai_analysis', 'is', null)
-      .gte('created_at', desde)
-      .limit(MAX_CITAS)
+    const { data, error } = await leerHasta(
+      () =>
+        sb
+          .from('appointments')
+          .select('id, contact_id, objeciones:ai_analysis->objections')
+          .eq('tenant_id', tenantId)
+          .not('ai_analysis', 'is', null)
+          .gte('created_at', desde)
+          .order('created_at', { ascending: false })
+          .order('id'),
+      MAX_CITAS
+    )
     if (error) errores.push('llamadas')
     for (const a of (data ?? []) as unknown as { id: string; contact_id: string | null; objeciones: unknown }[]) {
       if (!Array.isArray(a.objeciones)) continue
@@ -131,13 +143,18 @@ export async function leerVozCliente(
     )
     const ids = [...audiencia.keys()]
     for (const grupoIds of trozos(ids, TROZO)) {
-      const { data, error } = await sb
-        .from('form_responses')
-        .select('id, form_id, contact_id, answers')
-        .eq('tenant_id', tenantId)
-        .in('form_id', grupoIds)
-        .gte('created_at', desde)
-        .limit(MAX_RESPUESTAS)
+      const { data, error } = await leerHasta(
+        () =>
+          sb
+            .from('form_responses')
+            .select('id, form_id, contact_id, answers')
+            .eq('tenant_id', tenantId)
+            .in('form_id', grupoIds)
+            .gte('created_at', desde)
+            .order('created_at', { ascending: false })
+            .order('id'),
+        MAX_RESPUESTAS
+      )
       if (error) {
         errores.push('respuestas')
         break

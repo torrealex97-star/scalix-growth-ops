@@ -12,6 +12,7 @@
 - `[fix]` **Dashboard, Unit Economics, Ranking, Finanzas, Ventas y Salud de datos** leen todas las filas. Antes, al pasar de 1.000 citas o contactos, contaban solo 1.000 sin avisar. Si algo no se puede leer entero, se dice.
 - `[fix]` **Comisiones y conciliación de Stripe**: los cálculos por tramos y los cruces por email ya no se quedan en las primeras 1.000 filas.
 - `[mejora]` **Agendas y Seguimiento** descargan casi la mitad (9,3 → 5,0 MB).
+- `[fix]` **Audiencias de retargeting, conversiones, Conversaciones, formularios, voz del cliente y asistente de IA**: la misma corrección. Los avisos de «dato parcial» ahora sí saltan cuando toca.
 
 ## Publicado 25-dic-2026 — aprobar y publicar en redes
 
