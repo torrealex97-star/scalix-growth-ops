@@ -2,11 +2,22 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { clienteServicio } from '@/lib/supabase/servicio'
 import { runMetaDailySync } from '@/lib/meta/sync'
-import { recordSyncRun, SyncBusyError, SyncOmitidaError } from '@/lib/integrations/sync-runs'
-import { crearPresupuestoCron, cuotaAgotada } from '@/lib/perf/presupuesto-cron'
+import {
+  clavesQueFaltan,
+  recordSyncRun,
+  SyncBusyError,
+  SyncOmitidaError,
+  ultimasEjecuciones,
+} from '@/lib/integrations/sync-runs'
+import { cuantasCaben, repartirTurno } from '@/lib/perf/presupuesto-cron'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
+
+const PRESUPUESTO_MS = 45_000
+/** Con menos no da tiempo a leer el gasto diario de una subcuenta. */
+const MINIMO_MS = 12_000
+const CLAVES = ['META_ACCESS_TOKEN']
 
 // Cron (cada 6 h vía pg_cron) → sincroniza el GASTO DIARIO por campaña hacia `campaign_daily`.
 // Bajo /api/${tenant}/evergreen/cron/* el middleware NO exige sesión: se autentica con Bearer CRON_SECRET.
@@ -26,24 +37,32 @@ export async function GET(req: NextRequest) {
     if (tenantsErr) throw new Error(tenantsErr.message)
 
     const perTenant: Record<string, unknown> = {}
-    // Presupuesto global del run (ver lib/perf/presupuesto-cron): el gasto diario pagina por cuenta
-    // y el bucle por subcuentas no tenía techo propio.
-    const presupuesto = crearPresupuestoCron(45_000, Date.now(), (tenants || []).length)
-    let indice = -1
-    for (const tn of tenants || []) {
-      indice++
-      const cuota = presupuesto.cuotas[indice]
-      if (!cuota || cuotaAgotada(cuota.deadlineMs, Date.now())) {
-        perTenant[tn.slug] = {
-          omitida: true,
-          motivo: 'Presupuesto global del cron agotado: la siguiente pasada continúa',
-        }
-        continue
+    // El tiempo se reparte solo entre las subcuentas que usan Meta, con un mínimo útil y por turnos
+    // (ver lib/perf/presupuesto-cron): repartido entre TODAS, al crecer el número ninguna llegaba a
+    // sincronizar. Configuración EXPLÍCITA por subcuenta (antes ensureConfig() dejaba la de la
+    // subcuenta anterior en process.env y una sin token heredaba el de su vecina).
+    const preparadas = await Promise.all(
+      (tenants || []).map(async (tn) => ({ ...tn, cfg: await getTenantConfigWithFallback(tn.id, true) }))
+    )
+    for (const tn of preparadas) {
+      if (clavesQueFaltan(CLAVES, tn.cfg).length > 0) {
+        perTenant[tn.slug] = { omitida: true, motivo: 'Meta no está configurado en esta subcuenta' }
       }
-      // Configuración EXPLÍCITA por subcuenta. Antes esto llamaba a ensureConfig(), que vuelca las
-      // credenciales en process.env y no borra las anteriores: en este mismo bucle, la subcuenta sin
-      // token propio heredaba el de la anterior y se llenaba con SUS campañas.
-      const cfg = await getTenantConfigWithFallback(tn.id, true)
+    }
+    const conMeta = preparadas.filter((tn) => clavesQueFaltan(CLAVES, tn.cfg).length === 0)
+    const ultima =
+      cuantasCaben(PRESUPUESTO_MS, MINIMO_MS, conMeta.length) < conMeta.length
+        ? await ultimasEjecuciones(sb, 'meta-daily')
+        : new Map<string, string>()
+    const { atender, omitidas } = repartirTurno(conMeta, PRESUPUESTO_MS, MINIMO_MS, ultima, Date.now())
+    for (const tn of omitidas) {
+      perTenant[tn.slug] = {
+        omitida: true,
+        motivo: 'Sin tiempo en esta pasada: va primera en la siguiente',
+      }
+    }
+    for (const { item: tn } of atender) {
+      const cfg = tn.cfg
       try {
         perTenant[tn.slug] = await recordSyncRun(
           sb,

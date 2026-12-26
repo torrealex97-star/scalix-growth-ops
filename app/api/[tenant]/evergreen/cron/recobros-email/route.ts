@@ -2,10 +2,14 @@ import { NextRequest, NextResponse } from 'next/server'
 import { clienteServicio } from '@/lib/supabase/servicio'
 import { cliente } from '@/lib/recovery/servidor'
 import { enviarInformesPendientes } from '@/lib/recovery/correo'
-import { crearPresupuestoCron, cuotaAgotada } from '@/lib/perf/presupuesto-cron'
+import { repartirTurno } from '@/lib/perf/presupuesto-cron'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
+
+const PRESUPUESTO_MS = 45_000
+/** Con menos no da tiempo a preparar y enviar los informes de una subcuenta. */
+const MINIMO_MS = 8_000
 
 // Cron semanal (Vercel Cron, lunes 09:00 UTC) + disparo manual con Bearer CRON_SECRET.
 // Recorre las subcuentas activas y envía el informe de recobro a las agencias con canal correo que
@@ -22,18 +26,16 @@ export async function GET(req: NextRequest) {
   if (errTenants) return NextResponse.json({ error: errTenants.message }, { status: 500 })
 
   const perTenant: Record<string, unknown> = {}
-  const presupuesto = crearPresupuestoCron(45_000, Date.now(), (tenants || []).length)
-  let indice = -1
-  for (const tn of tenants || []) {
-    indice++
-    const cuota = presupuesto.cuotas[indice]
-    if (!cuota || cuotaAgotada(cuota.deadlineMs, Date.now())) {
-      perTenant[tn.slug] = {
-        omitida: true,
-        motivo: 'Presupuesto global del cron agotado: la siguiente pasada continúa',
-      }
-      continue
+  // El tiempo se reparte con un mínimo útil y por turnos (ver lib/perf/presupuesto-cron): repartido
+  // entre TODAS las subcuentas activas, al crecer el número ninguna llegaba a enviar.
+  const { atender, omitidas } = repartirTurno(tenants || [], PRESUPUESTO_MS, MINIMO_MS, new Map(), Date.now())
+  for (const tn of omitidas) {
+    perTenant[tn.slug] = {
+      omitida: true,
+      motivo: 'Sin tiempo en esta pasada: va primera en la siguiente',
     }
+  }
+  for (const { item: tn } of atender) {
     try {
       perTenant[tn.slug] = await enviarInformesPendientes(cliente(), tn.id)
     } catch (e) {

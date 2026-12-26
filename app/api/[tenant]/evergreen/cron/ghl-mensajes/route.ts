@@ -3,11 +3,15 @@ import { clienteServicio } from '@/lib/supabase/servicio'
 import { CLAVE_ESTADO_DM, cuentasPermitidas, sincronizarDmGhl } from '@/lib/conversaciones/sincronizar'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { cfgDesdeEnv } from '@/lib/ghl/conversaciones'
-import { recordSyncRun, SyncBusyError } from '@/lib/integrations/sync-runs'
-import { crearPresupuestoCron, cuotaAgotada } from '@/lib/perf/presupuesto-cron'
+import { recordSyncRun, SyncBusyError, ultimasEjecuciones } from '@/lib/integrations/sync-runs'
+import { cuantasCaben, repartirTurno } from '@/lib/perf/presupuesto-cron'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
+
+const PRESUPUESTO_MS = 45_000
+/** Con menos no da tiempo a importar los mensajes pendientes de una subcuenta. */
+const MINIMO_MS = 12_000
 
 // Continúa a diario la importación de DM SOLO en las subcuentas que la activaron desde el botón: traer mensajes de
 // leads a la base de datos no se hace por el mero hecho de tener GHL conectado.
@@ -25,26 +29,38 @@ export async function GET(req: NextRequest) {
     if (error) throw new Error(error.message)
 
     const porSubcuenta: Record<string, unknown> = {}
-    const presupuesto = crearPresupuestoCron(45_000, Date.now(), (tenants || []).length)
-    let indice = -1
-    for (const tn of tenants || []) {
-      indice++
-      const cuota = presupuesto.cuotas[indice]
-      if (!cuota || cuotaAgotada(cuota.deadlineMs, Date.now())) {
-        porSubcuenta[tn.slug] = { omitida: true, motivo: 'Presupuesto del cron agotado: continúa mañana' }
-        continue
-      }
-      const tc = await getTenantConfigWithFallback(tn.id, true)
-      const cfg = cfgDesdeEnv({ GHL_API_TOKEN: tc.GHL_API_TOKEN, GHL_LOCATION_ID: tc.GHL_LOCATION_ID })
-      if (!cfg) {
+    // El tiempo se reparte solo entre las subcuentas listas para importar, con un mínimo útil y por
+    // turnos (ver lib/perf/presupuesto-cron): repartido entre TODAS las activas, al crecer el número
+    // ninguna llegaba a importar.
+    const preparadas = await Promise.all(
+      (tenants || []).map(async (tn) => {
+        const tc = await getTenantConfigWithFallback(tn.id, true)
+        return {
+          ...tn,
+          cfg: cfgDesdeEnv({ GHL_API_TOKEN: tc.GHL_API_TOKEN, GHL_LOCATION_ID: tc.GHL_LOCATION_ID }),
+          cuentas: cuentasPermitidas(tc.GHL_DM_CUENTAS),
+        }
+      })
+    )
+    for (const tn of preparadas) {
+      if (!tn.cfg) {
         porSubcuenta[tn.slug] = { omitida: true, motivo: 'GHL no está configurado en esta subcuenta' }
-        continue
-      }
-      const cuentas = cuentasPermitidas(tc.GHL_DM_CUENTAS)
-      if (cuentas.size === 0) {
+      } else if (tn.cuentas.size === 0) {
         porSubcuenta[tn.slug] = { omitida: true, motivo: 'Faltan las cuentas de Instagram/TikTok en Integraciones' }
-        continue
       }
+    }
+    const listas = preparadas.filter((tn) => tn.cfg && tn.cuentas.size > 0)
+    const ultima =
+      cuantasCaben(PRESUPUESTO_MS, MINIMO_MS, listas.length) < listas.length
+        ? await ultimasEjecuciones(sb, 'ghl-mensajes')
+        : new Map<string, string>()
+    const { atender, omitidas } = repartirTurno(listas, PRESUPUESTO_MS, MINIMO_MS, ultima, Date.now())
+    for (const tn of omitidas) {
+      porSubcuenta[tn.slug] = { omitida: true, motivo: 'Sin tiempo en esta pasada: va primera en la siguiente' }
+    }
+    for (const { item: tn, cuota } of atender) {
+      const { cfg, cuentas } = tn
+      if (!cfg) continue
       try {
         porSubcuenta[tn.slug] = await recordSyncRun(
           sb,

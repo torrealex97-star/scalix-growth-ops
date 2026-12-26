@@ -3,10 +3,14 @@ import { clienteServicio } from '@/lib/supabase/servicio'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { apiActiva } from '@/lib/recovery/api'
 import { sincronizarAgenciasApi } from '@/lib/recovery/api-servidor'
-import { crearPresupuestoCron, cuotaAgotada } from '@/lib/perf/presupuesto-cron'
+import { repartirTurno } from '@/lib/perf/presupuesto-cron'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
+
+const PRESUPUESTO_MS = 45_000
+/** Con menos no da tiempo a consultar a las agencias de una subcuenta. */
+const MINIMO_MS = 10_000
 
 // Cron diario (Vercel Cron, 08:15 UTC) + disparo manual con Bearer CRON_SECRET.
 // Sincroniza el estado de los casos abiertos de cada agencia con canal API. Solo actúa en
@@ -24,24 +28,27 @@ export async function GET(req: NextRequest) {
   if (errTenants) return NextResponse.json({ error: errTenants.message }, { status: 500 })
 
   const perTenant: Record<string, unknown> = {}
-  const presupuesto = crearPresupuestoCron(45_000, Date.now(), (tenants || []).length)
-  let indice = -1
-  for (const tn of tenants || []) {
-    indice++
-    const cuota = presupuesto.cuotas[indice]
-    if (!cuota || cuotaAgotada(cuota.deadlineMs, Date.now())) {
-      perTenant[tn.slug] = {
-        omitida: true,
-        motivo: 'Presupuesto global del cron agotado: la siguiente pasada continúa',
-      }
-      continue
+  // El tiempo se reparte solo entre las subcuentas con el canal API encendido, con un mínimo útil y
+  // por turnos (ver lib/perf/presupuesto-cron): repartido entre TODAS, al crecer el número ninguna
+  // llegaba a sincronizar.
+  const preparadas = await Promise.all(
+    (tenants || []).map(async (tn) => ({ ...tn, cfg: await getTenantConfigWithFallback(tn.id, true) }))
+  )
+  for (const tn of preparadas) {
+    if (!apiActiva(tn.cfg)) {
+      perTenant[tn.slug] = { omitida: true, motivo: 'Canal API de recobro apagado' }
     }
+  }
+  const conApi = preparadas.filter((tn) => apiActiva(tn.cfg))
+  const { atender, omitidas } = repartirTurno(conApi, PRESUPUESTO_MS, MINIMO_MS, new Map(), Date.now())
+  for (const tn of omitidas) {
+    perTenant[tn.slug] = {
+      omitida: true,
+      motivo: 'Sin tiempo en esta pasada: va primera en la siguiente',
+    }
+  }
+  for (const { item: tn, cuota } of atender) {
     try {
-      const cfg = await getTenantConfigWithFallback(tn.id, true)
-      if (!apiActiva(cfg)) {
-        perTenant[tn.slug] = { omitida: true, motivo: 'Canal API de recobro apagado' }
-        continue
-      }
       perTenant[tn.slug] = await sincronizarAgenciasApi(sb, tn.id, null, cuota.deadlineMs)
     } catch (e) {
       perTenant[tn.slug] = { error: e instanceof Error ? e.message : 'Error al sincronizar por API' }

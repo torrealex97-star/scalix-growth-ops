@@ -2,13 +2,24 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { clienteServicio } from '@/lib/supabase/servicio'
 import { runMetaSync } from '@/lib/meta/sync'
-import { recordSyncRun, SyncBusyError, SyncOmitidaError } from '@/lib/integrations/sync-runs'
+import {
+  clavesQueFaltan,
+  recordSyncRun,
+  SyncBusyError,
+  SyncOmitidaError,
+  ultimasEjecuciones,
+} from '@/lib/integrations/sync-runs'
 import { comprobarYGuardar } from '@/lib/integrations/comprobaciones'
 import { comprobarSaludMeta } from '@/lib/meta/salud'
-import { crearPresupuestoCron, cuotaAgotada } from '@/lib/perf/presupuesto-cron'
+import { cuantasCaben, repartirTurno } from '@/lib/perf/presupuesto-cron'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
+
+const PRESUPUESTO_MS = 45_000
+/** Con menos no da tiempo a leer las cuentas y las campañas de una subcuenta. */
+const MINIMO_MS = 12_000
+const CLAVES = ['META_ACCESS_TOKEN']
 
 // Cron de Vercel (cada 30 min) → sincroniza Meta hacia `campaigns` y actualiza
 // el gasto del mes en Finanzas/P&L. Vercel Cron inyecta Authorization: Bearer CRON_SECRET.
@@ -28,24 +39,32 @@ export async function GET(req: NextRequest) {
     if (tenantsErr) throw new Error(tenantsErr.message)
 
     const perTenant: Record<string, unknown> = {}
-    // Presupuesto global del run (ver lib/perf/presupuesto-cron): con varias subcuentas, el bucle
-    // podía encadenar sincronizaciones hasta el corte de la función sin respuesta.
-    const presupuesto = crearPresupuestoCron(45_000, Date.now(), (tenants || []).length)
-    let indice = -1
-    for (const tn of tenants || []) {
-      indice++
-      const cuota = presupuesto.cuotas[indice]
-      if (!cuota || cuotaAgotada(cuota.deadlineMs, Date.now())) {
-        perTenant[tn.slug] = {
-          omitida: true,
-          motivo: 'Presupuesto global del cron agotado: la siguiente pasada continúa',
-        }
-        continue
+    // El tiempo se reparte solo entre las subcuentas que usan Meta, con un mínimo útil y por turnos
+    // (ver lib/perf/presupuesto-cron): repartido entre TODAS, al crecer el número ninguna llegaba a
+    // sincronizar. Configuración EXPLÍCITA por subcuenta (antes ensureConfig() dejaba la de la
+    // subcuenta anterior en process.env y una sin token heredaba el de su vecina).
+    const preparadas = await Promise.all(
+      (tenants || []).map(async (tn) => ({ ...tn, cfg: await getTenantConfigWithFallback(tn.id, true) }))
+    )
+    for (const tn of preparadas) {
+      if (clavesQueFaltan(CLAVES, tn.cfg).length > 0) {
+        perTenant[tn.slug] = { omitida: true, motivo: 'Meta no está configurado en esta subcuenta' }
       }
-      // Configuración EXPLÍCITA por subcuenta. Antes esto llamaba a ensureConfig(), que vuelca las
-      // credenciales en process.env y no borra las anteriores: en este mismo bucle, la subcuenta sin
-      // token propio heredaba el de la anterior y se llenaba con SUS campañas.
-      const cfg = await getTenantConfigWithFallback(tn.id, true)
+    }
+    const conMeta = preparadas.filter((tn) => clavesQueFaltan(CLAVES, tn.cfg).length === 0)
+    const ultima =
+      cuantasCaben(PRESUPUESTO_MS, MINIMO_MS, conMeta.length) < conMeta.length
+        ? await ultimasEjecuciones(sb, 'meta')
+        : new Map<string, string>()
+    const { atender, omitidas } = repartirTurno(conMeta, PRESUPUESTO_MS, MINIMO_MS, ultima, Date.now())
+    for (const tn of omitidas) {
+      perTenant[tn.slug] = {
+        omitida: true,
+        motivo: 'Sin tiempo en esta pasada: va primera en la siguiente',
+      }
+    }
+    for (const { item: tn, cuota } of atender) {
+      const cfg = tn.cfg
       // Guarda el veredicto de «Comprobar ahora» ANTES de sincronizar (ver cron/instagram): queda
       // registrado aunque la sincronización se corte por tiempo, y la pantalla deja de decir «Sin comprobar».
       if (cfg.META_ACCESS_TOKEN) {

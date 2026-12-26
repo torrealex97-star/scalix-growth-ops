@@ -3,7 +3,7 @@ import { clienteServicio } from '@/lib/supabase/servicio'
 import { NextRequest, NextResponse } from 'next/server'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { businessToday } from '@/lib/dates/business'
-import { crearPresupuestoCron } from '@/lib/perf/presupuesto-cron'
+import { repartirTurno } from '@/lib/perf/presupuesto-cron'
 import { sweepPendingDeliveries } from '@/lib/forms/webhooks'
 import { ventasConCobroAtrasado } from '@/lib/commissions/retencion-morosidad'
 import { comisionesNoPagables, type ComisionAComprobar } from '@/lib/commissions/pagables'
@@ -22,6 +22,8 @@ export const maxDuration = 60
 
 const LOTE_APROBACION = 100 // ids por UPDATE .in(): la URL de PostgREST tiene tope de longitud
 const TIME_BUDGET_MS = 45_000 // deja margen sobre maxDuration=60 para responder siempre
+/** Con menos no da tiempo a los pasos de base de datos de una subcuenta. */
+const MINIMO_MS = 10_000
 
 // supabase-js no lanza en fallo: devuelve `{ error }`. Un fallo tratado como "lista vacía" o
 // "cero aprobadas" silencia el paso entero (mismo criterio que #231/#236: fail ruidoso).
@@ -205,21 +207,21 @@ export async function GET(req: NextRequest) {
     const { data: tenants, error: tenantsErr } = await sb.from('tenants').select('id, slug').eq('status', 'active')
     if (tenantsErr) throw errorDe('No se pudieron leer las subcuentas activas', tenantsErr)
 
-    // El presupuesto se reparte ENTRE SUBCUENTAS anclado al deadline global (helper canónico de
-    // lib/perf/presupuesto-cron): el deadline de cada una se fija AL REPARTIR, no al ejecutarse,
-    // así que el peor caso del run completo nunca supera TIME_BUDGET_MS aunque una subcuenta
-    // consuma su franja entera (antes: `Date.now() + budget/n` por vuelta ⇒ peor caso n × budget).
-    const targets = tenants || []
-    const presupuesto = crearPresupuestoCron(TIME_BUDGET_MS, Date.now(), targets.length)
-    const perTenant: Record<string, TenantResult | { error: string }> = {}
+    // El presupuesto se reparte con un mínimo útil y por turnos (helper canónico de
+    // lib/perf/presupuesto-cron): el deadline de cada una se fija AL REPARTIR, no al ejecutarse, así
+    // que el peor caso del run completo nunca supera TIME_BUDGET_MS aunque una subcuenta consuma su
+    // franja entera. Repartido entre TODAS, al crecer el número ninguna llegaba a tiempo: las que no
+    // caben se declaran omitidas y van primeras en la siguiente pasada.
+    const { atender, omitidas } = repartirTurno(tenants || [], TIME_BUDGET_MS, MINIMO_MS, new Map(), Date.now())
+    const perTenant: Record<string, TenantResult | { error: string } | { omitida: true; motivo: string }> = {}
     let huboFallos = false
-    for (const [indice, tn] of targets.entries()) {
-      const cuota = presupuesto.cuotas[indice]
-      if (!cuota) {
-        perTenant[tn.slug] = { error: 'Subcuenta fuera del reparto de presupuesto' }
-        huboFallos = true
-        continue
+    for (const tn of omitidas) {
+      perTenant[tn.slug] = {
+        omitida: true,
+        motivo: 'Sin tiempo en esta pasada: va primera en la siguiente',
       }
+    }
+    for (const { item: tn, cuota } of atender) {
       try {
         perTenant[tn.slug] = await runForTenant(sb, tn.id, cuota.deadlineMs)
       } catch (e) {

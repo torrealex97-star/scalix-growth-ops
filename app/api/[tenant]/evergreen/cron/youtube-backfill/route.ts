@@ -4,10 +4,14 @@ import { getInstagramConfig } from '@/lib/instagram/client'
 import { runYoutubeSync } from '@/lib/youtube/backfill'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { loadYoutubeEnv } from '@/lib/youtube/client'
-import { crearPresupuestoCron, cuotaAgotada } from '@/lib/perf/presupuesto-cron'
+import { repartirTurno } from '@/lib/perf/presupuesto-cron'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
+
+const PRESUPUESTO_MS = 45_000
+/** Con menos no da tiempo a subir un reel y verificar su estado. */
+const MINIMO_MS = 15_000
 
 // Copia de reels a YouTube Shorts lanzada a mano. Mismas reglas que el sync de Instagram: solo subcuentas con la copia
 // activada y reels publicados desde entonces (lib/youtube/backfill.ts). Con Authorization: Bearer CRON_SECRET.
@@ -29,30 +33,31 @@ export async function GET(req: NextRequest) {
     if (tenantsErr) throw new Error(tenantsErr.message)
 
     const perTenant: Record<string, number | null | { omitida: true; motivo: string }> = {}
-    // Presupuesto global del run (ver lib/perf/presupuesto-cron): subir un reel es un efecto
-    // externo y no puede encadenarse por todas las subcuentas sin techo.
-    const presupuesto = crearPresupuestoCron(45_000, Date.now(), (tenants || []).length)
-    let indice = -1
-    for (const tn of tenants || []) {
-      indice++
-      const cuota = presupuesto.cuotas[indice]
-      if (!cuota || cuotaAgotada(cuota.deadlineMs, Date.now())) {
-        perTenant[tn.slug] = {
-          omitida: true,
-          motivo: 'Presupuesto global del cron agotado: la siguiente pasada continúa',
-        }
-        continue
+    // El tiempo se reparte solo entre las subcuentas con Instagram, con un mínimo útil y por turnos
+    // (ver lib/perf/presupuesto-cron): subir un reel es un efecto externo y no puede encadenarse por
+    // todas las subcuentas. Config explícita por subcuenta (ver cron/instagram): process.env no se
+    // limpia entre iteraciones y la segunda subcuenta heredaba el token de la primera.
+    const preparadas = await Promise.all(
+      (tenants || []).map(async (tn) => ({
+        ...tn,
+        cfg: getInstagramConfig(await getTenantConfigWithFallback(tn.id, true)),
+      }))
+    )
+    for (const tn of preparadas) {
+      if (!tn.cfg) perTenant[tn.slug] = null
+    }
+    const conInstagram = preparadas.filter((tn) => tn.cfg !== null)
+    const { atender, omitidas } = repartirTurno(conInstagram, PRESUPUESTO_MS, MINIMO_MS, new Map(), Date.now())
+    for (const tn of omitidas) {
+      perTenant[tn.slug] = {
+        omitida: true,
+        motivo: 'Sin tiempo en esta pasada: va primera en la siguiente',
       }
-      // Config explícita por subcuenta (ver cron/instagram): process.env no se limpia entre
-      // iteraciones y la segunda subcuenta heredaba el token de la primera.
-      const tenantEnv = await getTenantConfigWithFallback(tn.id, true)
-      const cfg = getInstagramConfig(tenantEnv)
-      if (!cfg) {
-        perTenant[tn.slug] = null
-        continue
-      }
+    }
+    for (const { item: tn, cuota } of atender) {
+      if (!tn.cfg) continue
       const youtubeEnv = await loadYoutubeEnv(sb, tn.id, 'youtube_publish')
-      perTenant[tn.slug] = await runYoutubeSync(sb, cfg, tn.id, youtubeEnv, { deadlineMs: cuota.deadlineMs })
+      perTenant[tn.slug] = await runYoutubeSync(sb, tn.cfg, tn.id, youtubeEnv, { deadlineMs: cuota.deadlineMs })
     }
     return NextResponse.json({ ok: true, uploaded: perTenant, at: new Date().toISOString() })
   } catch (e) {

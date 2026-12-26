@@ -5,10 +5,14 @@ import { requireTenant } from '@/lib/auth/requireTenant'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { detectAnomalies } from '@/lib/ai/insights/detectors'
 import { formatCurrency } from '@/lib/utils'
-import { crearPresupuestoCron, cuotaAgotada } from '@/lib/perf/presupuesto-cron'
+import { repartirTurno } from '@/lib/perf/presupuesto-cron'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
+
+const PRESUPUESTO_MS = 45_000
+/** Con menos no da tiempo a comparar las métricas de una subcuenta. */
+const MINIMO_MS = 10_000
 
 // Proactive Intelligence Engine (determinista, sin LLM): compara los últimos 7 días contra los 7
 // anteriores y escribe un insight SOLO cuando un umbral fijo se cruza de verdad. El resumen se
@@ -72,20 +76,17 @@ export async function GET(req: NextRequest) {
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
   const perTenant: Record<string, TenantResult | { error: string } | { omitida: true; motivo: string }> = {}
-  // Presupuesto global del run (ver lib/perf/presupuesto-cron): los detectores leen varias tablas
-  // por subcuenta y el bucle no tenía techo propio.
-  const presupuesto = crearPresupuestoCron(45_000, Date.now(), (tenants || []).length)
-  let indice = -1
-  for (const t of tenants || []) {
-    indice++
-    const cuota = presupuesto.cuotas[indice]
-    if (!cuota || cuotaAgotada(cuota.deadlineMs, Date.now())) {
-      perTenant[t.slug] = {
-        omitida: true,
-        motivo: 'Presupuesto global del cron agotado: la siguiente pasada continúa',
-      }
-      continue
+  // El tiempo se reparte con un mínimo útil y por turnos (ver lib/perf/presupuesto-cron): los
+  // detectores leen varias tablas por subcuenta y repartido entre TODAS, al crecer el número
+  // ninguna llegaba a analizarse.
+  const { atender, omitidas } = repartirTurno(tenants || [], PRESUPUESTO_MS, MINIMO_MS, new Map(), Date.now())
+  for (const t of omitidas) {
+    perTenant[t.slug] = {
+      omitida: true,
+      motivo: 'Sin tiempo en esta pasada: va primera en la siguiente',
     }
+  }
+  for (const { item: t } of atender) {
     try {
       perTenant[t.slug] = await detectForTenant(sb, t.id)
     } catch (e) {

@@ -268,6 +268,26 @@ function toSummary(row: RunRow): SyncRunSummary {
 }
 
 /**
+ * Última vez que corrió cada subcuenta para este job (para el turno rotatorio de los crons: las
+ * que llevan más tiempo sin hacerse van primero). Un fallo de lectura lanza: sin historial no se
+ * puede decidir el turno y adivinar dejaría siempre fuera a las mismas.
+ */
+export async function ultimasEjecuciones(sb: SupabaseClient, job: string): Promise<Map<string, string>> {
+  const { data, error } = await sb
+    .from('integration_sync_runs')
+    .select('tenant_id, started_at')
+    .eq('job', job)
+    .order('started_at', { ascending: false })
+    .limit(1000)
+  if (error) throw new Error(`No se pudo leer el último turno de ${job}: ${error.message}`)
+  const ultima = new Map<string, string>()
+  for (const run of (data ?? []) as { tenant_id: string; started_at: string }[]) {
+    if (!ultima.has(run.tenant_id)) ultima.set(run.tenant_id, run.started_at)
+  }
+  return ultima
+}
+
+/**
  * Última ejecución de cada job de una subcuenta. `{}` solo si la tabla todavía no existe; cualquier
  * otro fallo lanza para que el panel no pinte «nunca ejecutada» cuando en realidad no pudo leer.
  */
