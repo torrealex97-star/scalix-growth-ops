@@ -1,3 +1,53 @@
+## ENCARGO PARA CODEBUFF — lo que queda (26-dic-2026)
+
+Por orden. Una tarea = una rama = un PR. Antes de empezar: `AGENTS.md`, `docs/DISENO.md` (pantallas),
+`docs/FREE_TIER_OPERATIONS.md` (consultas) y `docs/CONTENIDO_ESTILO_REELS_YOUTUBE.md` (contenido). No quedan ramas ni PR
+de otros agentes fuera de `main`.
+
+**No hacer sin permiso expreso del dueño:** migraciones o borrados en producción, cambios de RLS, publicar en redes reales,
+emitir o cobrar en Stripe, contratar servicios.
+
+### CB-1 · Publicar por GoHighLevel (TikTok y las redes que tenga conectadas)
+
+El dueño ya paga GoHighLevel: se usa su Social Planner en lugar de contratar otro servicio.
+
+- [ ] **Comprobar el permiso primero.** Integraciones › GoHighLevel › «Probar conexión» ya sondea Social Planner
+      (`lib/ghl/diagnostico.ts`) y dice qué redes hay conectadas. El token necesita `socialplanner/account.readonly`,
+      `socialplanner/post.readonly` y `socialplanner/post.write`. Hay informes de terceros de que
+      `account.readonly` no se ofrece a integraciones privadas: si da 401, pedir los ID de las cuentas en un campo del
+      catálogo, como `GHL_DM_CUENTAS`. **Sin esta comprobación no se escribe código.**
+- [ ] **API** (`https://services.leadconnectorhq.com`): `POST /social-media-posting/{locationId}/posts` y
+      `GET /social-media-posting/{locationId}/posts/{id}`. Una petición por red: con varias, recorta el texto a la más
+      corta. TikTok: `tiktokPostDetails.privacyLevel = PUBLIC_TO_EVERYONE` y 2.200 caracteres. Las publicaciones que no son
+      borrador piden `userId`. Confirmar cabecera `Version` y cuerpo en
+      <https://marketplace.gohighlevel.com/docs/ghl/social-planner/create-post>.
+- [ ] **Migración** (preparar, no aplicar): `publicaciones_contenido.red` solo admite `instagram` y `youtube`; añadir
+      `tiktok`.
+- [ ] **Código:** `porGhl()` en `lib/content/publicaciones.ts`, junto a `porInstagram` y `porYoutube`; `Red`, `redesDe` y
+      topes en `lib/content/publicar.ts`. Instagram y YouTube siguen por su API oficial.
+- [ ] **Tres reglas que no se tocan:** anotar `intento_at` antes de crear la publicación; guardar su id en `envio_ref`; si
+      no hay respuesta, buscarla y, si no se sabe, «dudosa», nunca repetir. Token y cuenta siempre propios de la subcuenta
+      (`getTenantConfig`, no la configuración común). Que GoHighLevel la acepte no es que esté publicada: hay que leer su
+      estado final.
+- [ ] **Aceptación:** pruebas con respuesta perdida, 401, red desconectada y doble clic; la primera publicación real, con
+      el dueño delante.
+
+### CB-2 · Cargar por fechas Contactos, Ventas y Dashboard
+
+- [ ] Agendas ya lo hace (`lib/appointments/ventana.ts`): copiar el patrón. Medir filas y peso antes y después.
+      Ninguna cifra puede cambiar ni pintarse a medias.
+
+### CB-3 · Pesos sueltos
+
+- [ ] `ShortFormWorkspace` descarga `ai_analysis` completo de cada reel: pedir solo lo que pinta la lista.
+- [ ] `@react-email/components` está sin soporte: sustituirlo y comprobar cada correo.
+- [ ] **Con permiso:** compactar `vsl_watch_intervals` (142 de 292 MB). Preparar copia, simulacro y consulta de marcha atrás.
+
+### CB-4 · Con decisión del dueño
+
+- [ ] «Pedir reseña» no envía: decidir si se envía desde la app. · Rol Cobros. · Analizar en lote los mejores reels de
+      referencia (K-02), cuando haya cupo.
+
 ## ACCIÓN REQUERIDA — GitHub Actions bloqueado desde el 23-nov: crons movidos a Vercel, backup aún parado
 
 Desde el **23-nov-2026** TODOS los workflows fallan en 2-4 s sin ejecutar un paso (jobs sin log, HTTP 404).
@@ -62,17 +112,17 @@ preguntas" era solo falta de volumen (lleva horas en producción), no un bug.
 ## Actualización 10-oct — barrido del backlog (Buffy/Codebuff)
 
 - [x] CERRADO (ya resuelto en PR #379 del 6-oct): **P1 · Comisiones futuras API 500** por
-  `payment_plans.sale_id` — la ruta hoy consulta `payment_plans` por `id` desde
-  `sales.payment_plan_id`; la entrada del backlog estaba desactualizada. Reabrir solo si Sentry
-  vuelve a mostrar un 500 en esa ruta.
+      `payment_plans.sale_id` — la ruta hoy consulta `payment_plans` por `id` desde
+      `sales.payment_plan_id`; la entrada del backlog estaba desactualizada. Reabrir solo si Sentry
+      vuelve a mostrar un 500 en esa ruta.
 - [x] CERRADO — **Devolver foco al cerrar Nueva agenda** (P2): parcheado con ref al trigger y
-  restauración en `onOpenChange` (ambas rutas, teclado y ratón) — PR #440, pendiente QA visual en
-  staging antes de dar el journey por superado completo.
+      restauración en `onOpenChange` (ambas rutas, teclado y ratón) — PR #440, pendiente QA visual en
+      staging antes de dar el journey por superado completo.
 - [x] CERRADO — **advertencia de hidratación en FinanceEvolution**: eliminado el nodo de
-  whitespace bajo `<thead>` (`components/finanzas/FinanceCharts.tsx`), origen del aviso de React.
-  El resto de avisos de ARIA/estructura de unit-economics siguen pendientes de reproducir.
+      whitespace bajo `<thead>` (`components/finanzas/FinanceCharts.tsx`), origen del aviso de React.
+      El resto de avisos de ARIA/estructura de unit-economics siguen pendientes de reproducir.
 - [ ] Sin cambios: aislamiento de `resource_links`/tenant y aislamiento del QA manual de CI
-  (decisiones de diseño/operación del usuario, no código).
+      (decisiones de diseño/operación del usuario, no código).
 
 ## Continuación de auditoría — menú y acceso (3-oct)
 

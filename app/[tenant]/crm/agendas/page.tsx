@@ -53,6 +53,7 @@ import { formatDateTime, formatDate, formatCurrency } from '@/lib/utils'
 import { toast } from 'sonner'
 import { SELECT_CITA, conFormulario } from '@/lib/appointments/columnas'
 import { leerTodas } from '@/lib/supabase/paginate'
+import { inicioReciente, necesitaHistorial } from '@/lib/appointments/ventana'
 import type { AppointmentWithRelations, AppointmentStatus, User, Contact, Sale } from '@/lib/types/database'
 import { guessContactTimezone, DEFAULT_TIMEZONE, TIMEZONE_OPTIONS } from '@/lib/timezone'
 import {
@@ -96,7 +97,7 @@ import { cuentaComoVenta } from '@/lib/analytics'
 import { metodoDePlan } from '@/lib/metrics/agregados'
 import { medirAsistencia, medirCierre } from '@/lib/metrics/tasas-ventas'
 import { useTipoNegocio } from '@/lib/hooks/useTipoNegocio'
-import { useParamUrl } from '@/lib/hooks/useParamUrl'
+import { useParamUrl, valorDeUrl } from '@/lib/hooks/useParamUrl'
 import {
   collectMetaAttributionSignals,
   esSenalMeta,
@@ -236,6 +237,23 @@ export default function AppointmentsPage() {
 
   const tipoNegocio = useTipoNegocio()
 
+  // El calendario abre con lo reciente y lo futuro. El histórico se pide la primera vez que algo lo necesita
+  // y ya no se suelta. Hasta que llega entero no se pinta: una métrica a medias parecería una cifra buena.
+  const [desde] = useState(() => inicioReciente(new Date()))
+  const haceFaltaHistorial = necesitaHistorial(view, weekStart, desde)
+  // `view` llega de la URL después del primer pintado: se mira aquí para no descargar lo reciente dos veces.
+  const [conHistorial, setConHistorial] = useState(
+    () =>
+      typeof window !== 'undefined' && !!valorDeUrl(window.location.search, 'vista', ['tabla', 'analisis', 'metricas'])
+  )
+  const [historialListo, setHistorialListo] = useState(false)
+  const [errorCarga, setErrorCarga] = useState(false)
+  const ultimaCarga = useRef(0)
+  useEffect(() => {
+    if (haceFaltaHistorial) setConHistorial(true)
+  }, [haceFaltaHistorial])
+  const faltanCitas = haceFaltaHistorial && !historialListo
+
   // Filters
   const [statusFilter, setStatusFilter] = useParamUrl<string>('estado', 'all')
   const [channelFilter, setChannelFilter] = useParamUrl<string>('canal', 'all')
@@ -327,15 +345,24 @@ export default function AppointmentsPage() {
         setCloserConflicts({})
         return
       }
-      try {
-        const res = await fetch(
-          `/api/${tenant}/evergreen/appointments/closer-conflicts?contactIds=${contactIds.join(',')}`
-        )
-        const json = await res.json()
-        if (res.ok) setCloserConflicts(json.conflicts || {})
-      } catch {
-        // No bloquea la carga de la tabla si esta alerta secundaria falla.
-      }
+      // Por tandas: con cientos de contactos la dirección no cabía y el aviso no salía nunca.
+      const tandas = Array.from({ length: Math.ceil(contactIds.length / 100) }, (_, i) =>
+        contactIds.slice(i * 100, (i + 1) * 100)
+      )
+      const partes = await Promise.all(
+        tandas.map(async (ids) => {
+          try {
+            const res = await fetch(
+              `/api/${tenant}/evergreen/appointments/closer-conflicts?contactIds=${ids.join(',')}`
+            )
+            return res.ok ? ((await res.json()).conflicts ?? {}) : {}
+          } catch {
+            // No bloquea la carga de la tabla si esta alerta secundaria falla.
+            return {}
+          }
+        })
+      )
+      setCloserConflicts(Object.assign({}, ...partes))
     },
     [tenant]
   )
@@ -374,6 +401,9 @@ export default function AppointmentsPage() {
 
   const fetchData = useCallback(async () => {
     const supabase = createClient()
+    // Si mientras tanto se pide otra carga, la vieja no pisa a la nueva.
+    const carga = ++ultimaCarga.current
+    setErrorCarga(false)
 
     // DOS VIAJES DE RED MENOS, EN SERIE. Aquí había un `auth.getUser()` (envuelto en un Promise.all de
     // un solo elemento, que no paraleliza nada) y después un `from('users')`, los dos releyendo lo que
@@ -420,6 +450,7 @@ export default function AppointmentsPage() {
           .eq('tenant_id', tenantId)
           .order('appointment_datetime', { ascending: false })
           .order('id', { ascending: false })
+        if (!conHistorial) query = query.gte('appointment_datetime', desde.toISOString())
 
         if (userId && role && !isLeadership(role as AppRole) && scope !== 'team') {
           if (role === 'closer') query = query.eq('closer_id', userId)
@@ -476,11 +507,14 @@ export default function AppointmentsPage() {
       supabase.from('collaborator_profiles').select('id, name').eq('tenant_id', tenantId),
     ])
 
+    if (carga !== ultimaCarga.current) return
     if (appRes.error) {
+      setErrorCarga(true)
       toast.error('Error al cargar agendas')
     } else {
       const appts = appRes.data as AppointmentWithRelations[]
       setAppointments(appts)
+      if (conHistorial) setHistorialListo(true)
       fetchCloserConflicts(appts)
       fetchDevueltos(appts)
       fetchMetaAttributionCatalog(appts)
@@ -521,7 +555,7 @@ export default function AppointmentsPage() {
     setUsers(usersRes.data ?? [])
     setSales((salesRes.data as unknown as Sale[]) ?? [])
     setLoading(false)
-  }, [sesion, tenantId, fetchCloserConflicts, fetchDevueltos, fetchMetaAttributionCatalog])
+  }, [sesion, tenantId, conHistorial, desde, fetchCloserConflicts, fetchDevueltos, fetchMetaAttributionCatalog])
 
   useEffect(() => {
     fetchData()
@@ -1850,7 +1884,23 @@ export default function AppointmentsPage() {
         </button>
       </div>
 
-      {view === 'tabla' && (
+      {faltanCitas &&
+        (errorCarga ? (
+          <div role="alert" className="rounded-lg border border-border px-4 py-10 text-center text-sm">
+            <p className="text-foreground">No se pudieron cargar las citas anteriores.</p>
+            <Button variant="outline" size="sm" className="mt-3" onClick={() => fetchData()}>
+              Reintentar
+            </Button>
+          </div>
+        ) : (
+          <div role="status" aria-label="Cargando el histórico de citas" className="space-y-3">
+            {[...Array(6)].map((_, i) => (
+              <Skeleton key={i} className="h-12" />
+            ))}
+          </div>
+        ))}
+
+      {!faltanCitas && view === 'tabla' && (
         <>
           {/* Filters */}
           <div className="flex flex-wrap gap-3">
@@ -2071,7 +2121,7 @@ export default function AppointmentsPage() {
       )}
 
       {view === 'calendario' && (
-        <div className="space-y-4">
+        <div className={faltanCitas ? 'hidden' : 'space-y-4'}>
           {/* Navegación de semana: botones con etiqueta en escritorio e iconos grandes en móvil */}
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-1.5 flex-wrap">
@@ -2476,7 +2526,7 @@ export default function AppointmentsPage() {
         </div>
       )}
 
-      {view === 'analisis' && (
+      {!faltanCitas && view === 'analisis' && (
         <AgendasAnalysisView
           aiKpis={aiKpis}
           pendingAnalysisAppointments={pendingAnalysisAppointments}
@@ -2488,7 +2538,7 @@ export default function AppointmentsPage() {
         />
       )}
 
-      {view === 'metricas' && (
+      {!faltanCitas && view === 'metricas' && (
         <AgendasMetricsView
           metricsPeriodPreset={metricsPeriodPreset}
           onMetricsPeriodPresetChange={setMetricsPeriodPreset}
