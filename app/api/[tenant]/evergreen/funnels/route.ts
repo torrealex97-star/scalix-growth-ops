@@ -6,6 +6,7 @@ import { parseAccountIds } from '@/lib/meta/accounts'
 import { computeFunnel } from '@/lib/funnels/compute'
 import { FUNNEL_FAMILIES, type FunnelFamily, stagesOf } from '@/lib/funnels/definitions'
 import { EVENT_MAP_KEY, parseEventMap } from '@/lib/funnels/event-map'
+import { FUNNELS_CONFIG_KEY, parseFunnelsConfig, resolveFunnelDef } from '@/lib/funnels/config'
 import { loadFunnelCounts } from '@/lib/funnels/queries'
 
 export const runtime = 'nodejs'
@@ -51,6 +52,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     // subcuentas a la vez, que es justo lo que no debe pasar.
     const cfg = await getTenantConfig(session.tenantId)
     const eventMap = parseEventMap(cfg[EVENT_MAP_KEY])
+    // Configuración del funnel de ESTA subcuenta: pasos, campañas concretas y vídeo VSL.
+    const parsedCfg = parseFunnelsConfig(cfg[FUNNELS_CONFIG_KEY] ?? null)
+    const familyCfg = 'config' in parsedCfg ? parsedCfg.config[family] : undefined
+    const def = resolveFunnelDef(family, familyCfg)
 
     // ¿Está llegando ALGO de tracking mientras esta familia tiene etapas sin mapear?
     // Distingue "el pixel funciona y solo falta el mapeo" (clic y listo) de "nadie ha instalado
@@ -74,10 +79,15 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
       { from, to: `${to}T23:59:59.999Z` },
       eventMap,
       // La inversión del funnel solo cuenta las cuentas de ads elegidas en Integraciones.
-      parseAccountIds(cfg.META_AD_ACCOUNT_ID)
+      parseAccountIds(cfg.META_AD_ACCOUNT_ID),
+      {
+        stages: def.stages,
+        campaignIds: familyCfg?.campaigns ?? null,
+        vslVideoId: familyCfg?.vslVideoId ?? null,
+      }
     )
     return NextResponse.json({
-      ...computeFunnel({ family, counts, inversion, denominadoresCoste }),
+      ...computeFunnel({ family, stages: def.stages, label: def.label, counts, inversion, denominadoresCoste }),
       cohorte,
       conciliacionVisitas,
       range: { from, to },

@@ -46,7 +46,13 @@ const STATUS_STYLES: Record<MetricStatus, { dot: string; text: string }> = {
 }
 
 const num = (n: number) => formatNumber(n)
-const FUENTE: Record<string, string> = { meta: 'Meta', crm: 'CRM', vsl: 'Tu píxel', ga4: 'Google Analytics' }
+const FUENTE: Record<string, string> = {
+  meta: 'Meta',
+  crm: 'CRM',
+  vsl: 'Tu píxel',
+  vsl_app: 'VSL de la app',
+  ga4: 'Google Analytics',
+}
 
 const VERBO: Record<string, string> = { clics: 'hace clic', visitas: 'carga la página' }
 
@@ -142,6 +148,14 @@ export default function FunnelsPage() {
             className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-sm text-foreground transition-colors hover:border-brand-500/60"
           >
             <Settings2 className="h-4 w-4" /> Mapear eventos
+          </Link>
+        )}
+        {veMapeo && (
+          <Link
+            href={`/${tenant}/funnels/config`}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-sm text-foreground transition-colors hover:border-brand-500/60"
+          >
+            <Settings2 className="h-4 w-4" /> Configurar funnel
           </Link>
         )}
       </div>
