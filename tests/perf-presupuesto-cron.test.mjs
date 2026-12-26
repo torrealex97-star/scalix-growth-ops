@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { crearPresupuestoCron, cuotaAgotada } from '../lib/perf/presupuesto-cron.ts'
+import { crearPresupuestoCron, cuantasCaben, cuotaAgotada, porAntiguedad } from '../lib/perf/presupuesto-cron.ts'
 
 test('reparte el presupuesto global anclado: la suma de cuotas cabe en el presupuesto', () => {
   const now = 1_000_000
@@ -73,4 +73,25 @@ test('entradas inválidas se rechazan en vez de heredar silenciosamente', () => 
   // ni entrar a bucle sin fin por un count corrupto.
   assert.throws(() => crearPresupuestoCron(1_000, 100, Infinity))
   assert.throws(() => crearPresupuestoCron(1_000, 100, -1))
+})
+
+test('con muchas subcuentas se atienden las que caben con tiempo útil, no todas a medias', () => {
+  assert.equal(cuantasCaben(45_000, 22_000, 1), 1)
+  assert.equal(cuantasCaben(45_000, 22_000, 6), 2)
+  assert.equal(cuantasCaben(45_000, 60_000, 6), 1, 'al menos una')
+  assert.equal(cuantasCaben(45_000, 22_000, 0), 0)
+  for (const c of crearPresupuestoCron(45_000, 0, cuantasCaben(45_000, 22_000, 40)).cuotas)
+    assert.ok(c.cuotaMs >= 22_000)
+})
+
+test('la que lleva más tiempo sin hacerse va primero: nadie se queda fuera para siempre', () => {
+  const ids = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id }))
+  const ultima = new Map()
+  const hechas = new Set()
+  for (let dia = 1; dia <= 3; dia++)
+    for (const { id } of porAntiguedad(ids, ultima).slice(0, 2)) {
+      hechas.add(id)
+      ultima.set(id, `2026-12-0${dia}`)
+    }
+  assert.equal(hechas.size, 5)
 })

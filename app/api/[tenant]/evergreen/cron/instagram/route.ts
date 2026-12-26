@@ -2,13 +2,18 @@ import { NextRequest, NextResponse } from 'next/server'
 import { clienteServicio } from '@/lib/supabase/servicio'
 import { runInstagramSync } from '@/lib/instagram/sync'
 import { getTenantConfigWithFallback } from '@/lib/config'
-import { recordSyncRun, SyncBusyError, SyncOmitidaError } from '@/lib/integrations/sync-runs'
+import { clavesQueFaltan, recordSyncRun, SyncBusyError, SyncOmitidaError } from '@/lib/integrations/sync-runs'
 import { comprobarYGuardar } from '@/lib/integrations/comprobaciones'
 import { comprobarSaludInstagram } from '@/lib/instagram/salud'
-import { crearPresupuestoCron, cuotaAgotada } from '@/lib/perf/presupuesto-cron'
+import { crearPresupuestoCron, cuantasCaben, cuotaAgotada, porAntiguedad } from '@/lib/perf/presupuesto-cron'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
+
+const PRESUPUESTO_MS = 45_000
+/** Con menos no da tiempo a leer las publicaciones: solo se guardarían los seguidores. */
+const MINIMO_MS = 22_000
+const CLAVES = [['INSTAGRAM_ACCESS_TOKEN', 'META_ACCESS_TOKEN'], 'IG_USER_ID']
 
 // Cron diario → sincroniza el Instagram orgánico. Se dispara por Supabase pg_cron
 // (Vercel es Hobby = solo crons diarios), igual que el cron de Meta.
@@ -35,32 +40,45 @@ export async function GET(req: NextRequest) {
     // light (FB solo views, sin summaries por reel). Snapshot de cuenta + demografía
     // se refrescan siempre. El backfill completo se hace en local.
     const perTenant: Record<string, unknown> = {}
-    // Presupuesto GLOBAL del run repartido entre subcuentas (fair-share anclado al stopAt, no
-    // `Date.now() + presupuesto/n` en cada vuelta). Antes cada subcuenta podía gastar 40 s y con
-    // dos la suma ya superaba los 60 s de la función: el corte se declaraba demasiado tarde.
-    const presupuesto = crearPresupuestoCron(45_000, Date.now(), (tenants || []).length)
+    // El tiempo se reparte solo entre las subcuentas con Instagram y nunca por debajo del mínimo útil. Repartido entre
+    // todas, al dar de alta la sexta tocaban 7,5 s a cada una y ninguna se sincronizaba (19 al 26-dic-2026).
+    // Config EXPLÍCITA por subcuenta: con process.env, una sin token heredaba el de la anterior.
+    const conInstagram = (
+      await Promise.all(
+        (tenants || []).map(async (tn) => ({ ...tn, cfg: await getTenantConfigWithFallback(tn.id, true) }))
+      )
+    ).filter((tn) => clavesQueFaltan(CLAVES, tn.cfg).length === 0)
+    const caben = cuantasCaben(PRESUPUESTO_MS, MINIMO_MS, conInstagram.length)
+    const ultima = new Map<string, string>()
+    if (caben < conInstagram.length) {
+      const { data, error } = await sb
+        .from('integration_sync_runs')
+        .select('tenant_id, started_at')
+        .eq('job', 'instagram')
+        .order('started_at', { ascending: false })
+        .limit(1000)
+      if (error) throw new Error(error.message)
+      for (const run of data ?? []) if (!ultima.has(run.tenant_id)) ultima.set(run.tenant_id, run.started_at)
+    }
+    const turno = porAntiguedad(conInstagram, ultima)
+    for (const tn of turno.slice(caben)) {
+      console.warn(`[cron/instagram] ${tn.slug} queda para la siguiente pasada`)
+      perTenant[tn.slug] = { omitida: true, motivo: 'Sin tiempo en esta pasada: va primera en la siguiente' }
+    }
+    const presupuesto = crearPresupuestoCron(PRESUPUESTO_MS, Date.now(), caben)
     let indice = -1
-    for (const tn of tenants || []) {
+    for (const tn of turno.slice(0, caben)) {
       indice++
+      const { cfg } = tn
       const cuota = presupuesto.cuotas[indice]
-      const restante = cuota ? cuota.deadlineMs - Date.now() : 0
-      if (!cuota || cuotaAgotada(cuota.deadlineMs, Date.now()) || restante < 12_000) {
-        perTenant[tn.slug] = {
-          omitida: true,
-          motivo: 'Presupuesto global del cron agotado: la siguiente pasada continúa (sync idempotente)',
-        }
+      if (!cuota || cuotaAgotada(cuota.deadlineMs, Date.now())) {
+        perTenant[tn.slug] = { omitida: true, motivo: 'Presupuesto global del cron agotado' }
         continue
       }
-      // Config EXPLÍCITA por subcuenta: ensureConfig() volcaba las credenciales en process.env y no
-      // borraba las anteriores, así que en este mismo bucle una subcuenta sin token de Instagram
-      // heredaba el de la anterior y se llenaba con SU contenido, estampado con su propio tenant_id.
-      const cfg = await getTenantConfigWithFallback(tn.id, true)
       // El veredicto de «Comprobar ahora» se guarda ANTES de sincronizar: si la función se corta por
       // tiempo a mitad de la sincronización, el estado ya está registrado. Sin esto, «Sin comprobar»
-      // duraba hasta que alguien pulsaba «Probar». Solo si hay credenciales (si no, no hay nada que decir).
-      if ((cfg.INSTAGRAM_ACCESS_TOKEN || cfg.META_ACCESS_TOKEN) && cfg.IG_USER_ID) {
-        await comprobarYGuardar(sb, tn.id, 'instagram', () => comprobarSaludInstagram(cfg), 8_000)
-      }
+      // duraba hasta que alguien pulsaba «Probar».
+      await comprobarYGuardar(sb, tn.id, 'instagram', () => comprobarSaludInstagram(cfg), 8_000)
       try {
         perTenant[tn.slug] = await recordSyncRun(
           sb,
@@ -72,18 +90,27 @@ export async function GET(req: NextRequest) {
             secrets: [cfg.INSTAGRAM_ACCESS_TOKEN, cfg.META_ACCESS_TOKEN, cfg.META_APP_SECRET],
             // Sin credenciales no se ejecuta NI se registra: una subcuenta que no usa este
             // proveedor está sin configurar, no averiada (S0.7 §3.5).
-            requiere: { claves: [['INSTAGRAM_ACCESS_TOKEN', 'META_ACCESS_TOKEN'], 'IG_USER_ID'], cfg },
+            requiere: { claves: CLAVES, cfg },
           },
           () =>
             runInstagramSync(sb, tn.id, cfg, {
               mediaLimit: 25,
               light: true,
-              presupuestoMs: Math.min(40_000, restante),
+              presupuestoMs: Math.min(40_000, Math.max(0, cuota.deadlineMs - Date.now())),
             }),
           (r) => ({
             rowsWritten: r.mediaSynced,
-            failures: r.failures,
-            detail: { fbReels: r.fbReelsSynced, seguidores: r.followers, youtube: r.youtubeUploaded },
+            // Guardar los seguidores y ninguna publicación no es una pasada buena: así salió «ok» el 24-dic.
+            failures:
+              r.mediaPendientes > 0 && r.mediaSynced === 0
+                ? [...r.failures, 'No dio tiempo a actualizar las publicaciones']
+                : r.failures,
+            detail: {
+              pendientes: r.mediaPendientes,
+              fbReels: r.fbReelsSynced,
+              seguidores: r.followers,
+              youtube: r.youtubeUploaded,
+            },
           })
         )
       } catch (e) {

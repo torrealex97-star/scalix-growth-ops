@@ -55,3 +55,18 @@ export function crearPresupuestoCron(presupuestoMs: number, nowMs: number, nItem
 export function cuotaAgotada(deadlineMs: number, nowMs: number): boolean {
   return nowMs >= deadlineMs
 }
+
+/**
+ * Cuántas subcuentas caben hoy con un tiempo útil para cada una (al menos una). Repartir entre todas a partes iguales
+ * dejaba a cada una menos del mínimo al crecer el número de subcuentas, y entonces no se hacía ninguna.
+ */
+export function cuantasCaben(presupuestoMs: number, minimoMs: number, nItems: number): number {
+  return Math.min(nItems, Math.max(1, Math.floor(presupuestoMs / minimoMs)))
+}
+
+/** Primero las que llevan más tiempo sin hacerse (las que nunca, delante). El resto entra en la siguiente pasada. */
+export function porAntiguedad<T extends { id: string }>(items: T[], ultima: Map<string, string>): T[] {
+  return [...items].sort(
+    (a, b) => (ultima.get(a.id) ?? '').localeCompare(ultima.get(b.id) ?? '') || a.id.localeCompare(b.id)
+  )
+}

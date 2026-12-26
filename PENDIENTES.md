@@ -48,6 +48,121 @@ El dueño ya paga GoHighLevel: se usa su Social Planner en lugar de contratar ot
 - [ ] «Pedir reseña» no envía: decidir si se envía desde la app. · Rol Cobros. · Analizar en lote los mejores reels de
       referencia (K-02), cuando haya cupo.
 
+### Segunda parte: repasar lo que hizo el agente anterior y lo que no llegó a hacer
+
+Medido el 26-dic-2026. Las cifras son el punto de partida: vuelve a medir antes y después. Orden por impacto.
+
+**Dónde suele fallar el agente anterior. Búscalo a propósito, no te fíes de sus «hecho»:**
+
+1. Da por bueno lo probado con datos simulados. Lo marcado como hecho en Contenido no se ha visto con cuentas reales.
+2. Se traga errores: `catch` vacío, «omitida» sin rastro, «ok» con cero filas.
+3. Lee filas sin contar con el tope de 1.000 de PostgREST, o manda cientos de ids en una URL.
+4. Escribe pruebas que buscan una cadena en el código en lugar de ejecutar el comportamiento.
+5. Engorda ficheros que ya eran enormes y añade documentación sin podar la vieja.
+6. Supone cómo responde una API ajena. Contrastar con la documentación oficial y una respuesta real.
+7. Repara el caso que ve y no busca el mismo fallo en los demás sitios.
+8. En pantalla se pasa de texto, de cajas y de color. Manda `docs/DISENO.md`; menú e inicio no se rediseñan.
+9. Propone activar una integración sin leer todo lo que dispara.
+
+### CB-5 · Fallos silenciosos (lo primero)
+
+Caso real: Instagram estuvo del 19 al 26-dic sin actualizar publicaciones y ningún panel avisó. Corregido solo ahí.
+
+- [ ] **Los otros crons que reparten tiempo entre subcuentas** (`crearPresupuestoCron(…, tenants.length)`: Meta ×3, Stripe
+      ×2, seQura, IA, mensajes de GoHighLevel, recobros ×2, YouTube, conversaciones ×2, recordatorios, mensual). Con 6 subcuentas tocan
+      7,5 s a cada una; con 20, 2 s. Repartir solo entre quienes usan la integración, con mínimo útil y turno rotatorio:
+      `cuantasCaben` y `porAntiguedad` ya existen. **Aceptación:** prueba con 1, 6 y 50 subcuentas; ninguna se queda sin turno.
+- [ ] **Salud de datos avisa de lo que no ha corrido**, no solo de lo que falló: sin ejecución en 36 h o «ok» con cero
+      filas dos días seguidos. Una omisión por falta de tiempo deja registro.
+- [ ] Unos 570 `catch` vacíos o que se tragan el error en `app`, `lib` y `components`. Clasificar: cuál oculta un dato que falta o un guardado
+      perdido. Arreglar esos; los inocuos, con una línea que diga por qué.
+- [ ] Escrituras de Supabase cuyo `error` no se mira, sobre todo en ventas, cobros, comisiones y citas.
+
+### CB-6 · Comprobar de verdad lo que solo se ha simulado
+
+- [ ] Transcripción y análisis de un reel, medir montaje y color, radar nocturno, subida del MP4 y su enlace: una pasada
+      real de cada uno. Publicar, solo con el dueño delante.
+- [ ] Webhooks de GoHighLevel, Calendly, Stripe y Hotmart: evento real, firma mala, repetido y fuera de orden.
+- [ ] Rastreo de VSL: los tiempos agotados (47 en 7 días, último 24-dic) y los choques de `analytics_visitors` y
+      `analytics_sessions` se corrigieron el 25-dic. Confirmar una semana a cero con tráfico.
+- [ ] Teléfono de verdad (iPhone y Android): teclado, zona segura, desplegables, tablas y volver atrás en las diez
+      pantallas más usadas. El agente anterior solo emuló.
+- [ ] Copia de seguridad: restaurarla en un entorno aparte y cronometrarlo. Una copia sin restaurar no cuenta.
+
+### CB-7 · Pruebas que protegen
+
+- [ ] Unos 217 de 596 ficheros de prueba solo leen el código como texto. Sustituir por pruebas de comportamiento, empezando por
+      comisiones, cobros, reembolsos, métricas y permisos. No borrar ninguna sin su sustituta.
+- [ ] Solo hay 9 recorridos E2E. Añadir: lead → cita → resultado → venta → cobro → comisión; morosidad; un acceso por cada rol; dos
+      subcuentas que no ven nada la una de la otra.
+- [ ] La misma cifra en todas las pantallas: ventas, cobrado, asistencia y cierre, iguales en Dashboard, Ventas, Ranking y
+      Unit Economics con el mismo filtro. Fórmulas en `docs/METRICS.md`.
+- [ ] Fechas: cambio de hora, fin de mes, medianoche en Madrid frente a UTC, usuario en América. Importes: céntimos,
+      cuotas que no cuadran, reembolso parcial y otra divisa.
+
+### CB-8 · Velocidad
+
+- [ ] Medir primero Core Web Vitals reales por pantalla y rol. Sin medición no se optimiza.
+- [ ] JavaScript inicial: Dashboard 467 kB, Campañas 447, Unit Economics 440, Embudo 436, Conversaciones 430, Registro de
+      ventas 427. Cargar gráficas y paneles al abrirse. Objetivo: menos de 300 kB sin saltos de diseño.
+- [ ] 119 de 144 páginas son de cliente. Pasar a servidor las de lectura, de una en una.
+- [ ] 151 `select('*')`: pedir columnas en las listas y en las tablas con JSON grande.
+- [ ] `is_super_admin()` lleva 118.805 llamadas desde el navegador y Auth unas 530.000 consultas: resolver usuario y rol una
+      vez por visita. Es rendimiento; no cambia quién ve qué.
+- [ ] Prueba de carga en un entorno aparte con 50.000 contactos, 20.000 citas y 100 usuarios. Nunca contra producción.
+
+### CB-9 · Estructura del código
+
+- [ ] Partir, sin cambiar lo que se ve: Agendas (3.012 líneas), Integraciones (2.779), ficha de contacto (2.024), nueva venta
+      (1.959), Contenido (1.844), ficha de venta (1.777), Unit Economics (1.711), Alumnos (1.705). Primero la prueba de
+      comportamiento; luego mover. Un fichero por PR.
+- [ ] 165 `as unknown as`: generar los tipos de la base y quitarlos donde oculten columnas que no existen.
+- [ ] 38 avisos de `exhaustive-deps` silenciados: buscar datos viejos, dobles descargas y peticiones sin cancelar.
+- [ ] 22 `toLocaleString` sueltos: usar `formatNumber` y compañía.
+
+### CB-10 · Integraciones
+
+- [ ] **Fathom:** devuelve 429. Respetar `Retry-After` y espaciar.
+- [ ] **Radar:** Apify agotó el cupo mensual. Decirlo una vez con la fecha en que vuelve; no gastar intentos.
+- [ ] Toda llamada externa, con límite de tiempo, reintento solo si es seguro repetirla y mensaje que diga qué hacer.
+- [ ] Caducidad de tokens (Meta, Instagram, Google): avisar 7 días antes, no el día que se corta.
+- [ ] Paginación completa en cada proveedor: qué pasa con más de una página.
+- [ ] Versiones de API con fecha de retirada (Meta Graph, Stripe, GoHighLevel): lista con su fecha.
+
+### CB-11 · Base de datos (preparar; aplicar solo con permiso)
+
+- [ ] Avisos de rendimiento de Supabase: 34 claves foráneas sin índice, además de índices sin uso y políticas duplicadas.
+      Decidir con `pg_stat_statements`; no crear 34 índices a ciegas.
+- [ ] Ejecutar también los avisos de seguridad y tratarlos en privado con el dueño. El repositorio es público: aquí no se
+      describen.
+- [ ] Retención de `raw_events`, `canonical_events`, `audit_logs` y `vsl_watch_intervals`: propuesta con peso y crecimiento.
+- [ ] Dos migraciones constan en producción con otra marca de tiempo y una (quitar un índice redundante) no tiene fichero. Alinear
+      sin volver a ejecutarlas.
+- [ ] `appointments`: la política con varios OR impide usar índice (detalle más abajo). Volver a medir con volumen.
+
+### CB-12 · Dependencias (una por PR)
+
+- [ ] Primero parches: Next 15.5.31, Radix. `eslint-config-next` 16 no casa con Next 15 y `next lint` está obsoleto.
+- [ ] SDK de Anthropic 0.137 → 1.x: revisar `lib/ai/provider.ts`, que usa `temperature`.
+- [ ] Después, con guía oficial y navegador: Next 16 con React 19, `@tanstack/react-table` 9, `@hookform/resolvers` 7,
+      `@vercel/blob` 3, `html-to-image` 2 y eslint 10.
+
+### CB-13 · Que se use bien
+
+- [ ] Teclado y lector de pantalla en agenda, venta, cobro y morosidad: foco visible, etiquetas, avisos y contraste AA.
+- [ ] Textos: una palabra para cada cosa en toda la app, errores que digan qué hacer, nada de jerga.
+- [ ] Vacío, cargando, fallo y sin permiso en cada pantalla. «0» y «no se pudo leer» no pueden parecer lo mismo.
+- [ ] Recorrer la app entera con cada rol y apuntar clics de más. Es una lista para el dueño, no un rediseño.
+
+### CB-14 · Documentación
+
+- [ ] 87 ficheros y 21.179 líneas en `docs/`. Archivar lo caducado: `ACTIVE_HANDOFF.md` (6.206 líneas), `PASOS_ALEX.md` y los
+      bloques viejos de este mismo fichero. Un tema, un documento.
+
+**Cómo entregar cada tarea:** el fallo reproducido, la causa, los demás sitios donde se repite, medida antes y después, prueba
+que falla sin el arreglo y qué queda sin comprobar. Cambio visual: imagen antes y después, y aprobación del dueño. Si una
+tarea resulta no hacer falta, se dice con el dato y se cierra.
+
 ## ACCIÓN REQUERIDA — GitHub Actions bloqueado desde el 23-nov: crons movidos a Vercel, backup aún parado
 
 Desde el **23-nov-2026** TODOS los workflows fallan en 2-4 s sin ejecutar un paso (jobs sin log, HTTP 404).
