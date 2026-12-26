@@ -1,9 +1,9 @@
 /**
- * Quién gestiona qué formación (ficha C-13). Quien administra la subcuenta, toda. Un manager, solo los cursos
- * dirigidos a roles del departamento que dirige; el de cold calling, los de sus cold callers. El resto, ninguna.
- * Módulo puro: la API decide con él y la pantalla pinta lo que la API le dice.
+ * Quién gestiona qué formación (ficha C-13). Quien administra la subcuenta y un manager, toda la de la
+ * subcuenta: elige en cada curso qué roles lo ven. El manager de cold calling, solo los de sus cold callers.
+ * El resto, ninguna. Módulo puro: la API decide con él y la pantalla pinta lo que la API le dice.
  */
-import { DEPARTMENT_LABELS, rolesDeDepartamento, type AppRole, type Department } from '@/lib/auth/permissions'
+import type { AppRole, Department } from '@/lib/auth/permissions'
 
 export type GestionFormacion = {
   /** Roles cuyos cursos puede crear, editar y borrar. `null` = todos, incluidos los de «todo el equipo». */
@@ -18,20 +18,17 @@ export const DEPARTAMENTOS_DIRIGIBLES: readonly Department[] = ['ventas', 'marke
 export function gestionFormacion(p: {
   administra: boolean
   rol: string | null
-  departamentos: readonly string[] | null | undefined
+  /** Se conserva por compatibilidad de llamada; el manager ya no depende de su departamento. */
+  departamentos?: readonly string[] | null | undefined
 }): GestionFormacion | null {
   if (p.administra) return { roles: null, ambito: null }
   if (p.rol === 'cold_calling_manager') return { roles: ['cold_caller'], ambito: 'cold calling' }
-  if (p.rol !== 'manager') return null
-  const deptos = DEPARTAMENTOS_DIRIGIBLES.filter((d) => p.departamentos?.includes(d))
-  if (deptos.length === 0) return null
-  return {
-    roles: deptos.flatMap(rolesDeDepartamento),
-    ambito: deptos.map((d) => DEPARTMENT_LABELS[d]).join(' y '),
-  }
+  // Un manager gestiona toda la formación de la subcuenta y elige los roles que la ven, igual que admin.
+  if (p.rol === 'manager') return { roles: null, ambito: null }
+  return null
 }
 
-/** ¿Puede gestionar un curso con este público? Un curso compartido con otro departamento o con todo el equipo, no. */
+/** ¿Puede gestionar un curso con este público? Un manager de cold calling, solo los de sus cold callers. */
 export function puedeGestionarCurso(g: GestionFormacion, publico: readonly string[] | null | undefined): boolean {
   if (g.roles === null) return true
   const roles: readonly string[] = g.roles
