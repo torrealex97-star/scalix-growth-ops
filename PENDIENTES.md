@@ -77,8 +77,13 @@ Caso real: Instagram estuvo del 19 al 26-dic sin actualizar publicaciones y ning
       ahora con presupuesto 45 s y mínimo 10–15 s caben 3 con ≥15 s y las demás van primeras en la pasada siguiente.
       Prueba de comportamiento en `tests/perf-presupuesto-cron.test.mjs` con 1, 6 y 50 subcuentas (ninguna se queda sin turno).
       Queda sin comprobar en producción (no hay ejecución real de estos crons desde el cambio).
-- [ ] **Salud de datos avisa de lo que no ha corrido**, no solo de lo que falló: sin ejecución en 36 h o «ok» con cero
-      filas dos días seguidos. Una omisión por falta de tiempo deja registro.
+- [x] **Salud de datos avisa de lo que no ha corrido** (26-dic, Buffy, rama `fix/crons-turno-por-integracion`):
+      `saludDeConector` añade los estados `atrasado` (más de 36 h sin ejecución) y `sin_filas` («ok» con cero
+      filas en dos días seguidos, con `historialPorJob`), ambos con un `aviso` visible en la tabla. La omisión por
+      falta de tiempo se registra en `integration_sync_runs` con estado `omitida` (`registrarOmitidasPorTiempo`,
+      mejor esfuerzo), que las lecturas de última pasada y de turno ignoran. **Falta aplicar la migración
+      `20261226120000_sync_runs_omitida.sql`** (amplía el CHECK de `status`); hasta entonces la escritura de la
+      omisión falla con un aviso en logs y el cron sigue igual.
 - [ ] Unos 570 `catch` vacíos o que se tragan el error en `app`, `lib` y `components`. Clasificar: cuál oculta un dato que falta o un guardado
       perdido. Arreglar esos; los inocuos, con una línea que diga por qué.
 - [ ] Escrituras de Supabase cuyo `error` no se mira, sobre todo en ventas, cobros, comisiones y citas.

@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { clienteServicio } from '@/lib/supabase/servicio'
+import { registrarOmitidasPorTiempo } from '@/lib/integrations/sync-runs'
 import { configsDeSubcuentas } from '@/lib/config'
 import { apiActiva } from '@/lib/recovery/api'
 import { sincronizarAgenciasApi } from '@/lib/recovery/api-servidor'
-import { marcarOmitidas, repartirTurno } from '@/lib/perf/presupuesto-cron'
+import { MOTIVO_SIN_TIEMPO, marcarOmitidas, repartirTurno } from '@/lib/perf/presupuesto-cron'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -40,6 +41,12 @@ export async function GET(req: NextRequest) {
   const conApi = preparadas.filter((tn) => apiActiva(tn.cfg))
   const { atender, omitidas } = repartirTurno(conApi, PRESUPUESTO_MS, MINIMO_MS, new Map(), Date.now())
   marcarOmitidas(perTenant, omitidas)
+  await registrarOmitidasPorTiempo(sb, {
+    provider: 'recobros',
+    job: 'recobros-api',
+    omitidas,
+    motivo: MOTIVO_SIN_TIEMPO,
+  })
   for (const { item: tn, cuota } of atender) {
     try {
       perTenant[tn.slug] = await sincronizarAgenciasApi(sb, tn.id, null, cuota.deadlineMs)

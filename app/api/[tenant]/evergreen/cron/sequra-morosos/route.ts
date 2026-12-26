@@ -8,12 +8,13 @@ import { configsDeSubcuentas, getTenantConfigWithFallback } from '@/lib/config'
 import {
   partirPorClaves,
   recordSyncRun,
+  registrarOmitidasPorTiempo,
   SyncBusyError,
   SyncOmitidaError,
   ultimasEjecucionesSiHaceFalta,
 } from '@/lib/integrations/sync-runs'
 import { requireTenant } from '@/lib/auth/requireTenant'
-import { marcarOmitidas, repartirTurno } from '@/lib/perf/presupuesto-cron'
+import { MOTIVO_SIN_TIEMPO, marcarOmitidas, repartirTurno } from '@/lib/perf/presupuesto-cron'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -66,6 +67,12 @@ async function handle(req: NextRequest, tenantSlug: string) {
     )
     const { atender, omitidas } = repartirTurno(conSequra, PRESUPUESTO_MS, MINIMO_MS, ultima, Date.now())
     marcarOmitidas(perTenant, omitidas)
+    await registrarOmitidasPorTiempo(sb, {
+      provider: 'sequra',
+      job: 'sequra-morosos',
+      omitidas,
+      motivo: MOTIVO_SIN_TIEMPO,
+    })
     for (const { item: tn } of atender) {
       const cfg = tn.cfg
       try {

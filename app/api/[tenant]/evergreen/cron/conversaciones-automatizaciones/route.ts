@@ -3,8 +3,8 @@ import { clienteServicio } from '@/lib/supabase/servicio'
 import { configsDeSubcuentas } from '@/lib/config'
 import { depsReales } from '@/lib/conversaciones/deps-reales'
 import { procesarOutboxTenant, type ResultadoOutbox } from '@/lib/conversaciones/automatizaciones-bd'
-import { partirPorClaves } from '@/lib/integrations/sync-runs'
-import { marcarOmitidas, repartirTurno } from '@/lib/perf/presupuesto-cron'
+import { partirPorClaves, registrarOmitidasPorTiempo } from '@/lib/integrations/sync-runs'
+import { MOTIVO_SIN_TIEMPO, marcarOmitidas, repartirTurno } from '@/lib/perf/presupuesto-cron'
 
 const CLAVES = ['GHL_API_TOKEN', 'GHL_LOCATION_ID']
 
@@ -37,6 +37,12 @@ export async function GET(req: NextRequest) {
     marcarOmitidas(porSubcuenta, sinClaves, 'GHL no está configurado en esta subcuenta')
     const { atender, omitidas } = repartirTurno(conGhl, TIME_BUDGET_MS, MINIMO_MS, new Map(), Date.now())
     marcarOmitidas(porSubcuenta, omitidas)
+    await registrarOmitidasPorTiempo(sb, {
+      provider: 'ghl',
+      job: 'conversaciones-automatizaciones',
+      omitidas,
+      motivo: MOTIVO_SIN_TIEMPO,
+    })
     for (const { item: tn, cuota } of atender) {
       try {
         const deps = await depsReales(tn.id)

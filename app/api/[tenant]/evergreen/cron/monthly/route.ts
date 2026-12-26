@@ -1,10 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { clienteServicio } from '@/lib/supabase/servicio'
+import { registrarOmitidasPorTiempo } from '@/lib/integrations/sync-runs'
 import { tenantUsersQuery } from '@/lib/users'
 import { NextRequest, NextResponse } from 'next/server'
 import { fetchAllRows } from '@/lib/supabase/paginate'
 import { requireTenant } from '@/lib/auth/requireTenant'
-import { marcarOmitidas, repartirTurno } from '@/lib/perf/presupuesto-cron'
+import { MOTIVO_SIN_TIEMPO, marcarOmitidas, repartirTurno } from '@/lib/perf/presupuesto-cron'
 import { anexarPrivados } from '@/lib/user-private'
 
 export const runtime = 'nodejs'
@@ -225,6 +226,7 @@ async function run(deadline: number) {
   const { atender, omitidas } = repartirTurno(tenants || [], TIME_BUDGET_MS, MINIMO_MS, new Map(), Date.now())
   const perTenant: Record<string, TenantResult | { error: string } | { omitida: true; motivo: string }> = {}
   marcarOmitidas(perTenant, omitidas)
+  await registrarOmitidasPorTiempo(sb, { provider: 'sistema', job: 'monthly', omitidas, motivo: MOTIVO_SIN_TIEMPO })
   for (const { item: tn, cuota } of atender) {
     try {
       perTenant[tn.slug] = await runForTenant(sb, tn.id, cuota.deadlineMs)

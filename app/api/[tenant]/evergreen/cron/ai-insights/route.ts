@@ -1,11 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { clienteServicio } from '@/lib/supabase/servicio'
+import { registrarOmitidasPorTiempo } from '@/lib/integrations/sync-runs'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { detectAnomalies } from '@/lib/ai/insights/detectors'
 import { formatCurrency } from '@/lib/utils'
-import { marcarOmitidas, repartirTurno } from '@/lib/perf/presupuesto-cron'
+import { MOTIVO_SIN_TIEMPO, marcarOmitidas, repartirTurno } from '@/lib/perf/presupuesto-cron'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -81,6 +82,7 @@ export async function GET(req: NextRequest) {
   // ninguna llegaba a analizarse.
   const { atender, omitidas } = repartirTurno(tenants || [], PRESUPUESTO_MS, MINIMO_MS, new Map(), Date.now())
   marcarOmitidas(perTenant, omitidas)
+  await registrarOmitidasPorTiempo(sb, { provider: 'ia', job: 'ai-insights', omitidas, motivo: MOTIVO_SIN_TIEMPO })
   for (const { item: t } of atender) {
     try {
       perTenant[t.slug] = await detectForTenant(sb, t.id)

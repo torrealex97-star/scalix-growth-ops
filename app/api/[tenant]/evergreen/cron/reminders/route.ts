@@ -1,9 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { clienteServicio } from '@/lib/supabase/servicio'
+import { registrarOmitidasPorTiempo } from '@/lib/integrations/sync-runs'
 import { NextRequest, NextResponse } from 'next/server'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { businessToday } from '@/lib/dates/business'
-import { marcarOmitidas, repartirTurno } from '@/lib/perf/presupuesto-cron'
+import { MOTIVO_SIN_TIEMPO, marcarOmitidas, repartirTurno } from '@/lib/perf/presupuesto-cron'
 import { sweepPendingDeliveries } from '@/lib/forms/webhooks'
 import { ventasConCobroAtrasado } from '@/lib/commissions/retencion-morosidad'
 import { comisionesNoPagables, type ComisionAComprobar } from '@/lib/commissions/pagables'
@@ -216,6 +217,7 @@ export async function GET(req: NextRequest) {
     const perTenant: Record<string, TenantResult | { error: string } | { omitida: true; motivo: string }> = {}
     let huboFallos = false
     marcarOmitidas(perTenant, omitidas)
+    await registrarOmitidasPorTiempo(sb, { provider: 'sistema', job: 'reminders', omitidas, motivo: MOTIVO_SIN_TIEMPO })
     for (const { item: tn, cuota } of atender) {
       try {
         perTenant[tn.slug] = await runForTenant(sb, tn.id, cuota.deadlineMs)

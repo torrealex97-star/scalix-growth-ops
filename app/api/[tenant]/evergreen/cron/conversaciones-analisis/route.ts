@@ -1,10 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { clienteServicio } from '@/lib/supabase/servicio'
+import { registrarOmitidasPorTiempo } from '@/lib/integrations/sync-runs'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { ROLES_IA } from '@/lib/conversaciones/acciones'
 import { analizarConversacionesTenant, type ResultadoAnalisisTenant } from '@/lib/conversaciones/analisis-bd'
-import { marcarOmitidas, repartirTurno } from '@/lib/perf/presupuesto-cron'
+import { MOTIVO_SIN_TIEMPO, marcarOmitidas, repartirTurno } from '@/lib/perf/presupuesto-cron'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -47,6 +48,12 @@ export async function GET(req: NextRequest) {
       ResultadoAnalisisTenant | { omitida: true; motivo: string } | { error: string }
     > = {}
     marcarOmitidas(porSubcuenta, omitidas)
+    await registrarOmitidasPorTiempo(sb, {
+      provider: 'ia',
+      job: 'conversaciones-analisis',
+      omitidas,
+      motivo: MOTIVO_SIN_TIEMPO,
+    })
     for (const { item: tn, cuota } of atender) {
       try {
         porSubcuenta[tn.slug] = await analizarSubcuenta(sb, tn.id, cuota.deadlineMs)

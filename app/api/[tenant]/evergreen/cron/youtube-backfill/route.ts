@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { clienteServicio } from '@/lib/supabase/servicio'
+import { registrarOmitidasPorTiempo } from '@/lib/integrations/sync-runs'
 import { getInstagramConfig } from '@/lib/instagram/client'
 import { runYoutubeSync } from '@/lib/youtube/backfill'
 import { configsDeSubcuentas } from '@/lib/config'
 import { loadYoutubeEnv } from '@/lib/youtube/client'
-import { marcarOmitidas, repartirTurno } from '@/lib/perf/presupuesto-cron'
+import { MOTIVO_SIN_TIEMPO, marcarOmitidas, repartirTurno } from '@/lib/perf/presupuesto-cron'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -47,6 +48,12 @@ export async function GET(req: NextRequest) {
     const conInstagram = preparadas.filter((tn) => tn.ig !== null)
     const { atender, omitidas } = repartirTurno(conInstagram, PRESUPUESTO_MS, MINIMO_MS, new Map(), Date.now())
     marcarOmitidas(perTenant, omitidas)
+    await registrarOmitidasPorTiempo(sb, {
+      provider: 'youtube',
+      job: 'youtube-backfill',
+      omitidas,
+      motivo: MOTIVO_SIN_TIEMPO,
+    })
     for (const { item: tn, cuota } of atender) {
       if (!tn.ig) continue
       const youtubeEnv = await loadYoutubeEnv(sb, tn.id, 'youtube_publish')

@@ -5,11 +5,12 @@ import { runMetaAdsSync } from '@/lib/meta/sync'
 import {
   partirPorClaves,
   recordSyncRun,
+  registrarOmitidasPorTiempo,
   SyncBusyError,
   SyncOmitidaError,
   ultimasEjecucionesSiHaceFalta,
 } from '@/lib/integrations/sync-runs'
-import { marcarOmitidas, repartirTurno } from '@/lib/perf/presupuesto-cron'
+import { MOTIVO_SIN_TIEMPO, marcarOmitidas, repartirTurno } from '@/lib/perf/presupuesto-cron'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -50,6 +51,7 @@ export async function GET(req: NextRequest) {
     const ultima = await ultimasEjecucionesSiHaceFalta(sb, 'meta-ads', conMeta.length, PRESUPUESTO_MS, MINIMO_MS)
     const { atender, omitidas } = repartirTurno(conMeta, PRESUPUESTO_MS, MINIMO_MS, ultima, Date.now())
     marcarOmitidas(perTenant, omitidas)
+    await registrarOmitidasPorTiempo(sb, { provider: 'meta', job: 'meta-ads', omitidas, motivo: MOTIVO_SIN_TIEMPO })
     for (const { item: tn } of atender) {
       const cfg = tn.cfg
       try {

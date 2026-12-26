@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  historialPorJob,
   isRetryableCode,
   lastRunsByJob,
   reclaimAllStaleRuns,
   recordSyncRun,
   redactSecrets,
+  registrarOmitidasPorTiempo,
   SyncBusyError,
+  ultimasEjecuciones,
 } from '../../lib/integrations/sync-runs.ts'
 
 // Historial de ejecuciones. Existe porque el panel mandaba "revisa el último error del sync" y ese
@@ -157,6 +160,87 @@ test('solo se reintenta lo que puede salir bien al repetirlo', () => {
   assert.equal(isRetryableCode('token_invalido'), false)
   assert.equal(isRetryableCode('proof_invalido'), false)
   assert.equal(isRetryableCode(undefined), false)
+})
+
+test('registrarOmitidasPorTiempo guarda una fila «omitida» por subcuenta con el motivo', async () => {
+  const inserts = []
+  const sb = {
+    from: () => ({
+      update: () => ({ eq: () => ({ lt: async () => ({ error: null }) }) }),
+      insert: async (filas) => {
+        inserts.push(...filas)
+        return { error: null }
+      },
+    }),
+  }
+  await registrarOmitidasPorTiempo(sb, {
+    provider: 'meta',
+    job: 'meta',
+    omitidas: [{ id: 't1' }, { id: 't2' }],
+    motivo: 'Sin tiempo en esta pasada: va primera en la siguiente',
+  })
+  assert.equal(inserts.length, 2)
+  assert.equal(inserts[0].status, 'omitida')
+  assert.equal(inserts[0].error_code, 'sin_tiempo')
+  assert.equal(inserts[0].job, 'meta')
+  assert.deepEqual(
+    inserts.map((f) => f.tenant_id),
+    ['t1', 't2']
+  )
+})
+
+test('una omisión no es una pasada: no tapa la última ejecución ni cuenta como turno', async () => {
+  const sb = {
+    from: () => ({
+      update: () => ({ eq: () => ({ lt: async () => ({ error: null }) }) }),
+      select: () => ({
+        eq: () => ({
+          order: () => ({
+            limit: async () => ({
+              data: [
+                {
+                  tenant_id: 't1',
+                  job: 'meta',
+                  provider: 'meta',
+                  status: 'omitida',
+                  trigger: 'cron',
+                  started_at: '2026-09-26T04:00:00Z',
+                  finished_at: '2026-09-26T04:00:00Z',
+                  rows_written: 0,
+                  error_code: 'sin_tiempo',
+                  error_message: 'sin tiempo',
+                },
+                {
+                  tenant_id: 't1',
+                  job: 'meta',
+                  provider: 'meta',
+                  status: 'ok',
+                  trigger: 'cron',
+                  started_at: '2026-09-25T04:00:00Z',
+                  finished_at: '2026-09-25T04:00:30Z',
+                  rows_written: 7,
+                  error_code: null,
+                  error_message: null,
+                },
+              ],
+              error: null,
+            }),
+          }),
+        }),
+      }),
+    }),
+  }
+  const runs = await lastRunsByJob(sb, 't1')
+  assert.equal(runs.meta.status, 'ok')
+  const hist = await historialPorJob(sb, 't1')
+  assert.equal(hist.meta.length, 1)
+  assert.equal(hist.meta[0].status, 'ok')
+  const turno = await ultimasEjecuciones(sb, 'meta')
+  assert.equal(
+    turno.get('t1'),
+    '2026-09-25T04:00:00Z',
+    'la omitida no cuenta como turno hecho: manda la última pasada real'
+  )
 })
 
 test('lastRunsByJob se queda con la ejecución más reciente de cada sincronización', async () => {

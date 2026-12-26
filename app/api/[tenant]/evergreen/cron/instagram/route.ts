@@ -5,13 +5,14 @@ import { configsDeSubcuentas } from '@/lib/config'
 import {
   partirPorClaves,
   recordSyncRun,
+  registrarOmitidasPorTiempo,
   SyncBusyError,
   SyncOmitidaError,
   ultimasEjecucionesSiHaceFalta,
 } from '@/lib/integrations/sync-runs'
 import { comprobarYGuardar } from '@/lib/integrations/comprobaciones'
 import { comprobarSaludInstagram } from '@/lib/instagram/salud'
-import { marcarOmitidas, repartirTurno } from '@/lib/perf/presupuesto-cron'
+import { MOTIVO_SIN_TIEMPO, marcarOmitidas, repartirTurno } from '@/lib/perf/presupuesto-cron'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -56,6 +57,12 @@ export async function GET(req: NextRequest) {
     const { atender, omitidas } = repartirTurno(conInstagram, PRESUPUESTO_MS, MINIMO_MS, ultima, Date.now())
     for (const tn of omitidas) console.warn(`[cron/instagram] ${tn.slug} queda para la siguiente pasada`)
     marcarOmitidas(perTenant, omitidas)
+    await registrarOmitidasPorTiempo(sb, {
+      provider: 'instagram',
+      job: 'instagram',
+      omitidas,
+      motivo: MOTIVO_SIN_TIEMPO,
+    })
     for (const { item: tn, cuota } of atender) {
       const { cfg } = tn
       // El veredicto de «Comprobar ahora» se guarda ANTES de sincronizar: si la función se corta por

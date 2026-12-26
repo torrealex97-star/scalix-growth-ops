@@ -5,13 +5,14 @@ import { runMetaSync } from '@/lib/meta/sync'
 import {
   partirPorClaves,
   recordSyncRun,
+  registrarOmitidasPorTiempo,
   SyncBusyError,
   SyncOmitidaError,
   ultimasEjecucionesSiHaceFalta,
 } from '@/lib/integrations/sync-runs'
 import { comprobarYGuardar } from '@/lib/integrations/comprobaciones'
 import { comprobarSaludMeta } from '@/lib/meta/salud'
-import { marcarOmitidas, repartirTurno } from '@/lib/perf/presupuesto-cron'
+import { MOTIVO_SIN_TIEMPO, marcarOmitidas, repartirTurno } from '@/lib/perf/presupuesto-cron'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -49,6 +50,7 @@ export async function GET(req: NextRequest) {
     const ultima = await ultimasEjecucionesSiHaceFalta(sb, 'meta', conMeta.length, PRESUPUESTO_MS, MINIMO_MS)
     const { atender, omitidas } = repartirTurno(conMeta, PRESUPUESTO_MS, MINIMO_MS, ultima, Date.now())
     marcarOmitidas(perTenant, omitidas)
+    await registrarOmitidasPorTiempo(sb, { provider: 'meta', job: 'meta', omitidas, motivo: MOTIVO_SIN_TIEMPO })
     for (const { item: tn, cuota } of atender) {
       const cfg = tn.cfg
       // Guarda el veredicto de «Comprobar ahora» ANTES de sincronizar (ver cron/instagram): queda

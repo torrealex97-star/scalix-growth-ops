@@ -3,8 +3,13 @@ import { clienteServicio } from '@/lib/supabase/servicio'
 import { CLAVE_ESTADO_DM, cuentasPermitidas, sincronizarDmGhl } from '@/lib/conversaciones/sincronizar'
 import { configsDeSubcuentas } from '@/lib/config'
 import { cfgDesdeEnv } from '@/lib/ghl/conversaciones'
-import { recordSyncRun, SyncBusyError, ultimasEjecucionesSiHaceFalta } from '@/lib/integrations/sync-runs'
-import { marcarOmitidas, repartirTurno } from '@/lib/perf/presupuesto-cron'
+import {
+  recordSyncRun,
+  registrarOmitidasPorTiempo,
+  SyncBusyError,
+  ultimasEjecucionesSiHaceFalta,
+} from '@/lib/integrations/sync-runs'
+import { MOTIVO_SIN_TIEMPO, marcarOmitidas, repartirTurno } from '@/lib/perf/presupuesto-cron'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -51,6 +56,7 @@ export async function GET(req: NextRequest) {
     const ultima = await ultimasEjecucionesSiHaceFalta(sb, 'ghl-mensajes', listas.length, PRESUPUESTO_MS, MINIMO_MS)
     const { atender, omitidas } = repartirTurno(listas, PRESUPUESTO_MS, MINIMO_MS, ultima, Date.now())
     marcarOmitidas(porSubcuenta, omitidas)
+    await registrarOmitidasPorTiempo(sb, { provider: 'ghl', job: 'ghl-mensajes', omitidas, motivo: MOTIVO_SIN_TIEMPO })
     for (const { item: tn, cuota } of atender) {
       const { ghl: cfg, cuentas } = tn
       if (!cfg) continue

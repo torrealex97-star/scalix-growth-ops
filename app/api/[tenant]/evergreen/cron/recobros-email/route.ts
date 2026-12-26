@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { clienteServicio } from '@/lib/supabase/servicio'
+import { registrarOmitidasPorTiempo } from '@/lib/integrations/sync-runs'
 import { cliente } from '@/lib/recovery/servidor'
 import { enviarInformesPendientes } from '@/lib/recovery/correo'
-import { marcarOmitidas, repartirTurno } from '@/lib/perf/presupuesto-cron'
+import { MOTIVO_SIN_TIEMPO, marcarOmitidas, repartirTurno } from '@/lib/perf/presupuesto-cron'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -30,6 +31,12 @@ export async function GET(req: NextRequest) {
   // entre TODAS las subcuentas activas, al crecer el número ninguna llegaba a enviar.
   const { atender, omitidas } = repartirTurno(tenants || [], PRESUPUESTO_MS, MINIMO_MS, new Map(), Date.now())
   marcarOmitidas(perTenant, omitidas)
+  await registrarOmitidasPorTiempo(sb, {
+    provider: 'resend',
+    job: 'recobros-email',
+    omitidas,
+    motivo: MOTIVO_SIN_TIEMPO,
+  })
   for (const { item: tn } of atender) {
     try {
       perTenant[tn.slug] = await enviarInformesPendientes(cliente(), tn.id)

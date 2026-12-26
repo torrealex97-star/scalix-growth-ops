@@ -6,10 +6,11 @@ import { configsDeSubcuentas } from '@/lib/config'
 import {
   partirPorClaves,
   recordSyncRun,
+  registrarOmitidasPorTiempo,
   SyncBusyError,
   ultimasEjecucionesSiHaceFalta,
 } from '@/lib/integrations/sync-runs'
-import { marcarOmitidas, repartirTurno } from '@/lib/perf/presupuesto-cron'
+import { MOTIVO_SIN_TIEMPO, marcarOmitidas, repartirTurno } from '@/lib/perf/presupuesto-cron'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -58,6 +59,12 @@ export async function GET(req: NextRequest) {
     )
     const { atender, omitidas } = repartirTurno(conStripe, PRESUPUESTO_MS, MINIMO_MS, ultima, Date.now())
     marcarOmitidas(porSubcuenta, omitidas)
+    await registrarOmitidasPorTiempo(sb, {
+      provider: 'stripe',
+      job: 'stripe-payments',
+      omitidas,
+      motivo: MOTIVO_SIN_TIEMPO,
+    })
     for (const { item: tn, cuota } of atender) {
       const cfg = tn.cfg
       try {
