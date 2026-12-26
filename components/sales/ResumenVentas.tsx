@@ -70,7 +70,9 @@ export function VendidoEnPeriodo({
               <EjeY width={62} tickCount={4} tickFormatter={(v) => enEje(formatCurrency(Number(v)))} />
               <Globo
                 barras
-                formato={(v, _n, p) => `${formatCurrency(v)} · ${contar((p as PuntoVentas).ventas, unidad)}`}
+                formatoConPunto={(v, { punto }) =>
+                  `${formatCurrency(v)} · ${contar((punto as PuntoVentas).ventas, unidad)}`
+                }
                 etiqueta={(e) => (serie.porMes ? mesLargo(e) : formatDate(e))}
                 colores={{ [titulo]: COLOR.marca }}
               />

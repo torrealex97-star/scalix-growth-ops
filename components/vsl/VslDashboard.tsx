@@ -396,8 +396,8 @@ export function VslDashboard() {
                           />
                           <EjeY domain={[0, 100]} ticks={[0, 50, 100]} tickFormatter={(value) => `${value}%`} />
                           <Globo
-                            formato={(v, _n, p) =>
-                              `${v}% · ${formatNumber((p as { viewers: number }).viewers)} reproducciones`
+                            formatoConPunto={(v, { punto }) =>
+                              `${v}% · ${formatNumber((punto as { viewers: number }).viewers)} reproducciones`
                             }
                             etiqueta={(l) => `Min ${fmt(Number(l))}`}
                           />

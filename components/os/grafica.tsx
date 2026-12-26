@@ -79,12 +79,18 @@ type Entrada = {
 
 export function Globo({
   formato = (v) => formatNumber(v),
+  formatoConPunto,
   etiqueta,
   colores,
   barras = false,
 }: {
-  /** Recibe el valor, el nombre de la serie y el punto entero. */
-  formato?: (valor: number, nombre: string, punto: unknown) => string
+  /**
+   * Recibe SOLO el valor. Con un segundo argumento, `formatCurrency` tomaba el nombre de la serie por la moneda
+   * («Cobrado») y tumbaba la pantalla al pasar el ratón; los tipos no lo ven si la función llega por una variable.
+   */
+  formato?: (valor: number) => string
+  /** Cuando el texto depende de la serie o de otros datos del punto. Manda sobre `formato`. */
+  formatoConPunto?: (valor: number, contexto: { nombre: string; punto: unknown }) => string
   etiqueta?: (etiqueta: string, punto: unknown) => string
   /** Color de cada serie por su nombre, cuando el relleno es un degradado. */
   colores?: Record<string, string>
@@ -115,7 +121,9 @@ export function Globo({
                     <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: color }} aria-hidden />
                     <span className="text-muted-foreground">{nombre}</span>
                     <span className="ml-auto pl-3 font-semibold tabular-nums text-foreground">
-                      {formato(Number(p.value), nombre, p.payload)}
+                      {formatoConPunto
+                        ? formatoConPunto(Number(p.value), { nombre, punto: p.payload })
+                        : formato(Number(p.value))}
                     </span>
                   </li>
                 )

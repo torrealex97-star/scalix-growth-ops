@@ -38,18 +38,18 @@ fallo que ya ocurrió. **Cuando el dueño corrija algo visual, se añade aquí e
 
 ## 4. Qué pieza usar
 
-| Para                                  | Pieza                                                                                  |
-| ------------------------------------- | -------------------------------------------------------------------------------------- |
-| Lista de personas, ventas o casos     | `Tabla`, `FilaFicha`, `Persona`, `Estado`, `MenuFila` de `components/cobros/tabla.tsx` |
-| Lista con columnas propias            | `TablaLista` (`components/ui/tabla-movil.tsx`) o `<Table lista>`                       |
-| Cifras que se comparan entre columnas | `<table data-fija>`: en el móvil se desliza con la primera columna fija                |
-| Filtro por estado con recuento        | `Chips`                                                                                |
-| Periodo                               | `PeriodFilterBar`                                                                      |
-| Pestañas de sección                   | `RouteTabs`; dentro de una pantalla, `Tabs`                                            |
-| Acciones secundarias de una fila      | `MenuFila` (tres puntos); la principal, a la vista                                     |
-| Crear o editar algo corto             | `Dialog`. Ver el detalle sin perder la lista: `Sheet`                                  |
-| Menú o filtro que se abre             | `Popover` o `Select`; nunca al pasar el ratón                                          |
-| Gráfica                               | Recharts con `hsl(var(--brand-500) / alfa)`; anillos de 5 porciones como mucho         |
+| Para                                  | Pieza                                                                                                                      |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Lista de personas, ventas o casos     | `Tabla`, `FilaFicha`, `Persona`, `Estado`, `MenuFila` de `components/cobros/tabla.tsx`                                     |
+| Lista con columnas propias            | `TablaLista` (`components/ui/tabla-movil.tsx`) o `<Table lista>`                                                           |
+| Cifras que se comparan entre columnas | `<table data-fija>`: en el móvil se desliza con la primera columna fija                                                    |
+| Filtro por estado con recuento        | `Chips`                                                                                                                    |
+| Periodo                               | `PeriodFilterBar`                                                                                                          |
+| Pestañas de sección                   | `RouteTabs`; dentro de una pantalla, `Tabs`                                                                                |
+| Acciones secundarias de una fila      | `MenuFila` (tres puntos); la principal, a la vista                                                                         |
+| Crear o editar algo corto             | `Dialog`. Ver el detalle sin perder la lista: `Sheet`                                                                      |
+| Menú o filtro que se abre             | `Popover` o `Select`; nunca al pasar el ratón                                                                              |
+| Gráfica                               | Recharts con `hsl(var(--brand-500) / alfa)`; anillos de 5 porciones como mucho. Globo: `Globo`; se prueba pasando el ratón |
 
 ## 5. Móvil
 
