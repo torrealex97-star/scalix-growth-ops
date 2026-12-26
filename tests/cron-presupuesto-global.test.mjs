@@ -19,7 +19,6 @@ const cron = (nombre) => `app/api/[tenant]/evergreen/cron/${nombre}/route.ts`
 const RUTAS_CON_BUCLE = [
   'ai-insights',
   'ghl-mensajes',
-  'instagram',
   'meta',
   'meta-ads',
   'meta-daily',
@@ -41,6 +40,18 @@ test('toda ruta cron que recorre subcuentas reparte un presupuesto global anclad
     assert.match(src, /cuotaAgotada\(cuota\.deadlineMs, Date\.now\(\)\)/, `${nombre}: el corte no se declara`)
     assert.match(src, /omitida: true/, `${nombre}: una subcuenta sin cuota debe declararse omitida, no fallar`)
   }
+})
+
+test('instagram reparte solo entre quienes lo usan y nunca por debajo del mínimo útil', () => {
+  const src = leer(cron('instagram'))
+  assert.match(src, /cuantasCaben\(PRESUPUESTO_MS, MINIMO_MS, conInstagram\.length\)/)
+  assert.match(src, /crearPresupuestoCron\(PRESUPUESTO_MS, Date\.now\(\), caben\)/)
+  assert.doesNotMatch(src, /\(tenants \|\| \[\]\)\.length/, 'el número de subcuentas no recorta el tiempo')
+  assert.match(
+    src,
+    /r\.mediaPendientes > 0 && r\.mediaSynced === 0/,
+    'cero publicaciones por falta de tiempo no es «ok»'
+  )
 })
 
 test('las dos excepciones declaran su propio techo y no un deadline por subcuenta', () => {

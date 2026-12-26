@@ -7,6 +7,11 @@
 
 ---
 
+## Publicado 26-dic-2026 — Instagram vuelve a actualizarse cada noche
+
+- `[fix]` **Instagram** no actualizaba las publicaciones desde el 19-dic: el tiempo de la tarea se repartía entre todas las subcuentas, también las que no lo usan. Ahora solo entre las que lo tienen conectado, con tiempo suficiente y por turnos.
+- `[fix]` Una pasada que no guarda ninguna publicación por falta de tiempo ya no sale como correcta.
+
 ## Publicado 26-dic-2026 — Agendas por fechas y guía de uso
 
 - `[mejora]` **Agendas** abre con los últimos 30 días y lo futuro (1.039 → 176 citas). El histórico se carga al abrir Tabla, Análisis, Métricas o una semana anterior; si falla, se puede reintentar.

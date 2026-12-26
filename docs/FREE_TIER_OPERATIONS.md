@@ -369,6 +369,9 @@ cuando una señal relevante no pueda medirse.
 - **Crons multitenant:** el deadline es global por invocación y se reparte entre todos los trabajos;
   nunca se reinicia el presupuesto completo por tenant o proveedor. Un corte se declara y la siguiente
   ejecución continúa mediante upsert/cursor idempotente.
+- **El reparto cuenta solo a quien usa la integración y respeta un mínimo útil** (`cuantasCaben`, `porAntiguedad`). Dividir
+  entre todas las subcuentas dejó a Instagram con 7,5 s por cabeza y sin sincronizar del 19 al 26-dic. Cero filas por falta de
+  tiempo se registra como error, no como «ok».
 - **Mensual:** tamaño por tabla/bucket, top queries acumuladas, advisors, conexiones, egress, CPU e
   invocaciones Vercel, duración/errores de crons y número de deployments.
 - **Al 70% de un límite:** abrir acción concreta con responsable y tendencia; no esperar al corte.
