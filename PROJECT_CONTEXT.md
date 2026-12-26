@@ -416,6 +416,16 @@ Todo en el JSONB `ai_analysis` (sin DDL). Detalle, decisiones, verificación y c
 - **Medir cortes en el móvil:** `scrollWidth` del documento no basta: `<main>` tiene su propio desplazamiento y esconde
   botones fuera de la pantalla. Hay que mirar la posición de cada control.
 
+## 17b. GOTCHA de atribución de setter en citas (diciembre 2026)
+
+- **Una cita solo lleva setter si el lead reserva con el enlace personal del setter** (`utm_term` = `users.tracking_code`,
+  ver `resolveUserIdByTrackingCode`). Enlace genérico de Calendly, `utm_term` de anuncio o cookie de Meta, o cita creada a
+  mano por el setter ⇒ `setter_id` queda `null` y el setter «no ve» sus agendas. Antes de culpar al código, mirar en
+  `raw_payload.invitee.tracking` qué `utm_term` llegó.
+- **Arreglo operativo:** el setter manda siempre su enlace con `utm_term`. Las atrasadas se asignan en Agendas con el
+  filtro «Sin setter asignado» + casillas + barra «Asignar a setter» (`reassign-setter` acepta `appointmentIds`, máx. 100).
+  Reasignar setter cambia la atribución de comisiones: solo liderazgo.
+
 ## 18. GOTCHAS de IA y contenido (diciembre 2026)
 
 - **Ningún prompt lleva escrito un sector.** El negocio sale de `contextoParaIA` (`lib/app-settings.ts`): descripción de la
