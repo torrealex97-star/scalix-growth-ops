@@ -32,7 +32,7 @@ test('la lectura de asignaciones es tolerante a fallo y a tabla ausente', () => 
   assert.match(src, /if \(error\) return null/)
 })
 
-test('metaSafe pide las asignaciones antes de calcular las etapas Meta', () => {
-  assert.match(src, /const ids = await campanasAsignadas\(sb, tenantId, family\)/)
+test('metaSafe pide las asignaciones antes de calcular las etapas Meta; las campañas de la configuración mandan', () => {
+  assert.match(src, /const ids = campanas \?\? \(await campanasAsignadas\(sb, tenantId, family\)\)/)
   assert.match(src, /metaStages\(sb, tenantId, range, ids(, cuentasAds)?\)/)
 })

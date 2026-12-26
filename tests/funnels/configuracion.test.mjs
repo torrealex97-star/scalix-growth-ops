@@ -1,0 +1,126 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+import {
+  CATALOG_BY_KEY,
+  STAGE_CATALOG,
+  defaultStageKeys,
+  parseFunnelsConfig,
+  resolveFunnelDef,
+  stagesDeClaves,
+} from '../../lib/funnels/config.ts'
+import { computeFunnel } from '../../lib/funnels/compute.ts'
+
+const root = dirname(dirname(dirname(fileURLToPath(import.meta.url))))
+const read = (p) => readFileSync(join(root, p), 'utf8')
+const ok = (value, source = 'crm') => ({ value, status: 'ok', source, lastSync: null })
+
+test('los pasos por defecto salen de los SOPs y todas las claves existen en el catálogo', () => {
+  for (const family of ['vsl', 'webinar', 'profile', 'web_seo']) {
+    const keys = defaultStageKeys(family)
+    assert.ok(keys.length > 0, `${family} sin pasos`)
+    for (const k of keys) assert.ok(CATALOG_BY_KEY.has(k), `${family}: ${k} no está en el catálogo`)
+  }
+  // El catálogo solo ofrece fuentes con cálculo real; nada de métricas inventadas.
+  const fuentes = new Set(STAGE_CATALOG.map((s) => s.source))
+  for (const f of ['meta', 'vsl', 'vsl_app', 'crm', 'ga4']) assert.ok(fuentes.has(f), `falta la fuente ${f}`)
+  assert.ok(
+    STAGE_CATALOG.every((s) => s.label && s.sop),
+    'cada paso debe explicar qué mide y de qué SOP sale'
+  )
+})
+
+test('la configuración valida pasos, campañas y vídeo; rechaza lo que no existe', () => {
+  const bueno = parseFunnelsConfig({
+    vsl: {
+      stages: ['meta:impresiones', 'vsl_app:vsl_plays', 'crm:agendas', 'crm:cierres'],
+      campaigns: ['11111111-1111-1111-1111-111111111111'],
+      vslVideoId: '22222222-2222-2222-2222-222222222222',
+    },
+  })
+  assert.ok('config' in bueno)
+  assert.deepEqual(bueno.config.vsl?.stages, ['meta:impresiones', 'vsl_app:vsl_plays', 'crm:agendas', 'crm:cierres'])
+  assert.deepEqual(parseFunnelsConfig(''), { config: {} })
+  assert.ok('error' in parseFunnelsConfig({ vsl: { stages: ['inventada:metrica'] } }))
+  assert.ok('error' in parseFunnelsConfig({ vsl: { campaigns: ['x y'] } }))
+  assert.ok('error' in parseFunnelsConfig({ vsl: { vslVideoId: 'no-es-uuid' } }))
+  assert.ok('error' in parseFunnelsConfig('lo que no es json'))
+  // Una familia desconocida no se guarda ni rompe la lectura.
+  assert.deepEqual(parseFunnelsConfig({ familia_rara: { stages: [] } }), { config: {} })
+})
+
+test('los pasos configurados cambian el orden y el cálculo del funnel', () => {
+  const def = resolveFunnelDef('vsl', { stages: ['vsl_app:vsl_plays', 'crm:agendas', 'crm:cierres'] })
+  assert.deepEqual(
+    def.stages.map((s) => s.id),
+    ['vsl_plays', 'agendas', 'cierres']
+  )
+  const r = computeFunnel({
+    family: 'vsl',
+    stages: def.stages,
+    label: def.label,
+    counts: {
+      vsl_plays: ok(120, 'vsl_app'),
+      agendas: ok(30),
+      cierres: ok(6),
+      impresiones: ok(9999, 'meta'),
+    },
+  })
+  assert.deepEqual(
+    r.stages.map((s) => s.stage.id),
+    ['vsl_plays', 'agendas', 'cierres']
+  )
+  const agendas = r.stages.find((s) => s.stage.id === 'agendas')
+  // Eventos (VSL) y personas (CRM) no se dividen: la tasa queda bloqueada, no inventada.
+  assert.equal(agendas.conversionFromPrevious, null)
+  assert.equal(agendas.blockedBy, 'unidades_incompatibles')
+  const cierres = r.stages.find((s) => s.stage.id === 'cierres')
+  assert.equal(cierres.conversionFromPrevious, 20)
+  // Sin configuración se mantienen los pasos de la familia.
+  assert.equal(stagesDeClaves(undefined, 'vsl').length, 7)
+})
+
+test('el funnel lee la configuración de la subcuenta y la usa para pasos, campañas y VSL', () => {
+  const route = read('app/api/[tenant]/evergreen/funnels/route.ts')
+  assert.match(route, /getTenantConfig\(session\.tenantId\)/)
+  assert.match(route, /parseFunnelsConfig\(cfg\[FUNNELS_CONFIG_KEY\]/)
+  assert.match(route, /resolveFunnelDef\(family, familyCfg\)/)
+  assert.match(route, /stages: def\.stages/)
+  assert.match(route, /campaignIds: familyCfg\?\.campaigns/)
+  assert.match(route, /vslVideoId: familyCfg\?\.vslVideoId/)
+  // El cálculo recibe los pasos configurados, no los fijos de la familia.
+  assert.match(route, /computeFunnel\(\{ family, stages: def\.stages/)
+})
+
+test('las campañas concretas filtran Meta y CRM; el VSL de la app cuenta vsl_sessions', () => {
+  const q = read('lib/funnels/queries.ts')
+  assert.match(q, /const ids = campanas \?\? \(await campanasAsignadas\(sb, tenantId, family\)\)/)
+  assert.match(q, /contacts\.rows\.filter\(\(c\) => c\.campaign_id !== null && campaignIds\.includes/)
+  assert.match(q, /opts\.vslVideoId/)
+  assert.match(q, /restUrl\.searchParams\.set\('video_id', `eq\.\$\{videoId\}`\)/)
+  assert.match(q, /stage\.source === 'vsl_app'/)
+  assert.match(q, /countVslSessions\(sb, tenantId, 'created_at', range, undefined, videoId\)/)
+})
+
+test('configurar funnels es solo de admin o dirección y guarda por subcuenta comprobando filas', () => {
+  const route = read('app/api/[tenant]/evergreen/funnels/config/route.ts')
+  assert.match(route, /requirePantalla\(tenant, '\/funnels'\)/)
+  assert.match(route, /role === 'admin' \|\| session\.role === 'director'/)
+  assert.match(route, /status: 403/)
+  assert.match(route, /parseFunnelsConfig/)
+  assert.match(route, /onConflict: 'tenant_id,key'/)
+  assert.match(route, /\.select\('key'\)/)
+  assert.match(route, /0 filas afectadas/)
+  // La pantalla ofrece elegir pasos, fuentes, VSL de la app y campañas.
+  const page = read('app/[tenant]/funnels/config/page.tsx')
+  for (const texto of [
+    'Pasos del funnel',
+    'Añadir pasos por fuente de datos',
+    'VSL de la propia app',
+    'Campañas específicas',
+  ])
+    assert.ok(page.includes(texto), `falta la sección «${texto}»`)
+  assert.ok(read('app/[tenant]/funnels/page.tsx').includes('/funnels/config'))
+})

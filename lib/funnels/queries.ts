@@ -12,7 +12,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { fetchAllRows } from '@/lib/supabase/paginate'
 import { buildPeriodFunnel } from '@/lib/metrics/period-funnel'
 import { metodoDePlan } from '@/lib/metrics/agregados'
-import { type FunnelFamily, stagesOf } from '@/lib/funnels/definitions'
+import { type FunnelFamily, type StageDef, stagesOf } from '@/lib/funnels/definitions'
 import { type EventMap, namesFor } from '@/lib/funnels/event-map'
 import { errorFuente, fromCount, isUsable, noConfigurada, type MetricValue } from '@/lib/funnels/types'
 
@@ -61,7 +61,7 @@ async function countRows(
 // ── Etapas del CRM: son las únicas deterministas hoy ────────────────────────
 // (contacts, appointments y sales existen, tienen tenant_id y fechas fiables)
 
-async function crmStages(sb: SupabaseClient, tenantId: string, range: DateRange) {
+async function crmStages(sb: SupabaseClient, tenantId: string, range: DateRange, campaignIds: string[] | null = null) {
   const [contacts, appointments, sales] = await Promise.all([
     fetchAllRows(() =>
       sb
@@ -90,10 +90,25 @@ async function crmStages(sb: SupabaseClient, tenantId: string, range: DateRange)
   if ([contacts, appointments, sales].some((r) => r.error || r.truncated)) {
     throw new Error('No se pudo leer la población completa del CRM')
   }
+  // Campañas concretas elegidas en la configuración del funnel: acota la población del CRM a los
+  // contactos de esas campañas (y sus citas y ventas). Sin selección, la población es toda.
+  const contactos =
+    campaignIds && campaignIds.length > 0
+      ? contacts.rows.filter((c) => c.campaign_id !== null && campaignIds.includes(String(c.campaign_id)))
+      : contacts.rows
+  const idsContactos = new Set(contactos.map((c) => c.id))
+  const citas =
+    campaignIds && campaignIds.length > 0
+      ? appointments.rows.filter((a) => a.contact_id !== null && idsContactos.has(String(a.contact_id)))
+      : appointments.rows
+  const ventas =
+    campaignIds && campaignIds.length > 0
+      ? sales.rows.filter((s) => s.contact_id !== null && idsContactos.has(String(s.contact_id)))
+      : sales.rows
   const result = buildPeriodFunnel(
-    contacts.rows,
-    appointments.rows,
-    sales.rows.map((s) => ({ ...s, payment_plan_method: metodoDePlan(s) })),
+    contactos,
+    citas,
+    ventas.map((s) => ({ ...s, payment_plan_method: metodoDePlan(s) })),
     true,
     {
       from: new Date(range.from.length === 10 ? `${range.from}T00:00:00Z` : range.from),
@@ -111,9 +126,9 @@ async function crmStages(sb: SupabaseClient, tenantId: string, range: DateRange)
     if (a.contact_id && esOrigenAnuncio({ utmSource: a.utm_source, utmMedium: a.utm_medium })) idsAds.add(a.contact_id)
   }
   const deAds = buildPeriodFunnel(
-    contacts.rows.filter((c) => idsAds.has(c.id)),
-    appointments.rows.filter((a) => a.contact_id && idsAds.has(a.contact_id)),
-    sales.rows
+    contactos.filter((c) => idsAds.has(c.id)),
+    citas.filter((a) => a.contact_id && idsAds.has(a.contact_id)),
+    ventas
       .filter((s) => s.contact_id && idsAds.has(s.contact_id))
       .map((s) => ({ ...s, payment_plan_method: metodoDePlan(s) })),
     true,
@@ -130,7 +145,7 @@ async function crmStages(sb: SupabaseClient, tenantId: string, range: DateRange)
     cierres: deAds.cierres,
   }
   const activity = (value: number): MetricValue => ({ ...fromCount(value, 'crm'), periodActivity: true })
-  const cohorte = cohorteDeLeads(contacts.rows, appointments.rows, sales.rows, {
+  const cohorte = cohorteDeLeads(contactos, citas, ventas, {
     from: new Date(range.from.length === 10 ? `${range.from}T00:00:00Z` : range.from),
     to: new Date(range.to.length === 10 ? `${range.to}T23:59:59.999Z` : range.to),
   })
@@ -328,7 +343,9 @@ export async function loadFunnelCounts(
   // de tracking siguen saliendo como 'no_configurada', que es la verdad.
   eventMap: EventMap = {},
   // Cuentas de ads seleccionadas en Integraciones (vacío = todas, el convenio de la app).
-  cuentasAds: string[] = []
+  cuentasAds: string[] = [],
+  // Configuración del funnel de la subcuenta: pasos elegidos, campañas concretas y vídeo VSL.
+  opts: { stages?: StageDef[]; campaignIds?: string[] | null; vslVideoId?: string | null } = {}
 ): Promise<{
   counts: Record<string, MetricValue>
   inversion: number | null
@@ -337,10 +354,12 @@ export async function loadFunnelCounts(
   /** Denominadores SOLO-ADS por etapa del CRM para el coste unitario (null = no calculable). */
   denominadoresCoste: Record<string, number | null>
 }> {
-  const stages = stagesOf(family)
+  const stages = opts.stages && opts.stages.length > 0 ? opts.stages : stagesOf(family)
+  const campanas = opts.campaignIds && opts.campaignIds.length > 0 ? opts.campaignIds : null
   const needsCrm = stages.some((s) => s.source === 'crm')
   const needsMeta = stages.some((s) => s.source === 'meta')
   const needsGa4 = stages.some((s) => s.source === 'ga4')
+  const needsVslApp = stages.some((s) => s.source === 'vsl_app')
 
   // Cada fuente se envuelve individualmente: si Meta falla, CRM y GA4 siguen disponibles.
   // Antes, un throw en cualquiera de las tres causaba Promise.all rechazado → 500 en el endpoint
@@ -349,7 +368,7 @@ export async function loadFunnelCounts(
   const crmSafe = async () => {
     if (!needsCrm) return null
     try {
-      return await crmStages(sb, tenantId, range)
+      return await crmStages(sb, tenantId, range, campanas)
     } catch (e) {
       return { error: e instanceof Error ? e.message : 'Error al leer CRM' } as const
     }
@@ -357,7 +376,8 @@ export async function loadFunnelCounts(
   const metaSafe = async () => {
     if (!needsMeta) return null
     try {
-      const ids = await campanasAsignadas(sb, tenantId, family)
+      // Campañas concretas elegidas en la configuración mandan sobre la asignación por familia.
+      const ids = campanas ?? (await campanasAsignadas(sb, tenantId, family))
       return await metaStages(sb, tenantId, range, ids, cuentasAds)
     } catch (e) {
       return { error: e instanceof Error ? e.message : 'Error al leer Meta' } as const
@@ -371,7 +391,20 @@ export async function loadFunnelCounts(
       return { error: e instanceof Error ? e.message : 'Error al leer GA4' } as const
     }
   }
-  const [crm, meta, ga4] = await Promise.all([crmSafe(), metaSafe(), ga4Safe()])
+  const vslAppSafe = async () => {
+    if (!needsVslApp) return null
+    try {
+      const videoId = opts.vslVideoId ?? null
+      const [plays, registros] = await Promise.all([
+        countVslSessions(sb, tenantId, 'created_at', range, undefined, videoId),
+        countVslSessions(sb, tenantId, 'updated_at', range, { column: 'lead_email' }, videoId),
+      ])
+      return { plays, registros }
+    } catch (e) {
+      return { error: e instanceof Error ? e.message : 'Error al leer el VSL de la app' } as const
+    }
+  }
+  const [crm, meta, ga4, vslApp] = await Promise.all([crmSafe(), metaSafe(), ga4Safe(), vslAppSafe()])
 
   // Helpers: los wrappers devuelven { error } cuando fallan. El loop necesita distinguir
   // entre "no se pidió" (null), "falló" ({ error }) y "funcionó" (objeto con leads/agendas/...).
@@ -387,6 +420,7 @@ export async function loadFunnelCounts(
     cierres: MetricValue
   }
   type Ga4Stages = { sesiones: MetricValue }
+  type VslAppStages = { plays: MetricValue; registros: MetricValue }
   type MetaStages = {
     impresiones: MetricValue
     clics: MetricValue
@@ -444,6 +478,19 @@ export async function loadFunnelCounts(
           )
       } else {
         counts[stage.id] = noConfigurada('meta', 'Meta no solicitado para esta familia.')
+      }
+      continue
+    }
+    if (stage.source === 'vsl_app') {
+      if (isSourceError(vslApp)) {
+        counts[stage.id] = errorFuente('vsl_app', vslApp.error)
+      } else if (vslApp) {
+        const v = vslApp as unknown as VslAppStages
+        if (stage.id === 'vsl_plays') counts[stage.id] = v.plays
+        else if (stage.id === 'vsl_registros') counts[stage.id] = v.registros
+        else counts[stage.id] = noConfigurada('vsl_app', `El VSL de la app no aporta "${stage.label}".`)
+      } else {
+        counts[stage.id] = noConfigurada('vsl_app', 'VSL de la app no solicitado para esta familia.')
       }
       continue
     }
@@ -522,7 +569,8 @@ async function countVslSessions(
   tenantId: string,
   dateColumn: string,
   range: DateRange,
-  extra?: { column: string }
+  extra?: { column: string },
+  videoId?: string | null
 ): Promise<MetricValue> {
   try {
     // El builder de supabase-js con nombres de columna dinámicos satura la inferencia (TS2589).
@@ -544,6 +592,8 @@ async function countVslSessions(
     // El filtro de no-nulo sobre la columna de fecha se retira por redundante: una fila con fecha
     // nula no puede satisfacer el gte/lte de arriba.
     if (extra) restUrl.searchParams.append(extra.column, 'not.is.null')
+    // Vídeo VSL concreto elegido en la configuración del funnel.
+    if (videoId) restUrl.searchParams.set('video_id', `eq.${videoId}`)
     restUrl.searchParams.set('limit', '0')
     const res = await fetch(restUrl, {
       headers: {
