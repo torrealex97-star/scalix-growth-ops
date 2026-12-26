@@ -2103,7 +2103,6 @@ export default function AppointmentsPage() {
               <Button
                 onClick={handleBulkAssign}
                 disabled={bulkSaving || !bulkSetterId || selectedVisible.length > MAX_REASIGNACION_MASIVA}
-                className="bg-brand-600 hover:bg-brand-500"
               >
                 {bulkSaving ? 'Asignando…' : 'Asignar'}
               </Button>
