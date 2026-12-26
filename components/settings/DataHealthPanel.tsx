@@ -54,7 +54,8 @@ type SaludConector = {
   } | null
   incidencia: { mensaje: string; codigo: string | null; seReintentaSolo: boolean; job: string; cuando: string } | null
   cursor: { soportado: boolean; motivo: string }
-  estado: 'al_dia' | 'en_curso' | 'fallando' | 'sin_credenciales' | 'nunca_ejecutada'
+  estado: 'al_dia' | 'en_curso' | 'fallando' | 'sin_credenciales' | 'nunca_ejecutada' | 'atrasado' | 'sin_filas'
+  aviso?: string | null
 }
 
 type OperationalHealth = {
@@ -118,6 +119,8 @@ const ESTADO_CONECTOR: Record<SaludConector['estado'], { texto: string; tono: To
   // "Sin configurar" NO es un fallo: es una integración que esta subcuenta no usa.
   sin_credenciales: { texto: 'Sin configurar', tono: 'gris' },
   nunca_ejecutada: { texto: 'Nunca ha traído datos', tono: 'ambar' },
+  atrasado: { texto: 'Sin ejecutar', tono: 'ambar' },
+  sin_filas: { texto: 'Sin datos nuevos', tono: 'ambar' },
 }
 
 const ESTADO_FUENTE: Record<OperationalHealth['sources'][number]['status'], { texto: string; tono: Tono }> = {
@@ -145,6 +148,7 @@ function FilaConector({ conector }: { conector: SaludConector }) {
             Trae datos cada cierto tiempo, pero no al momento: falta {conector.webhook.faltan.join(', ')}.
           </p>
         )}
+        {conector.aviso && <p className="mt-0.5 text-xs text-amber-400">{conector.aviso}</p>}
         {incidencia && (
           <>
             <p className="mt-0.5 text-xs text-red-400">{incidencia.mensaje}</p>

@@ -11,7 +11,7 @@ import { CONECTORES, pendientesDeMigrar } from '@/lib/conectores/registro'
 import { saludDeConector } from '@/lib/data-health/conectores'
 import { saludWebhook, type ProveedorWebhook, type SaludWebhook } from '@/lib/data-health/webhooks'
 import { eventosStripe, ultimoEventoEnAudit, type ActaAudit, type RawStripe } from '@/lib/webhooks/entrantes'
-import { lastRunsByJob } from '@/lib/integrations/sync-runs'
+import { historialPorJob, lastRunsByJob } from '@/lib/integrations/sync-runs'
 import { cuentaComoVenta } from '@/lib/analytics'
 import { metodoDePlan } from '@/lib/metrics/agregados'
 import { leerHasta, leerTodas } from '@/lib/supabase/paginate'
@@ -209,6 +209,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ ten
     // bueno y parece sana; esto dice si la tubería sigue abierta. Si el historial no se puede leer,
     // la respuesta falla: pintar «nunca ejecutada» sería un cero inventado.
     const ejecuciones = await lastRunsByJob(sb, auth.tenantId)
+    // Dos pasadas reales por job: «ok» con cero filas dos días seguidos es un aviso, no un «al día».
+    const historial = await historialPorJob(sb, auth.tenantId)
     // Solo NOMBRES de claves: de la configuración no sale ni un valor hacia la pantalla.
     const clavesConfiguradas = new Set(
       Object.entries(cfg)
@@ -216,7 +218,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ ten
         .map(([k]) => k)
     )
     const conectores = CONECTORES.filter((c) => c.manifest.provider !== 'plantilla').map((c) =>
-      saludDeConector(c.manifest, { clavesConfiguradas, ejecuciones })
+      saludDeConector(c.manifest, { clavesConfiguradas, ejecuciones, historial, ahora: Date.now() })
     )
 
     // SALUD DE LOS WEBHOOKS ENTRANTES (la mitad que ESPERA datos): la evidencia de recepción real de

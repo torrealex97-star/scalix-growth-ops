@@ -1,12 +1,23 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { clienteServicio } from '@/lib/supabase/servicio'
 import { syncStripeCustomers } from '@/lib/finance/stripeCustomers'
-import { getTenantConfigWithFallback } from '@/lib/config'
-import { recordSyncRun, SyncBusyError } from '@/lib/integrations/sync-runs'
-import { crearPresupuestoCron, cuotaAgotada } from '@/lib/perf/presupuesto-cron'
+import { configsDeSubcuentas } from '@/lib/config'
+import {
+  partirPorClaves,
+  recordSyncRun,
+  registrarOmitidasPorTiempo,
+  SyncBusyError,
+  ultimasEjecucionesSiHaceFalta,
+} from '@/lib/integrations/sync-runs'
+import { MOTIVO_SIN_TIEMPO, marcarOmitidas, repartirTurno } from '@/lib/perf/presupuesto-cron'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
+
+const PRESUPUESTO_MS = 45_000
+/** Con menos no da tiempo a paginar la base de clientes de una subcuenta. */
+const MINIMO_MS = 15_000
+const CLAVES = ['STRIPE_SECRET_KEY']
 
 // Cron de la base de clientes de Stripe. Mismo patrón que los demás: un GET global protegido por
 // CRON_SECRET que recorre TODAS las subcuentas activas, porque Vercel Cron pega a una URL estática.
@@ -34,29 +45,33 @@ export async function GET(req: NextRequest) {
     if (tenantsErr) throw new Error(tenantsErr.message)
 
     const porSubcuenta: Record<string, unknown> = {}
-    // Presupuesto global del run (ver lib/perf/presupuesto-cron): la sync de clientes pagina la API
-    // de Stripe por subcuenta y el bucle no tenía techo propio.
-    const presupuesto = crearPresupuestoCron(45_000, Date.now(), (tenants || []).length)
-    let indice = -1
-    for (const tn of tenants || []) {
-      indice++
-      const cuota = presupuesto.cuotas[indice]
-      if (!cuota || cuotaAgotada(cuota.deadlineMs, Date.now())) {
-        porSubcuenta[tn.slug] = {
-          omitida: true,
-          motivo: 'Presupuesto global del cron agotado: la siguiente pasada continúa',
-        }
-        continue
-      }
-      // Config EXPLÍCITA por subcuenta: la clave de Stripe de una no puede acabar sincronizando la
-      // cuenta de otra, que es lo que pasaba cuando la config viajaba por process.env.
-      const cfg = await getTenantConfigWithFallback(tn.id, true)
-      if (!cfg.STRIPE_SECRET_KEY) {
-        // Sin clave no es un fallo: esa subcuenta simplemente no usa Stripe. Decirlo no es lo mismo
-        // que registrar un error.
-        porSubcuenta[tn.slug] = { omitida: true, motivo: 'Stripe no está configurado en esta subcuenta' }
-        continue
-      }
+    // El tiempo se reparte solo entre las subcuentas que usan Stripe, con un mínimo útil y por
+    // turnos (ver lib/perf/presupuesto-cron): repartido entre TODAS, al crecer el número ninguna
+    // llegaba a sincronizar. Config EXPLÍCITA por subcuenta: la clave de Stripe de una no puede
+    // acabar sincronizando la cuenta de otra, que es lo que pasaba cuando la config viajaba por
+    // process.env.
+    const preparadas = await configsDeSubcuentas(tenants || [])
+    const { conClaves: conStripe, sinClaves } = partirPorClaves(preparadas, CLAVES)
+    // Sin clave no es un fallo: esa subcuenta simplemente no usa Stripe. Decirlo no es lo mismo
+    // que registrar un error.
+    marcarOmitidas(porSubcuenta, sinClaves, 'Stripe no está configurado en esta subcuenta')
+    const ultima = await ultimasEjecucionesSiHaceFalta(
+      sb,
+      'stripe-customers',
+      conStripe.length,
+      PRESUPUESTO_MS,
+      MINIMO_MS
+    )
+    const { atender, omitidas } = repartirTurno(conStripe, PRESUPUESTO_MS, MINIMO_MS, ultima, Date.now())
+    marcarOmitidas(porSubcuenta, omitidas)
+    await registrarOmitidasPorTiempo(sb, {
+      provider: 'stripe',
+      job: 'stripe-customers',
+      omitidas,
+      motivo: MOTIVO_SIN_TIEMPO,
+    })
+    for (const { item: tn } of atender) {
+      const cfg = tn.cfg
       try {
         porSubcuenta[tn.slug] = await recordSyncRun(
           sb,

@@ -69,7 +69,7 @@ test('el cron de Stripe existe, está protegido y NO está programado todavía',
   assert.match(ruta, /auth !== `Bearer \$\{process\.env\.CRON_SECRET\}`/)
   assert.match(ruta, /from\('tenants'\)[\s\S]{0,80}eq\('status', 'active'\)/)
   // Config explícita por subcuenta: la clave de Stripe de una no puede sincronizar la cuenta de otra.
-  assert.match(ruta, /getTenantConfigWithFallback\(tn\.id, true\)/)
+  assert.match(ruta, /configsDeSubcuentas\(|getTenantConfigWithFallback\(tn\.id, true\)/)
   // Una lista truncada NO se guarda como éxito.
   assert.match(ruta, /r\.truncated\s*\n?\s*\?/)
 

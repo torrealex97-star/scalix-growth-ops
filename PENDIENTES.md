@@ -68,12 +68,22 @@ Medido el 26-dic-2026. Las cifras son el punto de partida: vuelve a medir antes 
 
 Caso real: Instagram estuvo del 19 al 26-dic sin actualizar publicaciones y ningún panel avisó. Corregido solo ahí.
 
-- [ ] **Los otros crons que reparten tiempo entre subcuentas** (`crearPresupuestoCron(…, tenants.length)`: Meta ×3, Stripe
-      ×2, seQura, IA, mensajes de GoHighLevel, recobros ×2, YouTube, conversaciones ×2, recordatorios, mensual). Con 6 subcuentas tocan
-      7,5 s a cada una; con 20, 2 s. Repartir solo entre quienes usan la integración, con mínimo útil y turno rotatorio:
-      `cuantasCaben` y `porAntiguedad` ya existen. **Aceptación:** prueba con 1, 6 y 50 subcuentas; ninguna se queda sin turno.
-- [ ] **Salud de datos avisa de lo que no ha corrido**, no solo de lo que falló: sin ejecución en 36 h o «ok» con cero
-      filas dos días seguidos. Una omisión por falta de tiempo deja registro.
+- [x] **Los otros crons que reparten tiempo entre subcuentas** (26-dic, Buffy, rama `fix/crons-turno-por-integracion`): los 15
+      crons (`meta`, `meta-daily`, `meta-ads`, `stripe-customers`, `stripe-payments`, `sequra-morosos`, `ghl-mensajes`,
+      `recobros-api`, `recobros-email`, `youtube-backfill`, `ai-insights`, `conversaciones-automatizaciones`,
+      `conversaciones-analisis`, `reminders`, `monthly`) usan `repartirTurno` (mínimo útil + turno por antigüedad y, sin
+      historial, rotación diaria). Los de integración filtran antes por sus credenciales (`clavesQueFaltan`, `cfgDesdeEnv`,
+      `apiActiva`, `getInstagramConfig`): las demás se declaran omitidas sin gastar turno. Antes: 6 subcuentas = 7,5 s cada una;
+      ahora con presupuesto 45 s y mínimo 10–15 s caben 3 con ≥15 s y las demás van primeras en la pasada siguiente.
+      Prueba de comportamiento en `tests/perf-presupuesto-cron.test.mjs` con 1, 6 y 50 subcuentas (ninguna se queda sin turno).
+      Queda sin comprobar en producción (no hay ejecución real de estos crons desde el cambio).
+- [x] **Salud de datos avisa de lo que no ha corrido** (26-dic, Buffy, rama `fix/crons-turno-por-integracion`):
+      `saludDeConector` añade los estados `atrasado` (más de 36 h sin ejecución) y `sin_filas` («ok» con cero
+      filas en dos días seguidos, con `historialPorJob`), ambos con un `aviso` visible en la tabla. La omisión por
+      falta de tiempo se registra en `integration_sync_runs` con estado `omitida` (`registrarOmitidasPorTiempo`,
+      mejor esfuerzo), que las lecturas de última pasada y de turno ignoran. **Falta aplicar la migración
+      `20261226120000_sync_runs_omitida.sql`** (amplía el CHECK de `status`); hasta entonces la escritura de la
+      omisión falla con un aviso en logs y el cron sigue igual.
 - [ ] Unos 570 `catch` vacíos o que se tragan el error en `app`, `lib` y `components`. Clasificar: cuál oculta un dato que falta o un guardado
       perdido. Arreglar esos; los inocuos, con una línea que diga por qué.
 - [ ] Sentry no recibe algunos errores del navegador: el del 26-dic en Resumen financiero enseñó referencia, pero no llegó

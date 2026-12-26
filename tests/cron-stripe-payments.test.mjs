@@ -34,7 +34,11 @@ test('el cron stripe-payments existe y se autentica con CRON_SECRET', () => {
 test('el cron recorre subcuentas con su config explícita y deja registro de la ejecución', () => {
   const code = sinComentarios(read(ROUTE))
   assert.match(code, /from\('tenants'\)\.select\('id, slug'\)\.eq\('status', 'active'\)/)
-  assert.match(code, /getTenantConfigWithFallback\(tn\.id/, 'la config de la subcuenta se lee, no se hereda')
+  assert.match(
+    code,
+    /configsDeSubcuentas\(|getTenantConfigWithFallback\(tn\.id/,
+    'la config de la subcuenta se lee, no se hereda'
+  )
   assert.doesNotMatch(code, /ensureConfig\(/, 'prohibido volcar credenciales en process.env')
   assert.match(
     code,
@@ -47,7 +51,7 @@ test('el cron recorre subcuentas con su config explícita y deja registro de la 
 
 test('el cron omite sin error las subcuentas sin Stripe y no inventa tenants', () => {
   const code = sinComentarios(read(ROUTE))
-  assert.match(code, /omitida: true/, 'sin clave no es un fallo: es una omisión declarada')
+  assert.match(code, /marcarOmitidas\(/, 'sin clave no es un fallo: es una omisión declarada')
   assert.doesNotMatch(code, /\.neq\(|\.or\(/, 'no filtros raros: solo status=active')
 })
 

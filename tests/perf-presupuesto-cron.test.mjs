@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { crearPresupuestoCron, cuantasCaben, cuotaAgotada, porAntiguedad } from '../lib/perf/presupuesto-cron.ts'
+import {
+  crearPresupuestoCron,
+  cuantasCaben,
+  cuotaAgotada,
+  marcarOmitidas,
+  MOTIVO_SIN_TIEMPO,
+  porAntiguedad,
+  repartirTurno,
+} from '../lib/perf/presupuesto-cron.ts'
 
 test('reparte el presupuesto global anclado: la suma de cuotas cabe en el presupuesto', () => {
   const now = 1_000_000
@@ -82,6 +90,63 @@ test('con muchas subcuentas se atienden las que caben con tiempo útil, no todas
   assert.equal(cuantasCaben(45_000, 22_000, 0), 0)
   for (const c of crearPresupuestoCron(45_000, 0, cuantasCaben(45_000, 22_000, 40)).cuotas)
     assert.ok(c.cuotaMs >= 22_000)
+})
+
+test('repartirTurno: con 1, 6 y 50 subcuentas todas reciben turno y por encima del mínimo útil', () => {
+  const DIA = 24 * 60 * 60 * 1000
+  const base = Date.UTC(2026, 11, 26)
+  for (const n of [1, 6, 50]) {
+    const items = Array.from({ length: n }, (_, i) => ({ id: `t${String(i).padStart(3, '0')}` }))
+    const atendidas = new Set()
+    const ultima = new Map()
+    for (let d = 0; d < Math.ceil(n / 3) + 2; d++) {
+      const r = repartirTurno(items, 45_000, 15_000, ultima, base + d * DIA)
+      assert.equal(r.atender.length + r.omitidas.length, n, 'nadie se pierde del reparto')
+      assert.ok(r.atender.length >= 1, 'al menos una por pasada')
+      for (const { item, cuota } of r.atender) {
+        assert.ok(cuota.cuotaMs >= 15_000, `con ${n} subcuentas la cuota ${cuota.cuotaMs} baja del mínimo útil`)
+        assert.ok(cuota.deadlineMs <= base + d * DIA + 45_000, 'el turno cabe en el presupuesto global')
+        atendidas.add(item.id)
+        ultima.set(item.id, new Date(base + d * DIA).toISOString())
+      }
+    }
+    assert.equal(atendidas.size, n, `con ${n} subcuentas ninguna puede quedarse sin turno`)
+  }
+})
+
+test('repartirTurno: primero las que llevan más tiempo sin hacerse, y una sin historial va delante', () => {
+  const items = [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'nueva' }]
+  const ultima = new Map([
+    ['a', '2026-12-25T10:00:00Z'],
+    ['b', '2026-12-20T10:00:00Z'],
+    ['c', '2026-12-24T10:00:00Z'],
+  ])
+  const r = repartirTurno(items, 45_000, 20_000, ultima, Date.UTC(2026, 11, 26))
+  assert.equal(r.atender.length, 2)
+  assert.equal(r.atender[0].item.id, 'nueva')
+  assert.equal(r.atender[1].item.id, 'b')
+  assert.deepEqual(
+    r.omitidas.map((x) => x.id),
+    ['c', 'a']
+  )
+})
+
+test('repartirTurno: con 6 subcuentas un turno de 2 no atiende a las mismas cada día aunque no haya historial', () => {
+  const items = Array.from({ length: 6 }, (_, i) => ({ id: `s${i}` }))
+  const DIA = 24 * 60 * 60 * 1000
+  const turnos = new Set()
+  for (let d = 0; d < 4; d++)
+    for (const { item } of repartirTurno(items, 45_000, 20_000, new Map(), Date.UTC(2026, 11, 26) + d * DIA).atender)
+      turnos.add(item.id)
+  assert.equal(turnos.size, 6)
+})
+
+test('marcarOmitidas declara la omisión con el motivo por defecto o el específico', () => {
+  const destino = {}
+  marcarOmitidas(destino, [{ slug: 'a' }])
+  marcarOmitidas(destino, [{ slug: 'b' }], 'Sin configurar')
+  assert.deepEqual(destino.a, { omitida: true, motivo: MOTIVO_SIN_TIEMPO })
+  assert.deepEqual(destino.b, { omitida: true, motivo: 'Sin configurar' })
 })
 
 test('la que lleva más tiempo sin hacerse va primero: nadie se queda fuera para siempre', () => {

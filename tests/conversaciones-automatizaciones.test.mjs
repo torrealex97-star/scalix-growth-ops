@@ -1113,7 +1113,7 @@ test('rutas: sesión + rol de IA antes del cuerpo, tenant de la sesión y sin AP
 test('cron: solo CRON_SECRET, presupuesto por subcuenta y declarado en sync-health', () => {
   const cron = leer('app/api/[tenant]/evergreen/cron/conversaciones-automatizaciones/route.ts')
   assert.match(cron, /CRON_SECRET/)
-  assert.match(cron, /crearPresupuestoCron/)
+  assert.match(cron, /repartirTurno/)
   assert.match(cron, /procesarOutboxTenant/)
   assert.match(cron, /GHL_API_TOKEN/)
   assert.doesNotMatch(cron, /requireTenant\(/)

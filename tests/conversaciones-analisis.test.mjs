@@ -172,7 +172,7 @@ test('el análisis diario es un cron con CRON_SECRET que recorre subcuentas y ti
   assert.match(cron, /Bearer \$\{process\.env\.CRON_SECRET\}/)
   assert.match(cron, /requireTenant\(tenant\)/)
   assert.match(cron, /ROLES_IA/)
-  assert.match(cron, /crearPresupuestoCron/)
+  assert.match(cron, /repartirTurno/)
   assert.match(cron, /analizarConversacionesTenant/)
   const bd = readFileSync('lib/conversaciones/analisis-bd.ts', 'utf8')
   // No filtra por ai_mode: también analiza lo que atienden setter humanos con el bot apagado.

@@ -70,3 +70,57 @@ export function porAntiguedad<T extends { id: string }>(items: T[], ultima: Map<
     (a, b) => (ultima.get(a.id) ?? '').localeCompare(ultima.get(b.id) ?? '') || a.id.localeCompare(b.id)
   )
 }
+
+export type TurnoCron<T> = {
+  /** Las que se atienden en esta pasada, cada una con su cuota anclada al presupuesto global. */
+  atender: { item: T; cuota: CuotaSubcuenta }[]
+  /** Las que quedan para la siguiente pasada: entran delante en el turno de mañana. */
+  omitidas: T[]
+}
+
+/** Motivo único que se devuelve a una subcuenta que no entra en el turno de esta pasada. */
+export const MOTIVO_SIN_TIEMPO = 'Sin tiempo en esta pasada: va primera en la siguiente'
+
+/** Marca en la respuesta del cron las subcuentas que no entran en el turno (o no están configuradas). */
+export function marcarOmitidas<T extends { slug: string }>(
+  destino: Record<string, unknown>,
+  subcuentas: T[],
+  motivo: string = MOTIVO_SIN_TIEMPO
+): void {
+  for (const tn of subcuentas) destino[tn.slug] = { omitida: true, motivo }
+}
+
+/**
+ * Reparte UNA pasada de cron entre los elementos elegibles (solo los que usan la integración):
+ * caben tantos como quepan con un mínimo útil y se turnan para que ninguno se quede fuera siempre.
+ * Primero los que llevan más tiempo sin hacerse; si no hay historial (o empatan, como los que
+ * nunca corrieron), el desempate rota cada día para que la siguiente pasada atienda a otros.
+ * Repartir entre TODAS las subcuentas dejaba a cada una por debajo del mínimo y ninguna se
+ * hacía (caso real: Instagram, 19 al 26-dic-2026). Módulo puro: el reloj va inyectado.
+ */
+export function repartirTurno<T extends { id: string }>(
+  items: T[],
+  presupuestoMs: number,
+  minimoMs: number,
+  ultima: Map<string, string>,
+  nowMs: number
+): TurnoCron<T> {
+  const caben = cuantasCaben(presupuestoMs, minimoMs, items.length)
+  const porId = [...items].sort((a, b) => a.id.localeCompare(b.id))
+  const inicio = porId.length
+    ? (((Math.floor(nowMs / 86_400_000) * caben) % porId.length) + porId.length) % porId.length
+    : 0
+  const posicion = new Map<string, number>()
+  porId.forEach((it, i) => posicion.set(it.id, (i - inicio + porId.length) % porId.length))
+  const orden = [...items].sort(
+    (a, b) =>
+      (ultima.get(a.id) ?? '').localeCompare(ultima.get(b.id) ?? '') ||
+      (posicion.get(a.id) ?? 0) - (posicion.get(b.id) ?? 0) ||
+      a.id.localeCompare(b.id)
+  )
+  const { cuotas } = crearPresupuestoCron(presupuestoMs, nowMs, caben)
+  return {
+    atender: orden.slice(0, caben).map((item, i) => ({ item, cuota: cuotas[i] })),
+    omitidas: orden.slice(caben),
+  }
+}

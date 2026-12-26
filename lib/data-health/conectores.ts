@@ -67,7 +67,28 @@ export type SaludConector = {
    * Veredicto para la pantalla. `sin_credenciales` NO es un fallo: es una integración que esta
    * subcuenta no usa, y confundirlas es lo que llenaba el historial de averías falsas (S0.7 §3.5).
    */
-  estado: 'al_dia' | 'en_curso' | 'fallando' | 'sin_credenciales' | 'nunca_ejecutada'
+  estado: 'al_dia' | 'en_curso' | 'fallando' | 'sin_credenciales' | 'nunca_ejecutada' | 'atrasado' | 'sin_filas'
+  /** Qué avisa aunque no sea un fallo: lleva demasiado sin correr o corre sin traer filas. */
+  aviso: string | null
+}
+
+/** Pasadas estas horas sin ninguna ejecución, Salud de datos lo avisa: un cron mudo no es «al día». */
+export const SIN_EJECUCION_MS = 36 * 60 * 60 * 1000
+
+/** Dos días seguidos en «ok» con cero filas escritas es un aviso, no un «al día» silencioso. */
+function diasSeguidosEnCero(historial: Record<string, SyncRunSummary[]>): string | null {
+  for (const [job, runs] of Object.entries(historial)) {
+    const ok = runs.filter((r) => r.status === 'ok').sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt))
+    if (ok.length < 2) continue
+    const [ultima, previa] = ok
+    if (ultima.rowsWritten !== 0 || previa.rowsWritten !== 0) continue
+    const d1 = Date.parse(ultima.startedAt)
+    const d0 = Date.parse(previa.startedAt)
+    if (Number.isNaN(d1) || Number.isNaN(d0)) continue
+    const dia = (ms: number) => Math.floor(ms / 86_400_000)
+    if (dia(d1) - dia(d0) === 1) return job
+  }
+  return null
 }
 
 const FRASES_ENTRADA: Record<string, string> = {
@@ -97,7 +118,14 @@ export function duracionDe(run: SyncRunSummary): number | null {
  */
 export function saludDeConector(
   manifest: ConnectorManifest,
-  hechos: { clavesConfiguradas: Set<string>; ejecuciones: Record<string, SyncRunSummary | null> }
+  hechos: {
+    clavesConfiguradas: Set<string>
+    ejecuciones: Record<string, SyncRunSummary | null>
+    /** Hasta dos pasadas reales por job: permite ver «ok con cero filas dos días seguidos». */
+    historial?: Record<string, SyncRunSummary[]>
+    /** Reloj inyectado. Sin él no se juzga antigüedad (tests puros). */
+    ahora?: number
+  }
 ): SaludConector {
   const faltan = manifest.requiredKeys.filter((k) => !hechos.clavesConfiguradas.has(k))
   const credenciales: EstadoCredenciales = { completas: faltan.length === 0, faltan }
@@ -144,11 +172,23 @@ export function saludDeConector(
   }
 
   let estado: SaludConector['estado']
+  let aviso: string | null = null
+  const horasSinCorrer =
+    ultimaFila && hechos.ahora !== undefined
+      ? Math.floor((hechos.ahora - Date.parse(ultimaFila.startedAt)) / 3_600_000)
+      : null
+  const jobSinFilas = hechos.historial ? diasSeguidosEnCero(hechos.historial) : null
   if (!credenciales.completas) estado = 'sin_credenciales'
   else if (ultimaFila?.status === 'running') estado = 'en_curso'
   else if (!ultimaFila) estado = 'nunca_ejecutada'
   else if (incidencia) estado = 'fallando'
-  else estado = 'al_dia'
+  else if (horasSinCorrer !== null && hechos.ahora! - Date.parse(ultimaFila.startedAt) > SIN_EJECUCION_MS) {
+    estado = 'atrasado'
+    aviso = `Sin ejecución desde hace ${horasSinCorrer} h: la última pasada fue el ${ultimaFila.startedAt.slice(0, 10)}.`
+  } else if (jobSinFilas) {
+    estado = 'sin_filas'
+    aviso = `${jobSinFilas} lleva dos días seguidos terminando en «ok» con cero filas escritas: el proveedor no está devolviendo datos nuevos.`
+  } else estado = 'al_dia'
 
   return {
     provider: manifest.provider,
@@ -160,5 +200,6 @@ export function saludDeConector(
     incidencia,
     cursor,
     estado,
+    aviso,
   }
 }

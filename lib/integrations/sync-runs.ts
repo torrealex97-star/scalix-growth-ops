@@ -10,6 +10,7 @@
 //   · Nada de credenciales en el historial. `redactSecrets` limpia el mensaje ANTES de guardarlo.
 //   · Si la tabla no existe (migración sin aplicar), la sync NO se cae: se ejecuta sin historial.
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { cuantasCaben } from '@/lib/perf/presupuesto-cron'
 
 type SyncRunStatus = 'running' | 'ok' | 'error' | 'timeout'
 export type SyncTrigger = 'cron' | 'manual' | 'historico'
@@ -107,6 +108,23 @@ export function clavesQueFaltan(
     }
   }
   return faltan
+}
+
+/**
+ * Parte las subcuentas en las que tienen todas las claves de la integración y las que no. Las que
+ * no las tienen son una omisión declarada (no avería) y no gastan turno del cron.
+ */
+export function partirPorClaves<T extends { cfg: Record<string, string | undefined> }>(
+  items: T[],
+  claves: Array<string | string[]>
+): { conClaves: T[]; sinClaves: T[] } {
+  const conClaves: T[] = []
+  const sinClaves: T[] = []
+  for (const it of items) {
+    if (clavesQueFaltan(claves, it.cfg).length === 0) conClaves.push(it)
+    else sinClaves.push(it)
+  }
+  return { conClaves, sinClaves }
 }
 
 export class SyncBusyError extends Error {
@@ -268,6 +286,73 @@ function toSummary(row: RunRow): SyncRunSummary {
 }
 
 /**
+ * Última vez que corrió cada subcuenta para este job (para el turno rotatorio de los crons: las
+ * que llevan más tiempo sin hacerse van primero). Un fallo de lectura lanza: sin historial no se
+ * puede decidir el turno y adivinar dejaría siempre fuera a las mismas.
+ */
+export async function ultimasEjecuciones(sb: SupabaseClient, job: string): Promise<Map<string, string>> {
+  const { data, error } = await sb
+    .from('integration_sync_runs')
+    .select('tenant_id, started_at, status')
+    .eq('job', job)
+    .order('started_at', { ascending: false })
+    .limit(1000)
+  if (error) throw new Error(`No se pudo leer el último turno de ${job}: ${error.message}`)
+  const ultima = new Map<string, string>()
+  // Una omisión por falta de tiempo (status 'omitida') no es una pasada hecha: si contara como
+  // turno, la subcuenta omitida iría la ÚLTIMA en la pasada siguiente en vez de la primera.
+  for (const run of (data ?? []) as { tenant_id: string; started_at: string; status?: string }[]) {
+    if (run.status === 'omitida') continue
+    if (!ultima.has(run.tenant_id)) ultima.set(run.tenant_id, run.started_at)
+  }
+  return ultima
+}
+
+/**
+ * Deja registro en el historial de que una subcuenta no entró en el turno de esta pasada por falta
+ * de tiempo (no es un fallo: va primera en la siguiente). Mejor esfuerzo: si la tabla aún no admite
+ * el estado 'omitida' o falla la escritura, la pasada del cron sigue igual.
+ */
+export async function registrarOmitidasPorTiempo(
+  sb: SupabaseClient,
+  spec: { provider: string; job: string; omitidas: Array<{ id: string }>; motivo: string }
+): Promise<void> {
+  if (spec.omitidas.length === 0) return
+  const ahora = new Date().toISOString()
+  const filas = spec.omitidas.map((tn) => ({
+    tenant_id: tn.id,
+    provider: spec.provider,
+    job: spec.job,
+    status: 'omitida',
+    trigger: 'cron',
+    started_at: ahora,
+    finished_at: ahora,
+    rows_written: 0,
+    error_code: 'sin_tiempo',
+    error_message: spec.motivo,
+    detail: { omitida: true, motivo: spec.motivo },
+  }))
+  const { error } = await sb.from('integration_sync_runs').insert(filas)
+  if (error)
+    console.warn(`[sync-runs] no se pudieron registrar ${filas.length} omisiones de ${spec.job}: ${error.message}`)
+}
+
+/**
+ * Historial de turno solo cuando hace falta: si caben todas las subcuentas elegibles no se lee la
+ * tabla. Con más subcuentas que turnos, las que llevan más tiempo sin hacerse van primero.
+ */
+export async function ultimasEjecucionesSiHaceFalta(
+  sb: SupabaseClient,
+  job: string,
+  nElegibles: number,
+  presupuestoMs: number,
+  minimoMs: number
+): Promise<Map<string, string>> {
+  if (!job || cuantasCaben(presupuestoMs, minimoMs, nElegibles) >= nElegibles) return new Map()
+  return ultimasEjecuciones(sb, job)
+}
+
+/**
  * Última ejecución de cada job de una subcuenta. `{}` solo si la tabla todavía no existe; cualquier
  * otro fallo lanza para que el panel no pinte «nunca ejecutada» cuando en realidad no pudo leer.
  */
@@ -293,7 +378,42 @@ export async function lastRunsByJob(
   if (!data) return {}
   const out: Record<string, SyncRunSummary | null> = {}
   for (const row of data as RunRow[]) {
+    // La omisión por falta de tiempo no es una pasada: no puede tapar la última ejecución real.
+    if ((row.status as string) === 'omitida') continue
     if (!out[row.job]) out[row.job] = toSummary(row)
+  }
+  return out
+}
+
+/**
+ * Últimas ejecuciones REALES de cada job (sin las omisiones por falta de tiempo), para que Salud de
+ * datos pueda mirar dos pasadas seguidas y no solo la última. Mismo criterio de error que
+ * `lastRunsByJob`.
+ */
+export async function historialPorJob(
+  sb: SupabaseClient,
+  tenantId: string,
+  porJob = 2
+): Promise<Record<string, SyncRunSummary[]>> {
+  await reclaimAllStaleRuns(sb).catch(() => {})
+  const { data, error } = await sb
+    .from('integration_sync_runs')
+    .select('job,provider,status,trigger,started_at,finished_at,rows_written,error_code,error_message')
+    .eq('tenant_id', tenantId)
+    .order('started_at', { ascending: false })
+    .limit(300)
+  if (error) {
+    const code = (error as { code?: string }).code
+    const tablaAusente = code === '42P01' || /no existe|does not exist|relation .* does not exist/i.test(error.message)
+    if (tablaAusente) return {}
+    throw new Error(`No se pudo leer el historial de sincronizaciones: ${error.message}`)
+  }
+  if (!data) return {}
+  const out: Record<string, SyncRunSummary[]> = {}
+  for (const row of data as RunRow[]) {
+    if ((row.status as string) === 'omitida') continue
+    const lista = (out[row.job] ??= [])
+    if (lista.length < porJob) lista.push(toSummary(row))
   }
   return out
 }

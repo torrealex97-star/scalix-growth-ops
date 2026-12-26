@@ -4,13 +4,25 @@ import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextRequest, NextResponse } from 'next/server'
 import { syncSequraDelinquents } from '@/lib/sequra/syncDelinquents'
-import { getTenantConfigWithFallback } from '@/lib/config'
-import { recordSyncRun, SyncBusyError, SyncOmitidaError } from '@/lib/integrations/sync-runs'
+import { configsDeSubcuentas, getTenantConfigWithFallback } from '@/lib/config'
+import {
+  partirPorClaves,
+  recordSyncRun,
+  registrarOmitidasPorTiempo,
+  SyncBusyError,
+  SyncOmitidaError,
+  ultimasEjecucionesSiHaceFalta,
+} from '@/lib/integrations/sync-runs'
 import { requireTenant } from '@/lib/auth/requireTenant'
-import { crearPresupuestoCron, cuotaAgotada } from '@/lib/perf/presupuesto-cron'
+import { MOTIVO_SIN_TIEMPO, marcarOmitidas, repartirTurno } from '@/lib/perf/presupuesto-cron'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
+
+const PRESUPUESTO_MS = 45_000
+/** Con menos no da tiempo a consultar a SeQura los morosos de una subcuenta. */
+const MINIMO_MS = 10_000
+const CLAVES = ['SEQURA_MCP_TOKEN', 'SEQURA_MERCHANT_REFERENCE']
 
 // Sincroniza morosos reales de sequra hacia sequra_delinquent_customers.
 // Auth: header Bearer CRON_SECRET (GitHub Actions, 08:00 UTC de los lunes) o sesión de
@@ -39,22 +51,30 @@ async function handle(req: NextRequest, tenantSlug: string) {
     if (tenantsErr) throw new Error(tenantsErr.message)
 
     const perTenant: Record<string, unknown> = {}
-    // Presupuesto global del run (ver lib/perf/presupuesto-cron): el bucle por subcuentas no tenía
-    // techo propio y la pasada semanal podía morir sin respuesta.
-    const presupuesto = crearPresupuestoCron(45_000, Date.now(), (tenants || []).length)
-    let indice = -1
-    for (const tn of tenants || []) {
-      indice++
-      const cuota = presupuesto.cuotas[indice]
-      if (!cuota || cuotaAgotada(cuota.deadlineMs, Date.now())) {
-        perTenant[tn.slug] = {
-          omitida: true,
-          motivo: 'Presupuesto global del cron agotado: la siguiente pasada continúa',
-        }
-        continue
-      }
-      // Configuración EXPLÍCITA por subcuenta: la de una no puede sincronizar el comercio de otra.
-      const cfg = await getTenantConfigWithFallback(tn.id, true)
+    // El tiempo se reparte solo entre las subcuentas que usan SeQura, con un mínimo útil y por
+    // turnos (ver lib/perf/presupuesto-cron): repartido entre TODAS, al crecer el número ninguna
+    // llegaba a sincronizar. Configuración EXPLÍCITA por subcuenta: la de una no puede sincronizar
+    // el comercio de otra.
+    const preparadas = await configsDeSubcuentas(tenants || [])
+    const { conClaves: conSequra, sinClaves } = partirPorClaves(preparadas, CLAVES)
+    marcarOmitidas(perTenant, sinClaves, 'SeQura no está configurado en esta subcuenta')
+    const ultima = await ultimasEjecucionesSiHaceFalta(
+      sb,
+      'sequra-morosos',
+      conSequra.length,
+      PRESUPUESTO_MS,
+      MINIMO_MS
+    )
+    const { atender, omitidas } = repartirTurno(conSequra, PRESUPUESTO_MS, MINIMO_MS, ultima, Date.now())
+    marcarOmitidas(perTenant, omitidas)
+    await registrarOmitidasPorTiempo(sb, {
+      provider: 'sequra',
+      job: 'sequra-morosos',
+      omitidas,
+      motivo: MOTIVO_SIN_TIEMPO,
+    })
+    for (const { item: tn } of atender) {
+      const cfg = tn.cfg
       try {
         perTenant[tn.slug] = await recordSyncRun(
           sb,

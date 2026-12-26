@@ -208,4 +208,96 @@ test('la pantalla pinta las dos cosas por separado', () => {
   const panel = leer('components/settings/DataHealthPanel.tsx')
   assert.match(panel, /Incidencia en \{incidencia\.job\}/)
   assert.match(panel, /conector\.webhook\.faltan/)
+  assert.match(panel, /conector\.aviso/)
+})
+
+// ── LO QUE NO HA CORRIDO TAMBIÉN SE AVISA (CB-5) ─────────────────────────────────────────────
+
+const AHORA = Date.parse('2026-09-26T12:00:00.000Z')
+const conCredenciales = new Set(['META_ACCESS_TOKEN'])
+
+test('sin ejecución en más de 36 h → atrasado, con aviso y horas', () => {
+  const s = saludDeConector(MANIFIESTO, {
+    clavesConfiguradas: conCredenciales,
+    ejecuciones: { meta: ejecucion({ startedAt: '2026-09-24T12:00:00.000Z', finishedAt: '2026-09-24T12:00:42.000Z' }) },
+    ahora: AHORA,
+  })
+  assert.equal(s.estado, 'atrasado')
+  assert.match(s.aviso, /48 h/)
+})
+
+test('35 h sin ejecución todavía es «al día»', () => {
+  const s = saludDeConector(MANIFIESTO, {
+    clavesConfiguradas: conCredenciales,
+    ejecuciones: { meta: ejecucion({ startedAt: '2026-09-26T01:00:00.000Z', finishedAt: '2026-09-26T01:00:42.000Z' }) },
+    ahora: AHORA,
+  })
+  assert.equal(s.estado, 'al_dia')
+  assert.equal(s.aviso, null)
+})
+
+test('un fallo reciente manda sobre «atrasado»', () => {
+  const s = saludDeConector(MANIFIESTO, {
+    clavesConfiguradas: conCredenciales,
+    ejecuciones: {
+      meta: ejecucion({
+        status: 'error',
+        errorCode: 'token_invalido',
+        errorMessage: 'no vale',
+        startedAt: '2026-09-20T03:00:00.000Z',
+      }),
+    },
+    ahora: AHORA,
+  })
+  assert.equal(s.estado, 'fallando')
+})
+
+test('«ok» con cero filas dos días seguidos → aviso «sin_filas»', () => {
+  const dia1 = ejecucion({
+    status: 'ok',
+    rowsWritten: 0,
+    startedAt: '2026-09-25T05:00:00.000Z',
+    finishedAt: '2026-09-25T05:00:42.000Z',
+  })
+  const dia2 = ejecucion({
+    status: 'ok',
+    rowsWritten: 0,
+    startedAt: '2026-09-26T05:00:00.000Z',
+    finishedAt: '2026-09-26T05:00:42.000Z',
+  })
+  const s = saludDeConector(MANIFIESTO, {
+    clavesConfiguradas: conCredenciales,
+    ejecuciones: { meta: dia2 },
+    historial: { meta: [dia2, dia1] },
+    ahora: AHORA,
+  })
+  assert.equal(s.estado, 'sin_filas')
+  assert.match(s.aviso, /meta/)
+})
+
+test('«ok» con cero filas un solo día, o con filas, no avisa', () => {
+  const conFilas = ejecucion({ rowsWritten: 5, startedAt: '2026-09-25T05:00:00.000Z' })
+  const cero = ejecucion({
+    rowsWritten: 0,
+    startedAt: '2026-09-26T05:00:00.000Z',
+    finishedAt: '2026-09-26T05:00:42.000Z',
+  })
+  const s = saludDeConector(MANIFIESTO, {
+    clavesConfiguradas: conCredenciales,
+    ejecuciones: { meta: cero },
+    historial: { meta: [cero, conFilas] },
+    ahora: AHORA,
+  })
+  assert.equal(s.estado, 'al_dia')
+  assert.equal(s.aviso, null)
+})
+
+test('sin credenciales no avisa por atraso: es una integración que la subcuenta no usa', () => {
+  const s = saludDeConector(MANIFIESTO, {
+    clavesConfiguradas: new Set(),
+    ejecuciones: { meta: ejecucion({ startedAt: '2026-09-01T03:00:00.000Z' }) },
+    ahora: AHORA,
+  })
+  assert.equal(s.estado, 'sin_credenciales')
+  assert.equal(s.aviso, null)
 })

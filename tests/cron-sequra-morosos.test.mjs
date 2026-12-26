@@ -35,7 +35,11 @@ test('el cron sequra-morosos existe y se autentica con CRON_SECRET', () => {
 test('recorre subcuentas con config explícita y deja registro de la ejecución', () => {
   const code = sinComentarios(read(ROUTE))
   assert.match(code, /from\('tenants'\)\.select\('id, slug'\)\.eq\('status', 'active'\)/)
-  assert.match(code, /getTenantConfigWithFallback\(tn\.id/, 'la config de la subcuenta se lee, no se hereda')
+  assert.match(
+    code,
+    /configsDeSubcuentas\(|getTenantConfigWithFallback\(tn\.id/,
+    'la config de la subcuenta se lee, no se hereda'
+  )
   assert.match(code, /syncSequraDelinquents\(\s*tn\.id,\s*cfg/, 'la sync recibe la config de SU subcuenta')
   assert.match(code, /recordSyncRun\(/, 'sin registro de corrida, la tabla vacía no tiene causa')
   assert.match(code, /job: 'sequra-morosos'/)
