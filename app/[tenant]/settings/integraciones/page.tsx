@@ -2566,7 +2566,7 @@ export default function IntegracionesPage() {
                                   [
                                     'youtube_publish',
                                     'Publicación de Shorts',
-                                    'Permiso opcional para publicar vídeos.',
+                                    'Para publicar lo que apruebes en Contenido.',
                                   ],
                                 ] as const
                               ).map(([provider, label, description]) => {
@@ -2755,7 +2755,7 @@ export default function IntegracionesPage() {
                               ) : null}
                             </div>
                           )}
-                          {g.id !== 'google' && g.id !== 'youtube' ? (
+                          {g.id !== 'google' ? (
                             <Button size="sm" onClick={() => saveGroup(g)} disabled={savingId === g.id}>
                               {savingId === g.id ? (
                                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />

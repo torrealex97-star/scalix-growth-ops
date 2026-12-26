@@ -22,6 +22,7 @@ fallo que ya ocurrió. **Cuando el dueño corrija algo visual, se añade aquí e
 | Listas de personas en tabla como Contactos, no en tarjetas grandes                         | Las tarjetas salían «raras» y muy grandes         |
 | La fila entera se pulsa y abre la ficha con todo                                           | «Que pueda hacer clic y entrar en sus fichas»     |
 | Pocos botones: varias opciones van en un desplegable                                       | «En vez de tener tantos botones»                  |
+| Nada se publica en redes sin que alguien lo apruebe o lo active a propósito                | Conectar una cuenta no es permiso para publicar   |
 | Lo pendiente de decidir se revisa y se marca en su pantalla, no por chat ni en un Excel    | «Ya ahí en morosos poder marcar las opciones»     |
 | En el móvil, tan cómodo como una app instalada                                             | Petición de diciembre de 2026                     |
 | Sin funciones nuevas salvo las que él pida                                                 | Que lo que hay funcione como lo mejor del mercado |
@@ -72,6 +73,7 @@ fallo que ya ocurrió. **Cuando el dueño corrija algo visual, se añade aquí e
 
 - Castellano llano y corto. Sin jerga ni siglas sueltas: «Primer resultado», no «TTFV».
 - **Vacío:** qué es, por qué está vacío y un botón con el primer paso.
+- **Lo que se pide y falla en segundo plano** se dice en la misma pantalla, con el motivo. Que deje de girar no basta.
 - **Error:** qué ha pasado y qué hacer, con «Reintentar». Nunca el mensaje técnico, y nunca disfrazado de vacío ni de 0.
 - Los botones dicen lo que hacen: «Registrar cobro», no «Aceptar».
 

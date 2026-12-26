@@ -7,6 +7,13 @@
 
 ---
 
+## Publicado 26-dic-2026 — nada sale en YouTube sin permiso y repaso de Contenido
+
+- `[fix]` **Copia automática a YouTube Shorts**: viene apagada. Antes, conectar «Publicación de Shorts» habría subido en público los reels de los últimos meses sin aprobación. Ahora se activa a propósito en Integraciones › YouTube y solo copia los que se publiquen desde entonces.
+- `[fix]` **Tareas programadas**: si la base rechaza una lectura por un fallo momentáneo, se repite una vez. El radar perdió una noche por eso.
+- `[fix]` **Analizar reel**: dice por qué falló un análisis (antes desaparecía sin más), enseña también los reels antiguos y abre los ya leídos dentro de la app, sin volver a gastar.
+- `[mejora]` **Mi estilo, Shorts y Rendimiento**: menos botones y cajas, textos claros, «Vaciar» se puede deshacer y avisa de que las piezas se guardan en el navegador.
+
 ## Publicado 25-dic-2026 — cifras completas con mucho volumen
 
 - `[fix]` **Dashboard, Unit Economics, Ranking, Finanzas, Ventas y Salud de datos** leen todas las filas. Antes, al pasar de 1.000 citas o contactos, contaban solo 1.000 sin avisar. Si algo no se puede leer entero, se dice.

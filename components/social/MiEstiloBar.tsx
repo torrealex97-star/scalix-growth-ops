@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { Copy, Download, Layers, Send, Trash2, X } from 'lucide-react'
+import { Copy, Layers, Send, X } from 'lucide-react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import {
   fusionarEnEstilo,
@@ -12,8 +12,9 @@ import {
   TITULO_PIEZA,
   type MiEstilo,
 } from '@/lib/social/reel-style'
-import { quitarPieza, useMiEstilo, vaciarMiEstilo } from '@/lib/social/mi-estilo-store'
+import { leerMiEstilo, quitarPieza, restaurarMiEstilo, useMiEstilo, vaciarMiEstilo } from '@/lib/social/mi-estilo-store'
 import { useSesion } from '@/lib/tenant-context'
+import { MenuFila } from '@/components/cobros/tabla'
 
 /** Quién puede cambiar el estilo de guiones: lo mismo que exige PUT /settings/ig-style. */
 const PUEDEN_ENVIAR = ['admin', 'director']
@@ -61,6 +62,12 @@ export function AccionesMiEstilo({ tenant, estilo }: { tenant: string; estilo: M
   // Sin esto, marketing/manager pulsaban y recibían un error genérico: el servidor solo deja a admin/director.
   const puedeEnviar = !!sesion && (sesion.isSuperAdmin || PUEDEN_ENVIAR.includes(sesion.rol ?? ''))
 
+  const vaciar = () => {
+    const previo = leerMiEstilo(tenant)
+    vaciarMiEstilo(tenant)
+    toast('Mi estilo vaciado', { action: { label: 'Deshacer', onClick: () => restaurarMiEstilo(tenant, previo) } })
+  }
+
   const copiar = async () => {
     try {
       await navigator.clipboard.writeText(guiaMarkdown(NOMBRE, estilo))
@@ -99,37 +106,35 @@ export function AccionesMiEstilo({ tenant, estilo }: { tenant: string; estilo: M
   }
 
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       <button
         onClick={copiar}
-        className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs text-primary-foreground hover:opacity-90"
+        className="flex min-h-10 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs text-primary-foreground hover:opacity-90"
       >
-        <Copy className="h-3.5 w-3.5" /> Copiar guía (Markdown)
-      </button>
-      <button
-        onClick={() => descargar('mi-estilo.json', guiaJSON(estilo), 'application/json')}
-        className="flex items-center gap-1.5 rounded-md bg-muted px-3 py-1.5 text-xs text-foreground hover:bg-muted/70"
-      >
-        <Download className="h-3.5 w-3.5" /> JSON
+        <Copy className="h-3.5 w-3.5" /> Copiar guía
       </button>
       <button
         onClick={enviarAGuiones}
         disabled={enviando || !puedeEnviar}
-        className="flex items-center gap-1.5 rounded-md bg-muted px-3 py-1.5 text-xs text-foreground hover:bg-muted/70 disabled:cursor-not-allowed disabled:opacity-60"
+        className="flex min-h-10 items-center gap-1.5 rounded-lg bg-muted px-3 text-xs text-foreground hover:bg-muted/70 disabled:cursor-not-allowed disabled:opacity-60"
         title={
           puedeEnviar
             ? 'Añade las reglas de hook, habla y estructura al estilo que usa el generador de guiones'
             : 'Solo admin o director pueden cambiar el estilo de guiones. Copia la guía y pásasela.'
         }
       >
-        <Send className="h-3.5 w-3.5" /> Enviar a estilo de guiones
+        <Send className="h-3.5 w-3.5" /> Usar en los guiones
       </button>
-      <button
-        onClick={() => vaciarMiEstilo(tenant)}
-        className="ml-auto flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground"
-      >
-        <Trash2 className="h-3.5 w-3.5" /> Vaciar
-      </button>
+      <MenuFila
+        etiqueta="Más acciones de Mi estilo"
+        acciones={[
+          {
+            texto: 'Descargar para otra herramienta (JSON)',
+            onClick: () => descargar('mi-estilo.json', guiaJSON(estilo), 'application/json'),
+          },
+          { texto: 'Vaciar', peligro: true, onClick: vaciar },
+        ]}
+      />
     </div>
   )
 }

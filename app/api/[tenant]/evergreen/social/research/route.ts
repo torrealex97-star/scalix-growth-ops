@@ -16,6 +16,9 @@ export const maxDuration = 60
 
 const ALLOWED_ROLES = ['admin', 'director', 'manager', 'marketing', 'editor']
 
+const CAMPOS_POST =
+  'job_id, id, platform, external_id, profile_id, content_type, caption, post_url, thumbnail_url, published_at, views_count, likes_count, comments_count, shares_count, transcript, analysis_status, analysis_json, analyzed_at, metrics_observed_at, collected_at, source'
+
 function svc() {
   return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
 }
@@ -78,18 +81,26 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
       .limit(50),
     sb
       .from('social_posts')
-      .select(
-        'id, platform, external_id, profile_id, content_type, caption, post_url, thumbnail_url, published_at, views_count, likes_count, comments_count, shares_count, transcript, analysis_status, analysis_json, analyzed_at, metrics_observed_at, collected_at, source'
-      )
+      .select(CAMPOS_POST)
       .eq('tenant_id', auth.tenantId)
       .order('published_at', { ascending: false })
       .limit(100),
   ])
+  // Un fallo de lectura no es «todavía no hay nada».
+  if (jobsRes.error || profilesRes.error || postsRes.error)
+    return NextResponse.json({ error: 'No se pudo leer lo investigado' }, { status: 500 })
+  // Lo pedido por enlace va aparte: un reel antiguo no entra entre los 100 más recientes y no se vería nunca.
+  const pedidos = (jobsRes.data || []).filter((j) => j.job_type === 'reel').map((j) => j.id)
+  const pedidosRes = pedidos.length
+    ? await sb.from('social_posts').select(CAMPOS_POST).eq('tenant_id', auth.tenantId).in('job_id', pedidos)
+    : null
+  if (pedidosRes?.error) return NextResponse.json({ error: 'No se pudo leer lo investigado' }, { status: 500 })
+  const posts = [...new Map([...(pedidosRes?.data || []), ...(postsRes.data || [])].map((p) => [p.id, p])).values()]
   return NextResponse.json({
     enabled,
     jobs: jobsRes.data || [],
     profiles: profilesRes.data || [],
-    posts: postsRes.data || [],
+    posts,
     limits: RESEARCH_LIMITS,
   })
 }

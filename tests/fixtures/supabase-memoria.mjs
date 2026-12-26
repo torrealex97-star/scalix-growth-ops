@@ -101,7 +101,10 @@ export class Q {
     const tabla = (this.db[this.t] ??= [])
     const ok = (r) => this.f.every((fn) => fn(r))
     let filas
-    if (this.op === 'insert' || this.op === 'upsert') {
+    if (this.op === 'insert' && Array.isArray(this.payload)) {
+      filas = this.payload.map((v) => ({ id: crypto.randomUUID(), created_at: new Date().toISOString(), ...v }))
+      tabla.push(...filas)
+    } else if (this.op === 'insert' || this.op === 'upsert') {
       const def =
         this.t === 'conversations'
           ? {

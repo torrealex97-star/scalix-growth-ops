@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient, SupabaseClient } from '@supabase/supabase-js'
+import { SupabaseClient } from '@supabase/supabase-js'
+import { clienteServicio } from '@/lib/supabase/servicio'
 import { generateDraftForMedia, type CompetitorMediaRow } from '@/lib/reels/generate'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { businessToday } from '@/lib/dates/business'
@@ -14,7 +15,7 @@ export const maxDuration = 60
 const TIME_BUDGET_MS = 45_000
 
 function svc(): SupabaseClient {
-  return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
+  return clienteServicio()
 }
 
 // CTA por defecto para los borradores automáticos: el cierre de fondo de funnel

@@ -300,13 +300,8 @@ export async function runInstagramSync(
     // 'pending' y la recoge la pasada siguiente) en vez de morir a mitad de la subida.
     if (!hayMargen()) throw new Error('sin margen')
     if (finOpcionales - Date.now() < MARGEN_MIN_YOUTUBE_MS) throw new Error('sin margen')
-    // Solo reels nuevos aquí (backfillLimit 0): el backfill de reels antiguos va por su propio
-    // cron 3 veces al día (mañana/mediodía/noche), ver /api/${tenant}/evergreen/cron/youtube-backfill.
     const youtubeEnv = await loadYoutubeEnv(sb, tenantId, 'youtube_publish')
-    youtubeUploaded = await runYoutubeSync(sb, cfg, tenantId, youtubeEnv, {
-      backfillLimit: 0,
-      deadlineMs: finOpcionales,
-    })
+    youtubeUploaded = await runYoutubeSync(sb, cfg, tenantId, youtubeEnv, { deadlineMs: finOpcionales })
   } catch {
     /* YouTube opcional: un fallo aquí no debe romper el sync de Instagram */
   }

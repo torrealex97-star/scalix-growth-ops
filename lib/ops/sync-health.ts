@@ -275,9 +275,9 @@ export const SYNC_DEFS: SyncDef[] = [
   },
   {
     id: 'youtube-backfill',
-    label: 'Backfill de reels antiguos a YouTube',
+    label: 'Copia de reels a YouTube Shorts',
     route: 'cron/youtube-backfill',
-    table: 'reel_drafts',
+    table: 'youtube_uploads',
     requiredKeys: ['YOUTUBE_REFRESH_TOKEN'],
     scheduler: 'manual',
     manualReason: 'Consume cupo diario de la API de YouTube: se lanza a mano para controlar el gasto de cuota.',

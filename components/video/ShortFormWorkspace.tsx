@@ -4,7 +4,6 @@
 // cuadrícula. Cada tarjeta enseña lo que importa sin abrir nada: views en cada red, nota del hook y
 // ritmo de montaje. «Ver estilo» abre el análisis por piezas; «Analizar» lo crea.
 
-import { KPICard } from '@/components/os/DashboardKPICard'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { toast } from 'sonner'
@@ -198,59 +197,58 @@ export function ShortFormWorkspace() {
         icon={Smartphone}
         color="text-pink-400"
         titulo="Vídeos cortos"
-        subtitulo="Tus reels y su versión en YouTube Shorts, con la nota del hook y el ritmo de cada uno."
+        subtitulo={
+          reels.length
+            ? [
+                `${compacto(viewsIg + viewsYt)} views en ${formatNumber(reels.length)} vídeos`,
+                `${formatNumber(analizados)} analizados`,
+                notaMedia == null ? null : `gancho medio ${notaMedia}/100`,
+                enCola ? `${formatNumber(enCola)} en cola para YouTube` : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')
+            : 'Qué vídeos han funcionado y qué tienen en común.'
+        }
       />
 
       {error && (
         <div className="flex items-center gap-2 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">
-          <AlertTriangle className="h-4 w-4" /> No se pudieron cargar los vídeos: {error}
+          <AlertTriangle className="h-4 w-4" /> No se pudieron cargar los vídeos. Recarga la página para reintentarlo.
         </div>
       )}
 
-      {/* Mismo patrón que Instagram › Rendimiento: tarjetas grandes de plataforma que filtran todo lo de abajo. */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <TarjetaPlataforma
-          activa={plataforma === 'todas'}
-          onClick={() => setPlataforma('todas')}
-          icon={Film}
-          color="brand"
-          etiqueta="Todas"
-          valor={compacto(viewsIg + viewsYt)}
-          pista={`views en ${formatNumber(reels.length)} vídeos`}
-        />
-        <TarjetaPlataforma
-          activa={plataforma === 'instagram'}
-          onClick={() => setPlataforma('instagram')}
-          icon={Camera}
-          color="pink"
-          etiqueta="Instagram"
-          valor={compacto(viewsIg)}
-          pista={`views · ${formatNumber(reels.length)} reels`}
-        />
-        <TarjetaPlataforma
-          activa={plataforma === 'youtube'}
-          onClick={() => setPlataforma('youtube')}
-          icon={MonitorPlay}
-          color="red"
-          etiqueta="YouTube Shorts"
-          valor={compacto(viewsYt)}
-          pista={`views · ${formatNumber(subidos.length)} publicados`}
-        />
-      </div>
-
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-        <KPICard
-          title="Analizados"
-          value={`${formatNumber(analizados)}/${formatNumber(reels.length)}`}
-          description="con hook, ritmo y montaje"
-        />
-        <KPICard
-          title="Nota media del hook"
-          value={notaMedia == null ? '—' : String(notaMedia)}
-          description="heurística, sobre los analizados"
-        />
-        <KPICard title="Shorts en cola" value={formatNumber(enCola)} description="saldrán solos en YouTube" />
-      </div>
+      {/* Mismo patrón que Instagram › Rendimiento. Sin Shorts publicados, las tres dirían lo mismo: no se enseñan. */}
+      {subidos.length > 0 && (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <TarjetaPlataforma
+            activa={plataforma === 'todas'}
+            onClick={() => setPlataforma('todas')}
+            icon={Film}
+            color="brand"
+            etiqueta="Todas"
+            valor={compacto(viewsIg + viewsYt)}
+            pista={`views en ${formatNumber(reels.length)} vídeos`}
+          />
+          <TarjetaPlataforma
+            activa={plataforma === 'instagram'}
+            onClick={() => setPlataforma('instagram')}
+            icon={Camera}
+            color="pink"
+            etiqueta="Instagram"
+            valor={compacto(viewsIg)}
+            pista={`views · ${formatNumber(reels.length)} reels`}
+          />
+          <TarjetaPlataforma
+            activa={plataforma === 'youtube'}
+            onClick={() => setPlataforma('youtube')}
+            icon={MonitorPlay}
+            color="red"
+            etiqueta="YouTube Shorts"
+            valor={compacto(viewsYt)}
+            pista={`views · ${formatNumber(subidos.length)} publicados`}
+          />
+        </div>
+      )}
 
       {!cargando && serie.length >= 2 && (
         <div className="grid gap-3 lg:grid-cols-2">
@@ -259,28 +257,30 @@ export function ShortFormWorkspace() {
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Segmentado
-          etiqueta="Filtrar vídeos"
-          valor={filtro}
-          onChange={setFiltro}
-          opciones={[
-            ['todos', 'Todos'],
-            ['analizados', 'Analizados'],
-            ['sin', 'Sin analizar'],
-          ]}
-        />
-        <Segmentado
-          etiqueta="Ordenar vídeos"
-          valor={orden}
-          onChange={setOrden}
-          opciones={[
-            ['views', 'Más vistos'],
-            ['recientes', 'Recientes'],
-            ['hook', 'Mejor hook'],
-          ]}
-        />
-      </div>
+      {reels.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Segmentado
+            etiqueta="Filtrar vídeos"
+            valor={filtro}
+            onChange={setFiltro}
+            opciones={[
+              ['todos', 'Todos'],
+              ['analizados', 'Analizados'],
+              ['sin', 'Sin analizar'],
+            ]}
+          />
+          <Segmentado
+            etiqueta="Ordenar vídeos"
+            valor={orden}
+            onChange={setOrden}
+            opciones={[
+              ['views', 'Más vistos'],
+              ['recientes', 'Recientes'],
+              ['hook', 'Mejor hook'],
+            ]}
+          />
+        </div>
+      )}
 
       {cargando ? (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -288,7 +288,7 @@ export function ShortFormWorkspace() {
             <Skeleton key={i} className="h-36 rounded-xl" />
           ))}
         </div>
-      ) : reels.length === 0 && !error ? (
+      ) : error ? null : reels.length === 0 ? (
         <EmptyState
           icon={Smartphone}
           title="Todavía no hay vídeos cortos"

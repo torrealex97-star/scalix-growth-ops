@@ -97,30 +97,32 @@ export function ShortsYoutubeWorkspace() {
         icon={MonitorPlay}
         color="text-red-500"
         titulo="Shorts en YouTube"
-        subtitulo="Tus reels se publican solos como Shorts. Aquí ves lo publicado, lo que va a salir y lo que falló."
+        subtitulo="Tus reels copiados a YouTube: lo que ya salió, lo que va a salir y lo que falló."
       />
       {error && (
         <div className="flex items-center gap-2 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">
-          <AlertTriangle className="h-4 w-4" /> No se pudieron cargar los Shorts: {error}
+          <AlertTriangle className="h-4 w-4" /> No se pudieron cargar los Shorts. Recarga la página para reintentarlo.
         </div>
       )}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <KPICard title="Publicados" value={formatNumber(subidos.length)} />
-        <KPICard title="Views totales" value={compacto(subidos.reduce((s, u) => s + (u.views || 0), 0))} />
-        <KPICard title="En cola" value={formatNumber(enCola.length)} />
-        <KPICard title="Fallidos" value={formatNumber(fallidos.length)} />
-      </div>
+      {uploads.length > 0 && (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <KPICard title="Publicados" value={formatNumber(subidos.length)} />
+          <KPICard title="Views totales" value={compacto(subidos.reduce((s, u) => s + (u.views || 0), 0))} />
+          <KPICard title="En cola" value={formatNumber(enCola.length)} />
+          <KPICard title="Fallidos" value={formatNumber(fallidos.length)} />
+        </div>
+      )}
 
       {cargando ? (
         <Skeleton className="h-48 rounded-xl" />
       ) : uploads.length === 0 && !error ? (
         <EmptyState
           icon={MonitorPlay}
-          title="Aún no se ha publicado ningún Short"
-          description="Activa la publicación en Configuración › Integraciones › YouTube («Autoriza la publicación»). Desde ese momento, cada reel nuevo sale también como Short."
+          title="La copia automática no ha publicado nada"
+          description="Viene apagada para que nada salga sin tu permiso. Si la activas en Integraciones › YouTube, cada reel que publiques desde entonces sale también como Short. Para publicar un vídeo revisado, apruébalo en Contenido."
           action={
-            <Link href={`/${tenant}/settings/integraciones`} className="text-sm text-brand-400 hover:underline">
-              Ir a Integraciones →
+            <Link href={`/${tenant}/marketing/contenido`} className="text-sm text-brand-400 hover:underline">
+              Ir a Contenido →
             </Link>
           }
         />

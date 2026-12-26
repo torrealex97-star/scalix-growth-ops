@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js'
+import { clienteServicio } from '@/lib/supabase/servicio'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { ejecutarSincronizacionAudiencias, type ResumenAudiencias } from '@/lib/audiencias/sincronizar'
@@ -15,9 +15,7 @@ export const maxDuration = 60
 //   POST → disparo manual desde la UI. Sesión + requireTenant(slug de la URL). Ejecuta ÚNICAMENTE esa subcuenta.
 
 function serviceClient() {
-  return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  })
+  return clienteServicio()
 }
 
 export async function GET(req: NextRequest) {

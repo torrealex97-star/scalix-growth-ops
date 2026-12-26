@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js'
+import { clienteServicio } from '@/lib/supabase/servicio'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { ejecutarBarrido, type ResumenBarrido } from '@/lib/conversiones/barrido'
@@ -16,9 +16,7 @@ export const maxDuration = 60
 const TIEMPO_TOTAL_MS = 50_000
 
 function serviceClient() {
-  return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  })
+  return clienteServicio()
 }
 
 export async function GET(req: NextRequest) {

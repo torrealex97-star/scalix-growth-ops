@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@supabase/supabase-js'
+import { clienteServicio } from '@/lib/supabase/servicio'
 import { CLAVE_ESTADO_DM, cuentasPermitidas, sincronizarDmGhl } from '@/lib/conversaciones/sincronizar'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { cfgDesdeEnv } from '@/lib/ghl/conversaciones'
@@ -17,9 +17,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
   }
   try {
-    const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
-      auth: { autoRefreshToken: false, persistSession: false },
-    })
+    const sb = clienteServicio()
     const activadas = await sb.from('integration_settings').select('tenant_id').eq('key', CLAVE_ESTADO_DM)
     if (activadas.error) throw new Error(activadas.error.message)
     const ids = (activadas.data ?? []).map((f) => f.tenant_id as string)

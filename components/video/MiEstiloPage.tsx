@@ -32,16 +32,16 @@ export function MiEstiloPage() {
         titulo="Mi estilo"
         subtitulo={
           llenas
-            ? `${llenas} de ${ORDEN_PIEZAS.length} piezas, sacadas de ${fuentes} vídeo(s). Tu guía para grabar y editar.`
+            ? `${llenas} de ${ORDEN_PIEZAS.length} piezas, sacadas de ${fuentes} ${fuentes === 1 ? 'vídeo' : 'vídeos'}. Se guardan en este navegador: para compartirlas, copia la guía.`
             : 'Tu guía de estilo, montada con lo mejor de cada vídeo que analices.'
         }
         acciones={llenas ? <AccionesMiEstilo tenant={tenant} estilo={estilo} /> : undefined}
       />
       <ComoFunciona
         pasos={[
-          'En Rendimiento, abre un vídeo con «Ver estilo».',
-          'Pulsa el marcador de las piezas que quieras copiar (hook, montaje, color…).',
-          'Copia la guía para tu editor o envía las reglas al generador de guiones.',
+          'En Rendimiento, pulsa «Analizar» en un vídeo que te haya funcionado y abre «Ver estilo».',
+          'Guarda las piezas que quieras repetir: gancho, ritmo, montaje, color…',
+          'Copia la guía para tu editor o úsala en los guiones que genera la app.',
         ]}
       />
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">

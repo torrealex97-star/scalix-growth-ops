@@ -1,4 +1,5 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { clienteServicio } from '@/lib/supabase/servicio'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { analyzeCall } from '@/lib/ai/claude'
@@ -84,7 +85,7 @@ async function analyzeTenant(sb: SupabaseClient, tenantId: string, deadline: num
 }
 
 function serviceClient() {
-  return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
+  return clienteServicio()
 }
 
 export async function GET(req: NextRequest) {

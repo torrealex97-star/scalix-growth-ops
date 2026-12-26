@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@supabase/supabase-js'
+import { clienteServicio } from '@/lib/supabase/servicio'
 import { cliente } from '@/lib/recovery/servidor'
 import { enviarInformesPendientes } from '@/lib/recovery/correo'
 import { crearPresupuestoCron, cuotaAgotada } from '@/lib/perf/presupuesto-cron'
@@ -17,7 +17,7 @@ function isCronAuthorized(req: NextRequest): boolean {
 
 export async function GET(req: NextRequest) {
   if (!isCronAuthorized(req)) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
-  const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
+  const sb = clienteServicio()
   const { data: tenants, error: errTenants } = await sb.from('tenants').select('id, slug').eq('status', 'active')
   if (errTenants) return NextResponse.json({ error: errTenants.message }, { status: 500 })
 

@@ -1,4 +1,5 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { clienteServicio } from '@/lib/supabase/servicio'
 import { NextRequest, NextResponse } from 'next/server'
 import { getTenantConfig } from '@/lib/config'
 import { esTablaInexistente, sincronizarConexionPersonal, type ConexionFathom } from '@/lib/fathom/conexion-personal'
@@ -168,9 +169,7 @@ export async function GET(req: NextRequest) {
   }
   const inicio = Date.now()
   const stopAt = inicio + PRESUPUESTO_MS
-  const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  })
+  const sb = clienteServicio()
 
   const { data: conexionesData, error: conexionesErr } = await sb
     .from('user_fathom_connections')
