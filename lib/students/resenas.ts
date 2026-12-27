@@ -207,7 +207,7 @@ export function enlaceReferido(base: string | null, code: string): string | null
 export function validarSolicitudResena(input: unknown): Resultado<{ formationId: string }> {
   if (!input || typeof input !== 'object') return { ok: false, error: 'Datos no válidos' }
   const raw = input as Record<string, unknown>
-  if (!esUuid(raw.formationId)) return { ok: false, error: 'Elige un alumno válido' }
+  if (!esUuid(raw.formationId)) return { ok: false, error: 'Elige un cliente válido' }
   return { ok: true, data: { formationId: raw.formationId } }
 }
 
@@ -332,7 +332,7 @@ export function queTocaResena(
 ): TocaResena {
   if (resena?.status === 'recibida') {
     return resena.rating !== null && resena.rating <= 3
-      ? { clave: 'hablar', texto: `Hablar con ${nombre.trim().split(/\s+/)[0] || 'el alumno'}` }
+      ? { clave: 'hablar', texto: `Hablar con ${nombre.trim().split(/\s+/)[0] || 'el cliente'}` }
       : { clave: 'revisar', texto: 'Revisar reseña' }
   }
   if (videoPorRevisar) return { clave: 'revisar_video', texto: 'Revisar vídeo' }

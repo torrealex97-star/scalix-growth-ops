@@ -975,7 +975,7 @@ export default function NewSalePage() {
         /* clipboard no disponible */
       }
       toast.success(reservationId ? 'Pago completado · contrato enviado' : 'Venta creada · contrato enviado', {
-        description: 'Enlace de firma copiado al portapapeles. Pégaselo al alumno si no le llega el correo.',
+        description: 'Enlace de firma copiado al portapapeles. Pégaselo al cliente si no le llega el correo.',
       })
     } else {
       toast.success(reservationId ? 'Pago completado correctamente' : 'Venta creada correctamente')

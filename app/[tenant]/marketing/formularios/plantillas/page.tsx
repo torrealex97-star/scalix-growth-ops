@@ -10,7 +10,7 @@ import { FORM_TEMPLATES } from '@/lib/forms/templates'
 const GROUPS: { title: string; keys: string[] }[] = [
   { title: 'Clientes', keys: ['cualificacion-cliente'] },
   { title: 'Equipo', keys: ['cualificacion-setter', 'cualificacion-closer', 'cualificacion-media-buyer'] },
-  { title: 'Alumnos y feedback', keys: ['feedback-clase-directo', 'feedback-modulo', 'nps-cliente'] },
+  { title: 'Clientes y feedback', keys: ['feedback-clase-directo', 'feedback-modulo', 'nps-cliente'] },
 ]
 
 export default function PlantillasPage() {

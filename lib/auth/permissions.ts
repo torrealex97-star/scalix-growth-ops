@@ -22,7 +22,7 @@ export type Department = 'ventas' | 'marketing' | 'producto' | 'finanzas' | 'sis
 export const DEPARTMENT_LABELS: Record<Department, string> = {
   ventas: 'Ventas',
   marketing: 'Marketing',
-  producto: 'Producto / Alumnos',
+  producto: 'Producto / Clientes',
   finanzas: 'Finanzas',
   sistema: 'Sistema',
 }
@@ -192,7 +192,7 @@ export const NAV_PAGES: { href: string; label: string; dept: Department }[] = [
   { href: '/marketing/formularios/plantillas', label: 'Formularios · Plantillas', dept: 'marketing' },
   { href: '/setting-ai', label: 'Setting AI', dept: 'marketing' },
   { href: '/conversaciones', label: 'Conversaciones', dept: 'marketing' },
-  { href: '/students', label: 'Alumnos', dept: 'producto' },
+  { href: '/students', label: 'Clientes', dept: 'producto' },
   { href: '/students/formaciones', label: 'Formaciones y hubs', dept: 'producto' },
   { href: '/students/atencion', label: 'Atención de alumnos', dept: 'producto' },
   { href: '/students/calidad', label: 'Calidad de clases', dept: 'producto' },

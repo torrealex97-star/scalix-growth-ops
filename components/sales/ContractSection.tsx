@@ -113,7 +113,7 @@ export function ContractSection({ saleId }: { saleId: string }) {
       toast.success(d.emailed ? 'Contrato enviado por email' : 'Contrato generado', {
         description: d.emailed
           ? undefined
-          : 'Copia el enlace y pásaselo al alumno (email no configurado o sin correo).',
+          : 'Copia el enlace y pásaselo al cliente (email no configurado o sin correo).',
       })
     } else {
       toast.success('Contrato generado')
@@ -143,7 +143,7 @@ export function ContractSection({ saleId }: { saleId: string }) {
         <div className="flex items-center gap-2">
           <FileText className="w-4 h-4 text-brand-400" />
           <h3 className="text-sm font-semibold text-foreground">
-            {contract?.is_reservation ? 'Contrato de reserva' : 'Contrato del alumno'}
+            {contract?.is_reservation ? 'Contrato de reserva' : 'Contrato del cliente'}
           </h3>
         </div>
         {contract?.status === 'firmado' && (
@@ -161,8 +161,8 @@ export function ContractSection({ saleId }: { saleId: string }) {
           <div className="flex flex-wrap gap-2">
             {(
               [
-                ['alumno', 'Solo alumno'],
-                ['ambos', 'Alumno + pagador'],
+                ['alumno', 'Solo cliente'],
+                ['ambos', 'Cliente + pagador'],
                 ['tomador', 'Solo pagador'],
               ] as [Recipient, string][]
             ).map(([val, label]) => (
@@ -274,8 +274,8 @@ export function ContractSection({ saleId }: { saleId: string }) {
 
           {!contract.is_reservation && contract.status === 'firmado' && contract.accesos_enviados_at == null && (
             <p className="text-xs text-amber-400">
-              Firmado, pero el webhook de accesos a GoHighLevel aún no está configurado (falta la URL). Da los accesos
-              manualmente hasta que se conecte.
+              Firmado, pero el webhook de altas/bajas de la plataforma aún no está configurado (falta la URL). Da los
+              accesos manualmente hasta que se conecte.
             </p>
           )}
 

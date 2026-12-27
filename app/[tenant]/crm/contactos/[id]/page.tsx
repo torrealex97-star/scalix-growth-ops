@@ -930,7 +930,7 @@ export default function ContactDetailPage() {
               <span className="ml-1.5 text-xs bg-muted px-1.5 rounded-full">{attributions.length}</span>
             )}
           </TabsTrigger>
-          {isAlumno && <TabsTrigger value="alumno">Alumno</TabsTrigger>}
+          {isAlumno && <TabsTrigger value="alumno">Cliente</TabsTrigger>}
           <TabsTrigger value="forms">Formularios</TabsTrigger>
           <TabsTrigger value="notes">
             Notas
@@ -1845,7 +1845,7 @@ function BloqueJourney({ tenant, ventas }: { tenant: string; ventas: VentaAlumna
         <ListTree className="w-4 h-4" /> Journey
       </h3>
       <p className="text-3xs text-muted-foreground mb-4">
-        Los pasos los mueve el equipo desde Alumnos. «Impagos» entra solo: cuando una cuota de su venta queda vencida y
+        Los pasos los mueve el equipo desde Clientes. «Impagos» entra solo: cuando una cuota de su venta queda vencida y
         marcada en mora en Finanzas → Morosidad.
       </p>
       {error ? (

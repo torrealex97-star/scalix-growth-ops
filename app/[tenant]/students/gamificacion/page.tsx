@@ -120,7 +120,7 @@ export default function GamificacionPage() {
           })
       const j = await res.json().catch(() => ({}))
       if (!res.ok) {
-        toast.error(j.error || 'No se pudo actualizar la misión del alumno.')
+        toast.error(j.error || 'No se pudo actualizar la misión del cliente.')
         return
       }
       recargar()
@@ -158,7 +158,7 @@ export default function GamificacionPage() {
             href={`/${tenant}/students`}
             className="mb-2 inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
           >
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden /> Volver a Alumnos
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden /> Volver a Clientes
           </Link>
           <h1 className="text-2xl font-bold text-foreground">Gamificación</h1>
           <p className="mt-1 text-sm text-muted-foreground">¿Quién avanza y quién se ha parado?</p>
@@ -166,7 +166,7 @@ export default function GamificacionPage() {
         {datos && (
           <div className="flex flex-wrap items-center gap-2">
             <Estado tono={datos.config.activa ? 'verde' : 'gris'}>
-              {datos.config.activa ? 'Activa · los alumnos la ven' : 'Desactivada · los alumnos no la ven'}
+              {datos.config.activa ? 'Activa · los clientes la ven' : 'Desactivada · los clientes no la ven'}
             </Estado>
             <Button onClick={nuevaMision}>
               <Plus className="h-4 w-4" aria-hidden /> Nueva misión
@@ -200,12 +200,12 @@ export default function GamificacionPage() {
       {datos && (
         <>
           {datos.truncada && (
-            <p className="text-xs text-muted-foreground">Hay más alumnos de los que se muestran en esta vista.</p>
+            <p className="text-xs text-muted-foreground">Hay más clientes de los que se muestran en esta vista.</p>
           )}
 
           {cortadas > 0 && (
             <Aviso
-              titulo={cortadas === 1 ? '1 alumno cortó su racha' : `${cortadas} alumnos cortaron su racha`}
+              titulo={cortadas === 1 ? '1 cliente cortó su racha' : `${cortadas} clientes cortaron su racha`}
               accion={
                 <button
                   type="button"
@@ -234,7 +234,7 @@ export default function GamificacionPage() {
             <div className="grid gap-4 lg:grid-cols-[1.25fr_1fr]">
               <Tarjeta
                 titulo="Hasta dónde han llegado"
-                nota={`${alumnos.length} ${alumnos.length === 1 ? 'alumno' : 'alumnos'}`}
+                nota={`${alumnos.length} ${alumnos.length === 1 ? 'cliente' : 'clientes'}`}
               >
                 <ul className="mt-5 space-y-3.5">
                   {INSIGNIAS_CATALOGO.map((i) => {
@@ -260,7 +260,7 @@ export default function GamificacionPage() {
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <Chips<Filtro>
-              etiqueta="Filtrar alumnos"
+              etiqueta="Filtrar clientes"
               valor={filtro}
               onCambio={cambiarFiltro}
               opciones={[
@@ -269,14 +269,14 @@ export default function GamificacionPage() {
                 { key: 'sin_resultado', label: 'Sin primer resultado', n: n('sin_resultado') },
               ]}
             />
-            <SearchBox value={q} onChange={setQ} placeholder="Buscar alumno" className="w-full sm:w-64" />
+            <SearchBox value={q} onChange={setQ} placeholder="Buscar cliente" className="w-full sm:w-64" />
           </div>
 
-          <Tabla columnas={['Alumno', 'Puntos', 'Racha', 'Insignias', 'Misiones', '']} minimo="min-w-[840px]">
+          <Tabla columnas={['Cliente', 'Puntos', 'Racha', 'Insignias', 'Misiones', '']} minimo="min-w-[840px]">
             {vistos.length === 0 && (
               <FilaVacia columnas={6}>
                 {alumnos.length === 0
-                  ? 'Sin datos: aún no hay alumnos con formación y hub.'
+                  ? 'Sin datos: aún no hay clientes con formación y hub.'
                   : 'Nadie coincide con lo que buscas.'}
               </FilaVacia>
             )}
@@ -356,7 +356,7 @@ export default function GamificacionPage() {
             <div className="px-4 pb-4">
               {datos.misiones.length === 0 && (
                 <p className="py-3 text-sm text-muted-foreground">
-                  Una misión es algo concreto que pides a tus alumnos y que da puntos al hacerlo.
+                  Una misión es algo concreto que pides a tus clientes y que da puntos al hacerlo.
                 </p>
               )}
               <ul className="divide-y divide-border">

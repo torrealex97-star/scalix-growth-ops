@@ -232,7 +232,7 @@ export function ResponsesTable({ formId: id }: { formId: string }) {
             <thead>
               <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
                 <th className="px-4 py-3 font-medium">Fecha</th>
-                <th className="px-4 py-3 font-medium">Alumno/a</th>
+                <th className="px-4 py-3 font-medium">Cliente</th>
                 {questions.slice(0, 2).map((q) => (
                   <th key={q.id} className="px-4 py-3 font-medium">
                     {q.title}

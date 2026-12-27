@@ -463,7 +463,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     dept: 'producto',
     items: [
-      { label: 'Alumnos', href: '/students', icon: GraduationCap, roles: [...LEAD, 'csm'] },
+      { label: 'Clientes', href: '/students', icon: GraduationCap, roles: [...LEAD, 'csm'] },
       { label: 'Formaciones y hubs', href: '/students/formaciones', icon: BookOpen, roles: [...LEAD, 'csm'] },
       { label: 'Atención', href: '/students/atencion', icon: ListChecks, roles: [...LEAD, 'csm'] },
       { label: 'Calidad de clases', href: '/students/calidad', icon: Award, roles: [...LEAD, 'csm'] },

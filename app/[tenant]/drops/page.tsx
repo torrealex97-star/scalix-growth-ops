@@ -199,7 +199,7 @@ export default function DropsPage() {
   }, [periodPreset, customFrom, customTo])
 
   const handleExportCSV = () => {
-    const headers = ['Alumno', 'Motivo', 'Tipo', 'Fecha solicitud', 'Resultado', 'Devolución']
+    const headers = ['Cliente', 'Motivo', 'Tipo', 'Fecha solicitud', 'Resultado', 'Devolución']
     const rows = filteredItems.map((d) => [
       d.contacts?.full_name ?? '',
       reasonLabel(d.reason),
@@ -250,7 +250,7 @@ export default function DropsPage() {
 
   const create = async () => {
     if (!nd.contact_id) {
-      toast.error('Selecciona un alumno')
+      toast.error('Selecciona un cliente')
       return
     }
     setGuardando(true)
@@ -394,7 +394,7 @@ export default function DropsPage() {
             <Chips etiqueta="Filtrar por resultado" opciones={opciones} valor={resultado} onCambio={setResultado} />
             <SearchBox value={q} onChange={setQ} placeholder="Buscar alumno…" className="w-full sm:w-64" />
           </div>
-          <Tabla columnas={['Alumno', 'Motivo', 'Resultado', 'Devuelto', '']} minimo="min-w-[700px]">
+          <Tabla columnas={['Cliente', 'Motivo', 'Resultado', 'Devuelto', '']} minimo="min-w-[700px]">
             {!visibleItems.length && <FilaVacia columnas={5}>Ninguna coincide con los filtros.</FilaVacia>}
             {visibleItems.map((d) => {
               const ficha = `/${tenant}/crm/contactos/${d.contact_id}`
@@ -438,9 +438,9 @@ export default function DropsPage() {
           <DialogHeader>
             <DialogTitle>Nueva cancelación</DialogTitle>
           </DialogHeader>
-          <Campo etiqueta="Alumno">
+          <Campo etiqueta="Cliente">
             <Elegir
-              etiqueta="Alumno"
+              etiqueta="Cliente"
               valor={nd.contact_id}
               onCambio={(v) => setNd({ ...nd, contact_id: v })}
               opciones={contacts.map((c) => ({ value: c.id, label: c.full_name }))}

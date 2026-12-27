@@ -182,7 +182,7 @@ export default function AtencionPage() {
       })
       const json = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(json?.error || 'No se pudo crear la tarea')
-      toast.success(json?.ya_existia ? 'Ya había una tarea abierta para este alumno' : 'Tarea creada en Tareas')
+      toast.success(json?.ya_existia ? 'Ya había una tarea abierta para este cliente' : 'Tarea creada en Tareas')
       await recargar()
     } catch (e) {
       toast.error((e as Error).message)
@@ -214,7 +214,7 @@ export default function AtencionPage() {
           role="alert"
           className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-4 text-sm"
         >
-          <span>No se ha podido cargar la lista de alumnos.</span>
+          <span>No se ha podido cargar la lista de clientes.</span>
           <button type="button" onClick={() => setReintento((k) => k + 1)} className={CLASE_BOTON}>
             Reintentar
           </button>
@@ -241,7 +241,7 @@ export default function AtencionPage() {
             href={`/${tenant}/students`}
             className="mb-2 inline-flex min-h-11 items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 sm:min-h-9"
           >
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> Volver a Alumnos
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> Volver a Clientes
           </Link>
           <h1 className="text-2xl font-bold text-foreground">Atención</h1>
           <p className="mt-1 text-sm text-muted-foreground">A quién escribir hoy y por qué</p>
@@ -264,7 +264,7 @@ export default function AtencionPage() {
 
       {datos && !datos.muestra_completa && (
         <div role="status" className="rounded-lg border border-border p-3 text-sm">
-          Hay demasiados alumnos para leerlos todos de una vez: puede haber más de los que ves aquí.
+          Hay demasiados clientes para leerlos todos de una vez: puede haber más de los que ves aquí.
         </div>
       )}
 
@@ -303,7 +303,7 @@ export default function AtencionPage() {
               <ul className="mt-5 space-y-3.5">
                 {motivos.map((m) => (
                   <BarraFila key={m.etiqueta} etiqueta={m.etiqueta} pct={(m.n / alumnos.length) * 100}>
-                    {m.n === 1 ? '1 alumno' : `${formatNumber(m.n)} alumnos`}
+                    {m.n === 1 ? '1 cliente' : `${formatNumber(m.n)} clientes`}
                   </BarraFila>
                 ))}
               </ul>
@@ -319,9 +319,9 @@ export default function AtencionPage() {
           <SearchBox
             value={q}
             onChange={setQ}
-            placeholder="Alumno, formación o paso…"
+            placeholder="Cliente, formación o paso…"
             className="w-full sm:w-72"
-            ariaLabel="Buscar alumnos en atención"
+            ariaLabel="Buscar clientes en atención"
           />
           <Chips
             etiqueta="Estado"
@@ -339,7 +339,7 @@ export default function AtencionPage() {
       {alumnos.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border bg-card/50 p-8 text-center">
           <GraduationCap className="mx-auto h-8 w-8 text-muted-foreground" aria-hidden="true" />
-          <p className="mt-3 text-sm font-medium text-foreground">Aún no hay alumnos con formación</p>
+          <p className="mt-3 text-sm font-medium text-foreground">Aún no hay clientes con formación</p>
           <p className="mt-1 text-xs text-muted-foreground">
             Crea la formación de cada alumno y aquí verás quién se queda parado.
           </p>
@@ -348,8 +348,8 @@ export default function AtencionPage() {
           </Link>
         </div>
       ) : (
-        <Tabla columnas={['Alumno', 'Qué le pasa', 'Camino', 'Último contacto', '']} minimo="min-w-[820px]">
-          {!filtrados.length && <FilaVacia columnas={5}>Ningún alumno coincide con la búsqueda.</FilaVacia>}
+        <Tabla columnas={['Cliente', 'Qué le pasa', 'Camino', 'Último contacto', '']} minimo="min-w-[820px]">
+          {!filtrados.length && <FilaVacia columnas={5}>Ningún cliente coincide con la búsqueda.</FilaVacia>}
           {filtrados.map((alumno) => {
             const eval_ = alumno.evaluacion
             const enRiesgo = eval_.estado === 'en_riesgo'

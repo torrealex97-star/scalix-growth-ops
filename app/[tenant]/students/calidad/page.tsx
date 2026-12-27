@@ -457,7 +457,7 @@ export default function CalidadPage() {
             href={`/${tenant}/students`}
             className="inline-flex min-h-11 items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground sm:min-h-0"
           >
-            <ArrowLeft className="h-3.5 w-3.5" /> Volver a Alumnos
+            <ArrowLeft className="h-3.5 w-3.5" /> Volver a Clientes
           </Link>
           <h1 className="mt-1 text-2xl font-bold text-foreground">Calidad de clases</h1>
           <p className="mt-1 text-sm text-muted-foreground">Qué clases gustan y cuáles hay que repasar</p>
@@ -505,7 +505,7 @@ export default function CalidadPage() {
                 </Button>
               }
             >
-              Registra una clase y tus alumnos podrán valorarla desde su espacio. Aquí verás cuáles gustan y cuáles hay
+              Registra una clase y tus clientes podrán valorarla desde su espacio. Aquí verás cuáles gustan y cuáles hay
               que repasar.
             </PrimerPaso>
           ) : (
@@ -546,7 +546,7 @@ export default function CalidadPage() {
                   </Tarjeta>
                 </div>
               ) : (
-                <Aviso titulo="Ningún alumno ha puntuado todavía">
+                <Aviso titulo="Ningún cliente ha puntuado todavía">
                   Las clases se valoran desde el espacio de cada alumno. Mientras tanto puedes repasarlas tú con la
                   checklist.
                 </Aviso>
@@ -608,7 +608,7 @@ export default function CalidadPage() {
           )}
 
           {comentarios.length > 0 && (
-            <Plegado titulo="Comentarios de alumnos" resumen={formatNumber(comentarios.length)}>
+            <Plegado titulo="Comentarios de clientes" resumen={formatNumber(comentarios.length)}>
               <ul className="divide-y divide-border">
                 {comentarios.map((c, i) => (
                   <li key={i} className="px-4 py-3 text-sm">
@@ -622,7 +622,7 @@ export default function CalidadPage() {
               <p className="border-t border-border px-4 py-3 text-xs text-muted-foreground">
                 Lo que responden en formularios está en{' '}
                 <Link href={`/${tenant}/students/feedback`} className="text-brand-400 hover:underline">
-                  Feedback de alumnos
+                  Feedback de clientes
                 </Link>
                 .
               </p>

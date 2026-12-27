@@ -20,7 +20,7 @@ type ProductTemplate = {
 }
 
 const KIND_LABEL: Record<string, string> = {
-  alumno: 'Alumno',
+  alumno: 'Cliente',
   tomador: 'Tomador (pagador)',
 }
 

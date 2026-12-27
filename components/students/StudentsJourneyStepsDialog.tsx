@@ -106,7 +106,7 @@ export function StudentsJourneyStepsDialog({
           <DialogTitle>Pasos de «{journey}»</DialogTitle>
           <DialogDescription>
             Añade, renombra o reordena los pasos de esta subcuenta. Se aplica al kanban, a los filtros y al selector de
-            cada alumno; nadie cambia de paso.
+            cada cliente; nadie cambia de paso.
           </DialogDescription>
         </DialogHeader>
 

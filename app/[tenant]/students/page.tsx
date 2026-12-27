@@ -431,7 +431,7 @@ export default function StudentsPage() {
       }
       if (salesRes.error || contractsRes.error) {
         const err = salesRes.error ?? contractsRes.error
-        toast.error('No se pudieron cargar los alumnos', { description: err?.message })
+        toast.error('No se pudieron cargar los clientes', { description: err?.message })
         setLoadError(true)
         setLoading(false)
         return
@@ -560,10 +560,13 @@ export default function StudentsPage() {
     }
     if (d.webhookConfigured === false) {
       toast.warning('Registrado, pero sin automatización conectada', {
-        description: 'Falta configurar GHL_ONBOARDING_WEBHOOK_URL para que GHL ejecute el acceso real en el curso.',
+        description:
+          'Falta configurar el webhook de altas/bajas en Configuración › Integraciones para que tu plataforma ejecute el acceso real.',
       })
     } else if (d.webhookResult && !d.webhookResult.ok) {
-      toast.warning('Registrado, pero la automatización de GHL no respondió OK', { description: d.webhookResult.error })
+      toast.warning('Registrado, pero la automatización de accesos no respondió OK', {
+        description: d.webhookResult.error,
+      })
     } else {
       toast.success(action === 'grant' ? 'Acceso concedido' : 'Acceso revocado')
     }
@@ -613,10 +616,10 @@ export default function StudentsPage() {
         body: JSON.stringify({ saleId, stepId }),
       })
       const d = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(d?.error || 'No se pudo mover al alumno')
+      if (!res.ok) throw new Error(d?.error || 'No se pudo mover al cliente')
     } catch (err) {
       setProgreso((prev) => conPaso(prev, saleId, previo))
-      toast.error('No se pudo mover al alumno de paso', {
+      toast.error('No se pudo mover al cliente de paso', {
         description: err instanceof Error ? err.message : undefined,
       })
     } finally {
@@ -852,7 +855,7 @@ export default function StudentsPage() {
       alumno: {
         formationId: s?.formation_id ?? null,
         saleId: r.id,
-        nombre: r.contacts?.full_name || 'Alumno sin nombre',
+        nombre: r.contacts?.full_name || 'Cliente sin nombre',
         email: r.contacts?.email ?? null,
         telefono: r.contacts?.phone ?? null,
         programa: s?.programa ?? r.products?.name ?? '',
@@ -866,7 +869,7 @@ export default function StudentsPage() {
       <div className="p-6 space-y-6">
         <div>
           <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
-            <GraduationCap className="w-6 h-6 text-brand-400" /> Alumnos
+            <GraduationCap className="w-6 h-6 text-brand-400" /> Clientes
           </h1>
           <p className="text-muted-foreground text-sm mt-1">Quién necesita algo hoy y qué hacer con cada uno</p>
         </div>
@@ -874,7 +877,7 @@ export default function StudentsPage() {
           role="alert"
           className="flex items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-400"
         >
-          <span>No se pudieron cargar los alumnos. No se muestran KPIs a cero como si no hubiera datos.</span>
+          <span>No se pudieron cargar los clientes. No se muestran KPIs a cero como si no hubiera datos.</span>
           <button
             type="button"
             onClick={() => setReloadKey((k) => k + 1)}
@@ -892,7 +895,7 @@ export default function StudentsPage() {
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div>
           <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
-            <GraduationCap className="w-6 h-6 text-brand-400" /> Alumnos
+            <GraduationCap className="w-6 h-6 text-brand-400" /> Clientes
           </h1>
           <p className="text-muted-foreground text-sm mt-1">Quién necesita algo hoy y qué hacer con cada uno</p>
         </div>
@@ -921,7 +924,7 @@ export default function StudentsPage() {
       <dl className="grid grid-cols-2 overflow-hidden rounded-xl border border-border bg-border gap-px sm:grid-cols-3 lg:grid-cols-5">
         {(
           [
-            ['Alumnos activos', journeyError ? null : cifras.activos, 'text-foreground', null],
+            ['Clientes activos', journeyError ? null : cifras.activos, 'text-foreground', null],
             [
               'Hay que escribirles',
               lectura === 'leido' ? [...hoyPorVenta.values()].filter((h) => h.pendiente).length : null,
@@ -954,7 +957,7 @@ export default function StudentsPage() {
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3 text-sm">
           <p className="text-muted-foreground">
             <span className="font-medium text-foreground">
-              {sinFicha === 1 ? '1 alumno sin ficha.' : `${formatNumber(sinFicha)} alumnos sin ficha.`}
+              {sinFicha === 1 ? '1 cliente sin ficha.' : `${formatNumber(sinFicha)} clientes sin ficha.`}
             </span>{' '}
             Sin ella no salen en Atención, Calidad ni KPIs. Crearla no les envía nada.
           </p>
@@ -994,7 +997,7 @@ export default function StudentsPage() {
           <SearchBox
             value={q}
             onChange={setQ}
-            placeholder="Buscar alumno, email o programa"
+            placeholder="Buscar cliente, email o programa"
             className="min-w-0 flex-1 lg:w-72"
           />
           <button
@@ -1203,7 +1206,7 @@ export default function StudentsPage() {
           <table className="w-full text-sm">
             <thead>
               <tr className="text-xs text-muted-foreground border-b border-border">
-                <th className="text-left font-medium p-3">Alumno</th>
+                <th className="text-left font-medium p-3">Cliente</th>
                 <th className="hidden text-left font-medium p-3 md:table-cell">Paso</th>
                 <th className="hidden text-left font-medium p-3 md:table-cell">Por qué ahora</th>
                 <th className="hidden text-left font-medium p-3 md:table-cell">Último contacto</th>
@@ -1221,10 +1224,10 @@ export default function StudentsPage() {
                 <tr>
                   <td colSpan={columnasTabla} className="p-8 text-center text-muted-foreground">
                     {rows.length === 0
-                      ? 'Sin alumnos.'
+                      ? 'Sin clientes.'
                       : vista === 'pendientes' && filtrosActivos === 0 && !q
                         ? 'Nadie necesita nada ahora mismo.'
-                        : 'Ningún alumno coincide.'}
+                        : 'Ningún cliente coincide.'}
                     {/* Una alumna aparece cuando tiene una venta registrada: si hay clientes de Stripe
                       sincronizados, el vacío se explica y se enlaza a donde se resuelve. */}
                     {rows.length === 0 && <StripePendientesAviso tenant={tenant} contexto="alumnas" />}
@@ -1251,7 +1254,7 @@ export default function StudentsPage() {
                   )
                   const selectorPaso = (
                     <select
-                      aria-label={`Paso del journey de ${contact?.full_name ?? 'el alumno'}`}
+                      aria-label={`Paso del journey de ${contact?.full_name ?? 'el cliente'}`}
                       value={progreso[r.id] ?? ''}
                       disabled={journeyError || savingStepId === r.id}
                       onChange={(e) => void moveJourneyStep(r.id, e.target.value || null)}
@@ -1312,7 +1315,7 @@ export default function StudentsPage() {
                               type="button"
                               onClick={() => setExpanded(isOpen ? null : r.id)}
                               aria-expanded={isOpen}
-                              aria-label={`Detalle de ${contact?.full_name ?? 'el alumno'}`}
+                              aria-label={`Detalle de ${contact?.full_name ?? 'el cliente'}`}
                               className="inline-flex h-11 w-11 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 sm:h-9 sm:w-9"
                             >
                               {isOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
@@ -1397,7 +1400,7 @@ export default function StudentsPage() {
                               <div>
                                 <span className="text-xs text-muted-foreground block mb-1">Engagement</span>
                                 <select
-                                  aria-label={`Engagement de ${contact?.full_name ?? 'el alumno'}`}
+                                  aria-label={`Engagement de ${contact?.full_name ?? 'el cliente'}`}
                                   value={contact?.engagement_score || ''}
                                   onChange={(e) =>
                                     contact &&
@@ -1424,7 +1427,7 @@ export default function StudentsPage() {
                                   type="number"
                                   min={0}
                                   max={10}
-                                  aria-label={`NPS de ${contact?.full_name ?? 'el alumno'}`}
+                                  aria-label={`NPS de ${contact?.full_name ?? 'el cliente'}`}
                                   defaultValue={contact?.nps ?? ''}
                                   onBlur={(e) => {
                                     const nps = e.target.value === '' ? null : Number(e.target.value)
@@ -1436,7 +1439,7 @@ export default function StudentsPage() {
                               <div>
                                 <span className="text-xs text-muted-foreground block mb-1">Promesa cumplida</span>
                                 <select
-                                  aria-label={`Promesa cumplida de ${contact?.full_name ?? 'el alumno'}`}
+                                  aria-label={`Promesa cumplida de ${contact?.full_name ?? 'el cliente'}`}
                                   value={contact?.promise_fulfilled || ''}
                                   onChange={(e) =>
                                     contact &&
@@ -1545,7 +1548,7 @@ export default function StudentsPage() {
                               </div>
                               <div>
                                 <label className="text-xs text-muted-foreground block mb-1">
-                                  Acceso al curso (GHL)
+                                  Acceso a la plataforma
                                 </label>
                                 {r.course_access_revoked_at &&
                                 (!r.course_access_granted_at ||
@@ -1674,7 +1677,7 @@ export default function StudentsPage() {
               <FunnelStat
                 label="Onboarded"
                 value={funnel.onboarded}
-                sub={subRazon(funnel.onboardedPct, 'alumnos')}
+                sub={subRazon(funnel.onboardedPct, 'clientes')}
                 tone="brand"
               />
             </div>
