@@ -264,31 +264,43 @@ export function unirLeadsCrm(
   }[]
 ): Candidato[] {
   const salida: Candidato[] = []
-  const conTypeform = new Set<string>()
+  // El CRM cuenta un lead por contacto: si el contacto envió el formulario varias veces, se usa
+  // solo el primer envío de la ventana (el orden de la consulta ya es ascendente; se ordena aquí
+  // para que un llamador distinto no cambie el event_id).
+  const typeformPorContacto = new Map<string, { id: string; occurred_at: string; t: number }>()
   for (const r of eventosTypeform) {
     const t = Date.parse(String(r.occurred_at))
     if (!r.contact_id || !Number.isFinite(t)) continue
-    conTypeform.add(String(r.contact_id))
-    salida.push({
-      evento: 'lead',
-      clave: String(r.id),
-      contactId: String(r.contact_id),
-      ocurrioEn: new Date(t),
-      canonicalEventId: String(r.id),
-    })
+    const id = String(r.contact_id)
+    const previo = typeformPorContacto.get(id)
+    if (!previo || t < previo.t)
+      typeformPorContacto.set(id, { id: String(r.id), occurred_at: String(r.occurred_at), t })
   }
   const vistos = new Set<string>()
-  for (const c of contactos) {
-    if (conTypeform.has(c.id) || vistos.has(c.id)) continue
-    vistos.add(c.id)
-    const t = Date.parse(leadDate(c))
-    if (!Number.isFinite(t)) continue
+  const push = (clave: string, contactId: string, t: number, canonicalEventId?: string) => {
+    if (vistos.has(contactId)) return
+    vistos.add(contactId)
     salida.push({
       evento: 'lead',
-      clave: `contacto_${c.id}`,
-      contactId: c.id,
+      clave,
+      contactId,
       ocurrioEn: new Date(t),
+      ...(canonicalEventId ? { canonicalEventId } : {}),
     })
+  }
+  for (const r of eventosTypeform) {
+    const t = Date.parse(String(r.occurred_at))
+    if (!r.contact_id || !Number.isFinite(t)) continue
+    const id = String(r.contact_id)
+    const primero = typeformPorContacto.get(id)
+    if (!primero || primero.id !== String(r.id)) continue
+    push(String(r.id), id, primero.t, String(r.id))
+  }
+  for (const c of contactos) {
+    if (vistos.has(c.id)) continue
+    const t = Date.parse(leadDate(c))
+    if (!Number.isFinite(t)) continue
+    push(`contacto_${c.id}`, c.id, t)
   }
   return salida
 }
