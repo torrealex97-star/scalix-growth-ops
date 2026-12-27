@@ -1,5 +1,6 @@
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { fireCourseAccessWebhook, onboardingWebhookConfigured } from '@/lib/ghl'
+import { registrarFalloAcceso } from '@/lib/students/accesos-outbox-servidor'
 import { pausaAccesoActiva } from './casos'
 import type { cliente } from './servidor'
 
@@ -138,14 +139,23 @@ export async function pausarAccesoCaso(
       }
     }
     const contacto = contactoVenta(venta)
-    const webhook = await fireCourseAccessWebhook(env, 'revoke', {
+    const accessPayload = {
       saleId: venta.id,
       contactId: venta.contact_id,
       email: contacto.email,
       phone: contacto.phone,
       product: nombreProducto(venta),
-    })
+    }
+    const webhook = await fireCourseAccessWebhook(env, 'revoke', accessPayload)
     if (!webhook.ok) {
+      await registrarFalloAcceso(sb, {
+        tenantId,
+        event: 'course_access.revoke',
+        saleId: venta.id,
+        contactId: venta.contact_id,
+        payload: { ...accessPayload },
+        error: webhook.error ?? `HTTP ${webhook.status ?? 'desconocido'}`,
+      })
       return {
         estado: 'error',
         motivo: `No se pudo pausar el acceso en la plataforma: ${webhook.error ?? 'error desconocido'}`,
@@ -223,14 +233,23 @@ export async function restaurarAccesoCaso(
       }
     }
     const contacto = contactoVenta(venta)
-    const webhook = await fireCourseAccessWebhook(env, 'grant', {
+    const accessPayload = {
       saleId: venta.id,
       contactId: venta.contact_id,
       email: contacto.email,
       phone: contacto.phone,
       product: nombreProducto(venta),
-    })
+    }
+    const webhook = await fireCourseAccessWebhook(env, 'grant', accessPayload)
     if (!webhook.ok) {
+      await registrarFalloAcceso(sb, {
+        tenantId,
+        event: 'course_access.grant',
+        saleId: venta.id,
+        contactId: venta.contact_id,
+        payload: { ...accessPayload },
+        error: webhook.error ?? `HTTP ${webhook.status ?? 'desconocido'}`,
+      })
       return {
         estado: 'error',
         motivo: `No se pudo restaurar el acceso en la plataforma: ${webhook.error ?? 'error desconocido'}`,

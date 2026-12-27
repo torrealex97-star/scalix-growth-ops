@@ -6,6 +6,7 @@ import { getTenantConfigWithFallback } from '@/lib/config'
 import { businessToday } from '@/lib/dates/business'
 import { MOTIVO_SIN_TIEMPO, marcarOmitidas, repartirTurno } from '@/lib/perf/presupuesto-cron'
 import { sweepPendingDeliveries } from '@/lib/forms/webhooks'
+import { reintentarOutboxAccesos } from '@/lib/students/accesos-outbox-servidor'
 import { ventasConCobroAtrasado } from '@/lib/commissions/retencion-morosidad'
 import { comisionesNoPagables, type ComisionAComprobar } from '@/lib/commissions/pagables'
 
@@ -237,10 +238,18 @@ export async function GET(req: NextRequest) {
       console.error('[cron/reminders] reintento de webhooks de formularios:', e)
     }
 
+    // P8: reintento de los avisos de accesos que fallaron. Un fallo aquí no tumba el resto.
+    let accessOutbox = { enviados: 0, pendientes: 0, fallidos: 0 }
+    try {
+      accessOutbox = await reintentarOutboxAccesos(sb, { limite: 25, deadline: Date.now() + 12_000 })
+    } catch (e) {
+      console.error('[cron/reminders] reintento de outbox de accesos:', e)
+    }
+
     // 500 aunque el barrido haya terminado: el run de Vercel Cron en rojo es el único aviso que
     // alguien va a ver, y repetir el cron es seguro (los tres pasos son idempotentes).
-    if (huboFallos) return NextResponse.json({ ok: false, tenants: perTenant }, { status: 500 })
-    return NextResponse.json({ ok: true, tenants: perTenant, formWebhooks })
+    if (huboFallos) return NextResponse.json({ ok: false, tenants: perTenant, accessOutbox }, { status: 500 })
+    return NextResponse.json({ ok: true, tenants: perTenant, formWebhooks, accessOutbox })
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : String(err) }, { status: 500 })
   }

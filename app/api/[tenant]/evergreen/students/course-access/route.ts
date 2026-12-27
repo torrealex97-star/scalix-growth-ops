@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 import { fireCourseAccessWebhook, onboardingWebhookConfigured } from '@/lib/ghl'
+import { registrarFalloAcceso } from '@/lib/students/accesos-outbox-servidor'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { autorizaAlumnos } from '@/lib/auth/tambien-csm'
 import { getTenantConfigWithFallback } from '@/lib/config'
@@ -53,14 +54,23 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
         { status: 503 }
       )
     }
-    const webhookResult = await fireCourseAccessWebhook(ghlEnv, action, {
+    const accessPayload = {
       saleId,
       contactId: sale.contact_id,
       email: contact?.email ?? null,
       phone: contact?.phone ?? null,
       product: product?.name ?? '',
-    })
+    }
+    const webhookResult = await fireCourseAccessWebhook(ghlEnv, action, accessPayload)
     if (!webhookResult.ok) {
+      await registrarFalloAcceso(sb, {
+        tenantId: t.tenantId,
+        event: action === 'grant' ? 'course_access.grant' : 'course_access.revoke',
+        saleId,
+        contactId: sale.contact_id,
+        payload: { ...accessPayload },
+        error: webhookResult.error ?? `HTTP ${webhookResult.status ?? 'desconocido'}`,
+      })
       return NextResponse.json(
         {
           error: `No se pudo ejecutar el acceso al curso en la plataforma: ${webhookResult.error ?? 'error desconocido'}`,
