@@ -166,6 +166,17 @@ test('embudo pagado: sin leads del CRM el CPL es null con motivo, no 0', () => {
   assert.equal(e.leadsMeta, 40)
 })
 
+test('el embudo pagado y el CPL usan solo los leads de pago del CRM, no los contactos totales', () => {
+  const route = readFileSync(new URL('../app/api/[tenant]/evergreen/parte/route.ts', import.meta.url), 'utf8')
+  const panel = readFileSync(new URL('../components/dashboard/ResumenEscalado.tsx', import.meta.url), 'utf8')
+  assert.match(route, /leads: leadsCrm \? leadsCrm\.pago : null/)
+  assert.ok(!/leads: leadsCrm \? leadsCrm\.total/.test(route), 'la etapa no usa contactos totales')
+  assert.match(panel, /label: 'Leads de pago CRM'/)
+  assert.match(panel, /Leads de pago del CRM:/)
+  assert.match(panel, /Contactos del periodo \(todos los orígenes\)/)
+  assert.match(panel, /El CPL se calcula solo con los leads de pago del CRM, no con los contactos totales/)
+})
+
 test('las visitas del embudo pagado son sesiones de pago del píxel, no todas las páginas vistas del sitio', () => {
   const route = readFileSync(new URL('../app/api/[tenant]/evergreen/parte/route.ts', import.meta.url), 'utf8')
   assert.match(route, /import \{ contarSesionesPixel \} from '@\/lib\/tracking\/sesiones'/)

@@ -278,7 +278,7 @@ export function ResumenEscalado({
                       detalle: 'Píxel Scalix, sesiones de pago',
                     },
                     {
-                      label: 'Leads CRM',
+                      label: 'Leads de pago CRM',
                       value: e.leads,
                       detalle: con('CPL', e.cpl, formatCurrency),
                     },
@@ -295,12 +295,19 @@ export function ResumenEscalado({
                   )}
                   {e.leadsMeta != null && (
                     <p>
-                      <span className="text-foreground">Leads:</span> Meta declara {formatNumber(e.leadsMeta)}; el CRM
-                      tiene {formatNumber(e.leads)} de pago
-                      {datos.leadsCrm ? ` de ${formatNumber(datos.leadsCrm.total)} contactos del periodo` : ''}.
+                      <span className="text-foreground">Leads de pago del CRM:</span> {formatNumber(e.leads)} · Meta
+                      declara {formatNumber(e.leadsMeta)} leads.
+                      {datos.leadsCrm
+                        ? ` Contactos del periodo (todos los orígenes): ${formatNumber(datos.leadsCrm.total)}.`
+                        : ''}
                       {conciliacionLeads ? ` ${conciliacionLeads.mensaje}` : ''}
                     </p>
                   )}
+                  {e.leads !== null ? (
+                    <p>
+                      El CPL se calcula solo con los leads de pago del CRM, no con los contactos totales del periodo.
+                    </p>
+                  ) : null}
                 </div>
               </>
             ) : e ? (

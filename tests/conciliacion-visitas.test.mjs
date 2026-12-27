@@ -26,12 +26,17 @@ test('muestra baja y datos que faltan no se convierten en veredicto', () => {
 test('conciliarLeads: Meta con muchos más leads que el CRM es crítico; el CRM por encima de Meta es revisar', () => {
   const critico = conciliarLeads({ crm: 124, meta: 482 })
   assert.equal(critico.estado, 'critico')
-  assert.match(critico.mensaje, /más leads que el CRM/)
+  assert.match(critico.mensaje, /más leads que los leads de pago del CRM/)
+  assert.ok(!critico.mensaje.includes('124') && !critico.mensaje.includes('482'), 'no repite las cifras de la etiqueta')
+  assert.match(conciliarLeads({ crm: 250, meta: 482 }).mensaje, /leads de pago del CRM/)
+  assert.match(conciliarLeads({ crm: 100, meta: 100 }).mensaje, /leads de pago del CRM/)
+  assert.match(conciliarLeads({ crm: 200, meta: 100 }).mensaje, /leads de pago del CRM/)
   assert.equal(conciliarLeads({ crm: 250, meta: 482 }).estado, 'revisar')
   assert.equal(conciliarLeads({ crm: 100, meta: 100 }).estado, 'ok')
   assert.equal(conciliarLeads({ crm: 200, meta: 100 }).estado, 'revisar')
   assert.equal(conciliarLeads({ crm: 10, meta: 20 }).estado, 'muestra_baja')
   assert.equal(conciliarLeads({ crm: null, meta: 100 }).estado, 'sin_datos')
+  assert.ok(!conciliarLeads({ crm: 10, meta: 20 }).mensaje.includes('20'), 'muestra baja tampoco repite la cifra')
 })
 
 test('el embudo carga landing_views de Meta, concilia y la pantalla lo muestra', () => {

@@ -109,7 +109,7 @@ export function conciliarLeads(input: { crm: number | null; meta: number | null 
       pixel: crm,
       meta,
       ratio: meta > 0 ? crm / meta : null,
-      mensaje: `Meta solo declara ${meta} leads: muy poco para comparar con fiabilidad.`,
+      mensaje: 'Meta declara muy pocos leads: no hay muestra suficiente para comparar con fiabilidad.',
     }
   }
   const ratio = crm / meta
@@ -119,7 +119,7 @@ export function conciliarLeads(input: { crm: number | null; meta: number | null 
       pixel: crm,
       meta,
       ratio,
-      mensaje: `Meta declara ${pct(1 / ratio)} más leads que el CRM (${crm} en CRM frente a ${meta} en Meta). Algo está enviando a Meta eventos que no llegan a ser un contacto: revisa qué evento cuenta Meta como Lead y el envío de conversiones de la app.`,
+      mensaje: `Meta declara ${pct(1 / ratio)} más leads que los leads de pago del CRM. Algo está enviando a Meta eventos que no llegan a ser un contacto: revisa qué evento cuenta Meta como Lead y el envío de conversiones de la app.`,
     }
   }
   if (ratio < RATIO_OK) {
@@ -128,7 +128,7 @@ export function conciliarLeads(input: { crm: number | null; meta: number | null 
       pixel: crm,
       meta,
       ratio,
-      mensaje: `Meta declara más leads que el CRM (${pct(ratio)} de lo que dice Meta). Parte puede ser normal por formularios duplicados o eventos del píxel; conviene revisar el mapeo de Lead.`,
+      mensaje: `Meta declara más leads que los leads de pago del CRM (${pct(ratio)} de lo que dice Meta). Parte puede ser normal por formularios duplicados o eventos del píxel; conviene revisar el mapeo de Lead.`,
     }
   }
   if (ratio > RATIO_EXCESO) {
@@ -137,7 +137,7 @@ export function conciliarLeads(input: { crm: number | null; meta: number | null 
       pixel: crm,
       meta,
       ratio,
-      mensaje: `El CRM registra ${pct(ratio)} de los leads que declara Meta: hay leads del CRM que Meta no está viendo. Comprueba que las conversiones de la app estén activas.`,
+      mensaje: `Los leads de pago del CRM son el ${pct(ratio)} de los que declara Meta: hay leads del CRM que Meta no está viendo. Comprueba que las conversiones de la app estén activas.`,
     }
   }
   return {
@@ -145,6 +145,6 @@ export function conciliarLeads(input: { crm: number | null; meta: number | null 
     pixel: crm,
     meta,
     ratio,
-    mensaje: `CRM y Meta coinciden (${pct(ratio)}): los leads están midiendo lo mismo.`,
+    mensaje: `Los leads de pago del CRM y Meta coinciden (${pct(ratio)}): están midiendo lo mismo.`,
   }
 }
