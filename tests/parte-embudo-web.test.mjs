@@ -217,7 +217,11 @@ test('el embudo pagado y el CPL usan solo los leads de pago del CRM, no los cont
   assert.match(route, /leads: leadsCrm \? leadsCrm\.pago : null/)
   assert.ok(!/leads: leadsCrm \? leadsCrm\.total/.test(route), 'la etapa no usa contactos totales')
   assert.match(panel, /label: 'Leads de pago CRM'/)
-  assert.match(panel, /Leads de pago del CRM:/)
+  assert.match(panel, /Leads de pago del CRM:<\/span>[\s\S]{0,80}la etapa muestra solo los leads/)
+  assert.ok(
+    !/Leads de pago del CRM:<\/span> \{formatNumber\(e\.leads\)\}/.test(panel),
+    'no repite el total que ya muestra la etapa'
+  )
   assert.match(panel, /Contactos del periodo \(todos los orígenes\)/)
   assert.match(panel, /El CPL se calcula solo con los leads de pago del CRM, no con los contactos totales/)
 })

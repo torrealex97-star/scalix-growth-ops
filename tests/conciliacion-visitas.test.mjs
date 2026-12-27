@@ -26,7 +26,9 @@ test('muestra baja y datos que faltan no se convierten en veredicto', () => {
 test('conciliarLeads: Meta con muchos más leads que el CRM es crítico; el CRM por encima de Meta es revisar', () => {
   const critico = conciliarLeads({ crm: 124, meta: 482 })
   assert.equal(critico.estado, 'critico')
-  assert.match(critico.mensaje, /más leads que los leads de pago del CRM/)
+  assert.match(critico.mensaje, /289 % más leads que los leads de pago del CRM/)
+  assert.match(critico.mensaje, /\(unas 3,9 veces\)/)
+  assert.ok(!critico.mensaje.includes('389'), 'no confunde el porcentaje de exceso con el cociente')
   assert.ok(!critico.mensaje.includes('124') && !critico.mensaje.includes('482'), 'no repite las cifras de la etiqueta')
   assert.match(conciliarLeads({ crm: 250, meta: 482 }).mensaje, /leads de pago del CRM/)
   assert.match(conciliarLeads({ crm: 100, meta: 100 }).mensaje, /leads de pago del CRM/)

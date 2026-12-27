@@ -295,8 +295,8 @@ export function ResumenEscalado({
                   )}
                   {e.leadsMeta != null && (
                     <p>
-                      <span className="text-foreground">Leads de pago del CRM:</span> {formatNumber(e.leads)} · Meta
-                      declara {formatNumber(e.leadsMeta)} leads.
+                      <span className="text-foreground">Leads de pago del CRM:</span> la etapa muestra solo los leads de
+                      pago del CRM · Meta declara {formatNumber(e.leadsMeta)} leads.
                       {datos.leadsCrm
                         ? ` Contactos del periodo (todos los orígenes): ${formatNumber(datos.leadsCrm.total)}.`
                         : ''}

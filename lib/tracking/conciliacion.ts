@@ -114,12 +114,13 @@ export function conciliarLeads(input: { crm: number | null; meta: number | null 
   }
   const ratio = crm / meta
   if (ratio < RATIO_CRITICO) {
+    const veces = (1 / ratio).toLocaleString('es-ES', { maximumFractionDigits: 1 })
     return {
       estado: 'critico',
       pixel: crm,
       meta,
       ratio,
-      mensaje: `Meta declara ${pct(1 / ratio)} más leads que los leads de pago del CRM. Algo está enviando a Meta eventos que no llegan a ser un contacto: revisa qué evento cuenta Meta como Lead y el envío de conversiones de la app.`,
+      mensaje: `Meta declara ${pct(1 / ratio - 1)} más leads que los leads de pago del CRM (unas ${veces} veces). Algo está enviando a Meta eventos que no llegan a ser un contacto: revisa qué evento cuenta Meta como Lead y el envío de conversiones de la app.`,
     }
   }
   if (ratio < RATIO_OK) {
