@@ -592,22 +592,10 @@ function VentasMetricasCompleta() {
               <ConnectedFunnel
                 compact
                 stages={[
-                  { label: 'Agendadas', value: metrics.bookedSalesCalls, conversion: null },
-                  {
-                    label: 'Asistencias',
-                    value: metrics.liveSalesCalls,
-                    conversion: metrics.asistencia.valor,
-                  },
-                  {
-                    label: 'Oferta',
-                    value: metrics.offers,
-                    conversion: metrics.liveSalesCalls > 0 ? (metrics.offers / metrics.liveSalesCalls) * 100 : null,
-                  },
-                  {
-                    label: 'Cierre',
-                    value: metrics.closes,
-                    conversion: metrics.cierre.sobreOfertas,
-                  },
+                  { label: 'Agendadas', value: metrics.bookedSalesCalls },
+                  { label: 'Asistencias', value: metrics.liveSalesCalls },
+                  { label: 'Oferta', value: metrics.offers },
+                  { label: 'Cierre', value: metrics.closes },
                 ]}
               />
               <p className="mt-2 text-xs text-muted-foreground">

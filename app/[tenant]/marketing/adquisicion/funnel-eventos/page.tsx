@@ -65,11 +65,7 @@ export default function FunnelEventosPage() {
     return () => controller.abort()
   }, [tenant, desde, hasta, ventana])
 
-  const stages = (data?.pasos ?? []).map((p) => ({
-    label: p.label,
-    value: p.personas,
-    conversion: p.conversionDesdeAnterior,
-  }))
+  const stages = (data?.pasos ?? []).map((p) => ({ label: p.label, value: p.personas }))
 
   return (
     <div className="space-y-6">
