@@ -4,7 +4,7 @@ import { requirePantalla } from '@/lib/auth/requirePantalla'
 import { getTenantConfig } from '@/lib/config'
 import { parseAccountIds } from '@/lib/meta/accounts'
 import { computeFunnel } from '@/lib/funnels/compute'
-import { FUNNEL_FAMILIES, type FunnelFamily, stagesOf } from '@/lib/funnels/definitions'
+import { FUNNEL_FAMILIES, type FunnelFamily, type StageDef } from '@/lib/funnels/definitions'
 import { EVENT_MAP_KEY, parseEventMap } from '@/lib/funnels/event-map'
 import { FUNNELS_CONFIG_KEY, parseFunnelsConfig, resolveFunnelDef } from '@/lib/funnels/config'
 import { loadFunnelCounts } from '@/lib/funnels/queries'
@@ -61,7 +61,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     // Distingue "el pixel funciona y solo falta el mapeo" (clic y listo) de "nadie ha instalado
     // el pixel" (no hay nada que mapear). Un recuento head+exact: no trae filas.
     let trackingEventsSeen: number | null = null
-    if (stagesNeedTracking(family)) {
+    if (stagesNeedTracking(def.stages)) {
       const { count, error } = await sb
         .from('canonical_events')
         .select('id', { count: 'exact', head: true })
@@ -87,7 +87,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
       }
     )
     return NextResponse.json({
-      ...computeFunnel({ family, stages: def.stages, label: def.label, counts, inversion, denominadoresCoste }),
+      ...computeFunnel({ family, stages: def.stages, counts, inversion, denominadoresCoste }),
       cohorte,
       conciliacionVisitas,
       range: { from, to },
@@ -108,8 +108,8 @@ function isIsoDate(v: string): boolean {
 
 // ¿Esta familia tiene etapas del tracking propio (fuente 'vsl')? Es la condición para saber si el
 // contador de eventos recibidos es relevante: en webinar/perfil/web no lo es.
-function stagesNeedTracking(family: FunnelFamily): boolean {
-  return stagesOf(family).some((s) => s.source === 'vsl')
+function stagesNeedTracking(stages: StageDef[]): boolean {
+  return stages.some((s) => s.source === 'vsl')
 }
 
 // Por defecto, los 30 días anteriores a `to` (incluido), que es la ventana con la que se mira un

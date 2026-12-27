@@ -14,7 +14,14 @@ import { buildPeriodFunnel } from '@/lib/metrics/period-funnel'
 import { metodoDePlan } from '@/lib/metrics/agregados'
 import { type FunnelFamily, type StageDef, stagesOf } from '@/lib/funnels/definitions'
 import { type EventMap, namesFor } from '@/lib/funnels/event-map'
-import { errorFuente, fromCount, isUsable, noConfigurada, type MetricValue } from '@/lib/funnels/types'
+import {
+  errorFuente,
+  fromCount,
+  isUsable,
+  noConfigurada,
+  type FunnelSource,
+  type MetricValue,
+} from '@/lib/funnels/types'
 
 // Familia del motor → tipo de asignación manual (campaign_funnel_assignments.funnel_type).
 // web_seo es orgánico/GA4: no filtra campañas de pago.
@@ -396,8 +403,8 @@ export async function loadFunnelCounts(
     try {
       const videoId = opts.vslVideoId ?? null
       const [plays, registros] = await Promise.all([
-        countVslSessions(sb, tenantId, 'created_at', range, undefined, videoId),
-        countVslSessions(sb, tenantId, 'updated_at', range, { column: 'lead_email' }, videoId),
+        countVslSessions(sb, tenantId, 'created_at', range, undefined, videoId, 'vsl_app'),
+        countVslSessions(sb, tenantId, 'updated_at', range, { column: 'lead_email' }, videoId, 'vsl_app'),
       ])
       return { plays, registros }
     } catch (e) {
@@ -570,7 +577,8 @@ async function countVslSessions(
   dateColumn: string,
   range: DateRange,
   extra?: { column: string },
-  videoId?: string | null
+  videoId?: string | null,
+  source: FunnelSource = 'vsl'
 ): Promise<MetricValue> {
   try {
     // El builder de supabase-js con nombres de columna dinámicos satura la inferencia (TS2589).
@@ -611,14 +619,14 @@ async function countVslSessions(
       const body = await res.text()
       // 404/400 con "Could not find the table" → la tabla no está expuesta: no configurada.
       if (/Could not find|does not exist|relation .* does not exist/i.test(body)) {
-        return noConfigurada('vsl', 'El tracking de sesiones VSL no está disponible en esta base todavía.')
+        return noConfigurada(source, 'El tracking de sesiones VSL no está disponible en esta base todavía.')
       }
-      return errorFuente('vsl', `vsl_sessions: HTTP ${res.status}`)
+      return errorFuente(source, `vsl_sessions: HTTP ${res.status}`)
     }
     const cr = res.headers.get('content-range') // '*/N' con limit 0
     const total = cr ? Number(cr.split('/')[1]) : null
-    return fromCount(Number.isFinite(total as number) ? (total as number) : null, 'vsl')
+    return fromCount(Number.isFinite(total as number) ? (total as number) : null, source)
   } catch (err) {
-    return errorFuente('vsl', err instanceof Error ? err.message : 'No se pudo leer vsl_sessions')
+    return errorFuente(source, err instanceof Error ? err.message : 'No se pudo leer vsl_sessions')
   }
 }

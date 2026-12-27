@@ -77,6 +77,7 @@ export default function FunnelsConfigPage() {
   const campaigns = cfg.campaigns ?? []
   const vslVideoId = cfg.vslVideoId ?? ''
   const usados = new Set(stages)
+  const idsUsados = new Set(stages.map((k) => data?.catalog.find((c) => c.key === k)?.id).filter(Boolean))
 
   const porFuente = useMemo(() => {
     const out = new Map<Fuente, CatalogStage[]>()
@@ -95,6 +96,10 @@ export default function FunnelsConfigPage() {
   }
 
   function toggleStage(key: string, on: boolean) {
+    if (on) {
+      const id = data?.catalog.find((c) => c.key === key)?.id
+      if (!id || idsUsados.has(id)) return
+    }
     const next = on ? (stages.includes(key) ? stages : [...stages, key]) : stages.filter((k) => k !== key)
     updateFamily({ ...cfg, stages: next })
   }
@@ -266,7 +271,11 @@ export default function FunnelsConfigPage() {
                         <div className="mt-2 space-y-2">
                           {items.map((s) => (
                             <label key={s.key} className="flex cursor-pointer items-start gap-2 text-sm">
-                              <Checkbox checked={usados.has(s.key)} onCheckedChange={(v) => toggleStage(s.key, !!v)} />
+                              <Checkbox
+                                checked={usados.has(s.key)}
+                                disabled={!usados.has(s.key) && idsUsados.has(s.id)}
+                                onCheckedChange={(v) => toggleStage(s.key, !!v)}
+                              />
                               <span>
                                 <span className="text-foreground">{s.label}</span>
                                 {s.sop && <span className="block text-xs text-muted-foreground">{s.sop}</span>}

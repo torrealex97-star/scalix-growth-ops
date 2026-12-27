@@ -8,7 +8,6 @@
 // No se puede inventar una métrica: cada paso del catálogo tiene una fuente y un cálculo reales.
 import type { FunnelFamily, StageDef } from '@/lib/funnels/definitions'
 import { FUNNEL_DEFS } from '@/lib/funnels/definitions'
-import type { FunnelSource } from '@/lib/funnels/types'
 
 /** Clave en `integration_settings` (no es secreta: es configuración). */
 export const FUNNELS_CONFIG_KEY = 'FUNNELS_CONFIG'
@@ -105,6 +104,15 @@ export const STAGE_CATALOG: readonly CatalogStage[] = [
     sop: 'SOP Evergreen: calendario',
   },
   {
+    key: 'crm:registros',
+    id: 'registros',
+    label: 'Registros',
+    source: 'crm',
+    counts: 'personas',
+    drilldown: 'contacts',
+    sop: 'SOP Lanzamientos: registro al webinar',
+  },
+  {
     key: 'crm:asistentes',
     id: 'asistentes',
     label: 'Asistentes al webinar',
@@ -112,6 +120,15 @@ export const STAGE_CATALOG: readonly CatalogStage[] = [
     counts: 'personas',
     drilldown: 'contacts',
     sop: 'SOP Lanzamientos: asistencia al webinar',
+  },
+  {
+    key: 'crm:conversaciones',
+    id: 'conversaciones',
+    label: 'Conversaciones por DM',
+    source: 'crm',
+    counts: 'personas',
+    drilldown: 'contacts',
+    sop: 'SOP Perfil: conversación por DM',
   },
   {
     key: 'crm:llamadas',
@@ -224,13 +241,18 @@ export function parseFunnelsConfig(raw: unknown): { config: FunnelsConfig } | { 
     if (v.stages !== undefined) {
       if (
         !Array.isArray(v.stages) ||
+        v.stages.length === 0 ||
         v.stages.length > STAGE_CATALOG.length ||
         v.stages.some((s) => typeof s !== 'string')
       )
         return { error: `Pasos inválidos para ${family}` }
       const keys: string[] = []
+      const ids = new Set<string>()
       for (const k of v.stages as string[]) {
-        if (!CATALOG_BY_KEY.has(k)) return { error: `Paso desconocido en ${family}: ${k}` }
+        const stage = CATALOG_BY_KEY.get(k)
+        if (!stage) return { error: `Paso desconocido en ${family}: ${k}` }
+        if (ids.has(stage.id)) return { error: `Paso duplicado en ${family}: ${stage.label}` }
+        ids.add(stage.id)
         if (!keys.includes(k)) keys.push(k)
       }
       fc.stages = keys
@@ -241,18 +263,14 @@ export function parseFunnelsConfig(raw: unknown): { config: FunnelsConfig } | { 
       fc.campaigns = [...new Set(v.campaigns as string[])]
     }
     if (v.vslVideoId !== undefined && v.vslVideoId !== null && v.vslVideoId !== '') {
-      if (typeof v.vslVideoId !== 'string' || !/^[0-9a-fA-F-]{36}$/.test(v.vslVideoId))
+      if (
+        typeof v.vslVideoId !== 'string' ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v.vslVideoId)
+      )
         return { error: `Vídeo VSL inválido para ${family}` }
       fc.vslVideoId = v.vslVideoId
     }
     out[family] = fc
   }
   return { config: out }
-}
-
-/** Solo las etapas de una fuente concreta (ayuda a la pantalla de configuración). */
-export function catalogPorFuente(): Record<FunnelSource, CatalogStage[]> {
-  const out = { meta: [], vsl: [], vsl_app: [], crm: [], ga4: [], clarity: [] } as Record<FunnelSource, CatalogStage[]>
-  for (const s of STAGE_CATALOG) out[s.source].push(s)
-  return out
 }

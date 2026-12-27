@@ -42,7 +42,6 @@ export type ComputeInput = {
   family: FunnelFamily
   /** Pasos configurados por la subcuenta. Si no se pasan, los de la familia (SOP por defecto). */
   stages?: StageDef[]
-  label?: string
   /** Recuento por id de etapa. Las etapas ausentes se tratan como no leídas, no como 0. */
   counts: Record<string, MetricValue>
   inversion?: number | null
@@ -53,7 +52,6 @@ export type ComputeInput = {
 export function computeFunnel({
   family,
   stages: stagesInput,
-  label: labelInput,
   counts,
   inversion = null,
   denominadoresCoste = {},
@@ -131,7 +129,7 @@ export function computeFunnel({
 
   return {
     family,
-    label: labelInput ?? def.label,
+    label: def.label,
     stages,
     inversion,
     incomplete: failed.size > 0 || unconfigured.size > 0,

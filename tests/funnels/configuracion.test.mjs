@@ -12,6 +12,7 @@ import {
   stagesDeClaves,
 } from '../../lib/funnels/config.ts'
 import { computeFunnel } from '../../lib/funnels/compute.ts'
+import { FUNNEL_DEFS } from '../../lib/funnels/definitions.ts'
 
 const root = dirname(dirname(dirname(fileURLToPath(import.meta.url))))
 const read = (p) => readFileSync(join(root, p), 'utf8')
@@ -49,6 +50,23 @@ test('la configuración valida pasos, campañas y vídeo; rechaza lo que no exis
   assert.ok('error' in parseFunnelsConfig('lo que no es json'))
   // Una familia desconocida no se guarda ni rompe la lectura.
   assert.deepEqual(parseFunnelsConfig({ familia_rara: { stages: [] } }), { config: {} })
+  // Una lista vacía no significa «los de siempre»: se rechaza. Dos pasos con el mismo id tampoco.
+  assert.ok('error' in parseFunnelsConfig({ vsl: { stages: [] } }))
+  assert.ok('error' in parseFunnelsConfig({ webinar: { stages: ['crm:registros', 'vsl:registros'] } }))
+})
+
+test('guardar los pasos por defecto de cada familia conserva todos sus pasos', () => {
+  for (const family of ['vsl', 'webinar', 'profile', 'web_seo']) {
+    const keys = defaultStageKeys(family)
+    const parsed = parseFunnelsConfig(JSON.stringify({ [family]: { stages: keys } }))
+    assert.ok('config' in parsed, `${family}: los pasos por defecto no pasan la validación`)
+    const resueltos = resolveFunnelDef(family, parsed.config[family]).stages.map((st) => st.id)
+    assert.deepEqual(
+      resueltos,
+      FUNNEL_DEFS[family].stages.map((st) => st.id),
+      `${family}: se pierde algún paso`
+    )
+  }
 })
 
 test('los pasos configurados cambian el orden y el cálculo del funnel', () => {
@@ -60,7 +78,6 @@ test('los pasos configurados cambian el orden y el cálculo del funnel', () => {
   const r = computeFunnel({
     family: 'vsl',
     stages: def.stages,
-    label: def.label,
     counts: {
       vsl_plays: ok(120, 'vsl_app'),
       agendas: ok(30),
@@ -92,6 +109,8 @@ test('el funnel lee la configuración de la subcuenta y la usa para pasos, campa
   assert.match(route, /vslVideoId: familyCfg\?\.vslVideoId/)
   // El cálculo recibe los pasos configurados, no los fijos de la familia.
   assert.match(route, /computeFunnel\(\{ family, stages: def\.stages/)
+  // El aviso de «hay eventos de tracking» mira los pasos configurados, no los fijos de la familia.
+  assert.match(route, /stagesNeedTracking\(def\.stages\)/)
 })
 
 test('las campañas concretas filtran Meta y CRM; el VSL de la app cuenta vsl_sessions', () => {
@@ -101,7 +120,7 @@ test('las campañas concretas filtran Meta y CRM; el VSL de la app cuenta vsl_se
   assert.match(q, /opts\.vslVideoId/)
   assert.match(q, /restUrl\.searchParams\.set\('video_id', `eq\.\$\{videoId\}`\)/)
   assert.match(q, /stage\.source === 'vsl_app'/)
-  assert.match(q, /countVslSessions\(sb, tenantId, 'created_at', range, undefined, videoId\)/)
+  assert.match(q, /countVslSessions\(sb, tenantId, 'created_at', range, undefined, videoId, 'vsl_app'\)/)
 })
 
 test('configurar funnels es solo de admin o dirección y guarda por subcuenta comprobando filas', () => {
