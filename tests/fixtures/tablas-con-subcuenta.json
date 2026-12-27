@@ -140,6 +140,7 @@
     "stripe_customers",
     "stripe_payments",
     "stripe_price_map",
+    "student_access_outbox",
     "student_formation_milestones",
     "student_formations",
     "student_gamification_config",
