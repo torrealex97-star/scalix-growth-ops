@@ -136,6 +136,12 @@ test('P6 KPIs por cohorte: agrupa, calcula con base real y usa null si no hay ba
   assert.equal(x.referidos_activos, 1)
   assert.equal(x.referidos_pagados, 1)
   assert.equal(x.ingresos, 301)
+  assert.equal(x.con_base_48h, 2)
+  assert.equal(x.activados_48h, 1)
+  assert.equal(x.activacion_48h, 50)
+  assert.equal(x.con_base_7d, 1, 'solo la ficha antigua tiene 7 días cumplidos')
+  assert.equal(x.activados_7d, 0)
+  assert.equal(x.activacion_7d, 0, 'con base madura y cero activados el cero es real')
 
   const y = filas.find((f) => f.programa === 'Programa Y')
   assert.ok(y)
@@ -143,6 +149,10 @@ test('P6 KPIs por cohorte: agrupa, calcula con base real y usa null si no hay ba
   assert.equal(y.alumnos, 1)
   assert.equal(y.con_acceso, 0)
   assert.equal(y.activacion, null, 'sin alumnos con acceso no hay porcentaje')
+  assert.equal(y.con_base_48h, 0)
+  assert.equal(y.activacion_48h, null, 'sin base madura no hay activación a 48 h')
+  assert.equal(y.con_base_7d, 0)
+  assert.equal(y.activacion_7d, null, 'sin base madura no hay activación a 7 días')
   assert.equal(y.avance, 0)
   assert.equal(y.exito, 0)
   assert.equal(y.riesgo, 0)
@@ -158,6 +168,90 @@ test('P6 KPIs por cohorte: agrupa, calcula con base real y usa null si no hay ba
   assert.equal(y.valoraciones_profesores, 0)
   assert.equal(y.referidos_registrados, 0)
   assert.equal(y.ingresos, null, 'sin importe fiable no hay ingresos')
+})
+
+test('P6 KPIs: activación a 48 h y 7 días usa los hitos del hub y deja «Sin datos» sin base madura', () => {
+  const ahora = new Date('2026-12-22T12:00:00.000Z')
+  const vieja = (id, extra = {}) =>
+    formacionBase({ id, start_date: '2026-12-10', created_at: '2026-12-10T09:00:00.000Z', ...extra })
+  const filas = calcularKpisCohortes({
+    ahora,
+    alumnos: [
+      alumnoBase({
+        formationId: 'a',
+        cohorte: 'Vieja',
+        formacion: vieja('a'),
+        hitos: [{ milestone: 'primer_modulo', achieved_at: '2026-12-11T08:00:00.000Z' }],
+      }),
+      alumnoBase({
+        formationId: 'b',
+        cohorte: 'Vieja',
+        formacion: vieja('b', { hub_first_view_at: '2026-12-18T08:00:00.000Z' }),
+      }),
+      alumnoBase({ formationId: 'c', cohorte: 'Vieja', formacion: vieja('c') }),
+      alumnoBase({
+        formationId: 'd',
+        cohorte: 'Reciente',
+        formacion: formacionBase({
+          id: 'd',
+          start_date: '2026-12-21',
+          created_at: '2026-12-21T00:00:00.000Z',
+        }),
+      }),
+      alumnoBase({
+        formationId: 'e',
+        cohorte: 'Media',
+        formacion: formacionBase({
+          id: 'e',
+          start_date: '2026-12-20',
+          created_at: '2026-12-20T00:00:00.000Z',
+        }),
+        hitos: [{ milestone: 'primera_conexion', achieved_at: '2026-12-20T10:00:00.000Z' }],
+      }),
+    ],
+    resenas: [],
+    valoraciones: [],
+    referidos: [],
+  })
+
+  const v = filas.find((f) => f.cohorte === 'Vieja')
+  assert.equal(v.con_base_48h, 3)
+  assert.equal(v.activados_48h, 1)
+  assert.equal(v.activacion_48h, 33.3)
+  assert.equal(v.con_base_7d, 3)
+  assert.equal(v.activados_7d, 1)
+  assert.equal(v.activacion_7d, 33.3)
+
+  const m = filas.find((f) => f.cohorte === 'Media')
+  assert.equal(m.con_base_48h, 1)
+  assert.equal(m.activados_48h, 1)
+  assert.equal(m.activacion_48h, 100)
+  assert.equal(m.con_base_7d, 0)
+  assert.equal(m.activados_7d, 0)
+  assert.equal(m.activacion_7d, null, 'cohorte de 60 h: aún no hay base de 7 días')
+
+  const r = filas.find((f) => f.cohorte === 'Reciente')
+  assert.equal(r.con_base_48h, 0)
+  assert.equal(r.activados_48h, 0)
+  assert.equal(r.activacion_48h, null, 'cohorte de 36 h: aún no hay base de 48 h')
+  assert.equal(r.con_base_7d, 0)
+  assert.equal(r.activacion_7d, null)
+
+  const csv = construirCsvKpis(filas)
+  const lineas = csv.slice(1).split('\n')
+  assert.equal(lineas[0], COLUMNAS_CSV_KPIS.join(';'))
+  const idx = (col) => COLUMNAS_CSV_KPIS.indexOf(col)
+  assert.ok(idx('activacion_48h_pct') >= 0)
+  assert.ok(idx('activacion_7d_pct') >= 0)
+  const celdasMedia = lineas.find((l) => l.includes(';Media;')).split(';')
+  assert.equal(celdasMedia[idx('con_base_48h')], '1')
+  assert.equal(celdasMedia[idx('activados_48h')], '1')
+  assert.equal(celdasMedia[idx('activacion_48h_pct')], '100')
+  assert.equal(celdasMedia[idx('con_base_7d')], '0')
+  assert.equal(celdasMedia[idx('activacion_7d_pct')], '', 'sin base => celda vacía, no 0')
+  const celdasReciente = lineas.find((l) => l.includes(';Reciente;')).split(';')
+  assert.equal(celdasReciente[idx('activacion_48h_pct')], '')
+  assert.equal(celdasReciente[idx('activacion_7d_pct')], '')
 })
 
 test('P6 KPIs: quien abrió el hub cuenta como acceso aunque luego se quite el enlace (activación nunca supera 100 %)', () => {
@@ -373,6 +467,10 @@ test('P6 API y UI: autorización, sin caché, CSV, Skeleton compartido y sin PII
   assert.match(pagina, /brand-/)
   assert.match(pagina, /Exportar todo \(CSV\)/)
   assert.match(pagina, /De dónde llegan las formaciones/)
+  assert.match(pagina, /Activos 48 h/)
+  assert.match(pagina, /Activos 7 días/)
+  assert.match(pagina, /activacion_48h/)
+  assert.match(pagina, /activacion_7d/)
   assert.match(pagina, /students\/kpis\/connectors/)
   assert.match(pagina, /X-Exportacion-Truncada/)
   assert.doesNotMatch(pagina, /c\.modo/)
