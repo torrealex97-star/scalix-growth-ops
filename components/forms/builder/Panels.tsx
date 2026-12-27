@@ -388,7 +388,7 @@ export function QuestionPanel({
       )}
       {q.type !== 'statement' && (
         <div>
-          <Lbl>Significado (para enlazar con contactos, alumnos y analítica)</Lbl>
+          <Lbl>Significado (para enlazar con contactos, clientes y analítica)</Lbl>
           <select
             className={field}
             value={q.semantic?.startsWith('qualification.') ? 'qualification' : (q.semantic ?? '')}

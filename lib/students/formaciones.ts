@@ -5,14 +5,16 @@
 
 import { aFechaDia, parseFechaDia } from '@/lib/sales/plan-cuotas'
 
-export const PLATAFORMAS = ['ghl', 'skool', 'whop', 'propia', 'otra'] as const
+export const PLATAFORMAS = ['ghl', 'hotmart', 'hubspot', 'skool', 'whop', 'propia', 'otra'] as const
 export type Plataforma = (typeof PLATAFORMAS)[number]
 
 export const TIPOS_RECURSO = ['plataforma', 'grabacion', 'documento', 'plantilla', 'biblioteca', 'enlace'] as const
 export type TipoRecursoHub = (typeof TIPOS_RECURSO)[number]
 
 export const ETIQUETAS_PLATAFORMA: Record<Plataforma, string> = {
-  ghl: 'GHL',
+  ghl: 'GoHighLevel (GHL)',
+  hotmart: 'Hotmart',
+  hubspot: 'HubSpot',
   skool: 'Skool',
   whop: 'Whop',
   propia: 'Plataforma propia',
@@ -115,7 +117,9 @@ function normalizarPlataforma(valor: unknown): Plataforma | null {
     .replace(/[\u0300-\u036f]/g, '')
   if (!t) return 'otra'
   if (t === 'ghl' || t === 'gohighlevel' || t === 'go high level') return 'ghl'
-  if (t === 'skool') return 'skool'
+  if (t === 'hotmart') return 'hotmart'
+  if (t === 'hubspot' || t === 'hub spot') return 'hubspot'
+  if (t === 'skool' || t === 'school') return 'skool'
   if (t === 'whop') return 'whop'
   if (t === 'propia' || t === 'plataforma propia' || t === 'own') return 'propia'
   if (t === 'otra' || t === 'other') return 'otra'
@@ -126,7 +130,7 @@ function normalizarPlataforma(valor: unknown): Plataforma | null {
 export function validarFormacion(input: unknown): Resultado<FormacionValidada> {
   if (!input || typeof input !== 'object') return { ok: false, error: 'Datos de formación no válidos' }
   const raw = input as Record<string, unknown>
-  if (!esUuid(raw.saleId)) return { ok: false, error: 'Elige un alumno válido' }
+  if (!esUuid(raw.saleId)) return { ok: false, error: 'Elige un cliente válido' }
   const programName = textoOpcional(raw.programName)
   if (!programName) return { ok: false, error: 'El nombre de la formación es obligatorio' }
   if (programName.length > 160) return { ok: false, error: 'La formación no puede superar 160 caracteres' }
@@ -407,7 +411,7 @@ export function parsearCsvFormaciones(csv: unknown): ResultadoCsv {
     }
     const sourcePlatform = plataformaRaw ? normalizarPlataforma(plataformaRaw) : null
     if (plataformaRaw && !sourcePlatform) {
-      errores.push({ fila, error: 'Plataforma no válida (ghl, skool, whop, propia u otra)' })
+      errores.push({ fila, error: `Plataforma no válida (${PLATAFORMAS.join(', ')})` })
       continue
     }
     let accessUrl: string | null = null

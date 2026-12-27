@@ -231,7 +231,7 @@ export async function cargarResenasAdmin(sb: SupabaseClient, tenantId: string): 
     return {
       formation_id: f.id,
       contact_id: contacto?.id ?? null,
-      alumno: contacto?.full_name?.trim() || 'Alumno',
+      alumno: contacto?.full_name?.trim() || 'Cliente',
       programa: f.program_name,
       cohorte: f.cohort,
       hub_token: f.hub_token,
@@ -239,14 +239,14 @@ export async function cargarResenasAdmin(sb: SupabaseClient, tenantId: string): 
     }
   })
   const porFormacion = new Map(alumnosBase.map((a) => [a.formation_id, a]))
-  const nombreDe = (formationId: string) => porFormacion.get(formationId)?.alumno ?? 'Alumno'
+  const nombreDe = (formationId: string) => porFormacion.get(formationId)?.alumno ?? 'Cliente'
 
   const resenas: ResenaAdmin[] = resenasRes.rows.map((r) => {
     const a = porFormacion.get(r.formation_id)
     return {
       id: r.id,
       formation_id: r.formation_id,
-      alumno: a?.alumno ?? 'Alumno',
+      alumno: a?.alumno ?? 'Cliente',
       programa: a?.programa ?? '',
       cohorte: a?.cohorte ?? null,
       milestone: r.milestone,
@@ -267,7 +267,7 @@ export async function cargarResenasAdmin(sb: SupabaseClient, tenantId: string): 
     return {
       id: v.id,
       formation_id: v.formation_id,
-      alumno: a?.alumno ?? 'Alumno',
+      alumno: a?.alumno ?? 'Cliente',
       programa: a?.programa ?? '',
       cohorte: a?.cohorte ?? null,
       video_url: v.video_url,

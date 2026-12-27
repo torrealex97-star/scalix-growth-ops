@@ -187,7 +187,7 @@ export async function cargarGamificacionAdmin(
     return {
       formation_id: f.id,
       contact_id: contacto?.id ?? null,
-      alumno: contacto?.full_name?.trim() || 'Alumno',
+      alumno: contacto?.full_name?.trim() || 'Cliente',
       programa: f.program_name,
       cohorte: f.cohort,
       puntos: puntosPor.get(f.id) ?? 0,

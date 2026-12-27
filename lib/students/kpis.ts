@@ -3,7 +3,7 @@
 // Módulo puro: lo comparten las rutas de servidor, la pantalla y los tests.
 // Regla de honestidad: «un hueco no es un cero» y «sin base no hay porcentaje». Si no hay base,
 // la métrica es `null` (la UI muestra «Sin datos» y el CSV deja la celda vacía). No se inventan
-// alumnos, ingresos, NPS ni conexiones.
+// clientes, ingresos, NPS ni conexiones.
 
 import { toCsv } from '../forms/csv'
 import { npsScoreOf } from '../forms/feedback'
@@ -13,7 +13,15 @@ import { evaluarSeguimientoAlumno, type FormacionSeguimiento, type HitoGuardado,
 
 // ── Conectores de origen por prioridad ──────────────────────────────────────────────────────────
 
-export const PRIORIDAD_CONECTORES_DEFECTO: readonly Plataforma[] = ['ghl', 'skool', 'whop', 'propia', 'otra']
+export const PRIORIDAD_CONECTORES_DEFECTO: readonly Plataforma[] = [
+  'ghl',
+  'hotmart',
+  'hubspot',
+  'skool',
+  'whop',
+  'propia',
+  'otra',
+]
 
 export type EstadoConectorOrigen = 'conectado' | 'credenciales' | 'incompleto' | 'sin_conexion' | 'manual'
 
@@ -46,6 +54,23 @@ export const CONECTORES_ORIGEN: Record<Plataforma, DefinicionConectorOrigen> = {
     clavesWebhook: ['GHL_WEBHOOK_SECRET'],
     conContrato: true,
   },
+  hotmart: {
+    platform: 'hotmart',
+    etiqueta: ETIQUETAS_PLATAFORMA.hotmart,
+    descripcion: 'Hotmart: productos y membresías. Se puede conectar por webhook de altas/bajas o importar con CSV.',
+    claves: ['HOTMART_API_KEY'],
+    clavesWebhook: [],
+    conContrato: false,
+  },
+  hubspot: {
+    platform: 'hubspot',
+    etiqueta: ETIQUETAS_PLATAFORMA.hubspot,
+    descripcion:
+      'HubSpot: contactos y automatizaciones. Se puede conectar por webhook de altas/bajas o importar con CSV.',
+    claves: ['HUBSPOT_API_KEY'],
+    clavesWebhook: [],
+    conContrato: false,
+  },
   skool: {
     platform: 'skool',
     etiqueta: ETIQUETAS_PLATAFORMA.skool,
@@ -66,7 +91,7 @@ export const CONECTORES_ORIGEN: Record<Plataforma, DefinicionConectorOrigen> = {
   propia: {
     platform: 'propia',
     etiqueta: ETIQUETAS_PLATAFORMA.propia,
-    descripcion: 'Plataforma propia o enlaces manuales. Se gestiona con el hub del alumno y la importación CSV.',
+    descripcion: 'Plataforma propia o enlaces manuales. Se gestiona con el hub del cliente y la importación CSV.',
     claves: [],
     clavesWebhook: [],
     conContrato: false,
@@ -74,7 +99,7 @@ export const CONECTORES_ORIGEN: Record<Plataforma, DefinicionConectorOrigen> = {
   otra: {
     platform: 'otra',
     etiqueta: ETIQUETAS_PLATAFORMA.otra,
-    descripcion: 'Otra plataforma sin conector. Se gestiona con el hub del alumno y la importación CSV.',
+    descripcion: 'Otra plataforma sin conector. Se gestiona con el hub del cliente y la importación CSV.',
     claves: [],
     clavesWebhook: [],
     conContrato: false,
@@ -113,7 +138,7 @@ export type ConectorOrigenPanel = {
 
 /** Valida una permutación exacta de las cinco plataformas (la prioridad 1 va primero). */
 export function validarPrioridadConectores(input: unknown): Resultado<Plataforma[]> {
-  const error = 'La prioridad debe incluir exactamente ghl, skool, whop, propia y otra'
+  const error = `La prioridad debe incluir exactamente ${PLATAFORMAS.join(', ')}`
   const crudo =
     input && typeof input === 'object' && Array.isArray((input as Record<string, unknown>).prioridad)
       ? ((input as Record<string, unknown>).prioridad as unknown[])
@@ -472,27 +497,27 @@ export const DEFINICIONES_KPI = [
   {
     clave: 'activacion',
     etiqueta: 'Activación',
-    detalle: 'Alumnos con acceso entregado que abrieron su hub o marcaron «Primera conexión».',
+    detalle: 'Clientes con acceso entregado que abrieron su hub o marcaron «Primera conexión».',
   },
   {
     clave: 'avance',
     etiqueta: 'Avance',
-    detalle: 'Alumnos con algún hito de avance: primer módulo, clase asistida o primer resultado.',
+    detalle: 'Clientes con algún hito de avance: primer módulo, clase asistida o primer resultado.',
   },
   {
     clave: 'exito',
     etiqueta: 'Éxito',
-    detalle: 'Alumnos con «Primer resultado» o etapa terminal del journey completada.',
+    detalle: 'Clientes con «Primer resultado» o etapa terminal del journey completada.',
   },
   {
     clave: 'riesgo',
     etiqueta: 'En riesgo',
-    detalle: 'Alumnos con alguna alerta de las reglas de seguimiento de P2.',
+    detalle: 'Clientes con alguna alerta de las reglas de seguimiento de P2.',
   },
   {
     clave: 'recuperacion',
     etiqueta: 'Recuperación',
-    detalle: 'Alumnos en riesgo con al menos un contacto de reactivación en estado «Reactivado».',
+    detalle: 'Clientes en riesgo con al menos un contacto de reactivación en estado «Reactivado».',
   },
   {
     clave: 'satisfaccion',

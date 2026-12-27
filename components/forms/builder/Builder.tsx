@@ -84,7 +84,7 @@ const AUDIENCE_LABELS: Record<string, string> = {
   captacion: 'Captación',
   cualificacion: 'Cualificación',
   empleados: 'Empleados',
-  alumnos: 'Alumnos y clientes',
+  alumnos: 'Clientes',
 }
 
 const newId = (prefix: string, used: string[]) => {
@@ -699,7 +699,7 @@ export function Builder({ tenant, formId }: { tenant: string; formId: string }) 
                     ))}
                   </select>
                   <p className="mt-1 text-2xs text-muted-foreground">
-                    Captación y cualificación crean el contacto en el CRM. Alumnos solo vincula a quien ya existe.
+                    Captación y cualificación crean el contacto en el CRM. Clientes solo vincula a quien ya existe.
                     Empleados no crea contactos.
                   </p>
                 </div>

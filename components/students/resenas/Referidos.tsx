@@ -26,7 +26,7 @@ export function PersonasTraidas({ referidos, acciones }: { referidos: ReferidoAd
   const porEntregar = referidos.filter((r) => r.sale_id && r.status !== 'pagado').length
   return (
     <Plegado
-      titulo="Personas que han traído tus alumnos"
+      titulo="Personas que han traído tus clientes"
       resumen={
         referidos.length === 0
           ? 'Nadie todavía'
@@ -44,7 +44,7 @@ export function PersonasTraidas({ referidos, acciones }: { referidos: ReferidoAd
           {referidos.length === 0 && (
             <FilaVacia columnas={5}>
               Sin datos: aún no hay referidos registrados. Aparecen aquí cuando alguien entra con el enlace de un
-              alumno.
+              cliente.
             </FilaVacia>
           )}
           {referidos.map((r) => (
@@ -136,7 +136,7 @@ export function RecompensaReferidos({
     >
       <div className="grid gap-4 p-4 lg:grid-cols-2">
         <label className="block text-xs text-muted-foreground lg:col-span-2">
-          Qué se lleva el alumno (opcional)
+          Qué se lleva el cliente (opcional)
           <input
             value={config.recompensa_descripcion ?? ''}
             onChange={(e) => setConfig({ ...config, recompensa_descripcion: e.target.value || null })}
@@ -176,7 +176,7 @@ export function RecompensaReferidos({
               onChange={(e) => setConfig({ ...config, activa: e.target.checked })}
               className="h-4 w-4 accent-brand-600"
             />
-            Los alumnos pueden recomendar con su enlace
+            Los clientes pueden recomendar con su enlace
           </label>
           <Button onClick={guardar} disabled={guardando}>
             {guardando ? 'Guardando…' : 'Guardar'}

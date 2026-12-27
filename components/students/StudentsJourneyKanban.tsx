@@ -77,7 +77,7 @@ export function StudentsJourneyKanban({
         return (
           <section
             key={col.id}
-            aria-label={`${col.label}, ${col.alumnos.length} alumnos`}
+            aria-label={`${col.label}, ${col.alumnos.length} clientes`}
             onDragOver={(event) => {
               event.preventDefault()
               event.dataTransfer.dropEffect = 'move'
@@ -97,7 +97,7 @@ export function StudentsJourneyKanban({
                   {col.label}
                 </h3>
                 <p className="mt-0.5 text-2xs text-muted-foreground">
-                  {col.alumnos.length} {col.alumnos.length === 1 ? 'alumno' : 'alumnos'}
+                  {col.alumnos.length} {col.alumnos.length === 1 ? 'cliente' : 'clientes'}
                   {pct !== null ? ` · ${formatPercent(pct, 0)}` : ''}
                 </p>
               </div>

@@ -15,25 +15,25 @@ export const HITOS_EXITO = [
     clave: 'primera_conexion',
     etiqueta: 'Primera conexión',
     automatico: true,
-    descripcion: 'El alumno abrió su hub privado por primera vez.',
+    descripcion: 'El cliente abrió su hub privado por primera vez.',
   },
   {
     clave: 'primer_modulo',
     etiqueta: 'Primer módulo',
     automatico: false,
-    descripcion: 'El alumno completó su primer módulo.',
+    descripcion: 'El cliente completó su primer módulo.',
   },
   {
     clave: 'clase_asistida',
     etiqueta: 'Clase asistida',
     automatico: false,
-    descripcion: 'El alumno asistió a su primera clase en directo.',
+    descripcion: 'El cliente asistió a su primera clase en directo.',
   },
   {
     clave: 'primer_resultado',
     etiqueta: 'Primer resultado',
     automatico: false,
-    descripcion: 'El alumno consiguió su primer resultado medible.',
+    descripcion: 'El cliente consiguió su primer resultado medible.',
   },
 ] as const
 
@@ -158,7 +158,7 @@ export function construirMensajeReactivacion(
 ): string {
   const plantilla = PLANTILLAS_ALUMNO.find((p) => p.clave === clave)
   if (!plantilla) throw new Error('Plantilla de reactivación no válida')
-  const nombre = limpiarTexto(datos.nombre, 80) || 'alumno'
+  const nombre = limpiarTexto(datos.nombre, 80) || 'cliente'
   const formacion = limpiarTexto(datos.formacion, 120) || 'tu formación'
   return plantilla.cuerpo.replace(/\{\{nombre\}\}/g, nombre).replace(/\{\{formacion\}\}/g, formacion)
 }
@@ -235,10 +235,10 @@ export function secuenciaReactivacion(acciones: readonly AccionReactivacion[]): 
       plantilla: null,
       motivo:
         ultima.outcome === 'no_interesado'
-          ? 'El alumno dijo que no; no se sugiere otro mensaje.'
+          ? 'El cliente dijo que no; no se sugiere otro mensaje.'
           : ultima.outcome === 'reactivado'
-            ? 'El alumno está reactivado; no se sugiere otro mensaje.'
-            : 'El alumno respondió; continúa la conversación sin plantilla automática.',
+            ? 'El cliente está reactivado; no se sugiere otro mensaje.'
+            : 'El cliente respondió; continúa la conversación sin plantilla automática.',
     }
   }
   if (ordenadas.length >= 3) {

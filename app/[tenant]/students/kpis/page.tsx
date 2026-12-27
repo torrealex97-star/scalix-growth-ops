@@ -206,7 +206,7 @@ export default function KpisCohortePage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-foreground">KPIs por cohorte</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Si los alumnos entran, avanzan y consiguen resultados</p>
+          <p className="mt-1 text-sm text-muted-foreground">Si los clientes entran, avanzan y consiguen resultados</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" onClick={recargar} disabled={cargando}>
@@ -244,21 +244,21 @@ export default function KpisCohortePage() {
           {datos.truncada && (
             <div role="status">
               <Aviso titulo="Puede faltar alguna cohorte">
-                Hay demasiados alumnos para leerlos todos de una vez: estas cifras pueden quedarse cortas.
+                Hay demasiados clientes para leerlos todos de una vez: estas cifras pueden quedarse cortas.
               </Aviso>
             </div>
           )}
 
           {datos.filas.length === 0 ? (
             <PrimerPaso
-              titulo="Aún no hay alumnos con formación"
+              titulo="Aún no hay clientes con formación"
               accion={
                 <Button asChild>
                   <Link href={`/${tenant}/students/formaciones`}>Ir a Formaciones y hubs</Link>
                 </Button>
               }
             >
-              Cuando crees la formación de tus alumnos, aquí verás qué cohortes avanzan y cuáles se quedan paradas.
+              Cuando crees la formación de tus clientes, aquí verás qué cohortes avanzan y cuáles se quedan paradas.
             </PrimerPaso>
           ) : (
             <>
@@ -271,7 +271,7 @@ export default function KpisCohortePage() {
                         <span className="font-normal text-muted-foreground">· {fila.cohorte ?? SIN_COHORTE}</span>
                       </h2>
                       <p className="text-sm text-muted-foreground">
-                        {fila.alumnos === 1 ? '1 alumno' : `${fila.alumnos} alumnos`} ·{' '}
+                        {fila.alumnos === 1 ? '1 cliente' : `${fila.alumnos} clientes`} ·{' '}
                         {fila.con_acceso === 1 ? '1 con acceso entregado' : `${fila.con_acceso} con acceso entregado`}
                       </p>
                     </div>
@@ -370,7 +370,7 @@ export default function KpisCohortePage() {
                 <Tabla
                   columnas={[
                     'Cohorte',
-                    'Alumnos',
+                    'Clientes',
                     'Han entrado',
                     'Avanzan',
                     'Con resultado',
@@ -434,8 +434,8 @@ export default function KpisCohortePage() {
 
           <Plegado id="conectores-origen" titulo="De dónde llegan las formaciones" resumen="Orden y conexión">
             <p className="px-4 pt-3 text-xs text-muted-foreground">
-              Si un alumno está en varias plataformas, manda la primera de la lista. Sin conexión todo sigue funcionando
-              con enlaces y CSV.{' '}
+              Si un cliente está en varias plataformas, manda la primera de la lista. Sin conexión todo sigue
+              funcionando con enlaces y CSV.{' '}
               <Link href={`/${tenant}/settings/integraciones`} className="text-brand-400 hover:underline">
                 Conectar plataformas
               </Link>
@@ -492,7 +492,7 @@ export default function KpisCohortePage() {
                 </li>
               ))}
               <li>
-                Las ventas canceladas no cuentan como alumnos ni como ingresos. Sin base se dice «Sin datos» y el CSV
+                Las ventas canceladas no cuentan como clientes ni como ingresos. Sin base se dice «Sin datos» y el CSV
                 deja la celda vacía.
               </li>
             </ul>
