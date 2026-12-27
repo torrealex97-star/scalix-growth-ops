@@ -1,16 +1,17 @@
-# Auditoría de deriva: 168 ficheros vs `schema_migrations`
+# Auditoría de deriva: 199 ficheros vs `schema_migrations`
 
 Generado por `npm run auditar:drift` (`scripts/auditar-drift-migraciones.mjs`) contra el catálogo real.
 Cada veredicto se apoya en objetos con nombre propio (tablas, columnas, índices, políticas, funciones, enums):
 un fichero se da por aplicado solo si **todos** los objetos que crea existen y los que borra no.
 
-Ficheros: **168** · filas registradas: **181** · sin fila: **0** · filas sin fichero: **13**
+Ficheros: **199** · filas registradas: **213** · sin fila: **2** · filas sin fichero: **16**
 
 ## Recuento por veredicto
 
 | Veredicto | Ficheros |
 | --- | ---: |
-| ✅ registrado | 168 |
+| ✅ aplicado-verificado | 2 |
+| ✅ registrado | 197 |
 
 ## Los 149 ficheros
 
@@ -184,6 +185,37 @@ Ficheros: **168** · filas registradas: **181** · sin fila: **0** · filas sin 
 | `20261220100000` | `20261220100000_conversation_messages_remitente_ghl.sql` | ✅ registrado | 1/1 | — |
 | `20261220140000` | `20261220140000_user_private.sql` | ✅ registrado | 4/4 | — |
 | `20261220160000` | `20261220160000_meta_diccionario_entidades.sql` | ✅ registrado | 7/7 | contiene SQL dinámico |
+| `20261221010000` | `20261221010000_conversion_envios.sql` | ✅ aplicado-verificado | 3/3 | — |
+| `20261221030000` | `20261221030000_audiencia_miembros.sql` | ✅ aplicado-verificado | 3/3 | — |
+| `20261221120000` | `20261221120000_recobros.sql` | ✅ registrado | 30/30 | contiene SQL dinámico |
+| `20261221130000` | `20261221130000_recobros_api.sql` | ✅ registrado | 2/2 | — |
+| `20261221140000` | `20261221140000_recobros_cobro_acceso.sql` | ✅ registrado | 3/3 | — |
+| `20261222100000` | `20261222100000_colaboraciones_busqueda.sql` | ✅ registrado | 9/9 | contiene SQL dinámico |
+| `20261222110000` | `20261222110000_colaboraciones_pipeline.sql` | ✅ registrado | 5/5 | contiene SQL dinámico |
+| `20261222120000` | `20261222120000_cold_calling_evidencias.sql` | ✅ registrado | 11/14 | contiene SQL dinámico |
+| `20261222130000` | `20261222130000_cold_calling_evidencias_endurecimiento.sql` | ✅ registrado | 1/1 | contiene SQL dinámico |
+| `20261222140000` | `20261222140000_cold_calling_reagenda.sql` | ✅ registrado | 3/4 | contiene SQL dinámico |
+| `20261222150000` | `20261222150000_cold_calling_atribucion_venta.sql` | ✅ registrado | 4/4 | contiene SQL dinámico |
+| `20261222160000` | `20261222160000_cold_calling_facturacion.sql` | ✅ registrado | 6/6 | contiene SQL dinámico |
+| `20261222170000` | `20261222170000_cold_calling_facturacion_gasto_nomina.sql` | ✅ registrado | 1/1 | — |
+| `20261222180000` | `20261222180000_student_formations_hub.sql` | ✅ registrado | 8/8 | contiene SQL dinámico |
+| `20261222200000` | `20261222200000_student_success_p2.sql` | ✅ registrado | 9/9 | contiene SQL dinámico |
+| `20261222210000` | `20261222210000_student_quality_p3.sql` | ✅ registrado | 7/7 | contiene SQL dinámico |
+| `20261222220000` | `20261222220000_student_gamification_p4.sql` | ✅ registrado | 14/14 | contiene SQL dinámico |
+| `20261222230000` | `20261222230000_student_reviews_p5.sql` | ✅ registrado | 18/18 | contiene SQL dinámico |
+| `20261222233000` | `20261222233000_student_reviews_p5_una_solicitud.sql` | ✅ registrado | 1/1 | contiene SQL dinámico |
+| `20261222234500` | `20261222234500_student_kpis_p6.sql` | ✅ registrado | 2/2 | contiene SQL dinámico |
+| `20261223000000` | `20261223000000_colaboraciones_apify_cuentas.sql` | ✅ registrado | 6/6 | — |
+| `20261223010000` | `20261223010000_student_journey_triggers_revoke_execute.sql` | ✅ registrado | 0/0 | contiene SQL dinámico |
+| `20261224100000` | `20261224100000_manager_crea_su_trabajo.sql` | ✅ registrado | 9/9 | — |
+| `20261224101000` | `20261224101000_csm_sin_contratos_de_equipo.sql` | ✅ registrado | 4/4 | — |
+| `20261224160000` | `20261224160000_content_items_video_y_cortes.sql` | ✅ registrado | 1/1 | — |
+| `20261224170000` | `20261224170000_appointments_followup_at.sql` | ✅ registrado | 2/2 | — |
+| `20261225120000` | `20261225120000_conexiones_app.sql` | ✅ registrado | 4/4 | — |
+| `20261225200000` | `20261225200000_publicaciones_contenido.sql` | ✅ registrado | 7/7 | — |
+| `20261225210000` | `20261225210000_notas_de_cobro_quien_anota.sql` | ✅ registrado | 1/1 | — |
+| `20261226120000` | `20261226120000_sync_runs_omitida.sql` | ✅ registrado | 0/0 | — |
+| `20261227120000` | `20261227120000_student_plataformas_origen.sql` | ✅ registrado | 0/0 | — |
 
 ## Filas de `schema_migrations` sin fichero
 
@@ -202,7 +234,10 @@ Ficheros: **168** · filas registradas: **181** · sin fila: **0** · filas sin 
 | `20261029151952` | 20261020130000_forms_hardening | ✅ efecto vivo | sí | 3/3 objetos del SQL guardado siguen vivos |
 | `20261103124144` | facturas_storage_por_carpeta | ✅ efecto vivo | sí | 4/4 objetos del SQL guardado siguen vivos |
 | `20261103130720` | colaborador_privacidad_users_perfiles | ✅ efecto vivo | sí | 2/2 objetos del SQL guardado siguen vivos |
+| `20261221000636` | conversion_envios | ⚠️ efecto parcial | sí | 3/4 objetos del SQL guardado siguen vivos |
+| `20261221000708` | conversion_envios_quitar_indice_redundante | ❓ sin objetos | sí | sin fichero homónimo ni objetos que comprobar |
+| `20261221003828` | audiencia_miembros | ↔️ renombrada | sí | mismo SQL que `20261221030000_audiencia_miembros.sql`: la fila se renumeró a `20261221030000` |
 
-Huérfanas renumerables (mismo SQL): **0** · efecto vivo: **11** · histórica eliminada: **2** · parcial: **0** · sin objetos: **0**
+Huérfanas renumerables (mismo SQL): **1** · efecto vivo: **11** · histórica eliminada: **2** · parcial: **1** · sin objetos: **1**
 
-_Medido: 2026-12-20T16:54:58.697Z · 432 tablas/vistas, 455 políticas, 331 funciones en el catálogo._
+_Medido: 2026-12-27T21:06:59.830Z · 463 tablas/vistas, 506 políticas, 348 funciones en el catálogo._
