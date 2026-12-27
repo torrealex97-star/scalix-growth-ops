@@ -51,6 +51,11 @@ fallo que ya ocurrió. **Cuando el dueño corrija algo visual, se añade aquí e
 | Menú o filtro que se abre             | `Popover` o `Select`; nunca al pasar el ratón                                                                              |
 | Gráfica                               | Recharts con `hsl(var(--brand-500) / alfa)`; anillos de 5 porciones como mucho. Globo: `Globo`; se prueba pasando el ratón |
 
+**Configurar algo con varias piezas** (Tracking y atribución es el ejemplo): se enseña cómo encajan, no una lista de
+formularios. Arriba, una frase con el estado y **un único botón** con el siguiente paso. Cada pieza se pulsa y se ajusta en
+un panel lateral (`Sheet`) sin salir. Un estado neutro («Sin conectar», «Opcional») va en gris bajo el nombre; la etiqueta
+con punto se reserva para lo que está en marcha o avisa. Encender o apagar es un `Switch`, que guarda al tocarlo.
+
 ## 5. Móvil
 
 - **Barra inferior** (`components/os/BarraMovil.tsx`): cuatro accesos por rol y «Menú». Se configuran en

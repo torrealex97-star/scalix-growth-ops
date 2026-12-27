@@ -75,7 +75,7 @@ salen con hasta un día de retraso (Meta y TikTok admiten 7).
 | `agenda`           | `appointments` creada y no cancelada                            | se excluyen las pruebas (utm `xxxxx`)                                  |
 | `asistencia`       | `appointments.status = 'show'`                                  | la marca el closer                                                     |
 | `venta`            | **primer** cobro confirmado (`collections`) de una venta activa | valor = lo cobrado bruto, en moneda base; una reserva abierta no envía |
-| `lead_cualificado` | **sin fuente**                                                  | el resultado del formulario no se guarda en ningún sitio               |
+| `lead_cualificado` | el mismo envío que `lead`, si la persona encaja                 | respuestas guardadas en la ficha del contacto                          |
 | `oferta`           | **sin fuente**                                                  | nadie la marca en la app                                               |
 
 Los contactos de prueba (atribución `xxxxx`) nunca se envían. El barrido solo mira los últimos 7 días.
@@ -87,16 +87,31 @@ mismo `event_id`; un destino que falla no afecta a los demás y solo él se rein
 token; Google Ads reutiliza las credenciales de su ficha y cambia el cliente y las acciones de conversión. En las
 pruebas se usa un solo destino (el principal, o el indicado), porque un código TEST pertenece a un píxel concreto.
 
-## Dónde se maneja
+## De quién se avisa: solo cualificados (por defecto)
 
-Configuración → Integraciones → **Conversiones desde la app**: estado de cada plataforma (qué claves faltan, envíos
-de los últimos 7 días), envío de prueba por plataforma y evento, y el botón del barrido. Las claves de cada
-plataforma están en sus propias fichas (Meta, TikTok, Google Ads).
+Una plataforma busca a más personas como las que se le cuentan. Por eso `CONVERSIONES_PERFIL` vale `cualificados` salvo
+que alguien escriba `todos`. La lógica está en `lib/conversiones/perfil.ts`:
+
+- **Encaja** = la regla de las métricas (`evaluarCualificacion`) sobre `contacts.qualification.respuestas`. No hay otra.
+- El closer solo resta (`no_cualificado` u oferta marcada como no presentada) o decide donde el formulario no preguntó
+  (oferta presentada, marcada por él). Una oferta supuesta no aprueba a nadie.
+- **Sin dato no se avisa.** Si la lectura falla, tampoco: esos avisos esperan a la próxima pasada.
+- Afecta a lead, agenda y asistencia. La **venta sale siempre**: quien paga es a quien se busca.
+- Con el filtro puesto el evento es `LeadCualificado`; el `Lead` a secas no sale. **La campaña debe optimizar por
+  `LeadCualificado`** (en Meta, creando una conversión personalizada con ese evento).
+- `CONVERSIONES_PASOS_APAGADOS` (lista separada por comas) apaga pasos sueltos para todas las plataformas.
+- Los otros dos caminos hacia Meta respetan el filtro: el envío inmediato desde la web no manda `Lead` ni `Schedule`, y
+  el código de la web lleva `data-meta-avisos="visitas"`, con lo que el píxel solo recibe páginas vistas. Un código pegado
+  antes de esto hay que volver a copiarlo.
+- **La app no controla otros píxeles.** Un `Lead` lanzado por la landing, GoHighLevel, Calendly o Typeform sigue llegando.
+
+Volumen: Meta aprende mejor con unas 50 conversiones por semana y conjunto de anuncios. El panel «Solo leads
+cualificados» cuenta cuántas encajan en 30 días para decidirlo con el número delante.
 
 ## Lo que NO está hecho
 
 - **Captura del consentimiento** en la web (hoy `consent_snapshot` está vacío): con la política `exigir` no sale nada.
-- **Disparadores de `lead_cualificado` y `oferta`**: falta guardar el dato en la app.
+- **Disparador de `oferta`**: el closer casi nunca la marca y suponerla enviaría avisos falsos.
 - **Tiempo real**: el barrido es diario; un disparo inmediato exigiría tocar los flujos de dinero.
 - **Retractaciones** (reembolsos) en Google Ads.
 
@@ -130,22 +145,18 @@ La app también puede **mantener listas de clientes** en Meta y Google Ads (alta
 
 ## Dónde se configura todo (pantalla única)
 
-Todo el tracking y la atribución se gestiona en **Integraciones → Tracking y atribución**
-(`/{tenant}/settings/integraciones/tracking`), con un semáforo arriba y cuatro bloques:
+**Integraciones → Tracking y atribución** (`/{tenant}/settings/integraciones/tracking`). Es un mapa: de dónde llegan los
+datos → qué se mide → a quién se avisa. Arriba, una frase con el estado y **un solo** siguiente paso (`diagnostico()` en
+`lib/tracking/sitios.ts`). Cada pieza abre sus ajustes en un panel lateral, sin salir:
 
-1. **Píxel de tus páginas** (antes en Data Health): sitios, snippet `tracker.js` y eventos de las últimas 24 h.
-   Usa una clave **pública** del sitio (`data-site`); no necesita ningún secreto.
-2. **Meta, TikTok y Google Ads**: estado real, envío de prueba y barrido manual (`ConversionesPanel`). Cada
-   plataforma enlaza a su ficha con `/settings/integraciones?abrir=<meta|tiktok|google_ads|conversiones>`.
-3. **Audiencias**: interruptor `AUDIENCIAS_ACTIVAS` y el ID de la audiencia de cada segmento (`AUDIENCIAS_DESTINOS`,
-   JSON que escribe la pantalla y valida con las mismas reglas que el sincronizador). Estado por lista leído de
-   `audiencia_miembros` con conteos `head`, última sincronización y «Sincronizar ahora».
-   GET `/api/{tenant}/evergreen/settings/integraciones/audiencias` (solo lectura, admin/director).
-4. **Clave de servidor (`TRACKING_INGEST_KEY`) — opcional**: solo para herramientas externas (n8n, Make, un
-   servidor propio) que envían eventos con `POST /api/{tenant}/evergreen/tracking/events` y
-   `Authorization: Bearer <clave>`. Se genera en el navegador, se guarda cifrada y no se vuelve a mostrar.
-   El endpoint acepta la clave guardada **por subcuenta** o, como respaldo, la variable de entorno
-   (antes solo miraba el entorno: una clave guardada en la app nunca autenticaba nada).
+- **Webs**: encender, dominios, código para pegar y «Comprobar». Se guarda solo el dominio: el navegador manda el origen
+  sin ruta, y un dominio con `/pagina` no cuenta nada. Si el dominio ya lo mide otra web, sale «Repetida».
+- **Otra herramienta**: `TRACKING_INGEST_KEY`, opcional, para enviar eventos con `POST …/tracking/events` y
+  `Authorization: Bearer <clave>`. Se genera en el navegador, se guarda cifrada y no se vuelve a mostrar.
+- **Envío a tus anuncios**: interruptor general, permiso y «Enviar ahora».
+- **Meta, TikTok y Google Ads**: conexión, interruptor y prueba.
+- **Audiencias**: interruptor y el ID de cada lista.
+- **Qué se avisa** (tabla): un interruptor por paso y el acceso a «Solo leads cualificados».
 
-Coste: la pantalla hace una lectura de cada fuente al abrirse (sitios, conversiones, ajustes y audiencias), sin
-polling; las peticiones se cancelan al salir. Data Health conserva únicamente un enlace a esta pantalla.
+Coste: una lectura de cada fuente al abrir, sin polling, cancelada al salir. Los totales de 7 días se cuentan en la base
+(`head`), sin descargar filas. El recuento de quién encaja lee respuestas: solo se pide al abrir su panel.
