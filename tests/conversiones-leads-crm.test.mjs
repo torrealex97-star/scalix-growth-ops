@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { unirLeadsCrm } from '../lib/conversiones/barrido.ts'
+import { unirLeadsCrm, leerCandidatos } from '../lib/conversiones/barrido.ts'
 
 test('unirLeadsCrm: cada contacto cuenta una vez como lead, con su primer Typeform si existe o con el contacto si viene de otra fuente', () => {
   const eventos = [
@@ -23,4 +23,37 @@ test('unirLeadsCrm: cada contacto cuenta una vez como lead, con su primer Typefo
       { evento: 'lead', clave: 'contacto_c2', contactId: 'c2', ocurrioEn: '2026-12-19T08:00:00.000Z' },
     ]
   )
+})
+
+test('leerCandidatos: si falla la lectura de Typeform no inventa leads por contacto ni lee contactos', async () => {
+  const tablas = []
+  const sb = {
+    from(tabla) {
+      tablas.push(tabla)
+      const q = {
+        select: () => q,
+        eq: () => q,
+        not: () => q,
+        or: () => q,
+        gte: () => q,
+        order: () => q,
+        limit: () => q,
+        in: () => q,
+        range: async () => ({
+          data: null,
+          error: tabla === 'canonical_events' ? { message: 'lectura caída' } : null,
+        }),
+        then: (resolve, reject) =>
+          Promise.resolve({ data: [], error: tabla === 'canonical_events' ? { message: 'lectura caída' } : null }).then(
+            resolve,
+            reject
+          ),
+      }
+      return q
+    },
+  }
+  const r = await leerCandidatos(sb, 't1', new Date('2026-12-14T00:00:00Z'))
+  assert.equal(r.candidatos.filter((c) => c.evento === 'lead').length, 0)
+  assert.ok(r.huecos.some((h) => h.startsWith('lead:')))
+  assert.ok(!tablas.includes('contacts'))
 })

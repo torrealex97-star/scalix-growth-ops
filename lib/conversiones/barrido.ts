@@ -18,7 +18,7 @@ import { leerTodas } from '@/lib/supabase/paginate'
 // hasta un día de retraso (Meta y TikTok admiten 7), a cambio de no tocar ningún flujo de dinero.
 //
 // FUENTES (solo las que tienen un dato fiable):
-//   lead         envío del formulario de cualificación (evento canónico con contacto)
+//   lead         contacto del CRM (con su primer envío de Typeform si existe)
 //   agenda       cita creada y no cancelada
 //   asistencia   cita con status «show» (marcada por el closer)
 //   venta        PRIMER cobro confirmado de una venta activa; valor = lo cobrado (bruto) en moneda base
@@ -137,28 +137,32 @@ export async function leerCandidatos(
       .order('occurred_at', { ascending: true })
       .order('id')
   )
-  if (leads.error) huecos.push(`lead: ${leads.error.message}`)
-  // Todos los contactos del CRM en la ventana son leads aunque no vengan de Typeform.
-  const contactos = await leerTodas(() =>
-    sb
-      .from('contacts')
-      .select('id, created_at, first_seen_at, first_contact_at')
-      .eq('tenant_id', tenantId)
-      .or(`created_at.gte.${desdeIso},first_seen_at.gte.${desdeIso},first_contact_at.gte.${desdeIso}`)
-      .order('id')
-  )
-  if (contactos.error) huecos.push(`contactos (leads): ${contactos.error.message}`)
-  candidatos.push(
-    ...unirLeadsCrm(
-      (leads.data ?? []) as { id: string; contact_id: string | null; occurred_at: string }[],
-      (contactos.data ?? []) as {
-        id: string
-        created_at: string | null
-        first_seen_at: string | null
-        first_contact_at: string | null
-      }[]
+  if (leads.error) {
+    // Sin los envíos de Typeform no se sabe qué clave usó cada contacto: no se inventa otra para
+    // no duplicar el Lead. La lectura fallida queda declarada y se reintenta en la próxima pasada.
+    huecos.push(`lead: ${leads.error.message}`)
+  } else {
+    const contactos = await leerTodas(() =>
+      sb
+        .from('contacts')
+        .select('id, created_at, first_seen_at, first_contact_at')
+        .eq('tenant_id', tenantId)
+        .or(`created_at.gte.${desdeIso},first_seen_at.gte.${desdeIso},first_contact_at.gte.${desdeIso}`)
+        .order('id')
     )
-  )
+    if (contactos.error) huecos.push(`contactos (leads): ${contactos.error.message}`)
+    candidatos.push(
+      ...unirLeadsCrm(
+        (leads.data ?? []) as { id: string; contact_id: string | null; occurred_at: string }[],
+        (contactos.data ?? []) as {
+          id: string
+          created_at: string | null
+          first_seen_at: string | null
+          first_contact_at: string | null
+        }[]
+      )
+    )
+  }
 
   // agenda y asistencia: citas
   const citas = await leerTodas(() =>
@@ -264,43 +268,30 @@ export function unirLeadsCrm(
   }[]
 ): Candidato[] {
   const salida: Candidato[] = []
-  // El CRM cuenta un lead por contacto: si el contacto envió el formulario varias veces, se usa
-  // solo el primer envío de la ventana (el orden de la consulta ya es ascendente; se ordena aquí
-  // para que un llamador distinto no cambie el event_id).
-  const typeformPorContacto = new Map<string, { id: string; occurred_at: string; t: number }>()
+  // Un lead por contacto: si envió el formulario varias veces, se queda el primer envío de la
+  // ventana (así el event_id no cambia con el orden de la consulta).
+  const typeformPorContacto = new Map<string, { id: string; t: number }>()
   for (const r of eventosTypeform) {
     const t = Date.parse(String(r.occurred_at))
     if (!r.contact_id || !Number.isFinite(t)) continue
     const id = String(r.contact_id)
     const previo = typeformPorContacto.get(id)
-    if (!previo || t < previo.t)
-      typeformPorContacto.set(id, { id: String(r.id), occurred_at: String(r.occurred_at), t })
+    if (!previo || t < previo.t) typeformPorContacto.set(id, { id: String(r.id), t })
   }
-  const vistos = new Set<string>()
-  const push = (clave: string, contactId: string, t: number, canonicalEventId?: string) => {
-    if (vistos.has(contactId)) return
-    vistos.add(contactId)
+  for (const [contactId, e] of typeformPorContacto) {
     salida.push({
       evento: 'lead',
-      clave,
+      clave: e.id,
       contactId,
-      ocurrioEn: new Date(t),
-      ...(canonicalEventId ? { canonicalEventId } : {}),
+      ocurrioEn: new Date(e.t),
+      canonicalEventId: e.id,
     })
   }
-  for (const r of eventosTypeform) {
-    const t = Date.parse(String(r.occurred_at))
-    if (!r.contact_id || !Number.isFinite(t)) continue
-    const id = String(r.contact_id)
-    const primero = typeformPorContacto.get(id)
-    if (!primero || primero.id !== String(r.id)) continue
-    push(String(r.id), id, primero.t, String(r.id))
-  }
   for (const c of contactos) {
-    if (vistos.has(c.id)) continue
+    if (typeformPorContacto.has(c.id)) continue
     const t = Date.parse(leadDate(c))
     if (!Number.isFinite(t)) continue
-    push(`contacto_${c.id}`, c.id, t)
+    salida.push({ evento: 'lead', clave: `contacto_${c.id}`, contactId: c.id, ocurrioEn: new Date(t) })
   }
   return salida
 }

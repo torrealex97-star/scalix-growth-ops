@@ -128,6 +128,25 @@ test('visitas por página: filtra por los dominios de los sitios configurados y 
   assert.ok(r.paginas.every((p) => p.ruta !== '/dashboard'))
 })
 
+test('visitas por página: el filtro de dominios compara origen exacto (esquema y puerto) y admite host suelto', () => {
+  const r = visitasPorPagina(
+    [
+      ev('https://landing.example/vsl', 's1'),
+      ev('http://landing.example/vsl', 's2'),
+      ev('https://landing.example:8443/vsl', 's3'),
+      ev('https://app.example/dashboard', 's4'),
+    ],
+    12,
+    { origenes: ['https://landing.example'] }
+  )
+  assert.equal(r.total, 1)
+  assert.equal(r.fuera, 3)
+  const soloHost = visitasPorPagina([ev('https://landing.example/vsl', 's1')], 12, {
+    origenes: ['landing.example'],
+  })
+  assert.equal(soloHost.total, 1)
+})
+
 test('leads del CRM: todos los contactos del periodo, de pago si traen atribución de anuncio y sin los de prueba', () => {
   const contactos = [
     { id: 'c1', campaignId: null, leadDate: '2026-12-10T10:00:00Z' },
@@ -157,6 +176,32 @@ test('leads del CRM: todos los contactos del periodo, de pago si traen atribuci�
   const r = leadsCrmPorOrigen(contactos, atrib)
   assert.equal(r.total, 4)
   assert.equal(r.pago, 2)
+})
+
+test('leads del CRM: usa la atribución vigente (principal o última), no la que tenga más campos', () => {
+  const contactos = [{ id: 'c1', campaignId: null }]
+  const atrib = [
+    {
+      contactId: 'c1',
+      utmSource: 'organico',
+      utmMedium: null,
+      firstUtmSource: 'organico',
+      lastUtmSource: 'organico',
+      isPrimary: false,
+      updatedAt: '2026-12-11T10:00:00Z',
+    },
+    {
+      contactId: 'c1',
+      utmSource: 'facebook',
+      utmMedium: 'paid',
+      firstUtmSource: null,
+      lastUtmSource: null,
+      isPrimary: true,
+      updatedAt: '2026-12-10T10:00:00Z',
+    },
+  ]
+  const r = leadsCrmPorOrigen(contactos, atrib)
+  assert.deepEqual(r, { total: 1, pago: 1 })
 })
 
 test('embudo pagado: sin leads del CRM el CPL es null con motivo, no 0', () => {

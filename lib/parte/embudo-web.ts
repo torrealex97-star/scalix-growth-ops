@@ -1,6 +1,6 @@
 import { dividir, type Medicion } from '@/lib/metrics/agregados'
 import { rutaDe, utmRoto } from '@/lib/data-health/calidad-tracking'
-import { clasificarOrigenForm } from '@/lib/parte/typeform-origen'
+import { atribucionVigente, clasificarOrigenForm, type AtribucionContacto } from '@/lib/parte/typeform-origen'
 
 // PARTE · EMBUDO WEB (puro): visitas por página exacta, origen por UTM y las razones del embudo pagado.
 // No consulta nada: recibe filas ya leídas. Las fórmulas de coste (CPM, CTR, CPC, CPL) son las canónicas
@@ -22,10 +22,11 @@ export type VisitasPagina = {
   fuera: number
 }
 
-function hostDe(url: string | null): string | null {
+function origenYHost(url: string | null): { origen: string; host: string } | null {
   if (!url) return null
   try {
-    return new URL(url).hostname.toLowerCase()
+    const u = new URL(url)
+    return { origen: u.origin.toLowerCase(), host: u.hostname.toLowerCase() }
   } catch {
     return null
   }
@@ -42,15 +43,20 @@ export function visitasPorPagina(
   limite = 12,
   opciones: { origenes?: readonly string[] } = {}
 ): VisitasPagina {
-  const hosts = (opciones.origenes ?? [])
-    .map((o) => {
-      try {
-        return new URL(o).hostname.toLowerCase()
-      } catch {
-        return o.trim().toLowerCase()
-      }
-    })
-    .filter(Boolean)
+  // Los orígenes se guardan como esquema+host (originAllowed); si un valor antiguo es solo host,
+  // se compara por host. Un origen con esquema no admite otro esquema ni otro puerto.
+  const origenes = new Set<string>()
+  const hostsSueltos = new Set<string>()
+  for (const o of opciones.origenes ?? []) {
+    const v = o.trim()
+    if (!v) continue
+    try {
+      origenes.add(new URL(v).origin.toLowerCase())
+    } catch {
+      hostsSueltos.add(v.toLowerCase())
+    }
+  }
+  const filtrar = origenes.size > 0 || hostsSueltos.size > 0
   const porRuta = new Map<string, { visitas: number; sesiones: Set<string> }>()
   const todasLasSesiones = new Set<string>()
   let bots = 0
@@ -67,9 +73,9 @@ export function visitasPorPagina(
       sinUrl += 1
       continue
     }
-    if (hosts.length > 0) {
-      const h = hostDe(e.url)
-      if (!h || !hosts.includes(h)) {
+    if (filtrar) {
+      const h = origenYHost(e.url)
+      if (!h || !(origenes.has(h.origen) || hostsSueltos.has(h.host))) {
         fuera += 1
         continue
       }
@@ -104,15 +110,6 @@ export function visitasPorPagina(
 export type ContactoLeadCrm = {
   id: string
   campaignId?: string | null
-  leadDate: string
-}
-
-export type AtribucionLeadCrm = {
-  contactId: string
-  utmSource: string | null
-  utmMedium: string | null
-  firstUtmSource: string | null
-  lastUtmSource: string | null
 }
 
 /**
@@ -123,25 +120,20 @@ export type AtribucionLeadCrm = {
  */
 export function leadsCrmPorOrigen(
   contactos: readonly ContactoLeadCrm[],
-  atribuciones: readonly AtribucionLeadCrm[]
+  atribuciones: readonly AtribucionContacto[]
 ): { total: number; pago: number } {
-  const vistos = new Set<string>()
-  const porContacto = new Map<string, AtribucionLeadCrm>()
+  const porContacto = new Map<string, AtribucionContacto[]>()
   for (const a of atribuciones) {
-    const actual = porContacto.get(a.contactId)
-    if (!actual) porContacto.set(a.contactId, a)
-    else {
-      const fuentes = [actual.utmSource, actual.firstUtmSource, actual.lastUtmSource].filter(Boolean)
-      const nuevas = [a.utmSource, a.firstUtmSource, a.lastUtmSource].filter(Boolean)
-      if (nuevas.length > fuentes.length) porContacto.set(a.contactId, a)
-    }
+    const lista = porContacto.get(a.contactId) ?? []
+    lista.push(a)
+    porContacto.set(a.contactId, lista)
   }
   let total = 0
   let pago = 0
   for (const c of contactos) {
-    if (vistos.has(c.id)) continue
-    vistos.add(c.id)
-    const a = porContacto.get(c.id)
+    // Mismo criterio que los formularios: atribución principal o la última tocada.
+    const lista = porContacto.get(c.id)
+    const a = lista?.length ? atribucionVigente(lista) : null
     const fuente = a ? a.lastUtmSource || a.utmSource || a.firstUtmSource : null
     const { clase } = clasificarOrigenForm(fuente, a?.utmMedium ?? null)
     if (clase === 'prueba') continue

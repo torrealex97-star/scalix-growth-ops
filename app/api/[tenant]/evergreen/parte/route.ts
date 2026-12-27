@@ -225,98 +225,65 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     })
   }
 
-  // Leads del CRM del periodo: todos los contactos, clasificados por atribución. Meta declara sus
-  // propios leads aparte; la etapa principal usa estos porque son los que de verdad existen en la app.
-  let leadsCrm: { total: number; pago: number } | null = null
-  if (contactos) {
-    const tIni = Date.parse(ini)
-    const tFin = Date.parse(finExclusivo)
-    const enPeriodo = contactos.filter((c) => {
-      const t = Date.parse(leadDate(c))
-      return Number.isFinite(t) && t >= tIni && t < tFin
-    })
-    const atribuciones: AtribucionContacto[] = []
-    let atribOk = true
-    const ids = enPeriodo.map((c) => c.id)
-    for (let i = 0; i < ids.length && atribOk; i += LOTE_CONTACTOS) {
-      const { data, error } = await leerTodas(() =>
-        sb
-          .from('contact_attributions')
-          .select('contact_id, utm_source, utm_medium, first_utm_source, last_utm_source, is_primary, updated_at')
-          .eq('tenant_id', tenantId)
-          .in('contact_id', ids.slice(i, i + LOTE_CONTACTOS))
-          .order('id')
-      )
-      if (error) {
-        atribOk = false
-        huecos.push({
-          fuente: 'atribución de los leads del CRM',
-          motivo: 'No se pudo leer el dato; los leads de pago pueden salir incompletos.',
+  // Los leads del CRM y los formularios leen la misma atribución por contacto: una sola consulta.
+  const tIni = Date.parse(ini)
+  const tFin = Date.parse(finExclusivo)
+  const contactosPeriodo = (contactos ?? []).filter((c) => {
+    const t = Date.parse(leadDate(c))
+    return Number.isFinite(t) && t >= tIni && t < tFin
+  })
+  const enviosForm = (forms ?? [])
+    .filter((f) => f.contact_id)
+    .map((f) => ({ contactId: String(f.contact_id), occurredAt: f.occurred_at }))
+  const idsAtribucion = [...new Set([...contactosPeriodo.map((c) => c.id), ...enviosForm.map((e) => e.contactId)])]
+  const atribuciones: AtribucionContacto[] = []
+  let atribOk = true
+  for (let i = 0; i < idsAtribucion.length && atribOk; i += LOTE_CONTACTOS) {
+    const { data, error } = await leerTodas(() =>
+      sb
+        .from('contact_attributions')
+        .select('contact_id, utm_source, utm_medium, first_utm_source, last_utm_source, is_primary, updated_at')
+        .eq('tenant_id', tenantId)
+        .in('contact_id', idsAtribucion.slice(i, i + LOTE_CONTACTOS))
+        .order('id')
+    )
+    if (error) {
+      atribOk = false
+      huecos.push({
+        fuente: 'atribución de contactos',
+        motivo: 'No se pudo leer el dato; los leads de pago y el desglose de formularios pueden salir incompletos.',
+      })
+    } else {
+      for (const r of data ?? []) {
+        atribuciones.push({
+          contactId: String(r.contact_id),
+          utmSource: r.utm_source,
+          utmMedium: r.utm_medium,
+          firstUtmSource: r.first_utm_source,
+          lastUtmSource: r.last_utm_source,
+          isPrimary: !!r.is_primary,
+          updatedAt: r.updated_at,
         })
-      } else {
-        for (const r of data ?? []) {
-          atribuciones.push({
-            contactId: String(r.contact_id),
-            utmSource: r.utm_source,
-            utmMedium: r.utm_medium,
-            firstUtmSource: r.first_utm_source,
-            lastUtmSource: r.last_utm_source,
-            isPrimary: !!r.is_primary,
-            updatedAt: r.updated_at,
-          })
-        }
       }
-    }
-    if (atribOk) {
-      leadsCrm = leadsCrmPorOrigen(
-        enPeriodo.map((c) => ({ id: c.id, campaignId: c.campaign_id, leadDate: leadDate(c) })),
-        atribuciones
-      )
     }
   }
 
-  // ── Formularios de cualificación por origen ──
-  // El evento de Typeform trae el contacto pero no la sesión ni los UTM: el origen sale de la atribución del
-  // contacto. Si no se puede leer, el desglose queda en null (hueco declarado) y el total de envíos sigue.
+  // Leads del CRM del periodo: todos los contactos, clasificados por atribución. Meta declara sus
+  // propios leads aparte; la etapa principal usa estos porque son los que de verdad existen en la app.
+  const leadsCrm =
+    contactos && atribOk
+      ? leadsCrmPorOrigen(
+          contactosPeriodo.map((c) => ({ id: c.id, campaignId: c.campaign_id })),
+          atribuciones
+        )
+      : null
+
+  // Formularios de cualificación por origen. Si no se pudo leer la atribución, el desglose queda en
+  // null (hueco declarado) y el total de envíos sigue.
   let formsOrigen: ReturnType<typeof formulariosPorOrigen> | null = null
   if (forms) {
-    const envios = forms
-      .filter((f) => f.contact_id)
-      .map((f) => ({ contactId: String(f.contact_id), occurredAt: f.occurred_at }))
-    const sinContacto = forms.length - envios.length
-    const ids = [...new Set(envios.map((e) => e.contactId))]
-    const atribuciones: AtribucionContacto[] = []
-    let atribOk = true
-    for (let i = 0; i < ids.length && atribOk; i += LOTE_CONTACTOS) {
-      const { data, error } = await leerTodas(() =>
-        sb
-          .from('contact_attributions')
-          .select('contact_id, utm_source, utm_medium, first_utm_source, last_utm_source, is_primary, updated_at')
-          .eq('tenant_id', tenantId)
-          .in('contact_id', ids.slice(i, i + LOTE_CONTACTOS))
-          .order('id')
-      )
-      if (error) {
-        atribOk = false
-        huecos.push({
-          fuente: 'atribución de los formularios',
-          motivo: 'No se pudo leer el dato; el desglose por origen puede faltar.',
-        })
-      } else {
-        for (const r of data ?? []) {
-          atribuciones.push({
-            contactId: String(r.contact_id),
-            utmSource: r.utm_source,
-            utmMedium: r.utm_medium,
-            firstUtmSource: r.first_utm_source,
-            lastUtmSource: r.last_utm_source,
-            isPrimary: !!r.is_primary,
-            updatedAt: r.updated_at,
-          })
-        }
-      }
-    }
-    if (atribOk) formsOrigen = formulariosPorOrigen(envios, atribuciones)
+    if (atribOk) formsOrigen = formulariosPorOrigen(enviosForm, atribuciones)
+    const sinContacto = forms.length - enviosForm.length
     if (sinContacto > 0) {
       huecos.push({
         fuente: 'formularios por origen',
