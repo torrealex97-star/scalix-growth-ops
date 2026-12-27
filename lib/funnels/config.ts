@@ -203,7 +203,7 @@ export function stagesDeClaves(keys: readonly string[] | undefined, family: Funn
 export function resolveFunnelDef(
   family: FunnelFamily,
   cfg?: FamilyConfig
-): { description: string; stages: StageDef[] } {
+): { description: string; stages: StageDef[]; pasosPersonalizados: boolean } {
   const base = FUNNEL_DEFS[family]
   const keys = cfg?.stages ?? []
   const porDefecto =
@@ -214,6 +214,7 @@ export function resolveFunnelDef(
   return {
     description: personalizado ? `${base.description} (configurado para esta subcuenta)` : base.description,
     stages,
+    pasosPersonalizados: !porDefecto,
   }
 }
 

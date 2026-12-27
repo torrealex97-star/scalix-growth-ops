@@ -93,6 +93,12 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
       range: { from, to },
       // null = no aplicable a esta familia; número = eventos de tracking recibidos en 90 días.
       trackingEventsSeen,
+      // Lo que esta subcuenta ha cambiado en la familia, para enseñarlo en la pantalla.
+      configuracion: {
+        pasosPersonalizados: def.pasosPersonalizados,
+        campanas: familyCfg?.campaigns?.length ?? 0,
+        vslVideo: !!familyCfg?.vslVideoId,
+      },
     })
   } catch (e) {
     return NextResponse.json(

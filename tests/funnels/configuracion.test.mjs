@@ -165,6 +165,15 @@ test('el funnel lee la configuración de la subcuenta y la usa para pasos, campa
   assert.match(route, /computeFunnel\(\{ family, stages: def\.stages/)
   // El aviso de «hay eventos de tracking» mira los pasos configurados, no los fijos de la familia.
   assert.match(route, /stagesNeedTracking\(def\.stages\)/)
+  // La respuesta dice si hay pasos, campañas o vídeo VSL configurados.
+  assert.match(route, /pasosPersonalizados: def\.pasosPersonalizados/)
+  assert.match(route, /campanas: familyCfg\?\.campaigns\?\.length/)
+  assert.match(route, /vslVideo: !!familyCfg\?\.vslVideoId/)
+  // La pantalla lo enseña de forma visible y enlaza a la configuración.
+  const page = read('app/[tenant]/funnels/page.tsx')
+  assert.match(page, /Funnel configurado para esta subcuenta/)
+  assert.match(page, /Ver configuración/)
+  assert.match(page, /href=\{`\/\$\{tenant\}\/funnels\/config`\}/)
 })
 
 test('las campañas concretas filtran Meta y CRM; el VSL de la app cuenta vsl_sessions', () => {
