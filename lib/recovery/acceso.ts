@@ -1,6 +1,6 @@
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { fireCourseAccessWebhook, onboardingWebhookConfigured } from '@/lib/ghl'
-import { registrarFalloAcceso } from '@/lib/students/accesos-outbox-servidor'
+import { registrarFalloAcceso, resolverFalloAcceso } from '@/lib/students/accesos-outbox-servidor'
 import { pausaAccesoActiva } from './casos'
 import type { cliente } from './servidor'
 
@@ -130,7 +130,9 @@ export async function pausarAccesoCaso(
     !!venta.course_access_revoked_at &&
     (!venta.course_access_granted_at || venta.course_access_revoked_at > venta.course_access_granted_at)
 
-  if (!yaRevocado) {
+  if (yaRevocado) {
+    await resolverFalloAcceso(sb, { tenantId, event: 'course_access.revoke', saleId: venta.id })
+  } else {
     const env = await getTenantConfigWithFallback(tenantId, true)
     if (!onboardingWebhookConfigured(env)) {
       return {
@@ -161,6 +163,7 @@ export async function pausarAccesoCaso(
         motivo: `No se pudo pausar el acceso en la plataforma: ${webhook.error ?? 'error desconocido'}`,
       }
     }
+    await resolverFalloAcceso(sb, { tenantId, event: 'course_access.revoke', saleId: venta.id })
     const { data: upd, error: errVenta } = await sb
       .from('sales')
       .update({ course_access_revoked_at: now })
@@ -224,7 +227,9 @@ export async function restaurarAccesoCaso(
     !!venta.course_access_granted_at &&
     (!venta.course_access_revoked_at || venta.course_access_granted_at > venta.course_access_revoked_at)
 
-  if (!yaConcedido) {
+  if (yaConcedido) {
+    await resolverFalloAcceso(sb, { tenantId, event: 'course_access.grant', saleId: venta.id })
+  } else {
     const env = await getTenantConfigWithFallback(tenantId, true)
     if (!onboardingWebhookConfigured(env)) {
       return {
@@ -255,6 +260,7 @@ export async function restaurarAccesoCaso(
         motivo: `No se pudo restaurar el acceso en la plataforma: ${webhook.error ?? 'error desconocido'}`,
       }
     }
+    await resolverFalloAcceso(sb, { tenantId, event: 'course_access.grant', saleId: venta.id })
     const { data: upd, error: errVenta } = await sb
       .from('sales')
       .update({ course_access_granted_at: now, course_access_revoked_at: null })

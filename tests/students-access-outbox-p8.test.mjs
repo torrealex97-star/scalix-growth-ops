@@ -59,9 +59,14 @@ test('P8 los fallos reales se registran y el cron reintenta con el envío correc
   assert.match(access, /registrarFalloAcceso\(sb,/)
   assert.match(access, /action === 'grant' \? 'course_access\.grant' : 'course_access\.revoke'/)
 
+  assert.match(access, /resolverFalloAcceso\(sb,/)
+  assert.match(access, /event: action === 'grant' \? 'course_access\.grant' : 'course_access\.revoke'/)
+
   const recovery = await leer('lib/recovery/acceso.ts')
   assert.match(recovery, /event: 'course_access\.revoke'/)
   assert.match(recovery, /event: 'course_access\.grant'/)
+  assert.match(recovery, /resolverFalloAcceso\(sb, \{ tenantId, event: 'course_access\.revoke'/)
+  assert.match(recovery, /resolverFalloAcceso\(sb, \{ tenantId, event: 'course_access\.grant'/)
 
   const cron = await leer('app/api/[tenant]/evergreen/cron/reminders/route.ts')
   assert.match(cron, /reintentarOutboxAccesos\(sb,/)
@@ -73,6 +78,25 @@ test('P8 los fallos reales se registran y el cron reintenta con el envío correc
   assert.match(servidor, /sendStudentOnboardingEmail/)
   assert.match(servidor, /accesos_enviados_at: ahora/)
   assert.doesNotMatch(servidor, /\bany\b/)
+
+  // Reintentos idempotentes: se reclama la fila con UPDATE condicional antes de enviar y el
+  // correo de accesos solo sale si el contrato aún no tenía accesos_enviados_at.
+  assert.match(servidor, /async function reclamarFila/)
+  assert.match(servidor, /\.eq\('attempts', fila\.attempts\)/)
+  assert.match(servidor, /\.lte\('next_retry_at', ahoraIso\)/)
+  assert.match(servidor, /const reclamada = await reclamarFila\(sb, fila/)
+  assert.match(servidor, /\.is\('accesos_enviados_at', null\)/)
+  assert.match(servidor, /if \(!marcados\?\.length\) return/)
+  assert.match(servidor, /res\.skipped/)
+  assert.match(servidor, /export async function resolverFalloAcceso/)
+  assert.match(servidor, /status: 'sent', sent_at: new Date\(\)\.toISOString\(\), last_error: null/)
+  assert.doesNotMatch(servidor, /42P01|PGRST205/, 'la tabla ya existe: un error de lectura no puede ser un cero')
+  assert.match(servidor, /reintentarAvisosTenant\([\s\S]*?deadline = Date\.now\(\) \+ 15_000/)
+
+  // El cron comparte un solo presupuesto global para no superar maxDuration=60.
+  assert.match(cron, /const finGlobal = Date\.now\(\) \+ 8_000/)
+  assert.match(cron, /deadline: Math\.min\(finGlobal, Date\.now\(\) \+ 2_000\)/)
+  assert.match(cron, /sweepPendingDeliveries\(sb, finGlobal\)/)
 })
 
 test('P8 aviso imposible de ignorar para responsables y manual retry', async () => {
@@ -87,7 +111,8 @@ test('P8 aviso imposible de ignorar para responsables y manual retry', async () 
   assert.match(aviso, /aria-live="assertive"/)
   assert.match(aviso, /bg-red-600/)
   assert.match(aviso, /Reintentar ahora/)
-  assert.match(aviso, /textoAvisoAccesos/)
+  assert.match(ruta, /textoAvisoAccesos/)
+  assert.match(ruta, /export const maxDuration = 30/)
 
   const layout = await leer('app/[tenant]/layout.tsx')
   assert.match(layout, /puedeGestionarAlumnos\(rolUsuario\)/)

@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { AlertTriangle, Loader2, RefreshCw } from 'lucide-react'
-import { textoAvisoAccesos } from '@/lib/students/accesos-outbox'
 
 type Aviso = {
   id: string
@@ -89,7 +88,7 @@ export function AvisosAccesos({ tenant, puedeVer }: { tenant: string; puedeVer: 
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
           <div className="min-w-0">
             <p className="text-sm font-bold sm:text-base">
-              ¡Atención! {datos.mensaje ?? textoAvisoAccesos(datos.total, datos.fallidos)}
+              ¡Atención! {datos.mensaje ?? 'Hay clientes sin confirmar en su plataforma de formación.'}
             </p>
             <ul className="mt-1 space-y-0.5 text-xs text-red-50">
               {datos.avisos.slice(0, 3).map((a) => (

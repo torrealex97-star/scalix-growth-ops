@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 import { fireCourseAccessWebhook, onboardingWebhookConfigured } from '@/lib/ghl'
-import { registrarFalloAcceso } from '@/lib/students/accesos-outbox-servidor'
+import { registrarFalloAcceso, resolverFalloAcceso } from '@/lib/students/accesos-outbox-servidor'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { autorizaAlumnos } from '@/lib/auth/tambien-csm'
 import { getTenantConfigWithFallback } from '@/lib/config'
@@ -78,6 +78,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
         { status: 502 }
       )
     }
+
+    await resolverFalloAcceso(sb, {
+      tenantId: t.tenantId,
+      event: action === 'grant' ? 'course_access.grant' : 'course_access.revoke',
+      saleId,
+    })
 
     const now = new Date().toISOString()
     const patch =

@@ -229,21 +229,28 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    // Reintentos de webhooks de formularios (global, no por subcuenta): reutiliza este cron diario
-    // para no añadir otro (límite de Vercel Hobby). Un fallo aquí no tumba el resto del barrido.
-    let formWebhooks = 0
-    try {
-      formWebhooks = await sweepPendingDeliveries(sb, Date.now() + 12_000)
-    } catch (e) {
-      console.error('[cron/reminders] reintento de webhooks de formularios:', e)
-    }
+    // Pasos globales tras el barrido por subcuentas: un solo presupuesto de 8 s (el barrido pudo
+    // gastar hasta 45 s). Una llamada externa puede tardar hasta 10 s, así que el peor caso son
+    // ~55 s sobre maxDuration=60. Un fallo aquí no tumba el resto.
+    const finGlobal = Date.now() + 8_000
 
-    // P8: reintento de los avisos de accesos que fallaron. Un fallo aquí no tumba el resto.
+    // P8: reintento de los avisos de accesos que fallaron (como mucho 2 s para empezar).
     let accessOutbox = { enviados: 0, pendientes: 0, fallidos: 0 }
     try {
-      accessOutbox = await reintentarOutboxAccesos(sb, { limite: 25, deadline: Date.now() + 12_000 })
+      accessOutbox = await reintentarOutboxAccesos(sb, {
+        limite: 25,
+        deadline: Math.min(finGlobal, Date.now() + 2_000),
+      })
     } catch (e) {
       console.error('[cron/reminders] reintento de outbox de accesos:', e)
+    }
+
+    // Reintentos de webhooks de formularios: mismo deadline global, lo que quede libre.
+    let formWebhooks = 0
+    try {
+      formWebhooks = await sweepPendingDeliveries(sb, finGlobal)
+    } catch (e) {
+      console.error('[cron/reminders] reintento de webhooks de formularios:', e)
     }
 
     // 500 aunque el barrido haya terminado: el run de Vercel Cron en rojo es el único aviso que
