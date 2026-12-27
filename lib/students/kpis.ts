@@ -9,6 +9,7 @@ import { toCsv } from '../forms/csv'
 import { npsScoreOf } from '../forms/feedback'
 import { PLATAFORMAS, ETIQUETAS_PLATAFORMA, type Plataforma, type Resultado } from './formaciones'
 import { resumenResenas } from './resenas'
+import { parseFechaDia } from '../sales/plan-cuotas'
 import { evaluarSeguimientoAlumno, type FormacionSeguimiento, type HitoGuardado, type PasoResumen } from './seguimiento'
 
 // ── Conectores de origen por prioridad ──────────────────────────────────────────────────────────
@@ -286,13 +287,13 @@ const HITOS_AVANCE = ['primer_modulo', 'clase_asistida', 'primer_resultado'] as 
 // Ventanas de activación y marcas del hub que demuestran que el cliente ya actuó.
 const VENTANA_48H_MS = 48 * 3_600_000
 const VENTANA_7D_MS = 7 * 24 * 3_600_000
-const HITOS_ACTIVACION = ['primera_conexion', 'primer_modulo', 'clase_asistida', 'primer_resultado'] as const
+const HITOS_ACTIVACION = new Set<string>(['primera_conexion', ...HITOS_AVANCE])
 
 /** Inicio del reloj de activación: `start_date` (día UTC) o, si falta, creación de la ficha. */
 function inicioFormacion(formacion: FormacionSeguimiento): number | null {
   const dia = formacion.start_date?.trim()
   if (dia) {
-    const t = /^\d{4}-\d{2}-\d{2}$/.test(dia) ? Date.parse(`${dia}T00:00:00Z`) : Date.parse(dia)
+    const t = parseFechaDia(dia).getTime()
     if (Number.isFinite(t)) return t
   }
   const t = Date.parse(formacion.created_at)
@@ -305,7 +306,7 @@ function instanteActivacion(alumno: AlumnoKpiEntrada): number | null {
   const visita = alumno.formacion.hub_first_view_at ? Date.parse(alumno.formacion.hub_first_view_at) : NaN
   if (Number.isFinite(visita)) marcas.push(visita)
   for (const h of alumno.hitos) {
-    if (!(HITOS_ACTIVACION as readonly string[]).includes(h.milestone)) continue
+    if (!HITOS_ACTIVACION.has(h.milestone)) continue
     const t = Date.parse(h.achieved_at)
     if (Number.isFinite(t)) marcas.push(t)
   }
@@ -336,6 +337,7 @@ function numeroFinito(v: unknown): number | null {
 /** Calcula una fila honesta por cada cohorte (programa + cohorte). Pura y determinista. */
 export function calcularKpisCohortes(entrada: EntradaKpisCohortes): FilaCohorteKpi[] {
   const ahora = entrada.ahora
+  const ahoraMs = ahora.getTime()
   type Acumulador = {
     programa: string
     cohorte: string | null
@@ -389,16 +391,16 @@ export function calcularKpisCohortes(entrada: EntradaKpisCohortes): FilaCohorteK
     const ingresosValores: number[] = []
     for (const e of g.evaluaciones) {
       const hitos = new Set(e.alumno.hitos.map((h) => h.milestone))
-      // Mismos hitos automáticos que evalúa P2: hub visitado o hito manual de primera conexión.
+      // «Han entrado» sigue midiendo la primera visita al hub o «Primera conexión».
       const activado = !!e.alumno.formacion.hub_first_view_at || hitos.has('primera_conexion')
-      // Si ya abrió el hub es que tuvo acceso, aunque luego se le retire el enlace.
-      const acceso = !!e.alumno.formacion.access_url || hitos.has('acceso_entregado') || activado
+      const instante = instanteActivacion(e.alumno)
+      // Si ya abrió el hub o alcanzó un hito, tuvo acceso aunque luego se le retire el enlace.
+      const acceso = !!e.alumno.formacion.access_url || hitos.has('acceso_entregado') || activado || instante !== null
       if (acceso) conAcceso += 1
       if (activado) activados += 1
       const inicio = inicioFormacion(e.alumno.formacion)
-      const instante = instanteActivacion(e.alumno)
       if (acceso && inicio !== null) {
-        const transcurrido = ahora.getTime() - inicio
+        const transcurrido = ahoraMs - inicio
         if (transcurrido >= VENTANA_48H_MS) {
           base48 += 1
           if (instante !== null && instante <= inicio + VENTANA_48H_MS) activados48 += 1
@@ -568,20 +570,20 @@ export function construirCsvKpis(filas: readonly FilaCohorteKpi[]): string {
 export const DEFINICIONES_KPI = [
   {
     clave: 'activacion',
-    etiqueta: 'Activación',
+    etiqueta: 'Han entrado',
     detalle: 'Clientes con acceso entregado que abrieron su hub o marcaron «Primera conexión».',
   },
   {
     clave: 'activacion_48h',
     etiqueta: 'Activación a 48 h',
     detalle:
-      'Clientes con acceso cuya formación empezó hace al menos 48 h y que abrieron el hub o alcanzaron un hito del hub en las primeras 48 h. Si no hay base madura, «Sin datos».',
+      'Clientes con acceso cuya formación empezó hace al menos 48 h y que abrieron el hub o alcanzaron un hito (primera conexión, primer módulo, clase asistida o primer resultado) en las primeras 48 h. Si no hay base madura, «Sin datos».',
   },
   {
     clave: 'activacion_7d',
     etiqueta: 'Activación a 7 días',
     detalle:
-      'Clientes con acceso cuya formación empezó hace al menos 7 días y que abrieron el hub o alcanzaron un hito del hub en los primeros 7 días. Si no hay base madura, «Sin datos».',
+      'Clientes con acceso cuya formación empezó hace al menos 7 días y que abrieron el hub o alcanzaron un hito (primera conexión, primer módulo, clase asistida o primer resultado) en los primeros 7 días. Si no hay base madura, «Sin datos».',
   },
   {
     clave: 'avance',

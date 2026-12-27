@@ -431,10 +431,24 @@ export default function KpisCohortePage() {
                       <td className="p-3 tabular-nums">
                         {porcentaje(f.activacion) ?? <span className="text-muted-foreground">Sin datos</span>}
                       </td>
-                      <td className="p-3 tabular-nums" title={`${f.activados_48h} de ${f.con_base_48h}`}>
+                      <td
+                        className="p-3 tabular-nums"
+                        title={
+                          f.activacion_48h === null
+                            ? 'Sin base madura de 48 h'
+                            : `${f.activados_48h} de ${f.con_base_48h}`
+                        }
+                      >
                         {porcentaje(f.activacion_48h) ?? <span className="text-muted-foreground">Sin datos</span>}
                       </td>
-                      <td className="p-3 tabular-nums" title={`${f.activados_7d} de ${f.con_base_7d}`}>
+                      <td
+                        className="p-3 tabular-nums"
+                        title={
+                          f.activacion_7d === null
+                            ? 'Sin base madura de 7 días'
+                            : `${f.activados_7d} de ${f.con_base_7d}`
+                        }
+                      >
                         {porcentaje(f.activacion_7d) ?? <span className="text-muted-foreground">Sin datos</span>}
                       </td>
                       {[f.avance, f.exito, f.riesgo].map((v, i) => (

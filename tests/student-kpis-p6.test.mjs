@@ -189,6 +189,25 @@ test('P6 KPIs: activación a 48 h y 7 días usa los hitos del hub y deja «Sin d
         formacion: vieja('b', { hub_first_view_at: '2026-12-18T08:00:00.000Z' }),
       }),
       alumnoBase({ formationId: 'c', cohorte: 'Vieja', formacion: vieja('c') }),
+      // Activa en el día 5: fuera de 48 h, dentro de los 7 días.
+      alumnoBase({
+        formationId: 'f',
+        cohorte: 'Vieja',
+        formacion: vieja('f', { hub_first_view_at: '2026-12-15T08:00:00.000Z' }),
+      }),
+      // Con hito pero sin enlace de acceso: cuenta como acceso y como activación.
+      alumnoBase({
+        formationId: 'g',
+        cohorte: 'Solo hito',
+        formacion: formacionBase({
+          id: 'g',
+          start_date: '2026-12-10',
+          created_at: '2026-12-10T09:00:00.000Z',
+          access_url: null,
+          access_active: false,
+        }),
+        hitos: [{ milestone: 'primer_modulo', achieved_at: '2026-12-11T08:00:00.000Z' }],
+      }),
       alumnoBase({
         formationId: 'd',
         cohorte: 'Reciente',
@@ -215,12 +234,18 @@ test('P6 KPIs: activación a 48 h y 7 días usa los hitos del hub y deja «Sin d
   })
 
   const v = filas.find((f) => f.cohorte === 'Vieja')
-  assert.equal(v.con_base_48h, 3)
-  assert.equal(v.activados_48h, 1)
-  assert.equal(v.activacion_48h, 33.3)
-  assert.equal(v.con_base_7d, 3)
-  assert.equal(v.activados_7d, 1)
-  assert.equal(v.activacion_7d, 33.3)
+  assert.equal(v.con_base_48h, 4)
+  assert.equal(v.activados_48h, 1, 'solo la activación dentro de 48 h')
+  assert.equal(v.activacion_48h, 25)
+  assert.equal(v.con_base_7d, 4)
+  assert.equal(v.activados_7d, 2, 'incluye la activación del día 5 y excluye la del día 8')
+  assert.equal(v.activacion_7d, 50)
+
+  const h = filas.find((f) => f.cohorte === 'Solo hito')
+  assert.equal(h.con_acceso, 1)
+  assert.equal(h.con_base_48h, 1)
+  assert.equal(h.activados_48h, 1)
+  assert.equal(h.activacion_48h, 100)
 
   const m = filas.find((f) => f.cohorte === 'Media')
   assert.equal(m.con_base_48h, 1)
