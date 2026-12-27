@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import { defaultBody, TEMPLATE_SKELETONS, TEMPLATE_VARIABLES } from '../lib/email/templates.ts'
+import { defaultBody, defaultSubject, TEMPLATE_SKELETONS, TEMPLATE_VARIABLES } from '../lib/email/templates.ts'
 
 const company = {
   name: 'Empresa Demo',
@@ -15,8 +15,8 @@ test('el HTML generado está al día con los componentes de /emails (si falla: n
   execFileSync('npx', ['tsx', 'scripts/build-emails.tsx', '--check'], { stdio: 'pipe' })
 })
 
-test('las 8 plantillas existen y cada variable que documenta el editor está en su HTML', () => {
-  assert.equal(KEYS.length, 8)
+test('las 11 plantillas existen y cada variable que documenta el editor está en su HTML', () => {
+  assert.equal(KEYS.length, 11)
   for (const key of KEYS) {
     const html = TEMPLATE_SKELETONS[key].body
     assert.match(html, /<html/, key)
@@ -95,6 +95,25 @@ test('el onboarding de alumnos lleva al enlace de la landing si existe y al enla
   assert.match(con, /href="https:\/\/landing\.test"/)
   const sin = defaultBody('student_onboarding', { company, memberName: 'Ana', url: 'https://a.test' })
   assert.match(sin, /href="https:\/\/a\.test"/)
+})
+
+test('toques automáticos: asunto y cuerpo usan la formación y el enlace al hub', () => {
+  for (const [key, texto] of [
+    ['student_touch_day_1', 'Bienvenida'],
+    ['student_touch_day_3', 'Mensaje del equipo'],
+    ['student_touch_day_7', 'Recordatorio'],
+  ]) {
+    const vars = { company, memberName: 'Ana', programName: 'Programa X', url: 'https://hub.test/token' }
+    const asunto = defaultSubject(key, vars)
+    assert.match(asunto, /Empresa Demo · .*Programa X/, `${key}: asunto sin formación`)
+    const html = defaultBody(key, vars)
+    assert.match(html, /Programa X/, `${key}: falta la formación`)
+    assert.match(html, /https:\/\/hub\.test\/token/, `${key}: falta el enlace al hub`)
+    assert.ok(
+      html.includes(texto) || html.includes(texto.replace('Mensaje del equipo', 'mensaje del equipo')),
+      `${key}: falta el texto`
+    )
+  }
 })
 
 test('los colores de los correos viven en un único sitio: las plantillas no llevan hex sueltos', () => {
