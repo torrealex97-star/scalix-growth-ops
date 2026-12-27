@@ -357,6 +357,19 @@ function VentasMetricasCompleta() {
     () => (personId === 'all' ? sales : sales.filter((s) => s.closer_id === personId || s.setter_id === personId)),
     [sales, personId]
   )
+  // El contacto no guarda persona: pertenece al equipo si alguna de sus agendas o ventas
+  // (en cualquier fecha) tiene a esa persona como setter o closer, igual que en el ranking.
+  const personContacts = useMemo(() => {
+    if (personId === 'all') return contacts
+    const ids = new Set<string>()
+    for (const a of appointments) {
+      if ((a.setter_id === personId || a.closer_id === personId) && a.contact_id) ids.add(a.contact_id)
+    }
+    for (const s of sales) {
+      if ((s.closer_id === personId || s.setter_id === personId) && s.contact_id) ids.add(s.contact_id)
+    }
+    return contacts.filter((c) => ids.has(c.id))
+  }, [contacts, appointments, sales, personId])
 
   // El selector de Mes (ym) y el filtro de Periodo (Hoy/Semana/Trimestre/Custom...) se
   // aplicaban ambos con AND: si el mes elegido no coincide con "hoy" (el preset de periodo
@@ -514,7 +527,11 @@ function VentasMetricasCompleta() {
   // ── KPIs DE VENTA DEL SOP (con objetivo y periodo anterior) ──────────
   const prevRange = useMemo(() => getPreviousPeriodRange(range), [range])
   const hayPeriodoAnterior = prevRange.from !== null && prevRange.to !== null
-  const monthContacts = useMemo(() => contacts.filter((c) => inPeriod(leadDate(c), range)), [contacts, range])
+  // Contacto y agenda comparan el mismo equipo en los dos periodos cuando hay persona elegida.
+  const monthContacts = useMemo(
+    () => personContacts.filter((c) => inPeriod(leadDate(c), range)),
+    [personContacts, range]
+  )
   const prevAppointments = useMemo(
     () => (hayPeriodoAnterior ? personAppointments.filter((a) => inPeriod(a.appointment_datetime, prevRange)) : []),
     [personAppointments, prevRange, hayPeriodoAnterior]
@@ -536,8 +553,8 @@ function VentasMetricasCompleta() {
     [collections, personId, personSales, prevRange, hayPeriodoAnterior]
   )
   const prevContacts = useMemo(
-    () => (hayPeriodoAnterior ? contacts.filter((c) => inPeriod(leadDate(c), prevRange)) : []),
-    [contacts, prevRange, hayPeriodoAnterior]
+    () => (hayPeriodoAnterior ? personContacts.filter((c) => inPeriod(leadDate(c), prevRange)) : []),
+    [personContacts, prevRange, hayPeriodoAnterior]
   )
   const kpisVenta = useMemo(
     () =>
