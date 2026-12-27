@@ -3,7 +3,12 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { despacharCapi } from '../lib/meta/capi-dispatch.ts'
 
-const CFG_ON = { META_PIXEL_ID: '123456789012345', META_ACCESS_TOKEN: 'TOK', META_CAPI_ENABLED: 'true' }
+const CFG_ON = {
+  CONVERSIONES_PERFIL: 'todos',
+  META_PIXEL_ID: '123456789012345',
+  META_ACCESS_TOKEN: 'TOK',
+  META_CAPI_ENABLED: 'true',
+}
 
 function entorno() {
   const llamadas = []

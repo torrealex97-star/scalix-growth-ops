@@ -1219,7 +1219,7 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
       {
         titulo: 'La clave la eliges tú',
         detalle:
-          'No viene de ningún proveedor. En Integraciones → Tracking y atribución → «Clave de servidor» hay un botón que genera una larga y aleatoria. Pégala aquí y en la herramienta que envía los eventos, idéntica en los dos sitios.',
+          'No viene de ningún proveedor. En Integraciones → Tracking y atribución → «Otra herramienta» hay un botón que genera una larga y aleatoria. Pégala aquí y en la herramienta que envía los eventos, idéntica en los dos sitios.',
       },
       {
         titulo: 'Para el píxel, las plataformas y las audiencias',
@@ -1396,6 +1396,22 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
         advanced: true,
         placeholder: '[{"plataforma":"meta","pixelId":"…","token":"…"}]',
         help: 'Opcional: más de un píxel o cuenta por plataforma. Una lista JSON con entradas {"plataforma":"meta","pixelId","token"}, {"plataforma":"tiktok","pixelCode","token"} o {"plataforma":"google_ads","customerId","loginCustomerId","acciones":{"venta":"id"}}. Google Ads reutiliza las credenciales de su ficha. Cada evento sale a todos con el mismo event_id. Lleva tokens: se guarda cifrado.',
+      },
+      {
+        key: 'CONVERSIONES_PERFIL',
+        label: 'De quién se avisa',
+        type: 'text',
+        secret: false,
+        placeholder: 'cualificados (por defecto) o todos',
+        help: '«cualificados»: Meta, TikTok y Google solo reciben a quien encaja según su formulario y el closer, y a quien compra. «todos»: también a quien no encaja. Se cambia mejor en Tracking y atribución.',
+      },
+      {
+        key: 'CONVERSIONES_PASOS_APAGADOS',
+        label: 'Pasos que no se avisan',
+        type: 'text',
+        secret: false,
+        placeholder: 'asistencia',
+        help: 'Opcional, separados por comas: lead, lead_cualificado, agenda, asistencia, venta. Se cambia mejor en Tracking y atribución.',
       },
       {
         key: 'CONVERSIONES_CONSENTIMIENTO',

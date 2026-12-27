@@ -1,11 +1,11 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { AlertTriangle, CheckCircle2, Loader2, RefreshCw } from 'lucide-react'
+import { Loader2, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
+import { Aviso, FilaInterruptor } from '@/components/tracking/piezas'
 import { formatNumber } from '@/lib/utils'
 
 type Plat = 'meta' | 'google_ads'
@@ -134,10 +134,10 @@ export function AudienciasPanel({
       const avisos = (j.avisos ?? []) as string[]
       setResumen(
         j.activo
-          ? `Subidas ${formatNumber(subidas)} · retiradas ${formatNumber(retiradas)}${
+          ? `${formatNumber(subidas)} personas añadidas y ${formatNumber(retiradas)} quitadas${
               errores.length ? ` · errores: ${errores.join(' | ')}` : ''
             }${avisos.length ? ` · avisos: ${avisos.join(' | ')}` : ''}`
-          : 'El interruptor general está apagado: no se sube ni se retira nada.'
+          : 'Está apagado: no se ha tocado ninguna lista.'
       )
       setVersion((v) => v + 1)
     } catch (e) {
@@ -147,7 +147,15 @@ export function AudienciasPanel({
     }
   }, [tenant])
 
-  if (error) return <p className="text-xs text-muted-foreground">No se pudo cargar las audiencias: {error}</p>
+  if (error)
+    return (
+      <div className="space-y-3 text-sm">
+        <p>No se han podido cargar las audiencias: {error}</p>
+        <Button type="button" size="sm" variant="outline" onClick={() => setVersion((v) => v + 1)}>
+          Reintentar
+        </Button>
+      </div>
+    )
   if (!datos) {
     return (
       <p className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -155,116 +163,105 @@ export function AudienciasPanel({
       </p>
     )
   }
+  const sinConexion = (['meta', 'google_ads'] as const).filter((p) => datos.faltan[p].length > 0)
 
   return (
-    <div className="space-y-4 text-sm">
-      <label htmlFor="aud-activo" className="flex cursor-pointer items-start gap-2 rounded-md border px-3 py-2">
-        <Checkbox
-          id="aud-activo"
-          checked={activo}
-          onCheckedChange={(c) => {
-            setActivo(Boolean(c))
+    <div className="divide-y divide-border text-sm">
+      <section className="space-y-3 pb-5">
+        <FilaInterruptor
+          titulo="Mantener las listas al día"
+          detalle="La app añade y quita personas cada noche. Apagado no toca ninguna lista."
+          activo={activo}
+          disabled={guardando}
+          onCambiar={(v) => {
+            setActivo(v)
             setSucio(true)
           }}
         />
-        <span>
-          <span className="font-medium">La app mantiene estas audiencias (interruptor general)</span>
-          <span className="mt-0.5 block text-xs text-muted-foreground">
-            Apagado no se sube ni se retira a nadie. Consentimiento para subir contactos:{' '}
-            <strong>{datos.consentimiento}</strong>
-            {datos.consentimiento === 'exigir'
-              ? ' (hoy la web no registra el consentimiento, así que no se subiría a nadie; las bajas sí se hacen).'
-              : '.'}
-          </span>
-        </span>
-      </label>
-
-      <p className="flex items-center gap-1.5 text-xs">
-        {datos.activo ? (
-          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" aria-hidden />
-        ) : (
-          <AlertTriangle className="h-3.5 w-3.5 text-amber-400" aria-hidden />
-        )}
-        <span>
-          Estado guardado: <strong>{datos.activo ? 'ENCENDIDO' : 'apagado'}</strong> · última sincronización:{' '}
-          <strong>
-            {datos.ultimaSincronizacion
-              ? new Date(datos.ultimaSincronizacion).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' })
-              : 'nunca'}
-          </strong>
-        </span>
-      </p>
-
-      {(['meta', 'google_ads'] as const).map((p) =>
-        datos.faltan[p].length > 0 ? (
-          <p key={p} className="text-xs text-amber-400">
-            {NOMBRE[p]}: faltan credenciales ({datos.faltan[p].join(', ')}). Se guardan en su ficha de Integraciones.
-          </p>
-        ) : null
-      )}
-      {datos.errores.map((x) => (
-        <p key={x} className="text-xs text-amber-400">
-          {x}
+        <p className="text-xs text-muted-foreground">
+          {datos.ultimaSincronizacion
+            ? `Última actualización: ${new Date(datos.ultimaSincronizacion).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' })}`
+            : 'Todavía no se ha actualizado ninguna lista.'}
         </p>
-      ))}
-
-      <ul className="space-y-3">
-        {datos.segmentos.map((s) => (
-          <li key={s.id} className="rounded-md border p-3">
-            <p className="font-medium">{s.etiqueta}</p>
-            <p className="mt-0.5 text-xs text-muted-foreground">{s.descripcion}</p>
-            <p className="text-xs text-muted-foreground">Para qué: {s.uso}</p>
-            <div className="mt-2 grid gap-2 sm:grid-cols-2">
-              {s.listas.map((l) => {
-                const clave = `${s.id}:${l.plataforma}`
-                return (
-                  <div key={clave} className="space-y-1">
-                    <label htmlFor={clave} className="text-xs font-medium">
-                      {NOMBRE[l.plataforma]}
-                    </label>
-                    <Input
-                      id={clave}
-                      value={ids[clave] ?? ''}
-                      placeholder={PISTA[l.plataforma]}
-                      inputMode="numeric"
-                      onChange={(e) => {
-                        setIds((prev) => ({ ...prev, [clave]: e.target.value }))
-                        setSucio(true)
-                      }}
-                    />
-                    <p className="text-xs text-muted-foreground">
-                      {l.audienciaId
-                        ? l.enLista === null
-                          ? 'Contactos en la lista: sin dato'
-                          : `Contactos en la lista: ${formatNumber(l.enLista)}`
-                        : 'Sin audiencia: no se sincroniza'}
-                    </p>
-                  </div>
-                )
-              })}
-            </div>
-          </li>
+        {datos.consentimiento === 'exigir' && (
+          <Aviso>
+            Solo se añade a quien ha dado permiso, y tu web aún no lo guarda: de momento no entraría nadie. Se cambia en
+            «Envío a tus anuncios».
+          </Aviso>
+        )}
+        {sinConexion.map((p) => (
+          <Aviso key={p}>{NOMBRE[p]} está sin conectar: sus listas no se pueden actualizar.</Aviso>
         ))}
-      </ul>
+        {datos.errores.map((x) => (
+          <Aviso key={x}>{x}</Aviso>
+        ))}
+      </section>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" size="sm" onClick={() => void guardar()} disabled={guardando || !sucio}>
-          {guardando ? <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" aria-hidden /> : null}
-          Guardar audiencias
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={() => void sincronizar()}
-          disabled={sincronizando || sucio}
-          title={sucio ? 'Guarda primero los cambios' : undefined}
-        >
-          <RefreshCw className={`mr-2 h-3.5 w-3.5 ${sincronizando ? 'animate-spin' : ''}`} aria-hidden />
-          Sincronizar ahora
-        </Button>
-      </div>
-      {resumen ? <p className="text-xs text-muted-foreground">{resumen}</p> : null}
+      <section className="space-y-4 py-5">
+        <div>
+          <h3 className="font-medium">Tus listas</h3>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Crea la audiencia vacía en Meta o en Google Ads (tipo «lista de clientes») y pega aquí su ID.
+          </p>
+        </div>
+        <ul className="space-y-5">
+          {datos.segmentos.map((s) => (
+            <li key={s.id}>
+              <p className="font-medium">{s.etiqueta}</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                {s.descripcion} {s.uso}
+              </p>
+              <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                {s.listas.map((l) => {
+                  const clave = `${s.id}:${l.plataforma}`
+                  return (
+                    <div key={clave} className="space-y-1">
+                      <label htmlFor={clave} className="flex justify-between gap-2 text-xs">
+                        <span className="font-medium">{NOMBRE[l.plataforma]}</span>
+                        <span className="text-muted-foreground">
+                          {!l.audienciaId
+                            ? 'Sin lista'
+                            : l.enLista === null
+                              ? 'Sin dato'
+                              : `${formatNumber(l.enLista)} personas`}
+                        </span>
+                      </label>
+                      <Input
+                        id={clave}
+                        value={ids[clave] ?? ''}
+                        placeholder="ID de la audiencia"
+                        inputMode="numeric"
+                        onChange={(e) => {
+                          setIds((prev) => ({ ...prev, [clave]: e.target.value }))
+                          setSucio(true)
+                        }}
+                      />
+                    </div>
+                  )
+                })}
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="space-y-3 pt-5">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" onClick={() => void guardar()} disabled={guardando || !sucio}>
+            {guardando ? 'Guardando…' : 'Guardar cambios'}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => void sincronizar()}
+            disabled={sincronizando || sucio || !datos.activo}
+          >
+            <RefreshCw className={sincronizando ? 'animate-spin' : ''} aria-hidden />
+            Actualizar ahora
+          </Button>
+        </div>
+        {resumen ? <p className="text-xs text-muted-foreground">{resumen}</p> : null}
+      </section>
     </div>
   )
 }

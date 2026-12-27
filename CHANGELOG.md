@@ -7,6 +7,14 @@
 
 ---
 
+## Publicado 27-dic-2026 — Tracking y atribución, y anuncios que solo aprenden de quien encaja
+
+- `[mejora]` **Tracking y atribución** es un mapa: tus webs → lo que se mide → Meta, TikTok, Google Ads y audiencias. Arriba dice cómo está y cuál es el siguiente paso. Cada pieza se configura ahí mismo.
+- `[nuevo]` **Solo leads cualificados**: a las plataformas solo llega quien encaja (formulario y closer) y quien compra. Viene puesto. Cada paso se puede apagar por separado.
+- `[fix]` **Agenda cualificada**: el formulario actual hace dos preguntas sobre la situación laboral y solo se leía la primera. Quien trabaja y llega al mínimo de ingresos salía «sin dato»; ahora cuenta. El número de agendas cualificadas puede subir y su coste, bajar.
+- `[fix]` Los eventos de cada web se cortaban en 1.000 al contarlos. Ahora se cuentan todos.
+- `[fix]` Un dominio escrito con una página detrás (`midominio.com/gracias`) no contaba nada. Ahora se guarda bien y avisa.
+
 ## Publicado 26-dic-2026 — las gráficas de dinero ya no rompen la pantalla
 
 - `[fix]` **Resumen financiero**, **Unit Economics** y la gráfica de ventas del **Dashboard** se caían al pasar el ratón por encima («Algo ha fallado en esta pantalla»). Ahora enseñan los importes. Hay una prueba en navegador que lo vigila.

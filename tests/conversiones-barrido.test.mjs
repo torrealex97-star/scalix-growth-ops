@@ -219,5 +219,5 @@ test('barrido: el tope por pasada y la reserva abierta se propagan al despachado
   assert.equal(r.pendientes, 3)
   assert.equal(llamadas.length, 2)
   assert.equal(llamadas[0].reservaAbierta, true)
-  assert.deepEqual(r.sinFuente, ['lead_cualificado', 'oferta'])
+  assert.deepEqual(r.sinFuente, ['oferta'])
 })
