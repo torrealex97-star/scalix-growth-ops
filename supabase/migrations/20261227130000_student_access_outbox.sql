@@ -4,7 +4,7 @@
 --
 -- Seguridad: acceso solo por rutas de servidor (service-role) con `tenant_id` explícito. RLS
 -- RESTRICTIVE por subcuenta y ningún grant a anon/authenticated.
--- Estado: PENDIENTE de aplicar en producción.
+-- Estado: APLICADA Y REGISTRADA en producción el 2026-12-27.
 
 CREATE TABLE IF NOT EXISTS public.student_access_outbox (
   id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
