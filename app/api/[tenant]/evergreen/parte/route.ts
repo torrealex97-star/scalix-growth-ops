@@ -7,6 +7,7 @@ import { parseAccountIds } from '@/lib/meta/accounts'
 import { consultarMetricas } from '@/lib/metrics/consulta'
 import { clasificarCobrosPorMes } from '@/lib/finance/nuevo-vs-recurrente'
 import { embudoPagado, origenPorUtm, visitasPorPagina } from '@/lib/parte/embudo-web'
+import { contarSesionesPixel } from '@/lib/tracking/sesiones'
 import { costesConsciencia, separarPorClase } from '@/lib/parte/consciencia'
 import { formulariosPorOrigen, type AtribucionContacto } from '@/lib/parte/typeform-origen'
 import type { ClaseCampana } from '@/lib/meta/diccionario'
@@ -237,8 +238,14 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
   }
 
   // ── Visitas por página exacta ──
-  const visitas = pv
-    ? visitasPorPagina(pv.map((r) => ({ url: r.url, sessionId: r.session_id, bot: r.bot === 'true' })))
+  const pvSinBots = pv ? pv.filter((r) => r.bot !== 'true') : null
+  const visitas = pvSinBots
+    ? visitasPorPagina(pvSinBots.map((r) => ({ url: r.url, sessionId: r.session_id, bot: false })))
+    : null
+  // Para el embudo pagado se cuentan SESIONES de pago del píxel propio (fbclid o utm de pago), no
+  // todas las páginas vistas del sitio: orgánico, directo, bio y páginas internas no son clics de Meta.
+  const sesionesPixel = pvSinBots
+    ? contarSesionesPixel(pvSinBots.map((r) => ({ session_id: r.session_id, url: r.url })))
     : null
 
   // ── Origen por UTM ──
@@ -339,7 +346,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
         impresiones: separacion.conversion.impresiones,
         clics: separacion.conversion.clicsEnlace,
         leads: separacion.conversion.leads,
-        visitasPagina: visitas?.total ?? 0,
+        visitasPagina: sesionesPixel ? sesionesPixel.ads : null,
+        visitasMeta: separacion.conversion.vistasLanding,
       })
     : null
   const consciencia =

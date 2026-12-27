@@ -118,7 +118,10 @@ export type EmbudoPagado = {
   impresiones: number
   clics: number
   leads: number
-  visitasPagina: number
+  /** Sesiones únicas de pago del píxel propio; null si no se pudo leer. */
+  visitasPagina: number | null
+  /** Visitas a la landing que declara Meta (landing_page_view) en las mismas campañas. */
+  visitasMeta: number | null
   cpm: Medicion
   ctr: Medicion
   cpc: Medicion
@@ -132,7 +135,8 @@ export function embudoPagado(e: {
   impresiones: number
   clics: number
   leads: number
-  visitasPagina: number
+  visitasPagina: number | null
+  visitasMeta?: number | null
 }): EmbudoPagado {
   const cpm = dividir(
     e.gasto * 1000,
@@ -148,11 +152,18 @@ export function embudoPagado(e: {
   )
   const cpc = dividir(e.gasto, e.clics, 'Sin clics en el periodo: no hay CPC que calcular.', e.clics)
   const cpl = dividir(e.gasto, e.leads, 'Sin leads en el periodo: no hay CPL que calcular.', e.leads)
-  const clicsAVisita = dividir(
-    e.visitasPagina * 100,
-    e.clics,
-    'Sin clics de anuncio en el periodo: no se puede medir cuántos llegan a la página.',
-    e.clics
-  )
-  return { ...e, cpm, ctr, cpc, cpl, clicsAVisita }
+  const clicsAVisita =
+    e.visitasPagina === null
+      ? {
+          valor: null,
+          muestra: null,
+          motivo: 'No se pudo leer el píxel propio: no se puede medir cuántos clics llegan a la página.',
+        }
+      : dividir(
+          e.visitasPagina * 100,
+          e.clics,
+          'Sin clics de anuncio en el periodo: no se puede medir cuántos llegan a la página.',
+          e.clics
+        )
+  return { ...e, visitasMeta: e.visitasMeta ?? null, cpm, ctr, cpc, cpl, clicsAVisita }
 }

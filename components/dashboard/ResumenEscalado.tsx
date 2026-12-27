@@ -22,6 +22,7 @@ import { OBJETIVO_ASISTENCIA } from '@/lib/metrics/tipo-negocio'
 import { formatCurrency, formatNumber, formatPercent } from '@/lib/utils'
 import { addDaysYmd } from '@/lib/dates/business'
 import type { Medicion } from '@/lib/metrics/agregados'
+import { conciliarVisitas } from '@/lib/tracking/conciliacion'
 
 type Respuesta = {
   agregados: Record<string, Medicion>
@@ -32,7 +33,8 @@ type Respuesta = {
     ctr: Medicion | null
     clics: number
     cpc: Medicion | null
-    visitasPagina: number
+    visitasPagina: number | null
+    visitasMeta: number | null
     clicsAVisita: Medicion | null
     leads: number
     cpl: Medicion | null
@@ -71,6 +73,7 @@ type Respuesta = {
     } | null
   }
   agendas: { sinUtm: number | null; total: number | null }
+  vistasLandingMeta?: number | null
   cashNoConvertido: { moneda: string; importe: number; pagos: number }[]
   huecos: { fuente: string; motivo: string }[]
 }
@@ -146,6 +149,11 @@ export function ResumenEscalado({
   const agendas = dato(a?.agendas)
   const objetivo = tipoNegocio ? OBJETIVO_ASISTENCIA[tipoNegocio] : undefined
   const llega = dato(e?.clicsAVisita)
+  const conciliacion =
+    e && datos?.vistasLandingMeta != null
+      ? conciliarVisitas({ pixel: e.visitasPagina, meta: datos.vistasLandingMeta })
+      : null
+  const leadsCrmPago = f ? f.porClase.pago : null
   const registrado = cash ? cash.nuevo + cash.recurrente : 0
   const enteros = (n: number) => formatNumber(n, { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 })
   const problematicos = f ? f.porClase.prueba + f.porClase.roto : 0
@@ -238,27 +246,53 @@ export function ResumenEscalado({
             titulo="Del anuncio al lead"
             nota="Meta y tu web. El tamaño es orientativo, no a escala"
           >
-            {e ? (
-              <ConnectedFunnel
-                compact
-                nota={null}
-                stages={[
-                  { label: 'Impresiones', value: e.impresiones, detalle: con('CPM', e.cpm, formatCurrency) },
-                  {
-                    label: 'Clics en enlace',
-                    value: e.clics,
-                    paso: dato(e.ctr) === null ? undefined : con('CTR', e.ctr, (n) => formatPercent(n, 2)),
-                    detalle: con('CPC', e.cpc, formatCurrency),
-                  },
-                  {
-                    label: 'Visitas medidas',
-                    value: e.visitasPagina,
-                    paso: llega === null ? undefined : `${formatPercent(llega, 0)} llega`,
-                    detalle: 'Píxel propio, sin bots',
-                  },
-                  { label: 'Leads de Meta', value: e.leads, detalle: con('CPL', e.cpl, formatCurrency) },
-                ]}
-              />
+            {e && e.visitasPagina !== null ? (
+              <>
+                <ConnectedFunnel
+                  compact
+                  nota={null}
+                  stages={[
+                    { label: 'Impresiones', value: e.impresiones, detalle: con('CPM', e.cpm, formatCurrency) },
+                    {
+                      label: 'Clics en enlace',
+                      value: e.clics,
+                      paso: dato(e.ctr) === null ? undefined : con('CTR', e.ctr, (n) => formatPercent(n, 2)),
+                      detalle: con('CPC', e.cpc, formatCurrency),
+                    },
+                    {
+                      label: 'Visitas a la página',
+                      value: e.visitasPagina,
+                      paso: llega === null ? undefined : `${formatPercent(llega, 0)} de clics`,
+                      detalle: 'Píxel Scalix, sesiones de pago',
+                    },
+                    {
+                      label: 'Leads declarados por Meta',
+                      value: e.leads,
+                      detalle: con('CPL', e.cpl, formatCurrency),
+                    },
+                  ]}
+                />
+                <div className="mt-3 space-y-1.5 text-xs text-muted-foreground">
+                  {datos.vistasLandingMeta != null && (
+                    <p>
+                      Meta declara {formatNumber(datos.vistasLandingMeta)} visitas a la landing; el píxel Scalix cuenta{' '}
+                      {formatNumber(e.visitasPagina)} sesiones de pago.
+                      {conciliacion ? ` ${conciliacion.mensaje}` : ''}
+                    </p>
+                  )}
+                  {leadsCrmPago !== null && (
+                    <p>
+                      Leads en CRM con origen de pago: {formatNumber(leadsCrmPago)}. Meta declara{' '}
+                      {formatNumber(e.leads)}: los leads de verdad salen del CRM (formularios y GHL), no del píxel de
+                      Meta.
+                    </p>
+                  )}
+                </div>
+              </>
+            ) : e ? (
+              <SinDatoPanel>
+                No se pudo leer el píxel Scalix de visitas: no se puede medir cuántos clics llegan.
+              </SinDatoPanel>
             ) : (
               <SinDatoPanel>No hay campañas cargadas en este periodo. No es un cero: falta el dato.</SinDatoPanel>
             )}
