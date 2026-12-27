@@ -9,9 +9,10 @@ import { TRACKER_JS } from '../lib/tracking/tracker-js.ts'
 import { META_API_VERSION } from '../lib/meta/api-version.ts'
 
 // PRUEBA REAL DE PUNTA A PUNTA:
-// el barrido lee contactos del CRM → despachador → petición HTTP real a un Meta local; el píxel
-// se ejecuta en un navegador simulado. Comprueba que Meta recibe un Lead por contacto del CRM,
-// que no se repite en la siguiente pasada y que el píxel solo manda PageView (nunca Lead/Purchase).
+// el barrido lee contactos y citas del CRM → despachador → petición HTTP real a un Meta local; el píxel
+// se ejecuta en un navegador simulado. Comprueba que Meta recibe Lead y Schedule del CRM, que no se
+// repiten en la siguiente pasada, que el píxel solo manda PageView (nunca Lead/Schedule/Purchase) y
+// que con CONVERSIONES_CONSENTIMIENTO=asumir el consentimiento desconocido no bloquea los envíos.
 
 const AHORA = new Date('2026-12-21T22:00:00Z')
 const CFG = {
@@ -100,16 +101,25 @@ function fakeSb() {
 }
 
 async function correrBarrido(sb) {
-  const candidatos = unirLeadsCrm(
-    [
-      { id: 'ev1', contact_id: 'c1', occurred_at: '2026-12-21T09:00:00Z' },
-      { id: 'ev2', contact_id: 'c1', occurred_at: '2026-12-21T09:05:00Z' },
-    ],
-    [
-      { id: 'c1', created_at: '2026-12-21T08:00:00Z', first_seen_at: null, first_contact_at: null },
-      { id: 'c2', created_at: '2026-12-21T08:30:00Z', first_seen_at: null, first_contact_at: null },
-    ]
-  )
+  const candidatos = [
+    ...unirLeadsCrm(
+      [
+        { id: 'ev1', contact_id: 'c1', occurred_at: '2026-12-21T09:00:00Z' },
+        { id: 'ev2', contact_id: 'c1', occurred_at: '2026-12-21T09:05:00Z' },
+      ],
+      [
+        { id: 'c1', created_at: '2026-12-21T08:00:00Z', first_seen_at: null, first_contact_at: null },
+        { id: 'c2', created_at: '2026-12-21T08:30:00Z', first_seen_at: null, first_contact_at: null },
+      ]
+    ),
+    // El Schedule sale de la cita del CRM, no de un clic del navegador.
+    {
+      evento: 'agenda',
+      clave: 'ap1',
+      contactId: 'c1',
+      ocurrioEn: new Date('2026-12-21T10:00:00Z'),
+    },
+  ]
   return ejecutarBarrido({
     sb,
     tenantId: 't1',
@@ -128,34 +138,35 @@ async function correrBarrido(sb) {
   })
 }
 
-test('Meta recibe un Lead por contacto del CRM, sin repetir en la pasada siguiente, y el píxel no manda eventos de negocio', async () => {
+test('Meta recibe Lead y Schedule del CRM, sin repetir en la pasada siguiente, y el píxel no manda eventos de negocio', async () => {
   const meta = await metaLocal()
   const restaurar = redirigirFetchAMetaLocal(meta.port)
   try {
     const sb = fakeSb()
 
     const r1 = await correrBarrido(sb)
-    assert.equal(r1.enviados, 2, 'dos contactos del CRM -> dos Lead (c1 con dos Typeform cuenta una vez)')
-    assert.equal(meta.peticiones.length, 2, 'dos peticiones HTTP reales al Meta local')
+    assert.equal(r1.enviados, 3, 'dos contactos -> dos Lead y una cita -> un Schedule')
+    assert.equal(r1.omitidos.sin_consentimiento ?? 0, 0, 'asumir no bloquea por consentimiento desconocido')
+    assert.equal(meta.peticiones.length, 3, 'tres peticiones HTTP reales al Meta local')
 
-    const leads = meta.peticiones.map((p) => p.body.data[0])
+    const enviadosMeta = meta.peticiones.map((p) => p.body.data[0])
     assert.deepEqual(
-      leads.map((e) => e.event_name),
-      ['Lead', 'Lead']
+      enviadosMeta.map((e) => e.event_name),
+      ['Lead', 'Lead', 'Schedule']
     )
     assert.deepEqual(
-      leads.map((e) => e.event_id),
-      ['lead_ev1', 'lead_contacto_c2']
+      enviadosMeta.map((e) => e.event_id),
+      ['lead_ev1', 'lead_contacto_c2', 'agenda_ap1']
     )
-    assert.equal(new Set(leads.map((e) => e.event_id)).size, 2, 'event_id únicos')
+    assert.equal(new Set(enviadosMeta.map((e) => e.event_id)).size, 3, 'event_id únicos')
     assert.ok(meta.peticiones.every((p) => p.url === `/${META_API_VERSION}/123456789012345/events`))
-    assert.ok(!JSON.stringify(leads).includes('@ejemplo.com'), 'PII hasheada, nunca en claro')
+    assert.ok(!JSON.stringify(enviadosMeta).includes('@ejemplo.com'), 'PII hasheada, nunca en claro')
 
     const r2 = await correrBarrido(sb)
     assert.equal(r2.enviados, 0, 'la segunda pasada no reenvía nada')
-    assert.equal(meta.peticiones.length, 2, 'Meta no recibe peticiones nuevas')
+    assert.equal(meta.peticiones.length, 3, 'Meta no recibe peticiones nuevas')
 
-    // La ingesta del píxel (que antes mandaba su propio Lead) queda bloqueada por el emisor único.
+    // La ingesta del píxel (que antes mandaba su propio Lead y Schedule) queda bloqueada por el emisor único.
     const pixelLead = await despacharCapi({
       sb,
       tenantId: 't1',
@@ -167,7 +178,18 @@ test('Meta recibe un Lead por contacto del CRM, sin repetir en la pasada siguien
       cargarConfig: async () => CFG,
     })
     assert.deepEqual(pixelLead, { enviado: false, motivo: 'emisor_unico_activo' })
-    assert.equal(meta.peticiones.length, 2, 'el píxel no añade ningún Lead a Meta')
+    const pixelSchedule = await despacharCapi({
+      sb,
+      tenantId: 't1',
+      canonicalEventId: 'ce-navegador-cita',
+      eventName: 'appointment_booked',
+      eventId: 'uuid-del-navegador-cita',
+      receivedAt: AHORA,
+      body: { url: 'https://web.ejemplo.com/agenda', properties: { email: 'x@ejemplo.com' } },
+      cargarConfig: async () => CFG,
+    })
+    assert.deepEqual(pixelSchedule, { enviado: false, motivo: 'emisor_unico_activo' })
+    assert.equal(meta.peticiones.length, 3, 'el píxel no añade ningún Lead ni Schedule a Meta')
 
     // El tracker real se ejecuta en un navegador simulado: solo refleja PageView al píxel.
     const fbqCalls = []
