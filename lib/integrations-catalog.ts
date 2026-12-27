@@ -731,16 +731,16 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
       {
         key: 'GHL_ONBOARDING_WEBHOOK_URL',
         advanced: true,
-        label: 'Webhook de altas/bajas de alumnos',
+        label: 'Webhook de altas/bajas de clientes',
         type: 'text',
         secret: false,
         placeholder: 'https://…',
-        help: 'Automatización que concede o revoca acceso al curso.',
+        help: 'Automatización de tu plataforma de formación (GoHighLevel, Hotmart, HubSpot, Skool, Whop, Make/Zapier o una propia) que concede o revoca el acceso. Recibe el evento contract.signed al firmar y course_access.grant/revoke al darlo o quitarlo.',
       },
       {
         key: 'GHL_ONBOARDING_WEBHOOK_SECRET',
         advanced: true,
-        label: 'Secreto del webhook de altas/bajas',
+        label: 'Secreto del webhook de altas/bajas (cabecera x-onboarding-secret)',
         type: 'password',
         secret: true,
       },
@@ -1053,7 +1053,7 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
           'El webhook solo trae lo que llega después de crearlo. Para recuperar las respuestas de antes: en Typeform abre tu cuenta → Account → Personal tokens → Generate a new token, con los permisos forms:read y responses:read; pégalo en «Token personal» de abajo y guarda. Si tu cuenta es del centro de datos europeo, escribe eu en «Región». Después pulsa «Sincronizar histórico» (aparece al estar conectado): encaja cada respuesta con su contacto por email o teléfono y la copia a sus citas. No crea leads nuevos.',
       },
       {
-        titulo: 'Feedback de alumnos',
+        titulo: 'Feedback de clientes',
         detalle:
           'Para un formulario de feedback añade el campo oculto purpose=feedback a su URL, o apunta su id en «Formularios de feedback» abajo. Estas respuestas no crean contactos nuevos: se guardan en la ficha del alumno (CSM) con su nota si el formulario trae una escala.',
       },

@@ -55,7 +55,7 @@ test('P1 ficha: valida formación, fechas civiles y URLs https', () => {
   assert.equal(urlHttpsValida('javascript:alert(1)').ok, false)
   assert.equal(esUuid(SALE), true)
   assert.equal(esUuid('no-es-uuid'), false)
-  assert.equal(ETIQUETAS_PLATAFORMA.ghl, 'GHL')
+  assert.equal(ETIQUETAS_PLATAFORMA.ghl, 'GoHighLevel (GHL)')
   assert.equal(ETIQUETAS_RECURSO.grabacion, 'Grabación')
 })
 

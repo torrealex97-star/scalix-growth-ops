@@ -7,9 +7,9 @@ import { getTenantConfigWithFallback } from '@/lib/config'
 
 export const runtime = 'nodejs'
 
-// Concede/revoca el acceso al curso desde la plataforma (los cursos viven en GHL). Dispara el
-// webhook saliente que ya usa el onboarding (misma automatización, evento distinto) para que GHL
-// ejecute la acción real, y registra en `sales` cuándo se pidió desde aquí.
+// Concede/revoca el acceso al curso desde la app (los cursos viven en la plataforma de formación
+// del cliente: GHL, Hotmart, HubSpot, Skool, Whop o una propia). Dispara el webhook saliente que
+// ya usa el onboarding (misma automatización, evento distinto) y registra en `sales` cuándo se pidió.
 export async function POST(req: NextRequest, { params }: { params: Promise<{ tenant: string }> }) {
   try {
     const { tenant } = await params
@@ -47,7 +47,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     // Sin webhook configurado no hay acceso real: no se puede marcar la venta como concedida.
     if (!onboardingWebhookConfigured(ghlEnv)) {
       return NextResponse.json(
-        { error: 'El webhook de onboarding/accesos de GHL no está configurado; no se ha concedido nada.' },
+        {
+          error: 'El webhook de altas/bajas de la plataforma no está configurado; no se ha concedido nada.',
+        },
         { status: 503 }
       )
     }
@@ -60,7 +62,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     })
     if (!webhookResult.ok) {
       return NextResponse.json(
-        { error: `No se pudo ejecutar el acceso al curso en GHL: ${webhookResult.error ?? 'error desconocido'}` },
+        {
+          error: `No se pudo ejecutar el acceso al curso en la plataforma: ${webhookResult.error ?? 'error desconocido'}`,
+        },
         { status: 502 }
       )
     }
@@ -80,7 +84,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     if (error)
       return NextResponse.json(
         {
-          error: `GHL confirmó ${action === 'grant' ? 'el acceso' : 'la revocación'} pero no se pudo registrar en la venta: ${error.message}. Revisa la venta antes de reintentar.`,
+          error: `La plataforma confirmó ${action === 'grant' ? 'el acceso' : 'la revocación'} pero no se pudo registrar en la venta: ${error.message}. Revisa la venta antes de reintentar.`,
           externalApplied: true,
         },
         { status: 500 }

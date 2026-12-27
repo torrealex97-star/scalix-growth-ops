@@ -65,7 +65,7 @@ export function StripePendientesAviso({ tenant, contexto }: Props) {
           <p className="text-muted-foreground mt-1 text-sm">
             {contexto === 'ventas'
               ? 'Sus pagos no se convierten en ventas solos: un pago de Stripe no dice a qué producto ni a qué plan corresponde, y elegirlo por ti sería inventar el importe comisionable y el plazo de devolución.'
-              : 'Una alumna aparece aquí cuando tiene una venta registrada. Los pagos de Stripe no se convierten en ventas solos: hay que decir a qué producto y plan corresponde cada uno.'}{' '}
+              : 'Un cliente aparece aquí cuando tiene una venta registrada. Los pagos de Stripe no se convierten en ventas solos: hay que decir a qué producto y plan corresponde cada uno.'}{' '}
             En el buscador de pagos sin registrar eliges producto y plan una vez y se registran con el importe real de
             cada pago.
           </p>

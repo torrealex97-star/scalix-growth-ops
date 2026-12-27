@@ -40,7 +40,7 @@ const VARS: { v: string; help: string }[] = [
 ]
 
 const KINDS: { value: 'equipo' | 'alumno' | 'tomador' | 'colaborador' | 'colaborador'; label: string }[] = [
-  { value: 'alumno', label: 'Alumno' },
+  { value: 'alumno', label: 'Cliente' },
   { value: 'tomador', label: 'Tomador (pagador)' },
   { value: 'equipo', label: 'Equipo' },
   { value: 'colaborador', label: 'Colaborador' },

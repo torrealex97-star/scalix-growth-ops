@@ -2354,7 +2354,7 @@ export default function IntegracionesPage() {
                           <div className="mt-5 space-y-3 rounded-md border border-dashed p-3">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <div>
-                                <p className="text-sm font-medium">Base de clientes/alumnos</p>
+                                <p className="text-sm font-medium">Base de clientes</p>
                                 <p className="text-xs text-muted-foreground">
                                   Completa quién ha pagado, quién paga mensualmente y quién está en mora, según Stripe.
                                 </p>

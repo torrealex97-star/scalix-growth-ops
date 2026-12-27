@@ -80,7 +80,7 @@ export function DialogoContacto({
     setGuardando(true)
     try {
       const id = alumno.formationId ?? (await enviar('auto', { saleId: alumno.saleId })).formationId
-      if (!id) throw new Error('Esta venta no admite ficha de alumno')
+      if (!id) throw new Error('Esta venta no admite ficha de cliente')
       await enviar(`${id}/outreach`, { channel: canal, templateKey: plantilla, outcome: resultado, notes: notas })
       toast.success('Contacto registrado')
       onGuardado()

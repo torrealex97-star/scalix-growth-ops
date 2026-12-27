@@ -292,7 +292,7 @@ export default function FormacionesPage() {
 
   const guardarFormacion = async () => {
     if (!form.saleId) {
-      toast.error('Elige un alumno')
+      toast.error('Elige un cliente')
       return
     }
     if (!form.programName.trim()) {
@@ -583,7 +583,7 @@ export default function FormacionesPage() {
             href={`/${tenant}/students`}
             className="mb-2 inline-flex min-h-11 items-center gap-1 text-xs text-muted-foreground hover:text-foreground sm:min-h-0"
           >
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> Volver a Alumnos
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> Volver a Clientes
           </Link>
           <h1 className="text-2xl font-bold text-foreground">Formaciones y hubs</h1>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -615,13 +615,13 @@ export default function FormacionesPage() {
 
       {(datos.muestra_completa === false || datos.ventas_truncadas) && (
         <div role="alert" className="rounded-xl border border-border p-4 text-sm">
-          Hay demasiados alumnos para leerlos todos de una vez: la lista puede estar incompleta.
+          Hay demasiados clientes para leerlos todos de una vez: la lista puede estar incompleta.
         </div>
       )}
 
       {kpis.sin > 0 && (
         <Aviso
-          titulo={kpis.sin === 1 ? 'Un alumno sin formación' : `${kpis.sin} alumnos sin formación`}
+          titulo={kpis.sin === 1 ? 'Un cliente sin formación' : `${kpis.sin} clientes sin formación`}
           accion={
             filtro !== 'sin' && (
               <Button variant="outline" onClick={() => setFiltro('sin')}>
@@ -638,9 +638,9 @@ export default function FormacionesPage() {
         <SearchBox
           value={q}
           onChange={setQ}
-          placeholder="Alumno, correo o formación…"
+          placeholder="Cliente, correo o formación…"
           className="w-full sm:w-72"
-          ariaLabel="Buscar alumnos"
+          ariaLabel="Buscar clientes"
         />
         <Chips
           etiqueta="Formación"
@@ -659,15 +659,15 @@ export default function FormacionesPage() {
           <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-border bg-muted text-muted-foreground">
             <Users className="h-5 w-5" aria-hidden="true" />
           </span>
-          <h2 className="mt-4 text-base font-semibold">Aún no hay alumnos</h2>
+          <h2 className="mt-4 text-base font-semibold">Aún no hay clientes</h2>
           <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
-            Los alumnos nacen de una venta con su contacto. Registra la venta en Ventas y vuelve aquí para crear su
+            Los clientes nacen de una venta con su contacto. Registra la venta en Ventas y vuelve aquí para crear su
             formación y su hub.
           </p>
         </div>
       ) : (
-        <Tabla columnas={['Alumno', 'Formación', 'Empezó', 'Su espacio', '']} minimo="min-w-[760px]">
-          {!filtradas.length && <FilaVacia columnas={5}>Ningún alumno coincide con la búsqueda.</FilaVacia>}
+        <Tabla columnas={['Cliente', 'Formación', 'Empezó', 'Su espacio', '']} minimo="min-w-[760px]">
+          {!filtradas.length && <FilaVacia columnas={5}>Ningún cliente coincide con la búsqueda.</FilaVacia>}
           {filtradas.map(({ alumno, formacion }) => {
             const abrir = () => (formacion ? abrirRecursos(formacion) : abrirCrear(alumno.sale_id))
             return (
@@ -714,7 +714,7 @@ export default function FormacionesPage() {
                             { texto: 'Recursos', onClick: () => abrirRecursos(formacion) },
                             { texto: 'Editar formación', onClick: () => abrirEditar(formacion) },
                             formacion.hub_visible && {
-                              texto: 'Ver lo que ve el alumno',
+                              texto: 'Ver lo que ve el cliente',
                               onClick: () =>
                                 window.open(`${origen}/hub/${formacion.hub_token}`, '_blank', 'noopener,noreferrer'),
                             },
@@ -743,7 +743,7 @@ export default function FormacionesPage() {
           <div className="space-y-4">
             <div className="space-y-1.5">
               <label htmlFor="form-alumno" className="block text-xs font-medium text-foreground">
-                Alumno
+                Cliente
               </label>
               <select
                 id="form-alumno"
@@ -760,7 +760,7 @@ export default function FormacionesPage() {
                 disabled={!!formEditando}
                 className={CLASE_INPUT}
               >
-                <option value="">Elige un alumno</option>
+                <option value="">Elige un cliente</option>
                 {datos.alumnos.map((a) => (
                   <option key={a.sale_id} value={a.sale_id}>
                     {a.nombre}

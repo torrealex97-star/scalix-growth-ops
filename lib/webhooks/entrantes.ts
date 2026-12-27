@@ -284,7 +284,7 @@ export const WEBHOOKS_ENTRANTES: WebhookEntrante[] = [
   {
     id: 'onboarding',
     groupId: 'ghl',
-    titulo: 'Onboarding del alumno (GHL)',
+    titulo: 'Onboarding del cliente (GHL)',
     descripcion: 'Marca accesos abiertos, sesión agendada y onboarding completado en el pipeline de alumnos.',
     path: '/api/{tenant}/evergreen/webhooks/onboarding',
     metodo: 'POST',

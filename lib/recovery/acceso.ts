@@ -134,7 +134,7 @@ export async function pausarAccesoCaso(
     if (!onboardingWebhookConfigured(env)) {
       return {
         estado: 'error',
-        motivo: 'El webhook de onboarding/accesos de GHL no está configurado; no se ha pausado el acceso.',
+        motivo: 'El webhook de altas/bajas de la plataforma no está configurado; no se ha pausado el acceso.',
       }
     }
     const contacto = contactoVenta(venta)
@@ -146,7 +146,10 @@ export async function pausarAccesoCaso(
       product: nombreProducto(venta),
     })
     if (!webhook.ok) {
-      return { estado: 'error', motivo: `No se pudo pausar el acceso en GHL: ${webhook.error ?? 'error desconocido'}` }
+      return {
+        estado: 'error',
+        motivo: `No se pudo pausar el acceso en la plataforma: ${webhook.error ?? 'error desconocido'}`,
+      }
     }
     const { data: upd, error: errVenta } = await sb
       .from('sales')
@@ -155,7 +158,7 @@ export async function pausarAccesoCaso(
       .eq('tenant_id', tenantId)
       .select('id')
     if (errVenta || !upd || upd.length === 0) {
-      aviso = `El acceso se revocó en GHL pero no se pudo registrar en la venta: ${errVenta?.message ?? 'sin filas actualizadas'}`
+      aviso = `El acceso se revocó en la plataforma pero no se pudo registrar en la venta: ${errVenta?.message ?? 'sin filas actualizadas'}`
     }
     await registrarAuditoria(sb, tenantId, userId, venta.id, 'course_access_revoke', caseId, {
       course_access_revoked_at: now,
@@ -216,7 +219,7 @@ export async function restaurarAccesoCaso(
     if (!onboardingWebhookConfigured(env)) {
       return {
         estado: 'error',
-        motivo: 'El webhook de onboarding/accesos de GHL no está configurado; no se ha restaurado el acceso.',
+        motivo: 'El webhook de altas/bajas de la plataforma no está configurado; no se ha restaurado el acceso.',
       }
     }
     const contacto = contactoVenta(venta)
@@ -230,7 +233,7 @@ export async function restaurarAccesoCaso(
     if (!webhook.ok) {
       return {
         estado: 'error',
-        motivo: `No se pudo restaurar el acceso en GHL: ${webhook.error ?? 'error desconocido'}`,
+        motivo: `No se pudo restaurar el acceso en la plataforma: ${webhook.error ?? 'error desconocido'}`,
       }
     }
     const { data: upd, error: errVenta } = await sb
@@ -240,7 +243,7 @@ export async function restaurarAccesoCaso(
       .eq('tenant_id', tenantId)
       .select('id')
     if (errVenta || !upd || upd.length === 0) {
-      aviso = `El acceso se restauró en GHL pero no se pudo registrar en la venta: ${errVenta?.message ?? 'sin filas actualizadas'}`
+      aviso = `El acceso se restauró en la plataforma pero no se pudo registrar en la venta: ${errVenta?.message ?? 'sin filas actualizadas'}`
     }
     await registrarAuditoria(sb, tenantId, userId, venta.id, 'course_access_grant', caseId, {
       course_access_granted_at: now,

@@ -33,7 +33,7 @@ const AUDIENCE: Record<string, string> = {
   captacion: 'Captación',
   cualificacion: 'Cualificación',
   empleados: 'Empleados',
-  alumnos: 'Alumnos y clientes',
+  alumnos: 'Clientes',
 }
 
 export default function FormulariosPage() {

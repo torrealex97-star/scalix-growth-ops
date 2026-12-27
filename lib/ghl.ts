@@ -1,10 +1,10 @@
-// Webhook SALIENTE hacia GoHighLevel para activar la automatización de onboarding
-// (dar accesos al curso) cuando el alumno FIRMA el contrato.
+// Webhook SALIENTE hacia la plataforma de formación (GoHighLevel, Hotmart, HubSpot, Skool, Whop,
+// Make/Zapier o una plataforma propia) para activar la automatización de altas y accesos cuando el
+// cliente FIRMA el contrato.
 //
-// La URL se configura en la variable de entorno GHL_ONBOARDING_WEBHOOK_URL. Mientras
-// no esté configurada, la función NO falla: simplemente no envía nada y devuelve
-// {ok:false, skipped:true}. Así el flujo de firma queda operativo desde ya y el
-// webhook se "enchufa" en cuanto se pegue la URL (tras la sesión con Alex/GHL).
+// La URL se configura en ONBOARDING_WEBHOOK_URL (nombre nuevo) o GHL_ONBOARDING_WEBHOOK_URL
+// (nombre heredado de las subcuentas que ya lo tenían). Mientras no esté configurada, la función
+// NO falla: no envía nada y devuelve {ok:false, skipped:true}.
 
 export type OnboardingWebhookPayload = {
   contractId: string
@@ -34,8 +34,14 @@ export type OnboardingWebhookPayload = {
 
 import { normalizePhoneE164, dialCodeForCountryISO } from './phone'
 
+function envWebhook(env: GhlEnv): { url: string; secret: string } {
+  const url = (env.ONBOARDING_WEBHOOK_URL ?? env.GHL_ONBOARDING_WEBHOOK_URL ?? '').trim()
+  const secret = (env.ONBOARDING_WEBHOOK_SECRET ?? env.GHL_ONBOARDING_WEBHOOK_SECRET ?? '').trim()
+  return { url, secret }
+}
+
 export function onboardingWebhookConfigured(env: GhlEnv): boolean {
-  return !!env.GHL_ONBOARDING_WEBHOOK_URL?.trim()
+  return !!envWebhook(env).url
 }
 
 // GHL exige el país en código ISO 3166-1 alpha-2 (ej. "ES"), no el nombre completo
@@ -98,6 +104,8 @@ export function toCountryISO(country: string | null | undefined): string | null 
  * `process.env` ignoraba la URL guardada en Configuración › Integraciones.
  */
 export type GhlEnv = {
+  ONBOARDING_WEBHOOK_URL?: string
+  ONBOARDING_WEBHOOK_SECRET?: string
   GHL_ONBOARDING_WEBHOOK_URL?: string
   GHL_ONBOARDING_WEBHOOK_SECRET?: string
 }
@@ -107,8 +115,7 @@ async function postToOnboardingWebhook(
   event: string,
   payload: Record<string, unknown>
 ): Promise<{ ok: boolean; skipped?: boolean; status?: number; error?: string }> {
-  const url = env.GHL_ONBOARDING_WEBHOOK_URL?.trim()
-  const secret = env.GHL_ONBOARDING_WEBHOOK_SECRET?.trim()
+  const { url, secret } = envWebhook(env)
   if (!url) return { ok: false, skipped: true }
   try {
     // Timeout: sale desde una petición de usuario; sin él, un GHL lento la bloquea entera.
@@ -117,7 +124,7 @@ async function postToOnboardingWebhook(
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        // Cabecera opcional por si la automatización de GHL quiere validar origen.
+        // Cabecera opcional por si la automatización de destino quiere validar origen.
         ...(secret ? { 'x-onboarding-secret': secret } : {}),
       },
       body: JSON.stringify({ event, ...payload }),

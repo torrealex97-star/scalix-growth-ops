@@ -269,13 +269,21 @@ test('P6 CSV: BOM, separador ;, cabecera, celdas vacías sin base y escape de f�
 })
 
 test('P6 conectores: prioridad válida, orden por defecto y estados honestos', () => {
-  assert.deepEqual([...PRIORIDAD_CONECTORES_DEFECTO], ['ghl', 'skool', 'whop', 'propia', 'otra'])
-  const ok = validarPrioridadConectores({ prioridad: ['WHOP', ' ghl ', 'skool', 'propia', 'otra'] })
+  assert.deepEqual([...PRIORIDAD_CONECTORES_DEFECTO], ['ghl', 'hotmart', 'hubspot', 'skool', 'whop', 'propia', 'otra'])
+  const ok = validarPrioridadConectores({
+    prioridad: ['WHOP', ' ghl ', 'hotmart', 'hubspot', 'skool', 'propia', 'otra'],
+  })
   assert.equal(ok.ok, true)
-  assert.deepEqual(ok.data, ['whop', 'ghl', 'skool', 'propia', 'otra'])
+  assert.deepEqual(ok.data, ['whop', 'ghl', 'hotmart', 'hubspot', 'skool', 'propia', 'otra'])
   assert.equal(validarPrioridadConectores(['ghl', 'skool']).ok, false)
-  assert.equal(validarPrioridadConectores({ prioridad: ['ghl', 'ghl', 'whop', 'propia', 'otra'] }).ok, false)
-  assert.equal(validarPrioridadConectores({ prioridad: ['ghl', 'hotmart', 'whop', 'propia', 'otra'] }).ok, false)
+  assert.equal(
+    validarPrioridadConectores({ prioridad: ['ghl', 'ghl', 'hotmart', 'hubspot', 'skool', 'propia', 'otra'] }).ok,
+    false
+  )
+  assert.equal(
+    validarPrioridadConectores({ prioridad: ['ghl', 'inventada', 'hotmart', 'hubspot', 'skool', 'propia', 'otra'] }).ok,
+    false
+  )
   assert.equal(validarPrioridadConectores(null).ok, false)
   assert.equal(
     validarPrioridadConectores(['whop', 'ghl', 'skool', 'propia', 'otra']).ok,
@@ -283,7 +291,15 @@ test('P6 conectores: prioridad válida, orden por defecto y estados honestos', (
     'solo acepta { prioridad }'
   )
 
-  assert.deepEqual(ordenarConectores([{ platform: 'whop', priority: 1 }]), ['whop', 'ghl', 'skool', 'propia', 'otra'])
+  assert.deepEqual(ordenarConectores([{ platform: 'whop', priority: 1 }]), [
+    'whop',
+    'ghl',
+    'hotmart',
+    'hubspot',
+    'skool',
+    'propia',
+    'otra',
+  ])
   assert.deepEqual(
     ordenarConectores([
       { platform: 'otra', priority: 2 },
@@ -291,7 +307,7 @@ test('P6 conectores: prioridad válida, orden por defecto y estados honestos', (
       { platform: 'inventada', priority: 0 },
       { platform: 'skool', priority: 99 },
     ]),
-    ['ghl', 'otra', 'skool', 'whop', 'propia']
+    ['ghl', 'otra', 'hotmart', 'hubspot', 'skool', 'whop', 'propia']
   )
 
   assert.equal(estadoConectorOrigen('ghl', new Set(['GHL_API_TOKEN', 'GHL_LOCATION_ID'])), 'conectado')
