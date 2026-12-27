@@ -22,6 +22,8 @@ type FormacionHub = {
 
 const NO_ENCONTRADO = { error: 'Este enlace no está activo' }
 const SIN_CACHE = { 'Cache-Control': 'no-store' }
+const errorAvance = () =>
+  NextResponse.json({ error: 'No se pudo guardar tu avance. Inténtalo de nuevo.' }, { status: 500, headers: SIN_CACHE })
 
 // P7 — Avance automático del cliente desde su hub: abrir un recurso marca «Primer módulo» y abrir
 // una clase marca «Clase asistida». Idempotente (un hito por formación) y con la misma credencial
@@ -53,12 +55,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
       )
       .eq('hub_token', token)
       .maybeSingle()
-    if (formacionError) {
-      return NextResponse.json(
-        { error: 'No se pudo guardar tu avance. Inténtalo de nuevo.' },
-        { status: 500, headers: SIN_CACHE }
-      )
-    }
+    if (formacionError) return errorAvance()
     if (!formacion) return NextResponse.json(NO_ENCONTRADO, { status: 404, headers: SIN_CACHE })
     const f = formacion as unknown as FormacionHub
     const venta = primero(f.sales)
@@ -72,12 +69,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
       .select('id, status')
       .eq('id', f.tenant_id)
       .maybeSingle()
-    if (tenantError) {
-      return NextResponse.json(
-        { error: 'No se pudo guardar tu avance. Inténtalo de nuevo.' },
-        { status: 500, headers: SIN_CACHE }
-      )
-    }
+    if (tenantError) return errorAvance()
     if (!tenant || (tenant as { status?: string }).status !== 'active') {
       return NextResponse.json(NO_ENCONTRADO, { status: 404, headers: SIN_CACHE })
     }
@@ -100,12 +92,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
       .eq('tenant_id', f.tenant_id)
       .eq('formation_id', f.id)
       .maybeSingle()
-    if (objetoError) {
-      return NextResponse.json(
-        { error: 'No se pudo guardar tu avance. Inténtalo de nuevo.' },
-        { status: 500, headers: SIN_CACHE }
-      )
-    }
+    if (objetoError) return errorAvance()
     if (!objeto) return NextResponse.json({ error: 'No encontrado' }, { status: 404, headers: SIN_CACHE })
 
     const hito = HITO_POR_EVENTO[evento]
@@ -119,17 +106,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
       },
       { onConflict: 'tenant_id,formation_id,milestone', ignoreDuplicates: true }
     )
-    if (hitoError) {
-      return NextResponse.json(
-        { error: 'No se pudo guardar tu avance. Inténtalo de nuevo.' },
-        { status: 500, headers: SIN_CACHE }
-      )
-    }
+    if (hitoError) return errorAvance()
     return NextResponse.json({ ok: true, hito }, { headers: SIN_CACHE })
   } catch {
-    return NextResponse.json(
-      { error: 'No se pudo guardar tu avance. Inténtalo de nuevo.' },
-      { status: 500, headers: SIN_CACHE }
-    )
+    return errorAvance()
   }
 }

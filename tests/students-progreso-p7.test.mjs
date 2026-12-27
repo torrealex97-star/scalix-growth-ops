@@ -125,7 +125,8 @@ test('P7 endpoint de progreso: token, visibilidad, pertenencia a la formación y
   assert.match(ruta, /onConflict: 'tenant_id,formation_id,milestone', ignoreDuplicates: true/)
   assert.match(ruta, /source: 'auto'/)
   assert.match(ruta, /esEventoProgreso\(body\.evento\)/)
-  assert.match(ruta, /formacionError[\s\S]{0,200}status: 500/)
+  assert.match(ruta, /formacionError\)\s*return errorAvance\(\)/)
+  assert.match(ruta, /status: 500/)
   assert.doesNotMatch(ruta, /\bany\b/)
 })
 

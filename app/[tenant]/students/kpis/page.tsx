@@ -434,8 +434,8 @@ export default function KpisCohortePage() {
 
           <Plegado id="conectores-origen" titulo="De dónde llegan las formaciones" resumen="Orden y conexión">
             <p className="px-4 pt-3 text-xs text-muted-foreground">
-              Si un alumno está en varias plataformas, manda la primera de la lista. Sin conexión todo sigue funcionando
-              con enlaces y CSV.{' '}
+              Si un cliente está en varias plataformas, manda la primera de la lista. Sin conexión todo sigue
+              funcionando con enlaces y CSV.{' '}
               <Link href={`/${tenant}/settings/integraciones`} className="text-brand-400 hover:underline">
                 Conectar plataformas
               </Link>

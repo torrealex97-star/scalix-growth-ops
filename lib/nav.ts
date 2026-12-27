@@ -482,7 +482,7 @@ export const NAV_SECTIONS: NavSection[] = [
         ],
       },
       { label: 'Cancelaciones', href: '/drops', icon: UserMinus, roles: [...LEAD, 'csm'] },
-      { label: 'Contratos de alumnos', href: '/contratos', icon: FileText, roles: [...LEAD, 'csm', 'gestoria'] },
+      { label: 'Contratos de clientes', href: '/contratos', icon: FileText, roles: [...LEAD, 'csm', 'gestoria'] },
       { label: 'Contratos de equipo', href: '/contratos/equipo', icon: Shield, roles: LEAD },
     ],
   },

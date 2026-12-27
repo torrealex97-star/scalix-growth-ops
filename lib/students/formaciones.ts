@@ -116,7 +116,7 @@ function normalizarPlataforma(valor: unknown): Plataforma | null {
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
   if (!t) return 'otra'
-  if (t === 'ghl' || t === 'gohighlevel' || t === 'go high level' || t === 'gohighlevel') return 'ghl'
+  if (t === 'ghl' || t === 'gohighlevel' || t === 'go high level') return 'ghl'
   if (t === 'hotmart') return 'hotmart'
   if (t === 'hubspot' || t === 'hub spot') return 'hubspot'
   if (t === 'skool' || t === 'school') return 'skool'

@@ -1341,7 +1341,7 @@ export default function ContactDetailPage() {
               <div className="dashboard-card p-6">
                 <h3 className="text-sm font-medium text-muted-foreground mb-4 flex items-center gap-2">
                   <GraduationCap className="w-4 h-4" />
-                  Seguimiento de alumno
+                  Seguimiento de cliente
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                   <div>

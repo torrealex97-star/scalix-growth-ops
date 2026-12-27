@@ -227,7 +227,7 @@ export default function GamificacionPage() {
               titulo="Todavía nadie tiene puntos"
               accion={datos.misiones.length === 0 && <Button onClick={nuevaMision}>Crear la primera misión</Button>}
             >
-              Se suman solos cuando un alumno entra a su hub, avanza en los módulos o va a clase. Una misión sencilla
+              Se suman solos cuando un cliente entra a su hub, avanza en los módulos o va a clase. Una misión sencilla
               (presentarse, compartir un avance) es la forma más rápida de que empiecen.
             </PrimerPaso>
           ) : (

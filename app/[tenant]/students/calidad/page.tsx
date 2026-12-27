@@ -547,7 +547,7 @@ export default function CalidadPage() {
                 </div>
               ) : (
                 <Aviso titulo="Ningún cliente ha puntuado todavía">
-                  Las clases se valoran desde el espacio de cada alumno. Mientras tanto puedes repasarlas tú con la
+                  Las clases se valoran desde el espacio de cada cliente. Mientras tanto puedes repasarlas tú con la
                   checklist.
                 </Aviso>
               )}

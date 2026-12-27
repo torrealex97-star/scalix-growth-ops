@@ -341,7 +341,7 @@ export default function AtencionPage() {
           <GraduationCap className="mx-auto h-8 w-8 text-muted-foreground" aria-hidden="true" />
           <p className="mt-3 text-sm font-medium text-foreground">Aún no hay clientes con formación</p>
           <p className="mt-1 text-xs text-muted-foreground">
-            Crea la formación de cada alumno y aquí verás quién se queda parado.
+            Crea la formación de cada cliente y aquí verás quién se queda parado.
           </p>
           <Link href={`/${tenant}/students/formaciones`} className={`${CLASE_BOTON} mt-4`}>
             Ir a Formaciones y hubs
