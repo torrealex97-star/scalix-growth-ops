@@ -51,14 +51,17 @@ test('el endpoint de eventos acepta la clave guardada por subcuenta (no solo el 
   assert.doesNotMatch(r, /=== `Bearer \$\{secret\}`/, 'sin comparación directa con ===')
 })
 
-test('la pantalla única reúne los cuatro bloques y cada enlace de plataforma abre su ficha', () => {
+test('la pantalla única configura todo sin salir de ella', () => {
   const c = read('components/tracking/TrackingAtribucion.tsx')
-  for (const id of ['pixel', 'plataformas', 'audiencias', 'clave']) assert.match(c, new RegExp(`id="${id}"`))
-  for (const comp of ['TrackingSitesPanel', 'ConversionesPanel', 'AudienciasPanel'])
+  for (const comp of ['FichaWeb', 'FichaPlataforma', 'FichaEnvio', 'FichaHerramienta', 'AudienciasPanel'])
     assert.match(c, new RegExp(`<${comp}`))
-  for (const ficha of ['meta', 'tiktok', 'google_ads', 'conversiones']) assert.match(c, new RegExp(`'${ficha}'`))
-  assert.match(c, /crypto\.getRandomValues/, 'generador de clave en el navegador')
   assert.match(c, /AbortController/, 'cancela las peticiones al salir')
+  assert.match(read('components/tracking/FichaHerramienta.tsx'), /crypto\.getRandomValues/, 'clave en el navegador')
+  assert.match(
+    read('components/tracking/FichaEnvio.tsx'),
+    /setConfirmar\(true\)/,
+    'encender el envío pregunta antes si ya envía otra herramienta'
+  )
 })
 
 test('Integraciones: la tarjeta tracking navega y ?abrir= abre una ficha', () => {
