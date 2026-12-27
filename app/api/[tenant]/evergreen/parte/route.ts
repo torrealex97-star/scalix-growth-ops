@@ -6,7 +6,8 @@ import { getTenantConfigWithFallback } from '@/lib/config'
 import { parseAccountIds } from '@/lib/meta/accounts'
 import { consultarMetricas } from '@/lib/metrics/consulta'
 import { clasificarCobrosPorMes } from '@/lib/finance/nuevo-vs-recurrente'
-import { embudoPagado, origenPorUtm, visitasPorPagina } from '@/lib/parte/embudo-web'
+import { embudoPagado, leadsCrmPorOrigen, origenPorUtm, visitasPorPagina } from '@/lib/parte/embudo-web'
+import { leadDate } from '@/lib/analytics'
 import { contarSesionesPixel } from '@/lib/tracking/sesiones'
 import { costesConsciencia, separarPorClase } from '@/lib/parte/consciencia'
 import { formulariosPorOrigen, type AtribucionContacto } from '@/lib/parte/typeform-origen'
@@ -59,7 +60,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
   const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
   const tenantId = auth.tenantId
   const ini = `${desde}T00:00:00Z`
-  const fin = `${hasta}T23:59:59Z`
+  // Inicio exclusivo del día siguiente: `hastaT23:59:59Z` perdía los últimos 999 ms del día.
+  const finExclusivo = `${addDaysYmd(hasta, 1)}T00:00:00Z`
   const huecos: { fuente: string; motivo: string }[] = []
   // Un error de lectura es un hueco declarado, nunca un cero; una lectura recortada se avisa igual.
   const leer = <T>(r: { rows: T[]; error: string | null; truncated: boolean }, fuente: string): T[] | null => {
@@ -89,7 +91,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
   for (const f of consulta.fuentesRecortadas)
     huecos.push({ fuente: f, motivo: 'Leída recortada por el tope de páginas.' })
 
-  const [pvR, sesionesR, formsR, campR, cobrosR, citasR] = await Promise.all([
+  const [pvR, sesionesR, formsR, campR, cobrosR, citasR, contactosR] = await Promise.all([
     fetchAllRows<{ session_id: string | null; url: string | null; bot: string | null }>(
       () =>
         sb
@@ -98,7 +100,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
           .eq('tenant_id', tenantId)
           .in('event_name', ['page_view', 'landing_view'])
           .gte('occurred_at', ini)
-          .lte('occurred_at', fin)
+          .lt('occurred_at', finExclusivo)
           .order('id'),
       { maxPages: MAX_PAGINAS }
     ),
@@ -115,7 +117,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
           .select('utm_source, utm_medium, fbclid, ttclid, gclid')
           .eq('tenant_id', tenantId)
           .gte('started_at', ini)
-          .lte('started_at', fin)
+          .lt('started_at', finExclusivo)
           .order('id'),
       { maxPages: MAX_PAGINAS }
     ),
@@ -127,7 +129,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
           .eq('tenant_id', tenantId)
           .eq('event_name', 'typeform.formulario.enviado')
           .gte('occurred_at', ini)
-          .lte('occurred_at', fin)
+          .lt('occurred_at', finExclusivo)
           .order('id'),
       { maxPages: MAX_PAGINAS }
     ),
@@ -163,7 +165,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
           .eq('tenant_id', tenantId)
           .eq('is_confirmed', true)
           .gte('collected_at', ini)
-          .lte('collected_at', fin)
+          .lt('collected_at', finExclusivo)
           .order('id'),
       { maxPages: MAX_PAGINAS }
     ),
@@ -174,7 +176,24 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
           .select('utm_source')
           .eq('tenant_id', tenantId)
           .gte('created_at', ini)
-          .lte('created_at', fin)
+          .lt('created_at', finExclusivo)
+          .order('id'),
+      { maxPages: MAX_PAGINAS }
+    ),
+    // Leads del CRM de todos los orígenes (Typeform, GHL, Calendly, alta manual): fuente de verdad.
+    fetchAllRows<{
+      id: string
+      created_at: string | null
+      first_seen_at: string | null
+      first_contact_at: string | null
+      campaign_id: string | null
+    }>(
+      () =>
+        sb
+          .from('contacts')
+          .select('id, created_at, first_seen_at, first_contact_at, campaign_id')
+          .eq('tenant_id', tenantId)
+          .or(`created_at.gte.${ini},first_seen_at.gte.${ini},first_contact_at.gte.${ini}`)
           .order('id'),
       { maxPages: MAX_PAGINAS }
     ),
@@ -186,6 +205,75 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
   const camp = leer(campR, 'campañas (embudo de pago)')
   const cobros = leer(cobrosR, 'cobros del periodo')
   const citasUtm = leer(citasR, 'agendas por UTM')
+  const contactos = leer(contactosR, 'leads del CRM')
+
+  // Dominios de los sitios de tracking configurados: las páginas internas de la app u otros
+  // dominios no son páginas del sitio y no se mezclan con las visitas.
+  let origenesSitio: string[] = []
+  const sitiosR = await leerTodas(() =>
+    sb.from('tracking_sites').select('allowed_origins').eq('tenant_id', tenantId).order('id')
+  )
+  if (sitiosR.error) {
+    huecos.push({
+      fuente: 'dominios del píxel',
+      motivo: 'No se pudieron leer los sitios de tracking: las páginas no se filtran por dominio.',
+    })
+  } else {
+    origenesSitio = (sitiosR.data ?? []).flatMap((s) => {
+      const raw = (s as { allowed_origins?: unknown }).allowed_origins
+      return Array.isArray(raw) ? raw.map(String) : []
+    })
+  }
+
+  // Leads del CRM del periodo: todos los contactos, clasificados por atribución. Meta declara sus
+  // propios leads aparte; la etapa principal usa estos porque son los que de verdad existen en la app.
+  let leadsCrm: { total: number; pago: number } | null = null
+  if (contactos) {
+    const tIni = Date.parse(ini)
+    const tFin = Date.parse(finExclusivo)
+    const enPeriodo = contactos.filter((c) => {
+      const t = Date.parse(leadDate(c))
+      return Number.isFinite(t) && t >= tIni && t < tFin
+    })
+    const atribuciones: AtribucionContacto[] = []
+    let atribOk = true
+    const ids = enPeriodo.map((c) => c.id)
+    for (let i = 0; i < ids.length && atribOk; i += LOTE_CONTACTOS) {
+      const { data, error } = await leerTodas(() =>
+        sb
+          .from('contact_attributions')
+          .select('contact_id, utm_source, utm_medium, first_utm_source, last_utm_source, is_primary, updated_at')
+          .eq('tenant_id', tenantId)
+          .in('contact_id', ids.slice(i, i + LOTE_CONTACTOS))
+          .order('id')
+      )
+      if (error) {
+        atribOk = false
+        huecos.push({
+          fuente: 'atribución de los leads del CRM',
+          motivo: 'No se pudo leer el dato; los leads de pago pueden salir incompletos.',
+        })
+      } else {
+        for (const r of data ?? []) {
+          atribuciones.push({
+            contactId: String(r.contact_id),
+            utmSource: r.utm_source,
+            utmMedium: r.utm_medium,
+            firstUtmSource: r.first_utm_source,
+            lastUtmSource: r.last_utm_source,
+            isPrimary: !!r.is_primary,
+            updatedAt: r.updated_at,
+          })
+        }
+      }
+    }
+    if (atribOk) {
+      leadsCrm = leadsCrmPorOrigen(
+        enPeriodo.map((c) => ({ id: c.id, campaignId: c.campaign_id, leadDate: leadDate(c) })),
+        atribuciones
+      )
+    }
+  }
 
   // ── Formularios de cualificación por origen ──
   // El evento de Typeform trae el contacto pero no la sesión ni los UTM: el origen sale de la atribución del
@@ -240,7 +328,13 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
   // ── Visitas por página exacta ──
   const pvSinBots = pv ? pv.filter((r) => r.bot !== 'true') : null
   const visitas = pvSinBots
-    ? visitasPorPagina(pvSinBots.map((r) => ({ url: r.url, sessionId: r.session_id, bot: false })))
+    ? visitasPorPagina(
+        pvSinBots.map((r) => ({ url: r.url, sessionId: r.session_id, bot: false })),
+        12,
+        {
+          origenes: origenesSitio,
+        }
+      )
     : null
   // Para el embudo pagado se cuentan SESIONES de pago del píxel propio (fbclid o utm de pago), no
   // todas las páginas vistas del sitio: orgánico, directo, bio y páginas internas no son clics de Meta.
@@ -345,7 +439,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
         gasto: gastoConversion,
         impresiones: separacion.conversion.impresiones,
         clics: separacion.conversion.clicsEnlace,
-        leads: separacion.conversion.leads,
+        leads: leadsCrm ? leadsCrm.pago : null,
+        leadsMeta: separacion.conversion.leads,
         visitasPagina: sesionesPixel ? sesionesPixel.ads : null,
         visitasMeta: separacion.conversion.vistasLanding,
       })
@@ -442,6 +537,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
         : null,
     consciencia,
     vistasLandingMeta: separacion ? separacion.conversion.vistasLanding : null,
+    leadsCrm,
     visitas,
     origen,
     typeform: { envios: forms ? forms.length : null, porOrigen: formsOrigen },

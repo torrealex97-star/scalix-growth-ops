@@ -85,3 +85,66 @@ export function conciliarVisitas(input: { pixel: number | null; meta: number | n
     mensaje: `Píxel y Meta coinciden (${pct(ratio)}): la cifra de visitas es fiable.`,
   }
 }
+
+/**
+ * Conciliación de leads: CRM (fuente de verdad, todos los orígenes) frente a lo que declara Meta.
+ * El campo `pixel` guarda el valor del CRM para reutilizar la misma forma y los mismos umbrales.
+ * Meta suele declarar más leads que el CRM cuando el píxel cuenta eventos del navegador que nunca
+ * llegan a ser un contacto; al revés, si el CRM tiene más, es que hay leads que Meta no está viendo.
+ */
+export function conciliarLeads(input: { crm: number | null; meta: number | null }): Conciliacion {
+  const { crm, meta } = input
+  if (crm === null || meta === null) {
+    return {
+      estado: 'sin_datos',
+      pixel: crm,
+      meta,
+      ratio: null,
+      mensaje: 'No se pueden comparar los leads: falta la cifra del CRM o la de Meta en este periodo.',
+    }
+  }
+  if (meta < MUESTRA_MINIMA_META) {
+    return {
+      estado: 'muestra_baja',
+      pixel: crm,
+      meta,
+      ratio: meta > 0 ? crm / meta : null,
+      mensaje: `Meta solo declara ${meta} leads: muy poco para comparar con fiabilidad.`,
+    }
+  }
+  const ratio = crm / meta
+  if (ratio < RATIO_CRITICO) {
+    return {
+      estado: 'critico',
+      pixel: crm,
+      meta,
+      ratio,
+      mensaje: `Meta declara ${pct(1 / ratio)} más leads que el CRM (${crm} en CRM frente a ${meta} en Meta). Algo está enviando a Meta eventos que no llegan a ser un contacto: revisa qué evento cuenta Meta como Lead y el envío de conversiones de la app.`,
+    }
+  }
+  if (ratio < RATIO_OK) {
+    return {
+      estado: 'revisar',
+      pixel: crm,
+      meta,
+      ratio,
+      mensaje: `Meta declara más leads que el CRM (${pct(ratio)} de lo que dice Meta). Parte puede ser normal por formularios duplicados o eventos del píxel; conviene revisar el mapeo de Lead.`,
+    }
+  }
+  if (ratio > RATIO_EXCESO) {
+    return {
+      estado: 'revisar',
+      pixel: crm,
+      meta,
+      ratio,
+      mensaje: `El CRM registra ${pct(ratio)} de los leads que declara Meta: hay leads del CRM que Meta no está viendo. Comprueba que las conversiones de la app estén activas.`,
+    }
+  }
+  return {
+    estado: 'ok',
+    pixel: crm,
+    meta,
+    ratio,
+    mensaje: `CRM y Meta coinciden (${pct(ratio)}): los leads están midiendo lo mismo.`,
+  }
+}

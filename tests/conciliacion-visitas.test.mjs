@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { conciliarVisitas } from '../lib/tracking/conciliacion.ts'
+import { conciliarLeads, conciliarVisitas } from '../lib/tracking/conciliacion.ts'
 
 test('con la captura de hoy (58 de 661) el estado es crítico y lo explica', () => {
   const c = conciliarVisitas({ pixel: 58, meta: 661 })
@@ -21,6 +21,17 @@ test('muestra baja y datos que faltan no se convierten en veredicto', () => {
   assert.equal(conciliarVisitas({ pixel: null, meta: 700 }).estado, 'sin_datos')
   assert.equal(conciliarVisitas({ pixel: 10, meta: null }).estado, 'sin_datos')
   assert.equal(conciliarVisitas({ pixel: 0, meta: 0 }).estado, 'muestra_baja')
+})
+
+test('conciliarLeads: Meta con muchos más leads que el CRM es crítico; el CRM por encima de Meta es revisar', () => {
+  const critico = conciliarLeads({ crm: 124, meta: 482 })
+  assert.equal(critico.estado, 'critico')
+  assert.match(critico.mensaje, /más leads que el CRM/)
+  assert.equal(conciliarLeads({ crm: 250, meta: 482 }).estado, 'revisar')
+  assert.equal(conciliarLeads({ crm: 100, meta: 100 }).estado, 'ok')
+  assert.equal(conciliarLeads({ crm: 200, meta: 100 }).estado, 'revisar')
+  assert.equal(conciliarLeads({ crm: 10, meta: 20 }).estado, 'muestra_baja')
+  assert.equal(conciliarLeads({ crm: null, meta: 100 }).estado, 'sin_datos')
 })
 
 test('el embudo carga landing_views de Meta, concilia y la pantalla lo muestra', () => {

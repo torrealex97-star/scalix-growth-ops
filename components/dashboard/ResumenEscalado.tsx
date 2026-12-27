@@ -22,7 +22,7 @@ import { OBJETIVO_ASISTENCIA } from '@/lib/metrics/tipo-negocio'
 import { formatCurrency, formatNumber, formatPercent } from '@/lib/utils'
 import { addDaysYmd } from '@/lib/dates/business'
 import type { Medicion } from '@/lib/metrics/agregados'
-import { conciliarVisitas } from '@/lib/tracking/conciliacion'
+import { conciliarLeads, conciliarVisitas } from '@/lib/tracking/conciliacion'
 
 type Respuesta = {
   agregados: Record<string, Medicion>
@@ -36,7 +36,8 @@ type Respuesta = {
     visitasPagina: number | null
     visitasMeta: number | null
     clicsAVisita: Medicion | null
-    leads: number
+    leads: number | null
+    leadsMeta: number | null
     cpl: Medicion | null
   } | null
   consciencia: {
@@ -74,6 +75,16 @@ type Respuesta = {
   }
   agendas: { sinUtm: number | null; total: number | null }
   vistasLandingMeta?: number | null
+  leadsCrm?: { total: number; pago: number } | null
+  visitas?: {
+    paginas: { ruta: string; visitas: number; sesiones: number }[]
+    otras: { visitas: number; sesiones: number; rutas: number }
+    total: number
+    totalSesiones: number
+    bots: number
+    sinUrl: number
+    fuera: number
+  } | null
   cashNoConvertido: { moneda: string; importe: number; pagos: number }[]
   huecos: { fuente: string; motivo: string }[]
 }
@@ -153,7 +164,8 @@ export function ResumenEscalado({
     e && datos?.vistasLandingMeta != null
       ? conciliarVisitas({ pixel: e.visitasPagina, meta: datos.vistasLandingMeta })
       : null
-  const leadsCrmPago = f ? f.porClase.pago : null
+  const conciliacionLeads = e ? conciliarLeads({ crm: e.leads, meta: e.leadsMeta }) : null
+  const visitas = datos?.visitas ?? null
   const registrado = cash ? cash.nuevo + cash.recurrente : 0
   const enteros = (n: number) => formatNumber(n, { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 })
   const problematicos = f ? f.porClase.prueba + f.porClase.roto : 0
@@ -244,9 +256,9 @@ export function ResumenEscalado({
           <PanelGrafico
             icono={Filter}
             titulo="Del anuncio al lead"
-            nota="Meta y tu web. El tamaño es orientativo, no a escala"
+            nota="Solo campañas de conversión; consciencia aparte. El tamaño es orientativo, no a escala"
           >
-            {e && e.visitasPagina !== null ? (
+            {e && e.visitasPagina !== null && e.leads !== null ? (
               <>
                 <ConnectedFunnel
                   compact
@@ -266,7 +278,7 @@ export function ResumenEscalado({
                       detalle: 'Píxel Scalix, sesiones de pago',
                     },
                     {
-                      label: 'Leads declarados por Meta',
+                      label: 'Leads CRM',
                       value: e.leads,
                       detalle: con('CPL', e.cpl, formatCurrency),
                     },
@@ -275,23 +287,27 @@ export function ResumenEscalado({
                 <div className="mt-3 space-y-1.5 text-xs text-muted-foreground">
                   {datos.vistasLandingMeta != null && (
                     <p>
-                      Meta declara {formatNumber(datos.vistasLandingMeta)} visitas a la landing; el píxel Scalix cuenta{' '}
+                      <span className="text-foreground">Visitas:</span> Meta declara{' '}
+                      {formatNumber(datos.vistasLandingMeta)} visitas a la landing; el píxel Scalix cuenta{' '}
                       {formatNumber(e.visitasPagina)} sesiones de pago.
                       {conciliacion ? ` ${conciliacion.mensaje}` : ''}
                     </p>
                   )}
-                  {leadsCrmPago !== null && (
+                  {e.leadsMeta != null && (
                     <p>
-                      Leads en CRM con origen de pago: {formatNumber(leadsCrmPago)}. Meta declara{' '}
-                      {formatNumber(e.leads)}: los leads de verdad salen del CRM (formularios y GHL), no del píxel de
-                      Meta.
+                      <span className="text-foreground">Leads:</span> Meta declara {formatNumber(e.leadsMeta)}; el CRM
+                      tiene {formatNumber(e.leads)} de pago
+                      {datos.leadsCrm ? ` de ${formatNumber(datos.leadsCrm.total)} contactos del periodo` : ''}.
+                      {conciliacionLeads ? ` ${conciliacionLeads.mensaje}` : ''}
                     </p>
                   )}
                 </div>
               </>
             ) : e ? (
               <SinDatoPanel>
-                No se pudo leer el píxel Scalix de visitas: no se puede medir cuántos clics llegan.
+                {e.visitasPagina === null
+                  ? 'No se pudo leer el píxel Scalix de visitas: no se puede medir cuántos clics llegan.'
+                  : 'No se pudieron leer los leads del CRM: no se puede medir el CPL ni comparar con Meta.'}
               </SinDatoPanel>
             ) : (
               <SinDatoPanel>No hay campañas cargadas en este periodo. No es un cero: falta el dato.</SinDatoPanel>
@@ -411,6 +427,47 @@ export function ResumenEscalado({
               )}
             </PanelGrafico>
           </div>
+
+          {visitas && visitas.paginas.length > 0 ? (
+            <details className="rounded-lg border border-border px-3 py-2 text-xs">
+              <summary className="cursor-pointer text-muted-foreground">
+                Páginas del periodo: {formatNumber(visitas.totalSesiones)} sesiones · {formatNumber(visitas.total)}{' '}
+                páginas vistas
+              </summary>
+              <div className="mt-2 overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-border text-left text-xs uppercase tracking-wider text-muted-foreground">
+                      <th className="py-1.5 pr-3 font-medium">Página</th>
+                      <th className="py-1.5 pr-3 text-right font-medium">Sesiones</th>
+                      <th className="py-1.5 text-right font-medium">Páginas vistas</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visitas.paginas.map((p) => (
+                      <tr key={p.ruta} className="border-b border-border/50 last:border-0">
+                        <td className="py-1.5 pr-3 text-foreground">{p.ruta}</td>
+                        <td className="py-1.5 pr-3 text-right tabular-nums text-foreground">
+                          {formatNumber(p.sesiones)}
+                        </td>
+                        <td className="py-1.5 text-right tabular-nums text-muted-foreground">
+                          {formatNumber(p.visitas)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {(visitas.bots > 0 || visitas.fuera > 0) && (
+                  <p className="mt-1.5 text-xs text-muted-foreground">
+                    {visitas.bots > 0 ? `${formatNumber(visitas.bots)} página(s) de bots excluidas.` : ''}{' '}
+                    {visitas.fuera > 0
+                      ? `${formatNumber(visitas.fuera)} página(s) de dominios fuera del sitio excluidas.`
+                      : ''}
+                  </p>
+                )}
+              </div>
+            </details>
+          ) : null}
 
           {datos.consciencia || datos.cashNoConvertido.length > 0 ? (
             <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">

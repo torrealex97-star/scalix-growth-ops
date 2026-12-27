@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { ACTIVE_SALE_STATUSES } from '@/lib/analytics'
+import { ACTIVE_SALE_STATUSES, leadDate } from '@/lib/analytics'
 import { MONEDA_BASE } from '@/lib/finance/fx'
 import { getTenantConfig } from '@/lib/config'
 import { EVENTOS_INTERNOS_LISTA, idEventoConversion, type EventoInterno, type Plataforma } from './catalogo'
@@ -138,15 +138,27 @@ export async function leerCandidatos(
       .order('id')
   )
   if (leads.error) huecos.push(`lead: ${leads.error.message}`)
-  for (const r of leads.data ?? []) {
-    candidatos.push({
-      evento: 'lead',
-      clave: String(r.id),
-      contactId: String(r.contact_id),
-      ocurrioEn: new Date(String(r.occurred_at)),
-      canonicalEventId: String(r.id),
-    })
-  }
+  // Todos los contactos del CRM en la ventana son leads aunque no vengan de Typeform.
+  const contactos = await leerTodas(() =>
+    sb
+      .from('contacts')
+      .select('id, created_at, first_seen_at, first_contact_at')
+      .eq('tenant_id', tenantId)
+      .or(`created_at.gte.${desdeIso},first_seen_at.gte.${desdeIso},first_contact_at.gte.${desdeIso}`)
+      .order('id')
+  )
+  if (contactos.error) huecos.push(`contactos (leads): ${contactos.error.message}`)
+  candidatos.push(
+    ...unirLeadsCrm(
+      (leads.data ?? []) as { id: string; contact_id: string | null; occurred_at: string }[],
+      (contactos.data ?? []) as {
+        id: string
+        created_at: string | null
+        first_seen_at: string | null
+        first_contact_at: string | null
+      }[]
+    )
+  )
 
   // agenda y asistencia: citas
   const citas = await leerTodas(() =>
@@ -234,6 +246,51 @@ export async function leerCandidatos(
     }
   }
   return { candidatos, huecos }
+}
+
+/**
+ * Leads del CRM unificados: cada contacto cuenta UNA vez como lead, venga de Typeform, GHL,
+ * Calendly o alta manual. Si el contacto ya tiene un envío de Typeform en la ventana, se usa ese
+ * evento (conserva la clave y el event_id que ya se enviaron); si no, se crea el lead con el
+ * contacto como clave y su fecha de lead. Así Meta recibe los mismos leads que el CRM.
+ */
+export function unirLeadsCrm(
+  eventosTypeform: readonly { id: string; contact_id: string | null; occurred_at: string }[],
+  contactos: readonly {
+    id: string
+    created_at: string | null
+    first_seen_at: string | null
+    first_contact_at: string | null
+  }[]
+): Candidato[] {
+  const salida: Candidato[] = []
+  const conTypeform = new Set<string>()
+  for (const r of eventosTypeform) {
+    const t = Date.parse(String(r.occurred_at))
+    if (!r.contact_id || !Number.isFinite(t)) continue
+    conTypeform.add(String(r.contact_id))
+    salida.push({
+      evento: 'lead',
+      clave: String(r.id),
+      contactId: String(r.contact_id),
+      ocurrioEn: new Date(t),
+      canonicalEventId: String(r.id),
+    })
+  }
+  const vistos = new Set<string>()
+  for (const c of contactos) {
+    if (conTypeform.has(c.id) || vistos.has(c.id)) continue
+    vistos.add(c.id)
+    const t = Date.parse(leadDate(c))
+    if (!Number.isFinite(t)) continue
+    salida.push({
+      evento: 'lead',
+      clave: `contacto_${c.id}`,
+      contactId: c.id,
+      ocurrioEn: new Date(t),
+    })
+  }
+  return salida
 }
 
 /** Contactos de prueba (utm xxxxx): nunca se envían a las plataformas. */

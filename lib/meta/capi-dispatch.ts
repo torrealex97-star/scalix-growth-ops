@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { getTenantConfig } from '@/lib/config'
 import { capiConfig, construirEventoCapi, enviarEventosCapi, type EventoCapiNombre } from '@/lib/meta/capi'
 import { sanitizarFbc, sanitizarFbp } from '@/lib/tracking/meta-click'
+import { emisorActivo } from '@/lib/conversiones/config'
 
 // DISPARO AUTOMÁTICO DE LA CONVERSIONS API desde la ingesta del pixel propio.
 //
@@ -43,14 +44,22 @@ type Args = {
 }
 
 export type ResultadoDespacho =
-  | { enviado: false; motivo: 'evento_no_aplica' | 'capi_apagada' | 'sin_event_id' | 'sin_datos_de_contacto' }
+  | {
+      enviado: false
+      motivo: 'evento_no_aplica' | 'capi_apagada' | 'sin_event_id' | 'sin_datos_de_contacto' | 'emisor_unico_activo'
+    }
   | { enviado: true; ok: boolean; error?: string }
 
 export async function despacharCapi(a: Args): Promise<ResultadoDespacho> {
   const nombre = EVENTOS_CAPI[a.eventName]
   if (!nombre) return { enviado: false, motivo: 'evento_no_aplica' }
-  const conf = capiConfig(await (a.cargarConfig ?? getTenantConfig)(a.tenantId))
+  const cfg = await (a.cargarConfig ?? getTenantConfig)(a.tenantId)
+  const conf = capiConfig(cfg)
   if (!conf) return { enviado: false, motivo: 'capi_apagada' }
+  // Un solo emisor: si el barrido de conversiones de la app está activo, él envía los hechos del
+  // CRM (lead, agenda, venta) con su propio event_id. Mandar también el evento del navegador
+  // duplicaría el Lead en Meta con otro event_id (Meta declaraba ~4x más leads que el CRM).
+  if (emisorActivo(cfg)) return { enviado: false, motivo: 'emisor_unico_activo' }
   // Sin event_id del navegador no hay forma de deduplicar con el Pixel: mejor no enviar que contar doble.
   if (!a.eventId) return { enviado: false, motivo: 'sin_event_id' }
 

@@ -10,10 +10,11 @@
 //   window.gop('lead', { email: '...@...' })  // solo lo que el form ya envía al negocio
 //
 // Pixel de Meta (OPCIONAL, opt-in): con data-meta-pixel="<id numérico>" en la etiqueta, el script carga
-// fbevents.js y refleja page_view/lead/appointment_booked/purchase en el Pixel con el MISMO event_id
-// que se manda al servidor, para que la Conversions API deduplique en vez de contar doble. Sin ese
-// atributo no se carga nada de Meta. Quien lo active es responsable del consentimiento de cookies de
-// su web; si la página define window.gopNoMeta = true, el Pixel no se carga.
+// fbevents.js y refleja SOLO page_view en el Pixel con el MISMO event_id que se manda al servidor. Los
+// eventos de negocio (Lead, Schedule, Purchase) salen del CRM por la Conversions API de la app: un solo
+// emisor evita que Meta cuente dos veces el mismo lead. Sin ese atributo no se carga nada de Meta.
+// Quien lo active es responsable del consentimiento de cookies de su web; si la página define
+// window.gopNoMeta = true, el Pixel no se carga.
 //   <script defer src=".../tracker.js" data-site="gop_pk_xxx" data-meta-pixel="1234567890"></script>
 // _fbp/_fbc: se leen de las cookies de Meta (o se arma _fbc desde el fbclid) y viajan con cada evento.
 export const TRACKER_JS_VERSION = '1.5.0'
@@ -131,7 +132,7 @@ export const TRACKER_JS = String.raw`
 
   // ---- Pixel de Meta opt-in (deduplicado por event_id con la Conversions API) ----
   var PIXEL_ID = (script.getAttribute('data-meta-pixel') || '').trim()
-  var META_EVENTS = { page_view: 'PageView', lead: 'Lead', appointment_booked: 'Schedule', purchase: 'Purchase' }
+  var META_EVENTS = { page_view: 'PageView' }
   var pixelReady = false
   if (/^[0-9]{8,20}$/.test(PIXEL_ID) && !window.gopNoMeta) {
     try {

@@ -21,8 +21,11 @@ test('el Pixel y el servidor comparten el mismo event_id (deduplicación)', () =
   assert.match(TRACKER_JS, /\{ eventID: eventId \}/)
 })
 
-test('solo se reflejan los eventos con equivalente estándar de Meta', () => {
-  assert.match(TRACKER_JS, /page_view: 'PageView', lead: 'Lead', appointment_booked: 'Schedule', purchase: 'Purchase'/)
+test('solo se refleja page_view al píxel: los eventos de negocio salen del CRM (un solo emisor)', () => {
+  assert.match(TRACKER_JS, /var META_EVENTS = \{ page_view: 'PageView' \}/)
+  assert.ok(!/lead: 'Lead'/.test(TRACKER_JS), 'el Lead no debe duplicarse desde el navegador')
+  assert.ok(!/appointment_booked: 'Schedule'/.test(TRACKER_JS))
+  assert.ok(!/purchase: 'Purchase'/.test(TRACKER_JS))
 })
 
 test('fbc/fbp se mandan con cada evento y el fbc se arma desde el fbclid', () => {

@@ -69,16 +69,16 @@ barrido» en la ficha) lee el estado ya confirmado y envía lo que falta. Es **i
 fallos hasta 5 veces y anota las omisiones definitivas (más de 7 días, consentimiento denegado). Coste: los eventos
 salen con hasta un día de retraso (Meta y TikTok admiten 7).
 
-| Evento             | Fuente                                                          | Notas                                                                  |
-| ------------------ | --------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `lead`             | evento canónico `typeform.formulario.enviado` con contacto      | uno por envío del formulario                                           |
-| `agenda`           | `appointments` creada y no cancelada                            | se excluyen las pruebas (utm `xxxxx`)                                  |
-| `asistencia`       | `appointments.status = 'show'`                                  | la marca el closer                                                     |
-| `venta`            | **primer** cobro confirmado (`collections`) de una venta activa | valor = lo cobrado bruto, en moneda base; una reserva abierta no envía |
-| `lead_cualificado` | **sin fuente**                                                  | el resultado del formulario no se guarda en ningún sitio               |
-| `oferta`           | **sin fuente**                                                  | nadie la marca en la app                                               |
+| Evento             | Fuente                                                                                                                       | Notas                                                                         |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `lead`             | evento canónico `typeform.formulario.enviado` con contacto o, si no lo hay, el contacto del CRM (GHL, Calendly, alta manual) | un lead por contacto y por envío de formulario; el CRM es la fuente de verdad |
+| `agenda`           | `appointments` creada y no cancelada                                                                                         | se excluyen las pruebas (utm `xxxxx`)                                         |
+| `asistencia`       | `appointments.status = 'show'`                                                                                               | la marca el closer                                                            |
+| `venta`            | **primer** cobro confirmado (`collections`) de una venta activa                                                              | valor = lo cobrado bruto, en moneda base; una reserva abierta no envía        |
+| `lead_cualificado` | **sin fuente**                                                                                                               | el resultado del formulario no se guarda en ningún sitio                      |
+| `oferta`           | **sin fuente**                                                                                                               | nadie la marca en la app                                                      |
 
-Los contactos de prueba (atribución `xxxxx`) nunca se envían. El barrido solo mira los últimos 7 días.
+Los contactos de prueba (atribución `xxxxx`) nunca se envían. El barrido solo mira los últimos 7 días. Cuando `CONVERSIONES_ACTIVAS` está encendido, es el único emisor hacia Meta: la ingesta del píxel deja de mandar Lead/Schedule a la CAPI y el Pixel del navegador solo refleja `PageView`, para que Meta y el CRM cuenten los mismos leads y citas.
 
 ## Varios píxeles o cuentas
 

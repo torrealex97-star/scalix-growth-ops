@@ -1,7 +1,7 @@
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
-import { visitasPorPagina, origenPorUtm, embudoPagado } from '../lib/parte/embudo-web.ts'
+import { visitasPorPagina, origenPorUtm, embudoPagado, leadsCrmPorOrigen } from '../lib/parte/embudo-web.ts'
 
 const ev = (url, sessionId, bot = false) => ({ url, sessionId, bot })
 
@@ -95,6 +95,75 @@ test('embudo pagado: CPM, CTR, CPC y CPL salen del gasto y no inventan con denom
   const n = embudoPagado({ gasto: 100, impresiones: 10000, clics: 200, leads: 20, visitasPagina: null })
   assert.equal(n.clicsAVisita.valor, null)
   assert.ok(n.clicsAVisita.motivo)
+})
+
+test('visitas por página: ordena por sesiones únicas y suma el total de sesiones', () => {
+  const r = visitasPorPagina([
+    ev('https://x.com/a', 's1'),
+    ev('https://x.com/a', 's1'),
+    ev('https://x.com/a', 's1'),
+    ev('https://x.com/b', 's2'),
+    ev('https://x.com/b', 's3'),
+  ])
+  assert.equal(r.paginas[0].ruta, '/b')
+  assert.equal(r.paginas[0].sesiones, 2)
+  assert.equal(r.paginas[1].ruta, '/a')
+  assert.equal(r.paginas[1].visitas, 3)
+  assert.equal(r.totalSesiones, 3)
+})
+
+test('visitas por página: filtra por los dominios de los sitios configurados y declara lo que queda fuera', () => {
+  const r = visitasPorPagina(
+    [
+      ev('https://landing.example/vsl', 's1'),
+      ev('https://app.example/dashboard', 's1'),
+      ev('https://landing.example/gracias', 's2'),
+    ],
+    12,
+    { origenes: ['https://landing.example'] }
+  )
+  assert.equal(r.total, 2)
+  assert.equal(r.totalSesiones, 2)
+  assert.equal(r.fuera, 1)
+  assert.ok(r.paginas.every((p) => p.ruta !== '/dashboard'))
+})
+
+test('leads del CRM: todos los contactos del periodo, de pago si traen atribución de anuncio y sin los de prueba', () => {
+  const contactos = [
+    { id: 'c1', campaignId: null, leadDate: '2026-12-10T10:00:00Z' },
+    { id: 'c2', campaignId: null, leadDate: '2026-12-10T11:00:00Z' },
+    { id: 'c3', campaignId: '1234567890', leadDate: '2026-12-10T12:00:00Z' },
+    { id: 'c4', campaignId: null, leadDate: '2026-12-10T13:00:00Z' },
+    { id: 'c5', campaignId: null, leadDate: '2026-12-10T14:00:00Z' },
+  ]
+  const atrib = [
+    {
+      contactId: 'c1',
+      utmSource: 'facebook',
+      utmMedium: 'paid',
+      firstUtmSource: 'facebook',
+      lastUtmSource: 'facebook',
+    },
+    {
+      contactId: 'c2',
+      utmSource: 'instagram',
+      utmMedium: 'bio',
+      firstUtmSource: 'instagram',
+      lastUtmSource: 'instagram',
+    },
+    { contactId: 'c4', utmSource: null, utmMedium: null, firstUtmSource: null, lastUtmSource: null },
+    { contactId: 'c5', utmSource: 'xxxxx', utmMedium: 'paid', firstUtmSource: 'xxxxx', lastUtmSource: 'xxxxx' },
+  ]
+  const r = leadsCrmPorOrigen(contactos, atrib)
+  assert.equal(r.total, 4)
+  assert.equal(r.pago, 2)
+})
+
+test('embudo pagado: sin leads del CRM el CPL es null con motivo, no 0', () => {
+  const e = embudoPagado({ gasto: 100, impresiones: 1000, clics: 100, leads: null, visitasPagina: 80, leadsMeta: 40 })
+  assert.equal(e.cpl.valor, null)
+  assert.ok(e.cpl.motivo)
+  assert.equal(e.leadsMeta, 40)
 })
 
 test('las visitas del embudo pagado son sesiones de pago del píxel, no todas las páginas vistas del sitio', () => {

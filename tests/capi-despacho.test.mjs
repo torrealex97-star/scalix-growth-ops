@@ -86,6 +86,19 @@ test('apagada (sin activar, sin Pixel o sin token) no hace ninguna llamada', asy
   }
 })
 
+test('con el barrido de conversiones activo (un solo emisor) la ingesta no manda el Lead a Meta', async () => {
+  const e = entorno()
+  try {
+    const cfg = { ...CFG_ON, CONVERSIONES_ACTIVAS: '1' }
+    const r = await despacharCapi(base(e.sb, { cargarConfig: async () => cfg }))
+    assert.deepEqual(r, { enviado: false, motivo: 'emisor_unico_activo' })
+    assert.equal(e.llamadas.length, 0)
+    assert.equal(e.inserts.length, 0)
+  } finally {
+    e.restaurar()
+  }
+})
+
 test('purchase y page_view nunca se envían desde la ingesta', async () => {
   for (const eventName of ['purchase', 'page_view', 'cta_click']) {
     const e = entorno()
