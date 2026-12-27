@@ -203,12 +203,15 @@ export function stagesDeClaves(keys: readonly string[] | undefined, family: Funn
 export function resolveFunnelDef(
   family: FunnelFamily,
   cfg?: FamilyConfig
-): { label: string; description: string; stages: StageDef[] } {
+): { description: string; stages: StageDef[] } {
   const base = FUNNEL_DEFS[family]
-  const stages = stagesDeClaves(cfg?.stages, family)
-  const personalizado = !!cfg && ((cfg.stages?.length ?? 0) > 0 || (cfg.campaigns?.length ?? 0) > 0 || !!cfg.vslVideoId)
+  const keys = cfg?.stages ?? []
+  const porDefecto =
+    keys.length === 0 ||
+    (keys.length === defaultStageKeys(family).length && keys.every((k, i) => k === defaultStageKeys(family)[i]))
+  const stages = porDefecto ? base.stages : stagesDeClaves(keys, family)
+  const personalizado = !porDefecto || (cfg?.campaigns?.length ?? 0) > 0 || !!cfg?.vslVideoId
   return {
-    label: base.label,
     description: personalizado ? `${base.description} (configurado para esta subcuenta)` : base.description,
     stages,
   }

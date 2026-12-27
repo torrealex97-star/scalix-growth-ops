@@ -55,18 +55,72 @@ test('la configuración valida pasos, campañas y vídeo; rechaza lo que no exis
   assert.ok('error' in parseFunnelsConfig({ webinar: { stages: ['crm:registros', 'vsl:registros'] } }))
 })
 
-test('guardar los pasos por defecto de cada familia conserva todos sus pasos', () => {
+test('guardar los pasos por defecto conserva todos los pasos y no marca la familia como personalizada', () => {
   for (const family of ['vsl', 'webinar', 'profile', 'web_seo']) {
     const keys = defaultStageKeys(family)
     const parsed = parseFunnelsConfig(JSON.stringify({ [family]: { stages: keys } }))
     assert.ok('config' in parsed, `${family}: los pasos por defecto no pasan la validación`)
-    const resueltos = resolveFunnelDef(family, parsed.config[family]).stages.map((st) => st.id)
+    const def = resolveFunnelDef(family, parsed.config[family])
     assert.deepEqual(
-      resueltos,
+      def.stages.map((st) => st.id),
       FUNNEL_DEFS[family].stages.map((st) => st.id),
       `${family}: se pierde algún paso`
     )
+    assert.deepEqual(def.stages, FUNNEL_DEFS[family].stages, `${family}: los pasos por defecto cambian de etiqueta`)
+    assert.equal(def.description, FUNNEL_DEFS[family].description, `${family}: parece personalizada sin serlo`)
   }
+  // Reordenar o acotar campañas sí es personalizar.
+  const reordenada = resolveFunnelDef('vsl', { stages: [...defaultStageKeys('vsl')].reverse() })
+  assert.match(reordenada.description, /configurado para esta subcuenta/)
+  const conCampanas = resolveFunnelDef('vsl', { campaigns: ['11111111-1111-1111-1111-111111111111'] })
+  assert.match(conCampanas.description, /configurado para esta subcuenta/)
+})
+
+test('quitar pasos o dejar una etapa sin fuente no rompe el cálculo del funnel', () => {
+  // Solo dos pasos: el funnel se calcula con esos dos, sin inventar el resto.
+  const corto = resolveFunnelDef('vsl', { stages: ['crm:leads', 'crm:cierres'] })
+  const rCorto = computeFunnel({
+    family: 'vsl',
+    stages: corto.stages,
+    counts: { leads: ok(40), cierres: ok(4) },
+  })
+  assert.deepEqual(
+    rCorto.stages.map((s) => s.stage.id),
+    ['leads', 'cierres']
+  )
+  assert.equal(rCorto.stages[1].conversionFromPrevious, 10)
+  assert.equal(rCorto.incomplete, false)
+
+  // Una etapa sin fuente (el CRM no da asistentes) queda marcada; la siguiente no se compara con
+  // el hueco. Al pasar de personas a eventos, la tasa queda bloqueada, no inventada.
+  const conHueco = resolveFunnelDef('vsl', {
+    stages: ['crm:leads', 'crm:asistentes', 'vsl_app:vsl_plays', 'crm:cierres'],
+  })
+  const rHueco = computeFunnel({
+    family: 'vsl',
+    stages: conHueco.stages,
+    counts: {
+      leads: ok(40),
+      asistentes: { value: null, status: 'no_configurada', source: 'crm', lastSync: null },
+      vsl_plays: ok(100, 'vsl_app'),
+      cierres: ok(8),
+    },
+  })
+  assert.equal(rHueco.incomplete, true)
+  assert.deepEqual(rHueco.unconfiguredSources, ['crm'])
+  assert.equal(rHueco.stages[1].blockedBy, 'no_configurada')
+  assert.equal(rHueco.stages[2].conversionFromPrevious, null)
+  assert.equal(rHueco.stages[2].blockedBy, 'unidades_incompatibles')
+
+  // Una etapa cuyo recuento ni siquiera se pidió (quitada o no calculada) no lanza error y queda
+  // como fuente ilegible, no como cero.
+  const rAusente = computeFunnel({
+    family: 'vsl',
+    stages: corto.stages,
+    counts: { leads: ok(40) },
+  })
+  assert.equal(rAusente.stages[1].count.status, 'error_fuente')
+  assert.equal(rAusente.stages[1].count.value, null)
 })
 
 test('los pasos configurados cambian el orden y el cálculo del funnel', () => {

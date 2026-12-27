@@ -320,6 +320,10 @@ export default function FunnelsPage() {
                       : 'Qué ha hecho cada una desde que entró, aunque haya sido después del periodo.'}
                   </p>
                 </>
+              ) : data.cohorte === null ? (
+                <p className="py-14 text-center text-sm text-muted-foreground">
+                  Sin cohorte de personas: este funnel no incluye pasos del CRM o no se pudieron leer.
+                </p>
               ) : (
                 <p className="py-14 text-center text-sm text-muted-foreground">Nadie ha entrado en este periodo.</p>
               )}
