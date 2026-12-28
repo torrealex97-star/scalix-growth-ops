@@ -29,6 +29,7 @@ fallo que ya ocurrió. **Cuando el dueño corrija algo visual, se añade aquí e
 | Rediseñar no es quitar: se repasa la lista de métricas de antes contra la de después                                     | «Es mejorar diseño, no quitar métricas»             |
 | El % entre dos etapas sale de dividir las dos cifras que se ven. Otra base se escribe al lado                            | «17 no es el 47 % de 138»                           |
 | Cada puesto ve su panel; lo de más se añade a la persona en Usuarios. Nada del equipo ni de campañas a quien no lo lleva | «Hay cosas de más que lo que hacen es confundirlos» |
+| Setter, closer y colaboradora tienen Ventas, Cobros y Reservas, solo con sus leads. Se recorta el dato, no la pantalla   | «Todo lo que ven, solo de sus leads asignados»      |
 | Sin funciones nuevas salvo las que él pida                                                                               | Que lo que hay funcione como lo mejor del mercado   |
 | La IA no inventa: cada afirmación lleva de dónde sale                                                                    | Análisis de chats, formularios y llamadas           |
 | El inicio de un setter es solo suyo: sus agendas, asistencia, ventas y comisión, con nombres                             | «No está claro cuántas están asignadas a ella»      |

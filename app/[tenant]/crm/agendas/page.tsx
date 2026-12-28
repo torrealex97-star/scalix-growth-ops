@@ -68,7 +68,7 @@ import { agendasUnicas, citasConCompra, fuenteDeAgenda } from '@/lib/metrics/res
 import { isLeadership, type AppRole } from '@/lib/auth/permissions'
 import { MAX_REASIGNACION_MASIVA } from '@/lib/appointments/setter-masivo'
 import { sugerirSetter } from '@/lib/appointments/sugerir-setter'
-import { resolverScopeColaborador, contactIdsDeScope } from '@/lib/collaborators/scope'
+import { filtroDeLoMio } from '@/lib/collaborators/scope'
 import { PeriodFilterBar } from '@/components/os/PeriodFilterBar'
 import {
   DEFAULT_PERIOD,
@@ -423,19 +423,8 @@ export default function AppointmentsPage() {
       setCurrentUserId(sesion.userId)
     }
 
-    // SCOPE DE COLABORADOR (capa de datos): un colaborador activo ve SOLO las
-    // agendas de SUS contactos atribuidos — no hay selector que quitar ni query
-    // param que lo esquive (el backstop es la policy RLS enmendada). Se aplica
-    // DESPUÉS del filtro por rol: si algún día un rol coincidiera, el scope del
-    // colaborador es el más estrecho y gana.
-    const scopeColab = sesion
-      ? await resolverScopeColaborador(supabase, sesion.userId, tenantId)
-      : { tipo: 'none' as const }
-    let collaboratorContactIds: string[] = []
-    if (scopeColab.tipo === 'collaborator') {
-      const contactIds = await contactIdsDeScope(supabase, tenantId, scopeColab)
-      collaboratorContactIds = contactIds ?? []
-    }
+    // Setter, closer y colaboradora: solo las citas de sus leads, aunque su usuario tenga visibilidad de equipo.
+    const { esMia } = await filtroDeLoMio(supabase, tenantId, sesion)
 
     // Supabase limita por defecto cada SELECT a 1.000 filas. La pantalla no paginaba la consulta:
     // al crecer el histórico, citas válidas desaparecían sin error. Leemos por páginas con orden
@@ -453,16 +442,10 @@ export default function AppointmentsPage() {
           .order('id', { ascending: false })
         if (!conHistorial) query = query.gte('appointment_datetime', desde.toISOString())
 
-        if (userId && role && !isLeadership(role as AppRole) && scope !== 'team') {
-          if (role === 'closer') query = query.eq('closer_id', userId)
-          else if (role === 'setter') query = query.eq('setter_id', userId)
-        }
-        if (scopeColab.tipo === 'collaborator') query = query.in('contact_id', collaboratorContactIds)
-
         const page = await query.range(from, from + APPOINTMENTS_PAGE_SIZE - 1)
         if (page.error) return { data: null, error: page.error }
         const batch = (page.data ?? []).map(conFormulario)
-        rows.push(...batch)
+        rows.push(...batch.filter(esMia))
         if (batch.length < APPOINTMENTS_PAGE_SIZE) return { data: rows, error: null }
       }
     }
@@ -484,20 +467,16 @@ export default function AppointmentsPage() {
       }
     }
 
-    // Consulta auxiliar de ventas (pinta las citas con compra). Para un colaborador, acotada a SUS
-    // contactos: sin esto, su navegador recibiría ventas de contactos ajenos y podría inferir los
-    // importes del tenant entero (§17/§49 — también las fugas indirectas).
-    const contactIdsVentas =
-      scopeColab.tipo === 'collaborator' ? ((await contactIdsDeScope(supabase, tenantId, scopeColab)) ?? []) : null
+    // Consulta auxiliar de ventas (pinta las citas con compra), con el mismo recorte.
     const leerVentas = () =>
       leerTodas(() => {
-        const q = supabase
+        return supabase
           .from('sales')
           .select(
             'id, contact_id, appointment_id, closer_id, setter_id, status, gross_amount, sale_date, reservation_completed_at, payment_plans(method)'
           )
           .eq('tenant_id', tenantId)
-        return (contactIdsVentas ? q.in('contact_id', contactIdsVentas) : q).order('id')
+          .order('id')
       })
 
     const [appRes, usersRes, salesRes, attributionRes, collaboratorProfilesRes] = await Promise.all([
@@ -554,7 +533,7 @@ export default function AppointmentsPage() {
       }
     }
     setUsers(usersRes.data ?? [])
-    setSales((salesRes.data as unknown as Sale[]) ?? [])
+    setSales(((salesRes.data as unknown as Sale[]) ?? []).filter(esMia))
     setLoading(false)
   }, [sesion, tenantId, conHistorial, desde, fetchCloserConflicts, fetchDevueltos, fetchMetaAttributionCatalog])
 

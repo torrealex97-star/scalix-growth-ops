@@ -3,7 +3,7 @@
 import { Skeleton } from '@/components/ui/skeleton'
 
 import { useEffect, useMemo, useState } from 'react'
-import { resolverScopeColaborador, contactIdsDeScope } from '@/lib/collaborators/scope'
+import { filtroDeLoMio } from '@/lib/collaborators/scope'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
@@ -161,69 +161,35 @@ export default function ReservasPage() {
         setLoading(false)
         return
       }
-      const myId = sesion.userId
-      const roleKey = sesion.rol as AppRole | null
-      const canViewAll = roleKey ? isLeadership(roleKey) : false
-
       const cols =
         'id, contact_id, product_id, payment_plan_id, gross_amount, sale_date, reservation_amount, reservation_completed_at, closer_id, setter_id, contacts(full_name,email), products(id,name), payment_plans(method,name)'
 
-      // COLABORADORA: ve SOLO las reservas de los contactos atribuidos a ella (no es closer ni setter de nadie, así que
-      // el filtro por closer/setter la dejaba sin nada). Fail-closed: sin contactos, ninguna reserva.
-      const scopeColab = await resolverScopeColaborador(supabase, myId, tenantId)
-      const contactIds = await contactIdsDeScope(supabase, tenantId, scopeColab)
-
-      const abiertas = (lote?: string[]) => {
-        let q = supabase
-          .from('sales')
-          .select(cols.replace('payment_plans(', 'payment_plans!inner('))
-          .eq('tenant_id', tenantId)
-          .eq('payment_plans.method', 'reserva')
-          .in('status', ['active', 'partial_refund'])
-          .is('reservation_completed_at', null)
-          .order('sale_date', { ascending: false })
-        if (lote) q = q.in('contact_id', lote)
-        else if (!canViewAll && myId) q = q.or(`closer_id.eq.${myId},setter_id.eq.${myId}`)
-        return q
-      }
-      const completadas = (lote?: string[]) => {
-        let q = supabase
-          .from('sales')
-          .select(cols)
-          .eq('tenant_id', tenantId)
-          .not('reservation_completed_at', 'is', null)
-          .order('reservation_completed_at', { ascending: false })
-        if (lote) q = q.in('contact_id', lote)
-        else if (!canViewAll && myId) q = q.or(`closer_id.eq.${myId},setter_id.eq.${myId}`)
-        return q
-      }
-      // `.in()` con muchos UUID revienta el límite de URL: por lotes y fusionado.
-      const porLotes = async (
-        consulta: (lote?: string[]) => PromiseLike<{ data: unknown[] | null; error: unknown }>,
-        ordenarPor: string
-      ) => {
-        if (!contactIds) return consulta()
-        const filas: unknown[] = []
-        for (let i = 0; i < contactIds.length; i += 60) {
-          const { data, error } = await consulta(contactIds.slice(i, i + 60))
-          if (error) return { data: null, error }
-          filas.push(...(data ?? []))
-        }
-        // Cada lote viene ordenado por separado: se recompone el orden global (más reciente primero).
-        const clave = (f: unknown) => String((f as Record<string, unknown>)[ordenarPor] ?? '')
-        filas.sort((x, y) => clave(y).localeCompare(clave(x)))
-        return { data: filas, error: null }
-      }
+      // Setter, closer y colaboradora: solo las reservas de sus leads.
+      const { esMia } = await filtroDeLoMio(supabase, tenantId, sesion)
+      const abiertas = supabase
+        .from('sales')
+        .select(cols.replace('payment_plans(', 'payment_plans!inner('))
+        .eq('tenant_id', tenantId)
+        .eq('payment_plans.method', 'reserva')
+        .in('status', ['active', 'partial_refund'])
+        .is('reservation_completed_at', null)
+        .order('sale_date', { ascending: false })
+      const completadas = supabase
+        .from('sales')
+        .select(cols)
+        .eq('tenant_id', tenantId)
+        .not('reservation_completed_at', 'is', null)
+        .order('reservation_completed_at', { ascending: false })
 
       const [openRes, completedRes, productsRes] = await Promise.all([
-        porLotes(abiertas, 'sale_date'),
-        porLotes(completadas, 'reservation_completed_at'),
+        abiertas,
+        completadas,
         supabase.from('products').select('id, name').eq('tenant_id', tenantId).eq('is_active', true).order('name'),
       ])
 
       if (openRes.error || completedRes.error || productsRes.error)
         throw new Error('No se pudieron cargar las reservas.')
-      let reservationRows = (openRes.data ?? []) as unknown as ReservationRow[]
+      let reservationRows = ((openRes.data ?? []) as unknown as ReservationRow[]).filter(esMia)
       // Legacy conversions created a separate, explicitly linked sale. A deposit alone is not a conversion.
       if (reservationRows.length) {
         const { data: converted, error } = await supabase
@@ -243,7 +209,7 @@ export default function ReservasPage() {
         reservationRows = reservationRows.filter((r) => !started.has(r.id))
       }
       setReservations(reservationRows)
-      setCompleted((completedRes.data ?? []) as unknown as ReservationRow[])
+      setCompleted(((completedRes.data ?? []) as unknown as ReservationRow[]).filter(esMia))
       setProducts((productsRes.data ?? []) as Pick<Product, 'id' | 'name'>[])
 
       // Cargar planes de los productos implicados para calcular el precio de referencia

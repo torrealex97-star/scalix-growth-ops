@@ -1,6 +1,7 @@
 import { asegurarFichaSinBloquear } from '@/lib/students/fichas-auto'
 import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
+import { esVentaAjena } from '@/lib/collaborators/scope'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { reconcileSaleCommissions } from '@/lib/commissions/generate'
 
@@ -74,6 +75,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     if (!t.isSuperAdmin && !['admin', 'director', 'manager', 'closer', 'setter', 'cobros'].includes(role || '')) {
       return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
     }
+
+    const { data: reserva, error: reservaErr } = await sb
+      .from('sales')
+      .select('contact_id, setter_id, closer_id')
+      .eq('id', saleId)
+      .eq('tenant_id', t.tenantId)
+      .maybeSingle()
+    if (reservaErr) return NextResponse.json({ error: 'No se pudo leer la reserva.' }, { status: 500 })
+    if (!reserva || (await esVentaAjena(sb, t, reserva)))
+      return NextResponse.json({ error: 'La reserva no existe o no es tuya.' }, { status: 404 })
 
     const camposNoPermitidos = Object.keys(patch).filter((k) => !ALLOWED_PATCH_FIELDS.has(k))
     if (camposNoPermitidos.length > 0) {

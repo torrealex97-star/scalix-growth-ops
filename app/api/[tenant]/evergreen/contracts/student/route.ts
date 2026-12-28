@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient as createServiceClient, type SupabaseClient } from '@supabase/supabase-js'
 import { randomBytes } from 'crypto'
-import { esVentaAjenaDeSetter } from '@/lib/auth/acceso-por-propiedad'
+import { esVentaAjena } from '@/lib/collaborators/scope'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { applyVars } from '@/lib/contracts/terms'
 import { studentGenerationVars, DEFAULT_STUDENT_WELCOME, type StudentContractTerms } from '@/lib/contracts/student'
@@ -76,12 +76,12 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     // Los enlaces de firma son de quien lleva la venta. Va antes de leer los contratos.
     const { data: duena, error: duenaErr } = await sb
       .from('sales')
-      .select('setter_id, closer_id')
+      .select('contact_id, setter_id, closer_id')
       .eq('id', saleId)
       .eq('tenant_id', t.tenantId)
       .maybeSingle()
     if (duenaErr) return NextResponse.json({ error: `No se pudo leer la venta: ${duenaErr.message}` }, { status: 500 })
-    if (duena && esVentaAjenaDeSetter(t, duena))
+    if (duena && (await esVentaAjena(sb, t, duena)))
       return NextResponse.json({ error: 'Venta no encontrada' }, { status: 404 })
 
     const { data, error: contractsErr } = await sb
@@ -183,7 +183,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       .maybeSingle()
     // Un fallo de lectura no es "venta no encontrada": no se debe generar un contrato sin datos.
     if (saleErr) return NextResponse.json({ error: `No se pudo leer la venta: ${saleErr.message}` }, { status: 500 })
-    if (!sale || esVentaAjenaDeSetter(t, sale))
+    if (!sale || (await esVentaAjena(sb, t, sale)))
       return NextResponse.json({ error: 'Venta no encontrada' }, { status: 404 })
 
     // La verificación de identidad está pospuesta. La generación del contrato no se bloquea

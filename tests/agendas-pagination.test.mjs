@@ -22,10 +22,8 @@ test('la agenda no pierde filas al superar el límite de 1.000 de Supabase', () 
   assert.ok(page.includes('if (batch.length < APPOINTMENTS_PAGE_SIZE)'), 'termina solo en la última página')
 })
 
-test('cada página conserva tenant, rol y scope de colaborador', () => {
+test('cada página conserva la subcuenta y el recorte de «lo mío»', () => {
   const helper = page.slice(page.indexOf('const loadAllAppointments'), page.indexOf('// Consulta auxiliar de ventas'))
   assert.ok(helper.includes(".eq('tenant_id', tenantId)"), 'todas las páginas quedan acotadas al tenant')
-  assert.ok(helper.includes("query.eq('closer_id', userId)"), 'mantiene scope propio de closer')
-  assert.ok(helper.includes("query.eq('setter_id', userId)"), 'mantiene scope propio de setter')
-  assert.ok(helper.includes("query.in('contact_id', collaboratorContactIds)"), 'mantiene scope de colaborador')
+  assert.ok(helper.includes('rows.push(...batch.filter(esMia))'), 'setter, closer y colaboradora: solo sus leads')
 })

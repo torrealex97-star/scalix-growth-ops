@@ -21,7 +21,7 @@ import { isLeadership, type AppRole } from '@/lib/auth/permissions'
 import { appointmentLeadScore } from '@/lib/appointments/lead-score'
 import type { LeadScore } from '@/lib/metrics/cualificacion'
 import { useSesion, useTenant, useTenantId } from '@/lib/tenant-context'
-import { resolverScopeColaborador, contactIdsDeScope } from '@/lib/collaborators/scope'
+import { filtroDeLoMio } from '@/lib/collaborators/scope'
 import { SearchBox, normalizeText, phoneMatches } from '@/components/ui/search-box'
 import { DateRangeCalendarPopover } from '@/components/ui/calendar-popover'
 import { getCustomDateRange, inPeriod } from '@/lib/filters/period'
@@ -200,39 +200,31 @@ export default function SeguimientoPage() {
     const supabase = createClient()
     // DOS VIAJES DE RED MENOS, en serie y antes de poder pedir los seguimientos: los hacía ya el layout.
     let role = ''
-    let scope = 'own'
-    let userId = ''
     if (sesion) {
-      userId = sesion.userId
-      const userData = sesion.user as { data_scope?: string; full_name?: string; roles?: { key?: string } | null }
+      const userData = sesion.user as { full_name?: string; roles?: { key?: string } | null }
       role = userData.roles?.key ?? ''
-      scope = userData.data_scope ?? 'own'
       setCurrentUserRole(role)
       setCurrentUserName(userData.full_name ?? '')
     }
 
-    // COLABORADORA: solo los seguimientos/pipeline de los contactos atribuidos a ella (fail-closed, por lotes).
-    const scopeColab = userId ? await resolverScopeColaborador(supabase, userId, tenantId) : null
-    const contactIds = scopeColab ? await contactIdsDeScope(supabase, tenantId, scopeColab) : null
+    // Setter, closer y colaboradora: solo sus leads, aunque su usuario tenga visibilidad de equipo.
+    const { esMia } = await filtroDeLoMio(supabase, tenantId, sesion)
 
-    // Ventas activas: una tarjeta con venta activa va a «Cerrado» aunque su resultado no se haya
-    // marcado como venta. Para un colaborador, solo las de sus contactos atribuidos.
-    const leerVentas = async () => {
-      if (contactIds && contactIds.length === 0) return { data: [], error: null }
-      let q = supabase
-        .from('sales')
-        .select('appointment_id, contact_id, status')
-        .eq('tenant_id', tenantId)
-        .in('status', ACTIVE_SALE_STATUSES)
-      if (contactIds) q = q.in('contact_id', contactIds)
-      return q
-    }
-    const salesRes = await leerVentas()
-    const ventasData = (salesRes.data ?? []) as {
-      appointment_id: string | null
-      contact_id: string | null
-      status: string
-    }[]
+    // Ventas activas: una tarjeta con venta activa va a «Cerrado» aunque su resultado no se haya marcado como venta.
+    const salesRes = await supabase
+      .from('sales')
+      .select('appointment_id, contact_id, setter_id, closer_id, status')
+      .eq('tenant_id', tenantId)
+      .in('status', ACTIVE_SALE_STATUSES)
+    const ventasData = (
+      (salesRes.data ?? []) as {
+        appointment_id: string | null
+        contact_id: string | null
+        setter_id: string | null
+        closer_id: string | null
+        status: string
+      }[]
+    ).filter(esMia)
     const citasConVenta = Array.from(
       new Set(ventasData.map((v) => v.appointment_id).filter((id): id is string => Boolean(id)))
     )
@@ -245,38 +237,24 @@ export default function SeguimientoPage() {
       if (citasConVenta.length > 0) condiciones.push(`id.in.(${citasConVenta.join(',')})`)
       return condiciones.join(',')
     }
-    const armar = (lote?: string[]) => {
-      let q = supabase
+    const armar = () =>
+      supabase
         .from('appointments')
         .select(SELECT_CITA)
         .eq('tenant_id', tenantId)
         .or(condicionesBase())
         .order('appointment_datetime', { ascending: false })
         .order('id', { ascending: false })
-      // Mismo criterio de scoping que /${tenant}/crm/agendas: liderazgo y quien tiene visibilidad
-      // de equipo (data_scope='team') ven todo; el resto solo lo suyo.
-      if (userId && role && !isLeadership(role as AppRole) && scope !== 'team') {
-        if (role === 'closer') q = q.eq('closer_id', userId)
-        else if (role === 'setter') q = q.eq('setter_id', userId)
-      }
-      return lote ? q.in('contact_id', lote) : q
-    }
 
     const PAGE_SIZE = 500
     const leerCitas = async () => {
       const filas: AppointmentWithRelations[] = []
-      const lotes: Array<string[] | undefined> = contactIds
-        ? Array.from({ length: Math.ceil(contactIds.length / 60) }, (_, i) => contactIds.slice(i * 60, i * 60 + 60))
-        : [undefined]
-      if (contactIds && contactIds.length === 0) return { data: [], error: null }
-      for (const lote of lotes) {
-        for (let from = 0; ; from += PAGE_SIZE) {
-          const { data, error } = await armar(lote).range(from, from + PAGE_SIZE - 1)
-          if (error) return { data: null, error }
-          const batch = (data ?? []).map(conFormulario)
-          filas.push(...batch)
-          if (batch.length < PAGE_SIZE) break
-        }
+      for (let from = 0; ; from += PAGE_SIZE) {
+        const { data, error } = await armar().range(from, from + PAGE_SIZE - 1)
+        if (error) return { data: null, error }
+        const batch = (data ?? []).map(conFormulario)
+        filas.push(...batch.filter(esMia))
+        if (batch.length < PAGE_SIZE) break
       }
       filas.sort(
         (x, y) =>

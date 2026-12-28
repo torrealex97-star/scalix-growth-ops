@@ -290,7 +290,12 @@ function prefijosBase(
     )
   }
   if (pageOverrides && pageOverrides.length > 0)
-    return normalizeAllowedPrefixes([...pageOverrides, ...inicio, ...PREFIJOS_UNIVERSALES])
+    return normalizeAllowedPrefixes([
+      // Las llamadas sin atribuir no son de nadie todavía: una lista guardada antes no se las devuelve.
+      ...pageOverrides.filter((p) => !(PERSONAL_HOME_ROLES.has(role) && p === '/crm/fathom-revision')),
+      ...inicio,
+      ...PREFIJOS_UNIVERSALES,
+    ])
   const zonasDept = departamentosComoZonas(role, deptOverrides)
   if (zonasDept && zonasDept.length > 0) {
     const set = new Set<string>(inicio)
@@ -376,8 +381,8 @@ const hasDepartment = (role: AppRole, dept: Department) => ROLE_DEPARTMENTS[role
 // así que cualquier rol que antes pudiera enviar su KPI (setter/closer/triager/cold_caller) necesita
 // ese sub-prefijo aunque antes no viera la propia página de Prospección.
 const ROLE_ALLOWED_PREFIXES: Partial<Record<AppRole, string[]>> = {
-  // Panel de setter (plan `2026-12-28-paneles-por-puesto`): sus conversaciones, sus agendas y su dinero. Sin cola de
-  // llamadas sin atribuir, embudo y ranking del equipo, cobros ni reservas. `/analitica/actividad` es su KPI diario.
+  // Panel de setter (plan `2026-12-28-paneles-por-puesto`): sus conversaciones, sus agendas y su dinero, cobros y
+  // reservas de sus leads incluidos. Sin llamadas sin atribuir ni embudo y ranking del equipo. `/analitica/actividad` es su KPI diario.
   setter: [
     '/dashboard',
     '/conversaciones',
@@ -385,6 +390,8 @@ const ROLE_ALLOWED_PREFIXES: Partial<Record<AppRole, string[]>> = {
     '/crm/seguimiento',
     '/crm/contactos',
     '/ventas/registro',
+    '/ventas/pagos',
+    '/ventas/reservas',
     '/comisiones',
     '/analitica/actividad',
     '/tasks',
