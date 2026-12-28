@@ -16,7 +16,7 @@
 // su web; si la página define window.gopNoMeta = true, el Pixel no se carga.
 //   <script defer src=".../tracker.js" data-site="gop_pk_xxx" data-meta-pixel="1234567890"></script>
 // _fbp/_fbc: se leen de las cookies de Meta (o se arma _fbc desde el fbclid) y viajan con cada evento.
-export const TRACKER_JS_VERSION = '1.7.0'
+export const TRACKER_JS_VERSION = '1.7.1'
 
 export const TRACKER_JS = String.raw`
 (function () {
@@ -51,6 +51,10 @@ export const TRACKER_JS = String.raw`
       return v.toString(16)
     })
   }
+  // Sin almacenamiento (cookies bloqueadas) vale lo que dure la página, pero es SIEMPRE el mismo: si cambiara en cada
+  // uso, el formulario llegaría con un identificador que no es el de la visita.
+  var memAid = ''
+  var memSid = ''
   function anonId() {
     try {
       var v = localStorage.getItem(AID_KEY)
@@ -60,7 +64,7 @@ export const TRACKER_JS = String.raw`
       }
       return v
     } catch (e) {
-      return uuid() // storage bloqueado: identidad de sesión, sin persistencia
+      return memAid || (memAid = uuid())
     }
   }
   function sessionId() {
@@ -72,15 +76,17 @@ export const TRACKER_JS = String.raw`
       }
       return v
     } catch (e) {
-      return uuid()
+      return memSid || (memSid = uuid())
     }
   }
 
+  var memAttrs = null
   // ---- Atribución: UTMs y click ids de la URL (persistidos por sesión) ----
   var ATTR_KEYS = [
     'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'utm_id', 'utm_source_platform',
     'campaign_id', 'adset_id', 'ad_id', 'gclid', 'gbraid', 'wbraid', 'fbclid', 'ttclid', 'msclkid'
   ]
+  var CLICS = ['gclid', 'gbraid', 'wbraid', 'fbclid', 'ttclid']
   function currentAttrs() {
     var out = {}
     try {
@@ -89,15 +95,18 @@ export const TRACKER_JS = String.raw`
         var v = params.get(k)
         if (v) out[k] = v.slice(0, 200)
       })
-      if (Object.keys(out).length > 0) sessionStorage.setItem(UTM_KEY, JSON.stringify(out))
+      if (Object.keys(out).length > 0) {
+        memAttrs = out
+        sessionStorage.setItem(UTM_KEY, JSON.stringify(out))
+      }
       else {
         var saved = sessionStorage.getItem(UTM_KEY)
         if (saved) out = JSON.parse(saved)
       }
     } catch (e) {
-      // Sin storage o JSON roto: seguimos sin atribución, nunca rompemos la página.
+      // Sin storage o JSON roto: queda lo leído en esta página, nunca rompemos la web.
     }
-    return out
+    return Object.keys(out).length ? out : memAttrs || out
   }
 
   // ---- Cookies de Meta (_fbp / _fbc) para el emparejamiento de la Conversions API ----
@@ -239,6 +248,11 @@ export const TRACKER_JS = String.raw`
     var out = { gop_id: anonId(), gop_page: window.location.origin + window.location.pathname }
     var v = vslId()
     if (v) out.gop_vsl = v
+    // El clic del anuncio viaja con el formulario: así se sabe de quién es aunque la visita no se haya podido guardar.
+    var attrs = currentAttrs()
+    CLICS.forEach(function (k) {
+      if (attrs[k]) out[k] = attrs[k]
+    })
     return out
   }
   function tipoDestino(u) {

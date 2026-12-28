@@ -39,6 +39,18 @@ la persona**, y a ninguna si no vino de un anuncio (`lib/conversiones/propietari
 El identificador (`gop_id`) lo reparte el código de la web a Typeform, a los formularios de la app, a los de GoHighLevel,
 a cualquier campo oculto `gop_id` y a Calendly (en `salesforce_uuid`, el único campo libre que devuelve).
 
+## Si fallan las cookies
+
+El envío va de servidor a servidor: correo y teléfono hasheados, más el clic del anuncio si se conoce. **No necesita
+cookies.** Lo que sí puede perderse es de qué anuncio vino la persona, y por eso hay tres vías, en este orden:
+
+1. Los **UTM del enlace**, que llegan dentro del propio formulario o de la reserva.
+2. El **clic del anuncio** (`gclid`, `ttclid`, `fbclid`), que el código de la web también mete en el formulario. En Typeform
+   hay que crear esos campos ocultos. Se guarda en `contact_attributions.landing_url`.
+3. La **visita unida** por `gop_id`. Con el almacenamiento bloqueado, el identificador dura lo que dure la página.
+
+Si el gestor de cookies bloquea el código entero, solo queda lo que lleve el enlace directo al formulario.
+
 ## Eventos del negocio
 
 | Evento interno     | Meta                             | TikTok                           | Google Ads           | Lleva valor            |
@@ -77,9 +89,10 @@ libre: lo que identifica qué se mide es la **acción de conversión** (su ID nu
    tienen su ficha) y, para Google Ads, el ID de la acción de conversión de cada evento.
 3. **Envío de prueba** por plataforma (`POST …/integraciones/conversiones`) y comprobación en su herramienta de
    eventos de prueba.
-4. Decide la política de consentimiento (`CONVERSIONES_CONSENTIMIENTO`): `exigir` (por defecto) o `asumir`. La
-   web **no registra hoy el consentimiento** (`canonical_events.consent_snapshot` está vacío), así que con `exigir`
-   no saldría nada. Es una decisión legal de la empresa (RGPD), no técnica.
+4. Decide de qué depende el envío (`CONVERSIONES_CONSENTIMIENTO`): `asumir` envía por API sin depender del aviso de
+   cookies; `exigir` (por defecto) solo si consta el permiso, y como la app **no lo guarda** no saldría nada. Es una
+   decisión legal de la empresa (RGPD): con `asumir` hace falta tener el permiso por otra vía, como la casilla del
+   formulario. La app tampoco registra los rechazos del aviso de cookies, así que no puede excluirlos.
 5. Enciende el interruptor de cada plataforma y, por último, `CONVERSIONES_ACTIVAS`.
 
 ## Disparadores: el barrido (fase E2)
@@ -130,8 +143,8 @@ que alguien escriba `todos`. La lógica está en `lib/conversiones/perfil.ts`:
 - Con el filtro puesto el evento es `LeadCualificado`; el `Lead` a secas no sale. **La campaña debe optimizar por
   `LeadCualificado`** (en Meta, creando una conversión personalizada con ese evento).
 - `CONVERSIONES_PASOS_APAGADOS` (lista separada por comas) apaga pasos sueltos para todas las plataformas.
-- El código de la web lleva `data-meta-avisos="visitas"`: el píxel solo recibe páginas vistas. Un código pegado antes de
-  esto hay que volver a copiarlo.
+- El código de la web lleva `data-meta-avisos="visitas"`: el píxel solo recibe páginas vistas. Un código con píxel pegado
+  antes de esto hay que volver a copiarlo. Lo demás se actualiza solo: la web carga `/tracker.js` de la app.
 - **La app no controla otros píxeles.** Un `Lead` lanzado por la landing, GoHighLevel, Calendly o Typeform sigue llegando. Se
   detecta (estadísticas del píxel de Meta, 7 días) y se avisa en «Salud de la medición», pero hay que quitarlo allí.
 

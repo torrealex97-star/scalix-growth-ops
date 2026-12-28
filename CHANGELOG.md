@@ -7,6 +7,12 @@
 
 ---
 
+## Publicado 28-dic-2026 — envío por API sin depender de las cookies
+
+- `[mejora]` **Envío a tus anuncios**: la opción «Por API, sin depender de las cookies» dice lo que hace. La otra espera un permiso que la app aún no guarda.
+- `[fix]` Con las cookies bloqueadas, el identificador cambiaba en cada uso y el formulario no se unía a la visita. Ahora se mantiene en toda la página.
+- `[mejora]` El clic del anuncio (Google, TikTok, Meta) viaja con el formulario: se sabe de quién es la persona aunque la visita no se guarde. En Typeform hay que crear los campos ocultos `gclid`, `ttclid` y `fbclid`.
+
 ## Publicado 27-dic-2026 — cada plataforma recibe solo lo suyo
 
 - `[nuevo]` **De quién es cada persona**: la app mira todo su recorrido y avisa solo a la plataforma del anuncio que la trajo, aunque luego entre por un setter, la bio o la web. Si no vino de un anuncio, a ninguna.
@@ -15,7 +21,7 @@
 - `[nuevo]` **Registro de avisos**: cada lead, agenda, llamada y venta de 7 días, a dónde va y, si no va, por qué. Funciona también con el envío apagado.
 - `[nuevo]` **Otros formularios** en Integraciones: recibe envíos de GoHighLevel, de tu web o de cualquier herramienta.
 - `[mejora]` Cada persona cuenta una vez: rellenar dos veces el formulario o cambiar la cita no duplica.
-- `[mejora]` El código de la web une también Calendly, GoHighLevel y los formularios de la app con la visita. **Hay que volver a copiarlo.**
+- `[mejora]` El código de la web une también Calendly, GoHighLevel y los formularios de la app con la visita. Se actualiza solo; solo hay que volver a copiarlo si el tuyo lleva el píxel de Meta.
 - `[fix]` La web podía avisar a Meta por un segundo camino que duplicaba. Eliminado.
 - `[fix]` El origen de quien se apunta a un lanzamiento no se guardaba.
 

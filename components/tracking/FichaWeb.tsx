@@ -27,8 +27,10 @@ const cuando = (iso: string) =>
     new Date(iso)
   )
 
-/** El código que se pega en la web. El píxel de Meta solo se añade con un ID numérico. */
-/** El píxel solo recibe visitas: de los resultados avisa la app, a la plataforma que toca. */
+/**
+ * El código que se pega en la web. El píxel de Meta solo se añade con un ID numérico y solo recibe visitas: de los
+ * resultados avisa la app, a la plataforma que toca.
+ */
 function codigoDe(web: WebMedida, pixelMeta: string) {
   const valido = /^\d{8,20}$/.test(pixelMeta)
   return `<script defer src="${window.location.origin}/tracker.js" data-site="${web.public_key}"${

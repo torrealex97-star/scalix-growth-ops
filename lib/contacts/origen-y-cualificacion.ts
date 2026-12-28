@@ -7,6 +7,26 @@ import { fusionarCualificacion } from '@/lib/contacts/cualificacion'
 // La comparten el webhook de Typeform y el módulo de Formularios propio, para que el mismo lead se
 // atribuya y se cualifique igual venga de donde venga (antes solo lo hacía Typeform).
 
+const CLICS = ['gclid', 'gbraid', 'wbraid', 'fbclid', 'ttclid']
+
+/**
+ * La página del formulario con el clic del anuncio, que es lo que tenía la dirección al entrar. La atribución no tiene
+ * columnas para los clics y, sin cookies, el envío es el único sitio donde llegan.
+ */
+export function paginaConClic(ocultos: Record<string, string>): string | null {
+  const clics = CLICS.filter((k) => ocultos[k])
+  if (!clics.length) return null
+  try {
+    const u = new URL(ocultos.gop_page)
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return null
+    u.search = new URLSearchParams(clics.map((k) => [k, ocultos[k]])).toString()
+    u.hash = ''
+    return u.toString()
+  } catch {
+    return null
+  }
+}
+
 /**
  * Atribución: los parámetros de la URL (utm_*, fbclid…) son el toque, y `ref` (o `referral`/`colaborador`)
  * es el código de una colaboradora, resuelto en el servidor a su perfil: la comisión va por FK, nunca por
@@ -23,6 +43,7 @@ export async function registrarOrigen(
     const codigo = ocultos.ref || ocultos.referral || ocultos.colaborador || null
     const perfil = codigo ? await resolverColaboradorPorCodigo(sb, tenantId, codigo) : null
     const leido = leerToque(ocultos)
+    leido.landingUrl ??= paginaConClic(ocultos)
     if (perfil || toqueTieneDatos(leido)) {
       const resultado = await registrarToque(sb, tenantId, contactId, {
         ...leido,
