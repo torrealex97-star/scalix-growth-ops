@@ -16,6 +16,7 @@ import { toast } from 'sonner'
 import {
   ROLE_LABELS,
   NAV_PAGES,
+  paginasDePersona,
   paginasPorDefectoDeRol,
   overrideDesdeSeleccion,
   departamentosComoZonas,
@@ -275,7 +276,9 @@ export default function UsersPage() {
     setEditDepartamento(rolGuardado === 'manager' ? ((user.dept_overrides as string[] | null)?.[0] ?? '') : '')
     setEditPageOverrides(
       pageOv && pageOv.length
-        ? pageOv
+        ? rolGuardado
+          ? paginasDePersona(rolGuardado, pageOv)
+          : pageOv
         : deptOv.length
           ? NAV_PAGES.filter((p) => deptOv.includes(p.dept)).map((p) => p.href)
           : paginasPorDefectoDeRol(rolGuardado)

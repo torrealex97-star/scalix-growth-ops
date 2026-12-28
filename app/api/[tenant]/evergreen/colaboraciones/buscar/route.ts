@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { requirePantalla } from '@/lib/auth/requirePantalla'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { crearBusquedaColaborador, getColabApifyActores, reconciliarBusquedasColab } from '@/lib/colaboraciones/apify'
@@ -19,6 +20,8 @@ import { patronContiene } from '@/lib/search/like'
 export const runtime = 'nodejs'
 export const maxDuration = 60
 
+// `marketing` entra por puesto aunque su lista de pantallas no lleve la búsqueda; el resto, si puede abrir la pantalla.
+const PANTALLA = '/marketing/afiliados/buscar'
 const ROLES_PERMITIDOS = ['admin', 'director', 'manager', 'marketing']
 
 const COLUMNAS_PROSPECTO =
@@ -56,10 +59,12 @@ function svc(): SupabaseClient {
 async function requireRole(tenantSlug: string) {
   const t = await requireTenant(tenantSlug)
   if ('error' in t) return { error: t.error }
-  if (!t.role || !ROLES_PERMITIDOS.includes(t.role)) {
+  if (t.role && ROLES_PERMITIDOS.includes(t.role)) return t
+  // La colaboradora tiene el prefijo entero de su sección, pero el buscador de prospección no es suyo.
+  if (!t.role || t.role === 'affiliate') {
     return { error: NextResponse.json({ error: 'No autorizado' }, { status: 403 }) }
   }
-  return t
+  return requirePantalla(tenantSlug, PANTALLA)
 }
 
 function textoOpcional(v: unknown, max: number): string | null | undefined {
@@ -160,7 +165,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
   return NextResponse.json({
     configurado,
     hayCuentasApify: cuentasApify.length > 0,
-    cuentasApify,
+    // Titular y consumo de cada cuenta: solo para quien las administra.
+    cuentasApify: auth.role && ROLES_PERMITIDOS.includes(auth.role) ? cuentasApify : [],
     prospects: prospectsRes.data || [],
     metricas: filas,
     conteos,

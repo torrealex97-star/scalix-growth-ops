@@ -281,6 +281,14 @@ function prefijosBase(
   // Las pantallas UNIVERSALES (Formación: SOPs y vídeos de cómo proceder en cada rol) van SIEMPRE AL FINAL. El
   // layout redirige a `zones[0]` cuando la ruta no está permitida, así que añadirlas delante cambiaría a dónde
   // se manda a la persona (a Formación en vez de a su inicio).
+  const ajustes = ajustesDePersona(role, pageOverrides)
+  if (ajustes) {
+    const panel = (ROLE_ALLOWED_PREFIXES[role] ?? []).filter((p) => !ajustes.ocultas.includes(p))
+    // El inicio va primero: el layout manda a la primera zona a quien abre una pantalla que no es suya.
+    return normalizeAllowedPrefixes(
+      Array.from(new Set([...inicio, ...panel, ...ajustes.anadidas, ...PREFIJOS_UNIVERSALES]))
+    )
+  }
   if (pageOverrides && pageOverrides.length > 0)
     return normalizeAllowedPrefixes([...pageOverrides, ...inicio, ...PREFIJOS_UNIVERSALES])
   const zonasDept = departamentosComoZonas(role, deptOverrides)
@@ -292,6 +300,67 @@ function prefijosBase(
   }
   const rolePrefixes = ROLE_ALLOWED_PREFIXES[role]
   return rolePrefixes ? normalizeAllowedPrefixes([...rolePrefixes, ...PREFIJOS_UNIVERSALES]) : undefined
+}
+
+/**
+ * PANEL DEL PUESTO + AÑADIDAS − OCULTAS.
+ *
+ * `users.page_overrides` guardaba la lista ENTERA de pantallas de una persona. Quien la tenía se quedaba con el menú del
+ * día en que se guardó: quitarle algo a su puesto no le llegaba. En los puestos con panel se guarda solo la diferencia
+ * (`+/ruta`, `-/ruta`) y lo demás sigue al puesto.
+ *
+ * Las listas antiguas se traducen al leerlas, sin tocar la base de datos: se comparan con lo que daba el puesto entonces
+ * (`PANEL_ANTERIOR`). Lo que sobra lo añadió alguien a propósito; lo que falta, lo quitó.
+ */
+const PANEL_ANTERIOR: Partial<Record<AppRole, readonly string[]>> = {
+  setter: [
+    '/crm/contactos',
+    '/crm/agendas',
+    '/crm/seguimiento',
+    '/crm/fathom-revision',
+    '/ventas/registro',
+    '/ventas/pagos',
+    '/ventas/reservas',
+    '/analitica/embudo',
+    '/analitica/ranking',
+    '/analitica/actividad',
+    '/comisiones',
+    '/tasks',
+    '/recursos/enlaces',
+    '/recursos/biblioteca',
+    '/recursos/testimonios',
+    '/setting-ai',
+    '/conversaciones',
+  ],
+}
+
+/** ¿El puesto tiene panel propio? Entonces de cada persona solo se guarda la diferencia. */
+export const tienePanel = (role: AppRole) => role in PANEL_ANTERIOR
+
+export type AjustesPersona = { anadidas: string[]; ocultas: string[] }
+
+/** Lo añadido y lo oculto a una persona. `null`: sin ajustes, o un puesto que todavía guarda la lista entera. */
+export function ajustesDePersona(role: AppRole, pageOverrides?: readonly string[] | null): AjustesPersona | null {
+  const anterior = PANEL_ANTERIOR[role]
+  if (!pageOverrides?.length || !anterior) return null
+  if (pageOverrides.some((p) => /^[+-]\//.test(p)))
+    return {
+      anadidas: pageOverrides.filter((p) => p.startsWith('+/')).map((p) => p.slice(1)),
+      ocultas: pageOverrides.filter((p) => p.startsWith('-/')).map((p) => p.slice(1)),
+    }
+  return {
+    anadidas: pageOverrides.filter((p) => p !== '/dashboard' && !anterior.includes(p)),
+    ocultas: anterior.filter((p) => !pageOverrides.includes(p)),
+  }
+}
+
+/** Páginas del catálogo que ve una persona: su puesto con sus ajustes. Es lo que sale marcado en Usuarios. */
+export function paginasDePersona(role: AppRole, pageOverrides: readonly string[]): string[] {
+  const ajustes = ajustesDePersona(role, pageOverrides)
+  if (!ajustes) return [...pageOverrides]
+  return Array.from(new Set([...paginasPorDefectoDeRol(role), ...ajustes.anadidas])).filter(
+    (p) => !ajustes.ocultas.includes(p)
+  )
 }
 
 const hasDepartment = (role: AppRole, dept: Department) => ROLE_DEPARTMENTS[role]?.includes(dept) ?? false
@@ -307,18 +376,21 @@ const hasDepartment = (role: AppRole, dept: Department) => ROLE_DEPARTMENTS[role
 // así que cualquier rol que antes pudiera enviar su KPI (setter/closer/triager/cold_caller) necesita
 // ese sub-prefijo aunque antes no viera la propia página de Prospección.
 const ROLE_ALLOWED_PREFIXES: Partial<Record<AppRole, string[]>> = {
+  // Panel de setter (plan `2026-12-28-paneles-por-puesto`): sus conversaciones, sus agendas y su dinero. Sin cola de
+  // llamadas sin atribuir, embudo y ranking del equipo, cobros ni reservas. `/analitica/actividad` es su KPI diario.
   setter: [
     '/dashboard',
-    '/crm',
-    '/ventas',
-    '/analitica',
+    '/conversaciones',
+    '/crm/agendas',
+    '/crm/seguimiento',
+    '/crm/contactos',
+    '/ventas/registro',
     '/comisiones',
+    '/analitica/actividad',
     '/tasks',
     '/recursos/enlaces',
     '/recursos/biblioteca',
     '/recursos/testimonios',
-    '/setting-ai',
-    '/conversaciones',
   ],
   closer: ['/dashboard', '/crm', '/ventas', '/analitica', '/comisiones', '/tasks', '/recursos'],
   triager: ['/crm', '/analitica', '/tasks', '/recursos/testimonios'],
@@ -506,7 +578,7 @@ export function paginasPorDefectoDeRol(role: string | null | undefined): string[
 /**
  * Selección del admin → valor que se guarda en `users.page_overrides`.
  *
- * Si la lista es la misma que la de su rol (o está vacía), se guarda `null`: la persona sigue heredando
+ * En un puesto con panel (`tienePanel`) solo se guarda la diferencia. Si la lista es la misma que la de su rol (o está vacía), se guarda `null`: la persona sigue heredando
  * el rol y recoge sus cambios futuros. Solo se guarda una lista EXPLÍCITA cuando el admin añade o quita
  * algo, que es justo lo que pidió: el rol preselecciona, el admin ajusta.
  */
@@ -515,5 +587,11 @@ export function overrideDesdeSeleccion(role: string | null | undefined, seleccio
   if (limpio.length === 0) return null
   const porDefecto = paginasPorDefectoDeRol(role)
   const mismaLista = limpio.length === porDefecto.length && limpio.every((h) => porDefecto.includes(h))
-  return mismaLista ? null : limpio
+  if (mismaLista) return null
+  if (!tienePanel(role as AppRole)) return limpio
+  // El inicio no se puede quitar: guardarlo como oculto sería un ajuste que no hace nada.
+  const ocultas = porDefecto.filter((h) => h !== '/dashboard' && !limpio.includes(h))
+  const anadidas = limpio.filter((h) => !porDefecto.includes(h))
+  const cambios = [...anadidas.map((h) => `+${h}`), ...ocultas.map((h) => `-${h}`)]
+  return cambios.length ? cambios : null
 }

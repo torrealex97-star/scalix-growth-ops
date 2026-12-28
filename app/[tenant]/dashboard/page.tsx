@@ -31,6 +31,7 @@ import {
 } from '@/lib/filters/period'
 import { isLeadership, type AppRole } from '@/lib/auth/permissions'
 import ColaboradorDashboard from '@/components/collaborators/ColaboradorDashboard'
+import { InicioSetter } from '@/components/dashboard/InicioSetter'
 import MiDia from '@/components/dashboard/MiDia'
 import { SaludTracking } from '@/components/dashboard/SaludTracking'
 import { ResumenEscalado } from '@/components/dashboard/ResumenEscalado'
@@ -143,6 +144,8 @@ export default function DashboardPage() {
   if (sesion && colaboradorScope?.tipo === 'collaborator') {
     return <ColaboradorDashboard sesion={sesion} scope={colaboradorScope} />
   }
+  // La setter ve lo suyo: conversaciones, agendas y dinero. Ni campañas ni cifras del equipo.
+  if (sesion?.rol === 'setter' && !sesion.isSuperAdmin) return <InicioSetter sesion={sesion} />
   return <DashboardEquipo />
 }
 

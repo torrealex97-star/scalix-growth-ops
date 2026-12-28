@@ -48,11 +48,16 @@ export default function MiDia({
   tenantId,
   userId,
   rol,
+  soloAgenda = false,
+  onMarcada,
 }: {
   tenant: string
   tenantId: string
   userId: string
   rol: string
+  /** Solo hoy y lo que falta por marcar: las cifras ya las enseña la pantalla. */
+  soloAgenda?: boolean
+  onMarcada?: () => void
 }) {
   const columna = columnaDeMisCitas(rol)
   const [citas, setCitas] = useState<CitaMiDia[] | null>(null)
@@ -74,6 +79,7 @@ export default function MiDia({
       })
       if (!r.ok) throw new Error((await r.json().catch(() => null))?.error ?? 'No se pudo marcar')
       setCitas((prev) => (prev ? prev.map((c) => (c.id === id ? { ...c, status } : c)) : prev))
+      onMarcada?.()
     } catch (e) {
       setErrorMarca(e instanceof Error ? e.message : 'No se pudo marcar')
     } finally {
@@ -101,13 +107,15 @@ export default function MiDia({
           .lte('appointment_datetime', hasta)
           .order('appointment_datetime', { ascending: true })
           .limit(500),
-        sb
-          .from('sales')
-          .select('id, gross_amount, status, sale_date, reservation_completed_at, payment_plans(method)')
-          .eq('tenant_id', tenantId)
-          .eq(rol === 'closer' ? 'closer_id' : 'setter_id', userId)
-          .gte('sale_date', ymd)
-          .limit(500),
+        soloAgenda
+          ? { data: [], error: null }
+          : sb
+              .from('sales')
+              .select('id, gross_amount, status, sale_date, reservation_completed_at, payment_plans(method)')
+              .eq('tenant_id', tenantId)
+              .eq(rol === 'closer' ? 'closer_id' : 'setter_id', userId)
+              .gte('sale_date', ymd)
+              .limit(500),
       ])
       if (!vivo) return
       if (c.error || v.error) {
@@ -123,6 +131,7 @@ export default function MiDia({
         }))
       )
       setVentas((v.data ?? []) as unknown as FilaVenta[])
+      if (soloAgenda) return
       // Mis comisiones: filas ya generadas por el motor (D8 reservas y D9 veto se aplican al generar);
       // aquí se repite el veto en lectura, igual que Comisiones. Un fallo deja «—», no rompe «Mi día».
       const { data: cm, error: ce } = await leerTodas(() =>
@@ -145,7 +154,7 @@ export default function MiDia({
     return () => {
       vivo = false
     }
-  }, [columna, rol, tenantId, userId])
+  }, [columna, rol, tenantId, userId, soloAgenda])
 
   const resumen = useMemo(() => (citas ? resumenMiDia(citas) : null), [citas])
   const misVentas = useMemo(
@@ -173,50 +182,56 @@ export default function MiDia({
   const cargando = resumen === null
 
   return (
-    <section aria-label="Mi día" className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-        <KPICard title="Hoy" value={cargando ? '—' : String(resumen.hoy.length)} description="llamadas agendadas" />
-        <KPICard
-          title="Por marcar"
-          value={cargando ? '—' : String(resumen.porMarcar.length)}
-          description="ya pasadas, sin asistencia"
-          tone={!cargando && resumen.porMarcar.length > 0 ? 'aviso' : undefined}
-        />
-        <KPICard
-          title="Próximos 7 días"
-          value={cargando ? '—' : String(resumen.proximas7.length)}
-          description="llamadas"
-        />
-        <KPICard
-          title="Mis ventas del mes"
-          value={ventas === null ? '—' : String(misVentas.length)}
-          description={ventas === null ? '' : formatCurrency(total)}
-        />
-        <KPICard
-          title="Mi comisión del mes"
-          value={comision === null ? '—' : formatCurrency(comision.toApprove + comision.readyToPay + comision.paid)}
-          description={
-            comision === null
-              ? ''
-              : `pagada ${formatCurrency(comision.paid)} · por pagar ${formatCurrency(comision.readyToPay)} · por aprobar ${formatCurrency(comision.toApprove)}`
-          }
-        />
-        <KPICard
-          title="Show / cierre"
-          value={
-            tasas === null
-              ? '—'
-              : `${tasas.show === null ? '—' : formatPercent(tasas.show, 0)} / ${tasas.cierre === null ? '—' : formatPercent(tasas.cierre, 0)}`
-          }
-          description="show (45 d) · cierre sobre asistidas del mes"
-        />
-      </div>
+    <section
+      aria-label="Mi día"
+      className={soloAgenda && resumen?.porMarcar.length ? 'grid items-start gap-4 lg:grid-cols-2' : 'space-y-4'}
+    >
+      {!soloAgenda && (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+          <KPICard title="Hoy" value={cargando ? '—' : String(resumen.hoy.length)} description="llamadas agendadas" />
+          <KPICard
+            title="Por marcar"
+            value={cargando ? '—' : String(resumen.porMarcar.length)}
+            description="ya pasadas, sin asistencia"
+            tone={!cargando && resumen.porMarcar.length > 0 ? 'aviso' : undefined}
+          />
+          <KPICard
+            title="Próximos 7 días"
+            value={cargando ? '—' : String(resumen.proximas7.length)}
+            description="llamadas"
+          />
+          <KPICard
+            title="Mis ventas del mes"
+            value={ventas === null ? '—' : String(misVentas.length)}
+            description={ventas === null ? '' : formatCurrency(total)}
+          />
+          <KPICard
+            title="Mi comisión del mes"
+            value={comision === null ? '—' : formatCurrency(comision.toApprove + comision.readyToPay + comision.paid)}
+            description={
+              comision === null
+                ? ''
+                : `pagada ${formatCurrency(comision.paid)} · por pagar ${formatCurrency(comision.readyToPay)} · por aprobar ${formatCurrency(comision.toApprove)}`
+            }
+          />
+          <KPICard
+            title="Show / cierre"
+            value={
+              tasas === null
+                ? '—'
+                : `${tasas.show === null ? '—' : formatPercent(tasas.show, 0)} / ${tasas.cierre === null ? '—' : formatPercent(tasas.cierre, 0)}`
+            }
+            description="show (45 d) · cierre sobre asistidas del mes"
+          />
+        </div>
+      )}
 
       {resumen && resumen.porMarcar.length > 0 && (
         <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-semibold text-foreground">
-              Te faltan {resumen.porMarcar.length} por marcar (asistió / no asistió)
+              {resumen.porMarcar.length === 1 ? 'Te falta' : 'Te faltan'} {resumen.porMarcar.length} por marcar (asistió
+              / no asistió)
             </h3>
             <Link href={agendas} className="text-xs font-medium text-brand-400 underline-offset-2 hover:underline">
               Abrir Agendas
@@ -234,7 +249,7 @@ export default function MiDia({
                     type="button"
                     disabled={marcando === c.id}
                     onClick={() => marcar(c.id, 'show')}
-                    className="rounded border border-emerald-500/40 px-2 py-0.5 text-xs text-emerald-400 hover:bg-emerald-500/10 disabled:opacity-50"
+                    className="rounded border border-emerald-500/40 px-2 py-0.5 max-sm:min-h-10 max-sm:px-3 text-xs text-emerald-400 hover:bg-emerald-500/10 disabled:opacity-50"
                   >
                     Asistió
                   </button>
@@ -242,7 +257,7 @@ export default function MiDia({
                     type="button"
                     disabled={marcando === c.id}
                     onClick={() => marcar(c.id, 'no_show')}
-                    className="rounded border border-red-500/40 px-2 py-0.5 text-xs text-red-400 hover:bg-red-500/10 disabled:opacity-50"
+                    className="rounded border border-red-500/40 px-2 py-0.5 max-sm:min-h-10 max-sm:px-3 text-xs text-red-400 hover:bg-red-500/10 disabled:opacity-50"
                   >
                     No asistió
                   </button>

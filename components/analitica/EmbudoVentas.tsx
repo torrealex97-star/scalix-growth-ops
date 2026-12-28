@@ -12,7 +12,17 @@ const FUGA: Record<Fuga, (n: string, pct: string) => string> = {
 }
 
 /** Barras a escala: el largo es la cifra. A la derecha, qué pasó con cada agenda; las cinco partes suman el total. */
-export function EmbudoVentas({ pasos, resultado: r }: { pasos: PasoEmbudo[]; resultado: ResultadoAgendas }) {
+export function EmbudoVentas({
+  pasos,
+  resultado: r,
+  titulo = 'Embudo comercial',
+  asistencia = 'Asistencia del equipo',
+}: {
+  pasos: PasoEmbudo[]
+  resultado: ResultadoAgendas
+  titulo?: string
+  asistencia?: string
+}) {
   const fuga = mayorFuga(r)
   const partes = [
     { nombre: 'Asistencias', n: r.asistidas, color: 'hsl(var(--brand-500))' },
@@ -28,7 +38,7 @@ export function EmbudoVentas({ pasos, resultado: r }: { pasos: PasoEmbudo[]; res
       <div className="grid lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
         <div className="p-5 sm:p-6">
           <h2 id="embudo-comercial" className="text-lg font-semibold text-foreground">
-            Embudo comercial
+            {titulo}
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
             {fuga ? FUGA[fuga.clave](formatNumber(fuga.n), formatPercent(fuga.pct, 0)) : 'De la agenda a la venta.'}
@@ -94,10 +104,9 @@ export function EmbudoVentas({ pasos, resultado: r }: { pasos: PasoEmbudo[]; res
           </ul>
           {r.pctAsistencia !== null && (
             <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-              Asistencia del equipo:{' '}
-              <span className="font-medium text-foreground">{formatPercent(r.pctAsistencia, 1)}</span>. Son{' '}
-              {formatNumber(r.asistidas)} de las {formatNumber(r.resueltas)} agendas en las que la persona vino o faltó,
-              sin canceladas ni sin marcar.
+              {asistencia}: <span className="font-medium text-foreground">{formatPercent(r.pctAsistencia, 1)}</span>.
+              Son {formatNumber(r.asistidas)} de las {formatNumber(r.resueltas)} agendas en las que la persona vino o
+              faltó, sin canceladas ni sin marcar.
             </p>
           )}
         </div>

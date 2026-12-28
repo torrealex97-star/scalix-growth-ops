@@ -62,9 +62,11 @@ import {
   Send,
 } from 'lucide-react'
 import {
+  ajustesDePersona,
   allowedPrefixesFor,
   departamentosComoZonas,
   ROLE_LABELS,
+  tienePanel,
   type AppRole,
   type Department,
 } from '@/lib/auth/permissions'
@@ -186,7 +188,7 @@ export const NAV_SECTIONS: NavSection[] = [
             label: 'Actividad',
             href: '/analitica/actividad',
             icon: PhoneCall,
-            roles: [...LEAD, 'setter', 'triager', 'cold_caller', 'cold_calling_manager'],
+            roles: [...LEAD, 'triager', 'cold_caller', 'cold_calling_manager'],
           },
           {
             label: 'KPI Diario',
@@ -618,16 +620,20 @@ export function makeNavFilter(
   const zones = allowedPrefixesFor(role, deptOverrides, pageOverrides, tambienCsm)
   const zonasDept = departamentosComoZonas(role, deptOverrides)
   const hasExplicitOverride = !!((pageOverrides && pageOverrides.length) || (zonasDept && zonasDept.length))
+  // Puesto con panel: lo suyo se decide por puesto y pantalla; lo añadido a la persona entra aunque no sea de su puesto.
+  const anadidas = ajustesDePersona(role, pageOverrides)?.anadidas ?? []
+  const conPanel = tienePanel(role) && !(zonasDept && zonasDept.length)
   const visible = (item: NavItem) => {
+    if (conPanel && anadidas.includes(item.href.split('?')[0])) return true
     const inZones =
       !zones || zones.length === 0 || zones.some((z) => item.href.startsWith(z) || z.startsWith(item.href))
-    if (hasExplicitOverride) return inZones
+    if (hasExplicitOverride && !conPanel) return inZones
     if (item.roles && !item.roles.includes(role) && !(tambienCsm && item.roles.includes('csm'))) return false
     return inZones
   }
   // Gestoría puede abrir Facturas y Export, pero no Gastos, que es a donde enlaza su grupo: al ocultarse el grupo se
   // perdían las dos (ficha C-17). Para ella, un grupo se ve si se ve alguna de sus pantallas.
-  if (role !== 'gestoria') return visible
+  if (role !== 'gestoria' && !conPanel) return visible
   return (item) => visible(item) || !!item.children?.some(visible)
 }
 
@@ -644,8 +650,31 @@ export function visibleNavItems(filter: (item: NavItem) => boolean): NavItem[] {
   return out
 }
 
+/** Nombre de una pantalla cuando sale suelta, sin el grupo que la explicaba. */
+const SUELTA: Record<string, string> = {
+  '/ventas/registro': 'Mis ventas',
+  '/marketing/afiliados/buscar': 'Búsqueda de colaboradores',
+  '/marketing/afiliados/afiliados': 'Colaboradoras',
+}
+
+/** En un puesto con panel, un grupo con una sola pantalla es esa pantalla; con varias, enlaza a la primera que ve. */
+function grupoDePanel(item: NavItem, visible: (item: NavItem) => boolean): NavItem {
+  const hijos = (item.children ?? []).filter(visible)
+  if (hijos.length === 1) return { ...hijos[0], label: SUELTA[hijos[0].href] ?? hijos[0].label }
+  if (hijos.length === 0 || hijos.some((h) => h.href === item.href)) return item
+  return { ...item, href: hijos[0].href }
+}
+
+/** ¿Sale esta ruta como pestaña? La misma regla que el menú: una pestaña no enseña lo que el menú esconde. */
+export function pestanaVisible(ruta: string, filtro: (item: NavItem) => boolean): boolean {
+  const entradas = NAV_SECTIONS.flatMap((s) => s.items.flatMap((i) => i.children ?? [i]))
+  const exacta = entradas.find((e) => e.href === ruta) ?? entradas.find((e) => e.href.split('?')[0] === ruta)
+  return exacta ? filtro(exacta) : true
+}
+
 /** Entrada del menú tal como la ve el rol: a gestoría, el grupo de facturas le enlaza a la primera que puede abrir. */
 export function navItemForRole(item: NavItem, role: AppRole, visible: (item: NavItem) => boolean): NavItem {
+  if (tienePanel(role) && item.children) return grupoDePanel(item, visible)
   if (role !== 'gestoria' || item.href !== GRUPO_GASTOS) return item
   const primera = item.children?.find(visible)
   if (!primera || primera.href === GRUPO_GASTOS) return item

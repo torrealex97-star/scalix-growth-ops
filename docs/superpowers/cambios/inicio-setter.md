@@ -1,0 +1,22 @@
+# Panel de setter
+
+Pedido: que la setter vea sus conversaciones, sus agendas y su dinero sin tener que buscarlos, y que desaparezca lo que
+no es suyo.
+
+![Antes y después](img/v-88-inicio-setter.png)
+
+![Móvil](img/v-89-inicio-setter-movil.png)
+
+Datos inventados.
+
+| Qué              | Antes                                                               | Ahora                                                                         |
+| ---------------- | ------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Inicio           | El del equipo: campañas, anuncios, eficiencia de marketing, ranking | Hoy, Cash Collected y comisión, sus agendas, conversaciones y la lista entera |
+| Agendas          | Un total                                                            | Cada persona con closer, resultado, nota del closer y lo cobrado              |
+| Conversaciones   | No salían                                                           | Por canal: aperturas, contestaron, con enlace y agendaron; y cómo empezaron   |
+| Menú             | Sin atribuir, embudo, ranking, cobros y reservas                    | Fuera. «Mis ventas» y «KPI Diario» sueltos                                    |
+| Pestañas         | Enseñaban pantallas que el menú escondía                            | La misma regla que el menú                                                    |
+| Añadir pantallas | La lista entera, congelada el día que se guardó                     | Solo la diferencia con su puesto                                              |
+| Bandeja          | «Sin nombre» hasta que había cita                                   | Nombre y, si está guardado, usuario de Instagram                              |
+
+Pendiente: pantallas de Mis ventas y Mis comisiones. Reglas de cálculo: `docs/METRICS.md` §5 quinquies.

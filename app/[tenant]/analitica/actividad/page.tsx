@@ -3,7 +3,7 @@
 import { Skeleton } from '@/components/ui/skeleton'
 
 import { useEffect, useMemo, useState } from 'react'
-import { useTenantId } from '@/lib/tenant-context'
+import { useSesion, useTenantId } from '@/lib/tenant-context'
 import { leerTodas } from '@/lib/supabase/paginate'
 import { metodoDePlan } from '@/lib/metrics/agregados'
 import { createClient } from '@/lib/supabase/client'
@@ -125,6 +125,13 @@ type MemberRow = {
 // ==================== PAGE ====================
 
 export default function ProspectingPage() {
+  const sesion = useSesion()
+  // La setter rellena y consulta su KPI; la comparación del equipo es de quien lo dirige.
+  if (sesion?.rol === 'setter' && !sesion.isSuperAdmin) return <KPIReportPanel />
+  return <ActividadEquipo />
+}
+
+function ActividadEquipo() {
   const tenantId = useTenantId()
   const [loadError, setLoadError] = useState(false)
   const [reportError, setReportError] = useState(false)

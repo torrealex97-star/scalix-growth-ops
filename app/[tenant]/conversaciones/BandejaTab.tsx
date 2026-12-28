@@ -45,15 +45,21 @@ type Fila = {
   last_message_at: string | null
   unread_count: number
   contact_id: string | null
-  contacts: { full_name: string | null } | { full_name: string | null }[] | null
+  contacts: Contacto | Contacto[] | null
 }
+type Contacto = { full_name: string | null; instagram: string | null }
 type Mensaje = { id: string; direction: string; author: string; body: string; sent_at: string }
 type Borrador = { id: string; texto: string }
 type Evento = { id: string; kind: string; data: Record<string, unknown> | null; created_at: string }
 type Nota = { id: string; texto: string; fijada: boolean; creadoEn: string; autor: string; tokens?: TokenNota[] }
 type Miembro = { id: string; nombre: string }
 
-const nombreDe = (c: Fila['contacts']) => (Array.isArray(c) ? c[0] : c)?.full_name ?? 'Sin nombre'
+const contactoDe = (c: Fila['contacts']) => (Array.isArray(c) ? c[0] : c)
+const usuarioDe = (c: Fila['contacts']) => {
+  const u = contactoDe(c)?.instagram?.trim().replace(/^@/, '')
+  return u ? `@${u}` : null
+}
+const nombreDe = (c: Fila['contacts']) => contactoDe(c)?.full_name?.trim() || usuarioDe(c) || 'Sin nombre'
 const TODOS = 'todas'
 const AUTOR: Record<string, string> = { lead: 'Lead', humano: 'Equipo', ia: 'IA', sistema: 'Sistema' }
 
@@ -141,7 +147,7 @@ export default function BandejaTab() {
     let q = sb
       .from('conversations')
       .select(
-        'id,channel,status,ai_mode,labels,last_inbound_at,last_message_at,unread_count,contact_id,contacts(full_name)'
+        'id,channel,status,ai_mode,labels,last_inbound_at,last_message_at,unread_count,contact_id,contacts(full_name,instagram)'
       )
       .eq('tenant_id', tenantId)
       .order('last_message_at', { ascending: false, nullsFirst: false })
@@ -156,8 +162,20 @@ export default function BandejaTab() {
       return
     }
     setErrorLista(false)
-    setLista((data ?? []) as unknown as Fila[])
-  }, [tenantId, estado, plataforma])
+    const filas = (data ?? []) as unknown as Fila[]
+    setLista(filas)
+    // Con quién habla la setter antes de que haya cita: la base de datos no le deja leer ese contacto entero.
+    const sinContacto = filas.filter((f) => f.contact_id && !contactoDe(f.contacts)).map((f) => f.id)
+    if (sinContacto.length === 0) return
+    const r = await fetch(`/api/${tenant}/evergreen/conversaciones/contactos`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ conversaciones: sinContacto }),
+    }).catch(() => null)
+    const nombres = r?.ok ? ((await r.json()) as { contactos: Record<string, Contacto> }).contactos : null
+    if (turno !== peticionLista.current || !nombres) return
+    setLista((prev) => prev?.map((f) => (nombres[f.id] ? { ...f, contacts: nombres[f.id] } : f)) ?? prev)
+  }, [tenant, tenantId, estado, plataforma])
 
   useEffect(() => {
     setLista(null)

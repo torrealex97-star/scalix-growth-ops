@@ -43,12 +43,13 @@ test('igual que el rol no se guarda; quitar o añadir una página sí', () => {
   assert.equal(overrideDesdeSeleccion('setter', [...porDefecto, '/crm/agendas']), null, 'un duplicado no es un cambio')
 
   const sinAgendas = porDefecto.filter((h) => h !== '/crm/agendas')
-  assert.deepEqual(overrideDesdeSeleccion('setter', sinAgendas), sinAgendas, 'quitar una página es un ajuste')
+  assert.deepEqual(overrideDesdeSeleccion('setter', sinAgendas), ['-/crm/agendas'], 'se guarda solo lo que se quita')
 
   const conFinanzas = [...porDefecto, '/finanzas/analitica/pnl']
-  assert.ok(
-    overrideDesdeSeleccion('setter', conFinanzas)?.includes('/finanzas/analitica/pnl'),
-    'añadir una página es un ajuste'
+  assert.deepEqual(
+    overrideDesdeSeleccion('setter', conFinanzas),
+    ['+/finanzas/analitica/pnl'],
+    'se guarda solo lo que se añade'
   )
 
   // Un rol de liderazgo arranca con todas: quitar una deja de ser «igual que el rol».

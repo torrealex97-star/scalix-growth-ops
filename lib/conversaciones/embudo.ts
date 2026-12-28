@@ -13,6 +13,7 @@
 // persona con dos conversaciones no cuenta dos veces.
 
 import { isCancelled, isRescheduled } from '@/lib/appointments/status'
+import { businessEndOfDay, businessStartOfDay } from '@/lib/dates/business'
 import { esReservaAbierta, VENTAS_QUE_CUENTAN } from '@/lib/metrics/agregados'
 import { normalizarOrigen, normalizarPublicacion, ORIGENES, type Origen } from './origen'
 
@@ -24,6 +25,8 @@ export type FilaConversacionE = {
   id: string
   contact_id: string | null
   created_at: string
+  /** Instagram, TikTok, chat de la web… */
+  channel?: string | null
   /** Etiquetas de la conversación; «cualificada» (puesta en GHL o en la bandeja) marca ese paso. */
   labels?: string[] | null
   /** Persona asignada a la conversación en la bandeja (si existe). */
@@ -173,6 +176,7 @@ export function calcularEmbudo(e: EntradaEmbudo): ResultadoEmbudo {
       })
   }
   const primerDia = [...dias.keys()][0]
+  const ultimoDia = [...dias.keys()].at(-1)
 
   const porConv = new Map<string, FilaMensajeE[]>()
   for (const m of e.mensajes) {
@@ -237,7 +241,7 @@ export function calcularEmbudo(e: EntradaEmbudo): ResultadoEmbudo {
     const inicio = primero && Date.parse(primero.sent_at) < Date.parse(c.created_at) ? primero.sent_at : c.created_at
     const diaInicio = diaMadrid(inicio)
     // Solo cuentan como «iniciadas» las nacidas en el periodo; las demás solo aportan actividad a la serie diaria.
-    if (!diaInicio || !primerDia || diaInicio < primerDia) continue
+    if (!diaInicio || !primerDia || !ultimoDia || diaInicio < primerDia || diaInicio > ultimoDia) continue
     const origen: Origen = origenDeclarado.get(c.id) ?? (primero?.direction === 'saliente' ? 'apertura' : 'privado')
     const clave = c.contact_id ?? `conv:${c.id}`
     const previa = personas.get(clave)
@@ -372,6 +376,40 @@ export function calcularEmbudo(e: EntradaEmbudo): ResultadoEmbudo {
       (a, b) => b.agendadas - a.agendadas || (b.conEnlace ?? 0) - (a.conEnlace ?? 0) || a.nombre.localeCompare(b.nombre)
     ),
   }
+}
+
+export type FilaCanalEmbudo = { canal: string; aperturas: number } & PasosEmbudo
+
+/** El mismo embudo por canal. `aperturas`: conversaciones en las que escribimos nosotros primero. */
+export function calcularPorCanal(e: EntradaEmbudo): FilaCanalEmbudo[] {
+  const canales = [...new Set(e.conversaciones.map((c) => c.channel || 'otro'))]
+  return canales
+    .map((canal) => {
+      const r = calcularEmbudo({
+        ...e,
+        conversaciones: e.conversaciones.filter((c) => (c.channel || 'otro') === canal),
+      })
+      return { canal, aperturas: r.porOrigen.find((o) => o.origen === 'apertura')?.iniciadas ?? 0, ...r.embudo }
+    })
+    .filter((f) => f.iniciadas > 0)
+    .sort((a, b) => b.iniciadas - a.iniciadas || a.canal.localeCompare(b.canal))
+}
+
+/** Periodo pedido: los últimos `dias` hasta ahora, o de `desde` a `hasta` (AAAA-MM-DD, Madrid). Como mucho, un año. */
+export function periodoEmbudo(
+  p: { dias?: string | null; desde?: string | null; hasta?: string | null },
+  ahora: Date
+): { dias: number; desde: Date; hasta: Date } {
+  const DIA = 86_400_000
+  const inicio = p.desde ? businessStartOfDay(p.desde) : null
+  if (!inicio) {
+    const dias = Math.min(Math.max(Number(p.dias) || 7, 1), 90)
+    return { dias, desde: new Date(ahora.getTime() - dias * DIA), hasta: ahora }
+  }
+  const fin = (p.hasta && businessEndOfDay(p.hasta)) || ahora
+  const hasta = fin > ahora ? ahora : fin
+  const dias = Math.min(Math.max(Math.round((hasta.getTime() - inicio.getTime()) / DIA + 0.5), 1), 366)
+  return { dias, desde: new Date(Math.max(inicio.getTime(), hasta.getTime() - 366 * DIA)), hasta }
 }
 
 /** % de `parte` sobre `base`; `null` si la base es 0 o falta (un hueco no es un 0 %). */

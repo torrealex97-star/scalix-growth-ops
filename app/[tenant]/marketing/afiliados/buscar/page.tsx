@@ -204,7 +204,9 @@ function SelectorEstado({
 export default function BuscarColaboracionesPage() {
   const tenant = useTenant()
   const sesion = useSesion()
-  const permitido = !!sesion?.rol && ROLES_PERMITIDOS.includes(sesion.rol)
+  const deMarketing = !!sesion?.rol && ROLES_PERMITIDOS.includes(sesion.rol)
+  // A quien se le ha añadido la pantalla en Usuarios la usa entera, salvo las cuentas de Apify, que gastan dinero.
+  const permitido = deMarketing || (!!sesion?.rol && sesion.rol !== 'affiliate')
   const puedeAlta = sesion?.rol === 'admin' || sesion?.rol === 'director'
 
   const [datos, setDatos] = useState<DatosListado | null>(null)
@@ -512,7 +514,7 @@ export default function BuscarColaboracionesPage() {
             etiqueta="Más opciones"
             className="h-9 w-9 border border-border bg-card"
             acciones={[
-              {
+              deMarketing && {
                 texto: `Cuentas de Apify (${cuentasActivas})`,
                 onClick: () => setCuentasAbierto(true),
                 disabled: !datos,
@@ -542,22 +544,26 @@ export default function BuscarColaboracionesPage() {
               Sin una cuenta activa no se pueden lanzar búsquedas. El pipeline vacío no significa que no haya
               colaboradores: significa que la fuente no está conectada.
             </p>
-            <div className="mt-2 flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={() => setCuentasAbierto(true)}
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
-              >
-                <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
-                Conectar cuenta de Apify
-              </button>
-              <Link
-                href={`/${tenant}/settings/integraciones`}
-                className="text-xs font-medium text-brand-300 underline underline-offset-4"
-              >
-                Abrir Configuración → Integraciones
-              </Link>
-            </div>
+            {deMarketing ? (
+              <div className="mt-2 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setCuentasAbierto(true)}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+                >
+                  <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                  Conectar cuenta de Apify
+                </button>
+                <Link
+                  href={`/${tenant}/settings/integraciones`}
+                  className="text-xs font-medium text-brand-300 underline underline-offset-4"
+                >
+                  Abrir Configuración → Integraciones
+                </Link>
+              </div>
+            ) : (
+              <p className="mt-2 text-muted-foreground">Pide a quien administra la cuenta que la conecte.</p>
+            )}
           </div>
         </div>
       )}
@@ -951,13 +957,15 @@ export default function BuscarColaboracionesPage() {
         onAltaColaborador={(alta) => (detalle ? darDeAltaColaborador(detalle, alta) : Promise.resolve(false))}
       />
 
-      <CuentasApifyPanel
-        tenant={tenant}
-        open={cuentasAbierto}
-        onOpenChange={setCuentasAbierto}
-        cuentas={cuentas}
-        onChanged={() => cargar(false)}
-      />
+      {deMarketing && (
+        <CuentasApifyPanel
+          tenant={tenant}
+          open={cuentasAbierto}
+          onOpenChange={setCuentasAbierto}
+          cuentas={cuentas}
+          onChanged={() => cargar(false)}
+        />
+      )}
     </div>
   )
 }
