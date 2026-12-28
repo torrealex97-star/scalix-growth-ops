@@ -66,6 +66,7 @@ import {
 } from '@/components/appointments/DesgloseAgendas'
 import { agendasUnicas, citasConCompra, fuenteDeAgenda } from '@/lib/metrics/resultado-agendas'
 import { isLeadership, type AppRole } from '@/lib/auth/permissions'
+import { MAX_REASIGNACION_MASIVA } from '@/lib/appointments/setter-masivo'
 import { sugerirSetter } from '@/lib/appointments/sugerir-setter'
 import { resolverScopeColaborador, contactIdsDeScope } from '@/lib/collaborators/scope'
 import { PeriodFilterBar } from '@/components/os/PeriodFilterBar'
@@ -1452,6 +1453,56 @@ export default function AppointmentsPage() {
   const reasignarSetterRef = useRef(reasignarSetter)
   reasignarSetterRef.current = reasignarSetter
 
+  // Asignación masiva de setter (solo liderazgo): casillas en la tabla + barra de acción. Se combina
+  // con el filtro «Sin setter asignado» para repartir de golpe las agendas que entraron sin atribución.
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
+  const [bulkSetterId, setBulkSetterId] = useState('')
+  const [bulkSaving, setBulkSaving] = useState(false)
+  // Solo cuentan las seleccionadas que siguen visibles: un filtro nuevo nunca asigna agendas ocultas.
+  const selectedVisible = useMemo(
+    () => filteredAppointments.filter((a) => selectedIds.has(a.id)).map((a) => a.id),
+    [filteredAppointments, selectedIds]
+  )
+
+  const toggleSelected = (id: string) =>
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+
+  const handleBulkAssign = async () => {
+    const setter = setters.find((s) => s.id === bulkSetterId)
+    if (!setter || selectedVisible.length === 0 || selectedVisible.length > MAX_REASIGNACION_MASIVA) return
+    setBulkSaving(true)
+    try {
+      const res = await fetch(`/api/${tenant}/evergreen/appointments/reassign-setter`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ appointmentIds: selectedVisible, setterId: setter.id }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok || data?.error) throw new Error(data?.error || 'No se pudo asignar el setter')
+      const hechas = new Set(selectedVisible)
+      const nuevo = { id: setter.id, full_name: setter.full_name }
+      setAppointments((prev) =>
+        prev.map((a) =>
+          hechas.has(a.id)
+            ? { ...a, setter_id: setter.id, setter: nuevo as unknown as AppointmentWithRelations['setter'] }
+            : a
+        )
+      )
+      toast.success(`${data.updated ?? hechas.size} agendas asignadas a ${setter.full_name}`)
+      setSelectedIds(new Set())
+      setBulkSetterId('')
+    } catch (err) {
+      toast.error('No se pudo asignar el setter', { description: err instanceof Error ? err.message : undefined })
+    } finally {
+      setBulkSaving(false)
+    }
+  }
+
   const handleSetterChanged = (id: string, setter: { id: string; full_name: string } | null) => {
     setAppointments((prev) =>
       prev.map((a) =>
@@ -2028,6 +2079,42 @@ export default function AppointmentsPage() {
             </p>
           )}
 
+          {canReasignarSetter && selectedVisible.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-brand-700/50 bg-brand-500/10 px-3 py-2">
+              <span className="text-sm text-foreground">
+                {selectedVisible.length}{' '}
+                {selectedVisible.length === 1 ? 'agenda seleccionada' : 'agendas seleccionadas'}
+              </span>
+              <Select value={bulkSetterId} onValueChange={setBulkSetterId}>
+                <SelectTrigger
+                  className="w-48 bg-card border-border"
+                  aria-label="Setter para las agendas seleccionadas"
+                >
+                  <SelectValue placeholder="Asignar a setter…" />
+                </SelectTrigger>
+                <SelectContent className="bg-card border-border">
+                  {setters.map((u) => (
+                    <SelectItem key={u.id} value={u.id}>
+                      {u.full_name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Button
+                onClick={handleBulkAssign}
+                disabled={bulkSaving || !bulkSetterId || selectedVisible.length > MAX_REASIGNACION_MASIVA}
+              >
+                {bulkSaving ? 'Asignando…' : 'Asignar'}
+              </Button>
+              <Button variant="ghost" onClick={() => setSelectedIds(new Set())} disabled={bulkSaving}>
+                Quitar selección
+              </Button>
+              {selectedVisible.length > MAX_REASIGNACION_MASIVA && (
+                <span className="text-xs text-amber-400/90">Máximo {MAX_REASIGNACION_MASIVA} por vez.</span>
+              )}
+            </div>
+          )}
+
           {/* Table */}
           {loading ? (
             <div className="space-y-3">
@@ -2056,6 +2143,29 @@ export default function AppointmentsPage() {
                 <TableHeader>
                   {table.getHeaderGroups().map((hg) => (
                     <TableRow key={hg.id} className="border-border hover:bg-transparent">
+                      {canReasignarSetter && (
+                        <TableHead className="w-8">
+                          <input
+                            type="checkbox"
+                            aria-label="Seleccionar todas las agendas visibles"
+                            className="accent-brand-500"
+                            checked={
+                              table.getRowModel().rows.length > 0 &&
+                              table.getRowModel().rows.every((r) => selectedIds.has(r.original.id))
+                            }
+                            onChange={(e) =>
+                              setSelectedIds((prev) => {
+                                const next = new Set(prev)
+                                for (const r of table.getRowModel().rows) {
+                                  if (e.target.checked) next.add(r.original.id)
+                                  else next.delete(r.original.id)
+                                }
+                                return next
+                              })
+                            }
+                          />
+                        </TableHead>
+                      )}
                       {hg.headers.map((h) => {
                         const canSort = h.column.getCanSort()
                         const sortDir = h.column.getIsSorted()
@@ -2088,7 +2198,7 @@ export default function AppointmentsPage() {
                 <TableBody>
                   {table.getRowModel().rows.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={columns.length} className="text-center py-12">
+                      <TableCell colSpan={columns.length + (canReasignarSetter ? 1 : 0)} className="text-center py-12">
                         <Calendar className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
                         <p className="text-muted-foreground">No se encontraron agendas</p>
                       </TableCell>
@@ -2103,6 +2213,17 @@ export default function AppointmentsPage() {
                           setSheetOpen(true)
                         }}
                       >
+                        {canReasignarSetter && (
+                          <TableCell className="w-8" onClick={(e) => e.stopPropagation()}>
+                            <input
+                              type="checkbox"
+                              aria-label="Seleccionar agenda"
+                              className="accent-brand-500"
+                              checked={selectedIds.has(row.original.id)}
+                              onChange={() => toggleSelected(row.original.id)}
+                            />
+                          </TableCell>
+                        )}
                         {row.getVisibleCells().map((cell) => (
                           <TableCell key={cell.id}>
                             {flexRender(cell.column.columnDef.cell, cell.getContext())}
