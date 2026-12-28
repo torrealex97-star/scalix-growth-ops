@@ -30,6 +30,7 @@ fallo que ya ocurrió. **Cuando el dueño corrija algo visual, se añade aquí e
 | El % entre dos etapas sale de dividir las dos cifras que se ven. Otra base se escribe al lado | «17 no es el 47 % de 138»                         |
 | Sin funciones nuevas salvo las que él pida                                                    | Que lo que hay funcione como lo mejor del mercado |
 | La IA no inventa: cada afirmación lleva de dónde sale                                         | Análisis de chats, formularios y llamadas         |
+| El inicio de un setter es solo suyo: sus agendas, asistencia, ventas y comisión, con nombres | «No está claro cuántas están asignadas a ella»    |
 
 ## 3. Color, letra y superficie
 

@@ -23,8 +23,14 @@ export default function AfiliadosLayout({ children }: { children: React.ReactNod
       match: '/marketing/afiliados/buscar',
     },
   ]
-  // El colaborador (rol affiliate) ve su ficha y campañas, no el buscador de prospección.
-  const tabs = sesion?.rol === 'affiliate' ? TABS.filter((t) => t.match !== '/marketing/afiliados/buscar') : TABS
+  // El colaborador (rol affiliate) ve su ficha y campañas, no el buscador de prospección. El setter, al revés: solo el
+  // buscador y el pipeline para captar; la gestión y las campañas llevan ganancias y comisiones.
+  const tabs =
+    sesion?.rol === 'affiliate'
+      ? TABS.filter((t) => t.match !== '/marketing/afiliados/buscar')
+      : sesion?.rol === 'setter'
+        ? TABS.filter((t) => t.match === '/marketing/afiliados/buscar')
+        : TABS
 
   return (
     <div className="p-6 space-y-6">

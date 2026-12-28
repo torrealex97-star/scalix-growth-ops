@@ -224,8 +224,8 @@ export default function MiDia({
           </div>
           <ul className="mt-2 divide-y divide-border/60 text-sm">
             {resumen.porMarcar.slice(0, 6).map((c) => (
-              <li key={c.id} className="flex items-center justify-between gap-3 py-1.5">
-                <span className="truncate text-foreground">{c.contacto ?? 'Sin nombre'}</span>
+              <li key={c.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-2">
+                <span className="min-w-0 truncate text-foreground max-sm:basis-full">{c.contacto ?? 'Sin nombre'}</span>
                 <span className="shrink-0 text-xs text-muted-foreground">
                   {fechaCorta(c.appointment_datetime)} · {hora(c.appointment_datetime)}
                 </span>
@@ -234,7 +234,7 @@ export default function MiDia({
                     type="button"
                     disabled={marcando === c.id}
                     onClick={() => marcar(c.id, 'show')}
-                    className="rounded border border-emerald-500/40 px-2 py-0.5 text-xs text-emerald-400 hover:bg-emerald-500/10 disabled:opacity-50"
+                    className="rounded border border-emerald-500/40 px-3 py-0.5 text-xs max-sm:min-h-10 text-emerald-400 hover:bg-emerald-500/10 disabled:opacity-50"
                   >
                     Asistió
                   </button>
@@ -242,7 +242,7 @@ export default function MiDia({
                     type="button"
                     disabled={marcando === c.id}
                     onClick={() => marcar(c.id, 'no_show')}
-                    className="rounded border border-red-500/40 px-2 py-0.5 text-xs text-red-400 hover:bg-red-500/10 disabled:opacity-50"
+                    className="rounded border border-red-500/40 px-3 py-0.5 text-xs max-sm:min-h-10 text-red-400 hover:bg-red-500/10 disabled:opacity-50"
                   >
                     No asistió
                   </button>

@@ -164,7 +164,9 @@ test('búsqueda de colaboraciones: normaliza perfiles, emails, seguidores y desc
 test('búsqueda de colaboraciones: rutas, webhook, pantalla y sin datos inventados', async () => {
   const ruta = await leer('app/api/[tenant]/evergreen/colaboraciones/buscar/route.ts')
   assert.match(ruta, /requireTenant/)
-  assert.match(ruta, /ROLES_PERMITIDOS = \['admin', 'director', 'manager', 'marketing'\]/)
+  // El setter capta (busca, añade, mueve el pipeline) pero no da de alta ni vincula colaboradoras.
+  assert.match(ruta, /ROLES_PERMITIDOS = \['admin', 'director', 'manager', 'marketing', 'setter'\]/)
+  assert.match(ruta, /auth\.role === 'setter' && \(body\.estado === 'ganado' \|\| body\.colaborador_id !== undefined\)/)
   assert.match(ruta, /\.eq\('tenant_id', auth\.tenantId\)/)
   assert.match(ruta, /reconciliarBusquedasColab/)
   assert.match(ruta, /validarBusquedaColaborador/)
