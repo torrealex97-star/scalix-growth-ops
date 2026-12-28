@@ -179,6 +179,7 @@ function DashboardEquipo() {
       created_at: string | null
       first_seen_at: string | null
       first_contact_at: string | null
+      lead_status: string | null
     }[]
   >([])
   const [attributions, setAttributions] = useState<AttributionRow[]>([])
@@ -281,7 +282,7 @@ function DashboardEquipo() {
             // reservation_completed_at + payment_plans(method): sin ellos una reserva abierta es
             // indistinguible de una venta y vuelve a contarse como facturación (MONEY D8, F03).
             .select(
-              'id, gross_amount, status, sale_date, closer_id, setter_id, affiliate_id, contact_id, product_id, reservation_completed_at, payment_plans(method)'
+              'id, gross_amount, status, sale_date, closer_id, setter_id, affiliate_id, contact_id, product_id, reservation_completed_at, payment_plans(method, number_of_payments)'
             )
             .eq('tenant_id', tenantId)
             .abortSignal(cancelar.signal)
@@ -309,7 +310,7 @@ function DashboardEquipo() {
         leerTodas(() =>
           supabase
             .from('contacts')
-            .select('id, email, phone, created_at, first_seen_at, first_contact_at')
+            .select('id, email, phone, created_at, first_seen_at, first_contact_at, lead_status')
             .eq('tenant_id', tenantId)
             .abortSignal(cancelar.signal)
             .order('id')
@@ -325,7 +326,9 @@ function DashboardEquipo() {
         leerTodas(() =>
           supabase
             .from('appointments')
-            .select('id, appointment_datetime, status, setter_id, closer_id, cold_caller_id, affiliate_id, contact_id')
+            .select(
+              'id, appointment_datetime, status, setter_id, closer_id, cold_caller_id, affiliate_id, contact_id, offered'
+            )
             .eq('tenant_id', tenantId)
             .abortSignal(cancelar.signal)
             .order('id')
@@ -400,6 +403,7 @@ function DashboardEquipo() {
           created_at: string | null
           first_seen_at: string | null
           first_contact_at: string | null
+          lead_status: string | null
         }[]) || []
       )
       setAttributions(attrRes.data || [])
@@ -1274,17 +1278,25 @@ function DashboardEquipo() {
             <div className={leadershipView ? 'grid gap-x-8 gap-y-4 sm:grid-cols-2' : 'space-y-4'}>
               {targets.slice(0, 4).map((t) => {
                 // Ventana móvil vigente (hoy/semana/mes…) sobre datos completos; ignora el filtro de periodo superior.
-                const current = targetCurrentValue(t, { sales, collections, appointments }, businessToday())
+                const current = targetCurrentValue(t, { sales, collections, appointments, contacts }, businessToday())
                 const goal = Number(t.target_value)
-                const pct = goal ? Math.min((current / goal) * 100, 100) : 0
-                const isMoney = ['revenue', 'cash_collected'].includes(t.metric_key)
-                const show = (n: number) => (isMoney ? fmt(n) : Math.round(n).toString())
+                const pct = current !== null && goal ? Math.min((current / goal) * 100, 100) : 0
+                const isMoney = ['revenue', 'cash_collected', 'aov'].includes(t.metric_key)
+                const isPct = [
+                  'conversion_rate',
+                  'offers_made_pct',
+                  'pif_rate',
+                  'cash_collection_ratio',
+                  'contact_rate',
+                  'booking_rate',
+                ].includes(t.metric_key)
+                const show = (n: number) => (isMoney ? fmt(n) : isPct ? `${Math.round(n)}%` : Math.round(n).toString())
                 return (
                   <div key={t.id}>
                     <div className="flex justify-between text-xs mb-1">
                       <span className="text-foreground truncate">{t.name}</span>
                       <span className="text-muted-foreground">
-                        {show(current)} / {show(goal)}
+                        {current === null ? '—' : show(current)} / {show(goal)}
                       </span>
                     </div>
                     <div className="h-2 bg-muted rounded-full overflow-hidden">
