@@ -16,7 +16,7 @@
 // su web; si la página define window.gopNoMeta = true, el Pixel no se carga.
 //   <script defer src=".../tracker.js" data-site="gop_pk_xxx" data-meta-pixel="1234567890"></script>
 // _fbp/_fbc: se leen de las cookies de Meta (o se arma _fbc desde el fbclid) y viajan con cada evento.
-export const TRACKER_JS_VERSION = '1.5.0'
+export const TRACKER_JS_VERSION = '1.6.0'
 
 export const TRACKER_JS = String.raw`
 (function () {
@@ -132,6 +132,9 @@ export const TRACKER_JS = String.raw`
   // ---- Pixel de Meta opt-in (deduplicado por event_id con la Conversions API) ----
   var PIXEL_ID = (script.getAttribute('data-meta-pixel') || '').trim()
   var META_EVENTS = { page_view: 'PageView', lead: 'Lead', appointment_booked: 'Schedule', purchase: 'Purchase' }
+  // data-meta-avisos="visitas": el Pixel solo recibe páginas vistas. En la página aún no se sabe quién encaja, y un
+  // Lead de cualquiera le enseñaría a Meta a traer a cualquiera.
+  var SOLO_VISITAS = script.getAttribute('data-meta-avisos') === 'visitas'
   var pixelReady = false
   if (/^[0-9]{8,20}$/.test(PIXEL_ID) && !window.gopNoMeta) {
     try {
@@ -157,7 +160,7 @@ export const TRACKER_JS = String.raw`
   }
   function mirrorToPixel(event, eventId) {
     var name = META_EVENTS[event]
-    if (!pixelReady || !name) return
+    if (!pixelReady || !name || (SOLO_VISITAS && name !== 'PageView')) return
     try {
       window.fbq('track', name, {}, { eventID: eventId })
     } catch (e) {

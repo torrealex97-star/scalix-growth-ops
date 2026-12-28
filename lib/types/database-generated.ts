@@ -1,4 +1,4 @@
-// GENERADO — no editar a mano. Fuente: OpenAPI de PostgREST (2026-12-22T17:02:47.048Z).
+// GENERADO — no editar a mano. Fuente: OpenAPI de PostgREST (2026-12-28T09:25:12.924Z).
 // Regenerar con: npm run tipos:bd  (y commitear). El test tests/esquema-tenant-invariante.test.mjs
 // comprueba que este artefacto sigue fresco respecto al esquema vivo.
 // Espejo exacto del esquema public de Supabase; los tipos de APP siguen en lib/types/database.ts.
@@ -647,7 +647,6 @@ export type EsquemaPublico = {
         needs_followup: boolean
         calendly_cleanup_pending: boolean | null
         calendly_cleanup_event_uuid: string | null
-        followup_at: string | null
         followup_stage: string | null
         last_contacted_at: string | null
         rescheduled_from_status: string | null
@@ -665,6 +664,7 @@ export type EsquemaPublico = {
         rescheduled_from_datetime: string | null
         rescheduled_at: string | null
         rescheduled_by: string | null
+        followup_at: string | null
       }
       Insert: {
         id: string | undefined
@@ -717,7 +717,6 @@ export type EsquemaPublico = {
         needs_followup: boolean | undefined
         calendly_cleanup_pending: boolean | null | undefined
         calendly_cleanup_event_uuid: string | null | undefined
-        followup_at: string | null | undefined
         followup_stage: string | null | undefined
         last_contacted_at: string | null | undefined
         rescheduled_from_status: string | null | undefined
@@ -735,6 +734,7 @@ export type EsquemaPublico = {
         rescheduled_from_datetime: string | null | undefined
         rescheduled_at: string | null | undefined
         rescheduled_by: string | null | undefined
+        followup_at: string | null | undefined
       }
       Update: {
         id: string | undefined
@@ -787,7 +787,6 @@ export type EsquemaPublico = {
         needs_followup: boolean | undefined
         calendly_cleanup_pending: boolean | undefined
         calendly_cleanup_event_uuid: string | undefined
-        followup_at: string | undefined
         followup_stage: string | undefined
         last_contacted_at: string | undefined
         rescheduled_from_status: string | undefined
@@ -805,6 +804,7 @@ export type EsquemaPublico = {
         rescheduled_from_datetime: string | undefined
         rescheduled_at: string | undefined
         rescheduled_by: string | undefined
+        followup_at: string | undefined
       }
     }
     AudienciaMiembros: {
@@ -2515,10 +2515,10 @@ export type EsquemaPublico = {
         testimonio_id: string | null
         sort_order: number | null
         price: number | string | null
+        tenant_id: string
         video_url: string | null
         video_thumbnail_url: string | null
         video_cuts: Json | null
-        tenant_id: string
       }
       Insert: {
         id: string | undefined
@@ -2541,10 +2541,10 @@ export type EsquemaPublico = {
         testimonio_id: string | null | undefined
         sort_order: number | null | undefined
         price: number | string | null | undefined
+        tenant_id: string
         video_url: string | null | undefined
         video_thumbnail_url: string | null | undefined
         video_cuts: Json | null | undefined
-        tenant_id: string
       }
       Update: {
         id: string | undefined
@@ -2567,10 +2567,10 @@ export type EsquemaPublico = {
         testimonio_id: string | undefined
         sort_order: number | undefined
         price: number | string | undefined
+        tenant_id: string | undefined
         video_url: string | undefined
         video_thumbnail_url: string | undefined
         video_cuts: Json | undefined
-        tenant_id: string | undefined
       }
     }
     ContractTemplates: {
@@ -7309,6 +7309,140 @@ export type EsquemaPublico = {
         payment_plan_id: string | undefined
         created_by: string | undefined
         created_at: string | undefined
+      }
+    }
+    StudentAccessOutbox: {
+      Row: {
+        id: string
+        tenant_id: string
+        event: string
+        contract_id: string | null
+        sale_id: string | null
+        contact_id: string | null
+        payload: Json
+        status: string
+        attempts: number
+        last_error: string | null
+        next_retry_at: string
+        sent_at: string | null
+        created_at: string
+        updated_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        event: string
+        contract_id: string | null | undefined
+        sale_id: string | null | undefined
+        contact_id: string | null | undefined
+        payload: Json
+        status: string | undefined
+        attempts: number | undefined
+        last_error: string | null | undefined
+        next_retry_at: string | undefined
+        sent_at: string | null | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        event: string | undefined
+        contract_id: string | undefined
+        sale_id: string | undefined
+        contact_id: string | undefined
+        payload: Json | undefined
+        status: string | undefined
+        attempts: number | undefined
+        last_error: string | undefined
+        next_retry_at: string | undefined
+        sent_at: string | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+    }
+    StudentAutoTouchLog: {
+      Row: {
+        id: string
+        tenant_id: string
+        formation_id: string
+        touch_key: string
+        status: string
+        attempts: number
+        last_error: string | null
+        claimed_at: string
+        sent_at: string | null
+        created_at: string
+        updated_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        formation_id: string
+        touch_key: string
+        status: string | undefined
+        attempts: number | undefined
+        last_error: string | null | undefined
+        claimed_at: string | undefined
+        sent_at: string | null | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        formation_id: string | undefined
+        touch_key: string | undefined
+        status: string | undefined
+        attempts: number | undefined
+        last_error: string | undefined
+        claimed_at: string | undefined
+        sent_at: string | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+    }
+    StudentAutoTouchOptouts: {
+      Row: {
+        tenant_id: string
+        formation_id: string
+        created_by: string | null
+        created_at: string
+      }
+      Insert: {
+        tenant_id: string
+        formation_id: string
+        created_by: string | null | undefined
+        created_at: string | undefined
+      }
+      Update: {
+        tenant_id: string | undefined
+        formation_id: string | undefined
+        created_by: string | undefined
+        created_at: string | undefined
+      }
+    }
+    StudentAutoTouchSettings: {
+      Row: {
+        tenant_id: string
+        enabled: boolean
+        updated_by: string | null
+        created_at: string
+        updated_at: string
+      }
+      Insert: {
+        tenant_id: string
+        enabled: boolean | undefined
+        updated_by: string | null | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        tenant_id: string | undefined
+        enabled: boolean | undefined
+        updated_by: string | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
       }
     }
     StudentFormationMilestones: {
