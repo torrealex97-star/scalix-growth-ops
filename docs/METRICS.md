@@ -116,7 +116,9 @@ del embudo, no la asistencia del equipo.
 - **Cash Collected:** `canonicalCash` sobre los cobros y pagos de sus ventas, con devoluciones restadas. En la lista, lo
   cobrado de esa venta hasta hoy. **% de cierre:** cierres entre asistencias; con más cierres que asistencias, sin dato.
 - **Comisión:** por fecha en que se generó, como en Comisiones. Anuladas fuera, negativas restan, D9 en lectura.
-- **Comisión futura:** cuotas por cobrar de las ventas del periodo; las vencidas suman, pero sin mes.
+- **Comisión futura:** cuotas por cobrar de las ventas del periodo; las vencidas suman, pero sin mes. El mes es el
+  de PAGO (el siguiente a la cuota), igual que en Comisiones.
+- **Comisiones, cliente a cliente:** `detallePersonal`; cada mes suma lo mismo que «Mes a mes».
 - **Conversaciones:** todas las de la subcuenta, no se asignan por persona. Apertura: el primer mensaje es nuestro. «Con
   enlace» reconoce los del guion, los personales (`utm_term`) y Calendly; sin guion y sin ninguno, «Sin dato».
 

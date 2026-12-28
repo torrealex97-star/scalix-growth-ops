@@ -46,10 +46,92 @@ const monthLabel = (key: string) => {
 const MAX_BARRAS = 6
 
 const PASOS = [
-  { clave: 'toApprove', nombre: 'Falta aprobar', nota: 'ya cobrada, en revisión', color: TONO.ambar },
-  { clave: 'readyToPay', nombre: 'Lista para pagar', nota: 'aprobada', color: TONO.marca },
-  { clave: 'paid', nombre: 'Ya pagado', nota: 'liquidado', color: TONO.tenue },
+  {
+    clave: 'toApprove',
+    nombre: 'Falta aprobar',
+    personal: 'Por aprobar',
+    nota: 'ya cobrada, en revisión',
+    color: TONO.ambar,
+  },
+  { clave: 'readyToPay', nombre: 'Lista para pagar', personal: 'Por pagar', nota: 'aprobada', color: TONO.marca },
+  { clave: 'paid', nombre: 'Ya pagado', personal: 'Pagada', nota: 'liquidado', color: TONO.tenue },
 ] as const
+
+/** La liquidación del mes en curso y lo previsto para el siguiente. */
+export function LoQueSePaga({
+  filas,
+  future,
+  futureError,
+  personal,
+  conPagado = false,
+}: {
+  /** Sin filtro de fechas: lo que se paga este mes se generó casi todo el anterior. */
+  filas: CommissionDashboardRow[]
+  future: FutureCommission[]
+  futureError: string | null
+  personal: boolean
+  /** La cifra grande incluye lo ya pagado: es lo que cobra en el mes, no lo que falta. */
+  conPagado?: boolean
+}) {
+  const settlement = commissionSettlementSummary(filas)
+  // Una cuota se paga el mes SIGUIENTE a su vencimiento (motor: getLiquidationMonth): la previsión del mes que
+  // viene son las que vencen ESTE mes y siguen sin cobrar. Impagos y exentas quedan fuera.
+  const nextProjected = previsionQueSePagaEn(future as FilaFutura[], nextMonthKey())
+  const currentObligation = settlement.toApprove + settlement.readyToPay
+  const enPasos = PASOS.reduce((t, p) => t + Math.max(settlement[p.clave], 0), 0)
+  return (
+    <section className="dashboard-card min-w-0 p-5" aria-labelledby="settlement-heading">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id="settlement-heading" className="text-sm font-semibold">
+          {personal ? 'Lo que cobras este mes' : 'Qué hay que pagar este mes'}
+        </h2>
+        <span className="text-xs text-muted-foreground">{monthLabel(settlement.current)}</span>
+      </div>
+      <p className="mt-2 text-3xl font-bold tracking-tight tabular-nums">
+        {sinDecimales(currentObligation + (conPagado ? settlement.paid : 0))}
+      </p>
+      <div className="mt-4 flex h-2.5 gap-1 overflow-hidden rounded-full bg-foreground/[0.07]" aria-hidden>
+        {enPasos > 0 &&
+          PASOS.filter((p) => settlement[p.clave] > 0).map((p) => (
+            <span
+              key={p.clave}
+              className="h-full"
+              style={{ width: `${(settlement[p.clave] / enPasos) * 100}%`, background: p.color }}
+            />
+          ))}
+      </div>
+      <dl className="mt-4 space-y-2.5 text-sm">
+        {PASOS.map((p) => (
+          <div key={p.clave} className="flex items-center gap-2">
+            <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: p.color }} aria-hidden />
+            <dt className="min-w-0 truncate">
+              {personal ? p.personal : p.nombre} <span className="text-muted-foreground">· {p.nota}</span>
+            </dt>
+            <dd className="ml-auto font-semibold tabular-nums">{formatCurrency(settlement[p.clave])}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="mt-4 border-t border-border pt-3 text-sm">
+        {futureError ? (
+          <p className="text-amber-400" role="alert">
+            No se ha podido calcular {monthLabel(settlement.next)}: no se han podido leer las cuotas por cobrar.
+          </p>
+        ) : (
+          <p className="flex flex-wrap items-baseline justify-between gap-x-3">
+            <span className="text-muted-foreground">Previsto para {monthLabel(settlement.next)}</span>
+            <span className="font-semibold tabular-nums">
+              {formatCurrency(settlement.nextCommitted + nextProjected)}
+            </span>
+            <span className="w-full text-xs text-muted-foreground">
+              {formatCurrency(settlement.nextCommitted)} ya generados · {formatCurrency(nextProjected)} si los clientes
+              pagan su cuota
+            </span>
+          </p>
+        )}
+      </div>
+    </section>
+  )
+}
 
 export function CommissionControlCenter({
   rows,
@@ -81,9 +163,6 @@ export function CommissionControlCenter({
   enlaces?: Record<string, EnlacePanel>
 }) {
   const settlement = commissionSettlementSummary(filasSinFecha)
-  // Una cuota se paga el mes SIGUIENTE a su vencimiento (motor: getLiquidationMonth): la previsión del mes que
-  // viene son las que vencen ESTE mes y siguen sin cobrar. Impagos y exentas quedan fuera.
-  const nextProjected = previsionQueSePagaEn(future as FilaFutura[], nextMonthKey())
   const team = completarConPersonasSinComisiones(buildTeamCommissionSummary(rows), restricted ? [] : personasSinFilas)
   // «A quién» reparte la cifra de «Qué hay que pagar este mes»: mismas filas, mismo mes de pago.
   const conPendiente = buildTeamCommissionSummary(
@@ -92,61 +171,11 @@ export function CommissionControlCenter({
     .filter((row) => row.outstanding > 0)
     .sort((a, b) => b.outstanding - a.outstanding)
   const maxPendiente = Math.max(...conPendiente.map((row) => row.outstanding), 0)
-  const currentObligation = settlement.toApprove + settlement.readyToPay
-
-  const enPasos = PASOS.reduce((t, p) => t + Math.max(settlement[p.clave], 0), 0)
 
   return (
     <div className="space-y-6" aria-busy={loading}>
       <div className={cn('grid gap-4', !restricted && !personal && 'lg:grid-cols-2')}>
-        <section className="dashboard-card min-w-0 p-5" aria-labelledby="settlement-heading">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 id="settlement-heading" className="text-sm font-semibold">
-              {personal ? 'Lo que cobras este mes' : 'Qué hay que pagar este mes'}
-            </h2>
-            <span className="text-xs text-muted-foreground">{monthLabel(settlement.current)}</span>
-          </div>
-          <p className="mt-2 text-3xl font-bold tracking-tight tabular-nums">{sinDecimales(currentObligation)}</p>
-          <div className="mt-4 flex h-2.5 gap-1 overflow-hidden rounded-full bg-foreground/[0.07]" aria-hidden>
-            {enPasos > 0 &&
-              PASOS.filter((p) => settlement[p.clave] > 0).map((p) => (
-                <span
-                  key={p.clave}
-                  className="h-full"
-                  style={{ width: `${(settlement[p.clave] / enPasos) * 100}%`, background: p.color }}
-                />
-              ))}
-          </div>
-          <dl className="mt-4 space-y-2.5 text-sm">
-            {PASOS.map((p) => (
-              <div key={p.clave} className="flex items-center gap-2">
-                <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: p.color }} aria-hidden />
-                <dt className="min-w-0 truncate">
-                  {p.nombre} <span className="text-muted-foreground">· {p.nota}</span>
-                </dt>
-                <dd className="ml-auto font-semibold tabular-nums">{formatCurrency(settlement[p.clave])}</dd>
-              </div>
-            ))}
-          </dl>
-          <div className="mt-4 border-t border-border pt-3 text-sm">
-            {futureError ? (
-              <p className="text-amber-400" role="alert">
-                No se ha podido calcular {monthLabel(settlement.next)}: no se han podido leer las cuotas por cobrar.
-              </p>
-            ) : (
-              <p className="flex flex-wrap items-baseline justify-between gap-x-3">
-                <span className="text-muted-foreground">Previsto para {monthLabel(settlement.next)}</span>
-                <span className="font-semibold tabular-nums">
-                  {formatCurrency(settlement.nextCommitted + nextProjected)}
-                </span>
-                <span className="w-full text-xs text-muted-foreground">
-                  {formatCurrency(settlement.nextCommitted)} ya generados · {formatCurrency(nextProjected)} si los
-                  clientes pagan su cuota
-                </span>
-              </p>
-            )}
-          </div>
-        </section>
+        <LoQueSePaga filas={filasSinFecha} future={future} futureError={futureError} personal={personal} />
 
         {!restricted && !personal && (
           <section className="dashboard-card min-w-0 p-5" aria-labelledby="quien-heading">

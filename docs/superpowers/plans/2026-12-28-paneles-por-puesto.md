@@ -79,9 +79,9 @@ Una fase, una rama, un PR. Cada una lleva imagen de antes y después aprobada an
   3. **Todas sus agendas:** persona, fecha, closer, resultado, nota del closer, cierre y cobrado. Filtro por estado; la fila
      abre la ficha.
   4. Por marcar y hoy, como ahora.
-- [ ] **Mis ventas:** persona, producto, fecha, closer, importe, cobrado y mi comisión. Sin filtros de equipo ni desglose
+- [x] **Mis ventas:** persona, producto, fecha, closer, importe, cobrado y mi comisión. Sin filtros de equipo ni desglose
       por origen.
-- [ ] **Mis comisiones:** solo lo suyo, sin filtro por tipo ni enlaces repetidos.
+- [x] **Mis comisiones:** solo lo suyo, sin filtro por tipo ni enlaces repetidos.
 
 **Hecho cuando:** una setter con lista antigua ve el panel nuevo; sus cifras cuadran con Agendas, Ventas y Comisiones; no
 llega ninguna fila de otra persona ni de otra subcuenta.

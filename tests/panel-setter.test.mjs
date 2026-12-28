@@ -11,6 +11,8 @@ import {
   dineroDelPeriodo,
   filasDeAgendas,
 } from '../lib/dashboard/setter.ts'
+import { detallePersonal } from '../lib/commissions/detalle-personal.ts'
+import { construirResumenMensual } from '../lib/commissions/mensual.ts'
 import { calcularPorCanal, periodoEmbudo } from '../lib/conversaciones/embudo.ts'
 
 const entra = (ov, ruta) => isAllowedLocation(allowedPrefixesFor('setter', null, ov), ruta)
@@ -246,6 +248,73 @@ test('comisión futura: solo la suya, de las ventas del periodo, y el impago sin
       'yo',
       new Set(['s1'])
     ),
-    { total: 70, meses: [{ mes: '2027-01', importe: 50 }] }
+    { total: 70, meses: [{ mes: '2027-02', importe: 50 }] }
   )
+})
+
+test('comisiones cliente a cliente: cada mes suma lo mismo que «Mes a mes»', () => {
+  const fila = (id, status, importe, pago, extra = {}) => ({
+    id,
+    sale_id: `s${id}`,
+    collection_id: `c${id}`,
+    user_id: 'yo',
+    participant_type: 'setter',
+    percent: 5,
+    base_amount: importe * 20,
+    commission_amount: importe,
+    direction: 'positive',
+    status,
+    liquidation_month: pago,
+    created_at: '2026-12-10T10:00:00Z',
+    sales: { contacts: { full_name: `Cliente ${id}` } },
+    collections: { collected_at: '2026-12-10T10:00:00Z' },
+    ...extra,
+  })
+  const cuota = (id, amount, dueDate, estado = 'pending', extra = {}) => ({
+    installmentId: id,
+    saleId: 's1',
+    contact: 'Cliente 1',
+    userId: 'yo',
+    userName: 'Yo',
+    participantType: 'setter',
+    base: amount * 20,
+    percent: 5,
+    amount,
+    dueDate,
+    estado,
+    source: 'installment',
+    tipo: 'recurrente',
+    ...extra,
+  })
+  const filas = [
+    fila('1', 'pending', 50, '2027-01-01'),
+    fila('2', 'approved', 90, '2027-01-01'),
+    fila('3', 'approved', 15, '2027-01-01', { direction: 'negative' }),
+    fila('4', 'liquidated', 65, '2026-12-01'),
+    fila('5', 'cancelled', 999, '2027-01-01'),
+  ]
+  const futuras = [
+    cuota('f1', 35, '2027-01-02'),
+    cuota('f2', 35, '2026-12-01', 'overdue'),
+    cuota('f3', 0, '2027-01-02', 'pending', { exento: true }),
+  ]
+  const detalle = detallePersonal(filas, futuras)
+  assert.equal(detalle.length, 6, 'ni la cancelada ni la exenta salen')
+  for (const m of construirResumenMensual(filas, futuras, filas, new Date('2026-12-28T10:00:00Z'))) {
+    const suma = detalle.filter((f) => f.mes === m.month).reduce((t, f) => t + f.importe, 0)
+    assert.equal(suma, m.total, m.month)
+  }
+  const de = (estado) => detalle.filter((f) => f.estado === estado)
+  assert.equal(de('impago')[0].mes, null, 'un impago no tiene mes hasta que pague')
+  assert.equal(de('descuento')[0].importe, -15)
+  assert.equal(de('futura')[0].mes, '2027-02', 'se cobra el mes siguiente a que pague el cliente')
+})
+
+test('Mis ventas y Mis comisiones: la setter solo pide y ve lo suyo', () => {
+  const ventas = readFileSync('app/[tenant]/ventas/registro/page.tsx', 'utf8')
+  assert.match(ventas, /rol === 'setter' \? ventas\.eq\('setter_id', sesion\.userId\)/)
+  assert.match(ventas, /\.eq\('user_id', miId\)/)
+  assert.match(ventas, /!esColab && !esSetter && salesByChannel/)
+  const suya = readFileSync('components/commissions/MisComisiones.tsx', 'utf8')
+  assert.doesNotMatch(suya, /userName|participantType|link_templates|Todo el equipo/)
 })

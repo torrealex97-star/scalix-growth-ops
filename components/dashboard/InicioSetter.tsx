@@ -18,6 +18,7 @@ import {
 } from '@/components/cobros/tabla'
 import MiDia from '@/components/dashboard/MiDia'
 import { EmpiezaAqui } from '@/components/formacion/EmpiezaAqui'
+import { TuComision } from '@/components/commissions/TuComision'
 import { ConnectedFunnel } from '@/components/os/ConnectedFunnel'
 import { DailyQuoteWidget } from '@/components/os/DailyQuoteWidget'
 import { KaizenWidget } from '@/components/os/KaizenWidget'
@@ -25,7 +26,7 @@ import { PeriodFilterBar } from '@/components/os/PeriodFilterBar'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { RESULTADO_LABELS, type Resultado } from '@/lib/agenda/marcado'
-import { cuentaComoVenta, financialTrend, monthLabel, pctDelta, type SaleRow } from '@/lib/analytics'
+import { cuentaComoVenta, financialTrend, pctDelta, type SaleRow } from '@/lib/analytics'
 import type { StripePaymentRow } from '@/lib/canonical/cash'
 import { interpretarRespuestaFuturas, type FilaFutura } from '@/lib/commissions/future-response'
 import type { FilaCanalEmbudo, FilaOrigenEmbudo } from '@/lib/conversaciones/embudo'
@@ -421,11 +422,6 @@ function TuDinero({
   comision: ReturnType<typeof comisionPorEstado>
   futura: ReturnType<typeof comisionFutura> | null | undefined
 }) {
-  const partes = [
-    { nombre: 'Pagada', n: comision.pagada, color: TONO.verde },
-    { nombre: 'Por pagar', n: comision.porPagar, color: TONO.marca },
-    { nombre: 'Por aprobar', n: comision.porAprobar, color: TONO.tenue },
-  ]
   const resto = [
     { nombre: 'Cierres', valor: formatNumber(ahora.cierres), ahora: ahora.cierres, antes: antes?.cierres },
     { nombre: 'Facturación', valor: sinDecimales(ahora.vendido), ahora: ahora.vendido, antes: antes?.vendido },
@@ -455,45 +451,7 @@ function TuDinero({
         </dl>
       </div>
       <div className="border-t border-border p-5 sm:p-6 lg:border-l lg:border-t-0">
-        <h2 className="text-sm text-muted-foreground">Tu comisión</h2>
-        <p className="mt-1 text-3xl font-semibold tabular-nums text-foreground">{sinDecimales(comision.total)}</p>
-        <div className="mt-3 flex h-1.5 gap-0.5 overflow-hidden rounded-full bg-foreground/10" aria-hidden>
-          {partes
-            .filter((p) => p.n > 0)
-            .map((p) => (
-              <span key={p.nombre} style={{ flexGrow: p.n, flexBasis: 0, background: p.color }} />
-            ))}
-        </div>
-        <dl className="mt-3 space-y-1.5 text-sm">
-          {partes.map((p) => (
-            <div key={p.nombre} className="flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full" style={{ background: p.color }} aria-hidden />
-              <dt className="flex-1 text-muted-foreground">{p.nombre}</dt>
-              <dd className="tabular-nums text-foreground">{sinDecimales(p.n)}</dd>
-            </div>
-          ))}
-        </dl>
-        <div className="mt-4 border-t border-border pt-4 text-sm">
-          <div className="flex items-baseline justify-between gap-2">
-            <h3 className="font-medium text-foreground">Comisión futura</h3>
-            <span className="font-semibold tabular-nums text-foreground">
-              {futura === undefined ? '…' : futura === null ? 'No se pudo leer' : sinDecimales(futura.total)}
-            </span>
-          </div>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Cuando se cobren las cuotas que faltan de estas ventas.
-          </p>
-          {!!futura?.meses.length && (
-            <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
-              {futura.meses.map((m) => (
-                <li key={m.mes}>
-                  <span className="text-muted-foreground">{monthLabel(m.mes)}</span>{' '}
-                  <span className="tabular-nums text-foreground">{sinDecimales(m.importe)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+        <TuComision comision={comision} futura={futura} />
       </div>
     </section>
   )

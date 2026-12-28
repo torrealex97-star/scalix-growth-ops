@@ -6,6 +6,7 @@
 import { isAttended, isCancelled, isNoShow, isRescheduled } from '@/lib/appointments/status'
 import { canonicalCash, serieCanonicaCash, type StripePaymentRow } from '@/lib/canonical/cash'
 import type { FilaFutura } from '@/lib/commissions/future-response'
+import { mesDePago } from '@/lib/commissions/mensual'
 import { businessToday } from '@/lib/dates/business'
 import { inPeriod, type PeriodRange } from '@/lib/filters/period'
 import { promedioPrimerPago } from '@/lib/finance/nuevo-vs-recurrente'
@@ -110,14 +111,14 @@ export function dineroDelPeriodo(
   }
 }
 
-/** Comisión de las cuotas que faltan por cobrar de las ventas del periodo, y su reparto por mes. Solo SUS filas. */
+/** Comisión de las cuotas que faltan por cobrar de las ventas del periodo, y en qué mes se le paga (el siguiente). Solo SUS filas. */
 export function comisionFutura(filas: readonly FilaFutura[], userId: string, ventas: ReadonlySet<string>) {
   const suyas = filas.filter((f) => f.userId === userId && ventas.has(f.saleId))
   const meses = new Map<string, number>()
   for (const f of suyas) {
     // La vencida sin cobrar es un impago: suma en lo esperado, pero no se le pone mes.
     if (f.estado === 'overdue' || !f.dueDate) continue
-    const mes = f.dueDate.slice(0, 7)
+    const mes = mesDePago(f.dueDate)
     meses.set(mes, (meses.get(mes) ?? 0) + Number(f.amount))
   }
   return {
