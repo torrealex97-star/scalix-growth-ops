@@ -96,31 +96,38 @@ test('setter y colaboradora quedan fuera de la página y de la API', () => {
 // admin, dirección y superadmin, con el rol acotado a la subcuenta.
 test('RLS: fathom_match_review solo la leen admin, dirección y superadmin', () => {
   const sql = sinComentariosSql(read(MIGRACION_RLS))
-  assert.match(
-    sql,
-    /DROP POLICY IF EXISTS fathom_review_select_team ON public\.fathom_match_review/i,
-    'no se retira la policy de lectura anterior'
-  )
-  const select = sentencia(sql, 'CREATE POLICY fathom_review_select_team')
-  assert.ok(select, 'falta la nueva policy de lectura')
-  assert.match(select, /ON public\.fathom_match_review\s+FOR SELECT TO authenticated/i)
-  assert.match(select, /rol_en_tenant\(tenant_id\) IN \('admin', 'director'\)/, 'no se limita por rol efectivo')
-  assert.match(select, /is_super_admin\(\)/, 'no se permite al superadmin')
-  assert.match(select, /tenant_id IN \(SELECT public\.auth_tenant_ids\(\)\)/, 'no se acota por subcuenta')
-  assert.doesNotMatch(select, /get_my_role\(\)\s+IS NOT NULL/i, 'la policy vuelve a aceptar a cualquier miembro')
-  assert.doesNotMatch(select, /is_admin_or_director\(\)/i, 'la policy usa el rol global sin acotar')
+  const acotado = (bloque, nombre) => {
+    assert.ok(bloque, `falta ${nombre}`)
+    assert.match(bloque, /is_super_admin\(\)/, `${nombre} no permite al superadmin`)
+    assert.match(bloque, /tenant_id IN \(SELECT public\.auth_tenant_ids\(\)\)/, `${nombre} no acota por subcuenta`)
+    assert.match(
+      bloque,
+      /rol_en_tenant\(tenant_id\) IN \('admin', 'director'\)/,
+      `${nombre} no limita por rol efectivo`
+    )
+    assert.doesNotMatch(bloque, /get_my_role\(\)\s+IS NOT NULL/i, `${nombre} acepta a cualquier miembro`)
+    assert.doesNotMatch(bloque, /is_admin_or_director\(\)/i, `${nombre} usa el rol global sin acotar`)
+  }
 
-  // La policy FOR ALL de escritura también concedía SELECT; queda acotada igual.
+  for (const policy of ['fathom_review_select_team', 'fathom_review_admin_write']) {
+    assert.match(
+      sql,
+      new RegExp(`DROP POLICY IF EXISTS ${policy} ON public\\.fathom_match_review`, 'i'),
+      `se queda ${policy}`
+    )
+  }
+
+  const select = sentencia(sql, 'CREATE POLICY fathom_review_select_team')
+  assert.match(select, /ON public\.fathom_match_review\s+FOR SELECT TO authenticated/i)
+  acotado(select, 'la lectura')
+
+  // La policy FOR ALL de escritura también concedía SELECT; se acota entera: USING y WITH CHECK.
   const admin = sentencia(sql, 'CREATE POLICY fathom_review_admin_write')
-  assert.ok(admin, 'falta la policy de escritura')
   assert.match(admin, /FOR ALL TO authenticated/i)
-  assert.match(
-    admin,
-    /rol_en_tenant\(tenant_id\) IN \('admin', 'director'\)/,
-    'la escritura no se acota por rol efectivo'
-  )
-  assert.match(admin, /WITH CHECK[\s\S]*rol_en_tenant\(tenant_id\) IN \('admin', 'director'\)/)
-  assert.doesNotMatch(admin, /is_admin_or_director\(\)/i, 'la escritura usa el rol global sin acotar')
+  const corte = admin.search(/WITH CHECK/i)
+  assert.ok(corte > 0, 'la policy de escritura no tiene WITH CHECK')
+  acotado(admin.slice(0, corte), 'el USING de escritura')
+  acotado(admin.slice(corte), 'el WITH CHECK de escritura')
 
   // Setter y colaboradora no aparecen como roles permitidos, y el aislamiento por subcuenta se queda.
   assert.doesNotMatch(sql, /'setter'|'affiliate'|'manager'/)
