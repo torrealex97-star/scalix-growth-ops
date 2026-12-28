@@ -152,7 +152,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       .select('id, status')
       .eq('slug', tenant)
       .eq('status', 'active')
-      .single()
+      .maybeSingle()
 
     // Un fallo de lectura NO es «secreto incorrecto»: con 401 GHL no reintenta y la entrega se pierde.
     if (tenantErr) {
