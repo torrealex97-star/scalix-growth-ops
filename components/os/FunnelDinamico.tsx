@@ -77,14 +77,10 @@ export function FunnelDinamico({ tenant, operativo, loading, rango, opcion }: Pr
   const etapasTodos = useMemo(() => {
     // No linked cohort: period activity does not establish conversion.
     return [
-      { label: 'Leads', value: operativo.leads, conversion: null as number | null },
-      { label: 'Agendas', value: operativo.agendas, conversion: null },
-      {
-        label: 'Asistencias',
-        value: operativo.asistencias,
-        conversion: null,
-      },
-      { label: 'Cierres', value: operativo.cierres, conversion: null },
+      { label: 'Leads', value: operativo.leads },
+      { label: 'Agendas', value: operativo.agendas },
+      { label: 'Asistencias', value: operativo.asistencias },
+      { label: 'Cierres', value: operativo.cierres },
     ]
   }, [operativo])
 

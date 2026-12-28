@@ -110,14 +110,14 @@ quién era la persona ni si encajaba, y usaba otro `event_id`, así que duplicab
 
 | Evento             | Fuente                                                          | Notas                                                                  |
 | ------------------ | --------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `lead`             | Typeform, formularios de la app, Calendly y otras herramientas  | uno por persona (`lib/conversiones/leads.ts`)                          |
+| `lead`             | Typeform, formularios de la app, Calendly, otras herramientas y contactos del CRM sin formulario | uno por persona (`lib/conversiones/leads.ts` + contactos) |
 | `agenda`           | `appointments` creada y no cancelada                            | se excluyen las pruebas (utm `xxxxx`)                                  |
 | `asistencia`       | `appointments.status = 'show'`                                  | la marca el closer                                                     |
 | `venta`            | **primer** cobro confirmado (`collections`) de una venta activa | valor = lo cobrado bruto, en moneda base; una reserva abierta no envía |
 | `lead_cualificado` | el mismo envío que `lead`, si la persona encaja                 | respuestas guardadas en la ficha del contacto                          |
 | `oferta`           | **sin fuente**                                                  | nadie la marca en la app                                               |
 
-Los contactos de prueba (atribución `xxxxx`) nunca se envían. El barrido solo mira los últimos 7 días.
+Los contactos de prueba (atribución `xxxxx`) nunca se envían. El barrido solo mira los últimos 7 días. Cuando `CONVERSIONES_ACTIVAS` está encendido, es el único emisor hacia Meta: la ingesta del píxel deja de mandar Lead/Schedule a la CAPI y el Pixel del navegador solo refleja `PageView`, para que Meta y el CRM cuenten los mismos leads y citas.
 
 ## Varios píxeles o cuentas
 

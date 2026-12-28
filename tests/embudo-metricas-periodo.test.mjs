@@ -13,7 +13,8 @@ test('la analítica del embudo calcula los % del periodo con numerador y denomin
   assert.doesNotMatch(page, /liveSalesCalls \/ metrics\.bookedSalesCalls/)
   assert.doesNotMatch(page, /pct\((liveSC|closes|metrics\.closes|metrics\.liveSalesCalls),/)
 
-  assert.match(page, /metrics\.offers \/ metrics\.liveSalesCalls/)
+  // El porcentaje de caída entre Oferta y Asistencias sale de sus valores (ofertas / asistencias).
+  assert.match(readFileSync('components/os/ConnectedFunnel.tsx', 'utf8'), /previa\.value - actual\.value/)
   assert.doesNotMatch(page, /<ConnectedFunnel[\s\S]{0,120}activityOnly/)
 
   // Tres cierres, en el orden aprobado: asistidas, agendas y ofertas.
@@ -39,6 +40,17 @@ test('«Qué responde la gente» respeta el rango de fechas y la persona del fil
   // Lee también la cualificación ya fusionada y agrupa el resto para que los % sumen 100%.
   assert.match(panel, /qualification: r\.qualification \?\? null/)
   assert.match(panel, /Otros \(\$\{resto\.length\} opciones\)/)
+})
+
+test('el embudo conectado muestra siempre el % de caída entre etapas, también en actividad del periodo', () => {
+  const comp = readFileSync('components/os/ConnectedFunnel.tsx', 'utf8')
+  // La caída sale de los valores visibles; no depende de `activityOnly` ni de una conversión externa.
+  assert.match(comp, /const caida = \(i: number\)/)
+  assert.match(comp, /previa\.value - actual\.value/)
+  assert.match(comp, /\{caida\(i\)\} caída/)
+  assert.match(comp, /text-3xs[^>]*>caída</)
+  assert.ok(!/activityOnly \|\| s\.conversion/.test(comp), 'la caída no se oculta en actividad del periodo')
+  assert.ok(!/conversion\?:/.test(comp), 'las etapas ya no necesitan conversión externa')
 })
 
 test('los KPIs de contacto y agenda comparan el mismo equipo: el filtro de persona va en los dos periodos', () => {

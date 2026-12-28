@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { ACTIVE_SALE_STATUSES } from '@/lib/analytics'
+import { ACTIVE_SALE_STATUSES, leadDate } from '@/lib/analytics'
 import { MONEDA_BASE } from '@/lib/finance/fx'
 import { getTenantConfig } from '@/lib/config'
 import { EVENTOS_INTERNOS_LISTA, idEventoConversion, type EventoInterno, type Plataforma } from './catalogo'
@@ -27,7 +27,7 @@ import { leerTodas } from '@/lib/supabase/paginate'
 // cambia su cita sigue siendo una persona. La venta va por su primer cobro: una segunda compra sí es otra venta.
 //
 // FUENTES (solo las que tienen un dato fiable):
-//   lead         quien deja sus datos en cualquier formulario conectado (./leads.ts)
+//   lead         quien deja sus datos en cualquier formulario conectado (./leads.ts) o contacto del CRM sin formulario
 //   lead_cualificado  el mismo, si la persona encaja (respuestas guardadas en la ficha: ./perfil.ts)
 //   agenda       cita creada y no cancelada
 //   asistencia   cita con status «show» (marcada por el closer)
@@ -158,6 +158,28 @@ export async function leerCandidatos(
         ocurrioEn: l.en,
         canonicalEventId: l.canonicalEventId,
       })
+  }
+  // El CRM es la fuente de verdad: un contacto del periodo que no dejó formulario ni reserva también es un lead.
+  // Si falló la lectura anterior no se inventan leads por contacto (podría duplicar los que sí existen).
+  if (!errorLeads) {
+    const contactos = await leerTodas(() =>
+      sb
+        .from('contacts')
+        .select('id, created_at, first_seen_at, first_contact_at')
+        .eq('tenant_id', tenantId)
+        .or(`created_at.gte.${desdeIso},first_seen_at.gte.${desdeIso},first_contact_at.gte.${desdeIso}`)
+        .order('id')
+    )
+    if (contactos.error) huecos.push(`contactos (leads): ${contactos.error.message}`)
+    const conLead = new Set(leads.map((l) => l.contactId))
+    for (const c of contactos.data ?? []) {
+      const contactId = String(c.id)
+      if (conLead.has(contactId)) continue
+      const en = new Date(leadDate(c))
+      if (!Number.isFinite(en.getTime())) continue
+      for (const evento of ['lead', 'lead_cualificado'] as const)
+        anotar({ evento, clave: contactId, contactId, ocurrioEn: en, canonicalEventId: null })
+    }
   }
 
   // agenda y asistencia: citas
