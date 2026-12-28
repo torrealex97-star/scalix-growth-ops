@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
-import { requireTenant } from '@/lib/auth/requireTenant'
+import { requirePantalla } from '@/lib/auth/requirePantalla'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { limitar } from '@/lib/security/rate-limit'
 import { generarPieza, guardarGuion, leerGuion } from '@/lib/launch/generar-pieza'
@@ -29,7 +29,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 // GET ?launch=<uuid> → piezas de ese lanzamiento (calendario de nutrición + descargables).
 export async function GET(req: NextRequest, { params }: { params: Promise<{ tenant: string }> }) {
   const { tenant } = await params
-  const auth = await requireTenant(tenant)
+  const auth = await requirePantalla(tenant, '/lanzamiento')
   if ('error' in auth) return auth.error
   const launch = req.nextUrl.searchParams.get('launch') ?? ''
   if (!UUID.test(launch)) return NextResponse.json({ error: 'Falta el lanzamiento' }, { status: 400 })
@@ -49,7 +49,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
 // POST { accion: 'crear'|'editar'|'borrar'|'copiar', ... } — solo admin/director.
 export async function POST(req: NextRequest, { params }: { params: Promise<{ tenant: string }> }) {
   const { tenant } = await params
-  const auth = await requireTenant(tenant)
+  const auth = await requirePantalla(tenant, '/lanzamiento')
   if ('error' in auth) return auth.error
   if (!puedeGestionarLanzamiento(auth)) {
     return NextResponse.json({ error: 'Solo admin o director pueden editar el contenido' }, { status: 403 })

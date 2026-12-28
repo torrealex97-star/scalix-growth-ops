@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { requirePantalla } from '@/lib/auth/requirePantalla'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { findMeetingById, meetingSummary, meetingTranscript } from '@/lib/fathom/meetings'
@@ -66,7 +67,7 @@ function serviceClient() {
 // ver qué llamadas están sin atribuir no es una decisión, es información de trabajo.
 export async function GET(req: NextRequest, { params }: { params: Promise<{ tenant: string }> }) {
   const { tenant } = await params
-  const session = await requireTenant(tenant)
+  const session = await requirePantalla(tenant, '/crm/fathom-revision')
   if ('error' in session) return session.error
 
   const statusParam = new URL(req.url).searchParams.get('status') || 'pendiente'

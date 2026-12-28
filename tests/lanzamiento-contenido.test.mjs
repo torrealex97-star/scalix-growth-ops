@@ -90,7 +90,7 @@ test('migración y API: RLS por tenant y escritura solo admin/director', () => {
   assert.match(sql, /AS RESTRICTIVE/)
   const api = readFileSync('app/api/[tenant]/evergreen/lanzamiento/contenido/route.ts', 'utf8')
   assert.match(api, /if \(!puedeGestionarLanzamiento\(auth\)\)/)
-  assert.match(api, /requireTenant/)
+  assert.match(api, /requirePantalla\(tenant, '\/lanzamiento'\)/)
 })
 
 test('la pantalla solo ofrece edición a quien puede guardar y descarta respuestas viejas', () => {

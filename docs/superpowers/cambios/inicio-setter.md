@@ -65,3 +65,14 @@ inicio, que es el aprobado, y se conserva de aquel:
 
 La setter no recibe el titular ni el consumo de las cuentas de Apify. Si se le quita la pantalla en Usuarios, la API
 también se le cierra.
+
+## El servidor también lo cierra
+
+Quitar la pantalla no bastaba: algunas rutas leen con permisos de servidor y mandaban a la setter datos de toda la cuenta.
+
+| Dato                                                      | Antes                      | Ahora                |
+| --------------------------------------------------------- | -------------------------- | -------------------- |
+| Cobros por persona                                        | La cartera entera          | Solo sus ventas      |
+| Pagos por registrar (bandeja y campana)                   | Los de toda la cuenta      | No los recibe        |
+| Notas de cobro, documentos y contratos de una venta       | Cualquiera, con su enlace  | Solo de sus ventas   |
+| Llamadas sin atribuir, lanzamientos y cifras de dirección | Cualquiera de la subcuenta | Quien ve la pantalla |

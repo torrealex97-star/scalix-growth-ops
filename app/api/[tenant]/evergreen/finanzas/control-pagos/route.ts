@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { PERMISSIONS, type AppRole } from '@/lib/auth/permissions'
+import { esVentaAjenaDeSetter } from '@/lib/auth/acceso-por-propiedad'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { contactIdsDeScope, resolverScopeColaborador } from '@/lib/collaborators/scope'
 import { businessToday, businessYm } from '@/lib/dates/business'
@@ -118,7 +119,10 @@ export async function GET(_req: Request, { params }: { params: Promise<{ tenant:
 
     const hoy = businessToday()
     const permitidos = contactIds ? new Set(contactIds) : null
-    const alcance = ventas.rows.filter((v) => !permitidos || (v.contact_id && permitidos.has(v.contact_id)))
+    // Se recorta aquí y no en la pantalla: lo que llega al navegador ya se ha visto.
+    const alcance = ventas.rows
+      .filter((v) => !permitidos || (v.contact_id && permitidos.has(v.contact_id)))
+      .filter((v) => !esVentaAjenaDeSetter(auth, v))
     const veTodo = auth.isSuperAdmin || VEN_TODO.includes(auth.role ?? '')
 
     const filas: VentaCartera[] = alcance

@@ -39,6 +39,10 @@ ni gasto, ni porcentajes agregados. Es P0 e interrumpe cualquier otro trabajo.
    de la cuenta. Un aviso de cita ajena se responde con 200 y no se guarda, tampoco en `raw_events`. Las altas de lead
    sin cita no llevan calendario y no se pueden filtrar así: se controlan en el workflow de GHL que las envía.
 
+**Dentro de la subcuenta, el recorte por puesto va en el servidor.** Ocultar una pantalla o filtrar en el navegador no
+protege nada: Cobros mandaba a la setter la cartera entera y la escondía a medias. Toda ruta con service-role pide la
+pantalla (`requirePantalla`) o filtra por dueño (`lib/auth/acceso-por-propiedad.ts`) antes de responder.
+
 ## 2. Nunca commitear (lista cerrada)
 
 - **Credenciales de cualquier tipo**, incluidas las "de staging" o "solo para tests":

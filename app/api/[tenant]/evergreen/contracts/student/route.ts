@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient as createServiceClient, type SupabaseClient } from '@supabase/supabase-js'
 import { randomBytes } from 'crypto'
+import { esVentaAjenaDeSetter } from '@/lib/auth/acceso-por-propiedad'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { applyVars } from '@/lib/contracts/terms'
 import { studentGenerationVars, DEFAULT_STUDENT_WELCOME, type StudentContractTerms } from '@/lib/contracts/student'
@@ -72,6 +73,17 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     const sb = service()
     const cols =
       'id, status, signing_token, read_at, signed_at, signed_pdf_url, accesos_enviados_at, accesos_abiertos_at, onboarding_webhook_ok, email_sent_at, is_reservation, contract_party'
+    // Los enlaces de firma son de quien lleva la venta. Va antes de leer los contratos.
+    const { data: duena, error: duenaErr } = await sb
+      .from('sales')
+      .select('setter_id, closer_id')
+      .eq('id', saleId)
+      .eq('tenant_id', t.tenantId)
+      .maybeSingle()
+    if (duenaErr) return NextResponse.json({ error: `No se pudo leer la venta: ${duenaErr.message}` }, { status: 500 })
+    if (duena && esVentaAjenaDeSetter(t, duena))
+      return NextResponse.json({ error: 'Venta no encontrada' }, { status: 404 })
+
     const { data, error: contractsErr } = await sb
       .from('contracts')
       .select(cols)
@@ -164,14 +176,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     const { data: sale, error: saleErr } = await sb
       .from('sales')
       .select(
-        'id, contact_id, gross_amount, payment_method, custom_plan, installments_count, buyer_is_scheduler, payer_data, products(name, duration_months), payment_plans(name, method), contacts(full_name, email, phone, ghl_contact_id)'
+        'id, contact_id, setter_id, closer_id, gross_amount, payment_method, custom_plan, installments_count, buyer_is_scheduler, payer_data, products(name, duration_months), payment_plans(name, method), contacts(full_name, email, phone, ghl_contact_id)'
       )
       .eq('id', saleId)
       .eq('tenant_id', t.tenantId)
       .maybeSingle()
     // Un fallo de lectura no es "venta no encontrada": no se debe generar un contrato sin datos.
     if (saleErr) return NextResponse.json({ error: `No se pudo leer la venta: ${saleErr.message}` }, { status: 500 })
-    if (!sale) return NextResponse.json({ error: 'Venta no encontrada' }, { status: 404 })
+    if (!sale || esVentaAjenaDeSetter(t, sale))
+      return NextResponse.json({ error: 'Venta no encontrada' }, { status: 404 })
 
     // La verificación de identidad está pospuesta. La generación del contrato no se bloquea
     // por documents_verified: si el contrato ya se firmó fuera, se adjunta desde la UI.

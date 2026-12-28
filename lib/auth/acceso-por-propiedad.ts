@@ -31,3 +31,15 @@ export function puedeAccederAFila(
 
 /** Roles que pueden ver contratos ajenos (misma lista que la política `contracts_select` del RLS). */
 export const ROLES_VER_CONTRATOS = ['admin', 'director', 'manager', 'gestoria', 'csm'] as const
+
+/**
+ * La setter solo ve el dinero de SUS ventas, también cuando la ruta usa service-role y se salta el RLS. A diferencia de
+ * `puedeAccederAFila`, no mira `data_scope` ni decide sobre los demás puestos: cada ruta conserva su regla para ellos.
+ */
+export function esVentaAjenaDeSetter(
+  quien: { userId: string; role: string | null; isSuperAdmin: boolean },
+  venta: FilaConResponsables
+): boolean {
+  if (quien.isSuperAdmin || quien.role !== 'setter') return false
+  return venta.setter_id !== quien.userId && venta.closer_id !== quien.userId
+}
