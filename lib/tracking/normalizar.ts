@@ -2,7 +2,6 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { classifyDevice, deriveChannel, type BotClassification } from '@/lib/tracking/ingest'
 import { aplicarVinculo } from '@/lib/tracking/identity-apply'
 import { sanitizarFbc, sanitizarFbp } from '@/lib/tracking/meta-click'
-import { EVENTOS_CAPI, despacharCapi } from '@/lib/meta/capi-dispatch'
 
 // Eventos en los que el visitante se identifica (correo/teléfono en properties).
 const IDENTITY_EVENTS = new Set(['lead', 'form_submit', 'appointment_booked', 'purchase'])
@@ -49,6 +48,8 @@ export type ResultadoNormalizacion = { status: number; json: Record<string, unkn
 
 /**
  * Pasos 5-7 de la ingesta: RAW ya guardado → visitor/session/touchpoint → evento canónico → stitching.
+ * No avisa a ninguna plataforma de anuncios: aquí no se sabe si la persona encaja ni de qué anuncio es. Eso lo hace el
+ * barrido (lib/conversiones/barrido.ts).
  * Vive aquí para que la ruta de ingesta y el reproceso (app/api/[tenant]/evergreen/tracking/reproceso)
  * ejecuten EXACTAMENTE el mismo código. Es idempotente: el canónico se upserta por
  * (tenant_id, source, source_event_id) y visitor/session/touchpoint son get-or-create.
@@ -69,11 +70,6 @@ export async function normalizarEventoRaw(
     eventName: string
     eventId: string | null
     receivedAt: Date
-    /**
-     * Solo la ingesta en vivo lo pasa (con IP y user-agent del navegador). El reproceso NO: reenviar a Meta
-     * eventos viejos no aporta y duplicaría trabajo.
-     */
-    capi?: { clientIp: string | null; userAgent: string | null; bot: boolean }
     /**
      * Contexto del cliente para el panel de tráfico (bot / dispositivo / país). Se guarda ya clasificado en
      * el canónico: ni el user-agent ni la IP se persisten ahí. El reproceso lo rellena desde el raw.
@@ -272,7 +268,7 @@ export async function normalizarEventoRaw(
       touchpoint_id: touchpointId,
       processing_status: 'received',
       // Los campos del servidor van DESPUÉS: el cliente no puede pisar url/referrer/fbc/fbp con basura.
-      // email y teléfono solo se usan para el enlace de identidad y la CAPI (se leen de `body`): no se
+      // email y teléfono solo se usan para el enlace de identidad (se leen de `body`): no se
       // guardan en claro en el evento canónico.
       properties: {
         ...sinIdentificadores(body.properties),
@@ -326,33 +322,6 @@ export async function normalizarEventoRaw(
       } catch (err) {
         console.warn('[track] stitching de identidad falló:', err instanceof Error ? err.message : err)
       }
-    }
-  }
-
-  // 8) Conversions API (Lead/Schedule). Inerte salvo configuración explícita de la subcuenta.
-  // Un bot (o quien falsifique el Origin con la clave pública) no debe fabricar Leads en Meta.
-  if (args.capi && !args.capi.bot && EVENTOS_CAPI[eventName]) {
-    try {
-      const { data: canonicalRow } = await sb
-        .from('canonical_events')
-        .select('id')
-        .eq('tenant_id', tenantId)
-        .eq('source', 'pixel')
-        .eq('idempotency_key', eventId ?? `${anonymousId}:${eventName}:${receivedAt.toISOString()}`)
-        .maybeSingle()
-      await despacharCapi({
-        sb,
-        tenantId,
-        canonicalEventId: (canonicalRow as { id: string } | null)?.id ?? null,
-        eventName,
-        eventId,
-        receivedAt,
-        body,
-        clientIp: args.capi.clientIp,
-        userAgent: args.capi.userAgent,
-      })
-    } catch (err) {
-      console.warn('[track] envío a la CAPI falló:', err instanceof Error ? err.message : err)
     }
   }
 

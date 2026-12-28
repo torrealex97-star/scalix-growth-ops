@@ -28,10 +28,11 @@ const cuando = (iso: string) =>
   )
 
 /** El código que se pega en la web. El píxel de Meta solo se añade con un ID numérico. */
-function codigoDe(web: WebMedida, pixelMeta: string, soloCualificados: boolean) {
+/** El píxel solo recibe visitas: de los resultados avisa la app, a la plataforma que toca. */
+function codigoDe(web: WebMedida, pixelMeta: string) {
   const valido = /^\d{8,20}$/.test(pixelMeta)
   return `<script defer src="${window.location.origin}/tracker.js" data-site="${web.public_key}"${
-    valido ? ` data-meta-pixel="${pixelMeta}"${soloCualificados ? ' data-meta-avisos="visitas"' : ''}` : ''
+    valido ? ` data-meta-pixel="${pixelMeta}" data-meta-avisos="visitas"` : ''
   }></script>`
 }
 
@@ -40,14 +41,12 @@ export function FichaWeb({
   web,
   todas,
   pixelMeta,
-  soloCualificados,
   onCambio,
 }: {
   tenant: string
   web: WebMedida
   todas: WebMedida[]
   pixelMeta: string
-  soloCualificados: boolean
   onCambio: () => Promise<void>
 }) {
   const [nuevo, setNuevo] = useState('')
@@ -186,7 +185,7 @@ export function FichaWeb({
           Pégalo una vez en el código de cabecera (&lt;head&gt;) de tu web o funnel. Es el mismo para todas las páginas.
         </p>
         <code className="block break-all rounded-md border border-border bg-foreground/[0.03] p-3 text-xs text-muted-foreground">
-          {codigoDe(web, conMeta ? pixelMeta : '', soloCualificados)}
+          {codigoDe(web, conMeta ? pixelMeta : '')}
         </code>
         {pixelMeta ? (
           <label htmlFor="con-meta" className="flex cursor-pointer items-start gap-2.5 text-sm">
@@ -199,7 +198,7 @@ export function FichaWeb({
             </span>
           </label>
         ) : null}
-        <BotonCopiar texto={codigoDe(web, conMeta ? pixelMeta : '', soloCualificados)}>Copiar código</BotonCopiar>
+        <BotonCopiar texto={codigoDe(web, conMeta ? pixelMeta : '')}>Copiar código</BotonCopiar>
         <p className="text-xs text-muted-foreground">
           Después abre tu web en otra pestaña, vuelve aquí y pulsa «Comprobar»: tiene que aparecer tu visita.
         </p>

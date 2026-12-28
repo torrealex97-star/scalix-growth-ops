@@ -7,6 +7,18 @@
 
 ---
 
+## Publicado 27-dic-2026 — cada plataforma recibe solo lo suyo
+
+- `[nuevo]` **De quién es cada persona**: la app mira todo su recorrido y avisa solo a la plataforma del anuncio que la trajo, aunque luego entre por un setter, la bio o la web. Si no vino de un anuncio, a ninguna.
+- `[nuevo]` **Quién encaja**: eliges el formulario (Typeform, Calendly, la app, GoHighLevel u otro) y marcas qué respuestas encajan. El recuento cambia al momento, antes de guardar.
+- `[nuevo]` **Salud de la medición**: avisa de otra herramienta que también envía a Meta, enlaces mal puestos, visitas sin unir y rechazos, cada uno con su arreglo.
+- `[nuevo]` **Registro de avisos**: cada lead, agenda, llamada y venta de 7 días, a dónde va y, si no va, por qué. Funciona también con el envío apagado.
+- `[nuevo]` **Otros formularios** en Integraciones: recibe envíos de GoHighLevel, de tu web o de cualquier herramienta.
+- `[mejora]` Cada persona cuenta una vez: rellenar dos veces el formulario o cambiar la cita no duplica.
+- `[mejora]` El código de la web une también Calendly, GoHighLevel y los formularios de la app con la visita. **Hay que volver a copiarlo.**
+- `[fix]` La web podía avisar a Meta por un segundo camino que duplicaba. Eliminado.
+- `[fix]` El origen de quien se apunta a un lanzamiento no se guardaba.
+
 ## Publicado 27-dic-2026 — Tracking y atribución, y anuncios que solo aprenden de quien encaja
 
 - `[mejora]` **Tracking y atribución** es un mapa: tus webs → lo que se mide → Meta, TikTok, Google Ads y audiencias. Arriba dice cómo está y cuál es el siguiente paso. Cada pieza se configura ahí mismo.

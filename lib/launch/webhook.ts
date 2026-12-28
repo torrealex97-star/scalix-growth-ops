@@ -454,7 +454,7 @@ export async function procesarWebhookLanzamiento(opciones: {
     // Atribución: el toque va a `contact_attributions` (el primer toque no se sobrescribe nunca) y
     // una copia queda en el apuntado para el ranking de anuncios del panel.
     if (toqueTieneDatos(leerToque(entrega.utms))) {
-      await registrarOrigen(sb, tenantId, contactId, entrega.utms, { source: 'ghl-lanzamiento', enEl: 'lanzamiento' })
+      await registrarOrigen(sb, tenantId, contactId, entrega.utms, { source: 'ghl-lanzamiento', enEl: ahora })
     }
     const { error: errApuntado } = await sb
       .from('contact_launches')

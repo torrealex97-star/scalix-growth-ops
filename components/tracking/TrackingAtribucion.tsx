@@ -23,6 +23,7 @@ import {
   type EstadoVisible,
 } from '@/lib/tracking/sitios'
 import { cn, formatNumber } from '@/lib/utils'
+import { ControlAvisos } from './ControlAvisos'
 import { FichaEnvio } from './FichaEnvio'
 import { FichaHerramienta } from './FichaHerramienta'
 import { FichaPerfil } from './FichaPerfil'
@@ -178,6 +179,7 @@ function Medido({ porTipo }: { porTipo: Webs['porTipo'] }) {
 export function TrackingAtribucion({ tenant }: { tenant: string }) {
   const [d, setD] = useState<Datos>({})
   const [guardando, setGuardando] = useState(false)
+  const [cambios, setCambios] = useState(0)
   const [abierta, setAbierta] = useState<Abierta | null>(null)
   const senal = useRef<AbortSignal | undefined>(undefined)
 
@@ -225,7 +227,7 @@ export function TrackingAtribucion({ tenant }: { tenant: string }) {
       </Link>
       <h1 className="mt-1 text-2xl font-semibold tracking-tight">Tracking y atribución</h1>
       <p className="mt-1 text-sm text-muted-foreground">
-        ¿Se están midiendo tus webs, y se enteran tus anuncios de quién compra?
+        Cada plataforma se entera solo de las personas que trajo ella, y solo si encajan.
       </p>
     </header>
   )
@@ -261,7 +263,11 @@ export function TrackingAtribucion({ tenant }: { tenant: string }) {
   const conv = d.conv ?? null
   const e = conv?.estado ?? null
   const dx = diagnostico(sites, e, conv?.barrido7d ?? null)
-  const recarga = (...que: (keyof Datos)[]) => leer(que)
+  const recarga = async (...que: (keyof Datos)[]) => {
+    await leer(que)
+    // Quién encaja, qué pasos salen y si está encendido cambian el registro.
+    if (que.includes('conv')) setCambios((n) => n + 1)
+  }
   const abrirDestino = (x: Abierta) => {
     if (!conv && (x.tipo === 'envio' || PLATAFORMAS.includes(x.tipo as Plataforma))) {
       toast.error('No se ha podido leer el estado de las plataformas. Se vuelve a intentar.')
@@ -434,7 +440,7 @@ export function TrackingAtribucion({ tenant }: { tenant: string }) {
               </p>
             </div>
             <Button size="sm" variant="outline" onClick={() => setAbierta({ tipo: 'perfil' })}>
-              {conv.estado.soloCualificados ? 'Solo cualificados' : 'Todos los leads'}
+              Quién encaja
               <ChevronRight aria-hidden />
             </Button>
           </div>
@@ -497,6 +503,8 @@ export function TrackingAtribucion({ tenant }: { tenant: string }) {
         </section>
       )}
 
+      {conv && <ControlAvisos tenant={tenant} version={cambios} activo={conv.estado.emisorActivo} />}
+
       <NuevaWeb
         tenant={tenant}
         abierta={abierta?.tipo === 'nueva'}
@@ -514,7 +522,6 @@ export function TrackingAtribucion({ tenant }: { tenant: string }) {
             web={webAbierta}
             todas={sites}
             pixelMeta={pixelMeta}
-            soloCualificados={conv?.estado.soloCualificados ?? true}
             onCambio={() => recarga('webs')}
           />
         )}

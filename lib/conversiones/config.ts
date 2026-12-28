@@ -13,6 +13,7 @@ import type { ConfigTikTok } from './tiktok'
 //                                (solo se bloquea si fue denegado). Es una decisión legal de la empresa.
 //   CONVERSIONES_PERFIL          `cualificados` (por defecto) o `todos`: de quién se avisa (lib/conversiones/perfil.ts).
 //   CONVERSIONES_PASOS_APAGADOS  pasos que no se avisan, separados por comas (p. ej. `asistencia`).
+//   CONVERSIONES_REGLAS          qué respuestas encajan, en JSON (lib/conversiones/reglas.ts).
 //   <DESTINO>_..._ENABLED        interruptor de cada plataforma.
 
 type Cfg = Record<string, string | undefined>
