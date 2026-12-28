@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useState } from 'react'
 import { ArrowLeft, Lightbulb, Loader2 } from 'lucide-react'
 import { useTenant } from '@/lib/tenant-context'
-import { TarjetaVoz, useVozCliente } from '@/components/insights/VozCliente'
+import { OrigenVoz, TarjetaVoz, useVozCliente } from '@/components/insights/VozCliente'
 
 // IDEAS DE CONTENIDO a partir de lo que dicen potenciales y clientes (formularios, objeciones de
 // llamada, feedback). Cada idea cita la cifra que la justifica. Las citas literales anonimizadas
@@ -16,7 +16,7 @@ const PERIODOS = [30, 90, 180]
 export default function IdeasContenidoPage() {
   const tenant = useTenant()
   const [dias, setDias] = useState(90)
-  const { datos, cargando, error } = useVozCliente(tenant, dias)
+  const { datos, cargando, error } = useVozCliente(tenant, `dias=${dias}`)
 
   return (
     <div className="space-y-6">
@@ -63,12 +63,6 @@ export default function IdeasContenidoPage() {
 
       {datos && !cargando && (
         <>
-          {datos.errores.length > 0 && (
-            <p className="text-xs text-muted-foreground">
-              Algunas fuentes no se pudieron leer ({datos.errores.join(', ')}): las cifras pueden estar incompletas.
-            </p>
-          )}
-
           <section className="rounded-lg border border-border bg-card p-4">
             <h2 className="font-semibold text-foreground">Ideas ({datos.ideas.length})</h2>
             {datos.ideas.length === 0 ? (
@@ -105,6 +99,7 @@ export default function IdeasContenidoPage() {
             <TarjetaVoz g={datos.voz.potenciales} max={8} citas={datos.citasVisibles} />
             <TarjetaVoz g={datos.voz.clientes} max={8} citas={datos.citasVisibles} />
           </div>
+          <OrigenVoz datos={datos} />
         </>
       )}
     </div>

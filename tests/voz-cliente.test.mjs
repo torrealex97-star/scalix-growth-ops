@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { analizarVoz, anonimizar, ideasDeContenido, temasDeTexto } from '../lib/insights/voz-cliente.ts'
+import { quienAplico } from '../lib/insights/quien-aplico.ts'
 import {
   leerVozCliente,
   preguntasDeVoz,
@@ -98,6 +99,8 @@ test('extracción de textos libres de qualification y de respuestas de formulari
   assert.deepEqual(textosDeRespuesta(null, new Set()), [])
 })
 
+const PERIODO = { desde: '2026-12-01T00:00:00.000Z', hasta: '2026-12-31T22:59:59.999Z' }
+
 function sb(tablas) {
   const consultas = []
   return {
@@ -110,6 +113,7 @@ function sb(tablas) {
         not: () => q,
         in: () => q,
         gte: () => q,
+        lte: () => q,
         order: () => q,
         limit: () => q,
         range: () => q,
@@ -184,7 +188,7 @@ test('lector: separa clientes de potenciales, ignora reservas abiertas y filtra 
       { id: 'r2', form_id: 'F1', version_id: 'V1', contact_id: null, answers: { y: 'Aprendí a cobrar el precio' } },
     ],
   })
-  const r = await leerVozCliente(cliente, 'T1', { dias: 90, conCitas: false })
+  const r = await leerVozCliente(cliente, 'T1', { ...PERIODO, conCitas: false })
   assert.equal(
     r.voz.clientes.base,
     2,
@@ -200,4 +204,60 @@ test('la ruta limita las citas literales a admin/director', () => {
   const api = readFileSync('app/api/[tenant]/evergreen/insights/voz-cliente/route.ts', 'utf8')
   assert.match(api, /\['admin', 'director'\]\.includes/)
   assert.match(api, /requireTenant/)
+  const panel = readFileSync('app/[tenant]/dashboard/page.tsx', 'utf8')
+  assert.match(panel, /<VozClienteDashboard\s+tenant=\{tenant\}\s+desde=\{range\.from/, 'sigue el filtro del dashboard')
+})
+
+test('cuenta a quien aplicó en el periodo, no a quien tiene la ficha creada en él', async () => {
+  const q = (extra) => ({ respuestas: [{ q: '¿Qué te ha motivado?', a: 'Quiero ganar más dinero' }], ...extra })
+  const tf = { typeform_form_id: 'F' }
+  const alta = '2026-12-10T10:00:00Z'
+  const contactos = [
+    { id: 'antigua', created_at: '2026-10-01T10:00:00Z', qualification: q(tf) },
+    { id: 'aplico_en_octubre', created_at: alta, qualification: q(tf) },
+    { id: 'reservo_en_diciembre', created_at: '2026-10-01T10:00:00Z', qualification: q() },
+    { id: 'reservo_en_octubre', created_at: alta, qualification: q() },
+    { id: 'sin_fecha', created_at: alta, qualification: q() },
+  ]
+  const tablas = {
+    contacts: contactos,
+    canonical_events: [
+      { contact_id: 'antigua', proposito: 'lead', titulo: 'Cualificación', occurred_at: '2026-12-05T10:00:00Z' },
+      { contact_id: 'aplico_en_octubre', proposito: 'lead', titulo: 'Otro', occurred_at: '2026-10-05T10:00:00Z' },
+    ],
+    appointments: [
+      { contact_id: 'reservo_en_diciembre', reservada: '2026-12-06T10:00:00Z' },
+      { contact_id: 'aplico_en_octubre', reservada: '2026-12-07T10:00:00Z' },
+      { contact_id: 'reservo_en_octubre', reservada: '2026-10-06T10:00:00Z' },
+    ],
+  }
+  const tenants = []
+  const col = (k) => (k.startsWith('raw_payload') ? 'reservada' : k)
+  const cliente = {
+    from(t) {
+      let filas = tablas[t]
+      const filtra = (f) => ((filas = filas.filter(f)), c)
+      const c = {
+        select: () => c,
+        order: () => c,
+        range: () => c,
+        eq: (k, v) => (k === 'tenant_id' && tenants.push(v), c),
+        not: (k) => filtra((r) => r[col(k)] != null),
+        gte: (k, v) => filtra((r) => r[col(k)] >= v),
+        lte: (k, v) => filtra((r) => r[col(k)] <= v),
+        in: (k, vs) => filtra((r) => vs.includes(r[k])),
+        then: (res) => res({ data: filas, error: null }),
+      }
+      return c
+    },
+  }
+  const r = await quienAplico(cliente, 'T1', PERIODO.desde, PERIODO.hasta, 100)
+  assert.deepEqual(r.personas.map((p) => p.id).sort(), ['antigua', 'reservo_en_diciembre', 'sin_fecha'])
+  assert.deepEqual([r.porFormulario, r.formularios], [1, ['Cualificación']])
+  assert.deepEqual([tenants.length >= 5, new Set(tenants).size, tenants[0]], [true, 1, 'T1'], 'todo por subcuenta')
+})
+
+test('un aviso larguísimo con botones no es una pregunta abierta', () => {
+  const aviso = `${'Si no inviertes en ti seguirás igual. '.repeat(8)}Lograr tus objetivos requiere tiempo`
+  assert.deepEqual(textosDeQualification({ respuestas: [{ q: aviso, a: 'Sí, quiero cambiar mi situación' }] }), [])
 })
