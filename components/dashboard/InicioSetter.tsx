@@ -312,7 +312,7 @@ export function InicioSetter({ sesion }: { sesion: SesionTenant }) {
           <TusAgendas resultado={resultado} cierres={cifras.ahora.cierres} />
           <TuDinero {...cifras} />
           <SalesChart
-            className="h-80"
+            className="h-96 sm:h-80"
             title={`Facturación y Cash Collected por ${cifras.tendencia.granularity}`}
             data={cifras.tendencia.points.map(({ date, amount }) => ({ date, amount }))}
             cashData={cifras.tendencia.points.map(({ date, cash }) => ({ date, cash }))}
