@@ -9,6 +9,7 @@ import { leerTodas } from '@/lib/supabase/paginate'
 import { metodoDePlan } from '@/lib/metrics/agregados'
 import { canonicalizeAppointments } from '@/lib/canonical/dedup'
 import { createClient } from '@/lib/supabase/client'
+import { ROLES_SOLO_LO_SUYO } from '@/lib/auth/acceso-por-propiedad'
 import { filtroDeLoMio } from '@/lib/collaborators/scope'
 import { Gauge, Target as TargetIcon } from 'lucide-react'
 import {
@@ -445,7 +446,11 @@ export default function PipelinePage() {
         customTo={customTo}
         onCustomFromChange={setCustomFrom}
         onCustomToChange={setCustomTo}
-        members={usersWithRoles.map((u) => ({ id: u.id, full_name: u.full_name }))}
+        members={
+          sesion && !sesion.isSuperAdmin && ROLES_SOLO_LO_SUYO.includes(sesion.rol ?? '')
+            ? undefined
+            : usersWithRoles.map((u) => ({ id: u.id, full_name: u.full_name }))
+        }
         member={personId}
         onMemberChange={setPersonId}
         hasActiveFilters={periodPreset !== 'all' || personId !== 'all'}

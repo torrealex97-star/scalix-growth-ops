@@ -68,6 +68,7 @@ import { agendasUnicas, citasConCompra, fuenteDeAgenda } from '@/lib/metrics/res
 import { isLeadership, type AppRole } from '@/lib/auth/permissions'
 import { MAX_REASIGNACION_MASIVA } from '@/lib/appointments/setter-masivo'
 import { sugerirSetter } from '@/lib/appointments/sugerir-setter'
+import { ROLES_SOLO_LO_SUYO } from '@/lib/auth/acceso-por-propiedad'
 import { filtroDeLoMio } from '@/lib/collaborators/scope'
 import { PeriodFilterBar } from '@/components/os/PeriodFilterBar'
 import {
@@ -2279,26 +2280,28 @@ export default function AppointmentsPage() {
             </div>
 
             <div className="flex items-center gap-2 justify-between sm:justify-end">
-              {calMode === 'week' && (isLeadership(currentUserRole as AppRole) || currentUserScope === 'team') && (
-                <Select value={calendarUserFilter} onValueChange={setCalendarUserFilter}>
-                  <SelectTrigger className="w-40 bg-card border-border sm:w-48">
-                    <SelectValue placeholder="Todo el equipo" />
-                  </SelectTrigger>
-                  <SelectContent className="bg-card border-border">
-                    <SelectItem value="all">Todo el equipo</SelectItem>
-                    {closers.map((u) => (
-                      <SelectItem key={u.id} value={u.id}>
-                        {u.full_name} (closer)
-                      </SelectItem>
-                    ))}
-                    {setters.map((u) => (
-                      <SelectItem key={u.id} value={u.id}>
-                        {u.full_name} (setter)
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
+              {calMode === 'week' &&
+                (isLeadership(currentUserRole as AppRole) ||
+                  (currentUserScope === 'team' && !ROLES_SOLO_LO_SUYO.includes(currentUserRole ?? ''))) && (
+                  <Select value={calendarUserFilter} onValueChange={setCalendarUserFilter}>
+                    <SelectTrigger className="w-40 bg-card border-border sm:w-48">
+                      <SelectValue placeholder="Todo el equipo" />
+                    </SelectTrigger>
+                    <SelectContent className="bg-card border-border">
+                      <SelectItem value="all">Todo el equipo</SelectItem>
+                      {closers.map((u) => (
+                        <SelectItem key={u.id} value={u.id}>
+                          {u.full_name} (closer)
+                        </SelectItem>
+                      ))}
+                      {setters.map((u) => (
+                        <SelectItem key={u.id} value={u.id}>
+                          {u.full_name} (setter)
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
               <p className="text-xs text-muted-foreground whitespace-nowrap sm:text-sm">
                 {calMode === 'day'
                   ? formatDate(weekStart.toISOString())
