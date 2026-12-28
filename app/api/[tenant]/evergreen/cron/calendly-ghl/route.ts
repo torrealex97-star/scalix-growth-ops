@@ -35,11 +35,9 @@ function providerDeadline(stopAt: number, pendingJobs: number, providerMaxMs: nu
 // se usó una vez para la importación inicial y jamás hubo planificador — las agendas nuevas dejaron
 // de entrar sin que nadie lo viera (ni un run de estos proveedores en integration_sync_runs en días).
 //
-// GHL va en modo 'soloEventos': su sync completa lista TODOS los contactos de la ubicación antes de
-// tocar eventos (varios minutos con la cuenta actual) — las dos primeras pasadas con la fase completa
-// acabaron en 504 y en un run colgado en 'running'. El modo soloEventos salta esa fase, consulta los
-// eventos POR VENTANA TEMPORAL (barato) y crea perezosamente solo el contacto de cada evento nuevo.
-// La sync completa (contactos + eventos) sigue en el botón de Integraciones (ventana de 5 años).
+// GHL solo recorre los calendarios elegidos en Integraciones (lib/ghl/calendarios.ts), por ventana temporal, y crea
+// el contacto de cada cita nueva. Nunca lista los contactos de la cuenta: no caben en 60 s (504 en producción) y
+// pueden ser de otro negocio que comparta la cuenta.
 export async function GET(req: NextRequest) {
   const stopAt = Date.now() + REQUEST_WORK_BUDGET_MS
   const auth = req.headers.get('authorization')
@@ -147,7 +145,6 @@ export async function GET(req: NextRequest) {
                 syncGhl(sb, tn.id, tn.cfg, {
                   desdeInicio: desde,
                   deadlineMs,
-                  modo: 'soloEventos',
                 }),
               (r) => ({
                 rowsWritten: r.appointmentsImported + r.appointmentsUpdated,
@@ -155,7 +152,7 @@ export async function GET(req: NextRequest) {
                 detail: {
                   citasImportadas: r.appointmentsImported,
                   citasActualizadas: r.appointmentsUpdated,
-                  contactos: r.imported + r.updated,
+                  contactos: r.imported,
                   closerBackfill: r.closerBackfill,
                   cortado: r.cortado,
                 },

@@ -391,6 +391,8 @@ const ROLE_ALLOWED_PREFIXES: Partial<Record<AppRole, string[]>> = {
     '/recursos/enlaces',
     '/recursos/biblioteca',
     '/recursos/testimonios',
+    // Captar colaboradoras: solo el buscador y su pipeline (sin Gestión ni Campañas: llevan ganancias y comisiones).
+    '/marketing/afiliados/buscar',
   ],
   closer: ['/dashboard', '/crm', '/ventas', '/analitica', '/comisiones', '/tasks', '/recursos'],
   triager: ['/crm', '/analitica', '/tasks', '/recursos/testimonios'],

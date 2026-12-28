@@ -54,3 +54,14 @@ la cifra de agendas.
   en que lo cobra.
 
 Reglas de cálculo: `docs/METRICS.md` §5 quinquies.
+
+## Fusión con «Mis agendas»
+
+`main` recibió otro panel del setter (ficha `panel-del-setter.md`) mientras esta ficha estaba en revisión. Queda este
+inicio, que es el aprobado, y se conserva de aquel:
+
+- **Captar colaboradoras**, de serie en el puesto, sin Gestión ni Campañas. El alta sigue siendo de dirección.
+- El filtro **«En seguimiento»** en la lista de agendas.
+
+La setter no recibe el titular ni el consumo de las cuentas de Apify. Si se le quita la pantalla en Usuarios, la API
+también se le cierra.

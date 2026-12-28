@@ -49,27 +49,36 @@ test('la setter ve lo suyo y no puede abrir lo demás', () => {
     '/ventas/registro',
     '/comisiones',
     '/recursos/enlaces',
+    '/marketing/afiliados/buscar',
   ])
     assert.ok(entra(null, r), r)
-  for (const r of [...FUERA, '/marketing/afiliados/buscar', '/finanzas/analitica/pnl']) assert.ok(!entra(null, r), r)
+  for (const r of [
+    ...FUERA,
+    '/marketing/afiliados/afiliados',
+    '/marketing/afiliados/campanas',
+    '/finanzas/analitica/pnl',
+  ])
+    assert.ok(!entra(null, r), r)
   assert.ok(menu(null).includes('Mis ventas'))
   assert.ok(menu(null).includes('KPI Diario'))
+  assert.equal(menu(null).filter((l) => l === 'Captar colaboradoras').length, 1, 'una sola entrada en el menú')
   assert.equal(allowedPrefixesFor('setter')[0], '/dashboard', 'el layout manda a la primera zona')
 })
 
 test('una lista guardada antes del panel sigue al puesto y conserva lo que alguien añadió o quitó', () => {
   for (const r of FUERA) assert.ok(!entra(LISTA_ANTIGUA, r), r)
   assert.deepEqual(menu(LISTA_ANTIGUA), menu(null))
-  const aMedida = [...LISTA_ANTIGUA.filter((p) => p !== '/tasks'), '/marketing/afiliados/buscar']
-  assert.ok(entra(aMedida, '/marketing/afiliados/buscar'))
+  const aMedida = [...LISTA_ANTIGUA.filter((p) => p !== '/tasks'), '/marketing/afiliados/campanas']
+  assert.ok(entra(aMedida, '/marketing/afiliados/campanas'))
   assert.ok(!entra(aMedida, '/tasks'))
 })
 
 test('añadir una pantalla la enseña en el menú; ida y vuelta por Usuarios no pierde nada', () => {
-  const ov = ['+/marketing/afiliados/buscar', '-/tasks']
-  assert.ok(entra(ov, '/marketing/afiliados/buscar'))
-  assert.ok(!entra(ov, '/marketing/afiliados/afiliados'), 'la búsqueda no abre las fichas de colaboradoras')
-  assert.ok(menu(ov).includes('Búsqueda de colaboradores'))
+  const ov = ['+/marketing/afiliados/campanas', '-/tasks']
+  assert.ok(entra(ov, '/marketing/afiliados/campanas'))
+  assert.ok(!entra(ov, '/marketing/afiliados/afiliados'), 'las campañas no abren las fichas de colaboradoras')
+  assert.ok(menu(ov).includes('Colaboradoras'), 'con dos pantallas vuelve a salir el grupo')
+  assert.ok(!entra(['-/marketing/afiliados/buscar'], '/marketing/afiliados/buscar'), 'se le puede quitar')
   assert.deepEqual(overrideDesdeSeleccion('setter', paginasDePersona('setter', ov)), ov)
   assert.ok(entra(['+/analitica/embudo'], '/analitica/embudo'), 'se le puede devolver una que ya no es de su puesto')
 })

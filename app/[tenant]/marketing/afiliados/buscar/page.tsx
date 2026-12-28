@@ -83,7 +83,7 @@ type DatosListado = {
   limiteListado: number
 }
 
-const ROLES_PERMITIDOS = ['admin', 'director', 'manager', 'marketing']
+const ROLES_PERMITIDOS = ['admin', 'director', 'manager', 'marketing', 'setter']
 
 const TONO_ESTADO: Record<EstadoProspecto, Tono> = {
   nuevo: 'gris',
@@ -205,7 +205,7 @@ export default function BuscarColaboracionesPage() {
   const tenant = useTenant()
   const sesion = useSesion()
   const deMarketing = !!sesion?.rol && ROLES_PERMITIDOS.includes(sesion.rol)
-  // A quien se le ha añadido la pantalla en Usuarios la usa entera, salvo las cuentas de Apify, que gastan dinero.
+  // La setter y quien la tenga añadida en Usuarios la usan entera, salvo las cuentas de Apify, que gastan dinero.
   const permitido = deMarketing || (!!sesion?.rol && sesion.rol !== 'affiliate')
   const puedeAlta = sesion?.rol === 'admin' || sesion?.rol === 'director'
 
@@ -522,7 +522,7 @@ export default function BuscarColaboracionesPage() {
               { texto: 'Actualizar', onClick: () => void cargar(true), disabled: cargando },
             ]}
           />
-          <Button onClick={abrirNuevaBusqueda}>
+          <Button onClick={abrirNuevaBusqueda} disabled={!deMarketing && datos !== null && !datos.configurado}>
             <Plus className="h-4 w-4" aria-hidden /> Nueva búsqueda
           </Button>
         </div>

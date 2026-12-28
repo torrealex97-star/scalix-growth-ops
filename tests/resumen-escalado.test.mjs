@@ -43,6 +43,6 @@ test('cada métrica cae en su familia: un coste es coste aunque nombre una agend
 
 test('Dirección no ve dos veces facturación y cobros', () => {
   const pagina = readFileSync('app/[tenant]/dashboard/page.tsx', 'utf8')
-  assert.match(pagina, /!leadershipView && \(\s*<div>\s*<h2[^>]*>\s*Resumen financiero/)
+  assert.match(pagina, /!leadershipView && !vistaPropia && \(\s*<div>\s*<h2[^>]*>\s*Resumen financiero/)
   assert.match(pagina, /!leadershipView && \(\s*<div className="lg:col-span-2">\s*<SalesChart/)
 })
