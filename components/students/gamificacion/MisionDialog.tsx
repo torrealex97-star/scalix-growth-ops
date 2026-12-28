@@ -97,7 +97,7 @@ export function MisionDialog({
               onChange={(e) => setDescription(e.target.value)}
               maxLength={500}
               rows={3}
-              placeholder="Qué tiene que hacer el alumno para completarla"
+              placeholder="Qué tiene que hacer el cliente para completarla"
               className="mt-1 text-base sm:text-sm"
             />
           </label>

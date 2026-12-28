@@ -288,7 +288,7 @@ export function ConectarAppPanel({ tenant }: { tenant: string }) {
                   value={nombre}
                   onChange={(e) => setNombre(e.target.value)}
                   maxLength={80}
-                  placeholder="Portal de alumnos"
+                  placeholder="Portal de clientes"
                   required
                 />
               </div>

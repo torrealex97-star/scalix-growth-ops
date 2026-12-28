@@ -317,7 +317,7 @@ export async function cargarAtencion(
 
     const acciones = contactosPorFormacion.get(f.id) ?? []
     const secuencia = secuenciaReactivacion(acciones)
-    const nombre = contacto?.full_name?.trim() || 'Alumno sin nombre'
+    const nombre = contacto?.full_name?.trim() || 'Cliente sin nombre'
     let sugerencia: AlumnoAtencion['sugerencia'] = null
     if (secuencia.plantilla) {
       const plantilla = PLANTILLAS_REACTIVACION.find((p) => p.clave === secuencia.plantilla)
@@ -434,7 +434,7 @@ export async function leerFormacionParaReactivacion(
       id: fila.id,
       programa: fila.program_name,
       contactoId: contacto.id,
-      nombre: contacto.full_name?.trim() || 'Alumno sin nombre',
+      nombre: contacto.full_name?.trim() || 'Cliente sin nombre',
     },
   }
 }

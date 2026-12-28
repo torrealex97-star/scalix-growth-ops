@@ -65,7 +65,7 @@ const LISTAS: { key: ListaMorosidad; label: string }[] = [
   { key: 'todas', label: 'Todas' },
 ]
 
-const COLUMNAS = ['Alumno', 'Importe', 'Retraso', 'Toca', 'Último intento', '', '']
+const COLUMNAS = ['Cliente', 'Importe', 'Retraso', 'Toca', 'Último intento', '', '']
 const suma = (q: CuotaMorosidad[]) => q.reduce((t, x) => t + x.falta, 0)
 const enDias = (n: number) => (n === 1 ? '1 día' : `${n} días`)
 
@@ -217,7 +217,7 @@ export function InstallmentsMorosidadView() {
             (l) => !['sin_enlazar', 'revisar'].includes(l.key) || l.n > 0 || lista === l.key
           )}
         />
-        <SearchBox value={q} onChange={setQ} placeholder="Alumno, email o teléfono…" className="w-full sm:w-64" />
+        <SearchBox value={q} onChange={setQ} placeholder="Cliente, email o teléfono…" className="w-full sm:w-64" />
       </div>
       {lista === 'revisar' && (
         <p className="text-sm text-muted-foreground">
@@ -254,7 +254,7 @@ export function InstallmentsMorosidadView() {
                     nombre={v.contacto}
                     detalle={
                       c.vigilada
-                        ? `${v.producto} · cuota del alumno con ${v.financiera ?? 'la financiera'}`
+                        ? `${v.producto} · cuota del cliente con ${v.financiera ?? 'la financiera'}`
                         : c.sinCalendario
                           ? v.producto
                           : `${v.producto} · cuota ${c.numero}`

@@ -731,16 +731,16 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
       {
         key: 'GHL_ONBOARDING_WEBHOOK_URL',
         advanced: true,
-        label: 'Webhook de altas/bajas de alumnos',
+        label: 'Webhook de altas/bajas de clientes',
         type: 'text',
         secret: false,
         placeholder: 'https://…',
-        help: 'Automatización que concede o revoca acceso al curso.',
+        help: 'Automatización de tu plataforma de formación (GoHighLevel, Hotmart, HubSpot, Skool, Whop, Make/Zapier o una propia) que concede o revoca el acceso. Recibe el evento contract.signed al firmar y course_access.grant/revoke al darlo o quitarlo.',
       },
       {
         key: 'GHL_ONBOARDING_WEBHOOK_SECRET',
         advanced: true,
-        label: 'Secreto del webhook de altas/bajas',
+        label: 'Secreto del webhook de altas/bajas (cabecera x-onboarding-secret)',
         type: 'password',
         secret: true,
       },
@@ -1053,7 +1053,7 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
           'El webhook solo trae lo que llega después de crearlo. Para recuperar las respuestas de antes: en Typeform abre tu cuenta → Account → Personal tokens → Generate a new token, con los permisos forms:read y responses:read; pégalo en «Token personal» de abajo y guarda. Si tu cuenta es del centro de datos europeo, escribe eu en «Región». Después pulsa «Sincronizar histórico» (aparece al estar conectado): encaja cada respuesta con su contacto por email o teléfono y la copia a sus citas. No crea leads nuevos.',
       },
       {
-        titulo: 'Feedback de alumnos',
+        titulo: 'Feedback de clientes',
         detalle:
           'Para un formulario de feedback añade el campo oculto purpose=feedback a su URL, o apunta su id en «Formularios de feedback» abajo. Estas respuestas no crean contactos nuevos: se guardan en la ficha del alumno (CSM) con su nota si el formulario trae una escala.',
       },
@@ -1130,6 +1130,51 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
         type: 'password',
         secret: true,
         help: 'El mismo valor que pones en la cabecera x-ghl-secret de los Custom Webhook de GHL. Lo eliges tú.',
+      },
+    ],
+  },
+  {
+    id: 'formularios_externos',
+    title: 'Otros formularios',
+    description:
+      'Formularios de GoHighLevel, de tu web o de cualquier herramienta: cada envío entra como lead con sus respuestas y su origen.',
+    category: 'ventas',
+    required: ['FORMULARIOS_WEBHOOK_SECRET'],
+    webhookPath: '/api/{tenant}/evergreen/webhooks/formularios',
+    pasos: [
+      {
+        titulo: 'Envía cada respuesta a la dirección de arriba',
+        detalle:
+          'En GoHighLevel → Automation → Workflows: disparador «Form Submitted» y acción «Custom Webhook» (POST). En n8n, Make o tu web, una petición POST. Añade ?formulario=Nombre al final para distinguir un formulario de otro.',
+      },
+      {
+        titulo: 'Manda el correo o el teléfono, y las respuestas',
+        detalle:
+          'JSON: {"email":"…","phone":"…","name":"…","respuestas":{"¿Cuánto ingresas al mes?":"Entre 1.000 € y 2.000 €"}}. En GoHighLevel, pon cada pregunta en «Custom Data».',
+      },
+      {
+        titulo: 'Crea un campo oculto «gop_id»',
+        detalle:
+          'La app lo rellena sola en tu web y así sabe por qué anuncio entró la persona, aunque rellene el formulario otro día. Añade también utm_source, utm_medium y utm_campaign si tu herramienta los guarda.',
+      },
+      {
+        titulo: 'Pon el secreto en los dos sitios',
+        detalle:
+          'Genera el secreto abajo con el botón y pégalo idéntico, sin espacios, como cabecera x-form-secret en la herramienta y en el campo de abajo.',
+      },
+      {
+        titulo: 'Compruébalo',
+        detalle:
+          'Rellena el formulario con tu correo: «Último evento» cambia y el formulario aparece en Tracking y atribución → «Quién encaja».',
+      },
+    ],
+    fields: [
+      {
+        key: 'FORMULARIOS_WEBHOOK_SECRET',
+        label: 'Secreto del webhook',
+        type: 'password',
+        secret: true,
+        help: 'El mismo valor que pones en la cabecera x-form-secret de la otra herramienta. Lo eliges tú.',
       },
     ],
   },
@@ -1219,7 +1264,7 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
       {
         titulo: 'La clave la eliges tú',
         detalle:
-          'No viene de ningún proveedor. En Integraciones → Tracking y atribución → «Clave de servidor» hay un botón que genera una larga y aleatoria. Pégala aquí y en la herramienta que envía los eventos, idéntica en los dos sitios.',
+          'No viene de ningún proveedor. En Integraciones → Tracking y atribución → «Otra herramienta» hay un botón que genera una larga y aleatoria. Pégala aquí y en la herramienta que envía los eventos, idéntica en los dos sitios.',
       },
       {
         titulo: 'Para el píxel, las plataformas y las audiencias',
@@ -1372,7 +1417,7 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
       {
         titulo: 'Decide el consentimiento',
         detalle:
-          'La política por defecto es «exigir»: solo se envía con el consentimiento de publicidad concedido, y hoy la web no lo registra, así que no saldría nada. «asumir» envía salvo que se haya denegado. Es una decisión legal de la empresa (RGPD), no técnica.',
+          '«asumir» envía desde el servidor sin depender del aviso de cookies. «exigir» (por defecto) solo envía si consta el permiso, y hoy la app no lo guarda, así que no saldría nada. Es una decisión legal de la empresa (RGPD), no técnica.',
       },
       {
         titulo: 'Prueba cada plataforma',
@@ -1398,12 +1443,37 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
         help: 'Opcional: más de un píxel o cuenta por plataforma. Una lista JSON con entradas {"plataforma":"meta","pixelId","token"}, {"plataforma":"tiktok","pixelCode","token"} o {"plataforma":"google_ads","customerId","loginCustomerId","acciones":{"venta":"id"}}. Google Ads reutiliza las credenciales de su ficha. Cada evento sale a todos con el mismo event_id. Lleva tokens: se guarda cifrado.',
       },
       {
+        key: 'CONVERSIONES_PERFIL',
+        label: 'De quién se avisa',
+        type: 'text',
+        secret: false,
+        placeholder: 'cualificados (por defecto) o todos',
+        help: '«cualificados»: Meta, TikTok y Google solo reciben a quien encaja según sus respuestas y el closer, y a quien compra. «todos»: también a quien no encaja. Se cambia mejor en Tracking y atribución.',
+      },
+      {
+        key: 'CONVERSIONES_REGLAS',
+        label: 'Qué respuestas encajan',
+        type: 'textarea',
+        secret: false,
+        advanced: true,
+        placeholder: '{"preguntas":{"…":{"…":"si"}}}',
+        help: 'Se rellena solo desde Tracking y atribución → «Quién encaja». Vacío: la regla de cualificación de las métricas.',
+      },
+      {
+        key: 'CONVERSIONES_PASOS_APAGADOS',
+        label: 'Pasos que no se avisan',
+        type: 'text',
+        secret: false,
+        placeholder: 'asistencia',
+        help: 'Opcional, separados por comas: lead, lead_cualificado, agenda, asistencia, venta. Se cambia mejor en Tracking y atribución.',
+      },
+      {
         key: 'CONVERSIONES_CONSENTIMIENTO',
         label: 'Política de consentimiento',
         type: 'text',
         secret: false,
         placeholder: 'exigir (por defecto) o asumir',
-        help: '«exigir»: solo se envía con el consentimiento concedido. «asumir»: se envía salvo que haya sido denegado. Cualquier otro valor se trata como «exigir».',
+        help: '«asumir»: se envía por API sin depender del aviso de cookies. «exigir»: solo si consta el permiso (hoy la app no lo guarda). Cualquier otro valor se trata como «exigir».',
       },
     ],
   },

@@ -179,7 +179,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     const contact = (sale.contacts ?? {}) as { full_name?: string; email?: string | null; phone?: string | null }
     const product = (sale.products ?? {}) as { name?: string; duration_months?: number | null }
     const plan = (sale.payment_plans ?? {}) as { name?: string | null; method?: string | null }
-    const studentName = contact.full_name || 'Alumno'
+    const studentName = contact.full_name || 'Cliente'
     const studentEmail = contact.email?.trim() || null
 
     const paymentMethod = (sale.payment_method as string | null) ?? plan.method ?? null

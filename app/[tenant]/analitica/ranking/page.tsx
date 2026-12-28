@@ -169,7 +169,7 @@ export default function PipelinePage() {
           supabase
             .from('sales')
             .select(
-              'id, gross_amount, status, sale_date, closer_id, setter_id, contact_id, reservation_completed_at, payment_plans(method)'
+              'id, gross_amount, status, sale_date, closer_id, setter_id, contact_id, reservation_completed_at, payment_plans(method, number_of_payments)'
             )
             .eq('tenant_id', tenantId)
             .order('id')
@@ -408,12 +408,12 @@ export default function PipelinePage() {
     const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
     return targets
       .map((t) => {
-        const current = targetCurrentValue(t, { sales, collections, appointments }, todayStr)
-        const pct = t.target_value ? (current / t.target_value) * 100 : 0
+        const current = targetCurrentValue(t, { sales, collections, appointments, contacts }, todayStr)
+        const pct = current !== null && t.target_value ? (current / t.target_value) * 100 : 0
         return { target: t, current, pct }
       })
       .sort((a, b) => b.pct - a.pct)
-  }, [targets, sales, collections, appointments])
+  }, [targets, sales, collections, appointments, contacts])
 
   const hasData = contacts.length > 0 || appointments.length > 0 || sales.length > 0
 
@@ -490,18 +490,24 @@ export default function PipelinePage() {
                 {targetProgress.map(({ target: t, current, pct }) => {
                   const barColor = pct >= 100 ? 'bg-emerald-500' : pct >= 60 ? 'bg-amber-500' : 'bg-red-500'
                   const textColor = pct >= 100 ? 'text-emerald-400' : pct >= 60 ? 'text-amber-400' : 'text-red-400'
-                  const isCurrency = ['revenue', 'cash_collected'].includes(t.metric_key)
+                  const isCurrency = ['revenue', 'cash_collected', 'aov'].includes(t.metric_key)
+                  const isPercent = [
+                    'conversion_rate',
+                    'offers_made_pct',
+                    'pif_rate',
+                    'cash_collection_ratio',
+                    'contact_rate',
+                    'booking_rate',
+                  ].includes(t.metric_key)
                   const formatVal = (v: number) =>
-                    isCurrency
-                      ? formatCurrency(v)
-                      : t.metric_key === 'conversion_rate'
-                        ? `${v.toFixed(1)}%`
-                        : v.toFixed(0)
+                    isCurrency ? formatCurrency(v) : isPercent ? `${v.toFixed(1)}%` : v.toFixed(0)
                   return (
                     <div key={t.id} className="dashboard-card p-4">
                       <div className="flex items-center justify-between mb-2">
                         <span className="text-sm font-medium text-foreground truncate">{t.name}</span>
-                        <span className={`text-xs font-semibold ${textColor}`}>{pct.toFixed(0)}%</span>
+                        <span className={`text-xs font-semibold ${textColor}`}>
+                          {current === null ? '—' : `${pct.toFixed(0)}%`}
+                        </span>
                       </div>
                       <div className="w-full h-2 bg-muted rounded-full overflow-hidden mb-2">
                         <div
@@ -510,7 +516,7 @@ export default function PipelinePage() {
                         />
                       </div>
                       <div className="text-xs text-muted-foreground">
-                        {formatVal(current)} / {formatVal(t.target_value)}
+                        {current === null ? '—' : formatVal(current)} / {formatVal(t.target_value)}
                       </div>
                     </div>
                   )

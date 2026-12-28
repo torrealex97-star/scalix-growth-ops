@@ -415,13 +415,16 @@ export function leerProblema(
     }
   }
 
-  const sentir = respuestas.find((r) => contieneAlguno(r.pregunta, ['como te sientes', 'situacion laboral actual']))
-  if (sentir && String(sentir.respuesta).trim()) {
-    const t = normalizar(String(sentir.respuesta))
-    const declara =
-      /no me siento satisfecha|quiero un cambio|estancada|aumentar mis ingresos|oportunidad para generar|no tengo trabajo|sin empleo|no estoy trabajando/.test(
-        t
-      )
+  // El formulario actual hace DOS preguntas de este tipo («¿Cuál es tu situación…?» y «¿Cómo te sientes con tu
+  // situación…?»). Mirar solo la primera dejaba «sin dato» a quien trabaja, aunque en la segunda dijera que quiere un cambio.
+  const candidatas = respuestas.filter(
+    (r) => contieneAlguno(r.pregunta, ['como te sientes', 'situacion laboral actual']) && String(r.respuesta).trim()
+  )
+  const DECLARA =
+    /no me siento satisfecha|quiero un cambio|estancada|aumentar mis ingresos|oportunidad para generar|no tengo trabajo|sin empleo|no estoy trabajando/
+  const sentir = candidatas.find((r) => DECLARA.test(normalizar(String(r.respuesta)))) ?? candidatas[0]
+  if (sentir) {
+    const declara = DECLARA.test(normalizar(String(sentir.respuesta)))
     return {
       tiene: declara ? true : null,
       fiabilidad: 'media',

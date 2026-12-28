@@ -102,7 +102,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       .select('id, status')
       .eq('slug', tenant)
       .eq('status', 'active')
-      .single()
+      .maybeSingle()
     // Un fallo de BD NO es «subcuenta no encontrada»: ese 404 no lo reintenta GHL.
     if (tenantErr) {
       console.error('[webhooks/onboarding] no se pudo comprobar la subcuenta:', tenantErr.message)

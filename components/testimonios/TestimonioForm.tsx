@@ -122,7 +122,7 @@ export function TestimonioForm({ values, onChange, disabled }: Props) {
                     : 'border-border text-muted-foreground hover:text-foreground'
                 )}
               >
-                {k === 'alumno' ? 'Alumno' : 'Cliente de la agencia'}
+                {k === 'alumno' ? 'Cliente de formación' : 'Cliente de la agencia'}
               </button>
             ))}
           </div>

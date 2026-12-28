@@ -59,6 +59,7 @@ import {
   MonitorPlay,
   Sparkles,
   Type,
+  Send,
 } from 'lucide-react'
 import {
   allowedPrefixesFor,
@@ -463,13 +464,14 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     dept: 'producto',
     items: [
-      { label: 'Alumnos', href: '/students', icon: GraduationCap, roles: [...LEAD, 'csm'] },
+      { label: 'Clientes', href: '/students', icon: GraduationCap, roles: [...LEAD, 'csm'] },
       { label: 'Formaciones y hubs', href: '/students/formaciones', icon: BookOpen, roles: [...LEAD, 'csm'] },
       { label: 'Atención', href: '/students/atencion', icon: ListChecks, roles: [...LEAD, 'csm'] },
       { label: 'Calidad de clases', href: '/students/calidad', icon: Award, roles: [...LEAD, 'csm'] },
       { label: 'Gamificación', href: '/students/gamificacion', icon: Sparkles, roles: [...LEAD, 'csm'] },
       { label: 'Reseñas y referidos', href: '/students/resenas', icon: MessageSquare, roles: [...LEAD, 'csm'] },
       { label: 'KPIs por cohorte', href: '/students/kpis', icon: BarChart3, roles: [...LEAD, 'csm'] },
+      { label: 'Toques automáticos', href: '/students/toques', icon: Send, roles: [...LEAD, 'csm'] },
       {
         label: 'Feedback',
         href: '/students/feedback',
@@ -482,7 +484,7 @@ export const NAV_SECTIONS: NavSection[] = [
         ],
       },
       { label: 'Cancelaciones', href: '/drops', icon: UserMinus, roles: [...LEAD, 'csm'] },
-      { label: 'Contratos de alumnos', href: '/contratos', icon: FileText, roles: [...LEAD, 'csm', 'gestoria'] },
+      { label: 'Contratos de clientes', href: '/contratos', icon: FileText, roles: [...LEAD, 'csm', 'gestoria'] },
       { label: 'Contratos de equipo', href: '/contratos/equipo', icon: Shield, roles: LEAD },
     ],
   },

@@ -7,6 +7,33 @@
 
 ---
 
+## Publicado 28-dic-2026 — envío por API sin depender de las cookies
+
+- `[mejora]` **Envío a tus anuncios**: la opción «Por API, sin depender de las cookies» dice lo que hace. La otra espera un permiso que la app aún no guarda.
+- `[fix]` Con las cookies bloqueadas, el identificador cambiaba en cada uso y el formulario no se unía a la visita. Ahora se mantiene en toda la página.
+- `[mejora]` El clic del anuncio (Google, TikTok, Meta) viaja con el formulario: se sabe de quién es la persona aunque la visita no se guarde. En Typeform hay que crear los campos ocultos `gclid`, `ttclid` y `fbclid`.
+- `[fix]` Los webhooks de compras, Calendly, Typeform, GoHighLevel, contratos y alta de alumnos ya no confunden una subcuenta inexistente con un fallo de la base de datos: el proveedor deja de reintentar sin sentido.
+
+## Publicado 27-dic-2026 — cada plataforma recibe solo lo suyo
+
+- `[nuevo]` **De quién es cada persona**: la app mira todo su recorrido y avisa solo a la plataforma del anuncio que la trajo, aunque luego entre por un setter, la bio o la web. Si no vino de un anuncio, a ninguna.
+- `[nuevo]` **Quién encaja**: eliges el formulario (Typeform, Calendly, la app, GoHighLevel u otro) y marcas qué respuestas encajan. El recuento cambia al momento, antes de guardar.
+- `[nuevo]` **Salud de la medición**: avisa de otra herramienta que también envía a Meta, enlaces mal puestos, visitas sin unir y rechazos, cada uno con su arreglo.
+- `[nuevo]` **Registro de avisos**: cada lead, agenda, llamada y venta de 7 días, a dónde va y, si no va, por qué. Funciona también con el envío apagado.
+- `[nuevo]` **Otros formularios** en Integraciones: recibe envíos de GoHighLevel, de tu web o de cualquier herramienta.
+- `[mejora]` Cada persona cuenta una vez: rellenar dos veces el formulario o cambiar la cita no duplica.
+- `[mejora]` El código de la web une también Calendly, GoHighLevel y los formularios de la app con la visita. Se actualiza solo; solo hay que volver a copiarlo si el tuyo lleva el píxel de Meta.
+- `[fix]` La web podía avisar a Meta por un segundo camino que duplicaba. Eliminado.
+- `[fix]` El origen de quien se apunta a un lanzamiento no se guardaba.
+
+## Publicado 27-dic-2026 — Tracking y atribución, y anuncios que solo aprenden de quien encaja
+
+- `[mejora]` **Tracking y atribución** es un mapa: tus webs → lo que se mide → Meta, TikTok, Google Ads y audiencias. Arriba dice cómo está y cuál es el siguiente paso. Cada pieza se configura ahí mismo.
+- `[nuevo]` **Solo leads cualificados**: a las plataformas solo llega quien encaja (formulario y closer) y quien compra. Viene puesto. Cada paso se puede apagar por separado.
+- `[fix]` **Agenda cualificada**: el formulario actual hace dos preguntas sobre la situación laboral y solo se leía la primera. Quien trabaja y llega al mínimo de ingresos salía «sin dato»; ahora cuenta. El número de agendas cualificadas puede subir y su coste, bajar.
+- `[fix]` Los eventos de cada web se cortaban en 1.000 al contarlos. Ahora se cuentan todos.
+- `[fix]` Un dominio escrito con una página detrás (`midominio.com/gracias`) no contaba nada. Ahora se guarda bien y avisa.
+
 ## Publicado 26-dic-2026 — las gráficas de dinero ya no rompen la pantalla
 
 - `[fix]` **Resumen financiero**, **Unit Economics** y la gráfica de ventas del **Dashboard** se caían al pasar el ratón por encima («Algo ha fallado en esta pantalla»). Ahora enseñan los importes. Hay una prueba en navegador que lo vigila.

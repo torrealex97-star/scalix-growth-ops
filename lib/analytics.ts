@@ -5,6 +5,7 @@ import { businessToday } from '@/lib/dates/business'
 import { esOrigenDeRegistro, etiquetaDeCanal, SIN_CANAL } from '@/lib/contacts/canal-alias'
 import { isAttended, isCancelled, isNoShow } from '@/lib/appointments/status'
 import { esReservaAbierta } from '@/lib/metrics/agregados'
+import { medirKpisVenta, type KpisVenta } from '@/lib/metrics/kpis-venta'
 import { inPeriod, type PeriodRange } from '@/lib/filters/period'
 import { esSenalMeta, resolveMetaAttribution, utmLegible, type MetaAttributionCatalog } from '@/lib/meta/ad-attribution'
 
@@ -44,6 +45,8 @@ export type SaleRow = {
    */
   reservation_completed_at?: string | null
   payment_plan_method?: string | null
+  /** Número de pagos del plan: 1 = pago único (PIF). `null` si no viene. */
+  payment_plan_payments?: number | null
   /** El embed crudo de PostgREST, antes de aplanarlo con `metodoDePlan`. */
   payment_plans?: unknown
 }
@@ -85,6 +88,7 @@ export type AppointmentRow = {
   setter_id: string | null
   closer_id: string | null
   contact_id?: string | null
+  offered?: boolean | null
 }
 export type UserRow = { id: string; full_name: string; role?: string | null }
 
@@ -693,7 +697,27 @@ export type TargetLike = {
   period_type?: string | null
 }
 
-export type TargetData = { sales: SaleRow[]; collections: CollectionRow[]; appointments: AppointmentRow[] }
+export type TargetContactRow = {
+  created_at?: string | null
+  first_seen_at?: string | null
+  first_contact_at?: string | null
+  lead_status?: string | null
+}
+export type TargetData = {
+  sales: SaleRow[]
+  collections: CollectionRow[]
+  appointments: AppointmentRow[]
+  contacts?: TargetContactRow[]
+}
+const KPI_VENTA_KEYS: readonly (keyof KpisVenta)[] = [
+  'offers_made_pct',
+  'pif_rate',
+  'cash_collection_ratio',
+  'aov',
+  'contact_rate',
+  'speed_to_lead',
+  'booking_rate',
+]
 type TargetWindow = { start: string; end: string; label: string }
 
 // --- Utilidades de fecha sobre cadenas 'YYYY-MM-DD' (UTC, sin deriva de zona horaria) ---
@@ -782,7 +806,8 @@ function targetWindows(t: TargetLike): TargetWindow[] {
 }
 
 // Valor de la métrica del objetivo dentro de una ventana [start, end] concreta.
-function targetValueBetween(t: TargetLike, data: TargetData, start: string, end: string): number {
+// Devuelve null si la métrica no se puede medir con los datos disponibles (un hueco no es un cero).
+function targetValueBetween(t: TargetLike, data: TargetData, start: string, end: string): number | null {
   const inWindow = (d: string | null | undefined) => {
     const day = dayOf(d)
     return !!day && day >= start && day <= end
@@ -796,6 +821,20 @@ function targetValueBetween(t: TargetLike, data: TargetData, start: string, end:
   // no puede acercar a nadie a su objetivo de facturación.
   const periodSales = data.sales.filter((s) => cuentaComoVenta(s) && inWindow(s.sale_date) && matchCloser(s))
   const saleIds = new Set(periodSales.map((s) => s.id))
+
+  // KPIs de venta del embudo: reutilizan la fórmula canónica de medirKpisVenta sobre la ventana.
+  if ((KPI_VENTA_KEYS as readonly string[]).includes(t.metric_key)) {
+    const ownerSale = new Map(data.sales.map((s) => [s.id, s]))
+    const kpis = medirKpisVenta({
+      ventas: periodSales,
+      citas: data.appointments.filter((a) => inWindow(a.appointment_datetime) && matchSetterAppt(a)),
+      cobros: data.collections.filter(
+        (c) => inWindow(c.collected_at) && (!userScope || ownerSale.get(c.sale_id)?.closer_id === uid)
+      ),
+      contactos: (data.contacts ?? []).filter((c) => inWindow(leadDate(c))),
+    })
+    return kpis[t.metric_key as keyof KpisVenta].valor
+  }
 
   switch (t.metric_key) {
     case 'revenue':
@@ -826,7 +865,7 @@ function targetValueBetween(t: TargetLike, data: TargetData, start: string, end:
 
 // Progreso "ahora": valor acumulado dentro de la ventana móvil vigente (hoy / esta semana / este mes…).
 // `today` en formato 'YYYY-MM-DD'. Si se omite, evalúa todo el rango de validez (comportamiento antiguo).
-export function targetCurrentValue(t: TargetLike, data: TargetData, today?: string): number {
+export function targetCurrentValue(t: TargetLike, data: TargetData, today?: string): number | null {
   if (!today) return targetValueBetween(t, data, t.period_start, t.period_end)
   const { window } = targetCurrentWindow(t, today)
   return targetValueBetween(t, data, window.start, window.end)

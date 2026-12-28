@@ -12,7 +12,15 @@ export const metadata: Metadata = {
   metadataBase: new URL('https://app.scalixsystems.com/'),
   robots: 'noindex, nofollow',
   appleWebApp: { capable: true, title: 'GrowthOps', statusBarStyle: 'black-translucent' },
-  icons: { icon: '/icono-192.png', apple: '/icono-180.png' },
+  icons: {
+    icon: [
+      { url: '/favicon.ico', sizes: 'any' },
+      { url: '/icono-192.png', sizes: '192x192', type: 'image/png' },
+      { url: '/icono-512.png', sizes: '512x512', type: 'image/png' },
+    ],
+    shortcut: '/favicon.ico',
+    apple: { url: '/icono-180.png', sizes: '180x180', type: 'image/png' },
+  },
 }
 
 export const viewport: Viewport = {

@@ -1245,8 +1245,8 @@ export default function UsersPage() {
                     </p>
                   </div>
                 )}
-                <Casilla marcada={editAlsoCsm} onCambio={setEditAlsoCsm} titulo="También hace seguimiento de alumnos">
-                  Mantiene su rol y además ve a todos los alumnos y puede mover su recorrido y sus fechas.
+                <Casilla marcada={editAlsoCsm} onCambio={setEditAlsoCsm} titulo="También hace seguimiento de clientes">
+                  Mantiene su rol y además ve a todos los clientes y puede mover su recorrido y sus fechas.
                 </Casilla>
                 <Plegado titulo="Páginas que puede ver" resumen={`${formatNumber(editPageOverrides.length)} marcadas`}>
                   <PageAccessSelector value={editPageOverrides} onChange={setEditPageOverrides} />

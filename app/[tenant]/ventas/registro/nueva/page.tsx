@@ -975,7 +975,7 @@ export default function NewSalePage() {
         /* clipboard no disponible */
       }
       toast.success(reservationId ? 'Pago completado · contrato enviado' : 'Venta creada · contrato enviado', {
-        description: 'Enlace de firma copiado al portapapeles. Pégaselo al alumno si no le llega el correo.',
+        description: 'Enlace de firma copiado al portapapeles. Pégaselo al cliente si no le llega el correo.',
       })
     } else {
       toast.success(reservationId ? 'Pago completado correctamente' : 'Venta creada correctamente')
@@ -1381,7 +1381,7 @@ export default function NewSalePage() {
                     value={customRestNotes}
                     onChange={(e) => setCustomRestNotes(e.target.value)}
                     className="bg-muted border-border"
-                    placeholder="Detalle acordado con el alumno"
+                    placeholder="Detalle acordado con el cliente"
                   />
                 </div>
                 {customTotalNumber > 0 && (
@@ -1743,7 +1743,7 @@ export default function NewSalePage() {
                   className="h-4 w-4 rounded border-border bg-card accent-brand-500"
                 />
                 <span className="text-sm text-foreground">
-                  La persona que <b>compra</b> es la misma que <b>agenda</b> (el alumno)
+                  La persona que <b>compra</b> es la misma que <b>agenda</b> (el cliente)
                 </span>
               </label>
 
@@ -1836,7 +1836,7 @@ export default function NewSalePage() {
                         </SelectTrigger>
                         <SelectContent className="bg-card border-border">
                           <SelectItem value="alumno">
-                            Email del alumno{selectedContact?.email ? ` (${selectedContact.email})` : ''}
+                            Email del cliente{selectedContact?.email ? ` (${selectedContact.email})` : ''}
                           </SelectItem>
                           <SelectItem value="tomador">Email del tomador</SelectItem>
                         </SelectContent>

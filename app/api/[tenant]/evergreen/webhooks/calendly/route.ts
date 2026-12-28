@@ -17,6 +17,7 @@ import {
   toqueTieneDatos,
   utmDeReservaConContacto,
 } from '@/lib/contacts/atribucion'
+import { enlazarFormularioWeb } from '@/lib/tracking/formulario-web'
 import { resolverColaboradorPorCodigo } from '@/lib/collaborators/scope'
 import { attributionDateBeforeCutoff } from '@/lib/collaborators/ref-signal'
 
@@ -106,7 +107,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       .select('id, status')
       .eq('slug', tenant)
       .eq('status', 'active')
-      .single()
+      .maybeSingle()
     // Un fallo de lectura NO es «firma inválida»: con 401 Calendly no reintenta y la cita se pierde.
     if (tenantErr) {
       console.error('[calendly] no se pudo comprobar la subcuenta:', tenantErr.message)
@@ -415,6 +416,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     // El anon_id del VSL llega como salesforce_uuid en el enlace de Calendly (inyectado por loader.js).
     if (event !== 'invitee.canceled') {
       const vslAnon = (tr.salesforce_uuid as string | null)?.trim() || null
+      // Desde el tracker 1.7.0 ese campo lleva el visitante anónimo: une la reserva con todo lo que hizo antes en la
+      // web, también el anuncio por el que entró aunque reserve semanas después. Va primero: deja su vídeo unido al email.
+      if (vslAnon) {
+        const visita = { token: '', email, telefono: phone, contactId: contact.id, ocurridoEn: now }
+        await enlazarFormularioWeb(sb, tenantId, { gop_id: vslAnon }, visita, null)
+      }
       await attachVslWatch({ anon: vslAnon, email, contactId: contact.id, now, tenantId })
     }
 

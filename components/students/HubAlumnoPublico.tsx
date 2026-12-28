@@ -22,6 +22,7 @@ import {
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { BUCKET_CARRUSELES } from '@/lib/carruseles/almacen'
+import type { EventoProgreso, HitoHub, SiguientePaso } from '@/lib/students/progreso'
 
 type RecursoHubPublico = {
   id: string
@@ -86,6 +87,8 @@ type DatosHub = {
   }
   etapas: EtapaHubPublica[]
   clases: ClaseHub[]
+  hitos: HitoHub[]
+  siguientePaso: SiguientePaso | null
   gamificacion: GamificacionHubDatos | null
   resenas: { resena: ResenaHubDatos | null; video: VideoHubDatos | null }
   referido: ReferidoHubDatos | null
@@ -816,6 +819,48 @@ function SkeletonHub() {
   )
 }
 
+function TarjetaSiguientePaso({
+  paso,
+  onAbrir,
+}: {
+  paso: SiguientePaso
+  onAbrir: (e: EventoProgreso, id: string) => void
+}) {
+  return (
+    <section
+      aria-labelledby="siguiente-paso"
+      className="rounded-2xl border border-brand-500/40 bg-brand-500/10 p-5 sm:p-6"
+    >
+      <p className="text-xs font-medium uppercase tracking-wide text-brand-400">Tu siguiente paso</p>
+      <h2 id="siguiente-paso" className="mt-1 text-lg font-semibold text-foreground">
+        {paso.tipo === 'recurso'
+          ? `Abre «${paso.titulo}»`
+          : paso.tipo === 'clase'
+            ? `Entra en «${paso.titulo}»`
+            : 'Consigue tu primer resultado'}
+      </h2>
+      <p className="mt-1 text-sm text-muted-foreground">
+        {paso.tipo === 'recurso'
+          ? 'Es el primer paso de tu formación. Al abrirlo queda registrado tu avance.'
+          : paso.tipo === 'clase'
+            ? 'Abre una clase para empezar a avanzar. Tu equipo verá que ya has entrado.'
+            : 'Cuando lo consigas, tu equipo lo marcará y lo verás aquí.'}
+      </p>
+      {paso.url && paso.id && paso.evento && (
+        <a
+          href={paso.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={() => onAbrir(paso.evento, paso.id)}
+          className="mt-4 inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 sm:w-auto"
+        >
+          Empezar ahora <ExternalLink className="h-4 w-4" aria-hidden="true" />
+        </a>
+      )}
+    </section>
+  )
+}
+
 export function HubAlumnoPublico({ token }: { token: string }) {
   const [datos, setDatos] = useState<DatosHub | null>(null)
   const [cargando, setCargando] = useState(true)
@@ -853,6 +898,16 @@ export function HubAlumnoPublico({ token }: { token: string }) {
     void cargar(ac.signal)
     return () => ac.abort()
   }, [cargar, reintento])
+
+  // Avance automático: abrir un recurso o una clase marca su hito en el servidor (idempotente).
+  const registrarAvance = (evento: EventoProgreso, id: string) => {
+    void fetch(`/api/public-hub/${encodeURIComponent(token)}/progreso`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ evento, id }),
+      keepalive: true,
+    }).catch(() => {})
+  }
 
   return (
     <main className="min-h-screen bg-background text-foreground">
@@ -914,6 +969,8 @@ export function HubAlumnoPublico({ token }: { token: string }) {
               )}
             </header>
 
+            {datos.siguientePaso && <TarjetaSiguientePaso paso={datos.siguientePaso} onAbrir={registrarAvance} />}
+
             {datos.etapas.length === 0 ? (
               <section className="rounded-2xl border border-dashed border-border bg-card/60 p-6 text-center sm:p-10">
                 <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-border bg-muted text-muted-foreground">
@@ -947,6 +1004,7 @@ export function HubAlumnoPublico({ token }: { token: string }) {
                             href={recurso.url}
                             target="_blank"
                             rel="noopener noreferrer"
+                            onClick={() => registrarAvance('recurso_abierto', recurso.id)}
                             className="group flex min-h-11 items-start gap-3 rounded-xl border border-border bg-card p-4 transition-colors hover:border-brand-500/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 sm:items-center"
                           >
                             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border bg-muted text-brand-400">
@@ -1008,6 +1066,7 @@ export function HubAlumnoPublico({ token }: { token: string }) {
                             href={clase.url}
                             target="_blank"
                             rel="noopener noreferrer"
+                            onClick={() => registrarAvance('clase_abierta', clase.id)}
                             className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-sm font-medium text-foreground transition-colors hover:border-brand-500/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 sm:min-h-9"
                           >
                             Abrir clase <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
