@@ -107,7 +107,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       .select('id, status')
       .eq('slug', tenant)
       .eq('status', 'active')
-      .single()
+      .maybeSingle()
     // Un fallo de lectura NO es «firma inválida»: con 401 Calendly no reintenta y la cita se pierde.
     if (tenantErr) {
       console.error('[calendly] no se pudo comprobar la subcuenta:', tenantErr.message)

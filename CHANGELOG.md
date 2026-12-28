@@ -12,6 +12,7 @@
 - `[mejora]` **Envío a tus anuncios**: la opción «Por API, sin depender de las cookies» dice lo que hace. La otra espera un permiso que la app aún no guarda.
 - `[fix]` Con las cookies bloqueadas, el identificador cambiaba en cada uso y el formulario no se unía a la visita. Ahora se mantiene en toda la página.
 - `[mejora]` El clic del anuncio (Google, TikTok, Meta) viaja con el formulario: se sabe de quién es la persona aunque la visita no se guarde. En Typeform hay que crear los campos ocultos `gclid`, `ttclid` y `fbclid`.
+- `[fix]` Los webhooks de compras, Calendly, Typeform, GoHighLevel, contratos y alta de alumnos ya no confunden una subcuenta inexistente con un fallo de la base de datos: el proveedor deja de reintentar sin sentido.
 
 ## Publicado 27-dic-2026 — cada plataforma recibe solo lo suyo
 
