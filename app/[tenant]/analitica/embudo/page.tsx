@@ -12,6 +12,8 @@ import { QualificationInsights } from '@/components/os/QualificationInsights'
 
 import { useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
+import { ROLES_SOLO_LO_SUYO } from '@/lib/auth/acceso-por-propiedad'
+import { filtroDeLoMio } from '@/lib/collaborators/scope'
 import { cuentaComoVenta, leadDate } from '@/lib/analytics'
 import { formatCurrency, formatNumber, formatPercent } from '@/lib/utils'
 import { PeriodFilterBar } from '@/components/os/PeriodFilterBar'
@@ -222,6 +224,7 @@ function VentasMetricasCompleta() {
   const [loadError, setLoadError] = useState(false)
   const [retry, setRetry] = useState(0)
   const sesion = useSesion()
+  const soloLoSuyo = !!sesion && !sesion.isSuperAdmin && ROLES_SOLO_LO_SUYO.includes(sesion.rol ?? '')
   const [loading, setLoading] = useState(true)
   const [annotations, setAnnotations] = useState<Annotation[]>([])
   const [appointments, setAppointments] = useState<MetricsAppointmentRow[]>([])
@@ -245,6 +248,8 @@ function VentasMetricasCompleta() {
       setLoading(true)
       setLoadError(false)
       const supabase = createClient()
+      // Setter y closer miden solo sus leads: con las citas de todos y sus ventas, las tasas saldrían falsas.
+      const { esMia, atribuidos, recorta } = await filtroDeLoMio(supabase, tenantId, sesion)
       const [apptRes, salesRes, collRes, usersRes, contactsRes, targetsRes] = await Promise.all([
         fetchAllRows(() =>
           supabase
@@ -301,7 +306,16 @@ function VentasMetricasCompleta() {
         setLoading(false)
         return
       }
-      const rawAppointments = (apptRes.rows ?? []) as MetricsAppointmentRow[]
+      const rawAppointments = ((apptRes.rows ?? []) as MetricsAppointmentRow[]).filter(esMia)
+      const misVentas = (salesRes.rows ?? []).filter(esMia)
+      const idsVentas = new Set(misVentas.map((v) => v.id))
+      const idsContactos = new Set([
+        ...(atribuidos ?? []),
+        ...[...rawAppointments, ...misVentas].map((f) => f.contact_id),
+      ])
+      const misContactos = ((contactsRes.rows as MetricsContactRow[] | null) || []).filter(
+        (c) => !recorta || idsContactos.has(c.id)
+      )
       const byId = new Map(rawAppointments.map((a) => [a.id, a]))
       setAppointments(
         canonicalizeAppointments(
@@ -314,15 +328,17 @@ function VentasMetricasCompleta() {
         ).appointments.map((a) => byId.get(a.appointmentId)!)
       )
       setSales(
-        (salesRes.rows ?? []).map((s) => ({
+        misVentas.map((s) => ({
           ...s,
           payment_plan_method: metodoDePlan(s),
           payment_plan_payments: pagosDePlan(s),
         }))
       )
-      setContacts((contactsRes.rows as MetricsContactRow[] | null) || [])
+      setContacts(misContactos)
       setTargets((targetsRes.data as TargetComparable[] | null) || [])
-      setCollections((collRes.rows as MetricsCollectionRow[] | null) || [])
+      setCollections(
+        ((collRes.rows as MetricsCollectionRow[] | null) || []).filter((c) => !recorta || idsVentas.has(c.sale_id))
+      )
       // Solo roles que realmente aparecen como closer_id/setter_id en agendas/ventas:
       // el selector mezclaba a TODO el equipo (csm, editor, manager...) con los cierres/agendas
       // reales, lo que ensuciaba el desglose por persona (bug: "en closer solo debe estar los
@@ -332,7 +348,7 @@ function VentasMetricasCompleta() {
       // Región por contacto (LATAM/USA-Canadá/España/Europa) a partir del prefijo del teléfono,
       // para el desglose "agendas por región" que solo ve el director.
       const rMap = new Map<string, string>()
-      for (const c of (contactsRes.rows as MetricsContactRow[] | null) || []) {
+      for (const c of misContactos) {
         rMap.set(c.id, regionForISO(countryISOForPhone(c.phone)))
       }
       setRegionByContact(rMap)
@@ -1125,7 +1141,7 @@ function VentasMetricasCompleta() {
       <QualificationInsights
         desde={range.from ? range.from.toISOString() : null}
         hasta={range.to ? range.to.toISOString() : null}
-        personId={personId === 'all' ? null : personId}
+        personId={personId !== 'all' ? personId : soloLoSuyo ? sesion.userId : null}
       />
     </div>
   )

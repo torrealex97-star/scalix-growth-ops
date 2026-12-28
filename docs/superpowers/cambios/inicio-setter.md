@@ -14,7 +14,7 @@ Datos inventados.
 | Inicio           | El del equipo: campañas, anuncios, eficiencia de marketing, ranking | Hoy, Cash Collected y comisión, sus agendas, conversaciones y la lista entera |
 | Agendas          | Un total                                                            | Cada persona con closer, resultado, nota del closer y lo cobrado              |
 | Conversaciones   | No salían                                                           | Por canal: aperturas, contestaron, con enlace y agendaron; y cómo empezaron   |
-| Menú             | Sin atribuir, embudo, ranking, cobros y reservas                    | Fuera. «Mis ventas» y «KPI Diario» sueltos                                    |
+| Menú             | Sin atribuir, embudo y ranking                                      | Fuera. Cobros y Reservas se quedan, solo con sus leads                        |
 | Pestañas         | Enseñaban pantallas que el menú escondía                            | La misma regla que el menú                                                    |
 | Añadir pantallas | La lista entera, congelada el día que se guardó                     | Solo la diferencia con su puesto                                              |
 | Bandeja          | «Sin nombre» hasta que había cita                                   | Nombre y, si está guardado, usuario de Instagram                              |
@@ -72,7 +72,18 @@ Quitar la pantalla no bastaba: algunas rutas leen con permisos de servidor y man
 
 | Dato                                                      | Antes                      | Ahora                |
 | --------------------------------------------------------- | -------------------------- | -------------------- |
-| Cobros por persona                                        | La cartera entera          | Solo sus ventas      |
+| Cobros por persona                                        | La cartera entera          | Solo sus leads       |
 | Pagos por registrar (bandeja y campana)                   | Los de toda la cuenta      | No los recibe        |
 | Notas de cobro, documentos y contratos de una venta       | Cualquiera, con su enlace  | Solo de sus ventas   |
 | Llamadas sin atribuir, lanzamientos y cifras de dirección | Cualquiera de la subcuenta | Quien ve la pantalla |
+
+## Lo mismo para closers y colaboradoras
+
+La regla es una sola: el lead es suyo si es su setter, su closer o quien lo captó.
+
+| Puesto       | Antes                                                                                    | Ahora                                                    |
+| ------------ | ---------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| Setter       | Sin Cobros ni Reservas                                                                   | Las tiene, con sus leads                                 |
+| Closer       | Cobros y agendas de todos; con ficha de colaboradora, solo los captados y no sus cierres | Sus cierres y sus captados, en todas las pantallas       |
+| Colaboradora | Sin ficha activa, Cobros daba error                                                      | Las mismas pantallas, solo con sus personas              |
+| Usuarios     | «Todo el equipo» se podía elegir para estos puestos                                      | Fijo en «Solo lo suyo»; se guarda así al editar la ficha |

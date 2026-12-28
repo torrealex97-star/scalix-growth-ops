@@ -11,7 +11,7 @@ import {
   dineroDelPeriodo,
   filasDeAgendas,
 } from '../lib/dashboard/setter.ts'
-import { esVentaAjenaDeSetter } from '../lib/auth/acceso-por-propiedad.ts'
+import { esAjena } from '../lib/auth/acceso-por-propiedad.ts'
 import { detallePersonal } from '../lib/commissions/detalle-personal.ts'
 import { construirResumenMensual } from '../lib/commissions/mensual.ts'
 import { calcularPorCanal, periodoEmbudo } from '../lib/conversaciones/embudo.ts'
@@ -21,7 +21,7 @@ const menu = (ov) => {
   const f = makeNavFilter('setter', null, ov)
   return NAV_SECTIONS.flatMap((s) => s.items.filter(f).map((i) => navItemForRole(i, 'setter', f).label))
 }
-const FUERA = ['/crm/fathom-revision', '/analitica/embudo', '/analitica/ranking', '/ventas/pagos', '/ventas/reservas']
+const FUERA = ['/crm/fathom-revision', '/analitica/embudo', '/analitica/ranking']
 const LISTA_ANTIGUA = [
   '/crm/contactos',
   '/crm/agendas',
@@ -48,6 +48,8 @@ test('la setter ve lo suyo y no puede abrir lo demás', () => {
     '/conversaciones',
     '/crm/agendas',
     '/ventas/registro',
+    '/ventas/pagos',
+    '/ventas/reservas',
     '/comisiones',
     '/recursos/enlaces',
     '/marketing/afiliados/buscar',
@@ -60,7 +62,7 @@ test('la setter ve lo suyo y no puede abrir lo demás', () => {
     '/finanzas/analitica/pnl',
   ])
     assert.ok(!entra(null, r), r)
-  assert.ok(menu(null).includes('Mis ventas'))
+  assert.ok(menu(null).includes('Ventas & Cobros'))
   assert.ok(menu(null).includes('KPI Diario'))
   assert.equal(menu(null).filter((l) => l === 'Captar colaboradoras').length, 1, 'una sola entrada en el menú')
   assert.equal(allowedPrefixesFor('setter')[0], '/dashboard', 'el layout manda a la primera zona')
@@ -88,7 +90,7 @@ test('las pestañas siguen la regla del menú', () => {
   const f = makeNavFilter('setter')
   assert.ok(pestanaVisible('/crm/agendas', f))
   assert.ok(!pestanaVisible('/crm/fathom-revision', f))
-  assert.ok(!pestanaVisible('/ventas/pagos', f))
+  assert.ok(pestanaVisible('/ventas/pagos', f))
   assert.ok(pestanaVisible('/ventas/pagos', makeNavFilter('admin')))
 })
 
@@ -322,28 +324,61 @@ test('comisiones cliente a cliente: cada mes suma lo mismo que «Mes a mes»', (
 
 test('Mis ventas y Mis comisiones: la setter solo pide y ve lo suyo', () => {
   const ventas = readFileSync('app/[tenant]/ventas/registro/page.tsx', 'utf8')
-  assert.match(ventas, /rol === 'setter' \? ventas\.eq\('setter_id', sesion\.userId\)/)
+  assert.match(ventas, /setSales\(\(salesRes\.data as SaleWithRelations\[\]\)\.filter\(esMia\)\)/)
   assert.match(ventas, /\.eq\('user_id', miId\)/)
   assert.match(ventas, /!esColab && !esSetter && salesByChannel/)
   const suya = readFileSync('components/commissions/MisComisiones.tsx', 'utf8')
   assert.doesNotMatch(suya, /userName|participantType|link_templates|Todo el equipo/)
 })
 
-test('la API tampoco da a la setter dinero ni ventas de otros', () => {
-  const yo = { userId: 's1', role: 'setter', isSuperAdmin: false }
-  const de = (setter_id, closer_id = 'c1') => ({ setter_id, closer_id })
-  assert.ok(esVentaAjenaDeSetter(yo, de('s2')))
-  assert.ok(esVentaAjenaDeSetter(yo, de(null, null)), 'una venta sin dueño no es suya')
-  assert.ok(!esVentaAjenaDeSetter(yo, de('s1')))
-  for (const role of ['admin', 'closer', 'cobros', 'csm'])
-    assert.ok(!esVentaAjenaDeSetter({ ...yo, role }, de('s2')), role)
-  assert.ok(!esVentaAjenaDeSetter({ ...yo, isSuperAdmin: true }, de('s2')))
+test('setter, closer y colaboradora ven todo lo de sus leads y nada de los demás', () => {
+  const quien = (role, extra = {}) => ({ userId: 'yo', role, isSuperAdmin: false, ...extra })
+  const venta = (f) => ({ setter_id: 's2', closer_id: 'c2', contact_id: 'p1', ...f })
+  for (const role of ['setter', 'closer', 'affiliate']) {
+    assert.ok(esAjena(quien(role), venta(), null), `${role}: de otros`)
+    assert.ok(esAjena(quien(role), venta({ setter_id: null, closer_id: null }), null), `${role}: sin dueño no es suya`)
+    assert.ok(!esAjena(quien(role), venta({ setter_id: 'yo' }), null), `${role}: como setter`)
+    assert.ok(!esAjena(quien(role), venta({ closer_id: 'yo' }), null), `${role}: como closer`)
+    assert.ok(!esAjena(quien(role), venta(), new Set(['p1'])), `${role}: contacto captado`)
+    assert.ok(esAjena(quien(role), venta(), new Set(['p9'])), `${role}: captado por otra`)
+  }
+  // El fallo real: un closer con ficha de colaboradora perdía sus propios cierres.
+  assert.ok(!esAjena(quien('closer'), venta({ closer_id: 'yo' }), new Set(['p9'])))
+  assert.ok(!esAjena(quien('closer'), venta({ closer_id: 'yo' }), new Set()), 'aunque falle la lectura de su ficha')
+  for (const role of ['admin', 'director', 'manager', 'cobros', 'csm'])
+    assert.ok(!esAjena(quien(role), venta(), null), role)
+  assert.ok(!esAjena(quien('setter', { isSuperAdmin: true }), venta(), null))
 
   const ruta = (r) => readFileSync(new URL(`../app/api/[tenant]/evergreen/${r}/route.ts`, import.meta.url), 'utf8')
-  for (const r of ['finanzas/control-pagos', 'sales/[id]/follow-ups', 'documents/state', 'contracts/student'])
-    assert.match(ruta(r), /esVentaAjenaDeSetter\((auth|t), /, r)
+  assert.match(ruta('finanzas/control-pagos'), /ventas\.rows\.filter\(\(v\) => !esAjena\(auth, v, atribuidos\)\)/)
+  for (const r of [
+    'sales/[id]/follow-ups',
+    'documents/state',
+    'contracts/student',
+    'sales/payment-proof-url',
+    'sales/complete-reservation',
+  ])
+    assert.match(ruta(r), /await esVentaAjena\(\w+, t, /, r)
+  assert.match(ruta('fathom-revision'), /ROLES_SOLO_LO_SUYO\.includes\(session\.role/)
   assert.match(ruta('fathom-revision'), /requirePantalla\(tenant, '\/crm\/fathom-revision'\)/)
   for (const r of ['informe', 'informe/guardados', 'contenido', 'checklist'])
     assert.doesNotMatch(ruta(`lanzamiento/${r}`), /requireTenant\(/, r)
   for (const r of ['parte', 'tracking/calidad']) assert.match(ruta(r), /!isLeadership\(/, r)
+})
+
+test('todas las pantallas de leads y ventas recortan con la misma regla', () => {
+  const leer = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
+  for (const p of [
+    'app/[tenant]/ventas/registro/page.tsx',
+    'app/[tenant]/ventas/reservas/page.tsx',
+    'app/[tenant]/crm/agendas/page.tsx',
+    'app/[tenant]/crm/seguimiento/page.tsx',
+    'app/[tenant]/analitica/embudo/page.tsx',
+    'app/[tenant]/analitica/ranking/page.tsx',
+    'components/crm/ContactsAllView.tsx',
+  ]) {
+    assert.match(leer(p), /await filtroDeLoMio\(supabase, tenantId, sesion\)/, p)
+    assert.match(leer(p), /\.filter\(esMia\)/, p)
+  }
+  assert.ok(!isAllowedLocation(allowedPrefixesFor('affiliate', null, LISTA_ANTIGUA), '/crm/fathom-revision'))
 })

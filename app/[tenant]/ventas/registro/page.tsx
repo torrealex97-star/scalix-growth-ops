@@ -10,7 +10,7 @@ import { createClient } from '@/lib/supabase/client'
 import { SelectorMes } from '@/components/collaborators/SelectorMes'
 import { useMesColaborador } from '@/components/collaborators/useMesColaborador'
 import { limitesDeMes } from '@/lib/commissions/meses'
-import { resolverScopeColaborador, contactIdsDeScope } from '@/lib/collaborators/scope'
+import { filtroDeLoMio } from '@/lib/collaborators/scope'
 import { PaymentInbox } from '@/components/sales/PaymentInbox'
 import { DeDondeVienen, VendidoEnPeriodo } from '@/components/sales/ResumenVentas'
 import { TuComision } from '@/components/commissions/TuComision'
@@ -110,6 +110,7 @@ export default function SalesPage() {
 
   // LA SETTER ve sus ventas y lo que gana con ellas: sin equipo ni desglose por origen.
   const esSetter = sesion?.rol === 'setter'
+  const esCloser = sesion?.rol === 'closer' && !sesion.isSuperAdmin
   const miId = sesion?.userId ?? ''
   const cobraComision = (sesion?.user as { pays_commissions?: boolean } | undefined)?.pays_commissions !== false
   // `undefined`: cargando. `null`: no se pudo leer; se dice, nunca se pinta 0.
@@ -174,26 +175,18 @@ export default function SalesPage() {
     const fetchData = async () => {
       const supabase = createClient()
 
-      // SCOPE DE COLABORADOR (capa de datos): el colaborador activo solo ve las
-      // ventas de SUS contactos atribuidos — sin selector que quitar (§16). Para
-      // el resto de roles es un no-op. RLS como backstop.
-      const scopeColab = sesion
-        ? await resolverScopeColaborador(supabase, sesion.userId, tenantId)
-        : ({ tipo: 'none' } as const)
-      const contactIds = await contactIdsDeScope(supabase, tenantId, scopeColab)
+      // Setter, closer y colaboradora: solo las ventas de sus leads. El RLS es el respaldo.
+      const { esMia, atribuidos, recorta } = await filtroDeLoMio(supabase, tenantId, sesion)
 
-      const ventas = supabase
+      const salesQuery = supabase
         .from('sales')
         .select(
           `*, contacts(*), products(*), payment_plans(*), setter:setter_id(id, full_name), closer:closer_id(id, full_name), affiliate:affiliate_id(id, full_name)`
         )
         .eq('tenant_id', tenantId)
         .order('sale_date', { ascending: false })
-      const salesQuery = sesion?.rol === 'setter' ? ventas.eq('setter_id', sesion.userId) : ventas
-      const salesScoped = contactIds ? salesQuery.in('contact_id', contactIds) : salesQuery
-
       const [salesRes, usersRes, productsRes, attrRes, cobrosRes, cuotasRes] = await Promise.all([
-        salesScoped,
+        salesQuery,
         tenantUsersQuery(supabase, tenantId, '*, roles(key)').eq('is_active', true),
         supabase.from('products').select('*').eq('is_active', true).eq('tenant_id', tenantId),
         leerTodas(() =>
@@ -225,7 +218,7 @@ export default function SalesPage() {
       if (salesRes.error) {
         toast.error('Error al cargar ventas', { description: salesRes.error.message })
       } else {
-        setSales(salesRes.data as SaleWithRelations[])
+        setSales((salesRes.data as SaleWithRelations[]).filter(esMia))
       }
       // No se comprobaban estos errores: si RLS bloqueaba usuarios/productos para un rol no-admin,
       // los filtros de Setter/Closer/Producto se quedaban vacíos en silencio, sin avisar de nada.
@@ -234,7 +227,11 @@ export default function SalesPage() {
 
       const falloPagos = cobrosRes.error ?? cuotasRes.error
       if (falloPagos) toast.error('No se pudieron leer los cobros', { description: falloPagos })
-      setPagos(falloPagos ? null : { cobros: cobrosRes.rows, cuotas: cuotasRes.rows })
+      // Solo los pagos de esas ventas: la tabla de cuotas la lee cualquiera de la subcuenta.
+      const mias = new Set(((salesRes.data ?? []) as SaleWithRelations[]).filter(esMia).map((s) => s.id))
+      const deMisVentas = <T extends { sale_id: string }>(filas: T[]) =>
+        recorta ? filas.filter((f) => mias.has(f.sale_id)) : filas
+      setPagos(falloPagos ? null : { cobros: deMisVentas(cobrosRes.rows), cuotas: deMisVentas(cuotasRes.rows) })
 
       // Mapa canal por contacto: primero first-touch, si no el utm_source suelto
       const chMap = new Map<string, string>()
@@ -247,7 +244,8 @@ export default function SalesPage() {
         if (a.contact_id && src && !chMap.has(a.contact_id)) chMap.set(a.contact_id, src)
       }
       setChannelByContact(chMap)
-      setEsColab(scopeColab.tipo === 'collaborator' || sesion?.rol === 'affiliate')
+      // Un closer con ficha de colaboradora sigue siendo closer: conserva su pantalla.
+      setEsColab(sesion?.rol === 'affiliate' || (!!atribuidos && sesion?.rol !== 'closer' && sesion?.rol !== 'setter'))
 
       // Origen colaboradora: contact_attributions.collaborator_id manda sobre cualquier UTM.
       const colabIds = [
@@ -511,7 +509,7 @@ export default function SalesPage() {
         </SelectContent>
       </Select>
 
-      {!esColab && !esSetter && (
+      {!esColab && !esSetter && !esCloser && (
         <Popover>
           <PopoverTrigger asChild>
             <button
@@ -583,9 +581,13 @@ export default function SalesPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">{esSetter ? 'Mis ventas' : 'Ventas'}</h1>
+          <h1 className="text-2xl font-bold text-foreground">{esSetter || esCloser ? 'Mis ventas' : 'Ventas'}</h1>
           <p className="text-muted-foreground text-sm mt-1">
-            {esSetter ? 'Las ventas de tus agendas, lo cobrado y lo que ganas.' : 'Registro de todas las ventas'}
+            {esSetter
+              ? 'Las ventas de tus agendas, lo cobrado y lo que ganas.'
+              : esCloser || esColab
+                ? 'Las ventas de tus leads'
+                : 'Registro de todas las ventas'}
           </p>
         </div>
         <div className="flex gap-2">

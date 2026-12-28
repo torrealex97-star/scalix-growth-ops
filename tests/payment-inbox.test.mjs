@@ -4,14 +4,14 @@ import { readFileSync } from 'node:fs'
 import { pendingPayments, readPaymentInbox } from '../lib/sales/payment-inbox.ts'
 import { canViewPaymentInbox } from '../lib/sales/payment-inbox-access.ts'
 
-test('the whole tenant inbox is visible to admins, directors and closers only', () => {
+test('only admins, directors and closers open the inbox', () => {
   for (const role of ['admin', 'director', 'closer']) assert.equal(canViewPaymentInbox(role), true)
   for (const role of [null, undefined, '', 'setter', 'affiliate', 'marketing', 'csm', 'gestoria'])
     assert.equal(canViewPaymentInbox(role), false)
   assert.equal(canViewPaymentInbox(null, true), true)
 })
 
-test('shared inbox reads stay tenant scoped; registration retains assignment restrictions', () => {
+test('inbox reads stay tenant scoped; a closer lists and registers only assigned contacts', () => {
   const list = readFileSync(
     new URL('../app/api/[tenant]/evergreen/sales/payment-inbox/route.ts', import.meta.url),
     'utf8'
@@ -21,7 +21,7 @@ test('shared inbox reads stay tenant scoped; registration retains assignment res
     'utf8'
   )
   assert.match(list, /canViewPaymentInbox\(session.role, session.isSuperAdmin\)/)
-  assert.match(list, /readPaymentInbox\(sb, session.tenantId, null, paymentId \? \{ soloPago: paymentId \} : \{\}\)/)
+  assert.match(list, /readPaymentInbox\(sb, session.tenantId, closer, paymentId \? \{ soloPago: paymentId \} : \{\}\)/)
   assert.match(resolve, /readPaymentInbox\(sb, session.tenantId, closer, \{ soloPago: body.paymentId \}\)/)
   assert.match(resolve, /\['admin', 'director', 'closer'\]/)
 })

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { requirePantalla } from '@/lib/auth/requirePantalla'
+import { ROLES_SOLO_LO_SUYO } from '@/lib/auth/acceso-por-propiedad'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { findMeetingById, meetingSummary, meetingTranscript } from '@/lib/fathom/meetings'
@@ -63,12 +64,14 @@ function serviceClient() {
 
 // GET /api/[tenant]/evergreen/fathom-revision?status=pendiente
 //
-// Lectura para todo el equipo con sesión (mismo criterio que la política de SELECT de la tabla):
-// ver qué llamadas están sin atribuir no es una decisión, es información de trabajo.
+// Lectura para quien abre la pantalla, salvo los puestos que solo ven sus propios leads.
 export async function GET(req: NextRequest, { params }: { params: Promise<{ tenant: string }> }) {
   const { tenant } = await params
   const session = await requirePantalla(tenant, '/crm/fathom-revision')
   if ('error' in session) return session.error
+  // Una llamada sin atribuir no es de nadie todavía: quien solo ve lo suyo no la recibe.
+  if (!session.isSuperAdmin && ROLES_SOLO_LO_SUYO.includes(session.role ?? ''))
+    return NextResponse.json({ error: 'No tienes acceso a esta pantalla' }, { status: 403 })
 
   const statusParam = new URL(req.url).searchParams.get('status') || 'pendiente'
   if (!VALID_STATUS.includes(statusParam as (typeof VALID_STATUS)[number])) {

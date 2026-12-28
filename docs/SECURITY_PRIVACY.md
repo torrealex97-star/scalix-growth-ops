@@ -43,6 +43,11 @@ ni gasto, ni porcentajes agregados. Es P0 e interrumpe cualquier otro trabajo.
 protege nada: Cobros mandaba a la setter la cartera entera y la escondía a medias. Toda ruta con service-role pide la
 pantalla (`requirePantalla`) o filtra por dueño (`lib/auth/acceso-por-propiedad.ts`) antes de responder.
 
+**Setters, closers y colaboradoras ven todas sus pantallas de venta, y en ellas solo sus leads** (regla del dueño,
+dic-2026). Un lead es suyo si es su setter, su closer, quien lo agendó en frío, o si está atribuido a su ficha de
+colaboradora; las cuatro suman. La regla vive en `esAjena`, y no se vuelve a escribir en cada pantalla: `filtroDeLoMio` en
+el navegador, `esVentaAjena` en las rutas de una venta. `data_scope = 'team'` no la amplía para estos tres puestos.
+
 ## 2. Nunca commitear (lista cerrada)
 
 - **Credenciales de cualquier tipo**, incluidas las "de staging" o "solo para tests":

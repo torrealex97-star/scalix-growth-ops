@@ -4,11 +4,12 @@ import { KPICard } from '@/components/os/DashboardKPICard'
 import { Skeleton } from '@/components/ui/skeleton'
 
 import { useEffect, useMemo, useState } from 'react'
-import { useTenantId } from '@/lib/tenant-context'
+import { useSesion, useTenantId } from '@/lib/tenant-context'
 import { leerTodas } from '@/lib/supabase/paginate'
 import { metodoDePlan } from '@/lib/metrics/agregados'
 import { canonicalizeAppointments } from '@/lib/canonical/dedup'
 import { createClient } from '@/lib/supabase/client'
+import { filtroDeLoMio } from '@/lib/collaborators/scope'
 import { Gauge, Target as TargetIcon } from 'lucide-react'
 import {
   teamRanking,
@@ -127,6 +128,7 @@ function formatDays(days: number | null): string {
 
 export default function PipelinePage() {
   const tenantId = useTenantId()
+  const sesion = useSesion()
   const [loadError, setLoadError] = useState(false)
   const [retry, setRetry] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -148,6 +150,8 @@ export default function PipelinePage() {
       setLoading(true)
       setLoadError(false)
       const supabase = createClient()
+      // Setter y closer miden solo sus leads: con las citas de todos y sus ventas, las tasas saldrían falsas.
+      const { esMia, atribuidos, recorta } = await filtroDeLoMio(supabase, tenantId, sesion)
       const [contactsRes, apptRes, salesRes, collectionsRes, usersRes, usersRolesRes, targetsRes] = await Promise.all([
         leerTodas(() =>
           supabase
@@ -207,8 +211,13 @@ export default function PipelinePage() {
         setLoading(false)
         return
       }
-      setContacts(contactsRes.data || [])
-      const rawAppointments = apptRes.data ?? []
+      const rawAppointments = (apptRes.data ?? []).filter(esMia)
+      const misVentas = (salesRes.data ?? []).filter(esMia)
+      const idsVentas = new Set(misVentas.map((v) => v.id))
+      const idsContactos = new Set([
+        ...(atribuidos ?? []),
+        ...[...rawAppointments, ...misVentas].map((f) => f.contact_id),
+      ])
       const byId = new Map(rawAppointments.map((a) => [a.id, a]))
       setAppointments(
         canonicalizeAppointments(
@@ -220,8 +229,9 @@ export default function PipelinePage() {
           }))
         ).appointments.map((a) => byId.get(a.appointmentId)!)
       )
-      setSales((salesRes.data ?? []).map((s) => ({ ...s, payment_plan_method: metodoDePlan(s) })))
-      setCollections(collectionsRes.data || [])
+      setContacts((contactsRes.data || []).filter((c) => !recorta || idsContactos.has(c.id)))
+      setSales(misVentas.map((s) => ({ ...s, payment_plan_method: metodoDePlan(s) })))
+      setCollections((collectionsRes.data || []).filter((c) => !recorta || idsVentas.has(c.sale_id)))
       setUsers(usersRes.data || [])
       setUsersWithRoles((usersRolesRes.data as unknown as UserWithRoleRow[]) || [])
       setTargets((targetsRes.data as Target[]) || [])
@@ -231,7 +241,7 @@ export default function PipelinePage() {
     return () => {
       mounted = false
     }
-  }, [tenantId, retry])
+  }, [sesion, tenantId, retry])
 
   const range = useMemo(() => getPeriodRange(periodPreset, customFrom, customTo), [periodPreset, customFrom, customTo])
 
