@@ -159,7 +159,11 @@ del embudo, no la asistencia del equipo.
   llamada de ventas. Una opción de botón es texto nuestro y no cuenta (`respuestasDeBoton`).
 - El feedback de módulos habla del temario, no del cliente: solo entran preguntas de texto que pregunten por motivos,
   miedos o metas (`preguntasDeVoz`).
-- Un tema exige la queja o el deseo, no una palabra suelta. Base menor de 5 personas = «sin datos suficientes».
+- Un tema exige la queja o el deseo, no una palabra suelta. Base menor de 5 personas = «sin datos suficientes»; menos de
+  20, «3 de 8» en vez de porcentaje.
+- Sigue el filtro de la página y cuenta a quien **aplicó** en él (`lib/insights/quien-aplico.ts`): el día en que envió el
+  formulario; si contestó al reservar, el de la reserva; si no consta, el alta. La pantalla dice formulario, pregunta y
+  fechas.
 
 ## Reglas para no romper esto otra vez
 

@@ -1383,7 +1383,13 @@ function DashboardEquipo() {
       )}
 
       {/* Voz del cliente: qué dicen los potenciales (formulario previo y llamada) y los clientes. */}
-      {leadershipView && <VozClienteDashboard tenant={tenant} />}
+      {leadershipView && (
+        <VozClienteDashboard
+          tenant={tenant}
+          desde={range.from ? toDateInputValue(range.from) : '2020-01-01'}
+          hasta={range.to ? toDateInputValue(range.to) : businessToday()}
+        />
+      )}
 
       {!vistaPropia && (
         <>

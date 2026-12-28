@@ -2,9 +2,11 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { resolveFields, type Qualification } from '@/lib/launch/calidad'
 import { analizarVoz, ideasDeContenido, type Fragmento } from './voz-cliente'
 import { leerHasta, leerTodas } from '@/lib/supabase/paginate'
+import { quienAplico } from './quien-aplico'
 
 // Lectura de la voz del cliente. Todo con `tenant_id` explícito (service-role: RLS no protege) y
 // proyección estricta. Fuentes:
+// El periodo es el de quien APLICÓ (`quien-aplico.ts`), no el del alta de su ficha.
 //   · Formulario previo a la llamada  → contacts.qualification (frenos, motivo, lo que esperan)
 //   · Llamada de ventas               → appointments.ai_analysis.objections
 //   · Feedback / onboarding           → form_responses, SOLO las preguntas abiertas sobre motivos, miedos o metas
@@ -14,9 +16,9 @@ import { leerHasta, leerTodas } from '@/lib/supabase/paginate'
 // objeciones de la llamada de ventas son lo que temían ANTES de comprar.
 
 const MAX_CONTACTOS = 1500
-const MAX_CITAS = 1500
 const MAX_RESPUESTAS = 1500
 const TROZO = 150
+const PREGUNTA_MAX = 200
 
 const PREGUNTA_ABIERTA = /motiv|por que|razon|dolor|problema|reto|miedo|duda|frena|impide|objetivo|esperas|conseguir/
 
@@ -54,18 +56,27 @@ export function respuestasDeBoton(qs: readonly (Qualification | null)[]): Set<st
   return botones
 }
 
-/** Textos libres de una qualification: frenos, lo que esperan y las preguntas abiertas habituales. */
-export function textosDeQualification(q: Qualification | null, botones: ReadonlySet<string> = new Set()): string[] {
+/** Lo escrito en una qualification (frenos, lo que esperan y preguntas abiertas), con la pregunta que lo provocó. */
+export function vozDeQualification(
+  q: Qualification | null,
+  botones: ReadonlySet<string> = new Set()
+): { pregunta: string | null; texto: string }[] {
   if (!q) return []
   const f = resolveFields(q)
-  const textos = [f.frenos, f.que_piden].filter((x): x is string => Boolean(x && x.trim()))
-  for (const r of q.respuestas ?? []) {
-    if (typeof r?.q !== 'string' || typeof r?.a !== 'string') continue
-    if (botones.has(claveRespuesta(r.q, r.a))) continue
-    if (r.a.trim().length >= 12 && PREGUNTA_ABIERTA.test(norm(r.q))) textos.push(r.a)
+  const respuestas = (q.respuestas ?? []).filter((r) => typeof r?.q === 'string' && typeof r?.a === 'string')
+  const porTexto = new Map<string, string | null>()
+  for (const x of [f.frenos, f.que_piden])
+    if (x?.trim()) porTexto.set(x, respuestas.find((r) => r.a.trim() === x.trim())?.q ?? null)
+  for (const r of respuestas) {
+    // Un enunciado larguísimo es un aviso con botones, no una pregunta abierta, aunque diga «objetivos».
+    if (r.q.length > PREGUNTA_MAX || botones.has(claveRespuesta(r.q, r.a))) continue
+    if (r.a.trim().length >= 12 && PREGUNTA_ABIERTA.test(norm(r.q))) porTexto.set(r.a, r.q)
   }
-  return [...new Set(textos)]
+  return [...porTexto].map(([texto, pregunta]) => ({ pregunta, texto }))
 }
+
+export const textosDeQualification = (q: Qualification | null, botones?: ReadonlySet<string>): string[] =>
+  vozDeQualification(q, botones).map((v) => v.texto)
 
 type Pregunta = { id?: unknown; type?: unknown; title?: unknown }
 
@@ -93,9 +104,9 @@ export function textosDeRespuesta(answers: unknown, preguntas: ReadonlySet<strin
 export async function leerVozCliente(
   sb: SupabaseClient,
   tenantId: string,
-  opciones: { dias: number; conCitas: boolean }
+  opciones: { desde: string; hasta: string; conCitas: boolean }
 ) {
-  const desde = new Date(Date.now() - opciones.dias * 86_400_000).toISOString()
+  const { desde, hasta } = opciones
   const fragmentos: Fragmento[] = []
   const errores: string[] = []
 
@@ -123,57 +134,52 @@ export async function leerVozCliente(
     }
   }
 
+  // Una sola población: quien aplicó en el periodo. Sus respuestas y lo que dijo en su llamada.
+  const aplico = await quienAplico(sb, tenantId, desde, hasta, MAX_CONTACTOS)
+  errores.push(...aplico.errores)
+  const preguntas = new Map<string, Set<string>>()
+
   // Formulario previo (potenciales o, si ya compraron, clientes).
   {
-    const { data, error } = await leerHasta(
-      () =>
-        sb
-          .from('contacts')
-          .select('id, qualification')
-          .eq('tenant_id', tenantId)
-          .not('qualification', 'is', null)
-          .gte('created_at', desde)
-          .order('created_at', { ascending: false })
-          .order('id'),
-      MAX_CONTACTOS
-    )
-    if (error) errores.push('formularios')
-    const filas = (data ?? []) as { id: string; qualification: Qualification | null }[]
-    const botones = respuestasDeBoton(filas.map((c) => c.qualification))
-    for (const c of filas) {
-      for (const texto of textosDeQualification(c.qualification, botones))
+    const botones = respuestasDeBoton(aplico.personas.map((c) => c.qualification))
+    for (const c of aplico.personas) {
+      for (const { pregunta, texto } of vozDeQualification(c.qualification, botones)) {
+        if (pregunta) preguntas.set(pregunta, (preguntas.get(pregunta) ?? new Set()).add(c.id))
         fragmentos.push({
           persona: c.id,
           grupo: clientes.has(c.id) ? 'clientes' : 'potenciales',
           origen: 'formulario_previo',
           texto,
         })
+      }
     }
   }
 
   // Objeciones de la llamada de ventas.
-  {
-    const { data, error } = await leerHasta(
-      () =>
-        sb
-          .from('appointments')
-          .select('id, contact_id, objeciones:ai_analysis->objections')
-          .eq('tenant_id', tenantId)
-          .not('ai_analysis', 'is', null)
-          .gte('created_at', desde)
-          .order('created_at', { ascending: false })
-          .order('id'),
-      MAX_CITAS
+  for (const ids of trozos(
+    aplico.personas.map((c) => c.id),
+    TROZO
+  )) {
+    const { data, error } = await leerTodas(() =>
+      sb
+        .from('appointments')
+        .select('id, contact_id, objeciones:ai_analysis->objections')
+        .eq('tenant_id', tenantId)
+        .not('ai_analysis', 'is', null)
+        .in('contact_id', ids)
+        .order('id')
     )
-    if (error) errores.push('llamadas')
-    for (const a of (data ?? []) as unknown as { id: string; contact_id: string | null; objeciones: unknown }[]) {
+    if (error) {
+      errores.push('llamadas')
+      break
+    }
+    for (const a of (data ?? []) as unknown as { contact_id: string; objeciones: unknown }[]) {
       if (!Array.isArray(a.objeciones)) continue
-      const persona = a.contact_id ?? a.id
       for (const o of a.objeciones)
         if (typeof o === 'string' && o.trim())
           fragmentos.push({
-            persona,
-            grupo: a.contact_id && clientes.has(a.contact_id) ? 'clientes' : 'potenciales',
+            persona: a.contact_id,
+            grupo: clientes.has(a.contact_id) ? 'clientes' : 'potenciales',
             origen: 'llamada_ventas',
             texto: o,
           })
@@ -216,6 +222,7 @@ export async function leerVozCliente(
             .eq('tenant_id', tenantId)
             .in('form_id', grupoIds)
             .gte('created_at', desde)
+            .lte('created_at', hasta)
             .order('created_at', { ascending: false })
             .order('id'),
         MAX_RESPUESTAS
@@ -244,5 +251,21 @@ export async function leerVozCliente(
   }
 
   const voz = analizarVoz(fragmentos, { conCitas: opciones.conCitas })
-  return { dias: opciones.dias, voz, ideas: ideasDeContenido(voz), citasVisibles: opciones.conCitas, errores }
+  return {
+    desde,
+    hasta,
+    voz,
+    ideas: ideasDeContenido(voz),
+    citasVisibles: opciones.conCitas,
+    errores,
+    /** De dónde sale: cuántas aplicaron, por qué formulario y a qué pregunta contestaron. */
+    origen: {
+      aplicaron: aplico.personas.length,
+      porFormulario: aplico.porFormulario,
+      formularios: aplico.formularios,
+      preguntas: [...preguntas]
+        .map(([pregunta, personas]) => ({ pregunta, personas: personas.size }))
+        .sort((a, b) => b.personas - a.personas),
+    },
+  }
 }
