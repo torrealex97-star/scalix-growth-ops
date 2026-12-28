@@ -22,50 +22,58 @@ export type Tema = { id: string; label: string; re: RegExp }
 
 /** Taxonomía base: dolores, miedos y deseos habituales de quien compra una formación o servicio. */
 export const TEMAS: readonly Tema[] = [
+  // Los patrones se aplican al texto SIN tildes y en minúsculas. Cada uno exige la queja o el deseo, no la palabra
+  // suelta: «trabajo desde casa» no es la familia, «vendo ropa» no es buscar clientes, «cobrar con confianza» no es
+  // desconfianza. Ante la duda, mejor «no encaja» que un tema que la persona no dijo.
   {
     id: 'dinero',
     label: 'El dinero no alcanza o el precio frena',
-    re: /dinero|precio|caro|cuesta|econom|ingres|deud|pagar|inversi[oó]n|presupuesto|cobrar|fin de mes|no llego/,
+    re: /(?<!(ganar|generar|ganando|generando) (mas )?)dinero|precio|\bcar[oa]\b|\bdeudas?\b|no puedo pagar|\bpagos?\b|inversion|presupuesto|fin de mes|no llego|no me alcanza|liquidez|^economica|(situacion|dificultad\w*|problemas?) economic/,
+  },
+  {
+    id: 'ingresos',
+    label: 'Quiere ganar más',
+    re: /(mas|otros?|mis|mejor\w*|aument\w*|increment\w*|gener\w*|nuevos|buenos) (\w+ ){0,2}ingresos?|ingresos? extras?|(ganar|generar|ganando|generando) (mas )?dinero|ganar mas|independencia (economica|financiera)|(mejor\w*) (\w+ ){0,2}economi/,
   },
   {
     id: 'tiempo',
     label: 'No tengo tiempo',
-    re: /tiempo|horas|ocupad|agenda|trabajo mucho|no me da la vida|compagin|disponibilidad/,
+    re: /\b(no|poco|falta de|sin|mas) (\w+ ){0,3}tiempo|dudas? (de|sobre) (el )?tiempo|tiempo para (mi|estar)|ocupad[ao]|no me da la vida|compagin|disponibilidad/,
   },
   {
     id: 'confianza',
     label: 'Desconfianza: miedo a que sea humo o estafa',
-    re: /estafa|humo|fiar|conf[ií]o|confianza|garant[ií]a|enga[nñ]|vendehumo|otro curso|funcione de verdad|es real/,
+    re: /estafa|\bhumo\b|vendehumo|\bfiar|desconf|escept|no (\w+ ){0,3}confianza|sin garantia|falta de garantia|engan|otro curso|funcione de verdad|es real/,
   },
   {
     id: 'capacidad',
     label: 'Miedo a no ser capaz',
-    re: /no (voy a )?(sea|ser|sabr[eé]|podr[eé]|consigo|logro)|capaz|miedo|inseguridad|no valgo|no s[eé] nada|soy mayor|sin experiencia/,
+    re: /no (voy a )?(sabre|podre)|\bcapaz\b|miedo a (no|equivoc|fall|fracas|salir)|insegur|no valgo|no se nada|soy mayor|(sin|falta de) experiencia|\btimid[ao]|verguenza/,
   },
   {
     id: 'claridad',
     label: 'No sé por dónde empezar',
-    re: /por d[oó]nde empez|no s[eé] c[oó]mo|no tengo claro|perdid|desorient|paso a paso|gu[ií]a|orden/,
+    re: /por donde empez|no se como|no tengo claro|\bperdid[ao]\b|desorient|estancad[ao]|paso a paso/,
   },
   {
     id: 'clientes',
     label: 'Conseguir clientes y vender',
-    re: /client|vender|ventas|captar|prospec|facturar|negocio|leads/,
+    re: /(consegu\w*|captar|captacion de|atraer|encontrar|buscar|mas|sin|falta de) (\w+ ){0,2}(clientes|leads)|vender mas|no vendo|prospec|facturar mas/,
   },
   {
     id: 'libertad',
     label: 'Libertad: dejar de depender de un jefe o empleo',
-    re: /jefe|empleo|n[oó]mina|libertad|independ|depender|trabajo por cuenta|mi propio negocio|emprender/,
+    re: /\bjefe|nomina|libertad|independ(?!encia (economica|financiera))|no depender|(dejar|dejo) (mi|el) (empleo|trabajo)|trabajo por cuenta|mi propio negocio|\bemprender\b/,
   },
   {
     id: 'familia',
     label: 'Dar una mejor vida a la familia',
-    re: /familia|hij[oa]s?|pareja|mujer|marido|padres|casa|hipoteca/,
+    re: /\bfamilia\b|\bhij[oa]s?\b|\bmi (nin[oa]|bebe)\b|(mama|madre) soltera/,
   },
   {
     id: 'fracaso_previo',
     label: 'Ya lo intenté y no funcionó',
-    re: /ya (lo )?(prob|intent)|no (me )?funcion|fracas|otras formaciones|he probado|sin resultados/,
+    re: /ya (lo )?(prob|intent)|no (me |ha )?funcion|fracas|otras formaciones|he probado|sin resultados|no cumplieron/,
   },
 ]
 
@@ -205,6 +213,18 @@ const PLANTILLAS: Record<string, { titulo: string; gancho: string; formato: Idea
       titulo: 'Cómo pagar menos y arriesgar menos',
       gancho: 'Las 3 formas de empezar sin comprometer tu economía.',
       formato: 'reel',
+    },
+  ],
+  ingresos: [
+    {
+      titulo: 'Qué cambia con un ingreso más',
+      gancho: 'No es ganar por ganar: es lo que dejas de tener que elegir cada mes.',
+      formato: 'reel',
+    },
+    {
+      titulo: 'De dónde sale un segundo ingreso',
+      gancho: 'Las opciones reales, con lo que exige cada una.',
+      formato: 'carrusel',
     },
   ],
   tiempo: [

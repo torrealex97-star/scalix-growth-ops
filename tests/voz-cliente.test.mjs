@@ -2,7 +2,13 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { analizarVoz, anonimizar, ideasDeContenido, temasDeTexto } from '../lib/insights/voz-cliente.ts'
-import { leerVozCliente, textosDeQualification, textosDeRespuesta } from '../lib/insights/voz-cliente-datos.ts'
+import {
+  leerVozCliente,
+  preguntasDeVoz,
+  respuestasDeBoton,
+  textosDeQualification,
+  textosDeRespuesta,
+} from '../lib/insights/voz-cliente-datos.ts'
 
 const f = (persona, texto, grupo = 'potenciales', origen = 'formulario_previo') => ({ persona, grupo, origen, texto })
 
@@ -87,10 +93,9 @@ test('extracción de textos libres de qualification y de respuestas de formulari
   })
   assert.deepEqual(t, ['No sé si seré capaz de hacerlo'])
   assert.deepEqual(textosDeQualification(null), [])
-  assert.deepEqual(textosDeRespuesta({ a: 'una respuesta suficientemente larga', b: 5, c: 'corta' }), [
-    'una respuesta suficientemente larga',
-  ])
-  assert.deepEqual(textosDeRespuesta(null), [])
+  const larga = 'una respuesta suficientemente larga'
+  assert.deepEqual(textosDeRespuesta({ a: larga, b: 5, c: 'corta', d: larga }, new Set(['a', 'b', 'c'])), [larga])
+  assert.deepEqual(textosDeRespuesta(null, new Set()), [])
 })
 
 function sb(tablas) {
@@ -115,6 +120,43 @@ function sb(tablas) {
   }
 }
 
+test('un botón pulsado por muchas personas no es una frase suya; la pregunta abierta sí cuenta', () => {
+  const boton = 'Sí, quiero cambiar mi situación'
+  const pregunta = 'Lograr tus objetivos requiere tiempo y dinero'
+  const abierta = '¿Qué te ha motivado a reservar?'
+  const qs = Array.from({ length: 4 }, (_, i) => ({
+    respuestas: [
+      { q: pregunta, a: boton },
+      { q: abierta, a: `Quiero aumentar mis ingresos, caso ${i}` },
+    ],
+  }))
+  const botones = respuestasDeBoton(qs)
+  assert.deepEqual(textosDeQualification(qs[0], botones), ['Quiero aumentar mis ingresos, caso 0'])
+})
+
+test('los comentarios sobre el temario no son miedos ni deseos del cliente', () => {
+  assert.deepEqual(
+    preguntasDeVoz([
+      { id: 'a', type: 'longText', title: '¿Qué aprendiste y cómo lo vas a aplicar?' },
+      { id: 'b', type: 'longText', title: '¿Qué fue lo que más te gustó?' },
+      { id: 'c', type: 'dropdown', title: '¿Cuál es tu objetivo?' },
+      { id: 'd', type: 'longText', title: '¿Qué te frenaba antes de entrar?' },
+    ]),
+    ['d']
+  )
+})
+
+test('una palabra suelta no basta para asignar un tema', () => {
+  assert.deepEqual(temasDeTexto('Laborar desde casa'), [])
+  assert.deepEqual(temasDeTexto('Venta de ropa a clientes en tienda'), [])
+  assert.deepEqual(temasDeTexto('Aprendí a cobrar con confianza'), [])
+  assert.deepEqual(temasDeTexto('Quiere consultarlo con su pareja'), [])
+  assert.deepEqual(temasDeTexto('Uso el ordenador a diario'), [])
+  assert.deepEqual(temasDeTexto('Quiero aumentar mis ingresos'), ['ingresos'])
+  assert.deepEqual(temasDeTexto('Quiero ganar dinero'), ['ingresos'])
+  assert.deepEqual(temasDeTexto('No me daba mucha confianza'), ['confianza'])
+})
+
 test('lector: separa clientes de potenciales, ignora reservas abiertas y filtra por tenant', async () => {
   const cliente = sb({
     sales: [
@@ -127,10 +169,27 @@ test('lector: separa clientes de potenciales, ignora reservas abiertas y filtra 
     ],
     appointments: [{ id: 'a1', contact_id: 'c1', objeciones: ['Es caro para mí ahora'] }],
     forms: [{ id: 'F1', audience: 'alumnos' }],
-    form_responses: [{ id: 'r1', form_id: 'F1', contact_id: null, answers: { x: 'La clase me pareció muy práctica' } }],
+    form_versions: [
+      {
+        form_id: 'F1',
+        version_id: 'V1',
+        preguntas: [
+          { id: 'x', type: 'longText', title: '¿Qué te frenaba antes de entrar?' },
+          { id: 'y', type: 'longText', title: '¿Qué aprendiste?' },
+        ],
+      },
+    ],
+    form_responses: [
+      { id: 'r1', form_id: 'F1', version_id: 'V1', contact_id: null, answers: { x: 'Pensaba que era una estafa' } },
+      { id: 'r2', form_id: 'F1', version_id: 'V1', contact_id: null, answers: { y: 'Aprendí a cobrar el precio' } },
+    ],
   })
   const r = await leerVozCliente(cliente, 'T1', { dias: 90, conCitas: false })
-  assert.equal(r.voz.clientes.base, 2, 'c1 (compró) y la respuesta de alumnos')
+  assert.equal(
+    r.voz.clientes.base,
+    2,
+    'c1 (compró) y la alumna que dijo qué la frenaba; el comentario del temario no cuenta'
+  )
   assert.equal(r.voz.potenciales.base, 1, 'c2 solo reservó: sigue siendo potencial')
   assert.equal(r.voz.clientes.porOrigen.llamada_ventas, 1)
   assert.ok(cliente.consultas.every((c) => c.tenant === 'T1'))

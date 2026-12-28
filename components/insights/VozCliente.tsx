@@ -44,11 +44,11 @@ export function useVozCliente(tenant: string, dias = 90) {
 const TITULOS = {
   potenciales: {
     titulo: 'Qué dicen tus clientes potenciales',
-    sub: 'Formulario previo a la llamada y objeciones en la llamada de ventas',
+    sub: 'Lo que escriben en el formulario y sus objeciones en la llamada de ventas',
   },
   clientes: {
     titulo: 'Qué dicen tus clientes',
-    sub: 'Onboarding, feedback y lo que temían antes de comprar',
+    sub: 'Lo que les movía y lo que temían antes de comprar',
   },
 } as const
 

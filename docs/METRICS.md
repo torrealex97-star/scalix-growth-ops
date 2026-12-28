@@ -139,6 +139,14 @@ del embudo, no la asistencia del equipo.
 - **ROAS según Meta** es el valor de compra que declara Meta. No se compara con el anterior.
 - **MER** = todo lo cobrado en el periodo / toda la inversión. Incluye ventas sin atribuir.
 
+## 9. Voz del cliente («Qué dicen…»)
+
+- Cuenta solo lo que la persona **escribió o dijo**: preguntas abiertas sobre motivos, miedos o metas, y objeciones de la
+  llamada de ventas. Una opción de botón es texto nuestro y no cuenta (`respuestasDeBoton`).
+- El feedback de módulos habla del temario, no del cliente: solo entran preguntas de texto que pregunten por motivos,
+  miedos o metas (`preguntasDeVoz`).
+- Un tema exige la queja o el deseo, no una palabra suelta. Base menor de 5 personas = «sin datos suficientes».
+
 ## Reglas para no romper esto otra vez
 
 1. Si una pantalla nueva necesita "ventas del mes" / "clientes" / "revenue",
