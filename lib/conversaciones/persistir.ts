@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { vincularPorDatoEscrito } from './vinculo'
 import { resolverContactoGhl, type ContactoGhl } from './contacto-ghl'
 import { siguienteEstado, esEstado, type Estado } from './estados'
 import type { MensajeNormalizado } from './ingesta'
@@ -268,5 +269,6 @@ export async function registrarMensaje(
     // El cambio de estado ya se aplicó; la pérdida del evento se ve a log.
     if (errEvento) console.error('[conversaciones] no se pudo registrar el cambio de estado:', errEvento.message)
   }
+  if (m.direccion === 'entrante') await vincularPorDatoEscrito(sb, tenantId, conv.id, [m.texto])
   return { ok: true, nuevo: true, conversationId: conv.id }
 }

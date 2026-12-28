@@ -88,9 +88,9 @@ llega ninguna fila de otra persona ni de otra subcuenta.
 
 ### Fase 2 · De quién es cada conversación
 
-- [ ] Guardar quién lleva cada conversación. Si GHL no lo manda, se asigna en la bandeja.
-- [ ] Unir el contacto del mensaje con el de la agenda solo por dato exacto (id de GHL, correo o teléfono). Nunca por nombre.
-- [ ] Hasta entonces el inicio dice «Conversaciones de la cuenta», no «mis conversaciones».
+- [x] Guardar quién lleva cada conversación. Si GHL no lo manda, se asigna en la bandeja.
+- [x] Unir el contacto del mensaje con el de la agenda solo por dato exacto (id de GHL, correo o teléfono). Nunca por nombre.
+- [x] Hasta entonces el inicio dice «Conversaciones de la cuenta», no «mis conversaciones».
 
 ### Fase 3 · Resto de puestos y pantalla de Usuarios
 

@@ -23,6 +23,7 @@ import { useParamUrl } from '@/lib/hooks/useParamUrl'
 import { useSesion, useTenantId, useTenant } from '@/lib/tenant-context'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ESTADOS, ETIQUETA_ESTADO, esEstado, type Estado } from '@/lib/conversaciones/estados'
 import { estadoVentana } from '@/lib/conversaciones/ventana'
@@ -32,6 +33,7 @@ import HiloReplay from './HiloReplay'
 import type { EventoReplay, MensajeReplay } from '@/lib/conversaciones/replay'
 import { formatDateTime } from '@/lib/utils'
 import { rellenarRespuesta, type RespuestaRapida } from '@/lib/conversaciones/respuestas-rapidas'
+import { AgendaDelChat } from '@/components/conversaciones/AgendaDelChat'
 import ImportarDm from '@/components/conversaciones/agente/ImportarDm'
 import { canalLegible } from '@/lib/conversaciones/canales'
 
@@ -45,6 +47,7 @@ type Fila = {
   last_message_at: string | null
   unread_count: number
   contact_id: string | null
+  assignee_id: string | null
   contacts: Contacto | Contacto[] | null
 }
 type Contacto = { full_name: string | null; instagram: string | null }
@@ -53,6 +56,14 @@ type Borrador = { id: string; texto: string }
 type Evento = { id: string; kind: string; data: Record<string, unknown> | null; created_at: string }
 type Nota = { id: string; texto: string; fijada: boolean; creadoEn: string; autor: string; tokens?: TokenNota[] }
 type Miembro = { id: string; nombre: string }
+type Reparto = {
+  sinAsignar: number
+  lidera: boolean
+  equipo: (Miembro & { rol: string; puedeTodas: boolean })[]
+}
+const DE = ['todas', 'mias', 'libres'] as const
+type De = (typeof DE)[number]
+const ETIQUETA_DE: Record<De, string> = { todas: 'De todo el equipo', mias: 'Las mías', libres: 'Sin asignar' }
 
 const contactoDe = (c: Fila['contacts']) => (Array.isArray(c) ? c[0] : c)
 const usuarioDe = (c: Fila['contacts']) => {
@@ -61,6 +72,7 @@ const usuarioDe = (c: Fila['contacts']) => {
 }
 const nombreDe = (c: Fila['contacts']) => contactoDe(c)?.full_name?.trim() || usuarioDe(c) || 'Sin nombre'
 const TODOS = 'todas'
+const NADIE = 'nadie'
 const AUTOR: Record<string, string> = { lead: 'Lead', humano: 'Equipo', ia: 'IA', sistema: 'Sistema' }
 
 // Filtro por plataforma. Instagram y TikTok se filtran en la consulta (no sobre los 100 cargados): así
@@ -80,6 +92,8 @@ export default function BandejaTab() {
   const sesion = useSesion()
   const [estado, setEstado] = useParamUrl<string>('estado', TODOS)
   const [plataforma, setPlataforma] = useParamUrl<Plataforma>('canal', 'todos', PLATAFORMAS)
+  const [de, setDe] = useParamUrl<De>('de', 'todas', DE)
+  const [reparto, setReparto] = useState<Reparto | null>(null)
   const [lista, setLista] = useState<Fila[] | null>(null)
   const [errorLista, setErrorLista] = useState(false)
   const [sel, setSel] = useState<string | null>(null)
@@ -104,6 +118,7 @@ export default function BandejaTab() {
   const peticionLista = useRef(0)
 
   const puedeIA = !!sesion && (sesion.isSuperAdmin || (ROLES_IA as readonly string[]).includes(sesion.rol ?? ''))
+  const miId = sesion?.userId ?? null
   // Las notas son internas del equipo de gestión (el MISMO set que puede actuar en la conversación).
   const puedeNota = !!sesion && (sesion.isSuperAdmin || (ROLES_GESTION as readonly string[]).includes(sesion.rol ?? ''))
 
@@ -124,6 +139,43 @@ export default function BandejaTab() {
       })
     return () => ctrl.abort()
   }, [tenant])
+
+  const cargarReparto = useCallback(
+    async (signal?: AbortSignal) => {
+      const r = await fetch(`/api/${tenant}/evergreen/conversaciones/asignar`, { signal }).catch(() => null)
+      if (signal?.aborted) return
+      setReparto(r?.ok ? ((await r.json()) as Reparto) : null)
+    },
+    [tenant]
+  )
+  useEffect(() => {
+    if (!puedeNota) return
+    const ctrl = new AbortController()
+    void cargarReparto(ctrl.signal)
+    return () => ctrl.abort()
+  }, [cargarReparto, puedeNota])
+
+  async function asignarLibres(m: Miembro) {
+    if (!reparto) return
+    const quien = m.id === miId ? 'a ti' : `a ${m.nombre}`
+    if (!window.confirm(`Se asignarán ${quien} las ${reparto.sinAsignar} conversaciones que no lleva nadie.`)) return
+    setTrabajando(true)
+    try {
+      const res = await fetch(`/api/${tenant}/evergreen/conversaciones/asignar`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ usuarioId: m.id }),
+      })
+      const b = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(b.error ?? 'No se pudieron asignar')
+      toast.success(`${b.asignadas} asignadas ${quien}`)
+      await Promise.all([cargarLista(), cargarReparto()])
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'No se pudieron asignar')
+    } finally {
+      setTrabajando(false)
+    }
+  }
 
   async function guardarRapidas(nuevas: RespuestaRapida[], ok: string) {
     try {
@@ -147,7 +199,7 @@ export default function BandejaTab() {
     let q = sb
       .from('conversations')
       .select(
-        'id,channel,status,ai_mode,labels,last_inbound_at,last_message_at,unread_count,contact_id,contacts(full_name,instagram)'
+        'id,channel,status,ai_mode,labels,last_inbound_at,last_message_at,unread_count,contact_id,assignee_id,contacts(full_name,instagram)'
       )
       .eq('tenant_id', tenantId)
       .order('last_message_at', { ascending: false, nullsFirst: false })
@@ -155,6 +207,8 @@ export default function BandejaTab() {
     if (estado !== TODOS && esEstado(estado)) q = q.eq('status', estado)
     if (plataforma === 'instagram' || plataforma === 'tiktok') q = q.eq('channel', plataforma)
     else if (plataforma === 'otros') q = q.neq('channel', 'instagram').neq('channel', 'tiktok')
+    if (de === 'mias' && miId) q = q.eq('assignee_id', miId)
+    else if (de === 'libres') q = q.is('assignee_id', null)
     const { data, error } = await q
     if (turno !== peticionLista.current) return
     if (error) {
@@ -175,7 +229,7 @@ export default function BandejaTab() {
     const nombres = r?.ok ? ((await r.json()) as { contactos: Record<string, Contacto> }).contactos : null
     if (turno !== peticionLista.current || !nombres) return
     setLista((prev) => prev?.map((f) => (nombres[f.id] ? { ...f, contacts: nombres[f.id] } : f)) ?? prev)
-  }, [tenant, tenantId, estado, plataforma])
+  }, [tenant, tenantId, estado, plataforma, de, miId])
 
   useEffect(() => {
     setLista(null)
@@ -353,6 +407,11 @@ export default function BandejaTab() {
     }
   }
 
+  async function asignar(usuarioId: string | null) {
+    await accion({ accion: 'asignar', usuarioId }, usuarioId ? 'Conversación asignada' : 'Conversación sin asignar')
+    await cargarReparto()
+  }
+
   async function recargarHilo() {
     const id = sel
     setSel(null)
@@ -401,6 +460,15 @@ export default function BandejaTab() {
     }
   }
 
+  // Solo setters: son quienes llevan conversaciones en su día a día. Para dar una suelta vale todo el equipo.
+  const destinos = (reparto?.equipo ?? []).filter((m) => m.puedeTodas && m.rol === 'setter')
+  const quienLleva = (id: string | null) =>
+    !id
+      ? 'Sin asignar'
+      : id === miId
+        ? 'Tú'
+        : (reparto?.equipo.find((m) => m.id === id)?.nombre ?? 'Alguien que ya no está')
+
   const ventana = actual ? estadoVentana(actual.channel, 'ia', actual.last_inbound_at) : null
 
   return (
@@ -428,6 +496,30 @@ export default function BandejaTab() {
             {ETIQUETA_PLATAFORMA[p]}
           </button>
         ))}
+        {puedeNota ? (
+          <Select
+            value={de}
+            onValueChange={(v) => {
+              setDe(v as De)
+              setSel(null)
+            }}
+          >
+            <SelectTrigger
+              aria-label="Quién la lleva"
+              className="h-8 w-44 text-xs sm:ml-auto max-sm:h-10 max-sm:w-full"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {DE.map((d) => (
+                <SelectItem key={d} value={d}>
+                  {ETIQUETA_DE[d]}
+                  {d === 'libres' && reparto ? ` (${reparto.sinAsignar})` : ''}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        ) : null}
       </div>
 
       <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Estado">
@@ -448,6 +540,40 @@ export default function BandejaTab() {
         ))}
       </div>
 
+      {reparto && reparto.sinAsignar > 0 && destinos.length > 0 ? (
+        <div className="dashboard-card flex flex-wrap items-center justify-between gap-3 p-4">
+          <p className="text-sm text-foreground">
+            {reparto.sinAsignar === 1
+              ? 'Hay 1 conversación que no lleva nadie.'
+              : `Hay ${reparto.sinAsignar} conversaciones que no lleva nadie.`}{' '}
+            <span className="text-muted-foreground">Hasta que se asignen no salen en «Tus conversaciones».</span>
+          </p>
+          {destinos.length === 1 ? (
+            <Button
+              size="sm"
+              className="max-sm:h-10"
+              disabled={trabajando}
+              onClick={() => void asignarLibres(destinos[0])}
+            >
+              {destinos[0].id === miId ? 'Quedármelas todas' : `Asignar todas a ${destinos[0].nombre}`}
+            </Button>
+          ) : (
+            <Select value="" onValueChange={(v) => void asignarLibres(destinos.find((m) => m.id === v)!)}>
+              <SelectTrigger aria-label="Asignar todas a" className="h-9 w-52 max-sm:h-10" disabled={trabajando}>
+                <SelectValue placeholder="Asignar todas a…" />
+              </SelectTrigger>
+              <SelectContent>
+                {destinos.map((m) => (
+                  <SelectItem key={m.id} value={m.id}>
+                    {m.nombre}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+        </div>
+      ) : null}
+
       <div className="grid gap-4 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
         <section aria-label="Lista de conversaciones" className="space-y-2 dashboard-card">
           {errorLista ? (
@@ -460,11 +586,11 @@ export default function BandejaTab() {
           ) : lista === null ? (
             [...Array(5)].map((_, i) => <Skeleton key={i} className="h-16" />)
           ) : lista.length === 0 ? (
-            estado !== TODOS || plataforma !== 'todos' ? (
+            estado !== TODOS || plataforma !== 'todos' || de !== 'todas' ? (
               <EmptyState
                 icon={Inbox}
                 title="Sin conversaciones con estos filtros"
-                description="No hay conversaciones para la plataforma y el estado elegidos."
+                description="No hay conversaciones con lo que has elegido arriba."
                 action={
                   <Button
                     type="button"
@@ -473,6 +599,7 @@ export default function BandejaTab() {
                     onClick={() => {
                       setEstado(TODOS)
                       setPlataforma('todos')
+                      setDe('todas')
                       setSel(null)
                     }}
                   >
@@ -509,6 +636,12 @@ export default function BandejaTab() {
                   <span>{canalLegible(c.channel)}</span>
                   <span>·</span>
                   <span>{ETIQUETA_ESTADO[esEstado(c.status) ? c.status : 'abierta']}</span>
+                  {reparto ? (
+                    <>
+                      <span>·</span>
+                      <span className="truncate">{quienLleva(c.assignee_id)}</span>
+                    </>
+                  ) : null}
                   {c.ai_mode !== 'off' ? (
                     <span className="inline-flex items-center gap-0.5">
                       <Bot className="h-3 w-3" aria-hidden /> {c.ai_mode}
@@ -629,6 +762,48 @@ export default function BandejaTab() {
                   ) : null}
                 </div>
               </div>
+
+              {reparto ? (
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <span className="text-muted-foreground">La lleva</span>
+                  {reparto.lidera ? (
+                    <Select
+                      value={actual.assignee_id ?? NADIE}
+                      onValueChange={(v) => void asignar(v === NADIE ? null : v)}
+                      disabled={trabajando}
+                    >
+                      <SelectTrigger aria-label="Quién lleva esta conversación" className="h-9 w-56 max-sm:h-10">
+                        <SelectValue placeholder={quienLleva(actual.assignee_id)} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={NADIE}>Sin asignar</SelectItem>
+                        {reparto.equipo.map((m) => (
+                          <SelectItem key={m.id} value={m.id}>
+                            {m.nombre}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  ) : (
+                    <>
+                      <span className="font-medium text-foreground">{quienLleva(actual.assignee_id)}</span>
+                      {!actual.assignee_id || actual.assignee_id === miId ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="max-sm:h-10"
+                          disabled={trabajando}
+                          onClick={() => void asignar(actual.assignee_id ? null : miId)}
+                        >
+                          {actual.assignee_id ? 'Soltarla' : 'Quedármela'}
+                        </Button>
+                      ) : null}
+                    </>
+                  )}
+                </div>
+              ) : null}
+
+              {reparto ? <AgendaDelChat conversacionId={actual.id} alCambiar={() => void cargarLista()} /> : null}
 
               {ventana ? (
                 <p className={`text-xs ${ventana.abierta ? 'text-emerald-400' : 'text-amber-400'}`}>

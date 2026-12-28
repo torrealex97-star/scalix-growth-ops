@@ -119,7 +119,8 @@ del embudo, no la asistencia del equipo.
 - **Comisión futura:** cuotas por cobrar de las ventas del periodo; las vencidas suman, pero sin mes. El mes es el
   de PAGO (el siguiente a la cuota), igual que en Comisiones.
 - **Comisiones, cliente a cliente:** `detallePersonal`; cada mes suma lo mismo que «Mes a mes».
-- **Conversaciones:** todas las de la subcuenta, no se asignan por persona. Apertura: el primer mensaje es nuestro. «Con
+- **Conversaciones:** las que lleva la setter (`assignee_id`); mientras no lleve ninguna en el periodo, las de la
+  subcuenta, y se dice (`ambitoDe`). Apertura: el primer mensaje es nuestro. «Con
   enlace» reconoce los del guion, los personales (`utm_term`) y Calendly; sin guion y sin ninguno, «Sin dato».
 
 ## 6. CAC de medios y facturación por cliente — Unit Economics

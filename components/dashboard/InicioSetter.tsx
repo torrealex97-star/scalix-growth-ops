@@ -97,7 +97,14 @@ const POR_PAGINA = 20
 
 type Comision = ComisionSetter & { created_at: string }
 type Dinero = { ventas: VentaSetter[]; pagos: StripePaymentRow[]; comisiones: Comision[]; closers: Map<string, string> }
-type Conversaciones = { porCanal: FilaCanalEmbudo[]; porOrigen: FilaOrigenEmbudo[]; parcial: boolean }
+type Conversaciones = {
+  porCanal: FilaCanalEmbudo[]
+  porOrigen: FilaOrigenEmbudo[]
+  parcial: boolean
+  /** `cuenta` mientras no tenga ninguna asignada en el periodo. */
+  ambito: 'mias' | 'cuenta'
+  sinAsignar: number
+}
 
 /** El inicio de la setter: lo de hoy, sus agendas, su dinero, las conversaciones y cada persona que ha agendado. */
 export function InicioSetter({ sesion }: { sesion: SesionTenant }) {
@@ -224,6 +231,7 @@ export function InicioSetter({ sesion }: { sesion: SesionTenant }) {
     const q = new URLSearchParams({
       desde: businessToday(rango.from ?? new Date(Date.now() - 364 * 86_400_000)),
       hasta: businessToday(rango.to ?? new Date()),
+      de: 'mias',
     })
     setConv(null)
     fetch(`/api/${tenant}/evergreen/conversaciones/embudo?${q}`, { signal: ctrl.signal })
@@ -469,7 +477,7 @@ const ORIGEN: Record<string, string> = {
 }
 const oRaya = (n: number | null) => (n === null ? 'Sin dato' : formatNumber(n))
 
-function DeDondeVienen({ porCanal, porOrigen, parcial, href }: Conversaciones & { href: string }) {
+function DeDondeVienen({ porCanal, porOrigen, parcial, ambito, sinAsignar, href }: Conversaciones & { href: string }) {
   const canales = [...porCanal]
   for (const canal of ['instagram', 'tiktok'])
     if (!canales.some((c) => c.canal === canal))
@@ -492,10 +500,14 @@ function DeDondeVienen({ porCanal, porOrigen, parcial, href }: Conversaciones & 
       <div className="flex flex-wrap items-baseline justify-between gap-2 p-5 pb-0 sm:p-6 sm:pb-0">
         <div>
           <h2 id="conversaciones" className="text-lg font-semibold text-foreground">
-            Conversaciones: {formatNumber(total)}
+            {ambito === 'mias' ? 'Tus conversaciones' : 'Conversaciones de la cuenta'}: {formatNumber(total)}
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Todas las de la cuenta: todavía no se asignan por persona.
+            {ambito === 'cuenta' && 'Todavía no tienes ninguna asignada: aquí salen las de todo el equipo.'}
+            {ambito === 'mias' &&
+              (sinAsignar > 0
+                ? `Solo las que llevas tú. Hay ${formatNumber(sinAsignar)} más que no lleva nadie.`
+                : 'Solo las que llevas tú.')}
             {parcial && ' Hay más de las que se leen de una vez; elige un periodo más corto.'}
           </p>
         </div>
