@@ -107,7 +107,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
         },
         () =>
           syncGhl(sb, auth.tenantId, cfg, {
-            modo: 'soloEventos',
             pageToken: cursor,
             deadlineMs: Date.now() + 40_000,
           }),
@@ -118,7 +117,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
             citasImportadas: r.appointmentsImported,
             citasActualizadas: r.appointmentsUpdated,
             contactosImportados: r.imported,
-            contactosActualizados: r.updated,
             closerBackfill: r.closerBackfill,
             tieneSiguienteLote: Boolean(r.nextPageToken),
           },

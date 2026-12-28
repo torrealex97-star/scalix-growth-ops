@@ -1189,7 +1189,7 @@ export default function IntegracionesPage() {
       meta: ['META_ACCESS_TOKEN'],
       instagram: ['IG_USER_ID'],
       calendly: ['CALENDLY_API_TOKEN'],
-      ghl: ['GHL_API_TOKEN', 'GHL_LOCATION_ID'],
+      ghl: ['GHL_API_TOKEN', 'GHL_LOCATION_ID', 'GHL_CALENDARIOS'],
       fathom: ['FATHOM_API_KEY'],
       typeform: ['TYPEFORM_API_TOKEN'],
     }

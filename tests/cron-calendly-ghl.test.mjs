@@ -42,10 +42,6 @@ test('el cron recorre subcuentas con su config explícita y registra la corrida 
   assert.match(code, /getTenantConfigWithFallback\(tn\.id/, 'la config de la subcuenta se lee, no se hereda')
   assert.doesNotMatch(code, /ensureConfig\(/, 'prohibido volcar credenciales en process.env')
   assert.match(code, /syncCalendly\(sb, tn\.id, tn\.cfg/, 'la sync de Calendly recibe la config de SU subcuenta')
-  // GHL va en modo 'soloEventos': su sync COMPLETA lista todos los contactos antes de tocar
-  // eventos (dos pasadas en producción: 504 y run colgado). El modo soloEventos consulta
-  // eventos por ventana temporal y crea perezosamente solo el contacto de cada evento nuevo.
-  assert.match(code, /modo: 'soloEventos'/, 'GHL en el cron SOLO en modo soloEventos')
   assert.match(code, /job: 'ghl-citas'/, 'la corrida de GHL se registra como sync de primera clase')
   assert.match(code, /recordSyncRun\(/, 'sin registro de corrida, la tabla vacía no tiene causa')
   assert.match(code, /job: 'calendly-citas'/)
@@ -61,9 +57,9 @@ test('la lib de citas es idempotente y acotada por presupuesto', () => {
   const code = sinComentarios(read(LIB))
   assert.match(code, /deadlineMs/, 'sin presupuesto de tiempo el cron repite el colgado de 60 s')
   assert.match(code, /cortado/, 'el corte debe declararse, no tragarse')
-  assert.match(code, /modo\?: 'completo' \| 'soloEventos'/, 'el modo de GHL es parte del contrato de la lib')
-  // En soloEventos NO se pagina el listado de contactos (timeout garantizado); se crea perezoso.
-  assert.match(code, /lazyContacts/, 'el modo soloEventos salta la fase de contactos')
+  // La sync de GHL nunca lista los contactos de la cuenta: ni cabe en 60 s (504 en producción) ni son
+  // todos de esta subcuenta. Solo entra el contacto de una cita de un calendario elegido.
+  assert.doesNotMatch(code, /leadconnectorhq\.com\/contacts\/['?]/, 'prohibido paginar los contactos de la cuenta')
   assert.match(
     code,
     /enriquecerAtribucionDesdeContactoGhl\(\{\}, ghlContactId, token\)/,
@@ -132,9 +128,9 @@ test('SYNC_DEFS declara las syncs de citas con su ruta real', () => {
   assert.match(bloque, /table: 'appointments'/)
   assert.match(bloque, /manualReason:/, 'manual-por-delegación también se justifica')
   const ghl = m.slice(m.indexOf("id: 'ghl-citas'"))
-  assert.match(ghl, /route: 'cron\/calendly-ghl'/, 'GHL tiene cron en modo soloEventos')
+  assert.match(ghl, /route: 'cron\/calendly-ghl'/, 'GHL tiene cron propio')
   assert.match(ghl, /scheduler: 'manual'/, 'representada como manual-por-delegación, como calendly-citas')
-  assert.match(ghl, /modo soloEventos/, 'el motivo declara el modo del cron')
+  assert.match(ghl, /calendarios elegidos/, 'el motivo declara el alcance del cron')
   assert.match(ghl, /table: 'appointments'/)
 })
 
