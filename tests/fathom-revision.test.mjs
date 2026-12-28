@@ -14,6 +14,7 @@ const ROUTE = 'app/api/[tenant]/evergreen/fathom-revision/route.ts'
 const PAGE = 'app/[tenant]/crm/fathom-revision/page.tsx'
 const LAYOUT = 'app/[tenant]/crm/fathom-revision/layout.tsx'
 const GUARD = 'lib/auth/fathom-revision.ts'
+const UNIT_ECONOMICS = 'app/[tenant]/unit-economics/page.tsx'
 const MIGRACION_RLS = 'supabase/migrations/20261228130000_fathom_review_select_solo_direccion.sql'
 const sinComentariosSql = (src) => src.replace(/--[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '')
 const sentencia = (sql, inicio) => sql.match(new RegExp(`${inicio}[\\s\\S]*?\\);`, 'i'))?.[0] ?? ''
@@ -124,6 +125,16 @@ test('RLS: fathom_match_review solo la leen admin, dirección y superadmin', () 
   // Setter y colaboradora no aparecen como roles permitidos, y el aislamiento por subcuenta se queda.
   assert.doesNotMatch(sql, /'setter'|'affiliate'|'manager'/)
   assert.doesNotMatch(sql, /DROP POLICY IF EXISTS fathom_review_tenant_isolation/i)
+})
+
+// La RLS deja leer la cola solo a admin, dirección y superadmin. Unit Economics leía la tabla
+// directo con la sesión del usuario: un manager habría recibido 0 filas sin error y una métrica
+// incompleta. La métrica no se pinta ahí, así que se oculta quitando la lectura directa.
+test('unit-economics no lee fathom_match_review directo (manager no ve métrica incompleta)', () => {
+  const page = sinComentarios(read(UNIT_ECONOMICS))
+  assert.doesNotMatch(page, /from\('fathom_match_review'\)/, 'la pantalla sigue leyendo la cola directo')
+  assert.doesNotMatch(page, /buildSalesOverview\(/, 'la pantalla sigue calculando la métrica de llamadas sin cita')
+  assert.doesNotMatch(page, /fathomSueltas|fathomVisible/, 'quedan restos de la métrica de Fathom')
 })
 
 // Supabase no da error cuando un UPDATE afecta a 0 filas: sin .select() daríamos por escrito lo que
