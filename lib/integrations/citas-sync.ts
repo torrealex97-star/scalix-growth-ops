@@ -1,3 +1,4 @@
+import { unirChatDeLaAgenda } from '@/lib/conversaciones/vinculo'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import {
   atribuirDesdePayload,
@@ -614,6 +615,7 @@ export async function syncGhl(
         const result = await sb.from('appointments').insert({ ...values, tenant_id: tenantId })
         if (result.error) throw result.error
         appointmentsImported++
+        await unirChatDeLaAgenda(sb, tenantId, values.contact_id)
       }
     }
   }
@@ -924,6 +926,7 @@ export async function syncCalendly(
           const result = await sb.from('appointments').insert({ ...values, tenant_id: tenantId })
           if (result.error) throw result.error
           imported++
+          await unirChatDeLaAgenda(sb, tenantId, values.contact_id)
         }
       }
     }

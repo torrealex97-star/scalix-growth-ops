@@ -14,9 +14,11 @@ Datos inventados.
 - **Solas:** si GHL dice quién la lleva y su correo es el mismo que en la app, o si una setter contesta desde la bandeja.
   Solo rellenan un hueco: lo asignado a mano no se pisa.
 - **Inicio:** «Tus conversaciones» en cuanto lleva alguna; hasta entonces, «Conversaciones de la cuenta».
-- **Agenda:** la conversación se une a la ficha con cita si la persona escribió en el chat su correo o su teléfono con
-  prefijo y ese dato es de un único contacto. Nunca por nombre.
+- **Agenda, sola:** la conversación se une a la ficha con cita si la persona escribió en el chat su correo o su teléfono con
+  prefijo y ese dato es de un único contacto. Se mira al llegar el mensaje y también al entrar la agenda. Nunca por nombre.
+- **Agenda, a mano:** si no hay dato, «Su agenda» en el propio chat: la setter elige entre sus agendas (liderazgo, entre
+  todas las de setting) y puede separarla. Quien se llama igual sale primero, pero no se une sin que alguien lo elija.
+- **Al unirla** aparece en la ficha del contacto y pasa a llevarla la setter de la agenda, si no la llevaba nadie.
 - **Seguridad:** asignar comprueba en el servidor que la persona es de la subcuenta. Antes aceptaba cualquier usuario.
 
-Pendiente: casi ningún mensaje directo trae correo o teléfono, así que «Agendaron» seguirá corto hasta decidir cómo unir
-el resto.
+Casi ningún mensaje directo trae correo o teléfono: la mayoría se unen a mano. «Agendaron» cuenta solo las unidas.

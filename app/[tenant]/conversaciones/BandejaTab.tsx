@@ -33,6 +33,7 @@ import HiloReplay from './HiloReplay'
 import type { EventoReplay, MensajeReplay } from '@/lib/conversaciones/replay'
 import { formatDateTime } from '@/lib/utils'
 import { rellenarRespuesta, type RespuestaRapida } from '@/lib/conversaciones/respuestas-rapidas'
+import { AgendaDelChat } from '@/components/conversaciones/AgendaDelChat'
 import ImportarDm from '@/components/conversaciones/agente/ImportarDm'
 import { canalLegible } from '@/lib/conversaciones/canales'
 
@@ -801,6 +802,8 @@ export default function BandejaTab() {
                   )}
                 </div>
               ) : null}
+
+              {reparto ? <AgendaDelChat conversacionId={actual.id} alCambiar={() => void cargarLista()} /> : null}
 
               {ventana ? (
                 <p className={`text-xs ${ventana.abierta ? 'text-emerald-400' : 'text-amber-400'}`}>

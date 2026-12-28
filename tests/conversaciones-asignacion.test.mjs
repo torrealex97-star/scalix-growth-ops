@@ -2,7 +2,12 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ambitoDe, puedeAsignar, puedeAsignarLibres } from '../lib/conversaciones/asignacion.ts'
-import { datosEscritos, vincularPorDatoEscrito } from '../lib/conversaciones/vinculo.ts'
+import {
+  candidatasDeAgenda,
+  datosEscritos,
+  unirChatDeLaAgenda,
+  vincularPorDatoEscrito,
+} from '../lib/conversaciones/vinculo.ts'
 
 const leer = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
 const API = 'app/api/[tenant]/evergreen/conversaciones/'
@@ -63,6 +68,25 @@ function base(tablas) {
       return this
     }
     limit() {
+      return this
+    }
+    order() {
+      return this
+    }
+    in(c, v) {
+      this.f.push((r) => v.includes(r[c]))
+      return this
+    }
+    ilike(c, patron) {
+      const trozos = patron.replace(/\\(.)/g, '$1').toLowerCase().split('%')
+      this.f.push((r) => {
+        let desde = 0
+        return trozos.every((t) => {
+          const i = r[c].toLowerCase().indexOf(t, desde)
+          desde = i + t.length
+          return i >= 0
+        })
+      })
       return this
     }
     update(v) {
@@ -135,4 +159,69 @@ test('la importación y quien contesta solo rellenan un hueco', () => {
   for (const f of ['lib/conversaciones/sincronizar.ts', `${API}[id]/responder/route.ts`])
     assert.match(leer(f), /\.update\(\{ assignee_id: [^}]+\}\)[\s\S]{0,120}\.is\('assignee_id', null\)/)
   assert.match(leer(`${API}embudo/route.ts`), /ambitoDe\(leidas, sesion\.userId\)/)
+})
+
+const conAgenda = (mensaje, extra = {}) => ({
+  ...escena([{ ...lola, phone_normalized: '34600000001' }]),
+  conversation_messages: [{ tenant_id: 'A', conversation_id: 'c1', direction: 'entrante', body: mensaje }],
+  appointments: [{ tenant_id: 'A', contact_id: 'agenda', setter_id: 'ana' }],
+  roles: [{ id: 'r', key: 'setter' }],
+  tenant_members: [{ tenant_id: 'A', user_id: 'ana' }],
+  users: [{ id: 'ana', full_name: 'Ana', email: null, role_id: 'r', is_active: true }],
+  ...extra,
+})
+
+test('al entrar la agenda, el chat donde dio antes su correo o su teléfono pasa a su ficha y a su setter', async () => {
+  for (const mensaje of ['mi correo: Lola@ejemplo.com', 'llámame al +34 600 000 001']) {
+    const t = conAgenda(mensaje)
+    await unirChatDeLaAgenda(base(t), 'A', 'agenda')
+    assert.equal(t.conversations[0].contact_id, 'agenda', mensaje)
+    assert.equal(t.conversations[0].assignee_id, 'ana', mensaje)
+  }
+})
+
+test('al entrar la agenda: sin dato, con el chat de otra subcuenta o ya asignado, no se pisa nada', async () => {
+  const sinDato = conAgenda('hola, soy Lola')
+  await unirChatDeLaAgenda(base(sinDato), 'A', 'agenda')
+  assert.equal(sinDato.conversations[0].contact_id, 'ig', 'el nombre nunca une')
+
+  const ajena = conAgenda('lola@ejemplo.com')
+  ajena.conversations[0].tenant_id = 'B'
+  ajena.conversation_messages[0].tenant_id = 'B'
+  await unirChatDeLaAgenda(base(ajena), 'A', 'agenda')
+  assert.equal(ajena.conversations[0].contact_id, 'ig')
+
+  const deOtra = conAgenda('lola@ejemplo.com')
+  deOtra.conversations[0].assignee_id = 'eva'
+  await unirChatDeLaAgenda(base(deOtra), 'A', 'agenda')
+  assert.equal(deOtra.conversations[0].assignee_id, 'eva')
+
+  // Un fallo de la base de datos no puede tumbar el webhook que trae la cita.
+  await unirChatDeLaAgenda({ from: () => assert.fail('caída') }, 'A', 'agenda')
+})
+
+test('elegir a mano: una fila por persona, la más reciente, y el nombre solo ordena', () => {
+  const cita = (id, contact_id, nombre, dia) => ({ id, contact_id, nombre, appointment_datetime: `2026-12-${dia}` })
+  const r = candidatasDeAgenda(
+    [cita('1', 'p1', 'Eva Ruiz', '20'), cita('2', 'p2', 'Lucía Gil', '10'), cita('3', 'p2', 'Lucía Gil', '12')],
+    'lucia_92 lucia'.split(' ')[1]
+  )
+  assert.deepEqual(
+    r.map((c) => [c.id, c.pista]),
+    [
+      ['3', true],
+      ['1', false],
+    ]
+  )
+})
+
+test('la ruta de unir a mano: solo agendas de la subcuenta y, para una setter, solo las suyas', () => {
+  const ruta = leer(`${API}[id]/agenda/route.ts`)
+  assert.match(ruta, /requirePantalla\(tenant, '\/conversaciones'\)/)
+  assert.match(ruta, /lidera \? q\.not\('setter_id', 'is', null\) : q\.eq\('setter_id', sesion\.userId\)/)
+  assert.match(ruta, /conv\.assignee_id !== sesion\.userId/)
+  const escritura = ruta.slice(ruta.indexOf('.update('))
+  assert.match(escritura, /\.eq\('tenant_id', sesion\.tenantId\)/)
+  for (const f of ['webhooks/calendly', 'webhooks/ghl'])
+    assert.equal(leer(`app/api/[tenant]/evergreen/${f}/route.ts`).match(/await unirChatDeLaAgenda\(/g)?.length, 2, f)
 })

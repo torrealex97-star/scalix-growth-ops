@@ -1,4 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { escaparLike } from '@/lib/search/like'
+import { equipoDeConversaciones } from './equipo'
 import { decidirVinculo, normalizarEmailIdentidad, normalizarTelefonoIdentidad } from '@/lib/tracking/identity'
 
 // UNIR LA CONVERSACIÓN CON SU AGENDA. El contacto de un mensaje directo llega de GHL sin correo ni teléfono, y el de la
@@ -88,4 +90,123 @@ export async function vincularPorDatoEscrito(
     console.warn('[conversaciones] no se pudo unir la conversación:', e instanceof Error ? e.message : e)
     return null
   }
+}
+
+/** La conversación pasa a llevarla la setter de la agenda, solo si no la lleva nadie. Nunca lanza. */
+export async function asignarSetterDeLaAgenda(
+  sb: SupabaseClient,
+  tenantId: string,
+  conversationId: string,
+  setterId: string | null
+): Promise<void> {
+  if (!setterId) return
+  try {
+    if (!(await equipoDeConversaciones(sb, tenantId)).some((m) => m.id === setterId)) return
+    const { error } = await sb
+      .from('conversations')
+      .update({ assignee_id: setterId, updated_at: new Date().toISOString() })
+      .eq('tenant_id', tenantId)
+      .eq('id', conversationId)
+      .is('assignee_id', null)
+    if (error) throw new Error(error.message)
+  } catch (e) {
+    console.warn('[conversaciones] unida, pero sin asignar a su setter:', e instanceof Error ? e.message : e)
+  }
+}
+
+/**
+ * Al entrar una agenda: busca su correo y su teléfono en los chats de la subcuenta. Hace falta porque lo normal es dar el
+ * correo ANTES de reservar, cuando la ficha de la agenda aún no existe. Nunca lanza: no puede tumbar un webhook.
+ */
+export async function unirChatDeLaAgenda(sb: SupabaseClient, tenantId: string, contactId: string): Promise<void> {
+  try {
+    const { data: ficha, error } = await sb
+      .from('contacts')
+      .select('email_normalized,phone_normalized')
+      .eq('tenant_id', tenantId)
+      .eq('id', contactId)
+      .maybeSingle()
+    if (error) throw new Error(error.message)
+    const f = ficha as { email_normalized: string | null; phone_normalized: string | null } | null
+    const digitos = f?.phone_normalized?.replace(/\D/g, '') ?? ''
+    // El patrón solo encuentra candidatas (el teléfono puede llevar espacios); quien decide es `vincularPorDatoEscrito`.
+    const patrones = [
+      f?.email_normalized ? `%${escaparLike(f.email_normalized)}%` : null,
+      digitos.length >= 9 ? `%${[...digitos].join('%')}%` : null,
+    ].filter((p): p is string => !!p)
+    const halladas = await Promise.all(
+      patrones.map((p) =>
+        sb
+          .from('conversation_messages')
+          .select('conversation_id')
+          .eq('tenant_id', tenantId)
+          .eq('direction', 'entrante')
+          .ilike('body', p)
+          .limit(20)
+      )
+    )
+    const ids = new Set<string>()
+    for (const r of halladas) {
+      if (r.error) throw new Error(r.error.message)
+      for (const m of (r.data ?? []) as { conversation_id: string }[]) ids.add(m.conversation_id)
+    }
+    for (const id of ids) {
+      const { data: mensajes, error: errMensajes } = await sb
+        .from('conversation_messages')
+        .select('body')
+        .eq('tenant_id', tenantId)
+        .eq('conversation_id', id)
+        .eq('direction', 'entrante')
+        .limit(1000)
+      if (errMensajes) throw new Error(errMensajes.message)
+      const textos = ((mensajes ?? []) as { body: string }[]).map((m) => m.body)
+      if ((await vincularPorDatoEscrito(sb, tenantId, id, textos)) !== contactId) continue
+      const { data: citas } = await sb
+        .from('appointments')
+        .select('setter_id')
+        .eq('tenant_id', tenantId)
+        .eq('contact_id', contactId)
+        .order('appointment_datetime', { ascending: false })
+        .limit(20)
+      const setter = ((citas ?? []) as { setter_id: string | null }[]).find((c) => c.setter_id)?.setter_id ?? null
+      await asignarSetterDeLaAgenda(sb, tenantId, id, setter)
+    }
+  } catch (e) {
+    console.warn('[conversaciones] no se pudo buscar el chat de la agenda:', e instanceof Error ? e.message : e)
+  }
+}
+
+const primerNombre = (n: string | null) =>
+  (n ?? '')
+    .trim()
+    .split(/\s+/)[0]
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+
+export type AgendaCandidata = { id: string; contactId: string; nombre: string; fecha: string | null; pista: boolean }
+
+/**
+ * PURO: una agenda por persona (la más reciente), con las que se llaman igual delante. El nombre solo ORDENA la lista:
+ * unir lo decide una persona.
+ */
+export function candidatasDeAgenda(
+  citas: readonly { id: string; contact_id: string; appointment_datetime: string | null; nombre: string | null }[],
+  nombreDelChat: string | null
+): AgendaCandidata[] {
+  const chat = primerNombre(nombreDelChat)
+  const porPersona = new Map<string, AgendaCandidata>()
+  for (const c of [...citas].sort((a, b) =>
+    (b.appointment_datetime ?? '').localeCompare(a.appointment_datetime ?? '')
+  )) {
+    if (porPersona.has(c.contact_id)) continue
+    porPersona.set(c.contact_id, {
+      id: c.id,
+      contactId: c.contact_id,
+      nombre: c.nombre?.trim() || 'Sin nombre',
+      fecha: c.appointment_datetime,
+      pista: chat.length > 2 && primerNombre(c.nombre) === chat,
+    })
+  }
+  return [...porPersona.values()].sort((a, b) => Number(b.pista) - Number(a.pista))
 }
