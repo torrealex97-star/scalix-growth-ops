@@ -18,7 +18,7 @@
 export type DireccionObjetivo = 'mayor_mejor' | 'menor_mejor'
 
 /** Formato del valor: para que el editor y las cards pinten el mismo número igual. */
-export type TipoFormato = 'money' | 'count' | 'ratio'
+export type TipoFormato = 'money' | 'count' | 'ratio' | 'percent'
 
 export type EstadoObjetivo = 'verde' | 'ambar' | 'rojo' | 'sin_target' | 'sin_dato'
 
@@ -111,6 +111,55 @@ export const METRICAS_CON_OBJETIVO: readonly MetricaConObjetivo[] = [
     descripcion: 'Inversión en anuncios / clientes únicos — mejor MÁS BAJO',
     tipo: 'money',
     direccion: 'menor_mejor',
+  },
+  {
+    key: 'offers_made_pct',
+    label: 'Offers Made %',
+    descripcion: 'Ofertas presentadas / llamadas asistidas con oferta marcada × 100',
+    tipo: 'percent',
+    direccion: 'mayor_mejor',
+  },
+  {
+    key: 'pif_rate',
+    label: 'PIF %',
+    descripcion: 'Ventas con plan de pago único / ventas con plan conocido × 100',
+    tipo: 'percent',
+    direccion: 'mayor_mejor',
+  },
+  {
+    key: 'cash_collection_ratio',
+    label: 'Cash Collected Ratio',
+    descripcion: 'Cash Collected del periodo / facturación contratada del periodo × 100',
+    tipo: 'percent',
+    direccion: 'mayor_mejor',
+  },
+  {
+    key: 'aov',
+    label: 'Ticket medio',
+    descripcion: 'Facturación contratada / ventas activas del periodo',
+    tipo: 'money',
+    direccion: 'mayor_mejor',
+  },
+  {
+    key: 'contact_rate',
+    label: 'Tasa de contacto',
+    descripcion: 'Leads contactados / leads del periodo × 100',
+    tipo: 'percent',
+    direccion: 'mayor_mejor',
+  },
+  {
+    key: 'speed_to_lead',
+    label: 'Speed to Lead (min)',
+    descripcion: 'Mediana de minutos desde la llegada del lead hasta el primer contacto — mejor MÁS BAJO',
+    tipo: 'count',
+    direccion: 'menor_mejor',
+  },
+  {
+    key: 'booking_rate',
+    label: 'Tasa de agenda',
+    descripcion: 'Agendas del periodo / leads del periodo × 100',
+    tipo: 'percent',
+    direccion: 'mayor_mejor',
   },
 ] as const
 

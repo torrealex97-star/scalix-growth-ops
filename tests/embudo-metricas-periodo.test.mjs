@@ -40,3 +40,27 @@ test('«Qué responde la gente» respeta el rango de fechas y la persona del fil
   assert.match(panel, /qualification: r\.qualification \?\? null/)
   assert.match(panel, /Otros \(\$\{resto\.length\} opciones\)/)
 })
+
+test('los KPIs de contacto y agenda comparan el mismo equipo: el filtro de persona va en los dos periodos', () => {
+  const page = readFileSync('app/[tenant]/analitica/embudo/page.tsx', 'utf8')
+
+  // Un contacto pertenece a la persona si alguna agenda o venta suya (de cualquier fecha) la tiene
+  // como setter o closer: el equipo no cambia según la fecha en que se agendó o cerró.
+  assert.match(page, /const personContacts = useMemo\(\(\) => \{/)
+  assert.match(page, /if \(personId === 'all'\) return contacts/)
+  assert.match(page, /for \(const a of appointments\)/)
+  assert.match(page, /for \(const s of sales\)/)
+  assert.match(page, /return contacts\.filter\(\(c\) => ids\.has\(c\.id\)\)/)
+
+  // Periodo actual y periodo anterior usan la misma lista de contactos filtrada por persona.
+  assert.match(
+    page,
+    /const monthContacts = useMemo\([\s\S]{0,160}personContacts\.filter\(\(c\) => inPeriod\(leadDate\(c\), range\)\)/
+  )
+  assert.match(
+    page,
+    /const prevContacts = useMemo\([\s\S]{0,200}hayPeriodoAnterior \? personContacts\.filter\(\(c\) => inPeriod\(leadDate\(c\), prevRange\)\) : \[\]/
+  )
+  assert.doesNotMatch(page, /const monthContacts = useMemo\(\(\) => contacts\.filter/)
+  assert.doesNotMatch(page, /const prevContacts = useMemo\(\s*\(\) => \(hayPeriodoAnterior \? contacts\.filter/)
+})

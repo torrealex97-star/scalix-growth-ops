@@ -11,15 +11,30 @@ import { QualificationInsights } from '@/components/os/QualificationInsights'
 import { useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { BarChart3 } from 'lucide-react'
-import { cuentaComoVenta } from '@/lib/analytics'
-import { formatCurrency, formatPercent } from '@/lib/utils'
+import { cuentaComoVenta, leadDate } from '@/lib/analytics'
+import { formatCurrency, formatNumber, formatPercent } from '@/lib/utils'
 import { PeriodFilterBar } from '@/components/os/PeriodFilterBar'
 import { TrendChart } from '@/components/os/TrendChart'
-import { DEFAULT_PERIOD, getPeriodRange, inPeriod, type PeriodPreset } from '@/lib/filters/period'
+import {
+  DEFAULT_PERIOD,
+  getPeriodRange,
+  getPreviousPeriodRange,
+  inPeriod,
+  toDateInputValue,
+  type PeriodPreset,
+} from '@/lib/filters/period'
+import { medirKpisVenta, OBJETIVOS_SOP, variacionPorcentual, type KpisVenta } from '@/lib/metrics/kpis-venta'
+import {
+  eligeTarget,
+  evaluaTarget,
+  valorTarget,
+  type DireccionObjetivo,
+  type TargetComparable,
+} from '@/lib/targets/vs-actual'
 import { originLabel } from '@/lib/ads/funnel'
 import { isAttended } from '@/lib/appointments/status'
 import { CitasSinMarcar } from '@/components/metrics/CitasSinMarcar'
-import { COLOR_TASA, estadoAsistencia } from '@/lib/metrics/tasas-ventas'
+import { COLOR_TASA, estadoAsistencia, pagosDePlan } from '@/lib/metrics/tasas-ventas'
 import { OBJETIVO_ASISTENCIA } from '@/lib/metrics/tipo-negocio'
 import { useTipoNegocio } from '@/lib/hooks/useTipoNegocio'
 import { countryISOForPhone, regionForISO } from '@/lib/phone'
@@ -58,7 +73,17 @@ type MetricsSaleRow = {
   appointment_id: string | null
   contact_id: string | null
   payment_plan_method?: string | null
+  payment_plan_payments?: number | null
   reservation_completed_at: string | null
+}
+
+type MetricsContactRow = {
+  id: string
+  phone: string | null
+  created_at: string | null
+  first_seen_at: string | null
+  first_contact_at: string | null
+  lead_status: string | null
 }
 
 type MetricsCollectionRow = {
@@ -86,6 +111,79 @@ function pct(curr: number, base: number): string {
   return formatPercent((curr / base) * 100, 1)
 }
 
+type KpiVentaFormato = 'percent' | 'money' | 'min'
+
+const KPI_VENTA_META: readonly {
+  key: keyof KpisVenta
+  title: string
+  ayuda: string
+  formato: KpiVentaFormato
+  direccion: DireccionObjetivo
+}[] = [
+  {
+    key: 'offers_made_pct',
+    title: 'Offers Made %',
+    ayuda: 'Ofertas presentadas / llamadas asistidas con la oferta marcada × 100',
+    formato: 'percent',
+    direccion: 'mayor_mejor',
+  },
+  {
+    key: 'pif_rate',
+    title: 'PIF (pago único)',
+    ayuda: 'Ventas con plan de pago único / ventas con plan de pago conocido × 100',
+    formato: 'percent',
+    direccion: 'mayor_mejor',
+  },
+  {
+    key: 'cash_collection_ratio',
+    title: 'Cash Collected Ratio',
+    ayuda: 'Cobrado en el periodo / facturación contratada del periodo × 100',
+    formato: 'percent',
+    direccion: 'mayor_mejor',
+  },
+  {
+    key: 'aov',
+    title: 'Ticket medio',
+    ayuda: 'Facturación contratada / ventas activas del periodo',
+    formato: 'money',
+    direccion: 'mayor_mejor',
+  },
+  {
+    key: 'contact_rate',
+    title: 'Tasa de contacto',
+    ayuda: 'Leads contactados / leads del periodo × 100',
+    formato: 'percent',
+    direccion: 'mayor_mejor',
+  },
+  {
+    key: 'speed_to_lead',
+    title: 'Speed to Lead',
+    ayuda: 'Mediana de minutos desde la llegada del lead hasta el primer contacto',
+    formato: 'min',
+    direccion: 'menor_mejor',
+  },
+  {
+    key: 'booking_rate',
+    title: 'Tasa de agenda',
+    ayuda: 'Agendas del periodo / leads del periodo × 100',
+    formato: 'percent',
+    direccion: 'mayor_mejor',
+  },
+]
+
+function formatearKpiVenta(formato: KpiVentaFormato, valor: number): string {
+  if (formato === 'percent') return formatPercent(valor, 1)
+  if (formato === 'money') return formatCurrency(valor)
+  return `${formatNumber(valor, { maximumFractionDigits: 1 })} min`
+}
+
+function formatearBrecha(formato: KpiVentaFormato, gap: number): string {
+  const signo = gap > 0 ? '+' : ''
+  if (formato === 'percent') return `${signo}${formatNumber(gap, { maximumFractionDigits: 1 })} pts`
+  if (formato === 'money') return `${signo}${formatCurrency(Math.abs(gap))}`
+  return `${signo}${formatNumber(gap, { maximumFractionDigits: 1 })} min`
+}
+
 const ACTIVE_APPT_STATUSES = ['scheduled', 'confirmed', 'show', 'completed', 'rescheduled']
 // Agendadas: citas que todavía faltan por hacerse (no confundir con el status
 // 'reserva', que significa que el lead ya pagó la reserva/depósito).
@@ -104,6 +202,8 @@ function VentasMetricasCompleta() {
   const [sales, setSales] = useState<MetricsSaleRow[]>([])
   const [collections, setCollections] = useState<MetricsCollectionRow[]>([])
   const [people, setPeople] = useState<PersonRow[]>([])
+  const [contacts, setContacts] = useState<MetricsContactRow[]>([])
+  const [targets, setTargets] = useState<TargetComparable[]>([])
   const [personId, setPersonId] = useState<string>('all')
   const [myRole, setMyRole] = useState<string | null>(null)
   const [regionByContact, setRegionByContact] = useState<Map<string, string>>(new Map())
@@ -119,7 +219,7 @@ function VentasMetricasCompleta() {
       setLoading(true)
       setLoadError(false)
       const supabase = createClient()
-      const [apptRes, salesRes, collRes, usersRes, contactsRes] = await Promise.all([
+      const [apptRes, salesRes, collRes, usersRes, contactsRes, targetsRes] = await Promise.all([
         fetchAllRows(() =>
           supabase
             .from('appointments')
@@ -134,7 +234,7 @@ function VentasMetricasCompleta() {
           supabase
             .from('sales')
             .select(
-              'id, gross_amount, status, sale_date, closer_id, setter_id, appointment_id, contact_id, reservation_completed_at, payment_plans(method)',
+              'id, gross_amount, status, sale_date, closer_id, setter_id, appointment_id, contact_id, reservation_completed_at, payment_plans(method, number_of_payments)',
               { count: 'exact' }
             )
             .eq('tenant_id', tenantId)
@@ -156,11 +256,21 @@ function VentasMetricasCompleta() {
             .order('id')
         ),
         fetchAllRows(() =>
-          supabase.from('contacts').select('id, phone', { count: 'exact' }).eq('tenant_id', tenantId).order('id')
+          supabase
+            .from('contacts')
+            .select('id, phone, created_at, first_seen_at, first_contact_at, lead_status', { count: 'exact' })
+            .eq('tenant_id', tenantId)
+            .order('id')
         ),
+        supabase
+          .from('targets')
+          .select('metric_key, scope_type, period_start, period_end, target_value, is_active')
+          .eq('tenant_id', tenantId)
+          .eq('scope_type', 'company')
+          .eq('is_active', true),
       ])
       if (!mounted) return
-      if ([apptRes, salesRes, collRes, usersRes, contactsRes].some((r) => r.error || r.truncated)) {
+      if ([apptRes, salesRes, collRes, usersRes, contactsRes].some((r) => r.error || r.truncated) || targetsRes.error) {
         setLoadError(true)
         setLoading(false)
         return
@@ -177,7 +287,15 @@ function VentasMetricasCompleta() {
           }))
         ).appointments.map((a) => byId.get(a.appointmentId)!)
       )
-      setSales((salesRes.rows ?? []).map((s) => ({ ...s, payment_plan_method: metodoDePlan(s) })))
+      setSales(
+        (salesRes.rows ?? []).map((s) => ({
+          ...s,
+          payment_plan_method: metodoDePlan(s),
+          payment_plan_payments: pagosDePlan(s),
+        }))
+      )
+      setContacts((contactsRes.rows as MetricsContactRow[] | null) || [])
+      setTargets((targetsRes.data as TargetComparable[] | null) || [])
       setCollections((collRes.rows as MetricsCollectionRow[] | null) || [])
       // Solo roles que realmente aparecen como closer_id/setter_id en agendas/ventas:
       // el selector mezclaba a TODO el equipo (csm, editor, manager...) con los cierres/agendas
@@ -188,7 +306,7 @@ function VentasMetricasCompleta() {
       // Región por contacto (LATAM/USA-Canadá/España/Europa) a partir del prefijo del teléfono,
       // para el desglose "agendas por región" que solo ve el director.
       const rMap = new Map<string, string>()
-      for (const c of (contactsRes.rows as { id: string; phone: string | null }[] | null) || []) {
+      for (const c of (contactsRes.rows as MetricsContactRow[] | null) || []) {
         rMap.set(c.id, regionForISO(countryISOForPhone(c.phone)))
       }
       setRegionByContact(rMap)
@@ -239,6 +357,19 @@ function VentasMetricasCompleta() {
     () => (personId === 'all' ? sales : sales.filter((s) => s.closer_id === personId || s.setter_id === personId)),
     [sales, personId]
   )
+  // El contacto no guarda persona: pertenece al equipo si alguna de sus agendas o ventas
+  // (en cualquier fecha) tiene a esa persona como setter o closer, igual que en el ranking.
+  const personContacts = useMemo(() => {
+    if (personId === 'all') return contacts
+    const ids = new Set<string>()
+    for (const a of appointments) {
+      if ((a.setter_id === personId || a.closer_id === personId) && a.contact_id) ids.add(a.contact_id)
+    }
+    for (const s of sales) {
+      if ((s.closer_id === personId || s.setter_id === personId) && s.contact_id) ids.add(s.contact_id)
+    }
+    return contacts.filter((c) => ids.has(c.id))
+  }, [contacts, appointments, sales, personId])
 
   // El selector de Mes (ym) y el filtro de Periodo (Hoy/Semana/Trimestre/Custom...) se
   // aplicaban ambos con AND: si el mes elegido no coincide con "hoy" (el preset de periodo
@@ -392,6 +523,112 @@ function VentasMetricasCompleta() {
     const order = ['España', 'LATAM', 'USA/Canadá', 'Europa', 'Otro']
     return order.map((r) => ({ region: r, count: map.get(r) || 0 })).filter((r) => r.count > 0)
   }, [monthAppointments, regionByContact])
+
+  // ── KPIs DE VENTA DEL SOP (con objetivo y periodo anterior) ──────────
+  const prevRange = useMemo(() => getPreviousPeriodRange(range), [range])
+  const hayPeriodoAnterior = prevRange.from !== null && prevRange.to !== null
+  // Contacto y agenda comparan el mismo equipo en los dos periodos cuando hay persona elegida.
+  const monthContacts = useMemo(
+    () => personContacts.filter((c) => inPeriod(leadDate(c), range)),
+    [personContacts, range]
+  )
+  const prevAppointments = useMemo(
+    () => (hayPeriodoAnterior ? personAppointments.filter((a) => inPeriod(a.appointment_datetime, prevRange)) : []),
+    [personAppointments, prevRange, hayPeriodoAnterior]
+  )
+  const prevSales = useMemo(
+    () => (hayPeriodoAnterior ? personSales.filter((s) => inPeriod(s.sale_date, prevRange)) : []),
+    [personSales, prevRange, hayPeriodoAnterior]
+  )
+  const prevCollections = useMemo(
+    () =>
+      hayPeriodoAnterior
+        ? collections.filter(
+            (c) =>
+              c.status === 'collected' &&
+              (personId === 'all' || personSales.some((s) => s.id === c.sale_id)) &&
+              inPeriod(c.collected_at, prevRange)
+          )
+        : [],
+    [collections, personId, personSales, prevRange, hayPeriodoAnterior]
+  )
+  const prevContacts = useMemo(
+    () => (hayPeriodoAnterior ? personContacts.filter((c) => inPeriod(leadDate(c), prevRange)) : []),
+    [personContacts, prevRange, hayPeriodoAnterior]
+  )
+  const kpisVenta = useMemo(
+    () =>
+      medirKpisVenta({
+        ventas: monthSales,
+        citas: monthAppointments,
+        cobros: monthCollections,
+        contactos: monthContacts,
+      }),
+    [monthSales, monthAppointments, monthCollections, monthContacts]
+  )
+  const kpisVentaPrevios = useMemo(
+    () =>
+      hayPeriodoAnterior
+        ? medirKpisVenta({
+            ventas: prevSales,
+            citas: prevAppointments,
+            cobros: prevCollections,
+            contactos: prevContacts,
+          })
+        : null,
+    [hayPeriodoAnterior, prevSales, prevAppointments, prevCollections, prevContacts]
+  )
+  const kpiVentaCards = useMemo(() => {
+    const hoyYmd = toDateInputValue()
+    return KPI_VENTA_META.map((def) => {
+      const actual = kpisVenta[def.key]
+      const previo = kpisVentaPrevios?.[def.key] ?? null
+      const target = eligeTarget(targets, def.key, desdeISO, hastaISO, hoyYmd)
+      const objetivo = valorTarget(target) ?? OBJETIVOS_SOP[def.key] ?? null
+      const evaluacion = evaluaTarget(actual.valor, objetivo, def.direccion)
+      const delta = variacionPorcentual(actual.valor, previo?.valor ?? null)
+      const simbolo = def.direccion === 'menor_mejor' ? '≤' : '≥'
+      const objetivoTexto = objetivo === null ? null : `objetivo ${simbolo} ${formatearKpiVenta(def.formato, objetivo)}`
+      const targetCard =
+        evaluacion.estado === 'verde' || evaluacion.estado === 'ambar' || evaluacion.estado === 'rojo'
+          ? {
+              status: evaluacion.estado,
+              gap: formatearBrecha(def.formato, evaluacion.gap ?? 0),
+              label: objetivoTexto ?? '',
+            }
+          : undefined
+      const compareLabel =
+        previo && previo.valor !== null
+          ? `periodo anterior: ${formatearKpiVenta(def.formato, previo.valor)}`
+          : undefined
+      return {
+        ...def,
+        value: actual.valor === null ? null : formatearKpiVenta(def.formato, actual.valor),
+        description: actual.motivo ?? (objetivoTexto && !targetCard ? objetivoTexto : undefined),
+        target: targetCard,
+        delta: delta ?? undefined,
+        deltaType:
+          delta === null
+            ? undefined
+            : delta > 0
+              ? ('up' as const)
+              : delta < 0
+                ? ('down' as const)
+                : ('neutral' as const),
+        deltaSentiment:
+          delta === null || delta === 0
+            ? ('neutral' as const)
+            : def.direccion === 'menor_mejor'
+              ? delta < 0
+                ? ('positive' as const)
+                : ('negative' as const)
+              : delta > 0
+                ? ('positive' as const)
+                : ('negative' as const),
+        compareLabel,
+      }
+    })
+  }, [kpisVenta, kpisVentaPrevios, targets, desdeISO, hastaISO])
 
   const hasData = appointments.length > 0 || sales.length > 0 || collections.length > 0
 
@@ -777,6 +1014,36 @@ function VentasMetricasCompleta() {
                 description="valor cerrado / Pipe Value"
               />
             </div>
+          </div>
+
+          {/* KPIs de venta: objetivo (targets del tenant o SOP) y comparación con el periodo anterior */}
+          <div>
+            <h2 className="text-xs uppercase tracking-wider text-muted-foreground mb-3">
+              KPIs de venta — periodo seleccionado
+            </h2>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {kpiVentaCards.map((c) => (
+                <KPICard
+                  key={c.key}
+                  title={c.title}
+                  value={c.value}
+                  sinDato="Sin datos"
+                  ayuda={c.ayuda}
+                  description={c.description}
+                  target={c.target}
+                  delta={c.delta}
+                  deltaType={c.deltaType}
+                  deltaSentiment={c.deltaSentiment}
+                  compareLabel={c.compareLabel}
+                />
+              ))}
+            </div>
+            {!kpisVentaPrevios && (
+              <p className="text-xs text-muted-foreground mt-2">
+                Sin periodo anterior comparable para la ventana elegida: la comparación solo aparece cuando el periodo
+                tiene fechas de inicio y fin.
+              </p>
+            )}
           </div>
 
           {/* Ventas por fuente */}
