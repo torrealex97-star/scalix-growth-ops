@@ -38,6 +38,9 @@ ni gasto, ni porcentajes agregados. Es P0 e interrumpe cualquier otro trabajo.
    `lib/ghl/calendarios.ts` y la usan el webhook, el cron y el histórico. La sincronización nunca lista los contactos
    de la cuenta. Un aviso de cita ajena se responde con 200 y no se guarda, tampoco en `raw_events`. Las altas de lead
    sin cita no llevan calendario y no se pueden filtrar así: se controlan en el workflow de GHL que las envía.
+7. **Una tabla hija hereda la visibilidad de su padre.** Las cuotas se leen solo si se puede leer su venta (migración
+   `20261228180000_cuotas_solo_de_ventas_visibles.sql`, pendiente de aplicar). `payment_plans` queda abierta en la
+   subcuenta a propósito: es la lista de precios y hace falta para registrar ventas.
 
 ## 2. Nunca commitear (lista cerrada)
 
