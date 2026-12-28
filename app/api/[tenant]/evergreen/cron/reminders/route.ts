@@ -9,6 +9,7 @@ import { sweepPendingDeliveries } from '@/lib/forms/webhooks'
 import { reintentarOutboxAccesos } from '@/lib/students/accesos-outbox-servidor'
 import { ventasConCobroAtrasado } from '@/lib/commissions/retencion-morosidad'
 import { comisionesNoPagables, type ComisionAComprobar } from '@/lib/commissions/pagables'
+import { ejecutarToquesAutomaticos } from '@/lib/students/toques-servidor'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -43,6 +44,8 @@ type TenantResult = {
   calendlyCleanedUp: number
   /** true si se agotó el presupuesto: los reintentos de Calendly restantes quedan para la pasada siguiente. */
   cortado?: boolean
+  /** Toques automáticos de clientes (día 1, día 3, día 7) procesados en esta pasada. */
+  toques: { activo: boolean; enviados: number; fallidos: number; omitidos: number; cortado: boolean }
 }
 
 // Corre los tres pasos del cron de recordatorios para UNA subcuenta (todas las
@@ -184,6 +187,10 @@ async function runForTenant(sb: SupabaseClient, tenantId: string, deadline: numb
     }
   }
 
+  // Toques automáticos de clientes: reutiliza este cron diario (sin añadir otro). Reclama cada
+  // envío en BD antes de mandarlo; un fallo de BD se propaga para que la subcuenta conste en error.
+  const toques = await ejecutarToquesAutomaticos(sb, tenantId, { hoy: today, deadline })
+
   return {
     markedOverdue: data?.length ?? 0,
     approvedCommissions,
@@ -191,6 +198,7 @@ async function runForTenant(sb: SupabaseClient, tenantId: string, deadline: numb
     blockedCommissions,
     calendlyCleanedUp,
     ...(cortado ? { cortado } : {}),
+    toques,
   }
 }
 
