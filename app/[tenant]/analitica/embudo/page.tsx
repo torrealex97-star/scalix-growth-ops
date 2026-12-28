@@ -34,7 +34,7 @@ import {
 import { originLabel } from '@/lib/ads/funnel'
 import { isAttended } from '@/lib/appointments/status'
 import { CitasSinMarcar } from '@/components/metrics/CitasSinMarcar'
-import { COLOR_TASA, estadoAsistencia, pagosDePlan } from '@/lib/metrics/tasas-ventas'
+import { COLOR_TASA, compararTasa, estadoAsistencia, pagosDePlan, type DireccionTasa } from '@/lib/metrics/tasas-ventas'
 import { OBJETIVO_ASISTENCIA } from '@/lib/metrics/tipo-negocio'
 import { useTipoNegocio } from '@/lib/hooks/useTipoNegocio'
 import { countryISOForPhone, regionForISO } from '@/lib/phone'
@@ -109,6 +109,18 @@ const tasa = (v: number | null) => (v === null ? '—' : formatPercent(v, 1))
 function pct(curr: number, base: number): string {
   if (!base) return '—'
   return formatPercent((curr / base) * 100, 1)
+}
+
+/** Props de comparación para KPICard: solo pinta variación si hay periodo anterior con dato. */
+function propsComparacion(actual: number | null, previo: number | null | undefined, direccion: DireccionTasa) {
+  const c = compararTasa(actual, previo, direccion)
+  if (!c) return {}
+  return {
+    delta: c.delta ?? undefined,
+    deltaType: c.delta === null ? undefined : c.deltaType,
+    deltaSentiment: c.delta === null ? undefined : c.deltaSentiment,
+    compareLabel: `periodo anterior: ${tasa(c.previo)}`,
+  }
 }
 
 type KpiVentaFormato = 'percent' | 'money' | 'min'
@@ -451,6 +463,35 @@ function VentasMetricasCompleta() {
     }
   }, [monthAppointments, monthSales, monthCollections, personSales, range])
 
+  // Tasas del periodo inmediatamente anterior, con la misma persona y la misma regla única
+  // (buildPeriodFunnel). "Todo" no tiene periodo anterior: no se compara contra nada.
+  const prevRange = useMemo(() => getPreviousPeriodRange(range), [range])
+  const hayPeriodoAnterior = prevRange.from !== null && prevRange.to !== null
+  const prevAppointments = useMemo(
+    () => (hayPeriodoAnterior ? personAppointments.filter((a) => inPeriod(a.appointment_datetime, prevRange)) : []),
+    [personAppointments, prevRange, hayPeriodoAnterior]
+  )
+  const prevSales = useMemo(
+    () => (hayPeriodoAnterior ? personSales.filter((s) => inPeriod(s.sale_date, prevRange)) : []),
+    [personSales, prevRange, hayPeriodoAnterior]
+  )
+  const prevMetrics = useMemo(() => {
+    if (!hayPeriodoAnterior) return null
+    const period = buildPeriodFunnel([], prevAppointments, prevSales, false, prevRange)
+    const activeAppts = prevAppointments.filter((a) => ACTIVE_APPT_STATUSES.includes(a.status))
+    const pipeValue = activeAppts.reduce((acc, a) => acc + num(a.pipe_value), 0)
+    const closedValue = prevSales.filter(cuentaComoVenta).reduce((acc, s) => acc + num(s.gross_amount), 0)
+    return {
+      asistencia: period.asistencia.valor,
+      pctNoShow: period.resultado.pctNoShow,
+      pctCancelacion: period.resultado.pctCancelacion,
+      cierreAsistidas: period.cierre.sobreAsistidas,
+      cierreAgendas: period.cierre.sobreAgendas,
+      cierreOfertas: period.cierre.sobreOfertas,
+      pipelineRate: pipeValue > 0 ? (closedValue / pipeValue) * 100 : null,
+    }
+  }, [hayPeriodoAnterior, prevAppointments, prevSales, prevRange])
+
   // Ventas por fuente (Facebook/Meta, Setting IA, orgánico...) — cruzando la venta con la agenda
   // que la originó (sales.appointment_id -> appointments.utm_source/utm_term), mismo criterio que
   // el badge "Origen" de /${tenant}/crm/agendas.
@@ -512,6 +553,23 @@ function VentasMetricasCompleta() {
 
   const tipoNegocio = useTipoNegocio()
 
+  // Objetivo de asistencia: mínimo 50 % B2C o 70 % B2B (docs/METRICS.md). Sin tipo elegido no
+  // hay objetivo ni color. El resto de tasas no tiene objetivo declarado y no se inventa.
+  const objetivoAsistencia = tipoNegocio ? OBJETIVO_ASISTENCIA[tipoNegocio] : null
+  const estadoAsist = estadoAsistencia(metrics.asistencia.valor, tipoNegocio)
+  const targetAsistencia =
+    objetivoAsistencia !== null && metrics.asistencia.valor !== null && estadoAsist !== 'gris'
+      ? {
+          status: estadoAsist === 'amarillo' ? ('ambar' as const) : estadoAsist,
+          gap: `${metrics.asistencia.valor - objetivoAsistencia > 0 ? '+' : ''}${formatNumber(
+            metrics.asistencia.valor - objetivoAsistencia,
+            { maximumFractionDigits: 1 }
+          )} pts`,
+          label: `objetivo ≥ ${objetivoAsistencia} % (${tipoNegocio === 'b2c' ? 'B2C' : 'B2B'})`,
+        }
+      : undefined
+  const cierrePipeline = metrics.pipeValue > 0 ? (metrics.closedValue / metrics.pipeValue) * 100 : null
+
   // Agendas por región (LATAM/USA-Canadá/España/Europa), inferida del prefijo del teléfono del
   // contacto. Solo la ve el director (petición explícita: "unicamente para verlo yo").
   const regionBreakdown = useMemo(() => {
@@ -525,20 +583,10 @@ function VentasMetricasCompleta() {
   }, [monthAppointments, regionByContact])
 
   // ── KPIs DE VENTA DEL SOP (con objetivo y periodo anterior) ──────────
-  const prevRange = useMemo(() => getPreviousPeriodRange(range), [range])
-  const hayPeriodoAnterior = prevRange.from !== null && prevRange.to !== null
   // Contacto y agenda comparan el mismo equipo en los dos periodos cuando hay persona elegida.
   const monthContacts = useMemo(
     () => personContacts.filter((c) => inPeriod(leadDate(c), range)),
     [personContacts, range]
-  )
-  const prevAppointments = useMemo(
-    () => (hayPeriodoAnterior ? personAppointments.filter((a) => inPeriod(a.appointment_datetime, prevRange)) : []),
-    [personAppointments, prevRange, hayPeriodoAnterior]
-  )
-  const prevSales = useMemo(
-    () => (hayPeriodoAnterior ? personSales.filter((s) => inPeriod(s.sale_date, prevRange)) : []),
-    [personSales, prevRange, hayPeriodoAnterior]
   )
   const prevCollections = useMemo(
     () =>
@@ -979,27 +1027,33 @@ function VentasMetricasCompleta() {
               <KPICard
                 title="Asistencia"
                 value={tasa(metrics.asistencia.valor)}
-                description={`${metrics.asistencia.asistidas} de ${metrics.asistencia.resueltas} con resultado${tipoNegocio ? ` · objetivo ≥ ${OBJETIVO_ASISTENCIA[tipoNegocio]} %` : ''}`}
+                description={`${metrics.asistencia.asistidas} de ${metrics.asistencia.resueltas} con resultado`}
+                target={targetAsistencia}
+                {...propsComparacion(metrics.asistencia.valor, prevMetrics?.asistencia, 'mayor_mejor')}
               />
               <KPICard
                 title="No-show"
                 value={tasa(metrics.resultado.pctNoShow)}
                 description={`${metrics.resultado.noPresentadas} de ${metrics.resultado.resueltas} con resultado`}
+                {...propsComparacion(metrics.resultado.pctNoShow, prevMetrics?.pctNoShow, 'menor_mejor')}
               />
               <KPICard
                 title="Cancelación"
                 value={tasa(metrics.resultado.pctCancelacion)}
                 description={`${metrics.resultado.canceladas} de ${metrics.resultado.agendas} agendas`}
+                {...propsComparacion(metrics.resultado.pctCancelacion, prevMetrics?.pctCancelacion, 'menor_mejor')}
               />
               <KPICard
                 title="Cierre sobre asistidas"
                 value={tasa(metrics.cierre.sobreAsistidas)}
                 description={`${metrics.cierre.ventas} ventas de ${metrics.cierre.asistidas} asistidas`}
+                {...propsComparacion(metrics.cierre.sobreAsistidas, prevMetrics?.cierreAsistidas, 'mayor_mejor')}
               />
               <KPICard
                 title="Cierre sobre agendas"
                 value={tasa(metrics.cierre.sobreAgendas)}
                 description={`${metrics.cierre.ventas} ventas de ${metrics.cierre.agendasTotales} agendas ya pasadas, canceladas incluidas`}
+                {...propsComparacion(metrics.cierre.sobreAgendas, prevMetrics?.cierreAgendas, 'mayor_mejor')}
               />
               <KPICard
                 title="Cierre sobre ofertas"
@@ -1007,11 +1061,13 @@ function VentasMetricasCompleta() {
                 description={
                   metrics.cierre.motivoOfertas ?? `${metrics.cierre.ventas} ventas de ${metrics.cierre.ofertas} ofertas`
                 }
+                {...propsComparacion(metrics.cierre.sobreOfertas, prevMetrics?.cierreOfertas, 'mayor_mejor')}
               />
               <KPICard
                 title="% del pipeline cerrado"
                 value={pct(metrics.closedValue, metrics.pipeValue)}
                 description="valor cerrado / Pipe Value"
+                {...propsComparacion(cierrePipeline, prevMetrics?.pipelineRate, 'mayor_mejor')}
               />
             </div>
           </div>
