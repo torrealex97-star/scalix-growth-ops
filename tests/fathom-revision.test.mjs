@@ -13,6 +13,7 @@ const sinComentarios = (src) => src.replace(/\/\/[^\n]*/g, '').replace(/\/\*[\s\
 const ROUTE = 'app/api/[tenant]/evergreen/fathom-revision/route.ts'
 const PAGE = 'app/[tenant]/crm/fathom-revision/page.tsx'
 const LAYOUT = 'app/[tenant]/crm/fathom-revision/layout.tsx'
+const CRM_LAYOUT = 'app/[tenant]/crm/layout.tsx'
 const GUARD = 'lib/auth/fathom-revision.ts'
 const UNIT_ECONOMICS = 'app/[tenant]/unit-economics/page.tsx'
 const MIGRACION_RLS = 'supabase/migrations/20261228130000_fathom_review_select_solo_direccion.sql'
@@ -56,25 +57,31 @@ test('el tenant sale de los params y nunca del body', () => {
   )
 })
 
-// Escribir una transcripción en una cita es una decisión sobre datos: mismo criterio que la política
-// de escritura de la tabla. Leer la cola es de dirección: setter y colaboradora activa no entran.
-test('solo admin o dirección pueden resolver; la lectura también queda cerrada a setter y colaboradora', () => {
+// Leer y resolver la cola son la misma decisión de acceso: GET y POST usan el mismo guard, que
+// solo permite admin, dirección y superadmin.
+test('la API usa el mismo guard para leer y resolver: solo admin, dirección y superadmin', () => {
   const route = sinComentarios(read(ROUTE))
-  const post = route.slice(route.indexOf('export async function POST'))
-  assert.match(post, /role !== 'admin' && session\.role !== 'director'/, 'el POST no comprueba el rol')
-  assert.match(post, /status: 403/)
   const get = route.slice(route.indexOf('export async function GET'), route.indexOf('export async function POST'))
-  assert.match(get, /accesoRevisionFathom\(session\)/, 'el GET no comprueba el acceso')
-  assert.match(get, /acceso === 'denegado'[\s\S]{0,200}status: 403/, 'el GET no devuelve 403 al setter o colaboradora')
-  assert.match(get, /acceso === 'error'[\s\S]{0,200}status: 500/, 'el GET no falla cerrado ante error de lectura')
+  const post = route.slice(route.indexOf('export async function POST'))
+  assert.match(get, /exigirAccesoRevision\(session\)/, 'el GET no comprueba el acceso')
+  assert.match(post, /exigirAccesoRevision\(session\)/, 'el POST no usa el mismo guard que el GET')
+  assert.match(route, /acceso === 'denegado'[\s\S]{0,200}status: 403/, 'el guard no devuelve 403')
+  assert.match(route, /acceso === 'error'[\s\S]{0,200}status: 500/, 'el guard no falla cerrado')
+  assert.match(route, /Solo admin o dirección pueden ver o resolver/, 'el 403 no explica el conjunto de roles')
+  assert.doesNotMatch(sinComentarios(read(PAGE)), /canResolve/, 'la pantalla conserva un permiso redundante')
 })
 
 // Ocultar la pestaña no bloquea la URL directa: la página tiene que redirigir en servidor y la API
-// tiene que negar la lectura. Ambos lados comparten el mismo guard.
-test('setter y colaboradora quedan fuera de la página y de la API', () => {
+// tiene que negar la lectura. Todos los lados comparten el mismo guard y el mismo conjunto de roles.
+test('solo admin, dirección y superadmin entran; el resto y las colaboradoras quedan fuera', () => {
   const guard = sinComentarios(read(GUARD))
-  assert.match(guard, /sesion\.role === 'setter'/, 'el guard no bloquea al setter')
-  assert.match(guard, /sesion\.role === 'affiliate'/, 'el guard no bloquea el rol de colaboradora')
+  assert.match(guard, /if \(sesion\.isSuperAdmin\) return 'permitido'/)
+  assert.match(
+    guard,
+    /if \(sesion\.role !== 'admin' && sesion\.role !== 'director'\) return 'denegado'/,
+    'el guard no limita a admin y dirección'
+  )
+  assert.doesNotMatch(guard, /'setter'|'affiliate'|'manager'/, 'el guard usa otro conjunto de roles')
   assert.match(guard, /from\('collaborator_profiles'\)/, 'el guard no comprueba la ficha de colaboradora')
   assert.match(guard, /\.eq\('tenant_id', sesion\.tenantId\)/, 'la ficha no se filtra por subcuenta')
   assert.match(guard, /\.eq\('user_id', sesion\.userId\)/, 'la ficha no se filtra por persona')
@@ -88,6 +95,14 @@ test('setter y colaboradora quedan fuera de la página y de la API', () => {
     layout,
     /if \(acceso !== 'permitido'\)[\s\S]{0,120}redirect\(`\/\$\{tenant\}\/crm\/agendas`\)/,
     'el layout no redirige cuando se deniega el acceso'
+  )
+
+  const crm = sinComentarios(read(CRM_LAYOUT))
+  assert.match(crm, /!esColab/, 'la pestaña no se oculta a las colaboradoras')
+  assert.match(
+    crm,
+    /sesion\.isSuperAdmin \|\| sesion\.rol === 'admin' \|\| sesion\.rol === 'director'/,
+    'la pestaña no usa el mismo conjunto de roles'
   )
 })
 
@@ -200,7 +215,13 @@ test('el acceso a Fathom está en un único módulo compartido', () => {
   assert.match(sync, /from '@\/lib\/fathom\/sync-subcuenta'/)
 })
 
-test('la ruta y la pantalla están registradas en el menú y en los permisos', () => {
-  assert.match(read('lib/nav.ts'), /href: '\/crm\/fathom-revision'/)
+test('la ruta y la pantalla están registradas en el menú y en los permisos, con los roles de dirección', () => {
+  const nav = read('lib/nav.ts')
+  assert.match(nav, /href: '\/crm\/fathom-revision'/)
+  assert.match(
+    nav,
+    /href: '\/crm\/fathom-revision',\s*icon: Mic,\s*roles: \['admin', 'director'\]/,
+    'el menú no usa el mismo conjunto de roles'
+  )
   assert.match(read('lib/auth/permissions.ts'), /href: '\/crm\/fathom-revision'/)
 })

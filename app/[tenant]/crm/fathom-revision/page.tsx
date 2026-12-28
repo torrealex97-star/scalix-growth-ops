@@ -35,7 +35,6 @@ type ReviewItem = {
 type Response = {
   status: string
   counts: { pendiente: number; resuelta: number; descartada: number }
-  canResolve: boolean
   items: ReviewItem[]
 }
 
@@ -148,9 +147,6 @@ export default function FathomRevisionPage() {
             </button>
           ))}
         </div>
-        {data && !data.canResolve ? (
-          <span className="text-muted-foreground text-xs">Solo admin o dirección pueden resolver casos.</span>
-        ) : null}
       </div>
 
       {loading ? (
@@ -220,7 +216,7 @@ export default function FathomRevisionPage() {
                         value={c.id}
                         checked={choice[item.id] === c.id}
                         onChange={() => setChoice((prev) => ({ ...prev, [item.id]: c.id }))}
-                        disabled={!data.canResolve || c.missing === true}
+                        disabled={c.missing === true}
                         className="mt-1"
                       />
                       <span className="space-y-0.5">
@@ -256,7 +252,7 @@ export default function FathomRevisionPage() {
                 </p>
               ) : null}
 
-              {item.status === 'pendiente' && data.canResolve ? (
+              {item.status === 'pendiente' ? (
                 <div className="flex flex-wrap gap-2">
                   <button
                     onClick={() => void resolve(item, 'asignar')}

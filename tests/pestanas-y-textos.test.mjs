@@ -8,10 +8,11 @@ import { fileURLToPath } from 'node:url'
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const leer = (p) => readFileSync(join(root, p), 'utf8')
 
-test('la pestaña Sin atribuir se oculta a setters y colaboradora', () => {
+test('la pestaña Sin atribuir solo se muestra a admin, dirección y superadmin', () => {
   const crm = leer('app/[tenant]/crm/layout.tsx')
-  assert.match(crm, /sesion\?\.rol === 'setter'/)
-  assert.match(crm, /sinAtribuirOculta/)
+  assert.match(crm, /puedeSinAtribuir/)
+  assert.match(crm, /!esColab/)
+  assert.match(crm, /sesion\.isSuperAdmin \|\| sesion\.rol === 'admin' \|\| sesion\.rol === 'director'/)
 })
 
 test('toda página con entrada de sidebar en CRM y Recursos tiene su pestaña', () => {

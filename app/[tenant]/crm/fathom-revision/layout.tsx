@@ -3,7 +3,7 @@ import { requireTenant } from '@/lib/auth/requireTenant'
 import { accesoRevisionFathom } from '@/lib/auth/fathom-revision'
 
 // Guarda en servidor de la cola de llamadas sin atribuir. La página cliente sigue igual, pero la
-// URL directa ya no se abre a setters ni a colaboradoras: se redirige a Agendas.
+// URL directa solo se abre a admin, dirección y superadmin: al resto se le redirige a Agendas.
 export default async function FathomRevisionLayout({
   children,
   params,

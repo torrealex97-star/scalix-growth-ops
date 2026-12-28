@@ -22,7 +22,8 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
   const relPathname = pathname.replace(new RegExp(`^/${tenant}`), '') || '/'
   const tenantId = useTenantId()
   const sesion = useSesion()
-  // La colaboradora y el setter trabajan solo con lo atribuido a ellos: la cola de llamadas sin atribuir es de dirección.
+  // La cola de llamadas sin atribuir es de admin, dirección y superadmin, con el mismo criterio que
+  // el guard de servidor y la RLS. La pestaña se oculta al resto y a cualquier ficha de colaboradora.
   const [esColab, setEsColab] = useState(false)
   useEffect(() => {
     if (!sesion) return
@@ -34,8 +35,9 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
       vivo = false
     }
   }, [sesion, tenantId])
-  const sinAtribuirOculta = esColab || sesion?.rol === 'setter' || sesion?.rol === 'affiliate'
-  const tabs = TABS.filter((t) => !(sinAtribuirOculta && t.href === '/crm/fathom-revision')).map((t) => ({
+  const puedeSinAtribuir =
+    !!sesion && !esColab && (sesion.isSuperAdmin || sesion.rol === 'admin' || sesion.rol === 'director')
+  const tabs = TABS.filter((t) => puedeSinAtribuir || t.href !== '/crm/fathom-revision').map((t) => ({
     ...t,
     href: `/${tenant}${t.href}`,
   }))
