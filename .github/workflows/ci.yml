@@ -6,14 +6,16 @@ name: CI
 # código que ya se sabe roto.
 #
 # ALCANCE (el repo es PÚBLICO: el objetivo es reducir tiempo, red y trabajo duplicado):
-#   · Los gates completos corren una sola vez en la PR. `main` está protegido y no acepta pushes
-#     directos, por lo que repetir el mismo build tras el merge no añade evidencia.
+#   · Los gates completos corren en la PR y también en cada push a `main` (commit de merge),
+#     para validar el árbol fusionado aunque `main` haya avanzado desde el último CI de la PR.
 #   · Todo PR crea el check final obligatorio. Si solo cambia docs/markdown/.freebuff/skills de agente, ejecuta
 #     gitleaks pero omite npm ci, typecheck, tests, dos builds y Playwright.
 #   · `workflow_dispatch` conserva una ejecución completa manual para diagnóstico.
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
   # `ready_for_review`: un PR en BORRADOR no ejecuta nada (ni gitleaks); al marcarlo como listo arranca el CI completo.
   # Así los commits intermedios de trabajo en curso no gastan minutos. Un borrador no se puede fusionar.
   pull_request:
