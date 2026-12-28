@@ -25,6 +25,7 @@ import {
   sendStudentContractEmail,
   sendStudentOnboardingEmail,
   sendStudentSignedEmail,
+  sendStudentTouchEmail,
   sendTaskAssignedEmail,
 } from './resend'
 import { defaultBody, defaultSubject, templateVars, renderTemplate, expandSkeletonDirectives } from './templates'
@@ -48,6 +49,8 @@ export type EmailSendInput = {
   url?: string
   welcome?: string
   landingUrl?: string
+  /** Nombre de la formación o programa (toques automáticos). */
+  programName?: string
   task?: { title: string; description?: string | null; dueDate?: string | null; priority?: string | null }
   attachments?: EmailAttachment[]
   pdfUrl?: string | null
@@ -201,6 +204,16 @@ async function dispatchByTemplateKey(
         studentName: input.recipientName ?? input.recipient,
         landingUrl: input.landingUrl ?? input.url,
       } as never)
+    case 'student_touch_day_1':
+    case 'student_touch_day_3':
+    case 'student_touch_day_7':
+      return sendStudentTouchEmail({
+        ...common,
+        studentName: input.recipientName ?? input.recipient,
+        programName: input.programName ?? '',
+        hubUrl: input.url ?? '',
+        templateKey: input.templateKey,
+      } as never)
     case 'student_contract_signed':
       return sendStudentSignedEmail({
         ...common,
@@ -254,6 +267,7 @@ export async function sendEmail(input: EmailSendInput): Promise<EmailSendResult>
     url: input.url,
     welcome: input.welcome,
     landingUrl: input.landingUrl,
+    programName: input.programName,
     taskTitle: input.task?.title,
     taskDescription: input.task?.description,
     dueDate: input.task?.dueDate,

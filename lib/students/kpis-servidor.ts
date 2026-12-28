@@ -216,7 +216,15 @@ export async function cargarPanelKpis(
   const reactivados = new Set(contactosRes.rows.map((c) => c.formation_id))
 
   const alumnos: AlumnoKpiEntrada[] = []
-  const formacionesPorPlataforma: Record<Plataforma, number> = { ghl: 0, skool: 0, whop: 0, propia: 0, otra: 0 }
+  const formacionesPorPlataforma: Record<Plataforma, number> = {
+    ghl: 0,
+    hotmart: 0,
+    hubspot: 0,
+    skool: 0,
+    whop: 0,
+    propia: 0,
+    otra: 0,
+  }
 
   for (const f of formacionesRes.rows) {
     const ventaRaw = primero(f.sales)

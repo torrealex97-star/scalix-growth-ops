@@ -6,7 +6,7 @@ import { sanitizarFbc, sanitizarFbp } from '../lib/tracking/meta-click.ts'
 
 test('el tracker es JavaScript válido y sube de versión', () => {
   assert.doesNotThrow(() => new Function(TRACKER_JS))
-  assert.equal(TRACKER_JS_VERSION, '1.5.0')
+  assert.equal(TRACKER_JS_VERSION, '1.6.0')
 })
 
 test('el Pixel de Meta es opt-in: solo con data-meta-pixel numérico y sin gopNoMeta', () => {
@@ -23,6 +23,24 @@ test('el Pixel y el servidor comparten el mismo event_id (deduplicación)', () =
 
 test('solo se reflejan los eventos con equivalente estándar de Meta', () => {
   assert.match(TRACKER_JS, /page_view: 'PageView', lead: 'Lead', appointment_booked: 'Schedule', purchase: 'Purchase'/)
+})
+
+test('con data-meta-avisos="visitas" el Pixel solo recibe páginas vistas', () => {
+  const pixel = (attrs) => {
+    const vistos = []
+    const codigo = TRACKER_JS.match(/  var META_EVENTS[\s\S]*?(?=  \/\/ ---- Envío)/)[0]
+    const window = { fbq: (...a) => vistos.push(a[1]) }
+    new Function(
+      'script',
+      'window',
+      'document',
+      'PIXEL_ID',
+      codigo + ";['page_view','lead','appointment_booked','purchase'].forEach(function(e){mirrorToPixel(e,'x')})"
+    )({ getAttribute: (k) => attrs[k] ?? null }, window, {}, '123456789012')
+    return vistos.slice(1)
+  }
+  assert.deepEqual(pixel({ 'data-meta-avisos': 'visitas' }), ['PageView'])
+  assert.deepEqual(pixel({}), ['PageView', 'Lead', 'Schedule', 'Purchase'], 'los códigos ya pegados siguen igual')
 })
 
 test('fbc/fbp se mandan con cada evento y el fbc se arma desde el fbclid', () => {
@@ -48,7 +66,7 @@ test('la ingesta guarda fbc/fbp saneados en sesión y evento canónico', () => {
 })
 
 test('el panel solo añade data-meta-pixel con un ID numérico', () => {
-  const p = readFileSync('components/settings/TrackingSitesPanel.tsx', 'utf8')
+  const p = readFileSync('components/tracking/FichaWeb.tsx', 'utf8')
   assert.match(p, /\^\\d\{8,20\}\$/)
   assert.match(p, /data-meta-pixel=/)
 })

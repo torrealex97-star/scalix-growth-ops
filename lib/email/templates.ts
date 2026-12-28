@@ -23,6 +23,9 @@ export type EmailTemplateKey =
   | 'student_contract'
   | 'student_onboarding'
   | 'student_contract_signed'
+  | 'student_touch_day_1'
+  | 'student_touch_day_3'
+  | 'student_touch_day_7'
   | 'task_assigned'
 
 export type EmailVars = {
@@ -35,6 +38,8 @@ export type EmailVars = {
   priority?: string | null
   welcome?: string
   landingUrl?: string
+  /** Nombre de la formación o programa del cliente (toques automáticos). */
+  programName?: string
 }
 
 // ── DEFAULTS (los HTML de resend.ts, variable a variable) ────────────────────
@@ -50,6 +55,9 @@ export const DEFAULT_SUBJECTS: Record<EmailTemplateKey, (v: EmailVars) => string
   student_contract: (v) => `${v.company.name} · ¡Te damos la bienvenida! Acepta tus condiciones`,
   student_onboarding: (v) => `${v.company.name} · Tus accesos están listos — empieza aquí`,
   student_contract_signed: (v) => `${v.company.name} · Copia de tu contrato firmado`,
+  student_touch_day_1: (v) => `${v.company.name} · Bienvenida a ${v.programName ?? ''}`.trim(),
+  student_touch_day_3: (v) => `${v.company.name} · ¿Cómo vas con ${v.programName ?? ''}?`.trim(),
+  student_touch_day_7: (v) => `${v.company.name} · Tu recordatorio de ${v.programName ?? ''}`.trim(),
   task_assigned: (v) => `${v.company.name} · Nueva tarea: ${v.taskTitle ?? ''}`,
 }
 
@@ -97,6 +105,27 @@ export const TEMPLATE_VARIABLES: Record<EmailTemplateKey, { var: string; desc: s
     { var: '{{empresa}}', desc: 'Nombre de la empresa' },
     { var: '{{nombre}}', desc: 'Nombre del alumno' },
     { var: '{{enlace_pdf}}', desc: 'Enlace de descarga del PDF firmado (si hay)' },
+    { var: '{{firma}}', desc: 'Firma de email del perfil de empresa' },
+  ],
+  student_touch_day_1: [
+    { var: '{{empresa}}', desc: 'Nombre de la empresa' },
+    { var: '{{nombre}}', desc: 'Nombre del cliente' },
+    { var: '{{formacion}}', desc: 'Nombre de la formación o programa' },
+    { var: '{{enlace}}', desc: 'Enlace al hub privado del cliente' },
+    { var: '{{firma}}', desc: 'Firma de email del perfil de empresa' },
+  ],
+  student_touch_day_3: [
+    { var: '{{empresa}}', desc: 'Nombre de la empresa' },
+    { var: '{{nombre}}', desc: 'Nombre del cliente' },
+    { var: '{{formacion}}', desc: 'Nombre de la formación o programa' },
+    { var: '{{enlace}}', desc: 'Enlace al hub privado del cliente' },
+    { var: '{{firma}}', desc: 'Firma de email del perfil de empresa' },
+  ],
+  student_touch_day_7: [
+    { var: '{{empresa}}', desc: 'Nombre de la empresa' },
+    { var: '{{nombre}}', desc: 'Nombre del cliente' },
+    { var: '{{formacion}}', desc: 'Nombre de la formación o programa' },
+    { var: '{{enlace}}', desc: 'Enlace al hub privado del cliente' },
     { var: '{{firma}}', desc: 'Firma de email del perfil de empresa' },
   ],
   task_assigned: [
@@ -163,6 +192,18 @@ export const TEMPLATE_SKELETONS: Record<EmailTemplateKey, { subject: string; bod
     subject: '{{empresa}} · Copia de tu contrato firmado',
     body: PLANTILLAS_HTML.student_contract_signed,
   },
+  student_touch_day_1: {
+    subject: '{{empresa}} · Bienvenida a {{formacion}}',
+    body: PLANTILLAS_HTML.student_touch_day_1,
+  },
+  student_touch_day_3: {
+    subject: '{{empresa}} · ¿Cómo vas con {{formacion}}?',
+    body: PLANTILLAS_HTML.student_touch_day_3,
+  },
+  student_touch_day_7: {
+    subject: '{{empresa}} · Tu recordatorio de {{formacion}}',
+    body: PLANTILLAS_HTML.student_touch_day_7,
+  },
   task_assigned: { subject: '{{empresa}} · Nueva tarea: {{tarea}}', body: PLANTILLAS_HTML.task_assigned },
 }
 
@@ -188,6 +229,7 @@ export function sampleVars(empresa: string): Record<string, string> {
     enlace: 'https://ejemplo.com/enlace',
     enlace_pdf: 'https://ejemplo.com/contrato.pdf',
     bienvenida: 'Bienvenida al programa',
+    formacion: 'Programa de ejemplo',
     firma: 'Un saludo,\nEl equipo de ' + empresa,
     tarea: 'Llamada de seguimiento',
     descripcion: 'Contactar con el lead antes de las 18:00.',
@@ -208,6 +250,7 @@ export function templateVars(key: EmailTemplateKey, v: EmailVars): Record<string
     enlace: v.url ?? '',
     enlace_pdf: v.url ?? '',
     bienvenida: v.welcome ?? '',
+    formacion: v.programName ?? '',
     firma: v.company.email_signature || `Un saludo,\n${v.company.name}`,
     tarea: v.taskTitle ?? '',
     descripcion: v.taskDescription ?? '',

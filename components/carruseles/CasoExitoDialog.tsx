@@ -95,7 +95,7 @@ export function CasoExitoDialog({ open, onOpenChange }: Props) {
 
         <div className="space-y-4">
           <div>
-            <label className="text-xs font-medium text-muted-foreground">Nombre del alumno</label>
+            <label className="text-xs font-medium text-muted-foreground">Nombre del cliente</label>
             <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Miguel" disabled={generating} />
           </div>
 
