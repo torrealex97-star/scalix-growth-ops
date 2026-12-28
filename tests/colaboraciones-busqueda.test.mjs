@@ -166,8 +166,7 @@ test('búsqueda de colaboraciones: rutas, webhook, pantalla y sin datos inventad
   assert.match(ruta, /requireTenant/)
   // El setter capta (busca, añade, mueve el pipeline) pero no da de alta ni vincula colaboradoras.
   assert.match(ruta, /ROLES_PERMITIDOS = \['admin', 'director', 'manager', 'marketing', 'setter'\]/)
-  assert.match(ruta, /ROLES_SIN_ALTA = \['setter'\]/)
-  assert.match(ruta, /body\.estado === 'ganado' \|\| body\.colaborador_id !== undefined/)
+  assert.match(ruta, /auth\.role === 'setter' && \(body\.estado === 'ganado' \|\| body\.colaborador_id !== undefined\)/)
   assert.match(ruta, /\.eq\('tenant_id', auth\.tenantId\)/)
   assert.match(ruta, /reconciliarBusquedasColab/)
   assert.match(ruta, /validarBusquedaColaborador/)

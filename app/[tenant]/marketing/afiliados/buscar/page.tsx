@@ -206,6 +206,7 @@ export default function BuscarColaboracionesPage() {
   const sesion = useSesion()
   const permitido = !!sesion?.rol && ROLES_PERMITIDOS.includes(sesion.rol)
   const puedeAlta = sesion?.rol === 'admin' || sesion?.rol === 'director'
+  const esSetter = sesion?.rol === 'setter'
 
   const [datos, setDatos] = useState<DatosListado | null>(null)
   const [cargando, setCargando] = useState(true)
@@ -512,15 +513,19 @@ export default function BuscarColaboracionesPage() {
             etiqueta="Más opciones"
             className="h-9 w-9 border border-border bg-card"
             acciones={[
-              {
-                texto: `Cuentas de Apify (${cuentasActivas})`,
-                onClick: () => setCuentasAbierto(true),
-                disabled: !datos,
-              },
+              ...(esSetter
+                ? []
+                : [
+                    {
+                      texto: `Cuentas de Apify (${cuentasActivas})`,
+                      onClick: () => setCuentasAbierto(true),
+                      disabled: !datos,
+                    },
+                  ]),
               { texto: 'Actualizar', onClick: () => void cargar(true), disabled: cargando },
             ]}
           />
-          <Button onClick={abrirNuevaBusqueda}>
+          <Button onClick={abrirNuevaBusqueda} disabled={esSetter && datos !== null && !datos.configurado}>
             <Plus className="h-4 w-4" aria-hidden /> Nueva búsqueda
           </Button>
         </div>
@@ -542,7 +547,7 @@ export default function BuscarColaboracionesPage() {
               Sin una cuenta activa no se pueden lanzar búsquedas. El pipeline vacío no significa que no haya
               colaboradores: significa que la fuente no está conectada.
             </p>
-            {sesion?.rol === 'setter' ? (
+            {esSetter ? (
               <p className="mt-2 text-xs text-muted-foreground">
                 La conexión la gestiona dirección: avísales para que conecten una cuenta.
               </p>
@@ -957,13 +962,15 @@ export default function BuscarColaboracionesPage() {
         onAltaColaborador={(alta) => (detalle ? darDeAltaColaborador(detalle, alta) : Promise.resolve(false))}
       />
 
-      <CuentasApifyPanel
-        tenant={tenant}
-        open={cuentasAbierto}
-        onOpenChange={setCuentasAbierto}
-        cuentas={cuentas}
-        onChanged={() => cargar(false)}
-      />
+      {!esSetter && (
+        <CuentasApifyPanel
+          tenant={tenant}
+          open={cuentasAbierto}
+          onOpenChange={setCuentasAbierto}
+          cuentas={cuentas}
+          onChanged={() => cargar(false)}
+        />
+      )}
     </div>
   )
 }

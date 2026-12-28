@@ -37,17 +37,16 @@ const ESTADO: Record<CategoriaCita, { texto: string; tono: Tono }> = {
   reagendada: { texto: 'Reagendada', tono: 'gris' },
 }
 
-const fechaHora = (iso: string | null) =>
-  iso
-    ? new Intl.DateTimeFormat('es-ES', {
-        weekday: 'short',
-        day: '2-digit',
-        month: 'short',
-        hour: '2-digit',
-        minute: '2-digit',
-        timeZone: 'Europe/Madrid',
-      }).format(new Date(iso))
-    : '—'
+const FORMATO_FECHA_HORA = new Intl.DateTimeFormat('es-ES', {
+  weekday: 'short',
+  day: '2-digit',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+  timeZone: 'Europe/Madrid',
+})
+
+const fechaHora = (iso: string | null) => (iso ? FORMATO_FECHA_HORA.format(new Date(iso)) : '—')
 
 /**
  * «Mis agendas» del setter: qué citas tiene a su nombre en el periodo elegido, cuántas asistieron, cuántas
@@ -72,6 +71,7 @@ export default function MisAgendas({
   const [error, setError] = useState(false)
   const [intento, setIntento] = useState(0)
   const [filtro, setFiltro] = useState<FiltroMisAgendas>('todas')
+  const [ahora, setAhora] = useState(() => new Date())
   const fichaDe = useFicha()
 
   const desdeMs = desde?.getTime() ?? null
@@ -96,7 +96,7 @@ export default function MisAgendas({
       if (hastaMs !== null) q = q.lte('appointment_datetime', new Date(hastaMs).toISOString())
       let v = sb
         .from('sales')
-        .select('id, gross_amount, status, sale_date, reservation_completed_at, payment_plans(method)')
+        .select('gross_amount, status, sale_date, reservation_completed_at, payment_plans(method)')
         .eq('tenant_id', tenantId)
         .eq('setter_id', userId)
         .limit(500)
@@ -109,6 +109,7 @@ export default function MisAgendas({
         setError(true)
         return
       }
+      setAhora(new Date())
       setCitas(
         ((c.data ?? []) as unknown as FilaCita[]).map((x) => {
           const ct = Array.isArray(x.contacts) ? x.contacts[0] : x.contacts
@@ -134,8 +135,6 @@ export default function MisAgendas({
     return () => cancelar.abort()
   }, [tenantId, userId, desdeMs, hastaMs, intento])
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- «ahora» se fija cuando llegan datos nuevos
-  const ahora = useMemo(() => new Date(), [citas])
   const resumen = useMemo(() => (citas ? resumenMisAgendas(citas, ventas ?? 0, ahora) : null), [citas, ventas, ahora])
   const visibles = useMemo(() => (citas ? filtrarMisAgendas(citas, filtro, ahora) : []), [citas, filtro, ahora])
 
@@ -174,7 +173,7 @@ export default function MisAgendas({
           Mis agendas
         </h2>
         <p className="mt-0.5 text-sm text-muted-foreground">
-          Las citas que se agendaron a tu nombre en el periodo elegido, y qué pasó con cada una.
+          Las citas que tienes a tu nombre en el periodo elegido, y qué pasó con cada una.
         </p>
       </div>
 

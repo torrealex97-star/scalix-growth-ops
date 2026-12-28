@@ -255,7 +255,8 @@ function DashboardEquipo() {
       setMyBaseSalary(Number(userData.base_salary ?? 0))
       const rk = (userData.roles?.key ?? '') as AppRole
       setMyRoleKey(rk)
-      if (!isLeadership(rk) && userData.data_scope === 'own') {
+      // El setter siempre trabaja con su propio alcance, aunque su usuario tenga data_scope='team'.
+      if (rk === 'setter' || (!isLeadership(rk) && userData.data_scope === 'own')) {
         setSelfScoped(true)
         setMember(sesion.userId)
       }
@@ -1012,7 +1013,7 @@ function DashboardEquipo() {
         <MiDia tenant={tenant} tenantId={tenantId} userId={userId} rol={myRoleKey} />
       )}
 
-      {!loading && userId && myRoleKey === 'setter' && tenantId && (
+      {!loading && userId && vistaPropia && tenantId && (
         <MisAgendas tenant={tenant} tenantId={tenantId} userId={userId} desde={range.from} hasta={range.to} />
       )}
 
