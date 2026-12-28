@@ -12,13 +12,15 @@ import {
 import { aplicarCustomFieldsGhl } from '@/lib/contacts/custom-fields-ghl'
 import { mejorNombre } from '@/lib/contacts/resolve'
 import { estadoAlSincronizar, mapearEstadoExterno } from '@/lib/appointments/status'
+import {
+  AVISO_SIN_CALENDARIOS,
+  calendariosPermitidos,
+  CLAVE_CALENDARIOS,
+  filtrarCalendarios,
+} from '@/lib/ghl/calendarios'
 import { resolveUserIdByEmail } from '@/lib/tracking'
 import { telefonoDeRespuestas } from '@/lib/qualification'
-import {
-  combinarAtribucionGhl,
-  enriquecerAtribucionDesdeContactoGhl,
-  tieneEvidenciaAtribucionGhl,
-} from '@/lib/integrations/ghl-attribution'
+import { combinarAtribucionGhl, enriquecerAtribucionDesdeContactoGhl } from '@/lib/integrations/ghl-attribution'
 
 // Sincronización de CITAS (Calendly + GHL): la ÚNICA implementación, usada por
 //   · el botón manual de Integraciones › history-sync (ventana completa),
@@ -46,15 +48,6 @@ export type CitasSyncOpts = {
   desdeInicio?: string
   /** Presupuesto de pared (Date.now()) por proveedor: al agotarse se devuelve el parcial. */
   deadlineMs?: number
-  /**
-   * 'completo' (botón): contactos primero, luego eventos — es lo que la API de GHL
-   *   exige para no saltarse eventos de contactos nuevos.
-   * 'soloEventos' (cron): salta la fase de contactos (paginarlos TODOS no cabe en el
-   *   corte de 60 s de Vercel: dos pasadas en producción acabaron en 504 y un run
-   *   colgado) y crea perezosamente, por fetch individual, SOLO el contacto de cada
-   *   evento que aún no está en la BD.
-   */
-  modo?: 'completo' | 'soloEventos'
   /** Cache compartida field_key→id de custom_field_defs (rendimiento en pasadas grandes). */
   customDefsCache?: Map<string, Map<string, string>>
   /** Cursor opaco del proveedor. Permite dividir el histórico en varias invocaciones <60 s. */
@@ -390,8 +383,9 @@ export async function syncGhl(
   const token = cfg.GHL_API_TOKEN
   const locationId = cfg.GHL_LOCATION_ID
   if (!token || !locationId) throw new Error('Faltan GHL_API_TOKEN o GHL_LOCATION_ID')
+  const permitidos = calendariosPermitidos(cfg[CLAVE_CALENDARIOS])
+  if (permitidos.size === 0) throw new Error(AVISO_SIN_CALENDARIOS)
   const headers = { Authorization: `Bearer ${token}`, Version: '2021-07-28', Accept: 'application/json' }
-  const lazyContacts = opts.modo === 'soloEventos'
   // Cache ghl_contact_id → contacto local (o null si GHL no lo tiene): evita re-crear
   // contactos repetidos dentro de la misma pasada.
   const contactoCache = new Map<string, { id: string } | null>()
@@ -399,11 +393,7 @@ export async function syncGhl(
   const payloadContactoCache = new Map<string, Json | null>()
   // Cache compartida de definiciones de custom fields (1 query por campo nuevo, no por contacto).
   const customDefsCache = new Map<string, Map<string, string>>()
-  let startAfterId = ''
-  let startAfter = ''
-  let pages = 0
   let imported = 0
-  let updated = 0
   let appointmentsImported = 0
   let appointmentsUpdated = 0
   let closerBackfill = 0
@@ -418,40 +408,8 @@ export async function syncGhl(
   if (!opts.pageToken) {
     closerBackfill += await backfillCloserGhlDesdePayload(sb, tenantId, locationId, headers, opts)
   }
-  // En modo soloEventos esta fase NO corre: paginar todos los contactos no cabe en el cron.
-  while (pages < 100 && !lazyContacts) {
-    if (opts.deadlineMs && Date.now() > opts.deadlineMs) {
-      cortado = true
-      break
-    }
-    const url = new URL('https://services.leadconnectorhq.com/contacts/')
-    url.searchParams.set('locationId', locationId)
-    url.searchParams.set('limit', '100')
-    if (startAfterId) url.searchParams.set('startAfterId', startAfterId)
-    if (startAfter) url.searchParams.set('startAfter', startAfter)
-    const response = await fetch(url, { headers, signal: AbortSignal.timeout(20_000) })
-    const body = (await response.json().catch(() => ({}))) as { contacts?: Json[]; meta?: Json; message?: string }
-    if (!response.ok) throw new Error(body.message || `GHL respondió ${response.status}`)
-    const contacts = body.contacts ?? []
-    for (const contact of contacts) {
-      const saved = await findOrCreateContact(sb, tenantId, contact, { customDefsCache })
-      const externalId = text(contact.id) || text(contact.contactId)
-      // El listado puede ser una proyección sin attributionSource. Solo evita el GET individual
-      // cuando realmente contiene evidencia; cachear una proyección vacía perdería first/last.
-      if (externalId && tieneEvidenciaAtribucionGhl(contact)) payloadContactoCache.set(externalId, contact)
-      if (saved?.created) imported++
-      else if (saved) updated++
-    }
-    pages++
-    const last = contacts.at(-1)
-    if (contacts.length < 100 || !last) break
-    const nextId = text(last.id)
-    const nextDate = Date.parse(text(last.dateAdded) || '')
-    if (!nextId || !Number.isFinite(nextDate) || nextId === startAfterId) break
-    startAfterId = nextId
-    startAfter = String(nextDate)
-  }
-
+  // NUNCA se listan todos los contactos de la cuenta: puede tener los de otros negocios. Un contacto
+  // solo entra con una cita de un calendario elegido.
   const { desde, hasta } = ventana(opts)
   const calendarsResponse = await fetch(
     `https://services.leadconnectorhq.com/calendars/?locationId=${encodeURIComponent(locationId)}`,
@@ -468,7 +426,7 @@ export async function syncGhl(
   // aparece. Se resuelve una vez por calendario y se cachea: assignedUserId → GET /users/{id} →
   // email → usuario de la app (acotado a la subcuenta).
   const duenaDeCalendario = new Map<string, string | null>()
-  const calendars = calendarsBody.calendars ?? []
+  const calendars = filtrarCalendarios(calendarsBody.calendars ?? [], permitidos)
   historyLoop: for (
     let calendarIndex = historyCursor.calendarIndex;
     calendarIndex < calendars.length;
@@ -525,7 +483,7 @@ export async function syncGhl(
       const startsAt = text(event.startTime)
       if (!eventId || !ghlContactId || !startsAt) continue
       // Contacto: las citas ya importadas conservan su contact_id (no se re-resuelve en cada
-      // pasada diaria); solo las NUEVAS necesitan contacto, y en modo soloEventos se crea
+      // pasada diaria); solo las NUEVAS necesitan contacto, y se crea
       // perezosamente con un fetch individual — nunca paginando todos los contactos.
       const existing = await sb
         .from('appointments')
@@ -549,7 +507,7 @@ export async function syncGhl(
         contactoCache.set(ghlContactId, found.data)
         contact = { data: found.data }
       }
-      if (!contact.data && lazyContacts) {
+      if (!contact.data) {
         const enriquecido = await enriquecerAtribucionDesdeContactoGhl({}, ghlContactId, token)
         const contactoBody = { contact: enriquecido.contacto ?? undefined }
         const creado = contactoBody.contact
@@ -557,6 +515,7 @@ export async function syncGhl(
           : null
         payloadContactoCache.set(ghlContactId, contactoBody.contact ?? null)
         contactoCache.set(ghlContactId, creado ? { id: creado.id } : null)
+        if (creado?.created) imported++
         contact = { data: creado ? { id: creado.id } : null }
       }
       if (!contact.data) continue
@@ -664,9 +623,7 @@ export async function syncGhl(
   }
   return {
     provider: 'ghl',
-    pages,
     imported,
-    updated,
     appointmentsImported,
     appointmentsUpdated,
     cortado,

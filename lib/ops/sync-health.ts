@@ -224,18 +224,16 @@ export const SYNC_DEFS: SyncDef[] = [
     scheduler: 'vercel',
   },
   {
-    // GHL se sincroniza DESDE EL BOTÓN de Integraciones › GHL: su API lista TODOS los contactos de
-    // la ubicación antes de tocar eventos (minutos con la cuenta actual) y no cabe en el corte de
-    // 60 s de Vercel Hobby — dos pasadas del cron en producción acabaron en 504 y en un run colgado
-    // en 'running'. El tiempo real lo cubre el webhook (webhooks/ghl); el botón repara y completa.
+    // Solo los calendarios elegidos (lib/ghl/calendarios.ts). El tiempo real lo cubre el webhook, el cron diario
+    // repara los últimos 14 días y el botón trae el histórico por lotes.
     id: 'ghl-citas',
     label: 'GHL — citas y contactos',
     route: 'cron/calendly-ghl',
     table: 'appointments',
-    requiredKeys: ['GHL_API_TOKEN', 'GHL_LOCATION_ID'],
+    requiredKeys: ['GHL_API_TOKEN', 'GHL_LOCATION_ID', 'GHL_CALENDARIOS'],
     scheduler: 'manual',
     manualReason:
-      'El cron diario (Vercel Cron, 05:00 UTC) trae sus eventos por ventana temporal (modo soloEventos). La sincronización COMPLETA (contactos + eventos) se hace desde Integraciones › GHL ("Sincronizar histórico"): listar todos los contactos no cabe en el corte de 60 s del plan.',
+      'El cron diario (Vercel Cron, 05:00 UTC) trae las citas recientes de los calendarios elegidos. El histórico completo de esos calendarios se trae desde Integraciones › GHL ("Sincronizar histórico").',
   },
   {
     id: 'ghl-mensajes',

@@ -33,6 +33,11 @@ ni gasto, ni porcentajes agregados. Es P0 e interrumpe cualquier otro trabajo.
    (`tests/candado-subcuenta.test.mjs`). Comprobación: `SELECT * FROM public.candado_subcuenta_pendientes();` → 0 filas.
    No se usan claves compuestas en relaciones ya existentes: dos claves entre las mismas tablas vuelven ambiguas las
    consultas anidadas de PostgREST. El candado no ve identificadores guardados sin clave foránea ni textos pegados a mano.
+6. **Una cuenta externa puede ser de varios negocios.** De GoHighLevel solo entran los calendarios escritos en
+   Integraciones (`GHL_CALENDARIOS`), por ID o nombre exacto; sin ninguno no entra ninguna cita. La regla vive en
+   `lib/ghl/calendarios.ts` y la usan el webhook, el cron y el histórico. La sincronización nunca lista los contactos
+   de la cuenta. Un aviso de cita ajena se responde con 200 y no se guarda, tampoco en `raw_events`. Las altas de lead
+   sin cita no llevan calendario y no se pueden filtrar así: se controlan en el workflow de GHL que las envía.
 
 ## 2. Nunca commitear (lista cerrada)
 
