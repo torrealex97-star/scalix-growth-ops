@@ -454,6 +454,12 @@ export const NAV_SECTIONS: NavSection[] = [
         ],
       },
       {
+        label: 'Captar colaboradoras',
+        href: '/marketing/afiliados/buscar',
+        icon: Radar,
+        roles: ['setter'],
+      },
+      {
         label: 'Conversaciones',
         href: '/conversaciones',
         icon: MessageSquare,

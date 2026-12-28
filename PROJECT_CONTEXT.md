@@ -425,6 +425,16 @@ Todo en el JSONB `ai_analysis` (sin DDL). Detalle, decisiones, verificación y c
 - **Arreglo operativo:** el setter manda siempre su enlace con `utm_term`. Las atrasadas se asignan en Agendas con el
   filtro «Sin setter asignado» + casillas + barra «Asignar a setter» (`reassign-setter` acepta `appointmentIds`, máx. 100).
   Reasignar setter cambia la atribución de comisiones: solo liderazgo.
+- **Cita asignada a mano = sin UTM de otros canales.** Si el setter manda un enlace genérico, la cita puede arrastrar el
+  `utm_*` de un anuncio, de la bio o de TikTok y ensuciar «Actividad por fuente». Al asignarla a mano se limpian las
+  columnas `utm_*` de la cita (solo la cita; el original sigue en `raw_payload` y en `contact_attributions`). No tocar
+  las que traen `utm_term` = código del setter.
+- **El dashboard del setter es solo suyo** (`vistaPropia` en `app/[tenant]/dashboard/page.tsx`): «Mi día», «Mis agendas»
+  (`components/dashboard/MisAgendas.tsx`, lógica en `lib/dashboard/mis-agendas.ts`), su comisión y su retribución. Sin
+  resumen financiero, objetivos de empresa, ranking, «Agendas por persona» ni atribución global.
+- **Setter y captación de colaboradoras:** accede solo a `/marketing/afiliados/buscar` (búsqueda + pipeline de
+  prospectos). No ve Gestión ni Campañas (llevan ganancias y comisiones) y la API `colaboraciones/buscar` le niega
+  pasar a «ganado» o vincular colaboradora (`ROLES_SIN_ALTA`): el alta y el % de comisión son de dirección.
 
 ## 18. GOTCHAS de IA y contenido (diciembre 2026)
 

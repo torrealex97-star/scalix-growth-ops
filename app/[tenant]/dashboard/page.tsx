@@ -32,6 +32,7 @@ import {
 import { isLeadership, type AppRole } from '@/lib/auth/permissions'
 import ColaboradorDashboard from '@/components/collaborators/ColaboradorDashboard'
 import MiDia from '@/components/dashboard/MiDia'
+import MisAgendas from '@/components/dashboard/MisAgendas'
 import { SaludTracking } from '@/components/dashboard/SaludTracking'
 import { ResumenEscalado } from '@/components/dashboard/ResumenEscalado'
 import { unirVistas } from '@/lib/dashboard/vistas'
@@ -811,6 +812,9 @@ function DashboardEquipo() {
     [member, users]
   )
   const leadershipView = myRoleKey ? isLeadership(myRoleKey) : false
+  // El setter solo ve LO SUYO («Mi día», «Mis agendas», su comisión y su retribución). Nada de la empresa ni de
+  // otros setters: ni resumen financiero, ni objetivos de empresa, ni ranking, ni atribución global.
+  const vistaPropia = myRoleKey === 'setter'
   const showCommissionSummary = !leadershipView || member !== 'all'
   const productsInPeriod = useMemo(
     () =>
@@ -1008,6 +1012,10 @@ function DashboardEquipo() {
         <MiDia tenant={tenant} tenantId={tenantId} userId={userId} rol={myRoleKey} />
       )}
 
+      {!loading && userId && myRoleKey === 'setter' && tenantId && (
+        <MisAgendas tenant={tenant} tenantId={tenantId} userId={userId} desde={range.from} hasta={range.to} />
+      )}
+
       <PeriodFilterBar
         preset={periodPreset}
         onPresetChange={setPeriodPreset}
@@ -1185,7 +1193,7 @@ function DashboardEquipo() {
       )}
 
       {/* Dirección ya ve estas cifras, con su evolución, en el resumen de arriba: repetirlas confunde. */}
-      {!leadershipView && (
+      {!leadershipView && !vistaPropia && (
         <div>
           <h2 className="text-xs uppercase tracking-wider text-muted-foreground mb-3">
             Resumen financiero · {PERIOD_LABELS[periodPreset]}
@@ -1242,76 +1250,79 @@ function DashboardEquipo() {
       )}
 
       {/* Evolución + Objetivos */}
-      <div className={leadershipView ? '' : 'grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch'}>
-        {!leadershipView && (
-          <div className="lg:col-span-2">
-            <SalesChart
-              data={series}
-              cashData={cashSeries}
-              title={`Facturación vs Cash Collected · ${PERIOD_LABELS[periodPreset]} · por ${trend.granularity}`}
-              className="h-full"
-            />
-          </div>
-        )}
-        <div className="dashboard-card p-5 flex flex-col">
-          <div className="flex items-center gap-2 mb-4">
-            <TargetIcon className="w-4 h-4 text-brand-400" />
-            <h3 className="text-sm font-semibold text-foreground">Objetivos de empresa</h3>
-          </div>
-          {targets.length === 0 ? (
-            <div
-              className={
-                leadershipView ? 'flex flex-wrap items-center justify-between gap-3' : 'my-auto py-6 text-center'
-              }
-            >
-              <p className="text-sm text-muted-foreground">No hay objetivos de empresa activos.</p>
-              {leadershipView && (
-                <Link
-                  href={`/${tenant}/kpi/templates?tab=objetivos`}
-                  className="inline-flex rounded-md border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
-                >
-                  Añadir objetivos
-                </Link>
-              )}
-            </div>
-          ) : (
-            <div className={leadershipView ? 'grid gap-x-8 gap-y-4 sm:grid-cols-2' : 'space-y-4'}>
-              {targets.slice(0, 4).map((t) => {
-                // Ventana móvil vigente (hoy/semana/mes…) sobre datos completos; ignora el filtro de periodo superior.
-                const current = targetCurrentValue(t, { sales, collections, appointments, contacts }, businessToday())
-                const goal = Number(t.target_value)
-                const pct = current !== null && goal ? Math.min((current / goal) * 100, 100) : 0
-                const isMoney = ['revenue', 'cash_collected', 'aov'].includes(t.metric_key)
-                const isPct = [
-                  'conversion_rate',
-                  'offers_made_pct',
-                  'pif_rate',
-                  'cash_collection_ratio',
-                  'contact_rate',
-                  'booking_rate',
-                ].includes(t.metric_key)
-                const show = (n: number) => (isMoney ? fmt(n) : isPct ? `${Math.round(n)}%` : Math.round(n).toString())
-                return (
-                  <div key={t.id}>
-                    <div className="flex justify-between text-xs mb-1">
-                      <span className="text-foreground truncate">{t.name}</span>
-                      <span className="text-muted-foreground">
-                        {current === null ? '—' : show(current)} / {show(goal)}
-                      </span>
-                    </div>
-                    <div className="h-2 bg-muted rounded-full overflow-hidden">
-                      <div
-                        className={`h-full rounded-full ${pct >= 100 ? 'bg-emerald-500' : 'bg-brand-500'}`}
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                  </div>
-                )
-              })}
+      {!vistaPropia && (
+        <div className={leadershipView ? '' : 'grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch'}>
+          {!leadershipView && (
+            <div className="lg:col-span-2">
+              <SalesChart
+                data={series}
+                cashData={cashSeries}
+                title={`Facturación vs Cash Collected · ${PERIOD_LABELS[periodPreset]} · por ${trend.granularity}`}
+                className="h-full"
+              />
             </div>
           )}
+          <div className="dashboard-card p-5 flex flex-col">
+            <div className="flex items-center gap-2 mb-4">
+              <TargetIcon className="w-4 h-4 text-brand-400" />
+              <h3 className="text-sm font-semibold text-foreground">Objetivos de empresa</h3>
+            </div>
+            {targets.length === 0 ? (
+              <div
+                className={
+                  leadershipView ? 'flex flex-wrap items-center justify-between gap-3' : 'my-auto py-6 text-center'
+                }
+              >
+                <p className="text-sm text-muted-foreground">No hay objetivos de empresa activos.</p>
+                {leadershipView && (
+                  <Link
+                    href={`/${tenant}/kpi/templates?tab=objetivos`}
+                    className="inline-flex rounded-md border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+                  >
+                    Añadir objetivos
+                  </Link>
+                )}
+              </div>
+            ) : (
+              <div className={leadershipView ? 'grid gap-x-8 gap-y-4 sm:grid-cols-2' : 'space-y-4'}>
+                {targets.slice(0, 4).map((t) => {
+                  // Ventana móvil vigente (hoy/semana/mes…) sobre datos completos; ignora el filtro de periodo superior.
+                  const current = targetCurrentValue(t, { sales, collections, appointments, contacts }, businessToday())
+                  const goal = Number(t.target_value)
+                  const pct = current !== null && goal ? Math.min((current / goal) * 100, 100) : 0
+                  const isMoney = ['revenue', 'cash_collected', 'aov'].includes(t.metric_key)
+                  const isPct = [
+                    'conversion_rate',
+                    'offers_made_pct',
+                    'pif_rate',
+                    'cash_collection_ratio',
+                    'contact_rate',
+                    'booking_rate',
+                  ].includes(t.metric_key)
+                  const show = (n: number) =>
+                    isMoney ? fmt(n) : isPct ? `${Math.round(n)}%` : Math.round(n).toString()
+                  return (
+                    <div key={t.id}>
+                      <div className="flex justify-between text-xs mb-1">
+                        <span className="text-foreground truncate">{t.name}</span>
+                        <span className="text-muted-foreground">
+                          {current === null ? '—' : show(current)} / {show(goal)}
+                        </span>
+                      </div>
+                      <div className="h-2 bg-muted rounded-full overflow-hidden">
+                        <div
+                          className={`h-full rounded-full ${pct >= 100 ? 'bg-emerald-500' : 'bg-brand-500'}`}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Facturación del mes seleccionado (live) */}
       {myFijo && (
@@ -1373,15 +1384,19 @@ function DashboardEquipo() {
       {/* Voz del cliente: qué dicen los potenciales (formulario previo y llamada) y los clientes. */}
       {leadershipView && <VozClienteDashboard tenant={tenant} />}
 
-      {/* Ranking + Agendas por persona */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <TeamRanking closers={closers} setters={setters} colaboradores={ventasColab} />
-        <AgendasPorPersona rows={agendasPersona} persona={personaTab} onPersonaChange={setPersonaTab} />
-      </div>
+      {!vistaPropia && (
+        <>
+          {/* Ranking + Agendas por persona */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <TeamRanking closers={closers} setters={setters} colaboradores={ventasColab} />
+            <AgendasPorPersona rows={agendasPersona} persona={personaTab} onPersonaChange={setPersonaTab} />
+          </div>
 
-      {/* Atribución */}
-      <AttributionTable rows={attribution} />
-      <CampaignAdAttributionTable rows={campaignAdRows} />
+          {/* Atribución */}
+          <AttributionTable rows={attribution} />
+          <CampaignAdAttributionTable rows={campaignAdRows} />
+        </>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <DailyQuoteWidget />

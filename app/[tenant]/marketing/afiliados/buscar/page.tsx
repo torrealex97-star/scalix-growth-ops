@@ -83,7 +83,7 @@ type DatosListado = {
   limiteListado: number
 }
 
-const ROLES_PERMITIDOS = ['admin', 'director', 'manager', 'marketing']
+const ROLES_PERMITIDOS = ['admin', 'director', 'manager', 'marketing', 'setter']
 
 const TONO_ESTADO: Record<EstadoProspecto, Tono> = {
   nuevo: 'gris',
@@ -542,22 +542,28 @@ export default function BuscarColaboracionesPage() {
               Sin una cuenta activa no se pueden lanzar búsquedas. El pipeline vacío no significa que no haya
               colaboradores: significa que la fuente no está conectada.
             </p>
-            <div className="mt-2 flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={() => setCuentasAbierto(true)}
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
-              >
-                <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
-                Conectar cuenta de Apify
-              </button>
-              <Link
-                href={`/${tenant}/settings/integraciones`}
-                className="text-xs font-medium text-brand-300 underline underline-offset-4"
-              >
-                Abrir Configuración → Integraciones
-              </Link>
-            </div>
+            {sesion?.rol === 'setter' ? (
+              <p className="mt-2 text-xs text-muted-foreground">
+                La conexión la gestiona dirección: avísales para que conecten una cuenta.
+              </p>
+            ) : (
+              <div className="mt-2 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setCuentasAbierto(true)}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+                >
+                  <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                  Conectar cuenta de Apify
+                </button>
+                <Link
+                  href={`/${tenant}/settings/integraciones`}
+                  className="text-xs font-medium text-brand-300 underline underline-offset-4"
+                >
+                  Abrir Configuración → Integraciones
+                </Link>
+              </div>
+            )}
           </div>
         </div>
       )}
