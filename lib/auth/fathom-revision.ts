@@ -1,11 +1,9 @@
-import { createClient } from '@supabase/supabase-js'
-import { resolverScopeColaborador } from '@/lib/collaborators/scope'
+import { clienteServicio } from '@/lib/supabase/servicio'
 
-// Acceso a la cola de llamadas sin atribuir. Es información de dirección: ni el setter ni la
-// colaboradora activa entran, aunque conozcan la URL o llamen a la API a mano.
-//
-// Fail-closed: si no se puede comprobar el perfil de colaboradora se niega el acceso, igual que
-// hace el scope de datos ante un error de lectura. Ocultar solo la pestaña no protege nada.
+// Acceso a la cola de llamadas sin atribuir. Ni el setter ni la colaboradora entran, aunque
+// conozcan la URL o llamen a la API a mano. Se bloquea cualquier ficha de colaboradora del tenant
+// (también suspendida o inactiva), no solo la activa: igualmente expone nombres, correos y
+// grabaciones. Fail-closed: si no se puede comprobar la ficha, se niega el acceso.
 
 type SesionRevision = {
   userId: string
@@ -14,19 +12,17 @@ type SesionRevision = {
   isSuperAdmin: boolean
 }
 
-export type AccesoRevisionFathom = 'permitido' | 'denegado' | 'error'
-
-function serviceClient() {
-  return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  })
-}
+type AccesoRevisionFathom = 'permitido' | 'denegado' | 'error'
 
 export async function accesoRevisionFathom(sesion: SesionRevision): Promise<AccesoRevisionFathom> {
   if (sesion.isSuperAdmin) return 'permitido'
-  if (sesion.role === 'setter') return 'denegado'
-  const scope = await resolverScopeColaborador(serviceClient(), sesion.userId, sesion.tenantId)
-  if (scope.tipo === 'collaborator') return 'denegado'
-  if (scope.tipo === 'error') return 'error'
-  return 'permitido'
+  if (sesion.role === 'setter' || sesion.role === 'affiliate') return 'denegado'
+  const { data, error } = await clienteServicio()
+    .from('collaborator_profiles')
+    .select('id')
+    .eq('tenant_id', sesion.tenantId)
+    .eq('user_id', sesion.userId)
+    .maybeSingle()
+  if (error) return 'error'
+  return data ? 'denegado' : 'permitido'
 }

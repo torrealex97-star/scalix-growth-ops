@@ -34,7 +34,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
       vivo = false
     }
   }, [sesion, tenantId])
-  const sinAtribuirOculta = esColab || sesion?.rol === 'setter'
+  const sinAtribuirOculta = esColab || sesion?.rol === 'setter' || sesion?.rol === 'affiliate'
   const tabs = TABS.filter((t) => !(sinAtribuirOculta && t.href === '/crm/fathom-revision')).map((t) => ({
     ...t,
     href: `/${tenant}${t.href}`,

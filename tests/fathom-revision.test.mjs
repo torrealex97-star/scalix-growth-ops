@@ -67,17 +67,24 @@ test('solo admin o dirección pueden resolver; la lectura también queda cerrada
 
 // Ocultar la pestaña no bloquea la URL directa: la página tiene que redirigir en servidor y la API
 // tiene que negar la lectura. Ambos lados comparten el mismo guard.
-test('setter y colaboradora activa quedan fuera de la página y de la API', () => {
+test('setter y colaboradora quedan fuera de la página y de la API', () => {
   const guard = sinComentarios(read(GUARD))
   assert.match(guard, /sesion\.role === 'setter'/, 'el guard no bloquea al setter')
-  assert.match(guard, /scope\.tipo === 'collaborator'/, 'el guard no bloquea a la colaboradora activa')
-  assert.match(guard, /scope\.tipo === 'error'/, 'el guard no falla cerrado si no puede leer el perfil')
+  assert.match(guard, /sesion\.role === 'affiliate'/, 'el guard no bloquea el rol de colaboradora')
+  assert.match(guard, /from\('collaborator_profiles'\)/, 'el guard no comprueba la ficha de colaboradora')
+  assert.match(guard, /\.eq\('tenant_id', sesion\.tenantId\)/, 'la ficha no se filtra por subcuenta')
+  assert.match(guard, /\.eq\('user_id', sesion\.userId\)/, 'la ficha no se filtra por persona')
+  assert.match(guard, /if \(error\) return 'error'/, 'el guard no falla cerrado si no puede leer la ficha')
 
   const layout = sinComentarios(read(LAYOUT))
   assert.match(layout, /^import \{ redirect \} from 'next\/navigation'/m, 'la página debe redirigir en servidor')
   assert.doesNotMatch(layout, /'use client'/, 'el guard de página no puede ser cliente')
   assert.match(layout, /accesoRevisionFathom\(session\)/, 'el layout no comprueba el acceso')
-  assert.match(layout, /redirect\(`\/\$\{tenant\}\/crm\/agendas`\)/, 'el layout no redirige a Agendas')
+  assert.match(
+    layout,
+    /if \(acceso !== 'permitido'\)[\s\S]{0,120}redirect\(`\/\$\{tenant\}\/crm\/agendas`\)/,
+    'el layout no redirige cuando se deniega el acceso'
+  )
 })
 
 // Supabase no da error cuando un UPDATE afecta a 0 filas: sin .select() daríamos por escrito lo que

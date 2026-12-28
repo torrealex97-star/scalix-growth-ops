@@ -63,9 +63,9 @@ function serviceClient() {
 
 // GET /api/[tenant]/evergreen/fathom-revision?status=pendiente
 //
-// Solo dirección: el setter y la colaboradora activa reciben 403, igual que la página los
-// redirige. Antes bastaba con ocultar la pestaña, pero la ruta usa service_role y devuelve
-// nombres, correos y enlaces de grabación.
+// El setter y la colaboradora reciben 403, igual que la página los redirige. Antes bastaba con
+// ocultar la pestaña, pero la ruta usa service_role y devuelve nombres, correos y enlaces de
+// grabación.
 export async function GET(req: NextRequest, { params }: { params: Promise<{ tenant: string }> }) {
   const { tenant } = await params
   const session = await requireTenant(tenant)
@@ -75,7 +75,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     return NextResponse.json({ error: 'No se pudo comprobar tu acceso a la cola de revisión' }, { status: 500 })
   }
   if (acceso === 'denegado') {
-    return NextResponse.json({ error: 'La cola de llamadas sin atribuir es solo para dirección' }, { status: 403 })
+    return NextResponse.json({ error: 'Setter y colaboradora no tienen acceso a esta cola' }, { status: 403 })
   }
 
   const statusParam = new URL(req.url).searchParams.get('status') || 'pendiente'
