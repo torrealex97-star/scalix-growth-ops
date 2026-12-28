@@ -75,7 +75,8 @@ export async function leerControl(
   ])
   if (leads.error || !cat || hechos.huecos.length) return null
 
-  const personas30 = [...new Set(leads.leads.map((l) => l.contactId))]
+  const captados = leads.leads.filter((l) => !reglas.fuera.includes(l.form))
+  const personas30 = [...new Set(captados.map((l) => l.contactId))]
   const deHechos = [...new Set(hechos.candidatos.map((c) => c.contactId))]
   const ids = [...new Set([...personas30, ...deHechos])]
   const [historiales, veredictos, pruebas, registros, nombres] = await Promise.all([
@@ -138,7 +139,7 @@ export async function leerControl(
         n: (fallos.get(r.plataforma)?.n ?? 0) + 1,
         motivo: r.motivo ?? 'Sin motivo',
       })
-  const recientes = [...new Set(leads.leads.filter((l) => l.en >= desde7).map((l) => l.contactId))]
+  const recientes = [...new Set(captados.filter((l) => l.en >= desde7).map((l) => l.contactId))]
   return {
     personas30d: reales.length,
     reparto,
