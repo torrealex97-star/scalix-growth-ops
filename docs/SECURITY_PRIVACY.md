@@ -27,6 +27,12 @@ ni gasto, ni porcentajes agregados. Es P0 e interrumpe cualquier otro trabajo.
 3. Ante una sospecha se comprueba en la BD, no solo en el código: filas hijas cuyo `tenant_id` no coincide con el de su
    padre, en todas las claves foráneas. El resultado esperado es 0.
 4. Una cifra que «no parece nuestra» puede ser propia y estar mal calculada. Se investigan las dos cosas y se dice cuál es.
+5. **Candado en la BD** (migración `20261228120000_candado_subcuenta.sql`; pendiente de aplicar en producción): rechaza
+   enlazar una fila con un registro de otra subcuenta y cambiar de subcuenta un registro enlazable, aunque el código falle.
+   Toda migración que cree una relación termina con `SELECT public.candado_subcuenta_instalar();`
+   (`tests/candado-subcuenta.test.mjs`). Comprobación: `SELECT * FROM public.candado_subcuenta_pendientes();` → 0 filas.
+   No se usan claves compuestas en relaciones ya existentes: dos claves entre las mismas tablas vuelven ambiguas las
+   consultas anidadas de PostgREST. El candado no ve identificadores guardados sin clave foránea ni textos pegados a mano.
 
 ## 2. Nunca commitear (lista cerrada)
 
