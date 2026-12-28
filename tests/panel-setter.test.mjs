@@ -11,6 +11,7 @@ import {
   dineroDelPeriodo,
   filasDeAgendas,
 } from '../lib/dashboard/setter.ts'
+import { esVentaAjenaDeSetter } from '../lib/auth/acceso-por-propiedad.ts'
 import { detallePersonal } from '../lib/commissions/detalle-personal.ts'
 import { construirResumenMensual } from '../lib/commissions/mensual.ts'
 import { calcularPorCanal, periodoEmbudo } from '../lib/conversaciones/embudo.ts'
@@ -326,4 +327,23 @@ test('Mis ventas y Mis comisiones: la setter solo pide y ve lo suyo', () => {
   assert.match(ventas, /!esColab && !esSetter && salesByChannel/)
   const suya = readFileSync('components/commissions/MisComisiones.tsx', 'utf8')
   assert.doesNotMatch(suya, /userName|participantType|link_templates|Todo el equipo/)
+})
+
+test('la API tampoco da a la setter dinero ni ventas de otros', () => {
+  const yo = { userId: 's1', role: 'setter', isSuperAdmin: false }
+  const de = (setter_id, closer_id = 'c1') => ({ setter_id, closer_id })
+  assert.ok(esVentaAjenaDeSetter(yo, de('s2')))
+  assert.ok(esVentaAjenaDeSetter(yo, de(null, null)), 'una venta sin dueño no es suya')
+  assert.ok(!esVentaAjenaDeSetter(yo, de('s1')))
+  for (const role of ['admin', 'closer', 'cobros', 'csm'])
+    assert.ok(!esVentaAjenaDeSetter({ ...yo, role }, de('s2')), role)
+  assert.ok(!esVentaAjenaDeSetter({ ...yo, isSuperAdmin: true }, de('s2')))
+
+  const ruta = (r) => readFileSync(new URL(`../app/api/[tenant]/evergreen/${r}/route.ts`, import.meta.url), 'utf8')
+  for (const r of ['finanzas/control-pagos', 'sales/[id]/follow-ups', 'documents/state', 'contracts/student'])
+    assert.match(ruta(r), /esVentaAjenaDeSetter\((auth|t), /, r)
+  assert.match(ruta('fathom-revision'), /requirePantalla\(tenant, '\/crm\/fathom-revision'\)/)
+  for (const r of ['informe', 'informe/guardados', 'contenido', 'checklist'])
+    assert.doesNotMatch(ruta(`lanzamiento/${r}`), /requireTenant\(/, r)
+  for (const r of ['parte', 'tracking/calidad']) assert.match(ruta(r), /!isLeadership\(/, r)
 })

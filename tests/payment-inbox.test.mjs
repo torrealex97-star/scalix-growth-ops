@@ -4,9 +4,9 @@ import { readFileSync } from 'node:fs'
 import { pendingPayments, readPaymentInbox } from '../lib/sales/payment-inbox.ts'
 import { canViewPaymentInbox } from '../lib/sales/payment-inbox-access.ts'
 
-test('the whole tenant inbox is visible to admins, directors, closers and setters only', () => {
-  for (const role of ['admin', 'director', 'closer', 'setter']) assert.equal(canViewPaymentInbox(role), true)
-  for (const role of [null, undefined, '', 'affiliate', 'marketing', 'csm', 'gestoria'])
+test('the whole tenant inbox is visible to admins, directors and closers only', () => {
+  for (const role of ['admin', 'director', 'closer']) assert.equal(canViewPaymentInbox(role), true)
+  for (const role of [null, undefined, '', 'setter', 'affiliate', 'marketing', 'csm', 'gestoria'])
     assert.equal(canViewPaymentInbox(role), false)
   assert.equal(canViewPaymentInbox(null, true), true)
 })

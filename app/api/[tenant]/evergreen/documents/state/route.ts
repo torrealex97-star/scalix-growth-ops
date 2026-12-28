@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
+import { esVentaAjenaDeSetter } from '@/lib/auth/acceso-por-propiedad'
 import { requireTenant } from '@/lib/auth/requireTenant'
 
 // Construido dentro del handler: a nivel de módulo rompía el build entero si las env vars de
@@ -26,6 +27,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
       .select(
         `
         id,
+        setter_id,
+        closer_id,
         documents_verified,
         documents_verified_at,
         documents_verified_by,
@@ -41,7 +44,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
       .eq('tenant_id', t.tenantId)
       .single()
 
-    if (error || !sale) {
+    if (error || !sale || esVentaAjenaDeSetter(t, sale)) {
       return NextResponse.json({ error: 'Sale not found' }, { status: 404 })
     }
 
