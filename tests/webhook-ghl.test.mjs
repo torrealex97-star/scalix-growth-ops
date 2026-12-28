@@ -228,7 +228,7 @@ test('el catálogo declara GHL_WEBHOOK_SECRET como obligatorio, y ahora el webho
   // Si alguien lo quitara del catálogo, el panel dejaría de pedirlo y las subcuentas nuevas
   // quedarían sin secreto — volviendo al 401 silencioso.
   const catalogo = read('lib/integrations-catalog.ts')
-  assert.match(catalogo, /required: \['GHL_API_TOKEN', 'GHL_LOCATION_ID', 'GHL_WEBHOOK_SECRET'\]/)
+  assert.match(catalogo, /required: \['GHL_API_TOKEN', 'GHL_LOCATION_ID', 'GHL_CALENDARIOS', 'GHL_WEBHOOK_SECRET'\]/)
 })
 
 test('un 401 deja escrito CUÁL de las cuatro causas fue, sin revelar el secreto', () => {

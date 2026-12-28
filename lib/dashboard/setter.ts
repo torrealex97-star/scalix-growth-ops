@@ -20,6 +20,8 @@ export type CitaSetter = {
   result?: string | null
   notes?: string | null
   closer_id?: string | null
+  /** Marcada para seguimiento en la agenda. */
+  needs_followup?: boolean | null
   contacto: string | null
 }
 export type CobroSetter = {

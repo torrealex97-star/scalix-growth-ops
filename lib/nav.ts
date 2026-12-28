@@ -451,7 +451,7 @@ export const NAV_SECTIONS: NavSection[] = [
             label: 'Búsqueda',
             href: '/marketing/afiliados/buscar',
             icon: Radar,
-            roles: [...LEAD, 'marketing'],
+            roles: [...LEAD, 'marketing', 'setter'],
           },
         ],
       },
@@ -653,7 +653,7 @@ export function visibleNavItems(filter: (item: NavItem) => boolean): NavItem[] {
 /** Nombre de una pantalla cuando sale suelta, sin el grupo que la explicaba. */
 const SUELTA: Record<string, string> = {
   '/ventas/registro': 'Mis ventas',
-  '/marketing/afiliados/buscar': 'Búsqueda de colaboradores',
+  '/marketing/afiliados/buscar': 'Captar colaboradoras',
   '/marketing/afiliados/afiliados': 'Colaboradoras',
 }
 

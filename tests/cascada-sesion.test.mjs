@@ -68,7 +68,7 @@ test('agendas ya no encadena getUser + users antes de pedir las agendas', () => 
 // un closer vería las agendas de todos.
 test('el scoping propio del dashboard se mantiene', () => {
   const codigo = sinComentarios(leer('app/[tenant]/dashboard/page.tsx'))
-  assert.match(codigo, /if \(!isLeadership\(rk\) && userData\.data_scope === 'own'\)/)
+  assert.match(codigo, /if \(rk === 'setter' \|\| \(!isLeadership\(rk\) && userData\.data_scope === 'own'\)\)/)
   assert.match(codigo, /setSelfScoped\(true\)/)
   assert.match(codigo, /setMember\(sesion\.userId\)/)
 })

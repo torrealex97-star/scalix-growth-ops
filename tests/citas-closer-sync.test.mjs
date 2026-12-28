@@ -94,7 +94,7 @@ test('GHL repara el histórico desde assignedUserId aunque el calendario ya no e
   const ghl = sync.slice(sync.indexOf('export async function syncGhl'))
   assert.ok(
     ghl.indexOf('backfillCloserGhlDesdePayload') <
-      ghl.indexOf("new URL('https://services.leadconnectorhq.com/contacts/')"),
+      ghl.indexOf('https://services.leadconnectorhq.com/calendars/?locationId='),
     'la reparación ocurre antes de gastar el presupuesto en listados'
   )
 })

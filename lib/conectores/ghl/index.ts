@@ -25,12 +25,11 @@ export const manifest: ConnectorManifest = {
   // el webhook caído, y al revés: mezclarlas hacía que el panel diera un solo veredicto para dos
   // cosas que se rompen por separado.
   authMode: 'api_key',
-  requiredKeys: ['GHL_API_TOKEN', 'GHL_LOCATION_ID'],
+  requiredKeys: ['GHL_API_TOKEN', 'GHL_LOCATION_ID', 'GHL_CALENDARIOS'],
   webhookKeys: ['GHL_WEBHOOK_SECRET'],
   supportedObjects: ['contacts', 'appointments'],
-  // NO declara 'incremental' a propósito. La API de GHL lista TODOS los contactos de la ubicación
-  // antes de tocar eventos y no cabe en los 60 s de Vercel: dos pasadas en producción acabaron en
-  // 504 y un run colgado (#112). Va por botón, y el webhook cubre el tiempo real.
+  // NO declara 'incremental' a propósito: la API de GHL no da un cursor de cambios. El webhook cubre el
+  // tiempo real, y el cron y el botón repasan por fechas los calendarios elegidos.
   syncModes: ['webhook', 'manual'],
   capabilities: {
     ingestWebhook: true,
@@ -109,7 +108,6 @@ export const conector: Conector = {
     const resultado = (await syncGhl(ctx.sb, ctx.tenantId, ctx.cfg as Record<string, string>, {
       desdeInicio: rango.desde,
       deadlineMs: ctx.deadline,
-      modo: 'completo',
     })) as { importados?: number; actualizados?: number; truncado?: boolean; incidencias?: string[] }
 
     const escritos = (resultado.importados ?? 0) + (resultado.actualizados ?? 0)

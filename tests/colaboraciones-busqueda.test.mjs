@@ -164,7 +164,9 @@ test('búsqueda de colaboraciones: normaliza perfiles, emails, seguidores y desc
 test('búsqueda de colaboraciones: rutas, webhook, pantalla y sin datos inventados', async () => {
   const ruta = await leer('app/api/[tenant]/evergreen/colaboraciones/buscar/route.ts')
   assert.match(ruta, /requireTenant/)
-  assert.match(ruta, /ROLES_PERMITIDOS = \['admin', 'director', 'manager', 'marketing'\]/)
+  // El setter capta (busca, añade, mueve el pipeline) pero no da de alta ni vincula colaboradoras.
+  assert.match(ruta, /ROLES_PERMITIDOS = \['admin', 'director', 'manager', 'marketing', 'setter'\]/)
+  assert.match(ruta, /auth\.role === 'setter' && \(body\.estado === 'ganado' \|\| body\.colaborador_id !== undefined\)/)
   assert.match(ruta, /\.eq\('tenant_id', auth\.tenantId\)/)
   assert.match(ruta, /reconciliarBusquedasColab/)
   assert.match(ruta, /validarBusquedaColaborador/)
@@ -351,7 +353,9 @@ test('colaboraciones: varias cuentas de Apify por subcuenta, rotación y token c
   assert.match(ruta, /getColabApifyActores\(cfgEnv\)/)
   assert.match(ruta, /reconciliarBusquedasColab\(sb, cfgEnv, auth\.tenantId\)/)
   // A quien entra porque le han añadido la pantalla no se le mandan las cuentas.
-  assert.match(ruta, /cuentasApify: auth\.role && ROLES_PERMITIDOS\.includes\(auth\.role\) \? cuentasApify : \[\]/)
+  // La setter capta, pero no recibe titular ni consumo de las cuentas de Apify.
+  assert.match(ruta, /ADMINISTRAN_APIFY = \['admin', 'director', 'manager', 'marketing'\]/)
+  assert.match(ruta, /cuentasApify: auth\.role && ADMINISTRAN_APIFY\.includes\(auth\.role\) \? cuentasApify : \[\]/)
   assert.match(ruta, /configurado = cuentasApify\.some/)
   assert.match(ruta, /conecta una cuenta de Apify o añade el API Token/)
   assert.match(ruta, /crearBusquedaColaborador\([\s\S]*?cuentasRes\.cuentas/)

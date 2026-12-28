@@ -127,7 +127,9 @@ export function InicioSetter({ sesion }: { sesion: SesionTenant }) {
     leerTodas(() => {
       let q = sb
         .from('appointments')
-        .select('id, contact_id, status, appointment_datetime, result, notes, closer_id, contacts(full_name)')
+        .select(
+          'id, contact_id, status, appointment_datetime, result, notes, closer_id, needs_followup, contacts(full_name)'
+        )
         .eq('tenant_id', tenantId)
         .eq('setter_id', userId)
       if (rango.from) q = q.gte('appointment_datetime', rango.from.toISOString())
@@ -564,10 +566,12 @@ const COLUMNAS = ['Persona', 'Llamada', 'Resultado', 'Nota del closer', 'Cobrado
 
 function ListaAgendas({ filas, closers }: { filas: ReturnType<typeof filasDeAgendas>; closers: Map<string, string> }) {
   const ficha = useFicha()
-  const [estado, setEstado] = useState<EstadoAgenda | 'todas'>('todas')
+  const [estado, setEstado] = useState<EstadoAgenda | 'todas' | 'seguimiento'>('todas')
   const [vistas, setVistas] = useState(POR_PAGINA)
   const cuantas = (e: EstadoAgenda) => filas.filter((f) => f.estado === e).length
-  const elegidas = estado === 'todas' ? filas : filas.filter((f) => f.estado === estado)
+  const enSeguimiento = filas.filter((f) => f.needs_followup)
+  const elegidas =
+    estado === 'todas' ? filas : estado === 'seguimiento' ? enSeguimiento : filas.filter((f) => f.estado === estado)
   return (
     <section className="space-y-3" aria-labelledby="lista-agendas">
       <h2 id="lista-agendas" className="text-lg font-semibold text-foreground">
@@ -583,6 +587,9 @@ function ListaAgendas({ filas, closers }: { filas: ReturnType<typeof filasDeAgen
         opciones={[
           { key: 'todas' as const, label: 'Todas', n: filas.length },
           ...ORDEN.map((e) => ({ key: e, label: PLURAL[e], n: cuantas(e) })).filter((o) => o.n > 0),
+          ...(enSeguimiento.length > 0
+            ? [{ key: 'seguimiento' as const, label: 'En seguimiento', n: enSeguimiento.length }]
+            : []),
         ]}
       />
       <Tabla columnas={COLUMNAS} minimo="min-w-[820px]">
