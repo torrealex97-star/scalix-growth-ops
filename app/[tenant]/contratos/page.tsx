@@ -226,7 +226,7 @@ export default function ContratosPage() {
             <SearchBox
               value={q}
               onChange={setQ}
-              placeholder="Alumno o título…"
+              placeholder="Cliente o título…"
               className="w-full sm:w-72"
               ariaLabel="Buscar contratos"
             />
@@ -240,7 +240,7 @@ export default function ContratosPage() {
               ]}
             />
           </div>
-          <Tabla columnas={['Alumno', 'Estado', 'Creado', 'Firmado', '']} minimo="min-w-[720px]">
+          <Tabla columnas={['Cliente', 'Estado', 'Creado', 'Firmado', '']} minimo="min-w-[720px]">
             {!filtered.length && <FilaVacia columnas={5}>Ningún contrato coincide con la búsqueda.</FilaVacia>}
             {filtered.map((c) => {
               const href = ficha(c.contact_id)
@@ -248,7 +248,7 @@ export default function ContratosPage() {
               return (
                 <FilaFicha key={c.id} href={href}>
                   <td className="max-w-80 p-3">
-                    <Persona href={href} nombre={c.contacts?.full_name || 'Sin alumno'} detalle={c.title} />
+                    <Persona href={href} nombre={c.contacts?.full_name || 'Sin cliente'} detalle={c.title} />
                   </td>
                   <td className="p-3">
                     <Estado tono={TONO_ESTADO[c.status] ?? 'gris'}>

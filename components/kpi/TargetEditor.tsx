@@ -84,7 +84,9 @@ const muestraValor = (tipo: string, v: number) =>
     ? formatCurrency(v)
     : tipo === 'ratio'
       ? `${formatNumber(v, { maximumFractionDigits: 2 })}x`
-      : String(Math.round(v))
+      : tipo === 'percent'
+        ? `${formatNumber(v, { maximumFractionDigits: 1 })} %`
+        : String(Math.round(v))
 
 export function TargetEditor() {
   const tenantId = useTenantId()

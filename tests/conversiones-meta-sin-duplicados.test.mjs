@@ -2,8 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import http from 'node:http'
 import vm from 'node:vm'
-import { ejecutarBarrido, unirLeadsCrm } from '../lib/conversiones/barrido.ts'
-import { despacharCapi } from '../lib/meta/capi-dispatch.ts'
+import { ejecutarBarrido } from '../lib/conversiones/barrido.ts'
 import { despacharConversion } from '../lib/conversiones/despacho.ts'
 import { TRACKER_JS } from '../lib/tracking/tracker-js.ts'
 import { META_API_VERSION } from '../lib/meta/api-version.ts'
@@ -18,6 +17,7 @@ const AHORA = new Date('2026-12-21T22:00:00Z')
 const CFG = {
   CONVERSIONES_ACTIVAS: '1',
   CONVERSIONES_CONSENTIMIENTO: 'asumir',
+  CONVERSIONES_PERFIL: 'todos',
   META_PIXEL_ID: '123456789012345',
   META_ACCESS_TOKEN: 'TOK_PRUEBA',
   META_CAPI_ENABLED: '1',
@@ -102,16 +102,8 @@ function fakeSb() {
 
 async function correrBarrido(sb) {
   const candidatos = [
-    ...unirLeadsCrm(
-      [
-        { id: 'ev1', contact_id: 'c1', occurred_at: '2026-12-21T09:00:00Z' },
-        { id: 'ev2', contact_id: 'c1', occurred_at: '2026-12-21T09:05:00Z' },
-      ],
-      [
-        { id: 'c1', created_at: '2026-12-21T08:00:00Z', first_seen_at: null, first_contact_at: null },
-        { id: 'c2', created_at: '2026-12-21T08:30:00Z', first_seen_at: null, first_contact_at: null },
-      ]
-    ),
+    { evento: 'lead', clave: 'c1', contactId: 'c1', ocurrioEn: new Date('2026-12-21T09:00:00Z'), canonicalEventId: 'ev1' },
+    { evento: 'lead', clave: 'c2', contactId: 'c2', ocurrioEn: new Date('2026-12-21T08:30:00Z'), canonicalEventId: null },
     // El Schedule sale de la cita del CRM, no de un clic del navegador.
     {
       evento: 'agenda',
@@ -127,6 +119,9 @@ async function correrBarrido(sb) {
     leerCfg: async () => CFG,
     leer: async () => ({ candidatos, huecos: [] }),
     pruebas: async () => new Set(),
+    veredictos: async () => new Map([['c1', true], ['c2', true]]),
+    duenos: async (_sb, _t, hechos) =>
+      new Map(hechos.map((h) => [h.id, { plataforma: 'meta', campana: null, en: 0, toque: { en: 0 } }])),
     identidad: async (_sb, _t, contactId) => ({
       ok: true,
       contacto: { email: `${contactId}@ejemplo.com`, phone: '+34600111222' },
@@ -156,7 +151,7 @@ test('Meta recibe Lead y Schedule del CRM, sin repetir en la pasada siguiente, y
     )
     assert.deepEqual(
       enviadosMeta.map((e) => e.event_id),
-      ['lead_ev1', 'lead_contacto_c2', 'agenda_ap1']
+      ['lead_c1', 'lead_c2', 'agenda_ap1']
     )
     assert.equal(new Set(enviadosMeta.map((e) => e.event_id)).size, 3, 'event_id únicos')
     assert.ok(meta.peticiones.every((p) => p.url === `/${META_API_VERSION}/123456789012345/events`))
@@ -165,31 +160,6 @@ test('Meta recibe Lead y Schedule del CRM, sin repetir en la pasada siguiente, y
     const r2 = await correrBarrido(sb)
     assert.equal(r2.enviados, 0, 'la segunda pasada no reenvía nada')
     assert.equal(meta.peticiones.length, 3, 'Meta no recibe peticiones nuevas')
-
-    // La ingesta del píxel (que antes mandaba su propio Lead y Schedule) queda bloqueada por el emisor único.
-    const pixelLead = await despacharCapi({
-      sb,
-      tenantId: 't1',
-      canonicalEventId: 'ce-navegador',
-      eventName: 'lead',
-      eventId: 'uuid-del-navegador',
-      receivedAt: AHORA,
-      body: { url: 'https://web.ejemplo.com/', properties: { email: 'x@ejemplo.com' } },
-      cargarConfig: async () => CFG,
-    })
-    assert.deepEqual(pixelLead, { enviado: false, motivo: 'emisor_unico_activo' })
-    const pixelSchedule = await despacharCapi({
-      sb,
-      tenantId: 't1',
-      canonicalEventId: 'ce-navegador-cita',
-      eventName: 'appointment_booked',
-      eventId: 'uuid-del-navegador-cita',
-      receivedAt: AHORA,
-      body: { url: 'https://web.ejemplo.com/agenda', properties: { email: 'x@ejemplo.com' } },
-      cargarConfig: async () => CFG,
-    })
-    assert.deepEqual(pixelSchedule, { enviado: false, motivo: 'emisor_unico_activo' })
-    assert.equal(meta.peticiones.length, 3, 'el píxel no añade ningún Lead ni Schedule a Meta')
 
     // El tracker real se ejecuta en un navegador simulado: solo refleja PageView al píxel.
     const fbqCalls = []

@@ -43,6 +43,7 @@ test('la cabecera que el catálogo declara es la que la ruta comprueba de verdad
     contratos: { cabecera: 'x-ghl-secret', clave: 'GHL_WEBHOOK_SECRET' },
     onboarding: { cabecera: 'x-ghl-secret', clave: 'ONBOARDING_INBOUND_SECRET' },
     lanzamiento: { cabecera: 'x-ghl-secret', clave: 'LANZAMIENTO_WEBHOOK_SECRET' },
+    formularios: { cabecera: 'x-form-secret', clave: 'FORMULARIOS_WEBHOOK_SECRET' },
   }
   for (const w of WEBHOOKS_ENTRANTES) {
     const esp = esperados[w.id]

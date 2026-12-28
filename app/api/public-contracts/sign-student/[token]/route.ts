@@ -16,6 +16,7 @@ import {
 } from '@/lib/contracts/student'
 import { sendStudentSignedEmail, sendStudentOnboardingEmail } from '@/lib/email/resend'
 import { fireOnboardingWebhook, toCountryISO } from '@/lib/ghl'
+import { registrarFalloAcceso } from '@/lib/students/accesos-outbox-servidor'
 import { getTenantConfigWithFallback } from '@/lib/config'
 
 export const runtime = 'nodejs'
@@ -291,32 +292,46 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
         console.warn(`[sign-student] contrato ${c.id}: no se pudo guardar el teléfono aportado:`, phoneErr.message)
     }
 
-    // Dispara el webhook de onboarding a GHL SOLO en el contrato de alumno (venta
+    // Dispara el webhook de onboarding a la plataforma SOLO en el contrato de alumno (venta
     // completa). En reserva / tomador queda inerte (no se dan accesos aquí).
+    const onboardingPayload = {
+      contractId: c.id,
+      saleId: c.sale_id,
+      contactId: c.contact_id,
+      name: signerName.trim(),
+      first_name: firstName,
+      last_name: lastName,
+      email: accessEmail,
+      phone: studentPhone,
+      dni: sd.dni ?? null,
+      address: sd.address ?? null,
+      city: sd.city ?? null,
+      country: toCountryISO(contactCountry),
+      instagram: contactInstagram,
+      product: terms.product_name || 'Programa',
+      duration_months: terms.duration_months ?? null,
+      amount: terms.gross_amount ?? null,
+      currency: terms.currency ?? null,
+      payment_method: terms.payment_method ?? null,
+      plan_name: terms.plan_name ?? null,
+      ghl_contact_id: ghlContactId,
+    }
     const webhook = firesAccesos
-      ? await fireOnboardingWebhook(await getTenantConfigWithFallback(tenantId), {
-          contractId: c.id,
-          saleId: c.sale_id,
-          contactId: c.contact_id,
-          name: signerName.trim(),
-          first_name: firstName,
-          last_name: lastName,
-          email: accessEmail,
-          phone: studentPhone,
-          dni: sd.dni ?? null,
-          address: sd.address ?? null,
-          city: sd.city ?? null,
-          country: toCountryISO(contactCountry),
-          instagram: contactInstagram,
-          product: terms.product_name || 'Programa',
-          duration_months: terms.duration_months ?? null,
-          amount: terms.gross_amount ?? null,
-          currency: terms.currency ?? null,
-          payment_method: terms.payment_method ?? null,
-          plan_name: terms.plan_name ?? null,
-          ghl_contact_id: ghlContactId,
-        })
+      ? await fireOnboardingWebhook(await getTenantConfigWithFallback(tenantId), onboardingPayload)
       : { ok: false, skipped: true as const }
+    // Un fallo real (webhook configurado que no responde) va al outbox para reintentarlo y avisar
+    // a los responsables. «Sin configurar» no se encola: no hay automatización que reintentar.
+    if (firesAccesos && !webhook.ok && !webhook.skipped) {
+      await registrarFalloAcceso(sb, {
+        tenantId,
+        event: 'contract.signed',
+        contractId: c.id,
+        saleId: c.sale_id,
+        contactId: c.contact_id,
+        payload: { ...onboardingPayload },
+        error: webhook.error ?? `HTTP ${webhook.status ?? 'desconocido'}`,
+      })
+    }
 
     const { error } = await sb
       .from('contracts')

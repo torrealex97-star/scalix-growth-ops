@@ -14,6 +14,8 @@ import {
 import { primero, servicioFormaciones, type Relacion } from '@/lib/students/formaciones-servidor'
 import { cargarGamificacionHub } from '@/lib/students/gamificacion-servidor'
 import { cargarResenasHub } from '@/lib/students/resenas-servidor'
+import { hitosDeAlumno } from '@/lib/students/seguimiento'
+import { hitosGuardadosDeFilas, siguientePasoHub } from '@/lib/students/progreso'
 
 export const runtime = 'nodejs'
 
@@ -24,6 +26,7 @@ type FormacionHub = {
   edition: string | null
   cohort: string | null
   start_date: string | null
+  created_at: string
   source_platform: string
   access_url: string | null
   access_active: boolean
@@ -74,7 +77,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ toke
     const { data: formacion, error: formacionError } = await sb
       .from('student_formations')
       .select(
-        'id, tenant_id, program_name, edition, cohort, start_date, source_platform, access_url, access_active, hub_first_view_at, hub_last_view_at, hub_tracking_since, referral_code, sales!inner(id, tenant_id, status, course_access_granted_at, course_access_revoked_at, contacts!inner(full_name, tenant_id))'
+        'id, tenant_id, program_name, edition, cohort, start_date, created_at, source_platform, access_url, access_active, hub_first_view_at, hub_last_view_at, hub_tracking_since, referral_code, sales!inner(id, tenant_id, status, course_access_granted_at, course_access_revoked_at, contacts!inner(full_name, tenant_id))'
       )
       .eq('hub_token', token)
       .maybeSingle()
@@ -117,7 +120,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ toke
     )
     if (!visible) return NextResponse.json(NO_ENCONTRADO, { status: 404, headers: { 'Cache-Control': 'no-store' } })
 
-    const [recursosRes, pasosRes, sesionesRes, valoracionesRes] = await Promise.all([
+    const [recursosRes, pasosRes, sesionesRes, valoracionesRes, hitosRes] = await Promise.all([
       sb
         .from('student_hub_resources')
         .select('id, step_id, kind, title, description, url, position')
@@ -142,8 +145,13 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ toke
         .select('session_id, class_rating, teacher_rating, comment')
         .eq('tenant_id', f.tenant_id)
         .eq('formation_id', f.id),
+      sb
+        .from('student_formation_milestones')
+        .select('milestone, achieved_at')
+        .eq('tenant_id', f.tenant_id)
+        .eq('formation_id', f.id),
     ])
-    if (recursosRes.error || pasosRes.error || sesionesRes.error || valoracionesRes.error) {
+    if (recursosRes.error || pasosRes.error || sesionesRes.error || valoracionesRes.error || hitosRes.error) {
       return NextResponse.json(
         { error: 'No se pudo cargar el hub. Inténtalo de nuevo.' },
         { status: 500, headers: { 'Cache-Control': 'no-store' } }
@@ -202,6 +210,19 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ toke
     }))
     const grupos = agruparRecursosPorEtapa(recursos, pasos)
     const plataforma = ETIQUETAS_PLATAFORMA[f.source_platform as Plataforma] ?? ETIQUETAS_PLATAFORMA.otra
+    const hitosEstado = hitosDeAlumno(
+      {
+        id: f.id,
+        created_at: f.created_at,
+        start_date: f.start_date,
+        access_url: f.access_url,
+        access_active: f.access_active,
+        hub_first_view_at: f.hub_first_view_at,
+        hub_last_view_at: f.hub_last_view_at,
+        hub_tracking_since: f.hub_tracking_since,
+      },
+      hitosGuardadosDeFilas((hitosRes.data ?? []) as unknown as { milestone: string; achieved_at: string }[])
+    )
 
     // P2 — Marca real de visita al hub. La primera visita fija `hub_first_view_at` y el trigger de
     // la migración crea el hito `primera_conexion`. Un fallo aquí no tumba el hub del alumno.
@@ -249,7 +270,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ toke
     return NextResponse.json(
       {
         ok: true,
-        alumno: { nombre: contacto?.full_name?.trim() || 'Alumno' },
+        alumno: { nombre: contacto?.full_name?.trim() || 'Cliente' },
         formacion: {
           programa: f.program_name,
           edicion: f.edition,
@@ -272,6 +293,17 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ toke
           })),
         })),
         clases,
+        hitos: hitosEstado.map((h) => ({
+          clave: h.clave,
+          etiqueta: h.etiqueta,
+          completado: h.completado,
+          achievedAt: h.achievedAt,
+        })),
+        siguientePaso: siguientePasoHub(
+          hitosEstado,
+          recursos.map((r) => ({ id: r.id, titulo: r.title, url: r.url })),
+          clases.map((c) => ({ id: c.id, titulo: c.titulo, url: c.url }))
+        ),
         gamificacion: gam.gamificacion,
         resenas: { resena: resenasHub.resena, video: resenasHub.video },
         referido: resenasHub.referido,

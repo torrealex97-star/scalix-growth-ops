@@ -33,6 +33,9 @@ import {
   ShoppingBag,
   Gem,
   GraduationCap,
+  HandCoins,
+  Share2,
+  Target,
   Settings2,
   Search,
 } from 'lucide-react'
@@ -320,6 +323,10 @@ const GROUP_META: Record<string, { icon: typeof Plug; tone: string; steps: strin
       'Comprueba la recepción desde Data Health.',
     ],
   },
+  // Funciones que agrupan varias plataformas: icono propio, no el genérico de "plug".
+  audiencias: { icon: Target, tone: 'from-sky-500/20 to-indigo-500/5', steps: [] },
+  conversiones: { icon: Share2, tone: 'from-fuchsia-500/20 to-blue-500/5', steps: [] },
+  recobro: { icon: HandCoins, tone: 'from-emerald-500/20 to-amber-500/5', steps: [] },
 }
 
 // Estado que calcula el servidor en lib/integrations/health.ts. Tres luces: verde = comprobada
@@ -349,10 +356,22 @@ type IntegrationHealth = {
 /** Logotipo de marca. `currentColor` no vale aquí: cada marca tiene su color y es lo que la hace
  *  reconocible de un vistazo. */
 function BrandMark({ brand, className, ...rest }: { brand: Brand; className?: string } & { 'aria-hidden'?: boolean }) {
+  if (brand.src) {
+    return (
+      // El icono oficial vive en /public: no se pide a un CDN de terceros.
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={brand.src}
+        alt=""
+        className={`${className ?? ''} object-contain${brand.tile ? ' rounded-[4px] bg-white p-[1px]' : ''}`}
+        {...rest}
+      />
+    )
+  }
   return (
-    <svg viewBox="0 0 24 24" className={className} fill={brand.color} role="img" {...rest}>
+    <svg viewBox="0 0 24 24" className={className} fill={brand.color ?? 'currentColor'} role="img" {...rest}>
       <title>{brand.title}</title>
-      <path d={brand.path} />
+      <path d={brand.path ?? ''} />
     </svg>
   )
 }
@@ -2354,7 +2373,7 @@ export default function IntegracionesPage() {
                           <div className="mt-5 space-y-3 rounded-md border border-dashed p-3">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <div>
-                                <p className="text-sm font-medium">Base de clientes/alumnos</p>
+                                <p className="text-sm font-medium">Base de clientes</p>
                                 <p className="text-xs text-muted-foreground">
                                   Completa quién ha pagado, quién paga mensualmente y quién está en mora, según Stripe.
                                 </p>

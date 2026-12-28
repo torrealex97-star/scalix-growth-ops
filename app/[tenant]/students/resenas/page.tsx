@@ -100,7 +100,7 @@ export default function ResenasPage() {
         toast.error(j.error || 'No se pudo pedir la reseña.')
         return
       }
-      toast.success(j.ya_existia ? 'Este alumno ya tiene una reseña' : 'Reseña pedida: la verá en su hub')
+      toast.success(j.ya_existia ? 'Este cliente ya tiene una reseña' : 'Reseña pedida: la verá en su hub')
       recargar()
     } catch {
       toast.error('Error de conexión. Inténtalo de nuevo.')
@@ -245,7 +245,7 @@ export default function ResenasPage() {
             href={`/${tenant}/students`}
             className="mb-2 inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
           >
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden /> Volver a Alumnos
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden /> Volver a Clientes
           </Link>
           <h1 className="text-2xl font-bold text-foreground">Reseñas y referidos</h1>
           <p className="mt-1 text-sm text-muted-foreground">¿Quién puede contar su resultado y quién trae gente?</p>
@@ -289,8 +289,8 @@ export default function ResenasPage() {
             <Aviso
               titulo={
                 esperanVisto.length === 1
-                  ? '1 alumno espera tu visto bueno'
-                  : `${esperanVisto.length} alumnos esperan tu visto bueno`
+                  ? '1 cliente espera tu visto bueno'
+                  : `${esperanVisto.length} clientes esperan tu visto bueno`
               }
               accion={
                 <button
@@ -315,17 +315,17 @@ export default function ResenasPage() {
             >
               {filas.length > 0
                 ? 'Empieza por quien ya tuvo un resultado. La reseña le aparece en su hub; no se le envía ningún mensaje, así que mándale tú el enlace.'
-                : 'Aparecerán aquí tus alumnos cuando tengan una formación asignada.'}
+                : 'Aparecerán aquí tus clientes cuando tengan una formación asignada.'}
             </PrimerPaso>
           ) : (
             <div className="grid gap-4 lg:grid-cols-[1.25fr_1fr]">
-              <Tarjeta titulo="De pedida a publicada" nota="una por alumno">
+              <Tarjeta titulo="De pedida a publicada" nota="una por cliente">
                 <EmbudoCinta
                   etapas={[
                     {
                       nombre: 'Pedidas',
                       valor: ultimas.length,
-                      detalle: `de ${cuantos(filas.length, 'alumno', 'alumnos')}`,
+                      detalle: `de ${cuantos(filas.length, 'cliente', 'clientes')}`,
                     },
                     {
                       nombre: 'Contestaron',
@@ -360,13 +360,13 @@ export default function ResenasPage() {
               >
                 {conNota.length === 0 ? (
                   <p className="py-14 text-center text-sm text-muted-foreground">
-                    Sin datos: aún ningún alumno ha enviado su reseña.
+                    Sin datos: aún ningún cliente ha enviado su reseña.
                   </p>
                 ) : (
                   <ul className="mt-5 space-y-3.5">
                     {porNota.map((p) => (
                       <BarraFila key={p.nota} etiqueta={<Estrellas nota={p.nota} />} pct={(p.n / maxNota) * 100}>
-                        <b className="text-foreground">{p.n}</b> {p.n === 1 ? 'alumno' : 'alumnos'}
+                        <b className="text-foreground">{p.n}</b> {p.n === 1 ? 'cliente' : 'clientes'}
                       </BarraFila>
                     ))}
                   </ul>
@@ -377,7 +377,7 @@ export default function ResenasPage() {
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <Chips<Filtro>
-              etiqueta="Filtrar alumnos"
+              etiqueta="Filtrar clientes"
               valor={filtro}
               onCambio={cambiarFiltro}
               opciones={[
@@ -388,16 +388,16 @@ export default function ResenasPage() {
                 { key: 'publicadas', label: 'En tu página', n: publicadas },
               ]}
             />
-            <SearchBox value={q} onChange={setQ} placeholder="Buscar alumno" className="w-full sm:w-64" />
+            <SearchBox value={q} onChange={setQ} placeholder="Buscar cliente" className="w-full sm:w-64" />
           </div>
 
           <Tabla
-            columnas={['Alumno', 'Reseña', 'Lo que dice', 'Vídeo', 'Ha traído', 'Qué toca', '']}
+            columnas={['Cliente', 'Reseña', 'Lo que dice', 'Vídeo', 'Ha traído', 'Qué toca', '']}
             minimo="min-w-[980px]"
           >
             {vistas.length === 0 && (
               <FilaVacia columnas={7}>
-                {filas.length === 0 ? 'Todavía no hay alumnos con formación.' : 'Nadie coincide con lo que buscas.'}
+                {filas.length === 0 ? 'Todavía no hay clientes con formación.' : 'Nadie coincide con lo que buscas.'}
               </FilaVacia>
             )}
             {vistas.slice(0, limite).map((f) => {

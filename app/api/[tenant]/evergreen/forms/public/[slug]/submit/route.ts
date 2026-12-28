@@ -5,6 +5,7 @@ import { getConfigValue } from '@/lib/forms/config-vars'
 import { getOrCreateContact } from '@/lib/contacts/resolve'
 import { buscarContactoPorEmail } from '@/lib/contacts/buscar'
 import { guardarCualificacion, registrarOrigen } from '@/lib/contacts/origen-y-cualificacion'
+import { enlazarFormularioWeb } from '@/lib/tracking/formulario-web'
 import { cualificacionDeFormulario } from '@/lib/forms/cualificacion'
 import { safeRedirectUrl } from '@/lib/forms/logic'
 import { evaluateSubmission } from '@/lib/forms/submission'
@@ -183,6 +184,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
         console.warn('[forms/submit] no se pudo guardar la cualificación:', e instanceof Error ? e.message : e)
       )
     }
+    await enlazarFormularioWeb(
+      sb,
+      form.tenantId,
+      hiddenClean,
+      { token: b.submissionId, email: sem.email, telefono: sem.phone, contactId, ocurridoEn: now },
+      'formulario'
+    )
   }
 
   // Webhooks salientes: primer intento en segundo plano, sin retrasar la respuesta al visitante.

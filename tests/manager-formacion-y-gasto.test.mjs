@@ -31,35 +31,41 @@ test('API gasto: el importe sale de la campaña guardada, con subcuenta en cada 
   assert.match(api, /tenant_id: t\.tenantId/)
 })
 
-// ---------------------------------------------------------------- formación por departamento (C-13)
-test('gestión: administración toda; manager su departamento; sin departamento o con otro rol, nada', () => {
+// ---------------------------------------------------------------- formación para admin y managers (C-13)
+test('gestión: administración y manager gestionan todo; manager de cold calling solo sus cold callers; el resto, nada', () => {
   assert.deepEqual(gestionFormacion({ administra: true, rol: 'admin', departamentos: null }), {
     roles: null,
     ambito: null,
   })
-  assert.deepEqual(manager(['marketing']), { roles: ['marketing', 'adscripcion', 'editor'], ambito: 'Marketing' })
-  for (const d of [null, [], ['sistema'], ['inventado']]) assert.equal(manager(d), null)
+  for (const d of [null, [], ['marketing'], ['sistema']]) assert.deepEqual(manager(d), { roles: null, ambito: null })
   for (const rol of ['closer', 'setter', 'director', null])
     assert.equal(gestionFormacion({ administra: false, rol, departamentos: ['ventas'] }), null, String(rol))
-  assert.deepEqual(gestionFormacion({ administra: false, rol: 'cold_calling_manager', departamentos: null })?.roles, [
-    'cold_caller',
-  ])
+  assert.deepEqual(gestionFormacion({ administra: false, rol: 'cold_calling_manager', departamentos: null }), {
+    roles: ['cold_caller'],
+    ambito: 'cold calling',
+  })
 })
 
-test('un manager no toca cursos de todo el equipo, de otro departamento ni compartidos', () => {
-  const g = manager(['ventas'])
-  assert.ok(puedeGestionarCurso(g, ['closer', 'setter']))
-  for (const publico of [null, [], ['editor'], ['closer', 'editor'], ['manager']])
-    assert.ok(!puedeGestionarCurso(g, publico), JSON.stringify(publico))
+test('admin y manager pueden elegir cualquier público, incluido todo el equipo; el manager de cold calling no', () => {
+  const g = manager(null)
+  for (const publico of [null, [], ['closer', 'setter'], ['editor', 'closer'], ['manager']])
+    assert.ok(puedeGestionarCurso(g, publico), JSON.stringify(publico))
+  const cc = gestionFormacion({ administra: false, rol: 'cold_calling_manager', departamentos: null })
+  assert.ok(puedeGestionarCurso(cc, ['cold_caller']))
+  for (const publico of [null, [], ['closer'], ['cold_caller', 'closer']])
+    assert.ok(!puedeGestionarCurso(cc, publico), JSON.stringify(publico))
   assert.ok(rolesDeDepartamento('ventas').every((r) => !['admin', 'director', 'manager'].includes(r)))
 })
 
-test('API formación: el ámbito del manager se comprueba antes de cualquier escritura', () => {
+test('API formación: el ámbito acotado se comprueba antes de cualquier escritura', () => {
   const api = leer('app/api/[tenant]/evergreen/formacion/route.ts')
   const post = api.slice(api.indexOf('export async function POST'))
   const ambito = post.indexOf('if (gestion.roles !== null)')
   assert.ok(ambito > 0 && ambito < post.indexOf('switch (body.action)'))
-  assert.match(api, /t\.rolGlobal === 'manager'/, 'un director recortado a manager no dirige nada')
+  assert.match(
+    api,
+    /return \{ gestion: gestionFormacion\(\{ administra: t\.administraTenant, rol: t\.rolGlobal \}\) \}/
+  )
   assert.match(
     api,
     /!t\.administraTenant && !gestionar/,

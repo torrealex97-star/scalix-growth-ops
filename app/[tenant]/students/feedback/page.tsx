@@ -182,7 +182,7 @@ export default function FeedbackResumenPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Feedback de alumnos</h1>
+          <h1 className="text-2xl font-bold text-foreground">Feedback de clientes</h1>
           <p className="mt-1 text-sm text-muted-foreground">Qué nota ponen a las clases y si os recomendarían</p>
         </div>
         <select className={sel} value={days} onChange={(e) => setDays(e.target.value)} aria-label="Periodo">

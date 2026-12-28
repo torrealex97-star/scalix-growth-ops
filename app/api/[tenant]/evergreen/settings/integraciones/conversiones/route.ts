@@ -13,6 +13,9 @@ import {
   validarNombrePersonalizado,
 } from '@/lib/conversiones/catalogo'
 import { destinosExtra, estadoConversiones } from '@/lib/conversiones/config'
+import { leerControl } from '@/lib/conversiones/control'
+import { leerFormularios } from '@/lib/conversiones/formularios'
+import { leerReglas } from '@/lib/conversiones/reglas'
 import { despacharConversion } from '@/lib/conversiones/despacho'
 import { leerTodas } from '@/lib/supabase/paginate'
 
@@ -22,6 +25,7 @@ export const runtime = 'nodejs'
 //   Estado de las conversiones desde la app: qué plataformas están configuradas y activas, qué claves faltan
 //   (solo nombres, nunca valores), el catálogo de eventos con su nombre en cada plataforma y los envíos de los
 //   últimos 7 días por destino.
+//   ?vista=control y ?vista=formularios: ver abajo.
 // POST /api/[tenant]/evergreen/settings/integraciones/conversiones
 //   { plataforma, evento, testEventCode?, nombrePersonalizado? }
 //   Envío de PRUEBA con un contacto ficticio. Meta y TikTok exigen el código TEST de su herramienta de eventos de
@@ -33,17 +37,31 @@ const SIETE_DIAS_MS = 7 * 86_400_000
 
 type Cuerpo = { plataforma?: unknown; evento?: unknown; testEventCode?: unknown; nombrePersonalizado?: unknown }
 
-export async function GET(_req: Request, { params }: { params: Promise<{ tenant: string }> }) {
+export async function GET(req: Request, { params }: { params: Promise<{ tenant: string }> }) {
   const { tenant } = await params
   const auth = await requireTenant(tenant)
   if ('error' in auth) return auth.error
   if (!ROLES.includes(auth.role || '')) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
-  const cfg = await getTenantConfig(auth.tenantId)
-
   const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
     auth: { autoRefreshToken: false, persistSession: false },
   })
+  const cfg = await getTenantConfig(auth.tenantId)
+  // Dos vistas aparte y a petición, porque leen historiales y respuestas:
+  //   ?vista=formularios  qué pregunta cada formulario y las respuestas de 30 días, sin nombres, para marcar quién encaja
+  //   ?vista=control      de quién es cada persona, salud de la medición y registro de avisos
+  const vista = new URL(req.url).searchParams.get('vista')
+  if (vista === 'formularios') {
+    const f = await leerFormularios(sb, auth.tenantId)
+    if (!f) return NextResponse.json({ error: 'No se han podido leer los formularios' }, { status: 500 })
+    return NextResponse.json({ ...f, reglas: leerReglas(cfg.CONVERSIONES_REGLAS) })
+  }
+  if (vista === 'control') {
+    const control = await leerControl(sb, auth.tenantId, cfg)
+    if (!control) return NextResponse.json({ error: 'No se ha podido leer el registro de avisos' }, { status: 500 })
+    return NextResponse.json(control)
+  }
+
   const desde = new Date(Date.now() - SIETE_DIAS_MS).toISOString()
   const { data, error } = await leerTodas(() =>
     sb
