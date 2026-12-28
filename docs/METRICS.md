@@ -113,8 +113,10 @@ del embudo, no la asistencia del equipo.
 
 - **Agendas:** las suyas (`setter_id`) por fecha de la llamada, una por persona y hora. La reprogramada cuenta en su nueva
   fecha. **Cierres:** sus ventas por fecha de venta (`cuentaComoVenta`); pueden venir de una agenda anterior al periodo.
-- **Cash Collected:** cobros en el periodo de sus ventas. En la lista, lo cobrado de esa venta hasta hoy.
+- **Cash Collected:** `canonicalCash` sobre los cobros y pagos de sus ventas, con devoluciones restadas. En la lista, lo
+  cobrado de esa venta hasta hoy. **% de cierre:** cierres entre asistencias; con más cierres que asistencias, sin dato.
 - **Comisión:** por fecha en que se generó, como en Comisiones. Anuladas fuera, negativas restan, D9 en lectura.
+- **Comisión futura:** cuotas por cobrar de las ventas del periodo; las vencidas suman, pero sin mes.
 - **Conversaciones:** todas las de la subcuenta, no se asignan por persona. Apertura: el primer mensaje es nuestro. «Con
   enlace» reconoce los del guion, los personales (`utm_term`) y Calendly; sin guion y sin ninguno, «Sin dato».
 

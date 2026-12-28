@@ -4,7 +4,13 @@ import test from 'node:test'
 import { allowedPrefixesFor, overrideDesdeSeleccion, paginasDePersona } from '../lib/auth/permissions.ts'
 import { isAllowedLocation } from '../lib/marketing-navigation.ts'
 import { makeNavFilter, NAV_SECTIONS, navItemForRole, pestanaVisible } from '../lib/nav.ts'
-import { agendasDelPeriodo, comisionPorEstado, filasDeAgendas } from '../lib/dashboard/setter.ts'
+import {
+  agendasDelPeriodo,
+  comisionFutura,
+  comisionPorEstado,
+  dineroDelPeriodo,
+  filasDeAgendas,
+} from '../lib/dashboard/setter.ts'
 import { calcularPorCanal, periodoEmbudo } from '../lib/conversaciones/embudo.ts'
 
 const entra = (ov, ruta) => isAllowedLocation(allowedPrefixesFor('setter', null, ov), ruta)
@@ -100,7 +106,15 @@ test('cada agenda sale con lo que pasó, y el cobro va a la suya', () => {
     sale_date: '2026-12-06',
     gross_amount: 2000,
     cuenta,
-    cobros: [{ gross_amount: 500, collected_at: '2026-12-06' }],
+    cobros: [
+      {
+        id: `q${id}`,
+        payment_reference: null,
+        gross_amount: 500,
+        status: 'collected',
+        collected_at: '2026-12-06T10:00:00Z',
+      },
+    ],
   })
   const filas = filasDeAgendas(citas, [v('v1', 'ca', true), v('v2', 'cb', false)], new Date('2026-12-15T10:00:00Z'))
   const de = Object.fromEntries(filas.map((f) => [f.id, f.estado]))
@@ -173,4 +187,65 @@ test('los nombres de la bandeja no salen de la subcuenta ni sin permiso de panta
   assert.match(r, /\.eq\('tenant_id', sesion\.tenantId\)/)
   assert.match(r, /\.eq\('contacts\.tenant_id', sesion\.tenantId\)/)
   assert.doesNotMatch(r, /email|phone/, 'solo nombre y usuario')
+})
+
+test('su dinero: el cobro cuenta cuando entra, y la devolución de Stripe resta', () => {
+  const rango = { from: new Date('2026-12-01T00:00:00Z'), to: new Date('2026-12-31T22:00:00Z') }
+  const cobro = (id, ref, importe, dia) => ({
+    id,
+    payment_reference: ref,
+    gross_amount: importe,
+    status: 'collected',
+    collected_at: `2026-${dia}T10:00:00Z`,
+  })
+  const venta = (id, dia, cobros, cuenta = true) => ({
+    id,
+    contact_id: id,
+    appointment_id: null,
+    sale_date: `2026-${dia}`,
+    gross_amount: 2000,
+    cuenta,
+    cobros,
+  })
+  const pago = (payment_id, amount, dia, extra = {}) => ({
+    payment_id,
+    charge_id: null,
+    amount,
+    refunded_amount: 0,
+    refunded_at: null,
+    currency: 'eur',
+    fx_rate_to_eur: 1,
+    status: 'succeeded',
+    paid_at: `2026-${dia}T10:00:00Z`,
+    ...extra,
+  })
+  const ventas = [
+    venta('nueva', '12-05', [cobro('1', 'p1', 1000, '12-05')]),
+    venta('vieja', '11-05', [cobro('2', null, 300, '11-05'), cobro('3', null, 300, '12-06')]),
+    venta('reserva', '12-07', [], false),
+  ]
+  const r = dineroDelPeriodo(ventas, [pago('p1', 1000, '12-05'), pago('de-otra', 9999, '12-05')], rango)
+  assert.equal(r.cierres, 1)
+  assert.equal(r.vendido, 2000)
+  assert.equal(r.cobrado, 1300, 'el pago de otra persona no entra')
+  assert.equal(r.medio, 1000)
+  const conDevolucion = [pago('p1', 1000, '12-05', { refunded_amount: 400, refunded_at: '2026-12-10T10:00:00Z' })]
+  assert.equal(dineroDelPeriodo(ventas, conDevolucion, rango).cobrado, 900)
+})
+
+test('comisión futura: solo la suya, de las ventas del periodo, y el impago sin mes', () => {
+  const f = (userId, saleId, amount, dueDate, estado = 'pending') => ({ userId, saleId, amount, dueDate, estado })
+  assert.deepEqual(
+    comisionFutura(
+      [
+        f('yo', 's1', 50, '2027-01-10'),
+        f('yo', 's1', 20, '2026-12-01', 'overdue'),
+        f('otra', 's1', 99, '2027-01-10'),
+        f('yo', 's2', 70, '2027-01-10'),
+      ],
+      'yo',
+      new Set(['s1'])
+    ),
+    { total: 70, meses: [{ mes: '2027-01', importe: 50 }] }
+  )
 })

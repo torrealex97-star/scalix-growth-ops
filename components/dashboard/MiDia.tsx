@@ -9,7 +9,7 @@ import { commissionSettlementSummary, type CommissionDashboardRow } from '@/lib/
 import { cuentaComoVenta } from '@/lib/analytics'
 import { metodoDePlan } from '@/lib/metrics/agregados'
 import { businessToday } from '@/lib/dates/business'
-import { formatCurrency, formatPercent } from '@/lib/utils'
+import { cn, formatCurrency, formatPercent } from '@/lib/utils'
 import { leerTodas } from '@/lib/supabase/paginate'
 
 type FilaCita = {
@@ -184,7 +184,11 @@ export default function MiDia({
   return (
     <section
       aria-label="Mi día"
-      className={soloAgenda && resumen?.porMarcar.length ? 'grid items-start gap-4 lg:grid-cols-2' : 'space-y-4'}
+      className={
+        soloAgenda
+          ? cn('grid items-start gap-4 lg:grid-cols-2', !!resumen?.porMarcar.length && 'xl:grid-cols-3')
+          : 'space-y-4'
+      }
     >
       {!soloAgenda && (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
@@ -278,7 +282,9 @@ export default function MiDia({
 
       {resumen && (
         <div className="rounded-lg border border-border p-4">
-          <h3 className="text-sm font-semibold text-foreground">Hoy</h3>
+          <h3 className="text-sm font-semibold text-foreground">
+            Hoy{soloAgenda && resumen.hoy.length > 0 ? ` (${resumen.hoy.length})` : ''}
+          </h3>
           {resumen.hoy.length === 0 ? (
             <p className="mt-1 text-sm text-muted-foreground">No tienes llamadas agendadas hoy.</p>
           ) : (
@@ -292,6 +298,34 @@ export default function MiDia({
                 </li>
               ))}
             </ul>
+          )}
+        </div>
+      )}
+
+      {soloAgenda && resumen && (
+        <div className="rounded-lg border border-border p-4">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-foreground">Próximos 7 días ({resumen.proximas7.length})</h3>
+            <Link href={agendas} className="text-xs font-medium text-brand-400 underline-offset-2 hover:underline">
+              Abrir Agendas
+            </Link>
+          </div>
+          {resumen.proximas7.length === 0 ? (
+            <p className="mt-1 text-sm text-muted-foreground">No tienes llamadas en los próximos 7 días.</p>
+          ) : (
+            <ul className="mt-2 divide-y divide-border/60 text-sm">
+              {resumen.proximas7.slice(0, 6).map((c) => (
+                <li key={c.id} className="flex items-center justify-between gap-3 py-1.5">
+                  <span className="truncate text-foreground">{c.contacto ?? 'Sin nombre'}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground">
+                    {fechaCorta(c.appointment_datetime)} · {hora(c.appointment_datetime)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {resumen.proximas7.length > 6 && (
+            <p className="mt-2 text-xs text-muted-foreground">y {resumen.proximas7.length - 6} más en Agendas.</p>
           )}
         </div>
       )}

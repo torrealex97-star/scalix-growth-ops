@@ -4,6 +4,11 @@
 // (docs/METRICS.md §5 ter) y qué cuenta como venta, de `cuentaComoVenta` (docs/MONEY.md D8).
 
 import { isAttended, isCancelled, isNoShow, isRescheduled } from '@/lib/appointments/status'
+import { canonicalCash, serieCanonicaCash, type StripePaymentRow } from '@/lib/canonical/cash'
+import type { FilaFutura } from '@/lib/commissions/future-response'
+import { businessToday } from '@/lib/dates/business'
+import { inPeriod, type PeriodRange } from '@/lib/filters/period'
+import { promedioPrimerPago } from '@/lib/finance/nuevo-vs-recurrente'
 import { agendasUnicas, citasConCompra } from '@/lib/metrics/resultado-agendas'
 
 export type CitaSetter = {
@@ -16,6 +21,13 @@ export type CitaSetter = {
   closer_id?: string | null
   contacto: string | null
 }
+export type CobroSetter = {
+  id: string
+  payment_reference: string | null
+  gross_amount: number
+  status: string
+  collected_at: string
+}
 export type VentaSetter = {
   id: string
   contact_id: string | null
@@ -24,7 +36,7 @@ export type VentaSetter = {
   gross_amount: number
   /** Ya pasada por `cuentaComoVenta`. */
   cuenta: boolean
-  cobros: { gross_amount: number; collected_at: string | null }[]
+  cobros: CobroSetter[]
 }
 export type EstadoAgenda = 'cierre' | 'asistio' | 'no_show' | 'cancelada' | 'sin_marcar' | 'por_celebrar'
 export type FilaAgenda = CitaSetter & { estado: EstadoAgenda; cobrado: number; vendido: number }
@@ -54,7 +66,7 @@ export function filasDeAgendas(
     for (const id of citasConCompra(citas, [v])) {
       const d = dinero.get(id) ?? { cobrado: 0, vendido: 0 }
       d.vendido += v.gross_amount
-      d.cobrado += v.cobros.reduce((s, c) => s + c.gross_amount, 0)
+      d.cobrado += v.cobros.filter((c) => c.status === 'collected').reduce((s, c) => s + c.gross_amount, 0)
       dinero.set(id, d)
     }
   }
@@ -70,6 +82,48 @@ export function filasDeAgendas(
   return citas
     .map((c) => ({ ...c, estado: estado(c), ...(dinero.get(c.id) ?? { cobrado: 0, vendido: 0 }) }))
     .sort((a, b) => (b.appointment_datetime ?? '').localeCompare(a.appointment_datetime ?? ''))
+}
+
+/** Su dinero en un periodo, con las definiciones de Dashboard y Finanzas (docs/MONEY.md, docs/METRICS.md §3). */
+export function dineroDelPeriodo(
+  ventas: readonly VentaSetter[],
+  pagos: readonly StripePaymentRow[],
+  rango: PeriodRange
+) {
+  const cobros = ventas.flatMap((v) => v.cobros.map((c) => ({ ...c, sale_id: v.id })))
+  const refs = new Set(cobros.map((c) => c.payment_reference).filter(Boolean))
+  const suyos = pagos.filter((p) => refs.has(p.payment_id) || (!!p.charge_id && refs.has(p.charge_id)))
+  const internos = cobros.filter((c) => inPeriod(c.collected_at, rango))
+  const stripe = suyos.filter((p) => inPeriod(p.paid_at, rango))
+  const devoluciones = suyos.filter((p) => !!p.refunded_at && inPeriod(p.refunded_at, rango))
+  const nuevas = ventas.filter((v) => v.cuenta && inPeriod(v.sale_date, rango))
+  return {
+    cierres: nuevas.length,
+    vendido: nuevas.reduce((s, v) => s + v.gross_amount, 0),
+    cobrado: canonicalCash(stripe, internos, [], devoluciones).net,
+    medio: promedioPrimerPago(
+      nuevas.map((v) => v.id),
+      cobros,
+      rango.to ? businessToday(rango.to) : undefined
+    ).promedio,
+    serieCobrado: new Map(serieCanonicaCash(stripe, internos, [], 'dia', devoluciones).map((p) => [p.cubo, p.neto])),
+  }
+}
+
+/** Comisión de las cuotas que faltan por cobrar de las ventas del periodo, y su reparto por mes. Solo SUS filas. */
+export function comisionFutura(filas: readonly FilaFutura[], userId: string, ventas: ReadonlySet<string>) {
+  const suyas = filas.filter((f) => f.userId === userId && ventas.has(f.saleId))
+  const meses = new Map<string, number>()
+  for (const f of suyas) {
+    // La vencida sin cobrar es un impago: suma en lo esperado, pero no se le pone mes.
+    if (f.estado === 'overdue' || !f.dueDate) continue
+    const mes = f.dueDate.slice(0, 7)
+    meses.set(mes, (meses.get(mes) ?? 0) + Number(f.amount))
+  }
+  return {
+    total: suyas.reduce((s, f) => s + Number(f.amount), 0),
+    meses: [...meses].sort(([a], [b]) => a.localeCompare(b)).map(([mes, importe]) => ({ mes, importe })),
+  }
 }
 
 export type ComisionSetter = { commission_amount: number | string | null; direction: string | null; status: string }
