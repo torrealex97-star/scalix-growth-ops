@@ -1,4 +1,4 @@
-// GENERADO — no editar a mano. Fuente: OpenAPI de PostgREST (2026-12-27T22:03:51.632Z).
+// GENERADO — no editar a mano. Fuente: OpenAPI de PostgREST (2026-12-28T09:25:12.924Z).
 // Regenerar con: npm run tipos:bd  (y commitear). El test tests/esquema-tenant-invariante.test.mjs
 // comprueba que este artefacto sigue fresco respecto al esquema vivo.
 // Espejo exacto del esquema public de Supabase; los tipos de APP siguen en lib/types/database.ts.
@@ -7357,6 +7357,90 @@ export type EsquemaPublico = {
         last_error: string | undefined
         next_retry_at: string | undefined
         sent_at: string | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+    }
+    StudentAutoTouchLog: {
+      Row: {
+        id: string
+        tenant_id: string
+        formation_id: string
+        touch_key: string
+        status: string
+        attempts: number
+        last_error: string | null
+        claimed_at: string
+        sent_at: string | null
+        created_at: string
+        updated_at: string
+      }
+      Insert: {
+        id: string | undefined
+        tenant_id: string
+        formation_id: string
+        touch_key: string
+        status: string | undefined
+        attempts: number | undefined
+        last_error: string | null | undefined
+        claimed_at: string | undefined
+        sent_at: string | null | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        id: string | undefined
+        tenant_id: string | undefined
+        formation_id: string | undefined
+        touch_key: string | undefined
+        status: string | undefined
+        attempts: number | undefined
+        last_error: string | undefined
+        claimed_at: string | undefined
+        sent_at: string | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+    }
+    StudentAutoTouchOptouts: {
+      Row: {
+        tenant_id: string
+        formation_id: string
+        created_by: string | null
+        created_at: string
+      }
+      Insert: {
+        tenant_id: string
+        formation_id: string
+        created_by: string | null | undefined
+        created_at: string | undefined
+      }
+      Update: {
+        tenant_id: string | undefined
+        formation_id: string | undefined
+        created_by: string | undefined
+        created_at: string | undefined
+      }
+    }
+    StudentAutoTouchSettings: {
+      Row: {
+        tenant_id: string
+        enabled: boolean
+        updated_by: string | null
+        created_at: string
+        updated_at: string
+      }
+      Insert: {
+        tenant_id: string
+        enabled: boolean | undefined
+        updated_by: string | null | undefined
+        created_at: string | undefined
+        updated_at: string | undefined
+      }
+      Update: {
+        tenant_id: string | undefined
+        enabled: boolean | undefined
+        updated_by: string | undefined
         created_at: string | undefined
         updated_at: string | undefined
       }

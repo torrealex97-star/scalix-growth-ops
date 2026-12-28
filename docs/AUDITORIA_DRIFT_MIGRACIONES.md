@@ -1,17 +1,17 @@
-# Auditoría de deriva: 199 ficheros vs `schema_migrations`
+# Auditoría de deriva: 205 ficheros vs `schema_migrations`
 
 Generado por `npm run auditar:drift` (`scripts/auditar-drift-migraciones.mjs`) contra el catálogo real.
 Cada veredicto se apoya en objetos con nombre propio (tablas, columnas, índices, políticas, funciones, enums):
 un fichero se da por aplicado solo si **todos** los objetos que crea existen y los que borra no.
 
-Ficheros: **199** · filas registradas: **213** · sin fila: **2** · filas sin fichero: **16**
+Ficheros: **205** · filas registradas: **215** · sin fila: **2** · filas sin fichero: **16**
 
 ## Recuento por veredicto
 
 | Veredicto | Ficheros |
 | --- | ---: |
 | ✅ aplicado-verificado | 2 |
-| ✅ registrado | 197 |
+| ✅ registrado | 203 |
 
 ## Los 149 ficheros
 
@@ -215,7 +215,13 @@ Ficheros: **199** · filas registradas: **213** · sin fila: **2** · filas sin 
 | `20261225200000` | `20261225200000_publicaciones_contenido.sql` | ✅ registrado | 7/7 | — |
 | `20261225210000` | `20261225210000_notas_de_cobro_quien_anota.sql` | ✅ registrado | 1/1 | — |
 | `20261226120000` | `20261226120000_sync_runs_omitida.sql` | ✅ registrado | 0/0 | — |
+| `20261227120000` | `20261227120000_student_plataformas_origen 2.sql` | ✅ registrado | 0/0 | — |
+| `20261227120000` | `20261227120000_student_plataformas_origen 3.sql` | ✅ registrado | 0/0 | — |
+| `20261227120000` | `20261227120000_student_plataformas_origen 4.sql` | ✅ registrado | 0/0 | — |
 | `20261227120000` | `20261227120000_student_plataformas_origen.sql` | ✅ registrado | 0/0 | — |
+| `20261227130000` | `20261227130000_student_access_outbox 2.sql` | ✅ registrado | 7/7 | contiene SQL dinámico |
+| `20261227130000` | `20261227130000_student_access_outbox.sql` | ✅ registrado | 7/7 | contiene SQL dinámico |
+| `20261227140000` | `20261227140000_student_auto_touches.sql` | ✅ registrado | 7/7 | contiene SQL dinámico |
 
 ## Filas de `schema_migrations` sin fichero
 
@@ -240,4 +246,4 @@ Ficheros: **199** · filas registradas: **213** · sin fila: **2** · filas sin 
 
 Huérfanas renumerables (mismo SQL): **1** · efecto vivo: **11** · histórica eliminada: **2** · parcial: **1** · sin objetos: **1**
 
-_Medido: 2026-12-27T21:06:59.830Z · 463 tablas/vistas, 506 políticas, 348 funciones en el catálogo._
+_Medido: 2026-12-28T09:25:16.362Z · 467 tablas/vistas, 510 políticas, 348 funciones en el catálogo._

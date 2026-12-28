@@ -6,6 +6,7 @@ import { getTenantConfigWithFallback } from '@/lib/config'
 import { businessToday } from '@/lib/dates/business'
 import { MOTIVO_SIN_TIEMPO, marcarOmitidas, repartirTurno } from '@/lib/perf/presupuesto-cron'
 import { sweepPendingDeliveries } from '@/lib/forms/webhooks'
+import { reintentarOutboxAccesos } from '@/lib/students/accesos-outbox-servidor'
 import { ventasConCobroAtrasado } from '@/lib/commissions/retencion-morosidad'
 import { comisionesNoPagables, type ComisionAComprobar } from '@/lib/commissions/pagables'
 import { ejecutarToquesAutomaticos } from '@/lib/students/toques-servidor'
@@ -236,19 +237,34 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    // Reintentos de webhooks de formularios (global, no por subcuenta): reutiliza este cron diario
-    // para no añadir otro (límite de Vercel Hobby). Un fallo aquí no tumba el resto del barrido.
+    // Pasos globales tras el barrido por subcuentas: un solo presupuesto de 8 s (el barrido pudo
+    // gastar hasta 45 s). Una llamada externa puede tardar hasta 10 s, así que el peor caso son
+    // ~55 s sobre maxDuration=60. Un fallo aquí no tumba el resto.
+    const finGlobal = Date.now() + 8_000
+
+    // P8: reintento de los avisos de accesos que fallaron (como mucho 2 s para empezar).
+    let accessOutbox = { enviados: 0, pendientes: 0, fallidos: 0 }
+    try {
+      accessOutbox = await reintentarOutboxAccesos(sb, {
+        limite: 25,
+        deadline: Math.min(finGlobal, Date.now() + 2_000),
+      })
+    } catch (e) {
+      console.error('[cron/reminders] reintento de outbox de accesos:', e)
+    }
+
+    // Reintentos de webhooks de formularios: mismo deadline global, lo que quede libre.
     let formWebhooks = 0
     try {
-      formWebhooks = await sweepPendingDeliveries(sb, Date.now() + 12_000)
+      formWebhooks = await sweepPendingDeliveries(sb, finGlobal)
     } catch (e) {
       console.error('[cron/reminders] reintento de webhooks de formularios:', e)
     }
 
     // 500 aunque el barrido haya terminado: el run de Vercel Cron en rojo es el único aviso que
     // alguien va a ver, y repetir el cron es seguro (los tres pasos son idempotentes).
-    if (huboFallos) return NextResponse.json({ ok: false, tenants: perTenant }, { status: 500 })
-    return NextResponse.json({ ok: true, tenants: perTenant, formWebhooks })
+    if (huboFallos) return NextResponse.json({ ok: false, tenants: perTenant, accessOutbox }, { status: 500 })
+    return NextResponse.json({ ok: true, tenants: perTenant, formWebhooks, accessOutbox })
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : String(err) }, { status: 500 })
   }
