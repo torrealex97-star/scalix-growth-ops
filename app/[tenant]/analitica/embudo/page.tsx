@@ -1,19 +1,30 @@
 'use client'
 
-import { KPICard } from '@/components/os/DashboardKPICard'
+import Link from 'next/link'
+import { FilaBarra, FilaTasa, GrupoTasas, Titular } from '@/components/analitica/TasasVenta'
+import { EmbudoVentas } from '@/components/analitica/EmbudoVentas'
+import { sinDecimales } from '@/components/cobros/tabla'
 import { Skeleton } from '@/components/ui/skeleton'
 
 import { fetchAllRows } from '@/lib/supabase/paginate'
 
-import { ConnectedFunnel } from '@/components/os/ConnectedFunnel'
 import { QualificationInsights } from '@/components/os/QualificationInsights'
 
 import { useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { BarChart3 } from 'lucide-react'
 import { cuentaComoVenta, leadDate } from '@/lib/analytics'
 import { formatCurrency, formatNumber, formatPercent } from '@/lib/utils'
 import { PeriodFilterBar } from '@/components/os/PeriodFilterBar'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import {
+  medirTodo,
+  METRICAS_EVOLUCION,
+  serieEvolucion,
+  TASAS_EVOLUCION,
+  VOLUMENES,
+  type FormatoSerie,
+  type MetricaEvolucion,
+} from '@/lib/metrics/evolucion-ventas'
 import { TrendChart } from '@/components/os/TrendChart'
 import {
   DEFAULT_PERIOD,
@@ -32,8 +43,8 @@ import {
   type TargetComparable,
 } from '@/lib/targets/vs-actual'
 import { originLabel } from '@/lib/ads/funnel'
-import { isAttended } from '@/lib/appointments/status'
-import { CitasSinMarcar } from '@/components/metrics/CitasSinMarcar'
+import { isRescheduled } from '@/lib/appointments/status'
+import { pasosEmbudo } from '@/lib/metrics/embudo-ventas'
 import { COLOR_TASA, compararTasa, estadoAsistencia, pagosDePlan, type DireccionTasa } from '@/lib/metrics/tasas-ventas'
 import { OBJETIVO_ASISTENCIA } from '@/lib/metrics/tipo-negocio'
 import { useTipoNegocio } from '@/lib/hooks/useTipoNegocio'
@@ -50,7 +61,6 @@ import type { Annotation } from '@/app/api/[tenant]/evergreen/anotaciones/route'
 type MetricsAppointmentRow = {
   id: string
   status: string
-  event_type: 'demo' | 'sales_call' | 'follow_up_call' | null
   offered: boolean | null
   result: string | null
   pipe_value: number | null
@@ -111,7 +121,7 @@ function pct(curr: number, base: number): string {
   return formatPercent((curr / base) * 100, 1)
 }
 
-/** Props de comparación para KPICard: solo pinta variación si hay periodo anterior con dato. */
+/** Props de comparación de una tasa: solo pinta variación si hay periodo anterior con dato. */
 function propsComparacion(actual: number | null, previo: number | null | undefined, direccion: DireccionTasa) {
   const c = compararTasa(actual, previo, direccion)
   if (!c) return {}
@@ -119,7 +129,7 @@ function propsComparacion(actual: number | null, previo: number | null | undefin
     delta: c.delta ?? undefined,
     deltaType: c.delta === null ? undefined : c.deltaType,
     deltaSentiment: c.delta === null ? undefined : c.deltaSentiment,
-    compareLabel: `periodo anterior: ${tasa(c.previo)}`,
+    compareLabel: `antes ${tasa(c.previo)}`,
   }
 }
 
@@ -134,21 +144,21 @@ const KPI_VENTA_META: readonly {
 }[] = [
   {
     key: 'offers_made_pct',
-    title: 'Offers Made %',
+    title: 'Ofertas presentadas',
     ayuda: 'Ofertas presentadas / llamadas asistidas con la oferta marcada × 100',
     formato: 'percent',
     direccion: 'mayor_mejor',
   },
   {
     key: 'pif_rate',
-    title: 'PIF (pago único)',
+    title: 'Pago único',
     ayuda: 'Ventas con plan de pago único / ventas con plan de pago conocido × 100',
     formato: 'percent',
     direccion: 'mayor_mejor',
   },
   {
     key: 'cash_collection_ratio',
-    title: 'Cash Collected Ratio',
+    title: 'Cash Collected sobre facturado',
     ayuda: 'Cobrado en el periodo / facturación contratada del periodo × 100',
     formato: 'percent',
     direccion: 'mayor_mejor',
@@ -169,7 +179,7 @@ const KPI_VENTA_META: readonly {
   },
   {
     key: 'speed_to_lead',
-    title: 'Speed to Lead',
+    title: 'Primer contacto',
     ayuda: 'Mediana de minutos desde la llegada del lead hasta el primer contacto',
     formato: 'min',
     direccion: 'menor_mejor',
@@ -185,8 +195,15 @@ const KPI_VENTA_META: readonly {
 
 function formatearKpiVenta(formato: KpiVentaFormato, valor: number): string {
   if (formato === 'percent') return formatPercent(valor, 1)
-  if (formato === 'money') return formatCurrency(valor)
+  if (formato === 'money') return sinDecimales(valor)
   return `${formatNumber(valor, { maximumFractionDigits: 1 })} min`
+}
+
+const FORMATO_SERIE: Record<FormatoSerie, ((n: number) => string) | undefined> = {
+  numero: undefined,
+  dinero: sinDecimales,
+  tasa: (n) => formatPercent(n, 1),
+  minutos: (n) => formatearKpiVenta('min', n),
 }
 
 function formatearBrecha(formato: KpiVentaFormato, gap: number): string {
@@ -197,9 +214,6 @@ function formatearBrecha(formato: KpiVentaFormato, gap: number): string {
 }
 
 const ACTIVE_APPT_STATUSES = ['scheduled', 'confirmed', 'show', 'completed', 'rescheduled']
-// Agendadas: citas que todavía faltan por hacerse (no confundir con el status
-// 'reserva', que significa que el lead ya pagó la reserva/depósito).
-const PROGRAMADA_APPT_STATUSES = ['scheduled', 'confirmed', 'rescheduled', 'seguimiento']
 const REFUND_SALE_STATUSES = ['refunded', 'partial_refund', 'chargeback']
 
 function VentasMetricasCompleta() {
@@ -236,7 +250,7 @@ function VentasMetricasCompleta() {
           supabase
             .from('appointments')
             .select(
-              'id, status, event_type, offered, result, pipe_value, appointment_datetime, setter_id, closer_id, needs_followup, utm_source, utm_term, contact_id',
+              'id, status, offered, result, pipe_value, appointment_datetime, setter_id, closer_id, needs_followup, utm_source, utm_term, contact_id',
               { count: 'exact' }
             )
             .eq('tenant_id', tenantId)
@@ -388,8 +402,10 @@ function VentasMetricasCompleta() {
   // siempre se calcula sobre la fecha actual, ver getPeriodRange), la intersección quedaba
   // vacía en silencio, sin avisar. Con un preset de periodo activo, este manda solo; el
   // selector de Mes solo actúa cuando el periodo está en "Todo".
+  // La reprogramada cuenta en su nueva fecha (docs/METRICS.md §5 ter): fuera aquí, para que el embudo, la gráfica y las
+  // tasas partan del mismo total.
   const monthAppointments = useMemo(
-    () => personAppointments.filter((a) => inPeriod(a.appointment_datetime, range)),
+    () => personAppointments.filter((a) => !isRescheduled(a.status) && inPeriod(a.appointment_datetime, range)),
     [personAppointments, range]
   )
   const monthSales = useMemo(() => personSales.filter((s) => inPeriod(s.sale_date, range)), [personSales, range])
@@ -403,12 +419,6 @@ function VentasMetricasCompleta() {
       ),
     [collections, personId, personSales, range]
   )
-
-  const eventTypeCoverage = useMemo(() => {
-    if (monthAppointments.length === 0) return 0
-    const withType = monthAppointments.filter((a) => !!a.event_type).length
-    return (withType / monthAppointments.length) * 100
-  }, [monthAppointments])
 
   const metrics = useMemo(() => {
     const salesCalls = monthAppointments
@@ -429,20 +439,12 @@ function VentasMetricasCompleta() {
     const closes = closedSales.length
     const closedValue = closedSales.reduce((acc, s) => acc + num(s.gross_amount), 0)
 
-    // Renombrado a "Cobros comisionables" en la UI (Fase 5): esto NO es lo mismo que "Net Revenue"
-    // de Finanzas/P&L (lib/finance/pnl.ts: Gross Revenue − Refunds − Discounts). Aquí es cash
-    // collected del periodo sobre base comisionable (neto de fees/impuestos de la pasarela, no de
-    // devoluciones — Refunds se muestra aparte como conteo, no se resta de esta cifra). Dos
-    // pantallas llamando "Net Revenue" a números distintos era exactamente la confusión que esta
-    // fase corrige — se mantiene el cálculo (es un dato de calidad de lead válido), se corrige el
-    // nombre. Ver docs/METRICS.md.
-    const netRevenue = monthCollections.reduce((acc, c) => acc + num(c.commissionable_amount ?? c.gross_amount), 0)
+    const cobrado = monthCollections.reduce((acc, c) => acc + num(c.gross_amount), 0)
 
     const refunds = personSales.filter(
       (s) => inPeriod(s.sale_date, range) && REFUND_SALE_STATUSES.includes(s.status)
     ).length
 
-    const programadas = monthAppointments.filter((a) => PROGRAMADA_APPT_STATUSES.includes(a.status)).length
     const seguimientos = monthAppointments.filter((a) => a.needs_followup).length
 
     return {
@@ -456,9 +458,8 @@ function VentasMetricasCompleta() {
       deposits,
       closes,
       closedValue,
-      netRevenue,
+      cobrado,
       refunds,
-      programadas,
       seguimientos,
     }
   }, [monthAppointments, monthSales, monthCollections, personSales, range])
@@ -468,7 +469,10 @@ function VentasMetricasCompleta() {
   const prevRange = useMemo(() => getPreviousPeriodRange(range), [range])
   const hayPeriodoAnterior = prevRange.from !== null && prevRange.to !== null
   const prevAppointments = useMemo(
-    () => (hayPeriodoAnterior ? personAppointments.filter((a) => inPeriod(a.appointment_datetime, prevRange)) : []),
+    () =>
+      hayPeriodoAnterior
+        ? personAppointments.filter((a) => !isRescheduled(a.status) && inPeriod(a.appointment_datetime, prevRange))
+        : [],
     [personAppointments, prevRange, hayPeriodoAnterior]
   )
   const prevSales = useMemo(
@@ -646,9 +650,7 @@ function VentasMetricasCompleta() {
             }
           : undefined
       const compareLabel =
-        previo && previo.valor !== null
-          ? `periodo anterior: ${formatearKpiVenta(def.formato, previo.valor)}`
-          : undefined
+        previo && previo.valor !== null ? `antes ${formatearKpiVenta(def.formato, previo.valor)}` : undefined
       return {
         ...def,
         value: actual.valor === null ? null : formatearKpiVenta(def.formato, actual.valor),
@@ -680,69 +682,40 @@ function VentasMetricasCompleta() {
 
   const hasData = appointments.length > 0 || sales.length > 0 || collections.length > 0
 
-  // ── EVOLUCIÓN TEMPORAL (día/semana/mes) ─────────────────────────────
-  // Series sobre la MISMA ventana y filtros que el resto de la página (persona + periodo, con el
-  // selector de mes solo cuando el periodo está en "Todo"). TrendChart pinta la variación contra
-  // el periodo anterior de igual duración y los huecos como huecos.
-  const [trendMetric, setTrendMetric] = useState<'agendas' | 'asistencias' | 'cierres' | 'facturacion'>('agendas')
-  const [granularidad, setGranularidad] = useState<'dia' | 'semana' | 'mes'>('dia')
-  const seriesVentas = useMemo(() => {
-    // Mismo criterio de cierre que metrics.closes arriba: ventas activas o con devolución parcial.
-
-    const fin = range.to ?? new Date()
-    const t1 = fin.getTime()
-    const t0 = range.from ? new Date(range.from).getTime() : t1 - 90 * 86400000
-    const ISO_MIN = new Date(t0).toISOString().slice(0, 10)
-    const ISO_MAX = new Date(t1).toISOString().slice(0, 10)
-    const porDia = new Map<string, { agendas: number; asistencias: number; cierres: number; facturacion: number }>()
-    const bump = (d: string, k: 'agendas' | 'asistencias' | 'cierres' | 'facturacion', n = 1) => {
-      const key = d.slice(0, 10)
-      if (key < ISO_MIN || key > ISO_MAX) return
-      const acc = porDia.get(key) ?? { agendas: 0, asistencias: 0, cierres: 0, facturacion: 0 }
-      acc[k] += n
-      porDia.set(key, acc)
-    }
-    for (const a of personAppointments) {
-      if (!a.appointment_datetime || !monthAppointments.includes(a)) continue
-      bump(a.appointment_datetime, 'agendas')
-      if (isAttended(a.status) && Date.parse(a.appointment_datetime) <= Date.now())
-        bump(a.appointment_datetime, 'asistencias')
-    }
-    for (const s of personSales) {
-      if (!cuentaComoVenta(s) || !s.sale_date || !monthSales.includes(s)) continue
-      bump(s.sale_date, 'cierres')
-      bump(s.sale_date, 'facturacion', num(s.gross_amount))
-    }
-    const clave = (d: string) => {
-      if (granularidad === 'dia') return d
-      if (granularidad === 'semana') {
-        const dt = new Date(`${d}T00:00:00Z`)
-        dt.setUTCDate(dt.getUTCDate() - dt.getUTCDay())
-        return dt.toISOString().slice(0, 10)
-      }
-      return d.slice(0, 7)
-    }
-    const agg = new Map<string, { agendas: number; asistencias: number; cierres: number; facturacion: number }>()
-    for (const [d, v] of porDia) {
-      const k = clave(d)
-      const acc = agg.get(k) ?? { agendas: 0, asistencias: 0, cierres: 0, facturacion: 0 }
-      acc.agendas += v.agendas
-      acc.asistencias += v.asistencias
-      acc.cierres += v.cierres
-      acc.facturacion += v.facturacion
-      agg.set(k, acc)
-    }
-    const fechas = [...agg.keys()].sort()
-    const serie = (k: 'agendas' | 'asistencias' | 'cierres' | 'facturacion') =>
-      fechas.map((f) => ({ date: f, value: agg.get(f)![k] }))
-    return {
-      agendas: serie('agendas'),
-      asistencias: serie('asistencias'),
-      cierres: serie('cierres'),
-      facturacion: serie('facturacion'),
-    }
-  }, [personAppointments, personSales, monthAppointments, monthSales, range, granularidad])
-  const etiquetaGranularidad = granularidad === 'dia' ? 'día' : granularidad === 'semana' ? 'semana' : 'mes'
+  // ── EVOLUCIÓN: cualquier métrica, con el mismo periodo y persona que el resto de la pantalla ──
+  const [trendMetric, setTrendMetric] = useState<MetricaEvolucion>('agendas')
+  const filasPeriodo = useMemo(
+    () => ({
+      citas: monthAppointments,
+      ventas: monthSales.filter(cuentaComoVenta),
+      cobros: monthCollections,
+      contactos: monthContacts,
+    }),
+    [monthAppointments, monthSales, monthCollections, monthContacts]
+  )
+  const evolucion = useMemo(
+    () =>
+      serieEvolucion(filasPeriodo, trendMetric, {
+        desde: range.from ? toDateInputValue(range.from) : null,
+        hasta: range.to ? toDateInputValue(range.to) : null,
+      }),
+    [filasPeriodo, trendMetric, range]
+  )
+  const totales = useMemo(() => medirTodo(filasPeriodo), [filasPeriodo])
+  const totalesPrevios = useMemo(
+    () =>
+      hayPeriodoAnterior
+        ? medirTodo({
+            citas: prevAppointments,
+            ventas: prevSales.filter(cuentaComoVenta),
+            cobros: prevCollections,
+            contactos: prevContacts,
+          })
+        : null,
+    [hayPeriodoAnterior, prevAppointments, prevSales, prevCollections, prevContacts]
+  )
+  const metricaEvolucion = METRICAS_EVOLUCION[trendMetric]
+  const esVolumen = (VOLUMENES as readonly string[]).includes(trendMetric)
 
   // GATE DE TRACKING: una métrica que nunca se ha registrado no se muestra — ni card ni gráfico.
   // En cuanto el equipo empieza a meter datos (un depósito, un pipe_value, un cobro, una
@@ -759,57 +732,68 @@ function VentasMetricasCompleta() {
     }),
     [appointments, sales, collections]
   )
-  // Series de evolución: solo se pintan las que tienen algún dato real en la ventana del periodo.
-  const tieneDatos = (serie: { value: number }[]) => serie.some((p) => p.value > 0)
-  const hayEvolucion = {
-    agendas: tieneDatos(seriesVentas.agendas),
-    asistencias: tieneDatos(seriesVentas.asistencias),
-    cierres: tieneDatos(seriesVentas.cierres),
-    facturacion: tieneDatos(seriesVentas.facturacion),
+  const pasos = pasosEmbudo({
+    agendas: metrics.bookedSalesCalls,
+    asistencias: metrics.liveSalesCalls,
+    ofertas: metrics.offers,
+    ventas: metrics.closes,
+    motivoOfertas: metrics.cierre.motivoOfertas,
+  })
+  const kpi = Object.fromEntries(kpiVentaCards.map((c) => [c.key, c])) as Record<
+    keyof KpisVenta,
+    (typeof kpiVentaCards)[number]
+  >
+  /** Una fila por KPI del SOP, con su objetivo y el periodo anterior. */
+  const filaKpi = (key: keyof KpisVenta) => {
+    const { title, value, ayuda, description, target, deltaType, deltaSentiment, compareLabel } = kpi[key]
+    return (
+      <FilaTasa key={key} {...{ title, value, ayuda, description, target, deltaType, deltaSentiment, compareLabel }} />
+    )
   }
-  const evolucionVisible = Object.values(hayEvolucion).some(Boolean)
+  const previoDe = (actual: number, previo: number | null | undefined, formato: (n: number) => string) =>
+    previo == null
+      ? {}
+      : {
+          compareLabel: `antes ${formato(previo)}`,
+          deltaType: actual > previo ? ('up' as const) : actual < previo ? ('down' as const) : ('neutral' as const),
+          deltaSentiment:
+            actual > previo ? ('positive' as const) : actual < previo ? ('negative' as const) : ('neutral' as const),
+        }
+  const totalRegiones = regionBreakdown.reduce((n, r) => n + r.count, 0)
+  const verRegiones = myRole === 'director' && regionBreakdown.length > 0
 
   return (
     <div className="dashboard-surface space-y-5">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <div className="flex items-center gap-2">
-            <BarChart3 className="w-6 h-6 text-brand-400" />
-            <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">Métricas de ventas</h1>
-          </div>
-          <p className="text-muted-foreground text-sm mt-1">
-            Actividad comercial del periodo. Mismas ventas activas y agendas consolidadas que el resumen del negocio.
-          </p>
+          <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">Métricas de ventas</h1>
+          <p className="mt-1 text-sm text-muted-foreground">¿Dónde se pierden las ventas y qué toca arreglar?</p>
         </div>
+        <PeriodFilterBar
+          enLinea
+          preset={periodPreset}
+          onPresetChange={setPeriodPreset}
+          customFrom={customFrom}
+          customTo={customTo}
+          onCustomFromChange={setCustomFrom}
+          onCustomToChange={setCustomTo}
+          members={people}
+          member={personId}
+          onMemberChange={setPersonId}
+          hasActiveFilters={periodPreset !== DEFAULT_PERIOD || personId !== 'all'}
+          onClear={() => {
+            setPeriodPreset(DEFAULT_PERIOD)
+            setPersonId('all')
+            setCustomFrom('')
+            setCustomTo('')
+          }}
+        />
       </div>
 
-      <PeriodFilterBar
-        preset={periodPreset}
-        onPresetChange={setPeriodPreset}
-        customFrom={customFrom}
-        customTo={customTo}
-        onCustomFromChange={setCustomFrom}
-        onCustomToChange={setCustomTo}
-        members={people}
-        member={personId}
-        onMemberChange={setPersonId}
-        hasActiveFilters={periodPreset !== 'all' || personId !== 'all'}
-        onClear={() => {
-          setPeriodPreset('all')
-          setPersonId('all')
-          setCustomFrom('')
-          setCustomTo('')
-        }}
-      />
-
       {loading ? (
-        <div className="space-y-6">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {Array.from({ length: 8 }).map((_, i) => (
-              <Skeleton key={i} className="h-24" />
-            ))}
-          </div>
+        <div className="space-y-5">
+          <Skeleton className="h-32" />
+          <Skeleton className="h-96" />
           <Skeleton className="h-64" />
         </div>
       ) : loadError ? (
@@ -820,398 +804,324 @@ function VentasMetricasCompleta() {
           </button>
         </div>
       ) : !hasData ? (
-        <div className="dashboard-card p-10 text-center text-muted-foreground">Sin datos todavía.</div>
+        <div className="dashboard-card p-10 text-center">
+          <p className="text-base font-medium text-foreground">Todavía no hay agendas ni ventas</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            El embudo se llena solo cuando entra la primera agenda o se registra la primera venta.
+          </p>
+          <Link href={`/${tenant}/crm/agendas`} className="mt-4 inline-block text-sm font-medium underline">
+            Ir a Agendas
+          </Link>
+        </div>
       ) : (
         <>
-          {eventTypeCoverage < 50 && (
-            <div className="bg-amber-500/10 border border-amber-500/30 rounded-lg p-3 text-xs text-amber-300">
-              Marca el tipo de llamada en las agendas para mejorar la atribución. Actualmente solo el{' '}
-              {formatPercent(eventTypeCoverage, 0)} de las citas del periodo tienen tipo de llamada definido. Se muestra
-              toda la actividad comercial; no se infiere cualificación.
-            </div>
-          )}
+          <dl className="dashboard-card grid grid-cols-2 lg:grid-cols-4 [&>*:nth-child(even)]:border-l [&>*:nth-child(n+3)]:border-t lg:[&>*:nth-child(n+2)]:border-l lg:[&>*:nth-child(n+3)]:border-t-0">
+            <Titular
+              title="Facturación"
+              value={sinDecimales(metrics.closedValue)}
+              {...previoDe(metrics.closedValue, totalesPrevios?.facturacion, sinDecimales)}
+            />
+            <Titular
+              title="Cierres"
+              value={formatNumber(metrics.closes)}
+              {...previoDe(metrics.closes, totalesPrevios?.ventas, formatNumber)}
+            />
+            <Titular
+              title="Ticket medio"
+              value={kpi.aov.value ?? '—'}
+              target={kpi.aov.target}
+              deltaType={kpi.aov.deltaType}
+              deltaSentiment={kpi.aov.deltaSentiment}
+              compareLabel={kpi.aov.compareLabel}
+            />
+            <Titular
+              title="Cash Collected"
+              value={sinDecimales(metrics.cobrado)}
+              description="Incluye cuotas de ventas anteriores"
+              {...previoDe(metrics.cobrado, totalesPrevios?.cash, sinDecimales)}
+            />
+          </dl>
 
-          {/* Embudo visual */}
-          <section className="overflow-hidden dashboard-card bg-card/35">
-            <div className="flex flex-col gap-4 border-b border-border px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
-              <div>
-                <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted-foreground">
-                  Embudo comercial
-                </p>
-                <h2 className="mt-1 font-display text-xl font-semibold tracking-tight text-foreground">
-                  Actividad comercial
-                </h2>
-              </div>
-              <dl className="grid grid-cols-2 gap-x-8 gap-y-3 sm:grid-cols-4">
-                <div>
-                  <dt className="text-2xs text-muted-foreground">Cierres</dt>
-                  <dd className="mt-1 font-display text-lg font-semibold tabular-nums text-foreground">
-                    {metrics.closes}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-2xs text-muted-foreground">Facturación cerrada</dt>
-                  <dd className="mt-1 font-display text-lg font-semibold tabular-nums text-foreground">
-                    {formatCurrency(metrics.closedValue)}
-                  </dd>
-                </div>
-                {tracking.pipe && (
-                  <div>
-                    <dt className="text-2xs text-muted-foreground">Pipe activo</dt>
-                    <dd className="mt-1 font-display text-lg font-semibold tabular-nums text-foreground">
-                      {formatCurrency(metrics.pipeValue)}
-                    </dd>
-                  </div>
-                )}
-                {tracking.refunds && (
-                  <div>
-                    <dt className="text-2xs text-muted-foreground">Devoluciones</dt>
-                    <dd className="mt-1 font-display text-lg font-semibold tabular-nums text-foreground">
-                      {metrics.refunds}
-                    </dd>
-                  </div>
-                )}
-              </dl>
-            </div>
-            <div className="p-4 sm:p-5">
-              <ConnectedFunnel
-                compact
-                stages={[
-                  { label: 'Agendadas', value: metrics.bookedSalesCalls },
-                  { label: 'Asistencias', value: metrics.liveSalesCalls },
-                  { label: 'Oferta', value: metrics.offers },
-                  { label: 'Cierre', value: metrics.closes },
-                ]}
-              />
-              <p className="mt-2 text-xs text-muted-foreground">
-                Todo corresponde al periodo seleccionado. Asistencia: asistidas / (asistidas + no presentadas); las
-                canceladas y las que están sin marcar no cuentan.
-              </p>
-            </div>
-          </section>
+          <EmbudoVentas pasos={pasos} resultado={metrics.resultado} />
 
-          {/* EVOLUCIÓN TEMPORAL: variación de las métricas del embudo comercial en el tiempo del
-              periodo (día/semana/mes). La variación % de cada serie la pinta TrendChart contra el
-              periodo anterior de igual duración — la comparación honesta. Gate de tracking: solo
-              entran las series con datos; la sección entera desaparece si no hay ninguna. */}
-          {evolucionVisible && (
-            <section className="dashboard-card p-5 sm:p-6 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="font-display text-xl font-semibold">Evolución</h2>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Variación{' '}
-                    {etiquetaGranularidad === 'día'
-                      ? 'diaria'
-                      : etiquetaGranularidad === 'semana'
-                        ? 'semanal'
-                        : 'mensual'}{' '}
-                    de agendas, asistencias y cierres en el periodo. Los totales corresponden al periodo seleccionado.
-                  </p>
-                </div>
-                <div
-                  className="bg-muted border-border flex rounded-lg border p-0.5"
-                  role="tablist"
-                  aria-label="Granularidad"
-                >
-                  {(
-                    [
-                      ['dia', 'Día'],
-                      ['semana', 'Semana'],
-                      ['mes', 'Mes'],
-                    ] as const
-                  ).map(([id, label]) => (
-                    <button
-                      key={id}
-                      role="tab"
-                      aria-selected={granularidad === id}
-                      onClick={() => setGranularidad(id)}
-                      className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                        granularidad === id
-                          ? 'bg-brand-500 text-zinc-950'
-                          : 'text-muted-foreground hover:text-foreground'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-2" role="group" aria-label="Métrica de evolución comercial">
-                {(
-                  [
-                    ['agendas', 'Agendas'],
-                    ['asistencias', 'Asistencias'],
-                    ['cierres', 'Cierres'],
-                    ['facturacion', 'Facturación'],
-                  ] as const
-                ).map(([id, label]) => (
+          <section className="dashboard-card space-y-4 p-5 sm:p-6" aria-labelledby="evolucion">
+            <div>
+              <h2 id="evolucion" className="text-lg font-semibold">
+                Evolución
+              </h2>
+              <p className="mt-1 text-sm text-muted-foreground">Elige una métrica y mira hacia dónde va.</p>
+            </div>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-wrap gap-x-5" role="group" aria-label="Métrica de evolución comercial">
+                {VOLUMENES.map((id) => (
                   <button
                     key={id}
                     aria-pressed={trendMetric === id}
                     onClick={() => setTrendMetric(id)}
-                    className={`min-h-9 rounded-full px-3 text-sm ${trendMetric === id ? 'bg-brand-500 text-white' : 'bg-muted text-muted-foreground'}`}
+                    className={`min-h-10 shrink-0 border-b-2 text-sm ${
+                      trendMetric === id
+                        ? 'border-brand-500 font-medium text-foreground'
+                        : 'border-transparent text-muted-foreground hover:text-foreground'
+                    }`}
                   >
-                    {label}
+                    {METRICAS_EVOLUCION[id].nombre}
                   </button>
                 ))}
               </div>
-              <TrendChart
-                title={`${{ agendas: 'Agendas', asistencias: 'Asistencias', cierres: 'Cierres', facturacion: 'Facturación' }[trendMetric]} por ${etiquetaGranularidad}`}
-                data={seriesVentas[trendMetric]}
-                format={trendMetric === 'facturacion' ? formatCurrency : undefined}
-                annotations={marcasEvolucion}
+              <Select value={esVolumen ? '' : trendMetric} onValueChange={(v) => setTrendMetric(v as MetricaEvolucion)}>
+                <SelectTrigger
+                  aria-label="Ver la evolución de una tasa"
+                  className={`h-10 shrink-0 bg-muted sm:w-64 ${esVolumen ? '' : 'border-brand-500'}`}
+                >
+                  <SelectValue placeholder="Ver una tasa" />
+                </SelectTrigger>
+                <SelectContent>
+                  {TASAS_EVOLUCION.map((id) => (
+                    <SelectItem key={id} value={id}>
+                      {METRICAS_EVOLUCION[id].nombre}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <TrendChart
+              className="!border-0 !bg-transparent !bg-none !p-0 !shadow-none"
+              title={`${metricaEvolucion.nombre} por ${evolucion.agrupacion}`}
+              data={evolucion.puntos}
+              total={totales[trendMetric]}
+              previousTotal={totalesPrevios?.[trendMetric] ?? null}
+              format={FORMATO_SERIE[metricaEvolucion.formato]}
+              puntos={!esVolumen}
+              annotations={marcasEvolucion}
+            />
+            {desdeISO && hastaISO && (
+              <AnotacionesInspector
+                desde={desdeISO}
+                hasta={hastaISO}
+                userId={sesion?.userId}
+                puedeGestionarTodas={myRole === 'admin' || myRole === 'director'}
               />
-              {desdeISO && hastaISO && (
-                <AnotacionesInspector
-                  desde={desdeISO}
-                  hasta={hastaISO}
-                  userId={sesion?.userId}
-                  puedeGestionarTodas={myRole === 'admin' || myRole === 'director'}
+            )}
+          </section>
+
+          <section className="dashboard-card p-5 sm:p-6" aria-labelledby="tasas-objetivos">
+            <h2 id="tasas-objetivos" className="text-lg font-semibold text-foreground">
+              Tasas y objetivos
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Cada tasa con su base{hayPeriodoAnterior ? ' y lo que marcaba el periodo anterior' : ''}.
+            </p>
+            <div className="mt-5 grid gap-x-10 gap-y-7 md:grid-cols-2">
+              <GrupoTasas titulo="Antes de la llamada">
+                {filaKpi('contact_rate')}
+                {filaKpi('speed_to_lead')}
+                {filaKpi('booking_rate')}
+                <FilaTasa
+                  title="Cancelación"
+                  value={tasa(metrics.resultado.pctCancelacion)}
+                  description={`${metrics.resultado.canceladas} de ${metrics.resultado.agendas} agendas`}
+                  {...propsComparacion(metrics.resultado.pctCancelacion, prevMetrics?.pctCancelacion, 'menor_mejor')}
                 />
-              )}
+              </GrupoTasas>
+              <GrupoTasas titulo="En la llamada">
+                <FilaTasa
+                  title="Asistencia"
+                  value={tasa(metrics.asistencia.valor)}
+                  description={`${metrics.asistencia.asistidas} de ${metrics.asistencia.resueltas} que vinieron o faltaron`}
+                  target={targetAsistencia}
+                  {...propsComparacion(metrics.asistencia.valor, prevMetrics?.asistencia, 'mayor_mejor')}
+                />
+                <FilaTasa
+                  title="No se presentan"
+                  value={tasa(metrics.resultado.pctNoShow)}
+                  description={`${metrics.resultado.noPresentadas} de ${metrics.resultado.resueltas} que vinieron o faltaron`}
+                  {...propsComparacion(metrics.resultado.pctNoShow, prevMetrics?.pctNoShow, 'menor_mejor')}
+                />
+                {filaKpi('offers_made_pct')}
+                <FilaTasa
+                  title="Pendientes de resolver"
+                  value={formatNumber(metrics.resultado.sinMarcar + metrics.resultado.porCelebrar)}
+                  description={`${metrics.resultado.sinMarcar} sin marcar y ${metrics.resultado.porCelebrar} por celebrar`}
+                />
+                {tracking.seguimientos && (
+                  <FilaTasa
+                    title="Seguimientos"
+                    value={formatNumber(metrics.seguimientos)}
+                    description="Agendas marcadas en seguimiento"
+                  />
+                )}
+              </GrupoTasas>
+              <GrupoTasas titulo="Cierre">
+                <FilaTasa
+                  title="Cierre sobre asistidas"
+                  value={tasa(metrics.cierre.sobreAsistidas)}
+                  description={`${metrics.cierre.ventas} ventas de ${metrics.cierre.asistidas} asistidas`}
+                  {...propsComparacion(metrics.cierre.sobreAsistidas, prevMetrics?.cierreAsistidas, 'mayor_mejor')}
+                />
+                <FilaTasa
+                  title="Cierre sobre agendas"
+                  value={tasa(metrics.cierre.sobreAgendas)}
+                  description={`${metrics.cierre.ventas} ventas de ${metrics.cierre.agendasTotales} agendas ya pasadas, canceladas incluidas`}
+                  {...propsComparacion(metrics.cierre.sobreAgendas, prevMetrics?.cierreAgendas, 'mayor_mejor')}
+                />
+                <FilaTasa
+                  title="Cierre sobre ofertas"
+                  value={tasa(metrics.cierre.sobreOfertas)}
+                  description={
+                    metrics.cierre.motivoOfertas ??
+                    `${metrics.cierre.ventas} ventas de ${metrics.cierre.ofertas} ofertas`
+                  }
+                  {...propsComparacion(metrics.cierre.sobreOfertas, prevMetrics?.cierreOfertas, 'mayor_mejor')}
+                />
+                <FilaTasa
+                  title="Pipeline cerrado"
+                  value={tasa(cierrePipeline)}
+                  description={
+                    tracking.pipe
+                      ? `${sinDecimales(metrics.closedValue)} vendidos con ${sinDecimales(metrics.pipeValue)} en citas activas`
+                      : 'Ninguna cita tiene puesto su valor.'
+                  }
+                  {...propsComparacion(cierrePipeline, prevMetrics?.pipelineRate, 'mayor_mejor')}
+                />
+              </GrupoTasas>
+              <GrupoTasas titulo="Dinero">
+                {filaKpi('pif_rate')}
+                {filaKpi('cash_collection_ratio')}
+                {tracking.pipe && (
+                  <FilaTasa
+                    title="Pipeline activo"
+                    value={sinDecimales(metrics.pipeValue)}
+                    description="Valor de las citas activas"
+                  />
+                )}
+                {tracking.depositos && (
+                  <FilaTasa
+                    title="Depósitos"
+                    value={formatNumber(metrics.deposits)}
+                    description="Llamadas que acabaron en depósito"
+                  />
+                )}
+                {tracking.refunds && (
+                  <FilaTasa
+                    title="Devoluciones"
+                    value={formatNumber(metrics.refunds)}
+                    description="Ventas del periodo devueltas, enteras o en parte"
+                  />
+                )}
+              </GrupoTasas>
+            </div>
+          </section>
+
+          {teamComparison.length > 0 && (
+            <section className="dashboard-card overflow-hidden" aria-labelledby="equipo">
+              <div className="p-5 sm:px-6">
+                <h2 id="equipo" className="text-lg font-semibold text-foreground">
+                  Equipo
+                </h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Una agenda cuenta para su setter y para su closer: las filas no se suman.
+                  {metrics.cierre.ventasSinCita > 0
+                    ? ` ${metrics.cierre.ventasSinCita} de ${metrics.cierre.ventas} ventas no tienen la cita enlazada.`
+                    : ''}
+                </p>
+              </div>
+              <div className="overflow-x-auto border-t border-border">
+                <table data-fija className="w-full min-w-[720px] text-sm">
+                  <thead>
+                    <tr className="border-b border-border text-xs text-muted-foreground">
+                      <th className="px-5 py-3 text-left font-medium sm:pl-6">Persona</th>
+                      <th className="px-3 py-3 text-right font-medium">Agendas</th>
+                      <th className="px-3 py-3 text-right font-medium">Asistencias</th>
+                      <th className="px-3 py-3 text-right font-medium">Faltaron</th>
+                      <th className="px-3 py-3 text-right font-medium">Asistencia</th>
+                      <th className="px-3 py-3 text-right font-medium">Cierres</th>
+                      <th className="px-3 py-3 text-right font-medium">Cierre sobre asistidas</th>
+                      <th className="px-5 py-3 text-right font-medium sm:pr-6">Facturación</th>
+                    </tr>
+                  </thead>
+                  <tbody className="tabular-nums">
+                    {teamComparison.map((r) => (
+                      <tr key={r.id} className="border-b border-border/60 last:border-0">
+                        <td className="px-5 py-3 font-medium text-foreground sm:pl-6">{r.name}</td>
+                        <td className="px-3 py-3 text-right">{formatNumber(r.bookedSC)}</td>
+                        <td className="px-3 py-3 text-right">{formatNumber(r.liveSC)}</td>
+                        <td className="px-3 py-3 text-right">{formatNumber(r.noShows)}</td>
+                        <td
+                          className={`px-3 py-3 text-right ${COLOR_TASA[estadoAsistencia(r.asistencia.valor, tipoNegocio)]}`}
+                        >
+                          {tasa(r.asistencia.valor)}
+                          <span className="block text-xs text-muted-foreground">
+                            {r.asistencia.asistidas} de {r.asistencia.resueltas}
+                          </span>
+                        </td>
+                        <td className="px-3 py-3 text-right">{formatNumber(r.closes)}</td>
+                        <td className="px-3 py-3 text-right">
+                          {tasa(r.cierre.sobreAsistidas)}
+                          <span className="block text-xs text-muted-foreground">
+                            {r.cierre.ventas} de {r.cierre.asistidas}
+                          </span>
+                        </td>
+                        <td className="px-5 py-3 text-right font-medium sm:pr-6">{sinDecimales(r.revenue)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </section>
           )}
 
-          {/* Volúmenes */}
-          <div>
-            <h2 className="text-xs uppercase tracking-wider text-muted-foreground mb-3">
-              Volúmenes — periodo seleccionado
-            </h2>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {tracking.pipe && (
-                <KPICard
-                  title="Pipe Value"
-                  value={formatCurrency(metrics.pipeValue)}
-                  description="valor en citas activas"
-                />
-              )}
-              <KPICard
-                title="Pendientes de resolver"
-                value={String(metrics.programadas)}
-                description="citas agendadas sin resolver"
-              />
-              {tracking.seguimientos && (
-                <KPICard
-                  title="Seguimientos"
-                  value={String(metrics.seguimientos)}
-                  description="agendas marcadas en seguimiento"
-                />
-              )}
-              {tracking.depositos && (
-                <KPICard title="Depósitos" value={String(metrics.deposits)} description="Resultado: depósito" />
-              )}
-              {tracking.refunds && <KPICard title="Refunds" value={String(metrics.refunds)} />}
-            </div>
-          </div>
-
-          {/* Tasas */}
-          <div>
-            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="text-xs uppercase tracking-wider text-muted-foreground">Tasas de conversión</h2>
-              <CitasSinMarcar n={metrics.asistencia.sinMarcar} />
-            </div>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <KPICard
-                title="Asistencia"
-                value={tasa(metrics.asistencia.valor)}
-                description={`${metrics.asistencia.asistidas} de ${metrics.asistencia.resueltas} con resultado`}
-                target={targetAsistencia}
-                {...propsComparacion(metrics.asistencia.valor, prevMetrics?.asistencia, 'mayor_mejor')}
-              />
-              <KPICard
-                title="No-show"
-                value={tasa(metrics.resultado.pctNoShow)}
-                description={`${metrics.resultado.noPresentadas} de ${metrics.resultado.resueltas} con resultado`}
-                {...propsComparacion(metrics.resultado.pctNoShow, prevMetrics?.pctNoShow, 'menor_mejor')}
-              />
-              <KPICard
-                title="Cancelación"
-                value={tasa(metrics.resultado.pctCancelacion)}
-                description={`${metrics.resultado.canceladas} de ${metrics.resultado.agendas} agendas`}
-                {...propsComparacion(metrics.resultado.pctCancelacion, prevMetrics?.pctCancelacion, 'menor_mejor')}
-              />
-              <KPICard
-                title="Cierre sobre asistidas"
-                value={tasa(metrics.cierre.sobreAsistidas)}
-                description={`${metrics.cierre.ventas} ventas de ${metrics.cierre.asistidas} asistidas`}
-                {...propsComparacion(metrics.cierre.sobreAsistidas, prevMetrics?.cierreAsistidas, 'mayor_mejor')}
-              />
-              <KPICard
-                title="Cierre sobre agendas"
-                value={tasa(metrics.cierre.sobreAgendas)}
-                description={`${metrics.cierre.ventas} ventas de ${metrics.cierre.agendasTotales} agendas ya pasadas, canceladas incluidas`}
-                {...propsComparacion(metrics.cierre.sobreAgendas, prevMetrics?.cierreAgendas, 'mayor_mejor')}
-              />
-              <KPICard
-                title="Cierre sobre ofertas"
-                value={tasa(metrics.cierre.sobreOfertas)}
-                description={
-                  metrics.cierre.motivoOfertas ?? `${metrics.cierre.ventas} ventas de ${metrics.cierre.ofertas} ofertas`
-                }
-                {...propsComparacion(metrics.cierre.sobreOfertas, prevMetrics?.cierreOfertas, 'mayor_mejor')}
-              />
-              <KPICard
-                title="% del pipeline cerrado"
-                value={pct(metrics.closedValue, metrics.pipeValue)}
-                description="valor cerrado / Pipe Value"
-                {...propsComparacion(cierrePipeline, prevMetrics?.pipelineRate, 'mayor_mejor')}
-              />
-            </div>
-          </div>
-
-          {/* KPIs de venta: objetivo (targets del tenant o SOP) y comparación con el periodo anterior */}
-          <div>
-            <h2 className="text-xs uppercase tracking-wider text-muted-foreground mb-3">
-              KPIs de venta — periodo seleccionado
-            </h2>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {kpiVentaCards.map((c) => (
-                <KPICard
-                  key={c.key}
-                  title={c.title}
-                  value={c.value}
-                  sinDato="Sin datos"
-                  ayuda={c.ayuda}
-                  description={c.description}
-                  target={c.target}
-                  delta={c.delta}
-                  deltaType={c.deltaType}
-                  deltaSentiment={c.deltaSentiment}
-                  compareLabel={c.compareLabel}
-                />
-              ))}
-            </div>
-            {!kpisVentaPrevios && (
-              <p className="text-xs text-muted-foreground mt-2">
-                Sin periodo anterior comparable para la ventana elegida: la comparación solo aparece cuando el periodo
-                tiene fechas de inicio y fin.
+          <div className={`grid gap-5 ${verRegiones ? 'lg:grid-cols-2' : ''}`}>
+            <section className="dashboard-card p-5 sm:p-6" aria-labelledby="ventas-fuente">
+              <h2 id="ventas-fuente" className="text-lg font-semibold text-foreground">
+                De dónde vienen las ventas
+              </h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Según la agenda que originó cada venta. Sin agenda enlazada, «Directo/Sin UTM».
               </p>
+              {salesBySource.length === 0 ? (
+                <p className="mt-5 text-sm text-muted-foreground">Sin ventas en este periodo.</p>
+              ) : (
+                <ul className="mt-5 space-y-4">
+                  {salesBySource.map((r) => (
+                    <FilaBarra
+                      key={r.label}
+                      nombre={r.label}
+                      cifra={sinDecimales(r.revenue)}
+                      nota={`${formatNumber(r.count)} ${r.count === 1 ? 'venta' : 'ventas'} · ${pct(r.revenue, metrics.closedValue)}`}
+                      largo={metrics.closedValue > 0 ? (r.revenue / metrics.closedValue) * 100 : 0}
+                    />
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            {/* Solo director: petición explícita de privacidad de este dato. */}
+            {verRegiones && (
+              <section className="dashboard-card p-5 sm:p-6" aria-labelledby="agendas-region">
+                <h2 id="agendas-region" className="text-lg font-semibold text-foreground">
+                  Agendas por región
+                </h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Por el prefijo del teléfono; sin prefijo, «Otro». Solo lo ves tú.
+                </p>
+                <ul className="mt-5 space-y-4">
+                  {regionBreakdown.map((r) => (
+                    <FilaBarra
+                      key={r.region}
+                      nombre={r.region}
+                      cifra={formatNumber(r.count)}
+                      nota={pct(r.count, totalRegiones)}
+                      largo={(r.count / totalRegiones) * 100}
+                    />
+                  ))}
+                </ul>
+              </section>
             )}
           </div>
-
-          {/* Ventas por fuente */}
-          <div>
-            <h2 className="text-xs uppercase tracking-wider text-muted-foreground mb-3">
-              Ventas por fuente — periodo seleccionado
-            </h2>
-            {salesBySource.length === 0 ? (
-              <div className="dashboard-card p-6 text-center text-sm text-muted-foreground">
-                Sin ventas en este periodo.
-              </div>
-            ) : (
-              <div className="dashboard-card overflow-hidden">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-border text-xs uppercase tracking-wider text-muted-foreground">
-                      <th className="text-left px-4 py-2 font-medium">Fuente</th>
-                      <th className="text-right px-4 py-2 font-medium">Ventas</th>
-                      <th className="text-right px-4 py-2 font-medium">Facturación</th>
-                      <th className="text-right px-4 py-2 font-medium">% del total</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {salesBySource.map((r) => (
-                      <tr key={r.label} className="border-b border-border/60 last:border-0">
-                        <td className="px-4 py-2 text-foreground">{r.label}</td>
-                        <td className="px-4 py-2 text-right text-foreground">{r.count}</td>
-                        <td className="px-4 py-2 text-right text-foreground">{formatCurrency(r.revenue)}</td>
-                        <td className="px-4 py-2 text-right text-muted-foreground">
-                          {pct(r.revenue, metrics.closedValue)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-            <p className="text-xs text-muted-foreground mt-2">
-              Fuente = utm_source/utm_term de la agenda que originó la venta. Ventas sin agenda enlazada o sin UTM
-              cuentan como &quot;Directo/Sin UTM&quot;.
-            </p>
-          </div>
-
-          {/* Comparativa de equipo: varias personas a la vez, mismo periodo */}
-          {teamComparison.length > 0 && (
-            <div>
-              <h2 className="text-xs uppercase tracking-wider text-muted-foreground mb-3">
-                Comparativa de equipo — periodo seleccionado
-              </h2>
-              <div className="dashboard-card overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-border text-xs uppercase tracking-wider text-muted-foreground">
-                      <th className="text-left px-4 py-2 font-medium">Persona</th>
-                      <th className="text-right px-4 py-2 font-medium">Llamadas agendadas</th>
-                      <th className="text-right px-4 py-2 font-medium">Asistencias</th>
-                      <th className="text-right px-4 py-2 font-medium">No shows</th>
-                      <th className="text-right px-4 py-2 font-medium">Tasa de asistencia</th>
-                      <th className="text-right px-4 py-2 font-medium">Cierres</th>
-                      <th className="text-right px-4 py-2 font-medium">Tasa de cierre</th>
-                      <th className="text-right px-4 py-2 font-medium">Facturación</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {teamComparison.map((r) => (
-                      <tr key={r.id} className="border-b border-border/60 last:border-0">
-                        <td className="px-4 py-2 text-foreground font-medium">{r.name}</td>
-                        <td className="px-4 py-2 text-right text-foreground">{r.bookedSC}</td>
-                        <td className="px-4 py-2 text-right text-foreground">{r.liveSC}</td>
-                        <td className="px-4 py-2 text-right text-foreground">{r.noShows}</td>
-                        <td className="px-4 py-2 text-right text-muted-foreground">
-                          <div className={COLOR_TASA[estadoAsistencia(r.asistencia.valor, tipoNegocio)]}>
-                            {tasa(r.asistencia.valor)}
-                          </div>
-                          <div className="text-3xs text-muted-foreground/80">
-                            {r.asistencia.asistidas} de {r.asistencia.resueltas} con resultado
-                          </div>
-                        </td>
-                        <td className="px-4 py-2 text-right text-foreground">{r.closes}</td>
-                        <td className="px-4 py-2 text-right text-muted-foreground">
-                          <div className="text-foreground">{tasa(r.cierre.sobreAsistidas)}</div>
-                          <div className="text-3xs text-muted-foreground/80">
-                            {r.cierre.ventas} de {r.cierre.asistidas} asistidas
-                          </div>
-                        </td>
-                        <td className="px-4 py-2 text-right text-foreground">{formatCurrency(r.revenue)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <p className="text-xs text-muted-foreground mt-2">
-                Asistencia = asistidas / (asistidas + no presentadas). Cierre = ventas con closer / asistidas.
-                {metrics.cierre.ventasSinCita > 0
-                  ? ` ${metrics.cierre.ventasSinCita} de ${metrics.cierre.ventas} ventas no tienen la cita enlazada.`
-                  : ''}
-              </p>
-            </div>
-          )}
-
-          {/* Agendas por región: solo director, petición explícita de privacidad de este dato */}
-          {myRole === 'director' && regionBreakdown.length > 0 && (
-            <div>
-              <h2 className="text-xs uppercase tracking-wider text-muted-foreground mb-3">
-                Agendas por región — periodo seleccionado{' '}
-                <span className="normal-case text-muted-foreground/70">(solo visible para ti)</span>
-              </h2>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
-                {regionBreakdown.map((r) => (
-                  <KPICard key={r.region} title={r.region} value={String(r.count)} />
-                ))}
-              </div>
-              <p className="text-xs text-muted-foreground mt-2">
-                Región inferida del prefijo internacional del teléfono del contacto (no es 100% exacta: números sin
-                prefijo o con prefijo compartido cuentan como &quot;Otro&quot;).
-              </p>
-            </div>
-          )}
         </>
       )}
 
-      {/* Qué responde la gente (respuestas del formulario de cualificación de leads):
-          movida aquí desde el dashboard principal — es lectura de cierre de venta, no vista
-          general del negocio (§ jerarquía de lectura del dashboard). */}
+      {/* Respuestas del formulario de cualificación: lectura de cierre de venta, no vista general del negocio. */}
       <QualificationInsights
         desde={range.from ? range.from.toISOString() : null}
         hasta={range.to ? range.to.toISOString() : null}

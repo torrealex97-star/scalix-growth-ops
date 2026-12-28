@@ -22,7 +22,8 @@ test('la tendencia usa UN eje y no interpola los huecos', () => {
   // HUECO ≠ CERO: un día sin dato parte la línea en vez de fingir una caída a 0.
   assert.match(trend, /connectNulls=\{false\}/)
   // Una sola serie: sin leyenda y sin un número sobre cada punto.
-  assert.match(trend, /dot=\{false\}/)
+  assert.match(trend, /puntos = false/)
+  assert.match(trend, /dot=\{puntos \? \{[^}]*\} : false\}/)
   assert.ok(!/<Legend/.test(trend), 'una sola serie no lleva leyenda')
 })
 

@@ -186,7 +186,7 @@ export function QualificationInsights({
   if (error) {
     return (
       <div>
-        <h2 className="text-base font-bold text-foreground flex items-center gap-2 mb-1">
+        <h2 className="mb-1 flex items-center gap-2 text-lg font-semibold text-foreground">
           <ClipboardList className="w-4 h-4 text-muted-foreground" /> Qué responde la gente
         </h2>
         <div className="dashboard-card p-6 text-sm text-red-400">
@@ -202,7 +202,7 @@ export function QualificationInsights({
   if (conFormulario === 0) {
     return (
       <div>
-        <h2 className="text-base font-bold text-foreground flex items-center gap-2 mb-1">
+        <h2 className="mb-1 flex items-center gap-2 text-lg font-semibold text-foreground">
           <ClipboardList className="w-4 h-4 text-muted-foreground" /> Qué responde la gente
         </h2>
         <p className="text-muted-foreground text-xs mb-4">
@@ -220,12 +220,13 @@ export function QualificationInsights({
 
   return (
     <div>
-      <h2 className="text-base font-bold text-foreground flex items-center gap-2 mb-1">
+      <h2 className="mb-1 flex items-center gap-2 text-lg font-semibold text-foreground">
         <ClipboardList className="w-4 h-4 text-muted-foreground" /> Qué responde la gente
       </h2>
       <p className="text-muted-foreground text-xs mb-4">
-        Respuestas del formulario de agendamiento (GHL, Calendly, Typeform) {contextoPeriodo}. {conFormulario} agendas
-        con formulario de {total} agendas del alcance ({pct(conFormulario, total)}%)
+        Respuestas del formulario de agendamiento (GHL, Calendly, Typeform) {contextoPeriodo}. {conFormulario} de{' '}
+        {total} citas registradas traen formulario ({pct(conFormulario, total)}%); aquí también cuentan las
+        reprogramadas y las repetidas
         {estructuradas < conFormulario
           ? ` · ${estructuradas} estructuradas + ${conFormulario - estructuradas} texto libre`
           : ''}

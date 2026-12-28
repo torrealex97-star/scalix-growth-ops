@@ -13,7 +13,10 @@ test('la analítica del embudo calcula los % del periodo con numerador y denomin
   assert.doesNotMatch(page, /liveSalesCalls \/ metrics\.bookedSalesCalls/)
   assert.doesNotMatch(page, /pct\((liveSC|closes|metrics\.closes|metrics\.liveSalesCalls),/)
 
-  // El porcentaje de caída entre Oferta y Asistencias sale de sus valores (ofertas / asistencias).
+  // Cada % del embudo sale de dividir las dos cifras que se ven (tests/metrics/embudo-ventas.test.mjs).
+  assert.match(page, /pasosEmbudo\(\{/)
+  assert.doesNotMatch(page, /conversion:/)
+  // En los demás embudos, la caída sale de los valores de las dos etapas.
   assert.match(readFileSync('components/os/ConnectedFunnel.tsx', 'utf8'), /previa\.value - actual\.value/)
   assert.doesNotMatch(page, /<ConnectedFunnel[\s\S]{0,120}activityOnly/)
 
