@@ -95,6 +95,20 @@ del embudo, no la asistencia del equipo.
   o, sin enlace, la última a la que asistió esa persona. Solo ventas de verdad (`cuentaComoVenta`, MONEY.md D8).
 - **Mes, día y hora**: los de la cita, en hora de Madrid.
 
+## 5 quater. Pasos del embudo y evolución — Métricas de ventas
+
+- **Pasos** (`lib/metrics/embudo-ventas.ts`): agendadas → asistencias → con oferta → cierres. Cada % es su cifra entre la del
+  paso anterior, las dos a la vista. **La asistencia del §5 bis no es un paso del embudo**: su base son solo las que vinieron
+  o faltaron. Ponerla entre agendadas y asistencias daba un % que no salía de dividir lo que se veía.
+- Con menos del 80 % de las ofertas marcadas, los cierres se miden desde las asistencias. Si un paso supera al anterior, se
+  dice que faltan citas por marcar; nunca un % mayor de 100.
+- **Reprogramadas**: fuera del total, de la gráfica y de las tasas. Cuentan en su nueva fecha.
+- **Evolución** (`lib/metrics/evolucion-ventas.ts`): cada punto usa la misma función que la cifra del periodo. Agendas,
+  asistencias, cierres, facturación y Cash Collected suman el total; las tasas se recalculan en cada tramo, no se promedian.
+- **Agrupación** según el periodo: día hasta 62 días, semana (de lunes a domingo) hasta 184 y mes después. Las tasas, por
+  semana como mínimo a partir de 8 días.
+- Un día sin actividad es 0. Una tasa sin base es un hueco, no un 0 %. Lo que aún no ha pasado no se pinta, salvo agendas.
+
 ## 6. CAC de medios y facturación por cliente — Unit Economics
 
 - **Clientes**: **contactos únicos** (`contact_id` distinto) con al menos una

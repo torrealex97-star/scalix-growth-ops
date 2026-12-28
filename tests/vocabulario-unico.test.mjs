@@ -64,13 +64,16 @@ test('la asistencia se llama «Asistencias» en el embudo y en las tablas', () =
   assert.doesNotMatch(leer(PANTALLA.adsFunnel), /show up/)
   assert.doesNotMatch(leer(PANTALLA.cohortes), /Con llamada celebrada/)
   assert.doesNotMatch(leer(PANTALLA.embudo), /Llamadas atendidas/)
-  assert.match(leer(PANTALLA.embudo), /'Asistencias'/)
+  assert.match(leer('lib/metrics/embudo-ventas.ts'), /'Asistencias'/)
+  assert.match(leer('lib/metrics/evolucion-ventas.ts'), /'Asistencias'/)
 })
 
 test('el cierre de una venta se llama «Cierres», no «Ventas nuevas»', () => {
   assert.doesNotMatch(leer(PANTALLA.embudo), /Ventas nuevas/)
   assert.doesNotMatch(leer(PANTALLA.unitEconomics), /Ventas nuevas/)
-  assert.match(leer(PANTALLA.embudo), /'Cierres'/)
+  assert.match(leer(PANTALLA.embudo), /title="Cierres"/)
+  assert.match(leer('lib/metrics/embudo-ventas.ts'), /'Cierres'/)
+  assert.match(leer('lib/metrics/evolucion-ventas.ts'), /'Cierres'/)
 })
 
 test('el rol se llama «Colaboradora» en las etiquetas de pantalla', () => {
