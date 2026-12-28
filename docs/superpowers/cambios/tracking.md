@@ -13,6 +13,21 @@
 
 ![Solo leads cualificados](img/v-82-solo-cualificados.png)
 
+## Cada plataforma, solo lo suyo
+
+![De quién es cada persona, salud y registro](img/v-83-tracking-control.png)
+
+![Quién encaja, por formulario](img/v-84-quien-encaja.png)
+
+|                  | Antes                                     | Después                                                        |
+| ---------------- | ----------------------------------------- | -------------------------------------------------------------- |
+| A quién se avisa | A todas las plataformas a la vez          | Solo a la del anuncio que trajo a la persona                   |
+| Quién encaja     | Una regla fija                            | Se marca respuesta a respuesta, en cualquier formulario        |
+| Formularios      | Solo Typeform contaba como lead           | Typeform, Calendly, la app, GoHighLevel y cualquier otro       |
+| Repetidos        | Uno por envío del formulario              | Uno por persona                                                |
+| Errores          | Había que descubrirlos en cada plataforma | Salen en la pantalla con su arreglo                            |
+| Qué ha pasado    | Un total                                  | Persona a persona: a dónde fue el aviso, o por qué no se envió |
+
 ## Quién la usa
 
 - **Dueño o director**: ¿saben mis anuncios quién compra? La respuesta está en la primera frase.

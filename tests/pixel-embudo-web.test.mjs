@@ -72,6 +72,44 @@ test('un clic a Typeform anota el CTA y le pasa visitante, vídeo y página como
   assert.deepEqual(clic.properties, { cta: 'Quiero aplicar', tipo: 'formulario', destino: 'x.typeform.com/to/abc' })
 })
 
+const ID = '11111111-2222-4333-8444-555555555555'
+
+test('Calendly recibe el visitante en salesforce_uuid y no pisa los UTM del enlace', () => {
+  const n = navegador()
+  const { a, evento } = enlace('https://calendly.com/equipo/llamada?utm_source=setter')
+  n.oyentes['doc:click'](evento)
+  const u = new URL(a.href).searchParams
+  assert.equal(u.get('salesforce_uuid'), ID)
+  assert.equal(u.get('utm_source'), 'setter')
+})
+
+test('formularios y calendarios de GoHighLevel y los de la app reciben gop_id', () => {
+  for (const [href, tipo] of [
+    ['https://link.crm.test/widget/form/abc', 'formulario'],
+    ['https://link.crm.test/widget/booking/abc', 'agenda'],
+    ['https://app.test/demo/f/registro', 'formulario'],
+  ]) {
+    const n = navegador()
+    const { a, evento } = enlace(href)
+    n.oyentes['doc:click'](evento)
+    assert.equal(new URL(a.href).searchParams.get('gop_id'), ID, href)
+    assert.equal(n.enviados.at(-1).properties.tipo, tipo)
+  }
+})
+
+test('una agenda incrustada se marca una sola vez: volver a mirarla no la recarga', () => {
+  const marco = { tagName: 'IFRAME', src: 'https://calendly.com/equipo/llamada', cambios: 0 }
+  marco.getAttribute = (k) => (k === 'src' ? marco.src : null)
+  marco.setAttribute = (k, v) => {
+    if (k === 'src') ((marco.src = v), (marco.cambios += 1))
+  }
+  const n = navegador([marco])
+  assert.equal(new URL(marco.src).searchParams.get('salesforce_uuid'), ID)
+  assert.equal(marco.cambios, 1)
+  n.oyentes['doc:DOMContentLoaded']?.()
+  assert.equal(marco.cambios, 1)
+})
+
 test('un enlace que no es del embudo ni se toca ni se anota', () => {
   const n = navegador()
   const antes = n.enviados.length

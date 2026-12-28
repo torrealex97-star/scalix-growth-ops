@@ -5,7 +5,10 @@ import { getTenantConfig } from '@/lib/config'
 import { EVENTOS_INTERNOS_LISTA, idEventoConversion, type EventoInterno, type Plataforma } from './catalogo'
 import { emisorActivo, pasosApagados, soloCualificados } from './config'
 import { resolverIdentidadContacto, type IdentidadContacto } from './contacto'
-import { leerVeredictos, motivoNoEnviar } from './perfil'
+import { leerLeads } from './leads'
+import { decidirAviso, leerVeredictos } from './perfil'
+import { clicsDelDueno, resolverDuenos } from './propietario'
+import { SIN_REGLAS, leerReglas, type ReglasEncaje } from './reglas'
 import { despacharConversion, type ResultadoDespacho } from './despacho'
 import type { EntradaConversion, ResultadoDestino, ValorConversion } from './tipos'
 import { leerTodas } from '@/lib/supabase/paginate'
@@ -18,9 +21,14 @@ import { leerTodas } from '@/lib/supabase/paginate'
 // idempotente (`conversion_envios`), así que se puede repetir sin consecuencias. Coste: los eventos salen con
 // hasta un día de retraso (Meta y TikTok admiten 7), a cambio de no tocar ningún flujo de dinero.
 //
+// A QUIÉN: solo a la plataforma del anuncio que trajo a la persona (./propietario.ts). A nadie si no vino de un anuncio.
+//
+// UNA VEZ POR PERSONA: lead, agenda y asistencia llevan como clave el contacto. Quien rellena dos veces el formulario o
+// cambia su cita sigue siendo una persona. La venta va por su primer cobro: una segunda compra sí es otra venta.
+//
 // FUENTES (solo las que tienen un dato fiable):
-//   lead         envío del formulario de cualificación (evento canónico con contacto)
-//   lead_cualificado  el mismo envío, si la persona encaja (respuestas guardadas en la ficha: ./perfil.ts)
+//   lead         quien deja sus datos en cualquier formulario conectado (./leads.ts)
+//   lead_cualificado  el mismo, si la persona encaja (respuestas guardadas en la ficha: ./perfil.ts)
 //   agenda       cita creada y no cancelada
 //   asistencia   cita con status «show» (marcada por el closer)
 //   venta        PRIMER cobro confirmado de una venta activa; valor = lo cobrado (bruto) en moneda base
@@ -36,7 +44,7 @@ export const OMISIONES_DEFINITIVAS: ReadonlySet<string> = new Set(['mas_de_7_dia
 
 export type Candidato = {
   evento: EventoInterno
-  /** Id interno del hecho: cobro, cita o evento canónico. */
+  /** Contacto (lead, agenda, asistencia) o cobro (venta): lo que cuenta una sola vez. */
   clave: string
   contactId: string
   ocurrioEn: Date
@@ -54,7 +62,7 @@ export type RegistroEnvio = {
   intentos: number
 }
 
-const claveRegistro = (evento: string, clave: string) => `${evento}|${clave}`
+export const claveRegistro = (evento: string, clave: string) => `${evento}|${clave}`
 
 /** Destinos (`plataforma:destinoId`) que ya no necesitan envío para este hecho. */
 export function destinosCubiertos(
@@ -121,34 +129,34 @@ const ES_PRUEBA = /^x{3,}$/i
 export async function leerCandidatos(
   sb: SupabaseClient,
   tenantId: string,
-  desde: Date
-): Promise<{ candidatos: Candidato[]; huecos: string[] }> {
+  desde: Date,
+  reglas: ReglasEncaje = SIN_REGLAS
+): Promise<{ candidatos: Candidato[]; huecos: string[]; repetidos?: number }> {
   const huecos: string[] = []
   const candidatos: Candidato[] = []
+  // Las fuentes se leen de antigua a reciente: se queda la primera vez de cada persona.
+  const vistos = new Set<string>()
+  let repetidos = 0
+  const anotar = (c: Candidato) => {
+    const k = claveRegistro(c.evento, c.clave)
+    if (!vistos.has(k)) candidatos.push(c)
+    else if (c.evento !== 'lead') repetidos += 1
+    vistos.add(k)
+  }
   const desdeIso = desde.toISOString()
 
-  // lead: envío del formulario de cualificación
-  const leads = await leerTodas(() =>
-    sb
-      .from('canonical_events')
-      .select('id, contact_id, occurred_at')
-      .eq('tenant_id', tenantId)
-      .eq('event_name', 'typeform.formulario.enviado')
-      .not('contact_id', 'is', null)
-      .gte('occurred_at', desdeIso)
-      .order('occurred_at', { ascending: true })
-      .order('id')
-  )
-  if (leads.error) huecos.push(`lead: ${leads.error.message}`)
-  for (const r of leads.data ?? []) {
+  const { leads, error: errorLeads } = await leerLeads(sb, tenantId, desde)
+  if (errorLeads) huecos.push(`lead: ${errorLeads}`)
+  for (const l of leads) {
+    if (reglas.fuera.includes(l.form)) continue
     // El mismo hecho puede salir como «lead» o como «lead cualificado»: lo deciden los ajustes, no esta lectura.
     for (const evento of ['lead', 'lead_cualificado'] as const)
-      candidatos.push({
+      anotar({
         evento,
-        clave: String(r.id),
-        contactId: String(r.contact_id),
-        ocurrioEn: new Date(String(r.occurred_at)),
-        canonicalEventId: String(r.id),
+        clave: l.contactId,
+        contactId: l.contactId,
+        ocurrioEn: l.en,
+        canonicalEventId: l.canonicalEventId,
       })
   }
 
@@ -168,13 +176,14 @@ export async function leerCandidatos(
   for (const r of citas.data ?? []) {
     if (ES_PRUEBA.test(String(r.utm_source ?? '').trim())) continue
     const estado = String(r.status ?? '')
+    const persona = String(r.contact_id)
     const creada = new Date(String(r.created_at))
     if (['scheduled', 'confirmed', 'show', 'no_show'].includes(estado) && creada >= desde) {
-      candidatos.push({ evento: 'agenda', clave: String(r.id), contactId: String(r.contact_id), ocurrioEn: creada })
+      anotar({ evento: 'agenda', clave: persona, contactId: persona, ocurrioEn: creada })
     }
     const cuando = new Date(String(r.appointment_datetime))
     if (estado === 'show' && cuando >= desde && cuando.getTime() <= ahora) {
-      candidatos.push({ evento: 'asistencia', clave: String(r.id), contactId: String(r.contact_id), ocurrioEn: cuando })
+      anotar({ evento: 'asistencia', clave: persona, contactId: persona, ocurrioEn: cuando })
     }
   }
 
@@ -225,7 +234,7 @@ export async function leerCandidatos(
         const plan = v.payment_plans as { method?: string } | { method?: string }[] | null
         const metodo = Array.isArray(plan) ? plan[0]?.method : plan?.method
         const importe = Number(c.gross_amount)
-        candidatos.push({
+        anotar({
           evento: 'venta',
           clave: String(c.id),
           contactId: String(v.contact_id),
@@ -237,7 +246,7 @@ export async function leerCandidatos(
       }
     }
   }
-  return { candidatos, huecos }
+  return { candidatos, huecos, repetidos }
 }
 
 /** Contactos de prueba (utm xxxxx): nunca se envían a las plataformas. */
@@ -259,6 +268,41 @@ export async function contactosDePrueba(sb: SupabaseClient, tenantId: string, id
   }
   return prueba
 }
+
+/** Lo ya intentado con estos hechos, sin límite de fecha: un aviso enviado hace un año tampoco se repite. */
+export async function leerRegistros(
+  sb: SupabaseClient,
+  tenantId: string,
+  claves: readonly string[]
+): Promise<(RegistroEnvio & { motivo: string | null })[] | string> {
+  const unicas = [...new Set(claves)]
+  const salida: (RegistroEnvio & { motivo: string | null })[] = []
+  for (let i = 0; i < unicas.length; i += 150) {
+    const { data, error } = await leerTodas(() =>
+      sb
+        .from('conversion_envios')
+        .select('evento, clave, plataforma, destino_id, estado, intentos, motivo')
+        .eq('tenant_id', tenantId)
+        .in('evento', [...EVENTOS_INTERNOS_LISTA])
+        .in('clave', unicas.slice(i, i + 150))
+        .order('id')
+    )
+    if (error) return error.message
+    for (const f of data ?? [])
+      salida.push({
+        evento: String(f.evento),
+        clave: String(f.clave),
+        plataforma: f.plataforma as Plataforma,
+        destinoId: String(f.destino_id ?? ''),
+        estado: f.estado as RegistroEnvio['estado'],
+        intentos: Number(f.intentos) || 1,
+        motivo: (f.motivo as string | null) ?? null,
+      })
+  }
+  return salida
+}
+
+const conValor = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).filter(([, v]) => v)) as Partial<T>
 
 // ───────────────────────── ejecución ─────────────────────────
 
@@ -283,6 +327,7 @@ type DepsBarrido = {
   leer?: typeof leerCandidatos
   pruebas?: typeof contactosDePrueba
   veredictos?: typeof leerVeredictos
+  duenos?: typeof resolverDuenos
   identidad?: (sb: SupabaseClient, tenantId: string, contactId: string) => Promise<IdentidadContacto>
   despachar?: (a: Parameters<typeof despacharConversion>[0]) => Promise<ResultadoDespacho>
   limite?: number
@@ -306,34 +351,23 @@ export async function ejecutarBarrido(d: DepsBarrido): Promise<ResumenBarrido> {
   if (!emisorActivo(cfg)) return resumen
   resumen.activo = true
 
+  const reglas = leerReglas(cfg.CONVERSIONES_REGLAS)
   const desde = new Date(ahora.getTime() - VENTANA_DIAS * 86_400_000)
-  const { candidatos, huecos } = await (d.leer ?? leerCandidatos)(d.sb, d.tenantId, desde)
+  const { candidatos, huecos } = await (d.leer ?? leerCandidatos)(d.sb, d.tenantId, desde, reglas)
   resumen.huecos.push(...huecos)
   resumen.leidos = candidatos.length
   if (!candidatos.length) return resumen
 
-  const { data: filas, error } = await leerTodas(() =>
-    d.sb
-      .from('conversion_envios')
-      .select('evento, clave, plataforma, destino_id, estado, intentos')
-      .eq('tenant_id', d.tenantId)
-      .in('evento', [...EVENTOS_INTERNOS_LISTA])
-      .gte('ultimo_intento', new Date(ahora.getTime() - 60 * 86_400_000).toISOString())
-      .order('id')
+  const registros = await leerRegistros(
+    d.sb,
+    d.tenantId,
+    candidatos.map((c) => c.clave)
   )
-  if (error) {
+  if (typeof registros === 'string') {
     // Sin el registro no se sabe qué ya se envió: parar es lo único que no duplica.
-    resumen.huecos.push(`No se pudo leer conversion_envios (se detiene el barrido): ${error.message}`)
+    resumen.huecos.push(`No se pudo leer conversion_envios (se detiene el barrido): ${registros}`)
     return resumen
   }
-  const registros: RegistroEnvio[] = (filas ?? []).map((f) => ({
-    evento: String(f.evento),
-    clave: String(f.clave),
-    plataforma: f.plataforma as Plataforma,
-    destinoId: String(f.destino_id ?? ''),
-    estado: f.estado as RegistroEnvio['estado'],
-    intentos: Number(f.intentos) || 1,
-  }))
   const indice = new Map<string, RegistroEnvio[]>()
   for (const r of registros) {
     const k = claveRegistro(r.evento, r.clave)
@@ -344,22 +378,38 @@ export async function ejecutarBarrido(d: DepsBarrido): Promise<ResumenBarrido> {
   // De quién se avisa. Se decide ANTES del límite por pasada: quien no encaja no gasta turno. No se anota en el
   // registro porque puede cambiar (el closer la marca mañana o se cambia el ajuste).
   const ajustes = { soloCualificados: soloCualificados(cfg), apagados: new Set(pasosApagados(cfg)) }
-  const veredictos = await (d.veredictos ?? leerVeredictos)(d.sb, d.tenantId, [
-    ...new Set(sinEnviar.filter((c) => c.evento !== 'venta').map((c) => c.contactId)),
+  const [veredictos, duenos, prueba] = await Promise.all([
+    (d.veredictos ?? leerVeredictos)(
+      d.sb,
+      d.tenantId,
+      [...new Set(sinEnviar.filter((c) => c.evento !== 'venta').map((c) => c.contactId))],
+      reglas
+    ),
+    (d.duenos ?? resolverDuenos)(
+      d.sb,
+      d.tenantId,
+      sinEnviar.map((c) => ({ id: claveRegistro(c.evento, c.clave), contactId: c.contactId, ocurrioEn: c.ocurrioEn }))
+    ),
+    (d.pruebas ?? contactosDePrueba)(d.sb, d.tenantId, [...new Set(sinEnviar.map((c) => c.contactId))]),
   ])
   if (!veredictos)
     resumen.huecos.push('No se pudo leer quién está cualificada: esos avisos esperan a la próxima pasada.')
-  const pendientes = sinEnviar.filter((c) => {
-    const motivo = motivoNoEnviar(c.evento, veredictos?.get(c.contactId) ?? null, ajustes)
+  if (!duenos) {
+    // Sin saber de quién es, enviarlo a todas es justo lo que no se puede hacer.
+    resumen.huecos.push('No se pudo leer de qué anuncio vino cada persona: no se envía nada hasta la próxima pasada.')
+    return resumen
+  }
+  const pendientes = sinEnviar.flatMap((c) => {
+    const dueno = duenos.get(claveRegistro(c.evento, c.clave))
+    const x = { veredicto: veredictos?.get(c.contactId) ?? null, dueno, prueba: prueba.has(c.contactId) }
+    const aviso = decidirAviso(c.evento, x, ajustes)
+    if ('a' in aviso) return [{ ...c, plataforma: aviso.a, dueno }]
     // El doble aviso lead / lead cualificado es interno: no es una persona que se haya quedado fuera.
-    if (motivo && motivo !== 'solo_cualificados' && motivo !== 'paso_apagado')
-      resumen.omitidos[motivo] = (resumen.omitidos[motivo] ?? 0) + 1
-    return !motivo
+    if (aviso.no !== 'solo_cualificados' && aviso.no !== 'paso_apagado')
+      resumen.omitidos[aviso.no] = (resumen.omitidos[aviso.no] ?? 0) + 1
+    return []
   })
   resumen.pendientes = pendientes.length
-  const prueba = await (d.pruebas ?? contactosDePrueba)(d.sb, d.tenantId, [
-    ...new Set(pendientes.map((c) => c.contactId)),
-  ])
 
   const limite = d.limite ?? MAX_POR_PASADA
   const corte = Date.now() + (d.tiempoMaxMs ?? TIEMPO_MAX_MS)
@@ -370,7 +420,6 @@ export async function ejecutarBarrido(d: DepsBarrido): Promise<ResumenBarrido> {
       resumen.huecos.push('Tiempo agotado: el resto se envía en la próxima pasada.')
       break
     }
-    if (prueba.has(c.contactId)) continue
     let id = cacheIdentidad.get(c.contactId)
     if (!id) {
       id = await (d.identidad ?? resolverIdentidadContacto)(d.sb, d.tenantId, c.contactId)
@@ -386,13 +435,14 @@ export async function ejecutarBarrido(d: DepsBarrido): Promise<ResumenBarrido> {
       eventId: idEventoConversion(c.evento, c.clave),
       ocurrioEn: c.ocurrioEn,
       contacto: id.contacto,
-      clics: id.clics,
+      clics: { ...id.clics, ...conValor(c.dueno ? clicsDelDueno(c.dueno) : {}) },
       valor: c.valor ?? null,
     }
     const { resultados } = await (d.despachar ?? despacharConversion)({
       sb: d.sb,
       tenantId: d.tenantId,
       entrada,
+      destinos: [c.plataforma],
       // El consentimiento no se registra en la web: la política de la subcuenta decide (docs/CONVERSIONES.md).
       consentimiento: 'desconocido',
       reservaAbierta: c.reservaAbierta,

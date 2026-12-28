@@ -1,13 +1,16 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { evaluarCualificacion, type RespuestaFormulario, type Veredicto } from '@/lib/metrics/cualificacion'
 import { leerTodas } from '@/lib/supabase/paginate'
-import type { EventoInterno } from './catalogo'
+import type { EventoInterno, Plataforma } from './catalogo'
+import type { Propietario } from './propietario'
+import { SIN_REGLAS, encajaSegunReglas, hayReglas, type ReglasEncaje } from './reglas'
 
 // DE QUIÉN SE AVISA A LAS PLATAFORMAS. Una plataforma busca a más personas como las que se le cuentan: avisar de
 // leads no cualificados es pedirle más leads no cualificados. Por eso, por defecto, solo se avisa de las cualificadas.
 //
-// La regla es la de las métricas (`evaluarCualificacion`), no otra. El closer solo puede RESTAR a quien el formulario
-// aprobó, o decidir donde el formulario no preguntó. Un hueco no es un sí: sin dato no se avisa.
+// Quién encaja lo eligen las respuestas marcadas en Tracking (`./reglas.ts`); sin ninguna, la regla de las métricas
+// (`evaluarCualificacion`). El closer solo puede RESTAR a quien el formulario aprobó, o decidir donde el formulario no
+// preguntó. Un hueco no es un sí: sin dato no se avisa.
 // La VENTA no pasa por aquí: quien paga es justo a quien se busca.
 
 export type AjustesEnvio = { soloCualificados: boolean; apagados: ReadonlySet<EventoInterno> }
@@ -35,7 +38,23 @@ export function motivoNoEnviar(evento: EventoInterno, veredicto: Veredicto, a: A
   return veredicto === false ? 'no_cualificado' : 'sin_dato_de_cualificacion'
 }
 
-function aRespuestas(v: unknown): RespuestaFormulario[] {
+/** La decisión entera de un aviso: a qué plataforma va, o por qué no sale. La usan el envío y el registro. */
+export function decidirAviso(
+  evento: EventoInterno,
+  x: { veredicto: Veredicto; dueno: Propietario | undefined; prueba: boolean },
+  a: AjustesEnvio
+): { a: Plataforma } | { no: string } {
+  if (x.prueba) return { no: 'contacto_de_prueba' }
+  const motivo = motivoNoEnviar(evento, x.veredicto, a)
+  if (motivo) return { no: motivo }
+  if (!x.dueno) return { no: 'sin_rastro' }
+  return x.dueno.plataforma ? { a: x.dueno.plataforma } : { no: x.dueno.motivo }
+}
+
+export const juzgarRespuestas = (respuestas: RespuestaFormulario[], reglas: ReglasEncaje): Veredicto =>
+  hayReglas(reglas) ? encajaSegunReglas(respuestas, reglas) : evaluarCualificacion(respuestas).cualificada
+
+export function aRespuestas(v: unknown): RespuestaFormulario[] {
   if (!Array.isArray(v)) return []
   return v.flatMap((x) => {
     const r = (x ?? {}) as { q?: unknown; a?: unknown }
@@ -47,7 +66,8 @@ function aRespuestas(v: unknown): RespuestaFormulario[] {
 export async function leerVeredictos(
   sb: SupabaseClient,
   tenantId: string,
-  ids: readonly string[]
+  ids: readonly string[],
+  reglas: ReglasEncaje = SIN_REGLAS
 ): Promise<Map<string, Veredicto> | null> {
   const salida = new Map<string, Veredicto>()
   for (let i = 0; i < ids.length; i += 150) {
@@ -71,34 +91,8 @@ export async function leerVeredictos(
     for (const c of citas.data ?? []) closer.set(String(c.contact_id), juicioCloser(c))
     for (const c of contactos.data ?? []) {
       const id = String(c.id)
-      salida.set(id, juzgarPersona(evaluarCualificacion(aRespuestas(c.respuestas)).cualificada, closer.get(id) ?? null))
+      salida.set(id, juzgarPersona(juzgarRespuestas(aRespuestas(c.respuestas), reglas), closer.get(id) ?? null))
     }
   }
   return salida
-}
-
-export type RecuentoPerfil = { total: number; si: number; no: number; sinDato: number }
-
-/** Cuántas personas de los últimos 30 días pasarían el filtro. Se pide solo al abrir el panel. */
-export async function contarPerfil(
-  sb: SupabaseClient,
-  tenantId: string,
-  ahora = new Date()
-): Promise<RecuentoPerfil | null> {
-  const leads = await leerTodas(() =>
-    sb
-      .from('canonical_events')
-      .select('contact_id')
-      .eq('tenant_id', tenantId)
-      .eq('event_name', 'typeform.formulario.enviado')
-      .not('contact_id', 'is', null)
-      .gte('occurred_at', new Date(ahora.getTime() - 30 * 86_400_000).toISOString())
-      .order('id')
-  )
-  if (leads.error) return null
-  const ids = [...new Set((leads.data ?? []).map((l) => String(l.contact_id)))]
-  const v = await leerVeredictos(sb, tenantId, ids)
-  if (!v) return null
-  const n = (x: Veredicto) => ids.filter((id) => (v.get(id) ?? null) === x).length
-  return { total: ids.length, si: n(true), no: n(false), sinDato: n(null) }
 }

@@ -3,7 +3,6 @@ import test from 'node:test'
 import { ejecutarBarrido } from '../lib/conversiones/barrido.ts'
 import { estadoConversiones, pasosApagados, soloCualificados } from '../lib/conversiones/config.ts'
 import { juicioCloser, juzgarPersona, leerVeredictos, motivoNoEnviar } from '../lib/conversiones/perfil.ts'
-import { despacharCapi } from '../lib/meta/capi-dispatch.ts'
 import { evaluarCualificacion } from '../lib/metrics/cualificacion.ts'
 
 const solo = (apagados = []) => ({ soloCualificados: true, apagados: new Set(apagados) })
@@ -67,6 +66,8 @@ const barrer = async (veredictos, cfg = {}) => {
   }
   const c = (evento, contactId) => ({ evento, clave: `${evento}-${contactId}`, contactId, ocurrioEn: new Date() })
   const resumen = await ejecutarBarrido({
+    duenos: async (_sb, _t, hechos) =>
+      new Map(hechos.map((h) => [h.id, { plataforma: 'meta', campana: null, en: 0, toque: { en: 0 } }])),
     sb: { from: () => cadena },
     tenantId: 't',
     leerCfg: async () => ({ CONVERSIONES_ACTIVAS: '1', ...cfg }),
@@ -150,19 +151,4 @@ test('leerVeredictos: une formulario y closer, y un fallo de lectura es null, no
     ]
   )
   assert.equal(await leerVeredictos(sb({ message: 'x' }), 't', ['a']), null)
-})
-
-test('el envío inmediato desde la web tampoco deja pasar un lead sin juzgar', async () => {
-  const CFG = { META_PIXEL_ID: '123456789012', META_ACCESS_TOKEN: 't', META_CAPI_ENABLED: 'true' }
-  const r = await despacharCapi({
-    sb: {},
-    tenantId: 't',
-    canonicalEventId: null,
-    eventName: 'lead',
-    eventId: 'e1',
-    receivedAt: new Date(),
-    body: { properties: { email: 'a@example.com' } },
-    cargarConfig: async () => CFG,
-  })
-  assert.deepEqual(r, { enviado: false, motivo: 'solo_cualificados' })
 })

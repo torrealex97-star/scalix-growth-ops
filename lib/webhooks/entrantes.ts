@@ -44,6 +44,7 @@ export type WebhookEntrante = {
     | 'raw_whop'
     | 'raw_typeform'
     | 'raw_lanzamiento'
+    | 'raw_formularios'
     | null
   /**
    * Aviso persistente cuando aplica. No es un error: es una limitación de la plataforma
@@ -238,6 +239,27 @@ export const WEBHOOKS_ENTRANTES: WebhookEntrante[] = [
         'Tú eliges el secreto: genéralo aquí con el botón y pégalo en dos sitios, idéntico. En cada Custom Webhook de GHL, como cabecera con nombre x-ghl-secret. Aquí, en el campo «Secreto del webhook». Sin espacios.',
       prueba:
         'Apunta un contacto de prueba desde el formulario de registro (o dispara el workflow a mano). Aquí, «Último evento» cambia, y en Lanzamientos el contacto aparece en el lanzamiento abierto.',
+      secretoLoEligesTu: true,
+    },
+  },
+  {
+    id: 'formularios',
+    groupId: 'formularios_externos',
+    titulo: 'Formularios de otras herramientas',
+    descripcion:
+      'Cada envío crea o encuentra el contacto, guarda sus respuestas y su origen, y cuenta como lead para tus anuncios.',
+    path: '/api/{tenant}/evergreen/webhooks/formularios',
+    metodo: 'POST',
+    auth: { tipo: 'cabecera', nombre: 'x-form-secret', configKey: 'FORMULARIOS_WEBHOOK_SECRET' },
+    eventos: ['envío de formulario (añade ?formulario=Nombre para distinguirlos)'],
+    evidencia: 'raw_formularios',
+    guia: {
+      donde:
+        'GoHighLevel → Automation → Workflows: disparador «Form Submitted» y acción «Custom Webhook» (POST) con la dirección de arriba y ?formulario= y el nombre. En n8n, Make o tu web, una petición POST con un JSON: email, phone, name, y las preguntas dentro de «respuestas».',
+      secreto:
+        'Tú eliges el secreto: genéralo aquí con el botón y pégalo en dos sitios, idéntico. En la herramienta, como cabecera con nombre x-form-secret. Aquí, en el campo «Secreto del webhook». Sin espacios.',
+      prueba:
+        'Rellena el formulario con tu correo. Aquí, «Último evento» cambia, y en Tracking y atribución → «Quién encaja» aparece el formulario con sus preguntas.',
       secretoLoEligesTu: true,
     },
   },

@@ -15,12 +15,16 @@ test('el SDK del pixel no contiene PII ni secretos', () => {
   assert.equal(TRACKER_JS.includes('service'), false)
   assert.equal(TRACKER_JS.includes('Bearer'), false)
   // No recoge email/teléfono por su cuenta: los props los manda la página de forma explícita.
-  // Única excepción: localizar los contenedores de Typeform incrustado para ESCRIBIRLES identificadores
-  // anónimos (data-tf-hidden). No se lee contenido, campos ni datos de la persona.
-  const EMBEDS = "document.querySelectorAll('[data-tf-live],[data-tf-widget]')"
-  assert.equal(TRACKER_JS.split(EMBEDS).length, 2, 'los embeds se buscan en un solo sitio y con ese selector')
+  // Únicas excepciones: localizar formularios y agendas incrustados, y el campo oculto gop_id, para ESCRIBIRLES el
+  // identificador anónimo. No se lee contenido, otros campos ni datos de la persona.
+  const EMBEDS = [
+    "document.querySelectorAll('[data-tf-live],[data-tf-widget]')",
+    'document.querySelectorAll(\'iframe[src],[data-url*="calendly.com"]\')',
+    'document.querySelectorAll(\'input[name="gop_id"]\')',
+  ]
+  for (const e of EMBEDS) assert.equal(TRACKER_JS.split(e).length, 2, `se busca en un solo sitio: ${e}`)
   assert.doesNotMatch(
-    TRACKER_JS.replace(EMBEDS, ''),
+    EMBEDS.reduce((js, e) => js.replace(e, ''), TRACKER_JS),
     /document\.(querySelector|getElementById)/,
     'el SDK no espía el DOM'
   )
