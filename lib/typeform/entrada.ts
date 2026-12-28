@@ -52,7 +52,7 @@ export async function procesarEntradaTypeform(opciones: {
     .select('id, status')
     .eq('slug', tenant)
     .eq('status', 'active')
-    .single()
+    .maybeSingle()
   // Un fallo de BD NO es «la subcuenta no existe»: 401 aquí haría que Typeform no reintentara y la
   // respuesta se perdiera. 500 para que reintente.
   if (tenantErr) {
