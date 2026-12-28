@@ -333,7 +333,7 @@ test('P2 pantalla y navegación: bandeja completa, móvil y sin HTML inseguro', 
   // El diálogo de contacto es compartido con Alumnos.
   const pagina =
     (await leer('app/[tenant]/students/atencion/page.tsx')) + (await leer('components/students/DialogoContacto.tsx'))
-  assert.match(pagina, /Volver a Alumnos/)
+  assert.match(pagina, /Volver a Clientes/)
   assert.match(pagina, /Necesitan que les escribas/)
   assert.match(pagina, /Todavía no lo sabemos:/)
   assert.match(pagina, /Su camino/)

@@ -6,7 +6,8 @@ import { createClient } from '@/lib/supabase/client'
 import { Sidebar } from '@/components/os/Sidebar'
 import { Header } from '@/components/os/Header'
 import { BarraMovil } from '@/components/os/BarraMovil'
-import { allowedPrefixesFor, isLeadership, type AppRole } from '@/lib/auth/permissions'
+import { allowedPrefixesFor, isLeadership, puedeGestionarAlumnos, type AppRole } from '@/lib/auth/permissions'
+import { AvisosAccesos } from '@/components/os/AvisosAccesos'
 import { TenantProvider } from '@/lib/tenant-context'
 import { resolveTenantBranding, type TenantBranding } from '@/lib/tenant-branding'
 import { performLogout } from '@/lib/auth/logout'
@@ -439,6 +440,9 @@ export default function TenantLayout({ children }: { children: React.ReactNode }
   }
 
   if (!user) return null
+  const rolUsuario = user.roles?.key as AppRole | undefined
+  const verAvisosAccesos =
+    isSuperAdmin || puedeGestionarAlumnos(rolUsuario) || !!(user as { also_csm?: boolean | null }).also_csm
 
   // Bloqueo total por contrato sin firmar (closer/setter/afiliado).
   if (contractGate) {
@@ -496,6 +500,7 @@ export default function TenantLayout({ children }: { children: React.ReactNode }
             />
             <div className="flex flex-col flex-1 overflow-hidden">
               <Header user={user} isSuperAdmin={isSuperAdmin} branding={branding} />
+              <AvisosAccesos tenant={tenant} puedeVer={verAvisosAccesos} />
               {contractReminder && (
                 <div
                   role="status"

@@ -99,6 +99,58 @@ const StudentOnboarding = () => (
   </Correo>
 )
 
+const StudentTouchDay1 = () => (
+  <Correo preview="Te damos la bienvenida a tu formación">
+    <Cabecera subtitulo="Bienvenida" aire={20} />
+    <Destacado>{'¡Te damos la bienvenida, {{nombre}}!'}</Destacado>
+    <Parrafo>
+      {
+        'Ya tienes acceso a tu formación {{formacion}}. En tu hub encontrarás los primeros pasos, los recursos y las clases para empezar con buen pie.'
+      }
+    </Parrafo>
+    <Parrafo>{'Entra cuando puedas y mira el primer paso. Estamos aquí para acompañarte.'}</Parrafo>
+    <Boton color={COLOR.acento}>Entrar a mi hub</Boton>
+    <EnlaceAlternativo />
+    <Firma />
+  </Correo>
+)
+
+const StudentTouchDay3 = () => (
+  <Correo preview="¿Cómo vas con tu formación?">
+    <Cabecera subtitulo="Un mensaje del equipo" aire={20} />
+    <Parrafo>{'Hola {{nombre}},'}</Parrafo>
+    <Parrafo>
+      {
+        'Te escribo desde el equipo de {{empresa}} para saber cómo vas con {{formacion}}. Si ya has empezado, me alegro mucho; si aún no, es un buen momento para entrar y ver el primer paso.'
+      }
+    </Parrafo>
+    <Parrafo>
+      {
+        'Si tienes cualquier duda o te atascas con algo, responde a este correo y te ayudamos. Nos interesa que avances de verdad.'
+      }
+    </Parrafo>
+    <Boton color={COLOR.acento}>Abrir mi hub</Boton>
+    <EnlaceAlternativo />
+    <Firma />
+  </Correo>
+)
+
+const StudentTouchDay7 = () => (
+  <Correo preview="Tu recordatorio de la semana">
+    <Cabecera subtitulo="Recordatorio" aire={20} />
+    <Parrafo>{'Hola {{nombre}},'}</Parrafo>
+    <Parrafo>
+      {
+        'Ha pasado una semana desde que empezaste {{formacion}}. Este es tu recordatorio para volver a tu hub y seguir con el siguiente paso.'
+      }
+    </Parrafo>
+    <Parrafo>{'Un avance pequeño hoy mantiene el ritmo. Tienes todo lo que necesitas en tu hub.'}</Parrafo>
+    <Boton color={COLOR.acento}>Seguir con mi siguiente paso</Boton>
+    <EnlaceAlternativo />
+    <Firma />
+  </Correo>
+)
+
 const TaskAssigned = ({ conDescripcion, conMeta }: { conDescripcion: boolean; conMeta: boolean }) => (
   <Correo preview="Tienes una tarea nueva">
     <Cabecera subtitulo="Nueva tarea asignada" aire={20} />
@@ -140,6 +192,9 @@ export const PLANTILLAS: Record<string, React.ReactElement> = {
   student_onboarding: <StudentOnboarding />,
   student_contract_signed: <ContractSigned conBoton />,
   'student_contract_signed:sin_enlace': <ContractSigned conBoton={false} />,
+  student_touch_day_1: <StudentTouchDay1 />,
+  student_touch_day_3: <StudentTouchDay3 />,
+  student_touch_day_7: <StudentTouchDay7 />,
   task_assigned: <TaskAssigned conDescripcion conMeta />,
   'task_assigned:sin_descripcion': <TaskAssigned conDescripcion={false} conMeta />,
   'task_assigned:sin_meta': <TaskAssigned conDescripcion conMeta={false} />,

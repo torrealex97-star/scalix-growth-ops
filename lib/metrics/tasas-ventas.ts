@@ -7,7 +7,7 @@
 // CIERRE, en este orden: sobre asistidas, sobre agendas totales y sobre ofertas.
 
 import { isAttended, isRescheduled, summarizeAttendance } from '@/lib/appointments/status'
-import { calcularEstado, type EstadoSemaforo } from './modelo'
+import { calcularEstado, calcularVariacion, type EstadoSemaforo } from './modelo'
 import { OBJETIVO_ASISTENCIA, type TipoNegocio } from './tipo-negocio'
 
 export type CitaTasa = { status?: string | null; appointment_datetime?: string | null; offered?: boolean | null }
@@ -107,4 +107,57 @@ export const COLOR_TASA: Record<EstadoSemaforo, string> = {
   amarillo: 'text-amber-400',
   rojo: 'text-red-400',
   gris: 'text-foreground',
+}
+
+export type DireccionTasa = 'mayor_mejor' | 'menor_mejor'
+
+export type ComparacionTasa = {
+  /** Valor del periodo anterior, para poder decir contra qué se compara. */
+  previo: number
+  /** Variación porcentual; null si el periodo anterior era 0 (no se divide por 0). */
+  delta: number | null
+  deltaType?: 'up' | 'down' | 'neutral'
+  deltaSentiment?: 'positive' | 'negative' | 'neutral'
+}
+
+/**
+ * Compara una tasa con la del periodo anterior. Sin una de las dos cifras no hay comparación;
+ * con anterior 0 se muestra el valor anterior pero no un porcentaje inventado.
+ */
+export function compararTasa(
+  actual: number | null | undefined,
+  previo: number | null | undefined,
+  direccion: DireccionTasa = 'mayor_mejor'
+): ComparacionTasa | null {
+  if (actual === null || actual === undefined || previo === null || previo === undefined) return null
+  if (!Number.isFinite(actual) || !Number.isFinite(previo)) return null
+  const { percentageChange } = calcularVariacion(actual, previo)
+  if (percentageChange === null || !Number.isFinite(percentageChange)) return { previo, delta: null }
+  const delta = Math.round(percentageChange * 10) / 10
+  const deltaType = delta > 0 ? 'up' : delta < 0 ? 'down' : 'neutral'
+  const deltaSentiment =
+    delta === 0
+      ? 'neutral'
+      : direccion === 'menor_mejor'
+        ? delta < 0
+          ? 'positive'
+          : 'negative'
+        : delta > 0
+          ? 'positive'
+          : 'negative'
+  return { previo, delta, deltaType, deltaSentiment }
+}
+
+/**
+ * Número de pagos del plan de una venta, leído del embed crudo de PostgREST o de la columna
+ * ya normalizada. `null` = la venta no trae plan legible (no es 0 pagos).
+ */
+export function pagosDePlan(v: { payment_plan_payments?: number | null; payment_plans?: unknown }): number | null {
+  if (typeof v.payment_plan_payments === 'number' && Number.isFinite(v.payment_plan_payments)) {
+    return v.payment_plan_payments > 0 ? v.payment_plan_payments : null
+  }
+  const raw = Array.isArray(v.payment_plans) ? v.payment_plans[0] : v.payment_plans
+  if (!raw || typeof raw !== 'object') return null
+  const n = Number((raw as { number_of_payments?: unknown }).number_of_payments)
+  return Number.isFinite(n) && n > 0 ? n : null
 }

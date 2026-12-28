@@ -16,7 +16,7 @@ interface F {
 }
 
 const AUDIENCE: Record<string, string> = {
-  alumnos: 'Feedback de alumnos y clientes',
+  alumnos: 'Feedback de clientes',
   cualificacion: 'Cualificación de clientes',
   captacion: 'Captación',
   empleados: 'Candidaturas de equipo',
@@ -52,7 +52,7 @@ function RespuestasAlumnos() {
   if (forms.length === 0)
     return (
       <PrimerPaso
-        titulo="Aquí verás lo que contestan tus alumnos"
+        titulo="Aquí verás lo que contestan tus clientes"
         accion={
           <Button asChild>
             <Link href={`/${tenant}/marketing/formularios/plantillas`}>Elegir una plantilla</Link>

@@ -95,7 +95,7 @@ export function ProductExtrasManager() {
   return (
     <div className="space-y-4">
       <p className="text-xs text-muted-foreground">
-        Una llamada individual, un mes más de formación… Salen al registrar la venta y al exportar los alumnos.
+        Una llamada individual, un mes más de formación… Salen al registrar la venta y al exportar los clientes.
       </p>
 
       <div className="flex flex-col sm:flex-row gap-2">

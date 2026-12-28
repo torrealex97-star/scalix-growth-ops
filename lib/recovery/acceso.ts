@@ -1,5 +1,6 @@
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { fireCourseAccessWebhook, onboardingWebhookConfigured } from '@/lib/ghl'
+import { registrarFalloAcceso, resolverFalloAcceso } from '@/lib/students/accesos-outbox-servidor'
 import { pausaAccesoActiva } from './casos'
 import type { cliente } from './servidor'
 
@@ -129,25 +130,40 @@ export async function pausarAccesoCaso(
     !!venta.course_access_revoked_at &&
     (!venta.course_access_granted_at || venta.course_access_revoked_at > venta.course_access_granted_at)
 
-  if (!yaRevocado) {
+  if (yaRevocado) {
+    await resolverFalloAcceso(sb, { tenantId, event: 'course_access.revoke', saleId: venta.id })
+  } else {
     const env = await getTenantConfigWithFallback(tenantId, true)
     if (!onboardingWebhookConfigured(env)) {
       return {
         estado: 'error',
-        motivo: 'El webhook de onboarding/accesos de GHL no está configurado; no se ha pausado el acceso.',
+        motivo: 'El webhook de altas/bajas de la plataforma no está configurado; no se ha pausado el acceso.',
       }
     }
     const contacto = contactoVenta(venta)
-    const webhook = await fireCourseAccessWebhook(env, 'revoke', {
+    const accessPayload = {
       saleId: venta.id,
       contactId: venta.contact_id,
       email: contacto.email,
       phone: contacto.phone,
       product: nombreProducto(venta),
-    })
-    if (!webhook.ok) {
-      return { estado: 'error', motivo: `No se pudo pausar el acceso en GHL: ${webhook.error ?? 'error desconocido'}` }
     }
+    const webhook = await fireCourseAccessWebhook(env, 'revoke', accessPayload)
+    if (!webhook.ok) {
+      await registrarFalloAcceso(sb, {
+        tenantId,
+        event: 'course_access.revoke',
+        saleId: venta.id,
+        contactId: venta.contact_id,
+        payload: { ...accessPayload },
+        error: webhook.error ?? `HTTP ${webhook.status ?? 'desconocido'}`,
+      })
+      return {
+        estado: 'error',
+        motivo: `No se pudo pausar el acceso en la plataforma: ${webhook.error ?? 'error desconocido'}`,
+      }
+    }
+    await resolverFalloAcceso(sb, { tenantId, event: 'course_access.revoke', saleId: venta.id })
     const { data: upd, error: errVenta } = await sb
       .from('sales')
       .update({ course_access_revoked_at: now })
@@ -155,7 +171,7 @@ export async function pausarAccesoCaso(
       .eq('tenant_id', tenantId)
       .select('id')
     if (errVenta || !upd || upd.length === 0) {
-      aviso = `El acceso se revocó en GHL pero no se pudo registrar en la venta: ${errVenta?.message ?? 'sin filas actualizadas'}`
+      aviso = `El acceso se revocó en la plataforma pero no se pudo registrar en la venta: ${errVenta?.message ?? 'sin filas actualizadas'}`
     }
     await registrarAuditoria(sb, tenantId, userId, venta.id, 'course_access_revoke', caseId, {
       course_access_revoked_at: now,
@@ -211,28 +227,40 @@ export async function restaurarAccesoCaso(
     !!venta.course_access_granted_at &&
     (!venta.course_access_revoked_at || venta.course_access_granted_at > venta.course_access_revoked_at)
 
-  if (!yaConcedido) {
+  if (yaConcedido) {
+    await resolverFalloAcceso(sb, { tenantId, event: 'course_access.grant', saleId: venta.id })
+  } else {
     const env = await getTenantConfigWithFallback(tenantId, true)
     if (!onboardingWebhookConfigured(env)) {
       return {
         estado: 'error',
-        motivo: 'El webhook de onboarding/accesos de GHL no está configurado; no se ha restaurado el acceso.',
+        motivo: 'El webhook de altas/bajas de la plataforma no está configurado; no se ha restaurado el acceso.',
       }
     }
     const contacto = contactoVenta(venta)
-    const webhook = await fireCourseAccessWebhook(env, 'grant', {
+    const accessPayload = {
       saleId: venta.id,
       contactId: venta.contact_id,
       email: contacto.email,
       phone: contacto.phone,
       product: nombreProducto(venta),
-    })
+    }
+    const webhook = await fireCourseAccessWebhook(env, 'grant', accessPayload)
     if (!webhook.ok) {
+      await registrarFalloAcceso(sb, {
+        tenantId,
+        event: 'course_access.grant',
+        saleId: venta.id,
+        contactId: venta.contact_id,
+        payload: { ...accessPayload },
+        error: webhook.error ?? `HTTP ${webhook.status ?? 'desconocido'}`,
+      })
       return {
         estado: 'error',
-        motivo: `No se pudo restaurar el acceso en GHL: ${webhook.error ?? 'error desconocido'}`,
+        motivo: `No se pudo restaurar el acceso en la plataforma: ${webhook.error ?? 'error desconocido'}`,
       }
     }
+    await resolverFalloAcceso(sb, { tenantId, event: 'course_access.grant', saleId: venta.id })
     const { data: upd, error: errVenta } = await sb
       .from('sales')
       .update({ course_access_granted_at: now, course_access_revoked_at: null })
@@ -240,7 +268,7 @@ export async function restaurarAccesoCaso(
       .eq('tenant_id', tenantId)
       .select('id')
     if (errVenta || !upd || upd.length === 0) {
-      aviso = `El acceso se restauró en GHL pero no se pudo registrar en la venta: ${errVenta?.message ?? 'sin filas actualizadas'}`
+      aviso = `El acceso se restauró en la plataforma pero no se pudo registrar en la venta: ${errVenta?.message ?? 'sin filas actualizadas'}`
     }
     await registrarAuditoria(sb, tenantId, userId, venta.id, 'course_access_grant', caseId, {
       course_access_granted_at: now,

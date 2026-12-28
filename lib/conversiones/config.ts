@@ -1,5 +1,5 @@
 import { capiConfig, type ConfigCapi } from '@/lib/meta/capi'
-import { EVENTOS_INTERNOS_LISTA, type EventoInterno, type Plataforma } from './catalogo'
+import { EVENTOS_INTERNOS_LISTA, esEventoInterno, type EventoInterno, type Plataforma } from './catalogo'
 import { VERSION_GOOGLE_ADS_POR_DEFECTO, type ConfigGoogleAds } from './google-ads'
 import type { ConfigTikTok } from './tiktok'
 
@@ -11,6 +11,9 @@ import type { ConfigTikTok } from './tiktok'
 //                                (p. ej. GHL): dos emisores a la vez duplican conversiones.
 //   CONVERSIONES_CONSENTIMIENTO  `exigir` (por defecto: solo se envía con el consentimiento concedido) o `asumir`
 //                                (solo se bloquea si fue denegado). Es una decisión legal de la empresa.
+//   CONVERSIONES_PERFIL          `cualificados` (por defecto) o `todos`: de quién se avisa (lib/conversiones/perfil.ts).
+//   CONVERSIONES_PASOS_APAGADOS  pasos que no se avisan, separados por comas (p. ej. `asistencia`).
+//   CONVERSIONES_REGLAS          qué respuestas encajan, en JSON (lib/conversiones/reglas.ts).
 //   <DESTINO>_..._ENABLED        interruptor de cada plataforma.
 
 type Cfg = Record<string, string | undefined>
@@ -22,6 +25,18 @@ export type PoliticaConsentimiento = 'exigir' | 'asumir'
 
 export function politicaConsentimiento(cfg: Cfg): PoliticaConsentimiento {
   return texto(cfg.CONVERSIONES_CONSENTIMIENTO).toLowerCase() === 'asumir' ? 'asumir' : 'exigir'
+}
+
+/** Solo «todos», escrito así, abre el envío a quien no encaja: cualquier otro valor es «solo cualificados». */
+export function soloCualificados(cfg: Cfg): boolean {
+  return texto(cfg.CONVERSIONES_PERFIL).toLowerCase() !== 'todos'
+}
+
+export function pasosApagados(cfg: Cfg): EventoInterno[] {
+  return texto(cfg.CONVERSIONES_PASOS_APAGADOS)
+    .split(',')
+    .map((x) => x.trim())
+    .filter(esEventoInterno)
 }
 
 export function emisorActivo(cfg: Cfg): boolean {
@@ -93,6 +108,8 @@ export type EstadoDestino = {
 export type EstadoConversiones = {
   emisorActivo: boolean
   consentimiento: PoliticaConsentimiento
+  soloCualificados: boolean
+  pasosApagados: EventoInterno[]
   destinos: EstadoDestino[]
   /** Eventos internos sin acción de conversión en Google Ads (esos eventos no se envían allí). */
   googleSinAccion: EventoInterno[]
@@ -117,6 +134,8 @@ export function estadoConversiones(cfg: Cfg): EstadoConversiones {
   return {
     emisorActivo: emisorActivo(cfg),
     consentimiento: politicaConsentimiento(cfg),
+    soloCualificados: soloCualificados(cfg),
+    pasosApagados: pasosApagados(cfg),
     destinos: [
       {
         plataforma: 'meta',

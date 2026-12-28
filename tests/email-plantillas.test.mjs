@@ -19,7 +19,7 @@ const resend = read('lib/email/resend.ts')
 const api = read('app/api/[tenant]/evergreen/settings/email-templates/route.ts')
 const panel = read('components/settings/EmailTemplatesPanel.tsx')
 
-test('catálogo: las 8 plantillas del sistema tienen default y esqueleto', () => {
+test('catálogo: las 11 plantillas del sistema tienen default y esqueleto', () => {
   for (const key of [
     'invite',
     'recovery',
@@ -28,6 +28,9 @@ test('catálogo: las 8 plantillas del sistema tienen default y esqueleto', () =>
     'student_contract',
     'student_onboarding',
     'student_contract_signed',
+    'student_touch_day_1',
+    'student_touch_day_3',
+    'student_touch_day_7',
     'task_assigned',
   ]) {
     assert.ok(catalogo.includes(`'${key}'`), `falta la clave ${key} en el catálogo`)

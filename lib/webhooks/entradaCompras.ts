@@ -73,7 +73,7 @@ export async function procesarEntradaCompra(opciones: {
     .select('id, status')
     .eq('slug', tenant)
     .eq('status', 'active')
-    .single()
+    .maybeSingle()
 
   // Un fallo de BD NO es «la subcuenta no existe»: si respondiera 401, el proveedor daría la
   // entrega por rechazada y no la reintentaría — la compra se perdería. 500 para que reintente.

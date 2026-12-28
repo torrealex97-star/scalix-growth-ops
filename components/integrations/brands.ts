@@ -9,7 +9,16 @@
 // Las integraciones sin logotipo en el paquete (GoHighLevel, SeQura, Whop, Hotmart, Skool…) usan su
 // icono genérico: inventarles un logotipo parecido sería peor que no ponerlo.
 
-export type Brand = { title: string; color: string; path: string }
+export type Brand = {
+  title: string
+  /** Trazo SVG de simple-icons (un solo color). */
+  color?: string
+  path?: string
+  /** Icono oficial completo (PNG/SVG local) cuando no hay trazo simple-icons fiable. */
+  src?: string
+  /** Fondo blanco para marcas oscuras que desaparecerían en el tema oscuro. */
+  tile?: boolean
+}
 
 const BRANDS: Record<string, Brand> = {
   meta: {
@@ -31,6 +40,17 @@ const BRANDS: Record<string, Brand> = {
     title: 'Stripe',
     color: '#635BFF',
     path: 'M13.976 9.15c-2.172-.806-3.356-1.426-3.356-2.409 0-.831.683-1.305 1.901-1.305 2.227 0 4.515.858 6.09 1.631l.89-5.494C18.252.975 15.697 0 12.165 0 9.667 0 7.589.654 6.104 1.872 4.56 3.147 3.757 4.992 3.757 7.218c0 4.039 2.467 5.76 6.476 7.219 2.585.92 3.445 1.574 3.445 2.583 0 .98-.84 1.545-2.354 1.545-1.875 0-4.965-.921-6.99-2.109l-.9 5.555C5.175 22.99 8.385 24 11.714 24c2.641 0 4.843-.624 6.328-1.813 1.664-1.305 2.525-3.236 2.525-5.732 0-4.128-2.524-5.851-6.594-7.305h.003z',
+  },
+  tiktok: {
+    title: 'TikTok',
+    // El negro de la marca no se ve sobre fondo oscuro.
+    color: 'currentColor',
+    path: 'M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z',
+  },
+  google_ads: {
+    title: 'Google Ads',
+    color: '#4285F4',
+    path: 'M3.9998 22.9291C1.7908 22.9291 0 21.1383 0 18.9293s1.7908-3.9998 3.9998-3.9998 3.9998 1.7908 3.9998 3.9998-1.7908 3.9998-3.9998 3.9998zm19.4643-6.0004L15.4632 3.072C14.3586 1.1587 11.9121.5028 9.9988 1.6074S7.4295 5.1585 8.5341 7.0718l8.0009 13.8567c1.1046 1.9133 3.5511 2.5679 5.4644 1.4646 1.9134-1.1046 2.568-3.5511 1.4647-5.4644zM7.5137 4.8438L1.5645 15.1484A4.5 4.5 0 0 1 4 14.4297c2.5597-.0075 4.6248 2.1585 4.4941 4.7148l3.2168-5.5723-3.6094-6.25c-.4499-.7793-.6322-1.6394-.5878-2.4784z',
   },
   google: {
     title: 'Google',
@@ -62,6 +82,48 @@ const BRANDS: Record<string, Brand> = {
     color: '#FF0000',
     path: 'M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z',
   },
+  trustpilot: {
+    title: 'Trustpilot',
+    color: '#00B67A',
+    path: 'M17.227 16.67l2.19 6.742-7.413-5.388 5.223-1.354zM24 9.31h-9.165L12.005.589l-2.84 8.723L0 9.3l7.422 5.397-2.84 8.714 7.422-5.388 4.583-3.326L24 9.311z',
+  },
+  apify: {
+    title: 'Apify',
+    src: '/integraciones/apify.png',
+  },
+  bunny: {
+    title: 'Bunny Stream',
+    src: '/integraciones/bunny.png',
+  },
+  sequra: {
+    title: 'SeQura',
+    src: '/integraciones/sequra.png',
+  },
+  creatuagente: {
+    title: 'CreatuAgente',
+    src: '/integraciones/creatuagente.svg',
+  },
+  hotmart: {
+    title: 'Hotmart',
+    src: '/integraciones/hotmart.png',
+  },
+  typeform: {
+    title: 'Typeform',
+    src: '/integraciones/typeform.png',
+    tile: true,
+  },
+  whop: {
+    title: 'Whop',
+    src: '/integraciones/whop.png',
+  },
+  skool: {
+    title: 'Skool',
+    src: '/integraciones/skool.png',
+  },
+  ghl: {
+    title: 'GoHighLevel',
+    src: '/integraciones/ghl.png',
+  },
   fathom: {
     title: 'Fathom',
     color: '#9187FF',
@@ -69,6 +131,9 @@ const BRANDS: Record<string, Brand> = {
   },
 }
 
+// Lanzamientos es una función de GoHighLevel: usa su mismo logotipo.
+const ALIASES: Record<string, string> = { lanzamiento: 'ghl' }
+
 export function brandFor(groupId: string): Brand | null {
-  return BRANDS[groupId] ?? null
+  return BRANDS[ALIASES[groupId] ?? groupId] ?? null
 }

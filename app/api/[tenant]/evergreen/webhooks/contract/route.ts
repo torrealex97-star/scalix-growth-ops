@@ -23,7 +23,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       .select('id, status')
       .eq('slug', tenant)
       .eq('status', 'active')
-      .single()
+      .maybeSingle()
     // Un fallo de lectura NO es «secreto incorrecto»: con 401 la herramienta de firma no reintenta
     // y el contrato firmado se queda sin marcar. 500 para que vuelva a entregarlo.
     if (tenantErr) {

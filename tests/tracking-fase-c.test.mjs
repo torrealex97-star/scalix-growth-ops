@@ -15,12 +15,16 @@ test('el SDK del pixel no contiene PII ni secretos', () => {
   assert.equal(TRACKER_JS.includes('service'), false)
   assert.equal(TRACKER_JS.includes('Bearer'), false)
   // No recoge email/teléfono por su cuenta: los props los manda la página de forma explícita.
-  // Única excepción: localizar los contenedores de Typeform incrustado para ESCRIBIRLES identificadores
-  // anónimos (data-tf-hidden). No se lee contenido, campos ni datos de la persona.
-  const EMBEDS = "document.querySelectorAll('[data-tf-live],[data-tf-widget]')"
-  assert.equal(TRACKER_JS.split(EMBEDS).length, 2, 'los embeds se buscan en un solo sitio y con ese selector')
+  // Únicas excepciones: localizar formularios y agendas incrustados, y el campo oculto gop_id, para ESCRIBIRLES el
+  // identificador anónimo. No se lee contenido, otros campos ni datos de la persona.
+  const EMBEDS = [
+    "document.querySelectorAll('[data-tf-live],[data-tf-widget]')",
+    'document.querySelectorAll(\'iframe[src],[data-url*="calendly.com"]\')',
+    'document.querySelectorAll(\'input[name="gop_id"]\')',
+  ]
+  for (const e of EMBEDS) assert.equal(TRACKER_JS.split(e).length, 2, `se busca en un solo sitio: ${e}`)
   assert.doesNotMatch(
-    TRACKER_JS.replace(EMBEDS, ''),
+    EMBEDS.reduce((js, e) => js.replace(e, ''), TRACKER_JS),
     /document\.(querySelector|getElementById)/,
     'el SDK no espía el DOM'
   )
@@ -104,11 +108,11 @@ test('el snippet nunca habilita tracking solo: arranca apagado en la alta', () =
 
 test('la pantalla Tracking y atribución monta el panel del pixel (y Data Health solo enlaza)', () => {
   const pantalla = read('components/tracking/TrackingAtribucion.tsx')
-  assert.match(pantalla, /TrackingSitesPanel/)
+  assert.match(pantalla, /<FichaWeb/)
   const panel = read('components/settings/DataHealthPanel.tsx')
-  assert.doesNotMatch(panel, /<TrackingSitesPanel/, 'el pixel ya no vive en Data Health')
+  assert.doesNotMatch(panel, /<FichaWeb/, 'el pixel ya no vive en Data Health')
   assert.match(panel, /settings\/integraciones\/tracking/)
-  const section = read('components/settings/TrackingSitesPanel.tsx')
+  const section = read('components/tracking/FichaWeb.tsx')
   // El estado del pixel usa datos REALES: eventos 24h, errores y último evento (§10 del brief).
   for (const campo of ['events24h', 'errors24h', 'lastEventAt', 'tracking_enabled']) {
     assert.ok(section.includes(campo), `falta ${campo} en la sección del pixel`)

@@ -143,7 +143,7 @@ export default function ProyeccionPage() {
       i.falta.toFixed(2),
       i.estado === 'vencida' ? 'Vencida' : 'Pendiente',
     ])
-    downloadCSV('proyeccion_cuotas.csv', ['Vencimiento', 'Alumno', 'Falta por cobrar', 'Estado'], rows)
+    downloadCSV('proyeccion_cuotas.csv', ['Vencimiento', 'Cliente', 'Falta por cobrar', 'Estado'], rows)
   }
 
   const [en30, en60, en90] = proj.buckets

@@ -383,7 +383,7 @@ test('P3 API: permisos, aislamiento por tenant, error 500 honesto y valoración 
 
 test('P3 pantalla, hub y navegación: medias con muestra, «Sin datos», Skeleton y móvil', async () => {
   const pagina = await leer('app/[tenant]/students/calidad/page.tsx')
-  assert.match(pagina, /Volver a Alumnos/)
+  assert.match(pagina, /Volver a Clientes/)
   assert.match(pagina, /Calidad de clases/)
   assert.match(pagina, /Sin valorar/)
   assert.match(pagina, /Nueva clase/)

@@ -198,7 +198,7 @@ function FormacionInner() {
   const vacio = datos.cursos.length === 0
   // Los controles de edición solo aparecen en modo gestión: en la vista normal un administrador es un alumno más.
   const editando = datos.puedeEditar && gestionar
-  // Un manager gestiona solo los roles de su departamento, y su curso tiene que ser para alguno de ellos.
+  // Admin y manager gestionan toda la formación y eligen los roles que la ven; el manager de cold calling, solo sus cold callers.
   const rolesGestion = datos.gestion?.roles ?? null
   const faltaPublico = editor?.tipo === 'curso' && !!rolesGestion && editor.audience.length === 0
 

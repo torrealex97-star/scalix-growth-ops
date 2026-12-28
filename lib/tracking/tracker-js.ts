@@ -16,7 +16,7 @@
 // su web; si la página define window.gopNoMeta = true, el Pixel no se carga.
 //   <script defer src=".../tracker.js" data-site="gop_pk_xxx" data-meta-pixel="1234567890"></script>
 // _fbp/_fbc: se leen de las cookies de Meta (o se arma _fbc desde el fbclid) y viajan con cada evento.
-export const TRACKER_JS_VERSION = '1.5.0'
+export const TRACKER_JS_VERSION = '1.7.1'
 
 export const TRACKER_JS = String.raw`
 (function () {
@@ -51,6 +51,10 @@ export const TRACKER_JS = String.raw`
       return v.toString(16)
     })
   }
+  // Sin almacenamiento (cookies bloqueadas) vale lo que dure la página, pero es SIEMPRE el mismo: si cambiara en cada
+  // uso, el formulario llegaría con un identificador que no es el de la visita.
+  var memAid = ''
+  var memSid = ''
   function anonId() {
     try {
       var v = localStorage.getItem(AID_KEY)
@@ -60,7 +64,7 @@ export const TRACKER_JS = String.raw`
       }
       return v
     } catch (e) {
-      return uuid() // storage bloqueado: identidad de sesión, sin persistencia
+      return memAid || (memAid = uuid())
     }
   }
   function sessionId() {
@@ -72,15 +76,17 @@ export const TRACKER_JS = String.raw`
       }
       return v
     } catch (e) {
-      return uuid()
+      return memSid || (memSid = uuid())
     }
   }
 
+  var memAttrs = null
   // ---- Atribución: UTMs y click ids de la URL (persistidos por sesión) ----
   var ATTR_KEYS = [
     'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'utm_id', 'utm_source_platform',
     'campaign_id', 'adset_id', 'ad_id', 'gclid', 'gbraid', 'wbraid', 'fbclid', 'ttclid', 'msclkid'
   ]
+  var CLICS = ['gclid', 'gbraid', 'wbraid', 'fbclid', 'ttclid']
   function currentAttrs() {
     var out = {}
     try {
@@ -89,15 +95,18 @@ export const TRACKER_JS = String.raw`
         var v = params.get(k)
         if (v) out[k] = v.slice(0, 200)
       })
-      if (Object.keys(out).length > 0) sessionStorage.setItem(UTM_KEY, JSON.stringify(out))
+      if (Object.keys(out).length > 0) {
+        memAttrs = out
+        sessionStorage.setItem(UTM_KEY, JSON.stringify(out))
+      }
       else {
         var saved = sessionStorage.getItem(UTM_KEY)
         if (saved) out = JSON.parse(saved)
       }
     } catch (e) {
-      // Sin storage o JSON roto: seguimos sin atribución, nunca rompemos la página.
+      // Sin storage o JSON roto: queda lo leído en esta página, nunca rompemos la web.
     }
-    return out
+    return Object.keys(out).length ? out : memAttrs || out
   }
 
   // ---- Cookies de Meta (_fbp / _fbc) para el emparejamiento de la Conversions API ----
@@ -132,6 +141,9 @@ export const TRACKER_JS = String.raw`
   // ---- Pixel de Meta opt-in (deduplicado por event_id con la Conversions API) ----
   var PIXEL_ID = (script.getAttribute('data-meta-pixel') || '').trim()
   var META_EVENTS = { page_view: 'PageView', lead: 'Lead', appointment_booked: 'Schedule', purchase: 'Purchase' }
+  // data-meta-avisos="visitas": el Pixel solo recibe páginas vistas. En la página aún no se sabe quién encaja, y un
+  // Lead de cualquiera le enseñaría a Meta a traer a cualquiera.
+  var SOLO_VISITAS = script.getAttribute('data-meta-avisos') === 'visitas'
   var pixelReady = false
   if (/^[0-9]{8,20}$/.test(PIXEL_ID) && !window.gopNoMeta) {
     try {
@@ -157,7 +169,7 @@ export const TRACKER_JS = String.raw`
   }
   function mirrorToPixel(event, eventId) {
     var name = META_EVENTS[event]
-    if (!pixelReady || !name) return
+    if (!pixelReady || !name || (SOLO_VISITAS && name !== 'PageView')) return
     try {
       window.fbq('track', name, {}, { eventID: eventId })
     } catch (e) {
@@ -217,9 +229,10 @@ export const TRACKER_JS = String.raw`
   window.gop.version = VERSION
 
   // ---- Clics del embudo e identidad hacia Typeform y Calendly (sin PII) ----
-  // Un clic a formulario, agenda, WhatsApp o vídeo se anota como cta_click. A Typeform viajan los
-  // identificadores anónimos como campos ocultos (gop_id, gop_vsl, gop_page): el webhook los usa para
-  // unir la respuesta con la visita y con lo que vio del vídeo.
+  // Un clic a formulario, agenda, WhatsApp o vídeo se anota como cta_click. Todo formulario o agenda se lleva el
+  // identificador anónimo: así la respuesta o la reserva se une a TODAS las visitas de ese navegador, también a la del
+  // anuncio de hace semanas. A Typeform van como campos ocultos (gop_id, gop_vsl, gop_page); a Calendly, en
+  // salesforce_uuid, el único campo libre que devuelve; a los demás, como gop_id.
   var VSL_KEY = 'gop_vsl'
   var visorAnotado = false
   var APP_ORIGIN = script.src.replace(/^(https?:\/\/[^/]+).*$/, '$1')
@@ -235,6 +248,11 @@ export const TRACKER_JS = String.raw`
     var out = { gop_id: anonId(), gop_page: window.location.origin + window.location.pathname }
     var v = vslId()
     if (v) out.gop_vsl = v
+    // El clic del anuncio viaja con el formulario: así se sabe de quién es aunque la visita no se haya podido guardar.
+    var attrs = currentAttrs()
+    CLICS.forEach(function (k) {
+      if (attrs[k]) out[k] = attrs[k]
+    })
     return out
   }
   function tipoDestino(u) {
@@ -242,10 +260,46 @@ export const TRACKER_JS = String.raw`
     if (/(^|\.)typeform\.com$/.test(h)) return 'formulario'
     if (/(^|\.)calendly\.com$/.test(h)) return 'agenda'
     if (/^(wa\.me|api\.whatsapp\.com)$/.test(h)) return 'whatsapp'
+    if (/\/widget\/(bookings?|group)\//.test(u.pathname)) return 'agenda'
+    if (esFormulario(u)) return 'formulario'
     if (/\/([a-z]+-)?agenda(\/|$)/.test(u.pathname)) return 'agenda'
     if (/\/vsl(\/|$)/.test(u.pathname)) return 'video'
     return ''
   }
+  // Calendly también devuelve los UTM: se añaden solo si el enlace no trae los suyos.
+  function conCalendly(u) {
+    if (!u.searchParams.has('salesforce_uuid')) u.searchParams.set('salesforce_uuid', anonId())
+    if (!u.searchParams.has('utm_source')) {
+      var attrs = currentAttrs()
+      ATTR_KEYS.slice(0, 5).forEach(function (k) {
+        if (attrs[k] && !u.searchParams.has(k)) u.searchParams.set(k, attrs[k])
+      })
+    }
+    return u.toString()
+  }
+  // Formularios de la app y formularios, encuestas y calendarios de GoHighLevel.
+  function esFormulario(u) {
+    return (
+      /\/widget\/(form|survey|quiz|bookings?|group)\//.test(u.pathname) ||
+      (u.origin === APP_ORIGIN && /^\/[^/]+\/f\//.test(u.pathname))
+    )
+  }
+  function conGopId(u) {
+    var attrs = currentAttrs()
+    if (!u.searchParams.has('gop_id')) u.searchParams.set('gop_id', anonId())
+    ATTR_KEYS.forEach(function (k) {
+      if (attrs[k] && !u.searchParams.has(k)) u.searchParams.set(k, attrs[k])
+    })
+    return u.toString()
+  }
+  // Dirección con el identificador puesto, o '' si no es un formulario ni una agenda o ya lo lleva.
+  function marcada(href) {
+    var u = new URL(href, window.location.href)
+    var calendly = /(^|\.)calendly\.com$/.test(u.hostname)
+    if (calendly ? u.searchParams.has('salesforce_uuid') : !esFormulario(u) || u.searchParams.has('gop_id')) return ''
+    return calendly ? conCalendly(u) : conGopId(u)
+  }
+
   function onClick(ev) {
     try {
       var a = ev.target && ev.target.closest ? ev.target.closest('a[href]') : null
@@ -259,9 +313,9 @@ export const TRACKER_JS = String.raw`
         for (var k in extra) hash.set(k, extra[k])
         u.hash = hash.toString()
         a.setAttribute('href', u.toString())
-      } else if (/(^|\.)calendly\.com$/.test(u.hostname) && vslId() && !u.searchParams.has('salesforce_uuid')) {
-        u.searchParams.set('salesforce_uuid', vslId())
-        a.setAttribute('href', u.toString())
+      } else {
+        var nueva = marcada(u.toString())
+        if (nueva) a.setAttribute('href', nueva)
       }
       send('cta_click', {
         cta: String(a.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 60),
@@ -293,6 +347,17 @@ export const TRACKER_JS = String.raw`
         var valor = nuevos.join(',')
         if (valor !== actual) els[i].setAttribute('data-tf-hidden', valor)
       }
+      // Agendas y formularios incrustados: se cambia la dirección en cuanto aparecen, antes de que carguen.
+      var marcos = document.querySelectorAll('iframe[src],[data-url*="calendly.com"]')
+      for (var j = 0; j < marcos.length; j++) {
+        var attr = marcos[j].tagName === 'IFRAME' ? 'src' : 'data-url'
+        var original = marcos[j].getAttribute(attr) || ''
+        var destino = /calendly\.com|\/widget\/|\/f\//.test(original) ? marcada(original) : ''
+        if (destino) marcos[j].setAttribute(attr, destino)
+      }
+      // Cualquier formulario de la página con un campo oculto gop_id lo recibe relleno.
+      var campos = document.querySelectorAll('input[name="gop_id"]')
+      for (var c = 0; c < campos.length; c++) if (!campos[c].value) campos[c].value = anonId()
     } catch (e) {
       // Nunca interferir con la página anfitriona.
     }

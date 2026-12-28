@@ -19,6 +19,7 @@ const reg = (extra = {}) => ({
   intentos: 1,
   ...extra,
 })
+const DE_META = { plataforma: 'meta', campana: 'Campaña', en: 0, toque: { en: 0 } }
 const cand = (extra = {}) => ({
   evento: 'venta',
   clave: 'c1',
@@ -102,6 +103,7 @@ const base = (extra = {}) => ({
   ahora: AHORA,
   leerCfg: async () => ({ CONVERSIONES_ACTIVAS: '1' }),
   pruebas: async () => new Set(),
+  duenos: async (_sb, _t, hechos) => new Map(hechos.map((h) => [h.id, DE_META])),
   identidad: async () => ({ ok: true, contacto: { email: 'a@ejemplo.com' }, clics: {}, avisos: [] }),
   ...extra,
 })
@@ -173,17 +175,9 @@ test('barrido: los contactos de prueba nunca se envían', async () => {
 })
 
 test('barrido: si no se puede leer el registro de envíos se detiene (es lo único que no duplica)', async () => {
-  const sb = {
-    from: () => ({
-      select: () => ({
-        eq: () => ({
-          in: () => ({
-            gte: () => ({ order: () => ({ range: async () => ({ data: null, error: { message: 'caída' } }) }) }),
-          }),
-        }),
-      }),
-    }),
-  }
+  const sb = fakeSb()
+  const from = sb.from
+  sb.from = (t) => Object.assign(from(t), { range: async () => ({ data: null, error: { message: 'caída' } }) })
   const llamadas = []
   const r = await ejecutarBarrido({
     ...base(),
@@ -219,5 +213,41 @@ test('barrido: el tope por pasada y la reserva abierta se propagan al despachado
   assert.equal(r.pendientes, 3)
   assert.equal(llamadas.length, 2)
   assert.equal(llamadas[0].reservaAbierta, true)
-  assert.deepEqual(r.sinFuente, ['lead_cualificado', 'oferta'])
+  assert.deepEqual(r.sinFuente, ['oferta'])
+})
+
+test('barrido: cada hecho va solo a la plataforma de su anuncio; sin anuncio, a ninguna', async () => {
+  const llamadas = []
+  const r = await ejecutarBarrido({
+    ...base({
+      duenos: async () =>
+        new Map([
+          ['venta|a', DE_META],
+          ['venta|b', { plataforma: 'google_ads', campana: null, en: 0, toque: { en: 0, gclid: 'clic-del-anuncio' } }],
+          ['venta|c', { plataforma: null, motivo: 'organico' }],
+        ]),
+      identidad: async () => ({ ok: true, contacto: {}, clics: { gclid: 'otro', fbp: 'fb.1.1.1' }, avisos: [] }),
+    }),
+    sb: fakeSb(),
+    leer: async () => ({ candidatos: ['a', 'b', 'c', 'd'].map((clave) => cand({ clave })), huecos: [] }),
+    despachar: async (a) => (llamadas.push(a), { resultados: [] }),
+  })
+  assert.deepEqual(
+    llamadas.map((l) => l.destinos),
+    [['meta'], ['google_ads']]
+  )
+  assert.equal(llamadas[1].entrada.clics.gclid, 'clic-del-anuncio', 'manda el clic del anuncio dueño')
+  assert.deepEqual(r.omitidos, { organico: 1, sin_rastro: 1 })
+})
+
+test('barrido: si no se puede leer de quién es cada persona, no sale nada', async () => {
+  const llamadas = []
+  const r = await ejecutarBarrido({
+    ...base({ duenos: async () => null }),
+    sb: fakeSb(),
+    leer: async () => ({ candidatos: [cand()], huecos: [] }),
+    despachar: async (a) => (llamadas.push(a), { resultados: [] }),
+  })
+  assert.equal(llamadas.length, 0)
+  assert.match(r.huecos.join(' '), /de qué anuncio vino/)
 })

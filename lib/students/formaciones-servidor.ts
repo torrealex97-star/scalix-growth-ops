@@ -101,7 +101,7 @@ export function mapearFormacion(f: FormacionCruda): FormacionApi {
     updated_at: f.updated_at,
     alumno: {
       contacto_id: contacto?.id ?? null,
-      nombre: contacto?.full_name?.trim() || 'Alumno sin nombre',
+      nombre: contacto?.full_name?.trim() || 'Cliente sin nombre',
       email: contacto?.email ?? null,
       producto: producto?.name ?? null,
       venta_estado: venta?.status ?? null,
