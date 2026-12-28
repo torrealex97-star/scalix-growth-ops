@@ -40,6 +40,8 @@ export type FunnelResult = {
 
 export type ComputeInput = {
   family: FunnelFamily
+  /** Pasos configurados por la subcuenta. Si no se pasan, los de la familia (SOP por defecto). */
+  stages?: StageDef[]
   /** Recuento por id de etapa. Las etapas ausentes se tratan como no leídas, no como 0. */
   counts: Record<string, MetricValue>
   inversion?: number | null
@@ -49,11 +51,13 @@ export type ComputeInput = {
 
 export function computeFunnel({
   family,
+  stages: stagesInput,
   counts,
   inversion = null,
   denominadoresCoste = {},
 }: ComputeInput): FunnelResult {
   const def = FUNNEL_DEFS[family]
+  const etapasDef = stagesInput && stagesInput.length > 0 ? stagesInput : def.stages
   const stages: StageResult[] = []
   const failed = new Set<string>()
   const unconfigured = new Set<string>()
@@ -63,7 +67,7 @@ export function computeFunnel({
   let top: { value: number; counts: StageDef['counts'] } | null = null
   let previous: { value: number; counts: StageDef['counts'] } | null = null
 
-  for (const stage of def.stages) {
+  for (const stage of etapasDef) {
     const count = counts[stage.id] ?? {
       value: null,
       status: 'error_fuente' as const,

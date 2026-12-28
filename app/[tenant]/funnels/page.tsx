@@ -34,6 +34,8 @@ type FunnelResponse = FunnelResult & {
   conciliacionVisitas?: Conciliacion | null
   /** Eventos de tracking recibidos en 90 días; null si la familia no usa tracking propio. */
   trackingEventsSeen?: number | null
+  /** Configuración de esta subcuenta que cambia el funnel respecto a los pasos por defecto. */
+  configuracion?: { pasosPersonalizados: boolean; campanas: number; vslVideo: boolean }
 }
 
 // Los cuatro estados se pintan DISTINTO a propósito. Si "sin datos" y "no se pudo leer" se vieran
@@ -46,7 +48,13 @@ const STATUS_STYLES: Record<MetricStatus, { dot: string; text: string }> = {
 }
 
 const num = (n: number) => formatNumber(n)
-const FUENTE: Record<string, string> = { meta: 'Meta', crm: 'CRM', vsl: 'Tu píxel', ga4: 'Google Analytics' }
+const FUENTE: Record<string, string> = {
+  meta: 'Meta',
+  crm: 'CRM',
+  vsl: 'Tu píxel',
+  vsl_app: 'VSL de la app',
+  ga4: 'Google Analytics',
+}
 
 const VERBO: Record<string, string> = { clics: 'hace clic', visitas: 'carga la página' }
 
@@ -144,6 +152,14 @@ export default function FunnelsPage() {
             <Settings2 className="h-4 w-4" /> Mapear eventos
           </Link>
         )}
+        {veMapeo && (
+          <Link
+            href={`/${tenant}/funnels/config`}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-sm text-foreground transition-colors hover:border-brand-500/60"
+          >
+            <Settings2 className="h-4 w-4" /> Configurar funnel
+          </Link>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-2.5">
@@ -184,6 +200,33 @@ export default function FunnelsPage() {
 
       {data && !loading && (
         <>
+          {data.configuracion &&
+            (data.configuracion.pasosPersonalizados ||
+              data.configuracion.campanas > 0 ||
+              data.configuracion.vslVideo) && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-brand-500/30 bg-brand-500/5 p-3 text-sm text-foreground">
+                <Settings2 className="h-4 w-4 shrink-0 text-brand-400" />
+                <span>
+                  <strong className="font-semibold">Funnel configurado para esta subcuenta:</strong>{' '}
+                  {[
+                    data.configuracion.pasosPersonalizados ? 'pasos propios' : null,
+                    data.configuracion.campanas > 0
+                      ? `${data.configuracion.campanas} ${data.configuracion.campanas === 1 ? 'campaña' : 'campañas'}`
+                      : null,
+                    data.configuracion.vslVideo ? 'vídeo VSL concreto' : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                  .
+                </span>
+                <Link
+                  href={`/${tenant}/funnels/config`}
+                  className="ml-auto inline-flex items-center gap-1 text-sm font-medium text-brand-400 hover:underline"
+                >
+                  Ver configuración <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+            )}
           {data.failedSources.length > 0 && (
             <div className="flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/5 p-3 text-sm text-red-400">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -306,6 +349,10 @@ export default function FunnelsPage() {
                       : 'Qué ha hecho cada una desde que entró, aunque haya sido después del periodo.'}
                   </p>
                 </>
+              ) : data.cohorte === null ? (
+                <p className="py-14 text-center text-sm text-muted-foreground">
+                  Sin cohorte de personas: este funnel no incluye pasos del CRM o no se pudieron leer.
+                </p>
               ) : (
                 <p className="py-14 text-center text-sm text-muted-foreground">Nadie ha entrado en este periodo.</p>
               )}
