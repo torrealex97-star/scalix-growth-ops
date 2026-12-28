@@ -293,6 +293,34 @@ export default function KpisCohortePage() {
                           </BarraFila>
                         ))}
                       </ul>
+                      <div className="mt-5 grid grid-cols-2 gap-3 border-t border-border pt-4">
+                        {[
+                          {
+                            k: 'Activos en 48 h',
+                            pct: fila.activacion_48h,
+                            n: fila.activados_48h,
+                            de: fila.con_base_48h,
+                          },
+                          {
+                            k: 'Activos en 7 días',
+                            pct: fila.activacion_7d,
+                            n: fila.activados_7d,
+                            de: fila.con_base_7d,
+                          },
+                        ].map((m) => (
+                          <div key={m.k}>
+                            <p className="text-xs text-muted-foreground">{m.k}</p>
+                            <p
+                              className={`mt-1 text-sm tabular-nums ${m.pct === null ? 'text-muted-foreground' : 'font-semibold'}`}
+                            >
+                              {porcentaje(m.pct) ?? 'Sin datos'}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              {m.pct === null ? 'Sin base suficiente' : `${m.n} de ${m.de}`}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
                       <div className="mt-6 flex items-start gap-3 border-t border-border pt-4 text-sm">
                         <span
                           className="mt-1.5 h-2 w-2 shrink-0 rounded-full"
@@ -372,6 +400,8 @@ export default function KpisCohortePage() {
                     'Cohorte',
                     'Clientes',
                     'Han entrado',
+                    'Activos 48 h',
+                    'Activos 7 días',
                     'Avanzan',
                     'Con resultado',
                     'En riesgo',
@@ -379,7 +409,7 @@ export default function KpisCohortePage() {
                     'Vendido',
                     '',
                   ]}
-                  minimo="min-w-[900px]"
+                  minimo="min-w-[1050px]"
                 >
                   {datos.filas.map((f) => (
                     <FilaFicha
@@ -398,7 +428,30 @@ export default function KpisCohortePage() {
                         />
                       </td>
                       <td className="p-3 tabular-nums">{f.alumnos}</td>
-                      {[f.activacion, f.avance, f.exito, f.riesgo].map((v, i) => (
+                      <td className="p-3 tabular-nums">
+                        {porcentaje(f.activacion) ?? <span className="text-muted-foreground">Sin datos</span>}
+                      </td>
+                      <td
+                        className="p-3 tabular-nums"
+                        title={
+                          f.activacion_48h === null
+                            ? 'Sin base madura de 48 h'
+                            : `${f.activados_48h} de ${f.con_base_48h}`
+                        }
+                      >
+                        {porcentaje(f.activacion_48h) ?? <span className="text-muted-foreground">Sin datos</span>}
+                      </td>
+                      <td
+                        className="p-3 tabular-nums"
+                        title={
+                          f.activacion_7d === null
+                            ? 'Sin base madura de 7 días'
+                            : `${f.activados_7d} de ${f.con_base_7d}`
+                        }
+                      >
+                        {porcentaje(f.activacion_7d) ?? <span className="text-muted-foreground">Sin datos</span>}
+                      </td>
+                      {[f.avance, f.exito, f.riesgo].map((v, i) => (
                         <td key={i} className="p-3 tabular-nums">
                           {porcentaje(v) ?? <span className="text-muted-foreground">Sin datos</span>}
                         </td>
