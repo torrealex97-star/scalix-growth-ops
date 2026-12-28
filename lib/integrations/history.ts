@@ -50,7 +50,7 @@ export const HISTORY_CAPABILITIES: Record<string, HistoryCapability> = {
   ghl: {
     provider: 'ghl',
     brings: 'Citas y los contactos vinculados a ellas.',
-    reach: 'Todo el histórico de calendarios de la subcuenta, reanudando por lotes hasta el final.',
+    reach: 'Todo el histórico de los calendarios elegidos, reanudando por lotes hasta el final.',
     slow: true,
   },
   typeform: {

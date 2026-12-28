@@ -126,7 +126,9 @@ test('el sobre declara fuente, identidad, versión del normalizador y tamaño', 
 test('el sobre se guarda ANTES de tocar contactos o citas', () => {
   const sobre = ruta.indexOf("from('raw_events')")
   const contacto = ruta.indexOf("from('contacts')")
-  const cita = ruta.indexOf("from('appointments')")
+  // Antes del sobre solo se LEE si una cita sin calendario ya es de esta subcuenta; no se escribe nada.
+  assert.doesNotMatch(ruta.slice(0, sobre), /\.(insert|update|upsert|delete)\(/)
+  const cita = ruta.indexOf("from('appointments')", sobre)
   assert.ok(sobre > -1, 'el webhook no escribe capa en bruto')
   assert.ok(contacto > -1 && cita > -1, 'el webhook sigue escribiendo sus proyecciones')
   assert.ok(sobre < contacto, 'el sobre tiene que ir antes de escribir el contacto')

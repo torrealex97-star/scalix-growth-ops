@@ -647,7 +647,7 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
     description: 'CRM: contactos, citas (sustituye Calendly), pipeline y conversaciones.',
     category: 'ventas',
     test: true,
-    required: ['GHL_API_TOKEN', 'GHL_LOCATION_ID', 'GHL_WEBHOOK_SECRET'],
+    required: ['GHL_API_TOKEN', 'GHL_LOCATION_ID', 'GHL_CALENDARIOS', 'GHL_WEBHOOK_SECRET'],
     webhookPath: '/api/{tenant}/evergreen/webhooks/ghl',
     pasos: [
       {
@@ -690,10 +690,17 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
           'a mano.',
       },
       {
+        titulo: 'Escribe los calendarios de esta subcuenta',
+        detalle:
+          'Una cuenta de GHL puede tener calendarios de varios negocios. Guarda el token y el Location ID, pulsa ' +
+          '"Probar conexión" y verás los calendarios que hay. Copia el nombre exacto de los de ESTA subcuenta en el ' +
+          'campo Calendarios, separados por comas, y guarda. Solo entran sus citas; sin ninguno no entra ninguna.',
+      },
+      {
         titulo: 'Comprueba que funciona',
         detalle:
-          'Crea o mueve una cita de prueba en GHL y mira si aparece en Agendas. Si no aparece, lo ' +
-          'más probable es que la contraseña del paso 3 no sea idéntica en los dos sitios.',
+          'Crea o mueve una cita de prueba en GHL y mira si aparece en Agendas. Si no aparece, revisa ' +
+          'que su calendario esté en la lista del paso 6 y que la contraseña del paso 3 sea idéntica en los dos sitios.',
       },
     ],
     fields: [
@@ -712,6 +719,14 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
         secret: false,
         placeholder: 've9EPM428h8vShlRW1KT',
         help: 'Paso 1. Está en la URL de GHL, entre /location/ y la barra siguiente.',
+      },
+      {
+        key: 'GHL_CALENDARIOS',
+        label: 'Calendarios de esta subcuenta',
+        type: 'text',
+        secret: false,
+        placeholder: 'Llamada de venta, Llamada de seguimiento',
+        help: 'Paso 6. Nombre exacto o ID de los calendarios de ESTA subcuenta, separados por comas. Solo se importan sus citas; sin ninguno no entra ninguna. Guarda y pulsa «Probar conexión»: te dice los que hay y cuáles se importan.',
       },
       {
         key: 'GHL_DM_CUENTAS',

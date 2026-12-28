@@ -50,6 +50,7 @@ test('cada credencial obligatoria de GHL está cubierta por algún paso', () => 
     GHL_LOCATION_ID: 'location id',
     GHL_API_TOKEN: 'integraciones privadas',
     GHL_WEBHOOK_SECRET: 'x-ghl-secret',
+    GHL_CALENDARIOS: 'campo calendarios',
   }
   for (const clave of ghl.required) {
     assert.ok(guia.includes(cubierto[clave]), `${clave} no se explica en ningún paso`)

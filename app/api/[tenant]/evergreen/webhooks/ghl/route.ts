@@ -1,3 +1,4 @@
+import { calendarioDeAviso, calendariosPermitidos, CLAVE_CALENDARIOS, decidirAviso } from '@/lib/ghl/calendarios'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { getOrCreateContact, mejorNombre } from '@/lib/contacts/resolve'
@@ -233,6 +234,36 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     fill(payload.full_contact)
     overwrite(payload.customData)
     overwrite(payload.custom_data)
+
+    // ── SOLO LOS CALENDARIOS DE ESTA SUBCUENTA ──────────────────────────────────────────────
+    //
+    // Va ANTES del sobre y del contacto: de una cita de otro negocio no se guarda nada, tampoco el
+    // payload en bruto. Responde 200 porque reintentar no cambiaría el resultado.
+    const idCitaAviso = pick(payload.appointmentId, payload.appointment_id) as string | null
+    const esAvisoDeCita = Boolean(
+      idCitaAviso ||
+      pick(payload.appointmentDate, payload.appointment_date, payload.startTime, payload.start_time) ||
+      mapStatus(pick(payload.status, payload.appointmentStatus, payload.appointment_status)) ||
+      String(req.nextUrl.searchParams.get('event') || payload.event || payload.type || '')
+        .toLowerCase()
+        .startsWith('appointment')
+    )
+    let decision = decidirAviso(payload, esAvisoDeCita, calendariosPermitidos(cfg[CLAVE_CALENDARIOS]))
+    if (decision === 'calendario_desconocido' && idCitaAviso) {
+      // No dice de qué calendario es, pero la cita ya está aquí: es un cambio sobre algo propio.
+      const { data: propia, error: propiaErr } = await sb
+        .from('appointments')
+        .select('id')
+        .eq('external_id', idCitaAviso)
+        .eq('tenant_id', tenantId)
+        .maybeSingle()
+      if (propiaErr) throw new Error(`No se pudo comprobar la agenda: ${propiaErr.message}`)
+      if (propia) decision = 'procesar'
+    }
+    if (decision !== 'procesar') {
+      console.warn(`[ghl-webhook] cita no importada en "${tenant}": ${decision}`)
+      return NextResponse.json({ ok: true, ignorado: true, motivo: decision })
+    }
 
     // ── CAPA EN BRUTO (F1) ──────────────────────────────────────────────────────────────────
     //
@@ -755,7 +786,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       status: status || 'scheduled',
       closer_id: closerId,
       setter_id: setterId,
-      calendar_name: pick(payload.calendarName, payload.calendar_name),
+      calendar_name: calendarioDeAviso(payload).nombre,
+      ghl_calendar_id: calendarioDeAviso(payload).id,
       pipeline_name: pick(payload.pipelineName, payload.pipeline_name),
       pipeline_stage: pick(payload.pipelineStage, payload.pipeline_stage),
       source,

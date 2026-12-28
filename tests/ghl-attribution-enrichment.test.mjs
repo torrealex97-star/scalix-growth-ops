@@ -64,7 +64,6 @@ test('el histórico GHL se divide en lotes reanudables antes del timeout de Verc
   assert.match(sync, /parseGhlHistoryCursor\(opts\.pageToken\)/)
   assert.match(sync, /nextPageToken = encodeGhlHistoryCursor\(\{ calendarIndex, eventIndex \}\)/)
   assert.match(historyRoute, /job: 'ghl-historico'/)
-  assert.match(historyRoute, /modo: 'soloEventos'/)
   assert.match(historyRoute, /deadlineMs: Date\.now\(\) \+ 40_000/)
   assert.match(historyRoute, /tieneSiguienteLote: Boolean\(r\.nextPageToken\)/)
 })

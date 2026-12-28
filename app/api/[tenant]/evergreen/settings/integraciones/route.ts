@@ -1,3 +1,4 @@
+import { calendariosPermitidos, CLAVE_CALENDARIOS, resumenCalendarios } from '@/lib/ghl/calendarios'
 import { diagnosticarGhl, resumenDiagnostico } from '@/lib/ghl/diagnostico'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
@@ -814,7 +815,15 @@ async function probeGroup(group: string, tenantId: string): Promise<ProbeResult>
       if (r.ok) {
         // Solo lecturas: dice qué áreas permite el token (bandeja, publicar en redes…).
         const diag = resumenDiagnostico(await diagnosticarGhl({ token, locationId }))
-        return { ok: true, message: `Subcuenta ${j.location?.name || locationId} conectada. ${diag}` }
+        const rc = await probeFetch(
+          `https://services.leadconnectorhq.com/calendars/?locationId=${encodeURIComponent(locationId)}`,
+          { headers: { Authorization: `Bearer ${token}`, Version: '2021-07-28', Accept: 'application/json' } }
+        )
+        const jc = (await rc.json().catch(() => ({}))) as { calendars?: Record<string, unknown>[] }
+        const calendarios = rc.ok
+          ? resumenCalendarios(jc.calendars ?? [], calendariosPermitidos(cfg[CLAVE_CALENDARIOS]))
+          : 'No se pudieron leer los calendarios.'
+        return { ok: true, message: `Subcuenta ${j.location?.name || locationId} conectada. ${calendarios} ${diag}` }
       }
       return { ok: false, message: j.message || `GoHighLevel respondió ${r.status}.`, code: codeFromStatus(r.status) }
     }
