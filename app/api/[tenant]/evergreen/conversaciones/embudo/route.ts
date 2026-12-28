@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { requireTenant } from '@/lib/auth/requireTenant'
+import { ambitoDe } from '@/lib/conversaciones/asignacion'
 import { ROLES_GESTION } from '@/lib/conversaciones/acciones'
 import { CLAVE_CONFIG_AGENTE, leerConfigAgente } from '@/lib/conversaciones/config'
 import { enlacesDelGuion } from '@/lib/conversaciones/redactor'
@@ -70,8 +71,11 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
   if (canal === 'instagram' || canal === 'tiktok') consulta = consulta.eq('channel', canal)
   const { data: convs, error } = await consulta.limit(TOPE_CONVERSACIONES)
   if (error) return NextResponse.json({ error: 'No se pudieron leer las conversaciones' }, { status: 500 })
-  const conversaciones = (convs ?? []) as FilaConversacionE[]
-  let parcial = conversaciones.length >= TOPE_CONVERSACIONES
+  const leidas = (convs ?? []) as FilaConversacionE[]
+  let parcial = leidas.length >= TOPE_CONVERSACIONES
+  // `de=mias` (inicio de la setter): la persona sale de la sesión, nunca de la dirección.
+  const reparto = q.get('de') === 'mias' ? ambitoDe(leidas, sesion.userId) : null
+  const conversaciones = reparto ? reparto.filas : leidas
 
   const mensajes: FilaMensajeE[] = []
   const origenes: FilaOrigenE[] = []
@@ -194,6 +198,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
   return NextResponse.json({
     periodoDias: dias,
     parcial,
+    ...(reparto ? { ambito: reparto.ambito, sinAsignar: reparto.sinAsignar } : {}),
     sinEnlaceAgenda: listaEnlaces.length === 0 && enlaces === null,
     ...calcularEmbudo(entrada),
     porCanal: calcularPorCanal(entrada),

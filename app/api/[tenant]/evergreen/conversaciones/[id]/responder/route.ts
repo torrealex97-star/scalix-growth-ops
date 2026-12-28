@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { ROLES_GESTION } from '@/lib/conversaciones/acciones'
 import { depsReales } from '@/lib/conversaciones/deps-reales'
+import { esLiderazgo } from '@/lib/conversaciones/asignacion'
 import { enviarComoPersona } from '@/lib/conversaciones/envio'
 import { limitar } from '@/lib/security/rate-limit'
 
@@ -37,5 +38,28 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     { tipo: 'respuesta' }
   )
   if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status })
+  // Quien contesta una que no lleva nadie, la lleva. Liderazgo no: contestar un día no es quedarse la conversación.
+  if (!esLiderazgo(rol)) {
+    const { data: suya, error } = await sb
+      .from('conversations')
+      .update({ assignee_id: sesion.userId })
+      .eq('tenant_id', sesion.tenantId)
+      .eq('id', id)
+      .is('assignee_id', null)
+      .select('id')
+      .maybeSingle()
+    // El mensaje ya salió: un fallo aquí solo se ve en el registro, nunca invita a reenviar.
+    if (error) console.error('[conversaciones] respuesta enviada sin asignar:', error.message)
+    if (suya) {
+      const { error: errEvento } = await sb.from('conversation_events').insert({
+        tenant_id: sesion.tenantId,
+        conversation_id: id,
+        actor_user_id: sesion.userId,
+        kind: 'asignacion',
+        data: { de: null, a: sesion.userId, auto: true },
+      })
+      if (errEvento) console.error('[conversaciones] asignación sin evento de bitácora:', errEvento.message)
+    }
+  }
   return NextResponse.json({ ok: true, messageId: r.messageId })
 }

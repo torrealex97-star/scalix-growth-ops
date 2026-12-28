@@ -17,6 +17,8 @@ import {
   type UsuarioGhl,
 } from '@/lib/ghl/conversaciones'
 import { leerContactoGhl, resolverContactoGhl, type ContactoGhl } from './contacto-ghl'
+import { equipoDeConversaciones } from './equipo'
+import { vincularPorDatoEscrito } from './vinculo'
 import { normalizarMensajeGhl, type MensajeNormalizado } from './ingesta'
 
 const GHL_BASE = 'https://services.leadconnectorhq.com'
@@ -268,7 +270,7 @@ export async function guardarHilo(
     cualificada: boolean
     ahoraMs: number
     /** Setter humano asignado en GHL; `undefined` = no se pudo resolver (no se borra lo que hubiera). */
-    asignado?: { externalId: string | null; nombre: string | null }
+    asignado?: { externalId: string | null; nombre: string | null; usuarioId?: string | null }
     /** Contacto que trae el listado de GHL: se resuelve/crea para no dejar la conversación sin nombre. */
     contacto?: ContactoGhl
   }
@@ -382,6 +384,22 @@ export async function guardarHilo(
       .eq('tenant_id', tenantId)
     if (up.error) throw new Error(`actualizar conversación: ${up.error.message}`)
   }
+  // Persona de la app: solo rellena un hueco. Lo que se asignó a mano no lo cambia una importación.
+  if (extra.asignado?.usuarioId) {
+    const { error: errPersona } = await sb
+      .from('conversations')
+      .update({ assignee_id: extra.asignado.usuarioId })
+      .eq('id', id)
+      .eq('tenant_id', tenantId)
+      .is('assignee_id', null)
+    if (errPersona) console.error('[dm-sync] conversación sin asignar:', errPersona.message)
+  }
+  await vincularPorDatoEscrito(
+    sb,
+    tenantId,
+    id,
+    hilo.mensajes.filter((m) => m.direccion === 'entrante').map((m) => m.texto)
+  )
   return { nueva: !previa, mensajes: hilo.mensajes.length }
 }
 
@@ -468,6 +486,12 @@ export async function sincronizarDmGhl(
   } catch {
     usuarios = new Map<string, UsuarioGhl>()
   }
+  // Usuario de GHL → persona de la app, por correo EXACTO. Sin GHL que lo diga no se consulta nada.
+  const personaPorEmail = new Map<string, string>()
+  if (usuarios.size > 0) {
+    const equipo = await equipoDeConversaciones(sb, tenantId).catch(() => [])
+    for (const m of equipo) if (m.email) personaPorEmail.set(m.email.trim().toLowerCase(), m.id)
+  }
   let paginas = 0
   if (!sinCuentas) {
     await repararContactosSinVincular(
@@ -543,6 +567,8 @@ export async function sincronizarDmGhl(
               asignado: {
                 externalId: setterId,
                 nombre: setterId ? (usuarios.get(setterId)?.name ?? null) : null,
+                usuarioId:
+                  personaPorEmail.get((setterId && usuarios.get(setterId)?.email?.trim().toLowerCase()) || '') ?? null,
               },
               contacto: {
                 ghlContactId: c.contactId ?? null,
