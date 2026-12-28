@@ -6,7 +6,8 @@
 // integración está caída. Por eso cada valor lleva su estado y su procedencia.
 
 export type FunnelSource =
-  | 'vsl' // eventos del player VSL (lib/vsl + tracking)
+  | 'vsl' // eventos del píxel de la landing/VSL (tracking propio)
+  | 'vsl_app' // vídeos VSL de la propia app (vsl_videos / vsl_sessions)
   | 'meta' // campaigns / campaign_daily sincronizados de Meta Ads
   | 'crm' // contacts / appointments / sales de la propia base
   | 'ga4' // Google Analytics 4 (Data API)
