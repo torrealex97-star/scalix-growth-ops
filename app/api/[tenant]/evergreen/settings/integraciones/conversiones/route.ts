@@ -13,6 +13,7 @@ import {
   validarNombrePersonalizado,
 } from '@/lib/conversiones/catalogo'
 import { destinosExtra, estadoConversiones } from '@/lib/conversiones/config'
+import { contarPerfil } from '@/lib/conversiones/perfil'
 import { despacharConversion } from '@/lib/conversiones/despacho'
 import { leerTodas } from '@/lib/supabase/paginate'
 
@@ -33,17 +34,23 @@ const SIETE_DIAS_MS = 7 * 86_400_000
 
 type Cuerpo = { plataforma?: unknown; evento?: unknown; testEventCode?: unknown; nombrePersonalizado?: unknown }
 
-export async function GET(_req: Request, { params }: { params: Promise<{ tenant: string }> }) {
+export async function GET(req: Request, { params }: { params: Promise<{ tenant: string }> }) {
   const { tenant } = await params
   const auth = await requireTenant(tenant)
   if ('error' in auth) return auth.error
   if (!ROLES.includes(auth.role || '')) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
-  const cfg = await getTenantConfig(auth.tenantId)
-
   const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
     auth: { autoRefreshToken: false, persistSession: false },
   })
+  // ?perfil=1 → solo el recuento de quién encaja (30 días). Aparte y a petición: lee respuestas de formulario.
+  if (new URL(req.url).searchParams.get('perfil') === '1') {
+    const perfil = await contarPerfil(sb, auth.tenantId)
+    if (!perfil) return NextResponse.json({ error: 'No se ha podido contar quién encaja' }, { status: 500 })
+    return NextResponse.json({ perfil })
+  }
+
+  const cfg = await getTenantConfig(auth.tenantId)
   const desde = new Date(Date.now() - SIETE_DIAS_MS).toISOString()
   const { data, error } = await leerTodas(() =>
     sb

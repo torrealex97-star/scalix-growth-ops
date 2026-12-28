@@ -9,7 +9,7 @@ export const TIPOS_PEDIDO = {
     etiqueta: 'Captura de un pago',
     ayuda: 'Una captura real del cobro o la transferencia. Tapa nombres y datos bancarios.',
   },
-  testimonio: { etiqueta: 'Testimonio', ayuda: 'Captura de un mensaje o comentario real de una alumna o cliente.' },
+  testimonio: { etiqueta: 'Testimonio', ayuda: 'Captura de un mensaje o comentario real de un cliente.' },
   resultado: { etiqueta: 'Resultado', ayuda: 'Captura de analíticas, ventas o el resultado que se quiere demostrar.' },
   alumna: { etiqueta: 'Foto de una alumna', ayuda: 'Una foto de la alumna (con su permiso).' },
   otro: { etiqueta: 'Otro material real', ayuda: 'La imagen real que pide la historia.' },

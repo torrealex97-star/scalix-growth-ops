@@ -72,12 +72,12 @@ test('carrera webhook: reciente+verificado reintenta; viejo o sin verificación 
 
 // ── Cadena del id real (provider → send* → historial) ────────────────────────
 
-test('provider: los 8 send* capturan data.id y lo exponen como messageId', () => {
+test('provider: los 9 send* capturan data.id y lo exponen como messageId', () => {
   const resend = read('lib/email/resend.ts')
   const sends = (resend.match(/const \{ data, error \} = await resend\.emails\.send\(/g) ?? []).length
-  assert.equal(sends, 8, `cada envío debe capturar data (hay ${sends})`)
+  assert.equal(sends, 9, `cada envío debe capturar data (hay ${sends})`)
   const ids = (resend.match(/return \{ ok: true, messageId: data\?\.id \}/g) ?? []).length
-  assert.equal(ids, 8, `cada envío debe devolver messageId (hay ${ids})`)
+  assert.equal(ids, 9, `cada envío debe devolver messageId (hay ${ids})`)
   assert.match(resend, /Promise<\{ ok: boolean; error\?: string; messageId\?: string \}>/)
 })
 

@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 import { getTenantConfig } from '@/lib/config'
+import { soloCualificados } from '@/lib/conversiones/config'
 import { capiConfig, construirEventoCapi, enviarEventosCapi, type EventoCapiNombre } from '@/lib/meta/capi'
 import { sanitizarFbc, sanitizarFbp } from '@/lib/tracking/meta-click'
 
@@ -43,14 +44,20 @@ type Args = {
 }
 
 export type ResultadoDespacho =
-  | { enviado: false; motivo: 'evento_no_aplica' | 'capi_apagada' | 'sin_event_id' | 'sin_datos_de_contacto' }
+  | {
+      enviado: false
+      motivo: 'evento_no_aplica' | 'capi_apagada' | 'solo_cualificados' | 'sin_event_id' | 'sin_datos_de_contacto'
+    }
   | { enviado: true; ok: boolean; error?: string }
 
 export async function despacharCapi(a: Args): Promise<ResultadoDespacho> {
   const nombre = EVENTOS_CAPI[a.eventName]
   if (!nombre) return { enviado: false, motivo: 'evento_no_aplica' }
-  const conf = capiConfig(await (a.cargarConfig ?? getTenantConfig)(a.tenantId))
+  const cfg = await (a.cargarConfig ?? getTenantConfig)(a.tenantId)
+  const conf = capiConfig(cfg)
   if (!conf) return { enviado: false, motivo: 'capi_apagada' }
+  // En la web aún no se sabe si la persona encaja: con el filtro puesto, de ella avisa el envío diario, ya juzgada.
+  if (soloCualificados(cfg)) return { enviado: false, motivo: 'solo_cualificados' }
   // Sin event_id del navegador no hay forma de deduplicar con el Pixel: mejor no enviar que contar doble.
   if (!a.eventId) return { enviado: false, motivo: 'sin_event_id' }
 

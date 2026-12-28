@@ -69,7 +69,7 @@ test.describe('KPIs por cohorte — conectores y exportación CSV', () => {
     await expect(tarjetas.first()).toBeVisible()
     const etiquetas = tarjetas.locator('h3')
     const ordenInicial = await etiquetas.allInnerTexts()
-    expect(ordenInicial).toHaveLength(5)
+    expect(ordenInicial).toHaveLength(7)
 
     // Cuenta solo los GET del panel: recargar datos tras reordenar sería una regresión.
     let panelGets = 0

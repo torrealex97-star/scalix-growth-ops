@@ -3,8 +3,9 @@ import { ACTIVE_SALE_STATUSES } from '@/lib/analytics'
 import { MONEDA_BASE } from '@/lib/finance/fx'
 import { getTenantConfig } from '@/lib/config'
 import { EVENTOS_INTERNOS_LISTA, idEventoConversion, type EventoInterno, type Plataforma } from './catalogo'
-import { emisorActivo } from './config'
+import { emisorActivo, pasosApagados, soloCualificados } from './config'
 import { resolverIdentidadContacto, type IdentidadContacto } from './contacto'
+import { leerVeredictos, motivoNoEnviar } from './perfil'
 import { despacharConversion, type ResultadoDespacho } from './despacho'
 import type { EntradaConversion, ResultadoDestino, ValorConversion } from './tipos'
 import { leerTodas } from '@/lib/supabase/paginate'
@@ -19,10 +20,11 @@ import { leerTodas } from '@/lib/supabase/paginate'
 //
 // FUENTES (solo las que tienen un dato fiable):
 //   lead         envío del formulario de cualificación (evento canónico con contacto)
+//   lead_cualificado  el mismo envío, si la persona encaja (respuestas guardadas en la ficha: ./perfil.ts)
 //   agenda       cita creada y no cancelada
 //   asistencia   cita con status «show» (marcada por el closer)
 //   venta        PRIMER cobro confirmado de una venta activa; valor = lo cobrado (bruto) en moneda base
-// SIN FUENTE (no se inventa): lead_cualificado (el resultado del formulario no se guarda) y oferta (nadie la marca).
+// SIN FUENTE (no se inventa): oferta (el closer casi nunca la marca; suponerla enviaría avisos falsos).
 
 export const VENTANA_DIAS = 7
 export const MAX_INTENTOS = 5
@@ -139,13 +141,15 @@ export async function leerCandidatos(
   )
   if (leads.error) huecos.push(`lead: ${leads.error.message}`)
   for (const r of leads.data ?? []) {
-    candidatos.push({
-      evento: 'lead',
-      clave: String(r.id),
-      contactId: String(r.contact_id),
-      ocurrioEn: new Date(String(r.occurred_at)),
-      canonicalEventId: String(r.id),
-    })
+    // El mismo hecho puede salir como «lead» o como «lead cualificado»: lo deciden los ajustes, no esta lectura.
+    for (const evento of ['lead', 'lead_cualificado'] as const)
+      candidatos.push({
+        evento,
+        clave: String(r.id),
+        contactId: String(r.contact_id),
+        ocurrioEn: new Date(String(r.occurred_at)),
+        canonicalEventId: String(r.id),
+      })
   }
 
   // agenda y asistencia: citas
@@ -278,6 +282,7 @@ type DepsBarrido = {
   leerCfg?: (tenantId: string) => Promise<Record<string, string>>
   leer?: typeof leerCandidatos
   pruebas?: typeof contactosDePrueba
+  veredictos?: typeof leerVeredictos
   identidad?: (sb: SupabaseClient, tenantId: string, contactId: string) => Promise<IdentidadContacto>
   despachar?: (a: Parameters<typeof despacharConversion>[0]) => Promise<ResultadoDespacho>
   limite?: number
@@ -295,7 +300,7 @@ export async function ejecutarBarrido(d: DepsBarrido): Promise<ResumenBarrido> {
     fallidos: 0,
     omitidos: {},
     huecos: [],
-    sinFuente: ['lead_cualificado', 'oferta'],
+    sinFuente: ['oferta'],
   }
   const cfg = await (d.leerCfg ?? getTenantConfig)(d.tenantId)
   if (!emisorActivo(cfg)) return resumen
@@ -335,7 +340,22 @@ export async function ejecutarBarrido(d: DepsBarrido): Promise<ResumenBarrido> {
     indice.set(k, [...(indice.get(k) ?? []), r])
   }
 
-  const pendientes = candidatos.filter((c) => necesitaEnvio(indice.get(claveRegistro(c.evento, c.clave)) ?? [], c))
+  const sinEnviar = candidatos.filter((c) => necesitaEnvio(indice.get(claveRegistro(c.evento, c.clave)) ?? [], c))
+  // De quién se avisa. Se decide ANTES del límite por pasada: quien no encaja no gasta turno. No se anota en el
+  // registro porque puede cambiar (el closer la marca mañana o se cambia el ajuste).
+  const ajustes = { soloCualificados: soloCualificados(cfg), apagados: new Set(pasosApagados(cfg)) }
+  const veredictos = await (d.veredictos ?? leerVeredictos)(d.sb, d.tenantId, [
+    ...new Set(sinEnviar.filter((c) => c.evento !== 'venta').map((c) => c.contactId)),
+  ])
+  if (!veredictos)
+    resumen.huecos.push('No se pudo leer quién está cualificada: esos avisos esperan a la próxima pasada.')
+  const pendientes = sinEnviar.filter((c) => {
+    const motivo = motivoNoEnviar(c.evento, veredictos?.get(c.contactId) ?? null, ajustes)
+    // El doble aviso lead / lead cualificado es interno: no es una persona que se haya quedado fuera.
+    if (motivo && motivo !== 'solo_cualificados' && motivo !== 'paso_apagado')
+      resumen.omitidos[motivo] = (resumen.omitidos[motivo] ?? 0) + 1
+    return !motivo
+  })
   resumen.pendientes = pendientes.length
   const prueba = await (d.pruebas ?? contactosDePrueba)(d.sb, d.tenantId, [
     ...new Set(pendientes.map((c) => c.contactId)),

@@ -336,6 +336,40 @@ export async function sendStudentSignedEmail(opts: {
   }
 }
 
+// Envía uno de los toques automáticos del cliente (día 1 bienvenida, día 3 mensaje humano,
+// día 7 recordatorio). El asunto y el HTML salen de la plantilla de la subcuenta o del default.
+export async function sendStudentTouchEmail(opts: {
+  mail?: MailEnv
+  to: string
+  studentName: string
+  company: CompanyProfile
+  programName: string
+  hubUrl: string
+  templateKey: 'student_touch_day_1' | 'student_touch_day_3' | 'student_touch_day_7'
+}): Promise<{ ok: boolean; error?: string; messageId?: string }> {
+  if (!resendConfigured(opts.mail)) return { ok: false, error: 'RESEND_API_KEY no configurada' }
+  try {
+    const resend = new Resend(resendKey(opts.mail))
+    const tpl = await resolveTemplate(opts.templateKey, opts.company, {
+      company: opts.company,
+      memberName: opts.studentName,
+      programName: opts.programName,
+      url: opts.hubUrl,
+    })
+    const { data, error } = await resend.emails.send({
+      from: fromAddress(opts.company, opts.mail),
+      ...(opts.mail?.REPLY_TO ? { reply_to: opts.mail.REPLY_TO } : {}),
+      to: opts.to,
+      subject: tpl.subject,
+      html: tpl.html,
+    })
+    if (error) return { ok: false, error: error.message }
+    return { ok: true, messageId: data?.id }
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) }
+  }
+}
+
 // Envía el email del contrato al colaborador. Devuelve {ok, error?}.
 // `to` puede ser el correo de empresa; `cc` recibe una copia (p.ej. el correo
 // personal del colaborador). Se deduplican y se ignoran vacíos.

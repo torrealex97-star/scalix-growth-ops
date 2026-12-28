@@ -5,8 +5,8 @@ export const LABELS: Record<string, string> = {
   recovery: 'Recuperar contraseña',
   contract: 'Contrato para firmar',
   contract_signed: 'Contrato firmado · copia (colaborador)',
-  student_contract: 'Contrato alumno · bienvenida',
-  student_onboarding: 'Onboarding alumno · accesos',
-  student_contract_signed: 'Contrato firmado · copia (alumno)',
+  student_contract: 'Contrato cliente · bienvenida',
+  student_onboarding: 'Onboarding cliente · accesos',
+  student_contract_signed: 'Contrato firmado · copia (cliente)',
   task_assigned: 'Tarea asignada',
 }
