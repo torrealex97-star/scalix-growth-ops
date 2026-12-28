@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
-import { requireTenant } from '@/lib/auth/requireTenant'
+import { requirePantalla } from '@/lib/auth/requirePantalla'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { esc, informeAHtml, type InformeExportable } from '@/lib/launch/informe-html'
 import { guardarInforme, leerGuardado, listarGuardados, type Momento } from '@/lib/launch/informe-guardado'
@@ -19,7 +19,7 @@ const svc = () =>
 // GET ?id=<uuid>&formato=html  → descarga el informe guardado como HTML autocontenido
 export async function GET(req: NextRequest, { params }: { params: Promise<{ tenant: string }> }) {
   const { tenant } = await params
-  const auth = await requireTenant(tenant)
+  const auth = await requirePantalla(tenant, '/lanzamiento')
   if ('error' in auth) return auth.error
   const sp = req.nextUrl.searchParams
   try {
@@ -51,7 +51,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
 // POST { launchId, momento: 'intermedio'|'final' } — solo admin/director.
 export async function POST(req: NextRequest, { params }: { params: Promise<{ tenant: string }> }) {
   const { tenant } = await params
-  const auth = await requireTenant(tenant)
+  const auth = await requirePantalla(tenant, '/lanzamiento')
   if ('error' in auth) return auth.error
   if (!puedeGestionarLanzamiento(auth)) {
     return NextResponse.json({ error: 'Solo admin o director pueden guardar informes' }, { status: 403 })

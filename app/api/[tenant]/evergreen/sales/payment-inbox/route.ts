@@ -42,16 +42,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
       if (error) throw new Error(error.message)
       return NextResponse.json({ resultados: data ?? [] })
     }
-    // The shared list does not broaden the existing registration form's write scope.
-    if (paymentId && session.role === 'setter' && !session.isSuperAdmin)
-      return NextResponse.json(
-        { error: 'Puedes consultar la bandeja. Un administrador o closer debe registrar el cobro.' },
-        { status: 403 }
-      )
-    const rows =
-      paymentId && session.role === 'closer' && !session.isSuperAdmin
-        ? await readPaymentInbox(sb, session.tenantId, session.userId, { soloPago: paymentId })
-        : await readPaymentInbox(sb, session.tenantId, null, paymentId ? { soloPago: paymentId } : {})
+    // El closer recibe solo los pagos de sus contactos: también en la lista, no solo al registrarlos.
+    const closer = session.role === 'closer' && !session.isSuperAdmin ? session.userId : null
+    const rows = await readPaymentInbox(sb, session.tenantId, closer, paymentId ? { soloPago: paymentId } : {})
     if (paymentId) {
       const payment = rows.find((r) => r.payment_id === paymentId)
       if (!payment)

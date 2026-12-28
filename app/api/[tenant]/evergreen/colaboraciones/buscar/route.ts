@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { requirePantalla } from '@/lib/auth/requirePantalla'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { crearBusquedaColaborador, getColabApifyActores, reconciliarBusquedasColab } from '@/lib/colaboraciones/apify'
@@ -19,9 +20,12 @@ import { patronContiene } from '@/lib/search/like'
 export const runtime = 'nodejs'
 export const maxDuration = 60
 
+const PANTALLA = '/marketing/afiliados/buscar'
 // El setter capta colaboradoras: busca, añade prospectos y los mueve por el pipeline. Dar de alta a una colaboradora
 // (crear su cuenta y fijar su % de comisión) sigue siendo cosa de dirección: ver `colaboradores` (admin/director).
 const ROLES_PERMITIDOS = ['admin', 'director', 'manager', 'marketing', 'setter']
+// Las cuentas de Apify gastan dinero: su titular y su consumo son de quien las administra, no de quien capta.
+const ADMINISTRAN_APIFY = ['admin', 'director', 'manager', 'marketing']
 
 const COLUMNAS_PROSPECTO =
   'id, job_id, plataforma, tipo, nombre, handle, url_perfil, email, telefono, seguidores, nicho, pais, ciudad, bio, estado, email_origen, fecha_contacto, notas, canal_contacto, respondido_at, reunion_at, alta_at, descartado_at, motivo_descarte, crm_contact_id, colaborador_id, metadata_json, created_at, updated_at'
@@ -58,10 +62,13 @@ function svc(): SupabaseClient {
 async function requireRole(tenantSlug: string) {
   const t = await requireTenant(tenantSlug)
   if ('error' in t) return { error: t.error }
-  if (!t.role || !ROLES_PERMITIDOS.includes(t.role)) {
+  // La setter pasa por la pantalla: si se le ha quitado en Usuarios, tampoco puede llamar aquí.
+  if (t.role && t.role !== 'setter' && ROLES_PERMITIDOS.includes(t.role)) return t
+  // La colaboradora tiene el prefijo entero de su sección, pero el buscador de prospección no es suyo.
+  if (!t.role || t.role === 'affiliate') {
     return { error: NextResponse.json({ error: 'No autorizado' }, { status: 403 }) }
   }
-  return t
+  return requirePantalla(tenantSlug, PANTALLA)
 }
 
 function textoOpcional(v: unknown, max: number): string | null | undefined {
@@ -162,7 +169,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
   return NextResponse.json({
     configurado,
     hayCuentasApify: cuentasApify.length > 0,
-    cuentasApify,
+    // Titular y consumo de cada cuenta: solo para quien las administra.
+    cuentasApify: auth.role && ADMINISTRAN_APIFY.includes(auth.role) ? cuentasApify : [],
     prospects: prospectsRes.data || [],
     metricas: filas,
     conteos,

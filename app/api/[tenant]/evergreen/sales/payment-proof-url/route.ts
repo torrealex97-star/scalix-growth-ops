@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { requireTenant } from '@/lib/auth/requireTenant'
-import { puedeAccederAFila } from '@/lib/auth/acceso-por-propiedad'
+import { puedeAccederAFila, ROLES_SOLO_LO_SUYO } from '@/lib/auth/acceso-por-propiedad'
+import { esVentaAjena } from '@/lib/collaborators/scope'
 
 export const runtime = 'nodejs'
 
@@ -26,15 +27,18 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
 
     const { data: sale, error } = await sb
       .from('sales')
-      .select('payment_proof_path, payment_proof_url, setter_id, closer_id')
+      .select('payment_proof_path, payment_proof_url, contact_id, setter_id, closer_id')
       .eq('id', saleId)
       .eq('tenant_id', t.tenantId)
       .maybeSingle()
     if (error || !sale) return NextResponse.json({ error: 'Venta no encontrada' }, { status: 404 })
-    // El service-role salta `sales_select_scope`: se repite aquí (liderazgo, visibilidad de equipo, o ser setter/closer de la venta).
+    // El service-role salta `sales_select_scope`: se repite aquí (liderazgo, visibilidad de equipo o que la venta sea suya).
     const { data: urow } = await sb.from('users').select('data_scope').eq('id', t.userId).maybeSingle()
     const dataScope = (urow as { data_scope?: string | null } | null)?.data_scope ?? null
-    if (!puedeAccederAFila({ userId: t.userId, role: t.role, isSuperAdmin: t.isSuperAdmin, dataScope }, sale)) {
+    const puede = ROLES_SOLO_LO_SUYO.includes(t.role ?? '')
+      ? !(await esVentaAjena(sb, t, sale))
+      : puedeAccederAFila({ userId: t.userId, role: t.role, isSuperAdmin: t.isSuperAdmin, dataScope }, sale)
+    if (!puede) {
       return NextResponse.json({ error: 'Venta no encontrada' }, { status: 404 })
     }
 

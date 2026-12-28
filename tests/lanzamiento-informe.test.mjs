@@ -214,7 +214,7 @@ test('informe: cuenta personas, no cita cancelada, y una reserva abierta NO es v
 
 test('la ruta del informe exige sesión de la subcuenta y devuelve solo agregados', () => {
   const api = readFileSync('app/api/[tenant]/evergreen/lanzamiento/informe/route.ts', 'utf8')
-  assert.match(api, /requireTenant/)
+  assert.match(api, /requirePantalla\(tenant, '\/lanzamiento'\)/)
   const datos = readFileSync('lib/launch/informe-datos.ts', 'utf8')
   assert.doesNotMatch(datos, /full_name|email|phone/, 'sin datos personales en el informe')
   // El cruce con ventas (y su regla D8) es el compartido con el panel: una sola implementación.

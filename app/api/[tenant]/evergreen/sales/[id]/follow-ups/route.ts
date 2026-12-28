@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient as createServiceClient } from '@supabase/supabase-js'
 import { PERMISSIONS, type AppRole } from '@/lib/auth/permissions'
+import { esVentaAjena } from '@/lib/collaborators/scope'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { pareceRevision, textoRevision } from '@/lib/payments/revision-cobro'
 
@@ -25,12 +26,13 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ ten
     const sb = serviceClient()
     const { data: sale, error: saleErr } = await sb
       .from('sales')
-      .select('id')
+      .select('id, contact_id, setter_id, closer_id')
       .eq('id', saleId)
       .eq('tenant_id', t.tenantId)
       .maybeSingle()
     if (saleErr) return NextResponse.json({ error: `No se pudo leer la venta: ${saleErr.message}` }, { status: 500 })
-    if (!sale) return NextResponse.json({ error: 'Venta no encontrada' }, { status: 404 })
+    if (!sale || (await esVentaAjena(sb, t, sale)))
+      return NextResponse.json({ error: 'Venta no encontrada' }, { status: 404 })
 
     const { data, error } = await sb
       .from('payment_follow_ups')

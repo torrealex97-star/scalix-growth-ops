@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
+import { isLeadership, type AppRole } from '@/lib/auth/permissions'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { fetchAllRows, leerTodas } from '@/lib/supabase/paginate'
 import { getTenantConfigWithFallback } from '@/lib/config'
@@ -43,6 +44,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
   const { tenant } = await params
   const auth = await requireTenant(tenant)
   if ('error' in auth) return auth.error
+  // Cifras de toda la empresa: solo las pinta el inicio de dirección.
+  if (!auth.isSuperAdmin && !isLeadership(auth.role as AppRole)) {
+    return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
+  }
 
   const qs = req.nextUrl.searchParams
   const hoy = businessToday()

@@ -12,7 +12,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState, useRef, type React
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
-import { resolverScopeColaborador, contactIdsDeScope } from '@/lib/collaborators/scope'
+import { filtroDeLoMio } from '@/lib/collaborators/scope'
 import {
   Columns3,
   UserPlus,
@@ -105,6 +105,7 @@ type CustomFieldDefLite = {
   field_type: 'text' | 'number' | 'date' | 'boolean'
 }
 
+type FilaDeEquipo = { contact_id: string | null; setter_id: string | null; closer_id: string | null }
 type ApptLite = { contact_id: string | null; appointment_datetime: string | null; created_at: string; status: string }
 
 // ── Constantes ───────────────────────────────────────────────────────────────
@@ -385,14 +386,9 @@ export function ContactsAllView() {
   const load = useCallback(async () => {
     const supabase = createClient()
 
-    // SCOPE DE COLABORADOR (capa de datos, no de UI): si el usuario tiene perfil
-    // de colaborador activo, sus queries nacen acotadas a SUS contactos y no hay
-    // selector "todos" que quitar. Para el resto de roles es un no-op.
-    const scope = sesion ? await resolverScopeColaborador(supabase, sesion.userId, tenantId) : { tipo: 'none' as const }
-    const contactIds = await contactIdsDeScope(supabase, tenantId, scope)
+    // Setter, closer y colaboradora: solo sus leads, aunque su usuario tenga visibilidad de equipo.
+    const { esMia, atribuidos, recorta } = await filtroDeLoMio(supabase, tenantId, sesion)
 
-    // Queries con scope aplicado: para colaboradores, el filtro por SUS contactos
-    // va dentro de la propia query (más el backstop RLS); para el resto, sin cambio.
     // Paginadas: la base de datos corta en 1.000 filas sin avisar y faltaban contactos en la lista y al buscar.
     const contactsQuery = fetchAllRows<ContactRow>(() => {
       const q = supabase
@@ -410,24 +406,29 @@ export function ContactsAllView() {
         )
         .eq('tenant_id', tenantId)
         .is('merged_into', null)
-      return (contactIds ? q.in('id', contactIds) : q)
-        .order('created_at', { ascending: false })
-        .order('id') as unknown as RangeQuery<ContactRow>
+      return q.order('created_at', { ascending: false }).order('id') as unknown as RangeQuery<ContactRow>
     })
 
     const apptsQuery = fetchAllRows<ApptLite>(() => {
       const q = supabase
         .from('appointments')
-        .select('contact_id, appointment_datetime, created_at, status')
+        .select('contact_id, appointment_datetime, created_at, status, setter_id, closer_id, cold_caller_id')
         .eq('tenant_id', tenantId)
-      return (contactIds ? q.in('contact_id', contactIds) : q).order('id') as unknown as RangeQuery<ApptLite>
+      return q.order('id') as unknown as RangeQuery<ApptLite>
     })
+
+    // Un contacto también es suyo si le vendió sin pasar por una cita.
+    const ventasQuery = recorta
+      ? fetchAllRows<FilaDeEquipo>(() =>
+          supabase.from('sales').select('contact_id, setter_id, closer_id').eq('tenant_id', tenantId).order('id')
+        )
+      : null
 
     const hechosQuery = fetch(`/api/${tenant}/evergreen/contacts/estados`)
       .then(async (res) => (res.ok ? ((await res.json()) as { hechos: Record<string, EstadoReal> }).hechos : null))
       .catch(() => null)
 
-    const [contactsRes, apptRes, defsRes, hechosRes] = await Promise.all([
+    const [contactsRes, apptRes, defsRes, hechosRes, ventasRes] = await Promise.all([
       contactsQuery,
       apptsQuery,
       supabase
@@ -436,6 +437,7 @@ export function ContactsAllView() {
         .eq('tenant_id', tenantId)
         .order('sort_order', { ascending: true }),
       hechosQuery,
+      ventasQuery,
     ])
     if (!defsRes.error) setCustomDefs((defsRes.data as CustomFieldDefLite[]) ?? [])
 
@@ -443,11 +445,16 @@ export function ContactsAllView() {
     if (apptRes.error) toast.error('Error al cargar agendas', { description: apptRes.error })
     if (hechosRes) setHechos(hechosRes)
     else toast.error('No se pudo calcular el estado real', { description: 'Se muestra el último estado guardado.' })
+    const misCitas = apptRes.rows.filter(esMia)
+    const mios = new Set([
+      ...(atribuidos ?? []),
+      ...[...misCitas, ...(ventasRes?.rows ?? []).filter(esMia)].map((f) => f.contact_id),
+    ])
     const sorted = contactsRes.rows
-      .slice()
+      .filter((c) => !recorta || mios.has(c.id))
       .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
     setLeads(sorted)
-    setAppts(apptRes.rows)
+    setAppts(misCitas)
     setLoading(false)
   }, [tenant, tenantId, sesion])
 

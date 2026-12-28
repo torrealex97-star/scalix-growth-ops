@@ -52,13 +52,14 @@ test('el tenant sale de los params y nunca del body', () => {
 
 // Escribir una transcripción en una cita es una decisión sobre datos: mismo criterio que la política
 // de escritura de la tabla. Leer la cola sí es para todo el equipo.
-test('solo admin o dirección pueden resolver; leer es de todo el equipo', () => {
+test('solo admin o dirección pueden resolver; leer, quien no está limitado a sus propios leads', () => {
   const route = sinComentarios(read(ROUTE))
   const post = route.slice(route.indexOf('export async function POST'))
   assert.match(post, /role !== 'admin' && session\.role !== 'director'/, 'el POST no comprueba el rol')
   assert.match(post, /status: 403/)
   const get = route.slice(route.indexOf('export async function GET'), route.indexOf('export async function POST'))
-  assert.doesNotMatch(get, /status: 403/, 'el GET no debería exigir rol de admin')
+  assert.match(get, /ROLES_SOLO_LO_SUYO\.includes\(session\.role/, 'una llamada sin dueño no es de setter ni closer')
+  assert.doesNotMatch(get.slice(0, get.indexOf('const sb')), /'admin'|'director'/, 'el GET no exige ser admin')
 })
 
 // Supabase no da error cuando un UPDATE afecta a 0 filas: sin .select() daríamos por escrito lo que

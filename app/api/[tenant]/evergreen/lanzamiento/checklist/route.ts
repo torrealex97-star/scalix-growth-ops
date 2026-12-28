@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
-import { requireTenant } from '@/lib/auth/requireTenant'
+import { requirePantalla } from '@/lib/auth/requirePantalla'
 import { listarMarcados, marcarItem } from '@/lib/launch/checklist'
 import { puedeGestionarLanzamiento } from '@/lib/launch/permisos'
 
@@ -16,7 +16,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 // GET ?launch=<uuid> → claves marcadas del checklist de ese lanzamiento.
 export async function GET(req: NextRequest, { params }: { params: Promise<{ tenant: string }> }) {
   const { tenant } = await params
-  const auth = await requireTenant(tenant)
+  const auth = await requirePantalla(tenant, '/lanzamiento')
   if ('error' in auth) return auth.error
   const launch = req.nextUrl.searchParams.get('launch') ?? ''
   if (!UUID.test(launch)) return NextResponse.json({ error: 'Falta el lanzamiento' }, { status: 400 })
@@ -33,7 +33,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
 // POST { launchId, key, hecho } — solo admin/director.
 export async function POST(req: NextRequest, { params }: { params: Promise<{ tenant: string }> }) {
   const { tenant } = await params
-  const auth = await requireTenant(tenant)
+  const auth = await requirePantalla(tenant, '/lanzamiento')
   if ('error' in auth) return auth.error
   if (!puedeGestionarLanzamiento(auth)) {
     return NextResponse.json({ error: 'Solo admin o director pueden marcar el checklist' }, { status: 403 })

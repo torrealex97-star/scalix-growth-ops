@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
+import { isLeadership, type AppRole } from '@/lib/auth/permissions'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { fetchAllRows } from '@/lib/supabase/paginate'
 import { calidadTracking, rutaDe, type AgendaTracking, type SesionWeb } from '@/lib/data-health/calidad-tracking'
@@ -35,6 +36,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
   const { tenant } = await params
   const t = await requireTenant(tenant)
   if ('error' in t) return t.error
+  // Cifras de toda la empresa: solo las pinta el inicio de dirección.
+  if (!t.isSuperAdmin && !isLeadership(t.role as AppRole)) {
+    return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
+  }
 
   const dias = Math.min(Math.max(Number(new URL(req.url).searchParams.get('days')) || 30, 1), MAX_DIAS)
   const ahora = new Date()

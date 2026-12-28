@@ -109,6 +109,19 @@ del embudo, no la asistencia del equipo.
   semana como mínimo a partir de 8 días.
 - Un día sin actividad es 0. Una tasa sin base es un hueco, no un 0 %. Lo que aún no ha pasado no se pinta, salvo agendas.
 
+## 5 quinquies. Inicio de la setter
+
+- **Agendas:** las suyas (`setter_id`) por fecha de la llamada, una por persona y hora. La reprogramada cuenta en su nueva
+  fecha. **Cierres:** sus ventas por fecha de venta (`cuentaComoVenta`); pueden venir de una agenda anterior al periodo.
+- **Cash Collected:** `canonicalCash` sobre los cobros y pagos de sus ventas, con devoluciones restadas. En la lista, lo
+  cobrado de esa venta hasta hoy. **% de cierre:** cierres entre asistencias; con más cierres que asistencias, sin dato.
+- **Comisión:** por fecha en que se generó, como en Comisiones. Anuladas fuera, negativas restan, D9 en lectura.
+- **Comisión futura:** cuotas por cobrar de las ventas del periodo; las vencidas suman, pero sin mes. El mes es el
+  de PAGO (el siguiente a la cuota), igual que en Comisiones.
+- **Comisiones, cliente a cliente:** `detallePersonal`; cada mes suma lo mismo que «Mes a mes».
+- **Conversaciones:** todas las de la subcuenta, no se asignan por persona. Apertura: el primer mensaje es nuestro. «Con
+  enlace» reconoce los del guion, los personales (`utm_term`) y Calendly; sin guion y sin ninguno, «Sin dato».
+
 ## 6. CAC de medios y facturación por cliente — Unit Economics
 
 - **Clientes**: **contactos únicos** (`contact_id` distinto) con al menos una

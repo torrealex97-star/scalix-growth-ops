@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
-import { requireTenant } from '@/lib/auth/requireTenant'
+import { requirePantalla } from '@/lib/auth/requirePantalla'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { leerInforme } from '@/lib/launch/informe-datos'
 
@@ -12,7 +12,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 // GET ?launch=<uuid> → informe DATA + ACCIONES del lanzamiento (solo agregados, sin PII).
 export async function GET(req: NextRequest, { params }: { params: Promise<{ tenant: string }> }) {
   const { tenant } = await params
-  const auth = await requireTenant(tenant)
+  const auth = await requirePantalla(tenant, '/lanzamiento')
   if ('error' in auth) return auth.error
   const launch = req.nextUrl.searchParams.get('launch') ?? ''
   if (!UUID.test(launch)) return NextResponse.json({ error: 'Falta el lanzamiento' }, { status: 400 })

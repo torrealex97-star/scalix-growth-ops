@@ -425,9 +425,9 @@ Todo en el JSONB `ai_analysis` (sin DDL). Detalle, decisiones, verificación y c
 - **Arreglo operativo:** el setter manda siempre su enlace con `utm_term`. Las atrasadas se asignan en Agendas con el
   filtro «Sin setter asignado» + casillas + barra «Asignar a setter» (`reassign-setter` acepta `appointmentIds`, máx. 100).
   Reasignar setter cambia la atribución de comisiones: solo liderazgo.
-- **El dashboard del setter es solo suyo** (`vistaPropia` en `app/[tenant]/dashboard/page.tsx`): «Mi día», «Mis agendas»
-  (`components/dashboard/MisAgendas.tsx`, lógica en `lib/dashboard/mis-agendas.ts`), su comisión y su retribución. Sin
-  resumen financiero, objetivos de empresa, ranking, «Agendas por persona» ni atribución global.
+- **El dashboard del setter es solo suyo**: `components/dashboard/InicioSetter.tsx`, lógica en `lib/dashboard/setter.ts`
+  (conversaciones, agendas con filtro «En seguimiento», dinero y comisión). `MisAgendas.tsx` y `vistaPropia` son la
+  versión anterior: solo salen a un superadministrador cuyo puesto en la subcuenta sea setter.
 - **Setter y captación de colaboradoras:** accede solo a `/marketing/afiliados/buscar` (búsqueda + pipeline de
   prospectos). No ve Gestión ni Campañas (llevan ganancias y comisiones) y la API `colaboraciones/buscar` le niega
   pasar a «ganado» o vincular colaboradora: el alta y el % de comisión son de dirección.

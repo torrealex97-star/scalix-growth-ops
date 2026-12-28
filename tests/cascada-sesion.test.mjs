@@ -57,11 +57,10 @@ test('agendas ya no encadena getUser + users antes de pedir las agendas', () => 
   // El Promise.all de UN solo elemento no paralelizaba nada; ya no está.
   assert.doesNotMatch(codigo, /Promise\.all\(\[supabase\.auth\.getUser\(\)\]\)/)
   assert.match(codigo, /const sesion = useSesion\(\)/)
-  // El filtro por rol sigue aplicándose: quitarlo habría convertido una mejora de rendimiento en una
-  // fuga de agendas de otros closers.
-  assert.match(codigo, /if \(userId && role && !isLeadership\(role as AppRole\) && scope !== 'team'\)/)
-  assert.match(codigo, /query = query\.eq\('closer_id', userId\)/)
-  assert.match(codigo, /query = query\.eq\('setter_id', userId\)/)
+  // El recorte por persona sigue aplicándose: sin él, un closer vería las agendas de otros closers.
+  // Qué es «suyo» lo prueba `esAjena` en panel-setter.test.mjs.
+  assert.match(codigo, /const \{ esMia \} = await filtroDeLoMio\(supabase, tenantId, sesion\)/)
+  assert.match(codigo, /rows\.push\(\.\.\.batch\.filter\(esMia\)\)/)
 })
 
 // El scoping por data_scope es una regla de acceso, no una preferencia: si se perdiera al refactorizar,

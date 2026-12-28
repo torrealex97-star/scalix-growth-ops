@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { resolverScopeColaborador } from '@/lib/collaborators/scope'
 import { useSesion, useTenant, useTenantId } from '@/lib/tenant-context'
+import { usePestanas } from '@/lib/hooks/usePestanas'
 import { RouteTabs, type RouteTab } from '@/components/os/RouteTabs'
 
 const TABS: RouteTab[] = [
@@ -22,7 +23,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
   const relPathname = pathname.replace(new RegExp(`^/${tenant}`), '') || '/'
   const tenantId = useTenantId()
   const sesion = useSesion()
-  // La colaboradora y el setter trabajan solo con lo atribuido a ellos: la cola de llamadas sin atribuir es de dirección.
+  // La colaboradora, el setter y el closer trabajan solo con lo atribuido a ellos: la cola de llamadas sin atribuir es de dirección.
   const [esColab, setEsColab] = useState(false)
   useEffect(() => {
     if (!sesion) return
@@ -34,17 +35,21 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
       vivo = false
     }
   }, [sesion, tenantId])
-  const sinAtribuirOculta = esColab || sesion?.rol === 'setter'
-  const tabs = TABS.filter((t) => !(sinAtribuirOculta && t.href === '/crm/fathom-revision')).map((t) => ({
-    ...t,
-    href: `/${tenant}${t.href}`,
-  }))
+  const sinAtribuirOculta = esColab || sesion?.rol === 'setter' || sesion?.rol === 'closer'
+  const tabs = usePestanas(TABS)
+    .filter((t) => !(sinAtribuirOculta && t.href === '/crm/fathom-revision'))
+    .map((t) => ({
+      ...t,
+      href: `/${tenant}${t.href}`,
+    }))
 
   return (
     <div className="p-6 space-y-6">
-      <div className="max-w-full overflow-x-auto pb-1">
-        <RouteTabs tabs={tabs} relPathname={relPathname} />
-      </div>
+      {tabs.length > 0 && (
+        <div className="max-w-full overflow-x-auto pb-1">
+          <RouteTabs tabs={tabs} relPathname={relPathname} />
+        </div>
+      )}
       {children}
     </div>
   )
