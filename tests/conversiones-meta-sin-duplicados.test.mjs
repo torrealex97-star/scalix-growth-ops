@@ -102,8 +102,20 @@ function fakeSb() {
 
 async function correrBarrido(sb) {
   const candidatos = [
-    { evento: 'lead', clave: 'c1', contactId: 'c1', ocurrioEn: new Date('2026-12-21T09:00:00Z'), canonicalEventId: 'ev1' },
-    { evento: 'lead', clave: 'c2', contactId: 'c2', ocurrioEn: new Date('2026-12-21T08:30:00Z'), canonicalEventId: null },
+    {
+      evento: 'lead',
+      clave: 'c1',
+      contactId: 'c1',
+      ocurrioEn: new Date('2026-12-21T09:00:00Z'),
+      canonicalEventId: 'ev1',
+    },
+    {
+      evento: 'lead',
+      clave: 'c2',
+      contactId: 'c2',
+      ocurrioEn: new Date('2026-12-21T08:30:00Z'),
+      canonicalEventId: null,
+    },
     // El Schedule sale de la cita del CRM, no de un clic del navegador.
     {
       evento: 'agenda',
@@ -119,7 +131,11 @@ async function correrBarrido(sb) {
     leerCfg: async () => CFG,
     leer: async () => ({ candidatos, huecos: [] }),
     pruebas: async () => new Set(),
-    veredictos: async () => new Map([['c1', true], ['c2', true]]),
+    veredictos: async () =>
+      new Map([
+        ['c1', true],
+        ['c2', true],
+      ]),
     duenos: async (_sb, _t, hechos) =>
       new Map(hechos.map((h) => [h.id, { plataforma: 'meta', campana: null, en: 0, toque: { en: 0 } }])),
     identidad: async (_sb, _t, contactId) => ({

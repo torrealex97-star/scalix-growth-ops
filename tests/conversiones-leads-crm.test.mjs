@@ -2,24 +2,21 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { leerCandidatos } from '../lib/conversiones/barrido.ts'
 
-const baseDe = (tablas, errores = {}) => (t) => ({
-  from(tabla) {
-    const r = { data: tablas[tabla] ?? [], error: errores[tabla] ?? null }
-    const q = new Proxy(
-      {},
-      {
-        get: (_, k) =>
-          k === 'then'
-            ? (ok) => ok(r)
-            : k === 'range'
-              ? async () => r
-              : () => q,
-      }
-    )
-    t.push(tabla)
-    return q
-  },
-})
+const baseDe =
+  (tablas, errores = {}) =>
+  (t) => ({
+    from(tabla) {
+      const r = { data: tablas[tabla] ?? [], error: errores[tabla] ?? null }
+      const q = new Proxy(
+        {},
+        {
+          get: (_, k) => (k === 'then' ? (ok) => ok(r) : k === 'range' ? async () => r : () => q),
+        }
+      )
+      t.push(tabla)
+      return q
+    },
+  })
 
 test('leerCandidatos: cada contacto cuenta una vez como lead, con su primer formulario si existe o con el contacto si viene de otra fuente', async () => {
   const eventos = [
