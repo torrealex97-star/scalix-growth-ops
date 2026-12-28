@@ -793,7 +793,7 @@ function VentasMetricasCompleta() {
           customTo={customTo}
           onCustomFromChange={setCustomFrom}
           onCustomToChange={setCustomTo}
-          members={people}
+          members={soloLoSuyo ? undefined : people}
           member={personId}
           onMemberChange={setPersonId}
           hasActiveFilters={periodPreset !== DEFAULT_PERIOD || personId !== 'all'}
