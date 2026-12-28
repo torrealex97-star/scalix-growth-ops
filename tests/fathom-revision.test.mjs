@@ -14,6 +14,9 @@ const ROUTE = 'app/api/[tenant]/evergreen/fathom-revision/route.ts'
 const PAGE = 'app/[tenant]/crm/fathom-revision/page.tsx'
 const LAYOUT = 'app/[tenant]/crm/fathom-revision/layout.tsx'
 const GUARD = 'lib/auth/fathom-revision.ts'
+const MIGRACION_RLS = 'supabase/migrations/20261228130000_fathom_review_select_solo_direccion.sql'
+const sinComentariosSql = (src) => src.replace(/--[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '')
+const sentencia = (sql, inicio) => sql.match(new RegExp(`${inicio}[\\s\\S]*?\\);`, 'i'))?.[0] ?? ''
 
 // La cola existe precisamente porque el matcher se NIEGA a elegir cuando hay empate. Si la ruta que
 // la resuelve eligiera sola (el primer candidato, el más cercano, el último…) volveríamos al fallo
@@ -85,6 +88,42 @@ test('setter y colaboradora quedan fuera de la página y de la API', () => {
     /if \(acceso !== 'permitido'\)[\s\S]{0,120}redirect\(`\/\$\{tenant\}\/crm\/agendas`\)/,
     'el layout no redirige cuando se deniega el acceso'
   )
+})
+
+// La API bloquea la lectura, pero la tabla seguía siendo legible por PostgREST con la sesión del
+// usuario: la policy antigua permitía SELECT a cualquier miembro del tenant. La nueva deja solo a
+// admin, dirección y superadmin, con el rol acotado a la subcuenta.
+test('RLS: fathom_match_review solo la leen admin, dirección y superadmin', () => {
+  const sql = sinComentariosSql(read(MIGRACION_RLS))
+  assert.match(
+    sql,
+    /DROP POLICY IF EXISTS fathom_review_select_team ON public\.fathom_match_review/i,
+    'no se retira la policy de lectura anterior'
+  )
+  const select = sentencia(sql, 'CREATE POLICY fathom_review_select_team')
+  assert.ok(select, 'falta la nueva policy de lectura')
+  assert.match(select, /ON public\.fathom_match_review\s+FOR SELECT TO authenticated/i)
+  assert.match(select, /rol_en_tenant\(tenant_id\) IN \('admin', 'director'\)/, 'no se limita por rol efectivo')
+  assert.match(select, /is_super_admin\(\)/, 'no se permite al superadmin')
+  assert.match(select, /tenant_id IN \(SELECT public\.auth_tenant_ids\(\)\)/, 'no se acota por subcuenta')
+  assert.doesNotMatch(select, /get_my_role\(\)\s+IS NOT NULL/i, 'la policy vuelve a aceptar a cualquier miembro')
+  assert.doesNotMatch(select, /is_admin_or_director\(\)/i, 'la policy usa el rol global sin acotar')
+
+  // La policy FOR ALL de escritura también concedía SELECT; queda acotada igual.
+  const admin = sentencia(sql, 'CREATE POLICY fathom_review_admin_write')
+  assert.ok(admin, 'falta la policy de escritura')
+  assert.match(admin, /FOR ALL TO authenticated/i)
+  assert.match(
+    admin,
+    /rol_en_tenant\(tenant_id\) IN \('admin', 'director'\)/,
+    'la escritura no se acota por rol efectivo'
+  )
+  assert.match(admin, /WITH CHECK[\s\S]*rol_en_tenant\(tenant_id\) IN \('admin', 'director'\)/)
+  assert.doesNotMatch(admin, /is_admin_or_director\(\)/i, 'la escritura usa el rol global sin acotar')
+
+  // Setter y colaboradora no aparecen como roles permitidos, y el aislamiento por subcuenta se queda.
+  assert.doesNotMatch(sql, /'setter'|'affiliate'|'manager'/)
+  assert.doesNotMatch(sql, /DROP POLICY IF EXISTS fathom_review_tenant_isolation/i)
 })
 
 // Supabase no da error cuando un UPDATE afecta a 0 filas: sin .select() daríamos por escrito lo que
