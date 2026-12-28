@@ -16,7 +16,7 @@
 --
 -- Si ya hubiera filas cruzadas, la migración se detiene sin cambiar nada.
 --
--- Estado: PENDIENTE de aplicar en producción. Marcha atrás:
+-- Estado: APLICADA en producción el 28-dic-2026 (versión registrada: 20261228121918). Marcha atrás:
 --   DO $$ DECLARE r record; BEGIN
 --     FOR r IN SELECT tgname, tgrelid::regclass AS t FROM pg_trigger
 --       WHERE tgname IN ('zz_candado_subcuenta', 'zz_candado_subcuenta_fija')

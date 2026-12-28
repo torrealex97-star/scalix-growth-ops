@@ -35,6 +35,10 @@ type Props = {
   previousTotal?: number | null
   /** 'sum' para acumulables (ventas, gasto); 'last' para stocks (nº de alumnas). */
   aggregate?: 'sum' | 'last'
+  /** Cifra del periodo cuando los puntos no se suman: una tasa. `null`, no se puede medir. */
+  total?: number | null
+  /** Marca cada punto: en una serie con huecos, un punto suelto no dibuja línea y no se vería. */
+  puntos?: boolean
   /** Marcas verticales del equipo (campaña, incidencia…) dentro del rango de `data`. */
   annotations?: TrendAnnotation[]
   className?: string
@@ -45,14 +49,24 @@ const fmtFecha = (iso: string) => {
   return isNaN(d.getTime()) ? iso : d.toLocaleDateString('es-ES', { day: '2-digit', month: 'short' })
 }
 
-export function TrendChart({ title, data, format, previousTotal, aggregate = 'sum', annotations, className }: Props) {
+export function TrendChart({
+  title,
+  data,
+  format,
+  previousTotal,
+  aggregate = 'sum',
+  total,
+  puntos = false,
+  annotations,
+  className,
+}: Props) {
   const fmt = format ?? ((n: number) => formatNumber(Math.round(n)))
 
   const { actual, anterior, conDato } = useMemo(() => {
     const conDato = data.filter((d) => d.value != null)
     const summary = summarizeTrend(data, aggregate, previousTotal)
-    return { actual: summary.total ?? 0, anterior: summary.previous, conDato }
-  }, [data, previousTotal, aggregate])
+    return { actual: total ?? summary.total ?? 0, anterior: summary.previous, conDato }
+  }, [data, previousTotal, aggregate, total])
 
   // Solo se pintan las que caen dentro del rango de la serie: una fuera de rango no tiene un punto
   // del eje X al que anclarse y Recharts la ignoraría en silencio.
@@ -83,7 +97,13 @@ export function TrendChart({ title, data, format, previousTotal, aggregate = 'su
         <p className="text-sm font-medium">{title}</p>
         <div className="flex items-baseline gap-2">
           <span className="text-foreground text-lg font-semibold tabular-nums">{fmt(actual)}</span>
-          {variacion != null ? (
+          {puntos && anterior != null ? (
+            // Una tasa que pasa de 40 % a 50 % no «sube un 25 %»: se enseña lo que marcaba antes.
+            <span className={`flex items-center gap-0.5 text-xs tabular-nums ${colorVar}`}>
+              <Flecha className="h-3.5 w-3.5" aria-hidden />
+              antes {fmt(anterior)}
+            </span>
+          ) : variacion != null ? (
             <span className={`flex items-center gap-0.5 text-xs tabular-nums ${colorVar}`}>
               <Flecha className="h-3.5 w-3.5" aria-hidden />
               {formatPercent(Math.abs(variacion), Math.abs(variacion) < 10 ? 1 : 0)}
@@ -132,7 +152,7 @@ export function TrendChart({ title, data, format, previousTotal, aggregate = 'su
               strokeWidth={2}
               fill={`url(#trend-${title.replace(/\W/g, '')})`}
               // Sin puntos por defecto (serían un número por día); el activo aparece al pasar por encima.
-              dot={false}
+              dot={puntos ? { r: 3, fill: COLOR.marca, strokeWidth: 0 } : false}
               activeDot={puntoActivo(COLOR.marca)}
               // connectNulls a false A PROPÓSITO: un día sin dato parte la línea en vez de inventar
               // una interpolación que se lee como si hubiera medición.

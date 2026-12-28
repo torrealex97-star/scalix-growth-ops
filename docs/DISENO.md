@@ -13,20 +13,23 @@ fallo que ya ocurrió. **Cuando el dueño corrija algo visual, se añade aquí e
 
 ## 2. Decisiones del dueño
 
-| Regla                                                                                        | Motivo                                            |
-| -------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| El menú y el inicio conservan diseño, nombres, iconos y entradas                             | La versión plana «pierde mucho visualmente»       |
-| Fondo negro neutro, sin tinte azul. Tecnológico y premium: Stripe, Mercury, Apple, iOS       | «Ese fondo azul no me gusta»                      |
-| Un solo azul, el de marca. Ámbar y rojo solo avisan. Verde solo es cobrado o terminado       | Demasiados colores «no se ven premium»            |
-| Nada de montones de cajas negras con números: gráfica con personalidad que responda a algo   | «No es lo mejor a nivel de UX/UI»                 |
-| Listas de personas en tabla como Contactos, no en tarjetas grandes                           | Las tarjetas salían «raras» y muy grandes         |
-| La fila entera se pulsa y abre la ficha con todo                                             | «Que pueda hacer clic y entrar en sus fichas»     |
-| Pocos botones: varias opciones van en un desplegable                                         | «En vez de tener tantos botones»                  |
-| Nada se publica en redes sin que alguien lo apruebe o lo active a propósito                  | Conectar una cuenta no es permiso para publicar   |
-| Lo pendiente de decidir se revisa y se marca en su pantalla, no por chat ni en un Excel      | «Ya ahí en morosos poder marcar las opciones»     |
-| En el móvil, tan cómodo como una app instalada                                               | Petición de diciembre de 2026                     |
-| Sin funciones nuevas salvo las que él pida                                                   | Que lo que hay funcione como lo mejor del mercado |
-| La IA no inventa: cada afirmación lleva de dónde sale                                        | Análisis de chats, formularios y llamadas         |
+| Regla                                                                                         | Motivo                                            |
+| --------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| El menú y el inicio conservan diseño, nombres, iconos y entradas                              | La versión plana «pierde mucho visualmente»       |
+| Fondo negro neutro, sin tinte azul. Tecnológico y premium: Stripe, Mercury, Apple, iOS        | «Ese fondo azul no me gusta»                      |
+| Un solo azul, el de marca. Ámbar y rojo solo avisan. Verde solo es cobrado o terminado        | Demasiados colores «no se ven premium»            |
+| Nada de montones de cajas negras con números: gráfica con personalidad que responda a algo    | «No es lo mejor a nivel de UX/UI»                 |
+| Listas de personas en tabla como Contactos, no en tarjetas grandes                            | Las tarjetas salían «raras» y muy grandes         |
+| La fila entera se pulsa y abre la ficha con todo                                              | «Que pueda hacer clic y entrar en sus fichas»     |
+| Pocos botones: varias opciones van en un desplegable                                          | «En vez de tener tantos botones»                  |
+| Nada se publica en redes sin que alguien lo apruebe o lo active a propósito                   | Conectar una cuenta no es permiso para publicar   |
+| Lo pendiente de decidir se revisa y se marca en su pantalla, no por chat ni en un Excel       | «Ya ahí en morosos poder marcar las opciones»     |
+| En el móvil, tan cómodo como una app instalada                                                | Petición de diciembre de 2026                     |
+| Un solo filtro por pestaña, arriba, y rige todo lo que hay debajo                             | «Debe haber uno que rige toda la pestaña»         |
+| Rediseñar no es quitar: se repasa la lista de métricas de antes contra la de después          | «Es mejorar diseño, no quitar métricas»           |
+| El % entre dos etapas sale de dividir las dos cifras que se ven. Otra base se escribe al lado | «17 no es el 47 % de 138»                         |
+| Sin funciones nuevas salvo las que él pida                                                    | Que lo que hay funcione como lo mejor del mercado |
+| La IA no inventa: cada afirmación lleva de dónde sale                                         | Análisis de chats, formularios y llamadas         |
 | El inicio de un setter es solo suyo: sus agendas, asistencia, ventas y comisión, con nombres | «No está claro cuántas están asignadas a ella»    |
 
 ## 3. Color, letra y superficie

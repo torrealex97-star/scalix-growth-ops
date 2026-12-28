@@ -58,7 +58,7 @@ export function clasificarOrigenForm(
 }
 
 /** La atribución a usar de un contacto: la principal; si no, la tocada más recientemente. */
-function atribucionVigente(lista: AtribucionContacto[]): AtribucionContacto {
+export function atribucionVigente(lista: AtribucionContacto[]): AtribucionContacto {
   return [...lista].sort((a, b) => {
     if (a.isPrimary !== b.isPrimary) return a.isPrimary ? -1 : 1
     return (b.updatedAt ?? '').localeCompare(a.updatedAt ?? '')

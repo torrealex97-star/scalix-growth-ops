@@ -4,8 +4,7 @@ import { formatNumber, formatPercent } from '@/lib/utils'
 export interface ConnectedFunnelStage {
   label: string
   value: number
-  conversion?: number | null
-  /** Texto del paso cuando el porcentaje necesita nombre («CTR 1,86%»). */
+  /** Texto extra del paso cuando necesita nombre («CTR 1,86%»). */
   paso?: string
   /** Coste o aclaración del paso («CPC 0,76 €»). Se pinta debajo de la etapa. */
   detalle?: string
@@ -40,9 +39,17 @@ export function ConnectedFunnel({
   const altura = (i: number) => alto - (i / Math.max(n - 1, 1)) * (compact ? 44 : 84)
   const conDetalle = stages.some((s) => s.detalle)
   const ancho = (s: ConnectedFunnelStage) => Math.max(130, formatNumber(s.value).length * 17 + 36)
-  // Solo se escribe el porcentaje que existe: entre pasos que no se siguen el uno al otro no hay conversión.
-  const paso = (s: ConnectedFunnelStage) =>
-    s.paso ?? (activityOnly || s.conversion == null ? null : formatPercent(s.conversion, 1))
+  // Caída entre el volumen de una etapa y el de la anterior. Se calcula siempre con las cifras que
+  // se ven: si la etapa anterior es 0 no hay porcentaje posible (no se divide entre cero).
+  const caida = (i: number): string | null => {
+    const previa = stages[i - 1]
+    const actual = stages[i]
+    if (!previa || !actual || previa.value <= 0) return null
+    const pct = ((previa.value - actual.value) / previa.value) * 100
+    const abs = Math.abs(pct)
+    const decimales = abs < 10 && !Number.isInteger(abs) ? 1 : 0
+    return `${pct >= 0 ? '−' : '+'}${formatPercent(abs, decimales)}`
+  }
 
   return (
     <div className="connected-funnel">
@@ -74,9 +81,25 @@ export function ConnectedFunnel({
                       fill={`url(#${id}-${i})`}
                     />
                   </svg>
-                  {paso(stage) ? (
-                    <span className="relative whitespace-nowrap rounded-full border border-border bg-background px-2 py-0.5 text-xs font-semibold tabular-nums text-foreground">
-                      {paso(stage)}
+                  {caida(i) ? (
+                    <span className="relative flex flex-col items-center gap-0.5">
+                      <span
+                        className="whitespace-nowrap rounded-full border border-border bg-background px-2 py-0.5 text-xs font-semibold tabular-nums text-foreground"
+                        title={`Caída respecto al paso anterior`}
+                        aria-label={`Caída de ${caida(i)?.replace('−', '')} respecto al paso anterior`}
+                      >
+                        {caida(i)}
+                      </span>
+                      <span className="text-3xs leading-none text-muted-foreground">caída</span>
+                      {stage.paso ? (
+                        <span className="whitespace-nowrap text-3xs leading-none text-muted-foreground">
+                          {stage.paso}
+                        </span>
+                      ) : null}
+                    </span>
+                  ) : stage.paso ? (
+                    <span className="relative whitespace-nowrap rounded-full border border-border bg-background px-2 py-0.5 text-xs font-semibold text-foreground">
+                      {stage.paso}
                     </span>
                   ) : null}
                 </div>
@@ -104,8 +127,15 @@ export function ConnectedFunnel({
           <li key={stage.label} className="flex flex-col items-center">
             {i > 0 && (
               <p className="py-1.5 text-xs font-medium text-muted-foreground tabular-nums">
-                <span aria-hidden="true">↓ </span>
-                {paso(stage)}
+                {caida(i) ? (
+                  <>
+                    <span aria-hidden="true">↓ </span>
+                    {caida(i)} caída
+                    {stage.paso ? <span className="font-normal"> · {stage.paso}</span> : null}
+                  </>
+                ) : (
+                  stage.paso
+                )}
               </p>
             )}
             <div
@@ -122,7 +152,7 @@ export function ConnectedFunnel({
       {nota === null ? null : (
         <p className="mt-2 text-xs text-muted-foreground">
           {nota ??
-            `${activityOnly ? 'Actividad del periodo; no expresa conversión entre personas.' : 'Conversión respecto a la etapa anterior.'} Silueta esquemática, no a escala.`}
+            `${activityOnly ? 'Actividad del periodo; la caída compara el volumen de cada paso, no personas que pasan de uno a otro.' : 'Caída respecto a la etapa anterior.'} Silueta esquemática, no a escala.`}
         </p>
       )}
     </div>
