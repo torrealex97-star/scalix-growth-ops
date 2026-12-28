@@ -1417,7 +1417,7 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
       {
         titulo: 'Decide el consentimiento',
         detalle:
-          'La política por defecto es «exigir»: solo se envía con el consentimiento de publicidad concedido, y hoy la web no lo registra, así que no saldría nada. «asumir» envía salvo que se haya denegado. Es una decisión legal de la empresa (RGPD), no técnica.',
+          '«asumir» envía desde el servidor sin depender del aviso de cookies. «exigir» (por defecto) solo envía si consta el permiso, y hoy la app no lo guarda, así que no saldría nada. Es una decisión legal de la empresa (RGPD), no técnica.',
       },
       {
         titulo: 'Prueba cada plataforma',
@@ -1473,7 +1473,7 @@ export const INTEGRATION_GROUPS: IntegrationGroup[] = [
         type: 'text',
         secret: false,
         placeholder: 'exigir (por defecto) o asumir',
-        help: '«exigir»: solo se envía con el consentimiento concedido. «asumir»: se envía salvo que haya sido denegado. Cualquier otro valor se trata como «exigir».',
+        help: '«asumir»: se envía por API sin depender del aviso de cookies. «exigir»: solo si consta el permiso (hoy la app no lo guarda). Cualquier otro valor se trata como «exigir».',
       },
     ],
   },

@@ -174,9 +174,9 @@ export function diagnostico(webs: readonly WebMedida[], e: EstadoConversiones | 
   if (e.consentimiento === 'exigir')
     return {
       bien: false,
-      titulo: 'El envío solo sale con permiso, y tu web no lo guarda',
-      detalle: 'Tal como está, las plataformas no reciben nada. Decide qué hacer con quien no ha respondido al aviso.',
-      accion: { texto: 'Decidir el permiso', abre: { tipo: 'envio' } },
+      titulo: 'El envío espera un permiso que tu web no guarda',
+      detalle: 'Así no sale nada. Puedes enviar por API sin depender del aviso de cookies.',
+      accion: { texto: 'Cambiarlo', abre: { tipo: 'envio' } },
     }
   return {
     bien: true,

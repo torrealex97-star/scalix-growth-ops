@@ -20,14 +20,15 @@ import { Apartado, Aviso, Ficha, FilaInterruptor } from './piezas'
 
 const PERMISO = [
   {
-    id: 'exigir',
-    titulo: 'Solo si ha dado permiso',
-    detalle: 'Lo más prudente. Hoy tu web no guarda ese permiso, así que no se envía a nadie.',
+    id: 'asumir',
+    titulo: 'Por API, sin depender de las cookies',
+    detalle:
+      'Sale desde el servidor aunque el aviso de cookies falle, se bloquee o nadie lo responda. Asegúrate de tener el permiso por otra vía, como la casilla de tu formulario (RGPD).',
   },
   {
-    id: 'asumir',
-    titulo: 'Siempre, salvo que lo haya rechazado',
-    detalle: 'Se envía a todos menos a quien dijo que no. Consúltalo antes con quien lleve tu parte legal (RGPD).',
+    id: 'exigir',
+    titulo: 'Solo si consta el permiso',
+    detalle: 'La app aún no guarda ese permiso, así que con esta opción no se envía a nadie.',
   },
 ] as const
 
@@ -100,8 +101,8 @@ export function FichaEnvio({
           onCambiar={(v) => (v ? setConfirmar(true) : void guardar({ CONVERSIONES_ACTIVAS: '0' }, 'Envío apagado'))}
         />
       </Apartado>
-      <Apartado titulo="¿A quién se puede enviar?">
-        <div role="radiogroup" aria-label="¿A quién se puede enviar?" className="space-y-2">
+      <Apartado titulo="¿De qué depende el envío?">
+        <div role="radiogroup" aria-label="¿De qué depende el envío?" className="space-y-2">
           {PERMISO.map((x) => {
             const activo = e.consentimiento === x.id
             return (
@@ -111,7 +112,7 @@ export function FichaEnvio({
                 role="radio"
                 aria-checked={activo}
                 disabled={ocupado}
-                onClick={() => !activo && void guardar({ CONVERSIONES_CONSENTIMIENTO: x.id }, 'Permiso guardado')}
+                onClick={() => !activo && void guardar({ CONVERSIONES_CONSENTIMIENTO: x.id }, 'Guardado')}
                 className={cn(
                   'flex w-full items-start gap-3 rounded-lg border p-3 text-left transition-colors hover:bg-foreground/[0.03]',
                   activo ? 'border-brand-500' : 'border-border'

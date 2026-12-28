@@ -64,3 +64,13 @@ test('sin dueño se dice por qué, empezando por lo que se puede arreglar', () =
   assert.equal(n.meta, 1)
   assert.equal(n.nadie.sin_rastro, 1)
 })
+
+test('sin cookies, el clic que trae el formulario basta para saber de quién es', async () => {
+  const { paginaConClic } = await import('../lib/contacts/origen-y-cualificacion.ts')
+  const url = paginaConClic({ gop_page: 'https://web.test/vsl?a=1', gclid: 'g 1', utm_source: 'x' })
+  assert.equal(url, 'https://web.test/vsl?gclid=g+1')
+  assert.equal(new URL(url).searchParams.get('gclid'), 'g 1')
+  assert.equal(paginaConClic({ gop_page: 'https://web.test/vsl' }), null)
+  assert.equal(paginaConClic({ gop_page: 'javascript:alert(1)', gclid: 'x' }), null)
+  assert.equal(paginaConClic({ gclid: 'x' }), null)
+})
