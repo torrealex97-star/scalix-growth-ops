@@ -44,6 +44,8 @@ export type SaleRow = {
    */
   reservation_completed_at?: string | null
   payment_plan_method?: string | null
+  /** Número de pagos del plan: 1 = pago único (PIF). `null` si no viene. */
+  payment_plan_payments?: number | null
   /** El embed crudo de PostgREST, antes de aplanarlo con `metodoDePlan`. */
   payment_plans?: unknown
 }

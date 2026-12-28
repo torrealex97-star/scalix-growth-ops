@@ -147,3 +147,17 @@ export function compararTasa(
           : 'negative'
   return { previo, delta, deltaType, deltaSentiment }
 }
+
+/**
+ * Número de pagos del plan de una venta, leído del embed crudo de PostgREST o de la columna
+ * ya normalizada. `null` = la venta no trae plan legible (no es 0 pagos).
+ */
+export function pagosDePlan(v: { payment_plan_payments?: number | null; payment_plans?: unknown }): number | null {
+  if (typeof v.payment_plan_payments === 'number' && Number.isFinite(v.payment_plan_payments)) {
+    return v.payment_plan_payments > 0 ? v.payment_plan_payments : null
+  }
+  const raw = Array.isArray(v.payment_plans) ? v.payment_plans[0] : v.payment_plans
+  if (!raw || typeof raw !== 'object') return null
+  const n = Number((raw as { number_of_payments?: unknown }).number_of_payments)
+  return Number.isFinite(n) && n > 0 ? n : null
+}
