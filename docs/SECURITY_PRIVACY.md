@@ -16,6 +16,18 @@ Este repo es la **herramienta** multi-tenant. Nada que identifique a un tenant c
 al código: los datos de cada tenant viven **solo** en su base de datos (Supabase) y en sus env
 vars (Vercel). Si un fichero del repo responde "de qué empresa es esto", está mal.
 
+## 1 bis. Aislamiento entre subcuentas: el error que no se puede cometer
+
+Decisión del dueño (28-dic-2026). Una subcuenta **jamás** ve, cuenta ni promedia datos de otra: ni filas, ni respuestas,
+ni gasto, ni porcentajes agregados. Es P0 e interrumpe cualquier otro trabajo.
+
+1. Toda consulta con service-role filtra por el `tenant_id` que devuelve `requireTenant()`, nunca por uno que mande el
+   cliente.
+2. Sin datos propios se dice «sin datos suficientes». Nunca se rellena con datos de otra subcuenta ni de ejemplo.
+3. Ante una sospecha se comprueba en la BD, no solo en el código: filas hijas cuyo `tenant_id` no coincide con el de su
+   padre, en todas las claves foráneas. El resultado esperado es 0.
+4. Una cifra que «no parece nuestra» puede ser propia y estar mal calculada. Se investigan las dos cosas y se dice cuál es.
+
 ## 2. Nunca commitear (lista cerrada)
 
 - **Credenciales de cualquier tipo**, incluidas las "de staging" o "solo para tests":
