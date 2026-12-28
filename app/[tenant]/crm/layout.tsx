@@ -23,7 +23,7 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
   const relPathname = pathname.replace(new RegExp(`^/${tenant}`), '') || '/'
   const tenantId = useTenantId()
   const sesion = useSesion()
-  // La colaboradora trabaja solo con lo atribuido a ella: la cola de llamadas sin atribuir es de dirección.
+  // La colaboradora y el setter trabajan solo con lo atribuido a ellos: la cola de llamadas sin atribuir es de dirección.
   const [esColab, setEsColab] = useState(false)
   useEffect(() => {
     if (!sesion) return
@@ -35,8 +35,9 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
       vivo = false
     }
   }, [sesion, tenantId])
+  const sinAtribuirOculta = esColab || sesion?.rol === 'setter'
   const tabs = usePestanas(TABS)
-    .filter((t) => !(esColab && t.href === '/crm/fathom-revision'))
+    .filter((t) => !(sinAtribuirOculta && t.href === '/crm/fathom-revision'))
     .map((t) => ({
       ...t,
       href: `/${tenant}${t.href}`,
