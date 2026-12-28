@@ -9,7 +9,16 @@
 // Las integraciones sin logotipo en el paquete (GoHighLevel, SeQura, Whop, Hotmart, Skool…) usan su
 // icono genérico: inventarles un logotipo parecido sería peor que no ponerlo.
 
-export type Brand = { title: string; color: string; path: string }
+export type Brand = {
+  title: string
+  /** Trazo SVG de simple-icons (un solo color). */
+  color?: string
+  path?: string
+  /** Icono oficial completo (PNG/SVG local) cuando no hay trazo simple-icons fiable. */
+  src?: string
+  /** Fondo blanco para marcas oscuras que desaparecerían en el tema oscuro. */
+  tile?: boolean
+}
 
 const BRANDS: Record<string, Brand> = {
   meta: {
@@ -73,6 +82,48 @@ const BRANDS: Record<string, Brand> = {
     color: '#FF0000',
     path: 'M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z',
   },
+  trustpilot: {
+    title: 'Trustpilot',
+    color: '#00B67A',
+    path: 'M17.227 16.67l2.19 6.742-7.413-5.388 5.223-1.354zM24 9.31h-9.165L12.005.589l-2.84 8.723L0 9.3l7.422 5.397-2.84 8.714 7.422-5.388 4.583-3.326L24 9.311z',
+  },
+  apify: {
+    title: 'Apify',
+    src: '/integraciones/apify.png',
+  },
+  bunny: {
+    title: 'Bunny Stream',
+    src: '/integraciones/bunny.png',
+  },
+  sequra: {
+    title: 'SeQura',
+    src: '/integraciones/sequra.png',
+  },
+  creatuagente: {
+    title: 'CreatuAgente',
+    src: '/integraciones/creatuagente.svg',
+  },
+  hotmart: {
+    title: 'Hotmart',
+    src: '/integraciones/hotmart.png',
+  },
+  typeform: {
+    title: 'Typeform',
+    src: '/integraciones/typeform.png',
+    tile: true,
+  },
+  whop: {
+    title: 'Whop',
+    src: '/integraciones/whop.png',
+  },
+  skool: {
+    title: 'Skool',
+    src: '/integraciones/skool.png',
+  },
+  ghl: {
+    title: 'GoHighLevel',
+    src: '/integraciones/ghl.png',
+  },
   fathom: {
     title: 'Fathom',
     color: '#9187FF',
@@ -80,6 +131,9 @@ const BRANDS: Record<string, Brand> = {
   },
 }
 
+// Lanzamientos es una función de GoHighLevel: usa su mismo logotipo.
+const ALIASES: Record<string, string> = { lanzamiento: 'ghl' }
+
 export function brandFor(groupId: string): Brand | null {
-  return BRANDS[groupId] ?? null
+  return BRANDS[ALIASES[groupId] ?? groupId] ?? null
 }

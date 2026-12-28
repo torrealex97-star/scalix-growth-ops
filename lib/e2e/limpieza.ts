@@ -30,6 +30,9 @@ export const ORDEN_BORRADO = [
   'commissions',
   'refunds',
   'collections',
+  // Outbox de accesos P8 (20261227130000): FK hacia contracts, sales y contacts. Va antes de
+  // todos ellos para no depender del SET NULL.
+  'student_access_outbox',
   'contracts',
   'csm_events',
   'drops',
