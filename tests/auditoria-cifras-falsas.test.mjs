@@ -74,8 +74,8 @@ test('el filtro de no-nulo va en el valor, no en el nombre de la columna', () =>
 test('el 400 sigue distinguiéndose de un cero y de una tabla que no existe', () => {
   // Arreglar la consulta no puede llevarse por delante la distinción entre "falló" y "no hay".
   const src = leer('lib/funnels/queries.ts')
-  assert.match(src, /errorFuente\('vsl', `vsl_sessions: HTTP \$\{res\.status\}`\)/)
-  assert.match(src, /noConfigurada\('vsl'/)
+  assert.match(src, /errorFuente\(source, `vsl_sessions: HTTP \$\{res\.status\}`\)/)
+  assert.match(src, /noConfigurada\(source, 'El tracking de sesiones VSL/)
 })
 
 // ── F17: DATA HEALTH NO PODÍA RECONOCER NINGUNA CAMPAÑA ATRIBUIDA ───────────────────────────
