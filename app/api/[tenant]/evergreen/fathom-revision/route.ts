@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { requireTenant } from '@/lib/auth/requireTenant'
+import { accesoRevisionFathom } from '@/lib/auth/fathom-revision'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { findMeetingById, meetingSummary, meetingTranscript } from '@/lib/fathom/meetings'
 import { leerTodas } from '@/lib/supabase/paginate'
@@ -62,12 +63,20 @@ function serviceClient() {
 
 // GET /api/[tenant]/evergreen/fathom-revision?status=pendiente
 //
-// Lectura para todo el equipo con sesión (mismo criterio que la política de SELECT de la tabla):
-// ver qué llamadas están sin atribuir no es una decisión, es información de trabajo.
+// Solo dirección: el setter y la colaboradora activa reciben 403, igual que la página los
+// redirige. Antes bastaba con ocultar la pestaña, pero la ruta usa service_role y devuelve
+// nombres, correos y enlaces de grabación.
 export async function GET(req: NextRequest, { params }: { params: Promise<{ tenant: string }> }) {
   const { tenant } = await params
   const session = await requireTenant(tenant)
   if ('error' in session) return session.error
+  const acceso = await accesoRevisionFathom(session)
+  if (acceso === 'error') {
+    return NextResponse.json({ error: 'No se pudo comprobar tu acceso a la cola de revisión' }, { status: 500 })
+  }
+  if (acceso === 'denegado') {
+    return NextResponse.json({ error: 'La cola de llamadas sin atribuir es solo para dirección' }, { status: 403 })
+  }
 
   const statusParam = new URL(req.url).searchParams.get('status') || 'pendiente'
   if (!VALID_STATUS.includes(statusParam as (typeof VALID_STATUS)[number])) {

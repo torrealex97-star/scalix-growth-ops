@@ -12,6 +12,8 @@ const sinComentarios = (src) => src.replace(/\/\/[^\n]*/g, '').replace(/\/\*[\s\
 
 const ROUTE = 'app/api/[tenant]/evergreen/fathom-revision/route.ts'
 const PAGE = 'app/[tenant]/crm/fathom-revision/page.tsx'
+const LAYOUT = 'app/[tenant]/crm/fathom-revision/layout.tsx'
+const GUARD = 'lib/auth/fathom-revision.ts'
 
 // La cola existe precisamente porque el matcher se NIEGA a elegir cuando hay empate. Si la ruta que
 // la resuelve eligiera sola (el primer candidato, el más cercano, el último…) volveríamos al fallo
@@ -51,14 +53,31 @@ test('el tenant sale de los params y nunca del body', () => {
 })
 
 // Escribir una transcripción en una cita es una decisión sobre datos: mismo criterio que la política
-// de escritura de la tabla. Leer la cola sí es para todo el equipo.
-test('solo admin o dirección pueden resolver; leer es de todo el equipo', () => {
+// de escritura de la tabla. Leer la cola es de dirección: setter y colaboradora activa no entran.
+test('solo admin o dirección pueden resolver; la lectura también queda cerrada a setter y colaboradora', () => {
   const route = sinComentarios(read(ROUTE))
   const post = route.slice(route.indexOf('export async function POST'))
   assert.match(post, /role !== 'admin' && session\.role !== 'director'/, 'el POST no comprueba el rol')
   assert.match(post, /status: 403/)
   const get = route.slice(route.indexOf('export async function GET'), route.indexOf('export async function POST'))
-  assert.doesNotMatch(get, /status: 403/, 'el GET no debería exigir rol de admin')
+  assert.match(get, /accesoRevisionFathom\(session\)/, 'el GET no comprueba el acceso')
+  assert.match(get, /acceso === 'denegado'[\s\S]{0,200}status: 403/, 'el GET no devuelve 403 al setter o colaboradora')
+  assert.match(get, /acceso === 'error'[\s\S]{0,200}status: 500/, 'el GET no falla cerrado ante error de lectura')
+})
+
+// Ocultar la pestaña no bloquea la URL directa: la página tiene que redirigir en servidor y la API
+// tiene que negar la lectura. Ambos lados comparten el mismo guard.
+test('setter y colaboradora activa quedan fuera de la página y de la API', () => {
+  const guard = sinComentarios(read(GUARD))
+  assert.match(guard, /sesion\.role === 'setter'/, 'el guard no bloquea al setter')
+  assert.match(guard, /scope\.tipo === 'collaborator'/, 'el guard no bloquea a la colaboradora activa')
+  assert.match(guard, /scope\.tipo === 'error'/, 'el guard no falla cerrado si no puede leer el perfil')
+
+  const layout = sinComentarios(read(LAYOUT))
+  assert.match(layout, /^import \{ redirect \} from 'next\/navigation'/m, 'la página debe redirigir en servidor')
+  assert.doesNotMatch(layout, /'use client'/, 'el guard de página no puede ser cliente')
+  assert.match(layout, /accesoRevisionFathom\(session\)/, 'el layout no comprueba el acceso')
+  assert.match(layout, /redirect\(`\/\$\{tenant\}\/crm\/agendas`\)/, 'el layout no redirige a Agendas')
 })
 
 // Supabase no da error cuando un UPDATE afecta a 0 filas: sin .select() daríamos por escrito lo que
