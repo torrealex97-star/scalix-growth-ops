@@ -175,8 +175,9 @@ test.describe('Altas: se guardan en la subcuenta abierta', () => {
       const abrir = async () => {
         await page.goto(`/${tenant}/crm/agendas`)
         await page.getByRole('button', { name: 'Tabla' }).click()
-        // Primera celda: el centro de la fila puede caer en el selector de setter, que es editable.
-        await page.getByRole('row', { name: persona }).getByRole('cell').first().click()
+        // Celda de fecha de reserva (la 1.ª es la casilla de selección masiva): el centro de la fila
+        // puede caer en el selector de setter, que es editable.
+        await page.getByRole('row', { name: persona }).getByRole('cell').nth(1).click()
         await expect(page.getByRole('heading', { name: 'Resultado de la llamada' })).toBeVisible()
       }
       await abrir()
