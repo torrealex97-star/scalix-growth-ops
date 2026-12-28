@@ -29,8 +29,9 @@ test.describe('Venta completa — pago completo con cobro y contrato', () => {
     await page.getByRole('button', { name: 'Tabla' }).click()
     const cita = page.getByRole('row', { name: /E2E Contacto Dos/ })
     await expect(cita).toBeVisible({ timeout: 20_000 })
-    // Primera celda (fecha de reserva): el centro de la fila puede caer en el selector de setter editable.
-    await cita.getByRole('cell').first().click()
+    // Celda de fecha de reserva (la 1.ª es la casilla de selección masiva): el centro de la fila puede
+    // caer en el selector de setter editable.
+    await cita.getByRole('cell').nth(1).click()
     // La cita de prueba es futura: la tarjeta abre en «Preparar» y el marcado está en «Resultado» (ficha C-19).
     await page.getByRole('tab', { name: 'Resultado' }).click()
     const detalleAgenda = page.getByText('Resultado de la llamada').locator('../..')
