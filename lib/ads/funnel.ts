@@ -1,6 +1,8 @@
 // Cálculo del funnel de ads a partir de las campañas ya sincronizadas.
-// Todas las métricas derivadas (CPM, CPC, CTR, %Carga, CPL, %Registro,
-// %Conversión VSL, %Show Up, %Cierre, CPA) se calculan aquí, no en la BBDD.
+// Todas las métricas derivadas (CPM, CPC, CTR, % clic → visita, CPL, % visita → lead,
+// % lead → agenda, % agenda → asistencia, % asistencia → cierre, CPA) se calculan aquí, no en la BBDD.
+// Las etapas de personas usan la misma unidad que el CRM: contactos únicos deduplicados, no los
+// leads que reporta Meta. `leadsMeta` viaja aparte para poder declarar la diferencia en pantalla.
 import type { Campaign } from '@/lib/types/database'
 import { esIdMetaEnFuente, SIN_CANAL } from '@/lib/contacts/canal-alias'
 
@@ -17,7 +19,10 @@ type AdTotals = {
   impresiones: number
   linkClicks: number
   visitas: number
+  /** Leads del CRM: contactos únicos (o los apuntados a mano en campañas manuales). */
   leads: number
+  /** Leads que reporta Meta, sin deduplicar contra el CRM. */
+  leadsMeta: number
   agendas: number
   llamadas: number
   cierres: number
@@ -34,12 +39,12 @@ export type AdFunnel = AdTotals & {
   costeVisita: number | null
   pctCarga: number | null // visitas / clics enlace
   cpl: number | null // coste por lead
-  pctRegistro: number | null // leads / visitas
+  pctRegistro: number | null // leads / visitas (eventos → personas)
   costeAgenda: number | null
-  pctConversionVSL: number | null // agendas / leads
-  pctShowUp: number | null // llamadas / agendas
+  pctConversionVSL: number | null // agendas / leads (personas)
+  pctShowUp: number | null // llamadas / agendas (personas)
   costeCierre: number | null
-  pctCierre: number | null // cierres / llamadas
+  pctCierre: number | null // cierres / llamadas (personas)
   cpa: number | null // coste por adquisición (inversión / cierres)
   costeSeguidor: number | null // inversión / seguidores conseguidos
 }
@@ -52,6 +57,7 @@ function sumTotals(campaigns: Campaign[]): AdTotals {
     linkClicks: 0,
     visitas: 0,
     leads: 0,
+    leadsMeta: 0,
     agendas: 0,
     llamadas: 0,
     cierres: 0,
@@ -64,7 +70,10 @@ function sumTotals(campaigns: Campaign[]): AdTotals {
     t.impresiones += c.impressions || 0
     t.linkClicks += c.link_clicks || 0
     t.visitas += c.landing_views || 0
-    t.leads += c.meta_leads || 0
+    // Misma unidad que el CRM: contactos únicos del cruce por UTM (`funnel_leads`), no el
+    // recuento de Meta. En las manuales no hay cruce: valen los leads apuntados a mano.
+    t.leads += c.provider === 'meta' ? c.funnel_leads || 0 : c.leads_generated || 0
+    t.leadsMeta += c.meta_leads || 0
     t.agendas += c.appointments_count || 0
     t.llamadas += c.shows_count || 0
     t.cierres += c.sales_count || 0

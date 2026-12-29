@@ -657,9 +657,9 @@ export async function analyzeFunnelChange(ctx: ToolContext, current: Period, pre
     { stage: 'CPM', now: now.cpm ?? null, previous: prev.cpm ?? null },
     { stage: 'CTR', now: now.ctr ?? null, previous: prev.ctr ?? null },
     { stage: '% de carga (visitas/clics)', now: now.pctCarga ?? null, previous: prev.pctCarga ?? null },
-    { stage: '% de registro (leads/visitas)', now: now.pctRegistro ?? null, previous: prev.pctRegistro ?? null },
+    { stage: '% visita → lead (leads/visitas)', now: now.pctRegistro ?? null, previous: prev.pctRegistro ?? null },
     {
-      stage: '% conversión VSL (agendas/leads)',
+      stage: '% lead → agenda (agendas/leads)',
       now: now.pctConversionVSL ?? null,
       previous: prev.pctConversionVSL ?? null,
     },

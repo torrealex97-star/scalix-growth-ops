@@ -128,6 +128,10 @@ export function AdsFunnelPanel({
   cobrado: CobradoAtribuido
 }) {
   const f = useMemo(() => computeAdFunnel(campaigns), [campaigns])
+  // Diferencia de unidad: el CRM cuenta contactos únicos y Meta reporta sus propios leads. Se declara
+  // en pantalla cuando no cuadran; nunca se esconde ni se promedia una cifra con la otra.
+  const hayMeta = campaigns.some((c) => c.provider === 'meta')
+  const noCuadranLeads = hayMeta && f.leads !== f.leadsMeta
   // Solo campañas con algo de dato para los gráficos (evita ruido de vacías).
   const points = useMemo(
     () =>
@@ -217,16 +221,27 @@ export function AdsFunnelPanel({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-semibold text-foreground">Embudo de Ads</h2>
         <span className="text-2xs text-muted-foreground">
-          Agendas · Llamadas · Cierres se cruzan con el CRM por UTM del contacto
+          Leads, agendas, asistencias y cierres: contactos únicos del CRM cruzados por UTM del contacto
         </span>
       </div>
+
+      {noCuadranLeads && (
+        <div
+          role="status"
+          className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
+        >
+          Los leads no cuadran: el CRM tiene {fmtNum(f.leads)} contactos únicos y Meta reporta {fmtNum(f.leadsMeta)}{' '}
+          (diferencia de {fmtNum(Math.abs(f.leads - f.leadsMeta))}). El embudo usa los del CRM; si la brecha es grande,
+          revisa los UTM.
+        </div>
+      )}
 
       <HeroRow stats={heroStats} />
 
       <div className="dashboard-ads-funnel dashboard-card p-5 overflow-x-auto">
         <div className="flex items-center justify-between text-xs text-muted-foreground mb-1 px-3">
           <span className="flex-1" />
-          <span className="w-24 text-right">% conversión</span>
+          <span className="w-36 text-right">% pasan de la anterior</span>
           <span className="w-20 text-right">Coste/ud.</span>
           <span className="w-20 text-right">Cantidad</span>
         </div>
@@ -270,11 +285,11 @@ export function AdsFunnelPanel({
 
           <div className={`${chartBox} xl:col-span-2`}>
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-foreground">Registro y conversión del VSL, por campaña</h3>
+              <h3 className="text-sm font-semibold text-foreground">Visita → lead y lead → agenda, por campaña</h3>
               <Leyenda
                 items={[
-                  { nombre: '% Registro', color: COLOR.marca },
-                  { nombre: '% Conversión VSL', color: COLOR.segunda },
+                  { nombre: '% visita → lead', color: COLOR.marca },
+                  { nombre: '% lead → agenda', color: COLOR.segunda },
                 ]}
               />
             </div>
@@ -287,7 +302,7 @@ export function AdsFunnelPanel({
                   <Globo barras formato={fmtPct} etiqueta={nombreCampana} />
                   <Bar
                     dataKey="pctRegistro"
-                    name="% Registro"
+                    name="% visita → lead"
                     fill={COLOR.marca}
                     radius={[4, 4, 0, 0]}
                     maxBarSize={20}
@@ -295,7 +310,7 @@ export function AdsFunnelPanel({
                   />
                   <Bar
                     dataKey="pctConversionVSL"
-                    name="% Conversión VSL"
+                    name="% lead → agenda"
                     fill={COLOR.segunda}
                     radius={[4, 4, 0, 0]}
                     maxBarSize={20}

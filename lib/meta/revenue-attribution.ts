@@ -67,6 +67,12 @@ export type RevenueAttributionRow = {
   booked: number
   shows: number
   noShows: number
+  /** Contactos únicos con agenda en la cohorte (misma unidad de personas que el CRM). */
+  peopleBooked: number
+  /** Contactos únicos con al menos una asistencia. */
+  peopleShows: number
+  /** Contactos únicos con al menos una venta atribuida. */
+  peopleSales: number
   unresolved: number
   sales: number
   bookedRevenue: number
@@ -125,6 +131,9 @@ function emptyRow(
     booked: 0,
     shows: 0,
     noShows: 0,
+    peopleBooked: 0,
+    peopleShows: 0,
+    peopleSales: 0,
     unresolved: 0,
     sales: 0,
     bookedRevenue: 0,
@@ -256,6 +265,19 @@ export function buildRevenueAttribution(
   const campaignRows = new Map<string, RevenueAttributionRow>()
   const adRows = new Map<string, RevenueAttributionRow>()
   const colabRows = new Map<string, RevenueAttributionRow>()
+  // Personas deduplicadas por fila: los conteos de eventos (booked/shows/sales) no cambian, pero
+  // las pantallas que alinean con el CRM leen cuántos contactos únicos hay en cada etapa.
+  type PersonSets = { booked: Set<string>; shows: Set<string>; sales: Set<string> }
+  const peopleByRow = new Map<RevenueAttributionRow, PersonSets>()
+  const ensurePeople = (row: RevenueAttributionRow): PersonSets => {
+    let people = peopleByRow.get(row)
+    if (!people) {
+      people = { booked: new Set(), shows: new Set(), sales: new Set() }
+      peopleByRow.set(row, people)
+    }
+    return people
+  }
+  const summaryPeople: PersonSets = { booked: new Set(), shows: new Set(), sales: new Set() }
 
   const getRows = (appointment: RevenueAppointment) => {
     const attribution = attributionByAppointment.get(appointment.id)!
@@ -328,9 +350,16 @@ export function buildRevenueAttribution(
 
   for (const appointment of eligibleAppointments) {
     const rows = getRows(appointment)
+    const attended = isAttended(appointment.status)
+    const person = appointment.contact_id ? `c:${appointment.contact_id}` : `a:${appointment.id}`
+    summaryPeople.booked.add(person)
+    if (attended) summaryPeople.shows.add(person)
     for (const row of [rows.campaign, rows.ad, rows.colaborador]) {
+      const people = ensurePeople(row)
+      people.booked.add(person)
+      if (attended) people.shows.add(person)
       row.booked += 1
-      if (isAttended(appointment.status)) row.shows += 1
+      if (attended) row.shows += 1
       else if (isNoShow(appointment.status)) row.noShows += 1
       else row.unresolved += 1
     }
@@ -357,7 +386,14 @@ export function buildRevenueAttribution(
     const appointment = appointmentForSale(sale, appointmentIndex)
     if (!appointment) continue
     const rows = getRows(appointment)
+    const person = sale.contact_id
+      ? `c:${sale.contact_id}`
+      : appointment.contact_id
+        ? `c:${appointment.contact_id}`
+        : `s:${sale.id}`
+    summaryPeople.sales.add(person)
     for (const row of [rows.campaign, rows.ad, rows.colaborador]) {
+      ensurePeople(row).sales.add(person)
       row.sales += 1
       row.bookedRevenue += num(sale.gross_amount)
       row.cashCollected += cash
@@ -367,12 +403,24 @@ export function buildRevenueAttribution(
     revenueAttributed += num(sale.gross_amount)
   }
 
+  const applyPeople = (row: RevenueAttributionRow) => {
+    const people = peopleByRow.get(row)
+    if (!people) return row
+    row.peopleBooked = people.booked.size
+    row.peopleShows = people.shows.size
+    row.peopleSales = people.sales.size
+    return row
+  }
   const campaigns = [...campaignRows.values()]
-    .map((row) => finalize(row, includeCash))
+    .map((row) => finalize(applyPeople(row), includeCash))
     .sort((a, b) => b.booked - a.booked)
-  const ads = [...adRows.values()].map((row) => finalize(row, includeCash)).sort((a, b) => b.booked - a.booked)
+  const ads = [...adRows.values()]
+    .map((row) => finalize(applyPeople(row), includeCash))
+    .sort((a, b) => b.booked - a.booked)
   // Sin map no se fabrican filas: el consumidor que no pide la dimensión la recibe vacía.
-  const colaboradores = input.colaboradorDe ? [...colabRows.values()].map((row) => finalize(row, includeCash)) : []
+  const colaboradores = input.colaboradorDe
+    ? [...colabRows.values()].map((row) => finalize(applyPeople(row), includeCash))
+    : []
   const shows = eligibleAppointments.filter((appointment) => isAttended(appointment.status)).length
   const noShows = eligibleAppointments.filter((appointment) => isNoShow(appointment.status)).length
   const unresolved = eligibleAppointments.length - shows - noShows
@@ -410,6 +458,9 @@ export function buildRevenueAttribution(
           noShows,
           unresolved,
           sales: salesAttributed,
+          peopleBooked: summaryPeople.booked.size,
+          peopleShows: summaryPeople.shows.size,
+          peopleSales: summaryPeople.sales.size,
           bookedRevenue: revenueAttributed,
           cashCollected: cashAttributed,
         },

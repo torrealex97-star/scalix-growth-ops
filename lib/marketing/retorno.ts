@@ -6,7 +6,15 @@ import type { Campaign } from '@/lib/types/database'
 
 export type ResultadoCampana = Pick<
   RevenueAttributionRow,
-  'campaignId' | 'booked' | 'shows' | 'noShows' | 'sales' | 'cashCollected'
+  | 'campaignId'
+  | 'booked'
+  | 'shows'
+  | 'noShows'
+  | 'sales'
+  | 'cashCollected'
+  | 'peopleBooked'
+  | 'peopleShows'
+  | 'peopleSales'
 >
 
 export type FilaCampana = {
@@ -20,7 +28,16 @@ export type FilaCampana = {
   retorno: number | null
 }
 
-const SIN_RESULTADO = { booked: 0, shows: 0, noShows: 0, sales: 0, cashCollected: 0 }
+const SIN_RESULTADO = {
+  booked: 0,
+  shows: 0,
+  noShows: 0,
+  sales: 0,
+  cashCollected: 0,
+  peopleBooked: 0,
+  peopleShows: 0,
+  peopleSales: 0,
+}
 const entre = (a: number, b: number) => (b > 0 ? a / b : null)
 
 /**
@@ -64,6 +81,9 @@ export function filasCampanas(
           noShows: r.noShows,
           sales: r.sales,
           cashCollected: r.cashCollected,
+          peopleBooked: r.peopleBooked ?? r.booked,
+          peopleShows: r.peopleShows ?? r.shows,
+          peopleSales: r.peopleSales ?? r.sales,
         },
         porAsistida: r && gasto > 0 ? entre(gasto, r.shows) : null,
         retorno: r && entre(r.cashCollected, gasto),

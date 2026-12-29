@@ -32,16 +32,16 @@ const COLS: { key: keyof DailyFunnelRow; label: string; fmt: (r: DailyFunnelRow)
   { key: 'ctr', label: 'CTR', fmt: (r) => fmtPct(r.ctr) },
   { key: 'cpc', label: 'CPC', fmt: (r) => fmtEur(r.cpc) },
   { key: 'visitas', label: 'Visitas a la página', fmt: (r) => fmtNum(r.visitas) },
-  { key: 'pctCarga', label: '% Carga', fmt: (r) => fmtPct(r.pctCarga), hint: 'Visitas / clics salientes' },
+  { key: 'pctCarga', label: '% clic → visita', fmt: (r) => fmtPct(r.pctCarga), hint: 'Visitas / clics salientes' },
   { key: 'costeVisita', label: 'Coste por visita', fmt: (r) => fmtEur(r.costeVisita) },
   { key: 'registros', label: 'Registros', fmt: (r) => fmtNum(r.registros) },
   { key: 'costeRegistro', label: 'Coste por registro', fmt: (r) => fmtEur(r.costeRegistro) },
-  { key: 'tasaRegistro', label: 'Tasa de registro', fmt: (r) => fmtPct(r.tasaRegistro), hint: 'Registros / visitas' },
+  { key: 'tasaRegistro', label: '% visita → lead', fmt: (r) => fmtPct(r.tasaRegistro), hint: 'Registros / visitas' },
   { key: 'agendas', label: 'Agendas', fmt: (r) => fmtNum(r.agendas) },
   { key: 'costeAgenda', label: 'Coste por agenda', fmt: (r) => fmtEur(r.costeAgenda) },
   {
     key: 'tasaConversionVSL',
-    label: '% conversión VSL',
+    label: '% lead → agenda',
     fmt: (r) => fmtPct(r.tasaConversionVSL),
     hint: 'Agendas / registros',
   },
@@ -153,14 +153,14 @@ export function DailyMetricsPanel({ from, to }: { from?: string | null; to?: str
       {/* Gráficos diarios */}
       {chartData.length > 0 && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {/* % Registro vs % Conversión VSL (diario) */}
+          {/* % visita → lead vs % lead → agenda (diario) */}
           <div className={chartBox}>
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-foreground">Registro y conversión del VSL, por día</h3>
+              <h3 className="text-sm font-semibold text-foreground">Visita → lead y lead → agenda, por día</h3>
               <Leyenda
                 items={[
-                  { nombre: '% Registro', color: COLOR.marca },
-                  { nombre: '% Conversión VSL', color: COLOR.segunda },
+                  { nombre: '% visita → lead', color: COLOR.marca },
+                  { nombre: '% lead → agenda', color: COLOR.segunda },
                 ]}
               />
             </div>
@@ -174,7 +174,7 @@ export function DailyMetricsPanel({ from, to }: { from?: string | null; to?: str
 
                   <Line
                     dataKey="tasaRegistro"
-                    name="% Registro"
+                    name="% visita → lead"
                     stroke={COLOR.marca}
                     activeDot={puntoActivo(COLOR.marca)}
                     strokeWidth={2}
@@ -183,7 +183,7 @@ export function DailyMetricsPanel({ from, to }: { from?: string | null; to?: str
                   />
                   <Line
                     dataKey="tasaConversionVSL"
-                    name="% Conversión VSL"
+                    name="% lead → agenda"
                     stroke={COLOR.segunda}
                     activeDot={puntoActivo(COLOR.segunda)}
                     strokeWidth={2}
