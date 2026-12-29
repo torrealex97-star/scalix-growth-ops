@@ -16,8 +16,8 @@ test('la analítica del embudo calcula los % del periodo con numerador y denomin
   // Cada % del embudo sale de dividir las dos cifras que se ven (tests/metrics/embudo-ventas.test.mjs).
   assert.match(page, /pasosEmbudo\(\{/)
   assert.doesNotMatch(page, /conversion:/)
-  // En los demás embudos, la caída sale de los valores de las dos etapas.
-  assert.match(readFileSync('components/os/ConnectedFunnel.tsx', 'utf8'), /previa\.value - actual\.value/)
+  // En los demás embudos, el % que pasa sale de los valores de las dos etapas.
+  assert.match(readFileSync('components/os/ConnectedFunnel.tsx', 'utf8'), /actual\.value \/ previa\.value/)
   assert.doesNotMatch(page, /<ConnectedFunnel[\s\S]{0,120}activityOnly/)
 
   // Tres cierres, en el orden aprobado: asistidas, agendas y ofertas.
@@ -45,15 +45,16 @@ test('«Qué responde la gente» respeta el rango de fechas y la persona del fil
   assert.match(panel, /Otros \(\$\{resto\.length\} opciones\)/)
 })
 
-test('el embudo conectado muestra siempre el % de caída entre etapas, también en actividad del periodo', () => {
+test('el embudo conectado muestra siempre el % que pasa al siguiente paso, también en actividad del periodo', () => {
   const comp = readFileSync('components/os/ConnectedFunnel.tsx', 'utf8')
-  // La caída sale de los valores visibles; no depende de `activityOnly` ni de una conversión externa.
-  assert.match(comp, /const caida = \(i: number\)/)
-  assert.match(comp, /previa\.value - actual\.value/)
-  assert.match(comp, /\{caida\(i\)\} caída/)
-  assert.match(comp, /text-3xs[^>]*>caída</)
-  assert.ok(!/activityOnly \|\| s\.conversion/.test(comp), 'la caída no se oculta en actividad del periodo')
+  // El % que pasa sale de los valores visibles; no depende de `activityOnly` ni de una conversión externa.
+  assert.match(comp, /const pasan = \(i: number\)/)
+  assert.match(comp, /actual\.value \/ previa\.value/)
+  assert.match(comp, /\{pasan\(i\)\} pasan/)
+  assert.match(comp, /text-3xs[^>]*>pasan</)
+  assert.ok(!/activityOnly \|\| s\.conversion/.test(comp), 'el % que pasa no se oculta en actividad del periodo')
   assert.ok(!/conversion\?:/.test(comp), 'las etapas ya no necesitan conversión externa')
+  assert.ok(!/caída/.test(comp), 'el porcentaje ya no se presenta como caída')
 })
 
 test('los KPIs de contacto y agenda comparan el mismo equipo: el filtro de persona va en los dos periodos', () => {
