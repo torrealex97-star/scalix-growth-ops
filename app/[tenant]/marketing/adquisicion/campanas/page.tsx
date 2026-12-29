@@ -325,16 +325,17 @@ export default function CampaignsPage() {
     [displayItems, scopedItems, periodActive, hasDaily, cobrado.filas]
   )
   const filasVisibles = estadoFilter === 'all' ? filas : filas.filter((f) => f.campana.status === estadoFilter)
-  // El embudo de detalle usa las mismas agendas, asistencias y ventas que la tabla, no los contadores históricos.
+  // El embudo de detalle usa las mismas personas deduplicadas que el CRM: agendas, asistencias y
+  // cierres son contactos únicos, no filas de cita ni de venta; los leads salen de `funnel_leads`.
   const itemsConResultado = useMemo(
     () =>
       filas.map(({ campana, resultado }) =>
         resultado
           ? {
               ...campana,
-              appointments_count: resultado.booked,
-              shows_count: resultado.shows,
-              sales_count: resultado.sales,
+              appointments_count: resultado.peopleBooked,
+              shows_count: resultado.peopleShows,
+              sales_count: resultado.peopleSales,
             }
           : campana
       ),

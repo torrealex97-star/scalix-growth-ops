@@ -173,7 +173,7 @@ const TOOL_DEFS: Anthropic.Tool[] = [
   {
     name: 'analyzeFunnelChange',
     description:
-      'Root Cause Analysis: descompone el funnel completo (CPM, CTR, %carga, %registro, %conversión VSL, %show up, %cierre, ROAS) entre dos periodos y señala en qué etapa concreta está el mayor cambio relativo. Úsalo SIEMPRE que te pregunten "por qué" cambió una métrica agregada (ventas, ingresos) antes de responder — nunca digas solo "las ventas bajaron", identifica la etapa.',
+      'Root Cause Analysis: descompone el funnel completo (CPM, CTR, % clic → visita, % visita → lead, % lead → agenda, asistencia, cierre, ROAS) entre dos periodos y señala en qué etapa concreta está el mayor cambio relativo. Úsalo SIEMPRE que te pregunten "por qué" cambió una métrica agregada (ventas, ingresos) antes de responder — nunca digas solo "las ventas bajaron", identifica la etapa.',
     input_schema: {
       type: 'object',
       properties: {
