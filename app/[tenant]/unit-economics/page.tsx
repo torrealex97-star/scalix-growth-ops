@@ -23,10 +23,8 @@ import { formatCurrency, formatNumber, formatPercent } from '@/lib/utils'
 import { promedioPrimerPago } from '@/lib/finance/nuevo-vs-recurrente'
 import {
   buildChannelRows,
-  buildSalesOverview,
   serieDualFacturacionCash,
   type AttributionFilter,
-  type FathomSinCita,
   type CampaignRow,
   type SaleRow,
   type ContactRow,
@@ -333,8 +331,6 @@ export default function UnitEconomicsPage() {
   // Un fallo de lectura NO se pinta como 0: el CAC y el ROAS saldrían inventados.
   const [errorCarga, setErrorCarga] = useState<string | null>(null)
   const [daily, setDaily] = useState<DailyRow[]>([])
-  // Reuniones grabadas en Fathom que no casaron con ninguna cita: son llamadas que ocurrieron.
-  const [fathomSueltas, setFathomSueltas] = useState<FathomSinCita[]>([])
   const [campaigns, setCampaigns] = useState<CampaignRow[]>([])
   const [sales, setSales] = useState<SaleRow[]>([])
   const [collections, setCollections] = useState<CollectionRow[]>([])
@@ -365,7 +361,10 @@ export default function UnitEconomicsPage() {
     async function load() {
       setLoading(true)
       const supabase = createClient()
-      const [campRes, salesRes, collRes, stripeRes, contactsRes, apptRes, dailyRes, fathomRes, targetsRes, refundsRes] =
+      // No se lee `fathom_match_review` aquí: la RLS solo deja leerla a admin, dirección y
+      // superadmin, y un manager vería 0 filas sin error. La métrica de llamadas sin cita no se
+      // pinta en esta pantalla, así que no se calcula con datos incompletos.
+      const [campRes, salesRes, collRes, stripeRes, contactsRes, apptRes, dailyRes, targetsRes, refundsRes] =
         await Promise.all([
           leerTodas(() =>
             supabase
@@ -434,15 +433,6 @@ export default function UnitEconomicsPage() {
               .abortSignal(cancelar.signal)
               .order('id')
           ),
-          leerTodas(() =>
-            supabase
-              .from('fathom_match_review')
-              .select('meeting_started_at, invitee_email')
-              .eq('tenant_id', tenantId)
-              .eq('status', 'pendiente')
-              .abortSignal(cancelar.signal)
-              .order('id')
-          ),
           supabase
             .from('targets')
             .select('id, metric_key, scope_type, is_active, period_type, period_start, period_end, target_value')
@@ -468,7 +458,6 @@ export default function UnitEconomicsPage() {
         contactsRes,
         apptRes,
         dailyRes,
-        fathomRes,
         targetsRes,
         refundsRes
       )
@@ -481,7 +470,6 @@ export default function UnitEconomicsPage() {
       setContacts(contactsRes.data || [])
       setAppointments(apptRes.data || [])
       setDaily(dailyRes.data || [])
-      setFathomSueltas(fathomRes.data || [])
       setTargets((targetsRes.data || []) as TargetRowEstado[])
       setLoading(false)
     }
@@ -671,7 +659,7 @@ export default function UnitEconomicsPage() {
   )
   // El filtro de atribución NO recorta funnelOperativoBase (su definición es el total real);
   // lo que hace es decidir qué vista de ventas se enseña debajo, junto con el filtro de origen.
-  // Se combinan en el filtro efectivo que ya entiende buildSalesOverview:
+  // Se combinan en el filtro efectivo que entiende buildPeriodFunnel:
   //   atribuidos + (todos|ads)  → 'ads'      (solo lo demostrablemente atribuido)
   //   no_atribuidos             → 'sin_atribuir' (ausencia de evidencia; no implica orgánico)
   //   todos                     → el origen tal cual
@@ -680,20 +668,6 @@ export default function UnitEconomicsPage() {
     if (filtrosDiferidos.atribucion === 'no_atribuidos') return 'sin_atribuir'
     return filtrosDiferidos.origen
   }, [filtrosDiferidos.atribucion, filtrosDiferidos.origen])
-
-  // Citas del periodo elegido, con el mismo rango que el resto de la pantalla.
-  const agendasVisibles = useMemo(
-    () => (hayPeriodo ? appointments.filter((a) => inPeriod(a.appointment_datetime, rango)) : appointments),
-    [appointments, hayPeriodo, rango]
-  )
-  const fathomVisible = useMemo(
-    () => (hayPeriodo ? fathomSueltas.filter((f) => inPeriod(f.meeting_started_at, rango)) : fathomSueltas),
-    [fathomSueltas, hayPeriodo, rango]
-  )
-  const ventas = useMemo(
-    () => buildSalesOverview(agendasVisibles, ventasVisibles, contacts, filtroEfectivo, new Date(), fathomVisible),
-    [agendasVisibles, ventasVisibles, contacts, filtroEfectivo, fathomVisible]
-  )
 
   const actividad = useMemo(() => {
     const ids = new Set(

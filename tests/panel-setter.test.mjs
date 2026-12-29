@@ -359,7 +359,7 @@ test('setter, closer y colaboradora ven todo lo de sus leads y nada de los demá
     'sales/complete-reservation',
   ])
     assert.match(ruta(r), /await esVentaAjena\(\w+, t, /, r)
-  assert.match(ruta('fathom-revision'), /ROLES_SOLO_LO_SUYO\.includes\(session\.role/)
+  assert.match(ruta('fathom-revision'), /exigirAccesoRevision\(session\)/)
   assert.match(ruta('fathom-revision'), /requirePantalla\(tenant, '\/crm\/fathom-revision'\)/)
   for (const r of ['informe', 'informe/guardados', 'contenido', 'checklist'])
     assert.doesNotMatch(ruta(`lanzamiento/${r}`), /requireTenant\(/, r)

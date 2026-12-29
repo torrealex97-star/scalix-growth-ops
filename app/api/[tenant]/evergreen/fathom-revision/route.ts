@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { requirePantalla } from '@/lib/auth/requirePantalla'
-import { ROLES_SOLO_LO_SUYO } from '@/lib/auth/acceso-por-propiedad'
 import { requireTenant } from '@/lib/auth/requireTenant'
+import { accesoRevisionFathom, type SesionRevision } from '@/lib/auth/fathom-revision'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { findMeetingById, meetingSummary, meetingTranscript } from '@/lib/fathom/meetings'
 import { leerTodas } from '@/lib/supabase/paginate'
@@ -62,16 +62,28 @@ function serviceClient() {
   })
 }
 
+async function exigirAccesoRevision(session: SesionRevision): Promise<NextResponse | null> {
+  const acceso = await accesoRevisionFathom(session)
+  if (acceso === 'error') {
+    return NextResponse.json({ error: 'No se pudo comprobar tu acceso a la cola de revisión' }, { status: 500 })
+  }
+  if (acceso === 'denegado') {
+    return NextResponse.json({ error: 'Solo admin o dirección pueden ver o resolver esta cola' }, { status: 403 })
+  }
+  return null
+}
+
 // GET /api/[tenant]/evergreen/fathom-revision?status=pendiente
 //
-// Lectura para quien abre la pantalla, salvo los puestos que solo ven sus propios leads.
+// Comparte guard con la página y el POST: solo admin, dirección y superadmin. Antes bastaba con
+// ocultar la pestaña, pero la ruta usa service_role y devuelve nombres, correos y enlaces de
+// grabación.
 export async function GET(req: NextRequest, { params }: { params: Promise<{ tenant: string }> }) {
   const { tenant } = await params
   const session = await requirePantalla(tenant, '/crm/fathom-revision')
   if ('error' in session) return session.error
-  // Una llamada sin atribuir no es de nadie todavía: quien solo ve lo suyo no la recibe.
-  if (!session.isSuperAdmin && ROLES_SOLO_LO_SUYO.includes(session.role ?? ''))
-    return NextResponse.json({ error: 'No tienes acceso a esta pantalla' }, { status: 403 })
+  const sinAcceso = await exigirAccesoRevision(session)
+  if (sinAcceso) return sinAcceso
 
   const statusParam = new URL(req.url).searchParams.get('status') || 'pendiente'
   if (!VALID_STATUS.includes(statusParam as (typeof VALID_STATUS)[number])) {
@@ -111,7 +123,6 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     return NextResponse.json({
       status: statusParam,
       counts,
-      canResolve: session.isSuperAdmin || session.role === 'admin' || session.role === 'director',
       items: rows.map((r) => ({
         id: r.id,
         fathomMeetingId: r.fathom_meeting_id,
@@ -138,15 +149,14 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
 // POST /api/[tenant]/evergreen/fathom-revision
 // { id, action: 'asignar' | 'descartar', appointmentId? }
 //
-// Escribe una transcripción en una cita: solo admin/director, igual que la política de escritura de
-// la tabla y que el resto de decisiones sobre datos.
+// Escribe una transcripción en una cita: mismo guard que la lectura y que la política de escritura
+// de la tabla.
 export async function POST(req: NextRequest, { params }: { params: Promise<{ tenant: string }> }) {
   const { tenant } = await params
   const session = await requireTenant(tenant)
   if ('error' in session) return session.error
-  if (!session.isSuperAdmin && session.role !== 'admin' && session.role !== 'director') {
-    return NextResponse.json({ error: 'Solo admin o dirección pueden resolver la cola' }, { status: 403 })
-  }
+  const sinAcceso = await exigirAccesoRevision(session)
+  if (sinAcceso) return sinAcceso
 
   const body = (await req.json().catch(() => ({}))) as { id?: string; action?: string; appointmentId?: string }
   if (!body.id) return NextResponse.json({ error: 'Falta el id del caso' }, { status: 400 })

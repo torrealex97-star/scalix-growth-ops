@@ -160,7 +160,7 @@ export const NAV_SECTIONS: NavSection[] = [
             label: 'Llamadas sin atribuir',
             href: '/crm/fathom-revision',
             icon: Mic,
-            roles: [...LEAD],
+            roles: ['admin', 'director'],
           },
         ],
       },

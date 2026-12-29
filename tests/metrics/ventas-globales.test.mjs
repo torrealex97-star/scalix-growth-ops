@@ -76,17 +76,14 @@ test('la pantalla separa lo global de lo atribuido a anuncios', () => {
   const page = readFileSync(new URL('../../app/[tenant]/unit-economics/page.tsx', import.meta.url), 'utf8')
   assert.match(page, /title="Asistencia"/)
   assert.match(page, /todos los orígenes/i)
-  assert.match(
-    page,
-    /buildSalesOverview\(agendasVisibles, ventasVisibles, contacts, filtroEfectivo, new Date\(\), fathomVisible\)/
-  )
   // El filtro de atribución del dashboard se combina con el de origen y manda el efectivo:
   // 'atribuidos' → 'ads', 'no_atribuidos' → 'sin_atribuir', 'todos' → el origen tal cual.
   assert.match(page, /if \(filtrosDiferidos\.atribucion === 'atribuidos'\) return 'ads'/)
   assert.match(page, /if \(filtrosDiferidos\.atribucion === 'no_atribuidos'\) return 'sin_atribuir'/)
-  // Las llamadas de Fathom sin cita se leen de la cola de revisión, no de una tabla inventada.
-  assert.match(page, /from\('fathom_match_review'\)/)
-  assert.match(page, /\.eq\('status', 'pendiente'\)/)
+  // La métrica de llamadas sin cita no se pinta en esta pantalla y no se lee la cola directo:
+  // la RLS solo deja leerla a admin/dirección/superadmin y un manager vería 0 filas sin error.
+  assert.doesNotMatch(page, /from\('fathom_match_review'\)/)
+  assert.doesNotMatch(page, /buildSalesOverview\(/)
   // El embudo de marketing sigue siendo el atribuido, y ahora lo dice.
   // Se normalizan los espacios: el ancho de línea lo decide prettier, no el test.
   const texto = page.replace(/\s+/g, ' ')
