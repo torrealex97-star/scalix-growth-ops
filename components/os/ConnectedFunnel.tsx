@@ -39,16 +39,16 @@ export function ConnectedFunnel({
   const altura = (i: number) => alto - (i / Math.max(n - 1, 1)) * (compact ? 44 : 84)
   const conDetalle = stages.some((s) => s.detalle)
   const ancho = (s: ConnectedFunnelStage) => Math.max(130, formatNumber(s.value).length * 17 + 36)
-  // Caída entre el volumen de una etapa y el de la anterior. Se calcula siempre con las cifras que
-  // se ven: si la etapa anterior es 0 no hay porcentaje posible (no se divide entre cero).
-  const caida = (i: number): string | null => {
+  // Porcentaje que pasa de una etapa a la siguiente: cuántos de los de la etapa anterior llegan a la
+  // actual. Se calcula siempre con las cifras que se ven: si la etapa anterior es 0 no hay porcentaje
+  // posible (no se divide entre cero).
+  const pasan = (i: number): string | null => {
     const previa = stages[i - 1]
     const actual = stages[i]
     if (!previa || !actual || previa.value <= 0) return null
-    const pct = ((previa.value - actual.value) / previa.value) * 100
-    const abs = Math.abs(pct)
-    const decimales = abs < 10 && !Number.isInteger(abs) ? 1 : 0
-    return `${pct >= 0 ? '−' : '+'}${formatPercent(abs, decimales)}`
+    const pct = (actual.value / previa.value) * 100
+    const decimales = pct < 10 && !Number.isInteger(pct) ? 1 : 0
+    return formatPercent(pct, decimales)
   }
 
   return (
@@ -81,16 +81,16 @@ export function ConnectedFunnel({
                       fill={`url(#${id}-${i})`}
                     />
                   </svg>
-                  {caida(i) ? (
+                  {pasan(i) ? (
                     <span className="relative flex flex-col items-center gap-0.5">
                       <span
                         className="whitespace-nowrap rounded-full border border-border bg-background px-2 py-0.5 text-xs font-semibold tabular-nums text-foreground"
-                        title={`Caída respecto al paso anterior`}
-                        aria-label={`Caída de ${caida(i)?.replace('−', '')} respecto al paso anterior`}
+                        title={`Porcentaje que pasa al siguiente paso`}
+                        aria-label={`${pasan(i)} pasan al siguiente paso`}
                       >
-                        {caida(i)}
+                        {pasan(i)}
                       </span>
-                      <span className="text-3xs leading-none text-muted-foreground">caída</span>
+                      <span className="text-3xs leading-none text-muted-foreground">pasan</span>
                       {stage.paso ? (
                         <span className="whitespace-nowrap text-3xs leading-none text-muted-foreground">
                           {stage.paso}
@@ -127,10 +127,10 @@ export function ConnectedFunnel({
           <li key={stage.label} className="flex flex-col items-center">
             {i > 0 && (
               <p className="py-1.5 text-xs font-medium text-muted-foreground tabular-nums">
-                {caida(i) ? (
+                {pasan(i) ? (
                   <>
                     <span aria-hidden="true">↓ </span>
-                    {caida(i)} caída
+                    {pasan(i)} pasan
                     {stage.paso ? <span className="font-normal"> · {stage.paso}</span> : null}
                   </>
                 ) : (
@@ -152,7 +152,7 @@ export function ConnectedFunnel({
       {nota === null ? null : (
         <p className="mt-2 text-xs text-muted-foreground">
           {nota ??
-            `${activityOnly ? 'Actividad del periodo; la caída compara el volumen de cada paso, no personas que pasan de uno a otro.' : 'Caída respecto a la etapa anterior.'} Silueta esquemática, no a escala.`}
+            `${activityOnly ? 'Actividad del periodo; el % compara el volumen de cada paso, no personas que pasan de uno a otro.' : 'Porcentaje que pasa respecto a la etapa anterior.'} Silueta esquemática, no a escala.`}
         </p>
       )}
     </div>
