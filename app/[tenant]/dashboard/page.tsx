@@ -42,6 +42,12 @@ import { EmpiezaAqui } from '@/components/formacion/EmpiezaAqui'
 import { promedioPrimerPago } from '@/lib/finance/nuevo-vs-recurrente'
 import { canonicalCash, serieCanonicaCash, type StripePaymentRow } from '@/lib/canonical/cash'
 import { resolverScopeColaborador, type ScopeColaborador } from '@/lib/collaborators/scope'
+import {
+  coleccionesVinculadasDelPeriodo,
+  entradasCashDelPeriodo,
+  hayPeriodoAnterior,
+  ventasDelPeriodo,
+} from '@/lib/dashboard/finanzas-periodo'
 import { useTenantId } from '@/lib/tenant-context'
 import { Target as TargetIcon, Bookmark, Save, Trash2 } from 'lucide-react'
 import {
@@ -582,45 +588,28 @@ function DashboardEquipo() {
   )
 
   // --- Datos filtrados en cliente (periodo + rol/persona unificados en el filtro de arriba) ---
-  const filteredSales = useMemo(() => {
-    return sales.filter((s) => saleMatches(s) && inPeriod(s.sale_date, range))
-  }, [sales, saleMatches, range])
+  const filteredSales = useMemo(() => ventasDelPeriodo(sales, range, saleMatches), [sales, range, saleMatches])
 
   const scopedSaleIds = useMemo(() => new Set(sales.filter(saleMatches).map((sale) => sale.id)), [sales, saleMatches])
   const filteredSaleIds = useMemo(() => new Set(filteredSales.map((s) => s.id)), [filteredSales])
 
-  const filteredCollections = useMemo(() => {
-    // Sin atajo para 'all': inPeriod ya trata el rango abierto (from/to null) como "todo", y así
-    // TODA métrica pasa por el mismo camino — una colección huérfana (venta borrada) no se cuela.
-    return collections.filter((c) => scopedSaleIds.has(c.sale_id) && inPeriod(c.collected_at, range))
-  }, [collections, scopedSaleIds, range])
+  const filteredCollections = useMemo(
+    () => coleccionesVinculadasDelPeriodo(collections, scopedSaleIds, range),
+    [collections, scopedSaleIds, range]
+  )
 
   const filteredAppointments = useMemo(() => {
     // Agendas incluye todos los estados; cancelaciones se desglosan aparte, como en Negocio.
     return appointments.filter((a) => apptMatches(a) && inPeriod(a.appointment_datetime, range))
   }, [appointments, apptMatches, range])
 
-  const cashInputs = (targetRange: typeof range) => {
-    const internal = collections
-      .filter((c) => inPeriod(c.collected_at, targetRange) && (member === 'all' || scopedSaleIds.has(c.sale_id)))
-      .map((c) => ({
-        id: c.id!,
-        payment_reference: c.payment_reference ?? null,
-        gross_amount: Number(c.gross_amount),
-        status: c.status,
-        collected_at: c.collected_at,
-      }))
-    const references = new Set(internal.map((c) => c.payment_reference).filter(Boolean))
-    const delMiembro = (p: StripePaymentRow) =>
-      member === 'all' || references.has(p.payment_id) || (!!p.charge_id && references.has(p.charge_id))
-    const stripe = stripePayments.filter((p) => inPeriod(p.paid_at, targetRange) && delMiembro(p))
-    // Devoluciones que OCURRIERON en el periodo (MONEY D5), aunque su cobro sea de otro mes.
-    const devoluciones = stripePayments.filter(
-      (p) => !!p.refunded_at && inPeriod(p.refunded_at, targetRange) && delMiembro(p)
-    )
-    return { internal, stripe, devoluciones }
-  }
-  const currentCashInputs = cashInputs(range)
+  const currentCashInputs = entradasCashDelPeriodo({
+    collections,
+    stripePayments,
+    scopedSaleIds,
+    range,
+    sinFiltroPersona: member === 'all',
+  })
   const currentCash = canonicalCash(
     currentCashInputs.stripe,
     currentCashInputs.internal,
@@ -637,15 +626,27 @@ function DashboardEquipo() {
       range.to?.toLocaleDateString('sv-SE')
     ).promedio,
   }
+  // «Todo» o un personalizado sin fechas no tienen periodo anterior comparable: sin esto,
+  // inPeriod({from:null,to:null}) devuelve todo el histórico y la comparación repetiría el actual.
+  const previousRangeComparable = useMemo(
+    () => (hayPeriodoAnterior(previousRange) ? previousRange : null),
+    [previousRange]
+  )
   const previousSales = useMemo(
-    () => sales.filter((sale) => saleMatches(sale) && inPeriod(sale.sale_date, previousRange)),
-    [sales, saleMatches, previousRange]
+    () => ventasDelPeriodo(sales, previousRangeComparable, saleMatches),
+    [sales, previousRangeComparable, saleMatches]
   )
   const previousCollections = useMemo(
-    () => collections.filter((row) => scopedSaleIds.has(row.sale_id) && inPeriod(row.collected_at, previousRange)),
-    [collections, scopedSaleIds, previousRange]
+    () => coleccionesVinculadasDelPeriodo(collections, scopedSaleIds, previousRangeComparable),
+    [collections, scopedSaleIds, previousRangeComparable]
   )
-  const previousCashInputs = cashInputs(previousRange)
+  const previousCashInputs = entradasCashDelPeriodo({
+    collections,
+    stripePayments,
+    scopedSaleIds,
+    range: previousRangeComparable,
+    sinFiltroPersona: member === 'all',
+  })
   const previousCash = canonicalCash(
     previousCashInputs.stripe,
     previousCashInputs.internal,
@@ -659,7 +660,7 @@ function DashboardEquipo() {
     avgCash: promedioPrimerPago(
       previousSales.filter(cuentaComoVenta).map((s) => s.id),
       collections,
-      previousRange.to?.toLocaleDateString('sv-SE')
+      previousRangeComparable?.to?.toLocaleDateString('sv-SE')
     ).promedio,
   }
   const trend = financialTrend(
@@ -1207,8 +1208,9 @@ function DashboardEquipo() {
               title="Facturación"
               value={loading ? '—' : fmt(cur.gross)}
               loading={loading}
-              compareLabel="vs mes anterior"
-              {...delta(cur.gross, prev.gross)}
+              {...(previousRangeComparable
+                ? { compareLabel: 'vs periodo anterior', ...delta(cur.gross, prev.gross) }
+                : {})}
             />
             <KPICard
               title="Cash Collected"
@@ -1219,15 +1221,17 @@ function DashboardEquipo() {
                   ? 'Libro interno · cobros brutos'
                   : 'Cobros consolidados de Stripe y otros medios; devoluciones descontadas. Incluye ventas anteriores.'
               }
-              compareLabel="vs mes anterior · cobrado real"
-              {...delta(cur.cash, prev.cash)}
+              {...(previousRangeComparable
+                ? { compareLabel: 'vs periodo anterior · cobrado real', ...delta(cur.cash, prev.cash) }
+                : {})}
             />
             <KPICard
               title="Nº Ventas"
               value={loading ? '—' : cur.count}
               loading={loading}
-              compareLabel="vs mes anterior"
-              {...delta(cur.count, prev.count)}
+              {...(previousRangeComparable
+                ? { compareLabel: 'vs periodo anterior', ...delta(cur.count, prev.count) }
+                : {})}
             />
             <KPICard
               title={showAverageTicket ? 'Ticket medio por cliente' : 'Cash Collected medio'}
@@ -1242,12 +1246,16 @@ function DashboardEquipo() {
                   ? `${productsInPeriod} productos vendidos`
                   : 'Promedio del primer pago confirmado por venta nueva; excluye cuotas posteriores. Sin dato si falta identificar algún primer pago.'
               }
-              compareLabel="vs periodo anterior"
-              {...(showAverageTicket
-                ? delta(cur.avgTicket, prev.avgTicket)
-                : cur.avgCash !== null && prev.avgCash !== null
-                  ? delta(cur.avgCash, prev.avgCash)
-                  : {})}
+              {...(previousRangeComparable
+                ? {
+                    compareLabel: 'vs periodo anterior',
+                    ...(showAverageTicket
+                      ? delta(cur.avgTicket, prev.avgTicket)
+                      : cur.avgCash !== null && prev.avgCash !== null
+                        ? delta(cur.avgCash, prev.avgCash)
+                        : {}),
+                  }
+                : {})}
             />
           </div>
         </div>
