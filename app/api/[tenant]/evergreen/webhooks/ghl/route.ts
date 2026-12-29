@@ -1,3 +1,4 @@
+import { unirChatDeLaAgenda } from '@/lib/conversaciones/vinculo'
 import { calendarioDeAviso, calendariosPermitidos, CLAVE_CALENDARIOS, decidirAviso } from '@/lib/ghl/calendarios'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
@@ -764,6 +765,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
           { status: 500 }
         )
       }
+      await unirChatDeLaAgenda(sb, tenantId, contact.id)
       console.log(
         JSON.stringify({ evt: 'ghl.webhook.appointment.updated', appointmentId: appt.id, status: status ?? null })
       )
@@ -831,6 +833,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
         { status: 500 }
       )
     }
+    await unirChatDeLaAgenda(sb, tenantId, contact.id)
     console.log(JSON.stringify({ evt: 'ghl.webhook.appointment.created', appointmentId: created.id }))
     return await responder({
       ok: true,

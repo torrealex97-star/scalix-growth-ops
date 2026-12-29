@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { createClient } from '@supabase/supabase-js'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { ROLES_GESTION } from '@/lib/conversaciones/acciones'
+import { equipoDeConversaciones } from '@/lib/conversaciones/equipo'
 import { limpiarNota, MAX_NOTA, mencionar, type MiembroEquipo } from '@/lib/conversaciones/notas'
 
 export const runtime = 'nodejs'
@@ -22,38 +23,6 @@ const notaDe = (n: FilaNota) => ({
   creadoEn: n.created_at,
   autor: (Array.isArray(n.users) ? n.users[0] : n.users)?.full_name ?? 'Equipo',
 })
-
-/**
- * Equipo de gestión de la subcuenta (activos) para las menciones `@`: roles del mismo set que decide
- * `acciones.ts`. Un equipo de gestión vacío NO es un bloqueo: la nota se guarda sin menciones marcadas.
- */
-async function equipoGestion(sb: SupabaseClient, tenantId: string): Promise<MiembroEquipo[]> {
-  const { data: roles, error: errRoles } = await sb
-    .from('roles')
-    .select('id,key')
-    .in('key', [...ROLES_GESTION])
-  if (errRoles) throw errRoles
-  const roleIds = ((roles ?? []) as { id: string; key: string }[]).map((r) => r.id)
-  if (!roleIds.length) return []
-  const { data: miembros, error: errMiembros } = await sb
-    .from('tenant_members')
-    .select('user_id')
-    .eq('tenant_id', tenantId)
-  if (errMiembros) throw errMiembros
-  const ids = ((miembros ?? []) as { user_id: string }[]).map((m) => m.user_id)
-  if (!ids.length) return []
-  const { data: personas, error: errPersonas } = await sb
-    .from('users')
-    .select('id,full_name')
-    .in('id', ids)
-    .in('role_id', roleIds)
-    .eq('is_active', true)
-  if (errPersonas) throw errPersonas
-  return ((personas ?? []) as { id: string; full_name: string | null }[]).map((u) => ({
-    id: u.id,
-    nombre: u.full_name ?? 'Equipo',
-  }))
-}
 
 const sesionDenegada = (rol: string | null, esSuper: boolean) => !esSuper && !puente(rol ?? '')
 
@@ -86,7 +55,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
 
   let equipo: MiembroEquipo[] = []
   try {
-    equipo = await equipoGestion(sb, sesion.tenantId)
+    equipo = (await equipoDeConversaciones(sb, sesion.tenantId)).map(({ id, nombre }) => ({ id, nombre }))
   } catch (e) {
     // Sin nombres no hay menciones marcadas; la nota sigue siendo válida (texto plano).
     console.warn('[conversaciones] lista de equipo no disponible para menciones:', e instanceof Error ? e.message : e)
@@ -178,7 +147,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ ten
 
   let equipo: MiembroEquipo[] = []
   try {
-    equipo = await equipoGestion(sb, sesion.tenantId)
+    equipo = (await equipoDeConversaciones(sb, sesion.tenantId)).map(({ id, nombre }) => ({ id, nombre }))
   } catch (e) {
     console.warn('[conversaciones] lista de equipo no disponible para menciones:', e instanceof Error ? e.message : e)
   }

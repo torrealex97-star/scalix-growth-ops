@@ -2,7 +2,7 @@
 
 import { Area, AreaChart, ResponsiveContainer } from 'recharts'
 import { COLOR, Degradado, EjeX, EjeY, Globo, Leyenda, Rejilla, puntoActivo } from './grafica'
-import { formatCurrency } from '@/lib/utils'
+import { formatCurrency, formatNumber } from '@/lib/utils'
 
 interface SalesChartProps {
   data: Array<{ date: string; amount: number }>
@@ -56,7 +56,7 @@ export function SalesChart({ data, title = 'Cash Collected por día', className,
             </defs>
             <Rejilla />
             <EjeX dataKey="date" />
-            <EjeY tickFormatter={(v) => (v === 0 ? '' : `${(v / 1000).toFixed(0)}k`)} />
+            <EjeY tickFormatter={(v) => (v === 0 ? '' : `${formatNumber(v / 1000, { maximumFractionDigits: 1 })}k`)} />
             <Globo formato={formatCurrency} />
             <Area
               type="monotone"

@@ -31,3 +31,23 @@ export function puedeAccederAFila(
 
 /** Roles que pueden ver contratos ajenos (misma lista que la política `contracts_select` del RLS). */
 export const ROLES_VER_CONTRATOS = ['admin', 'director', 'manager', 'gestoria', 'csm'] as const
+
+/** Puestos que solo ven lo suyo en toda la app, tengan lo que tengan en `data_scope`. Regla del dueño (dic-2026). */
+export const ROLES_SOLO_LO_SUYO: readonly string[] = ['setter', 'closer', 'affiliate']
+
+/**
+ * LA REGLA de «lo mío», la misma en pantallas y servidor: soy su setter, su closer o quien lo agendó en frío, o el
+ * contacto está atribuido a mi ficha de colaboradora. Las cuatro suman: un closer con ficha ve sus cierres Y sus captados.
+ *
+ * `atribuidos`: contactos de su ficha (`contactosAtribuidos`), o `null` si no tiene ficha.
+ */
+export function esAjena(
+  quien: { userId: string; role: string | null; isSuperAdmin: boolean },
+  fila: Partial<FilaConResponsables> & { contact_id?: string | null },
+  atribuidos: ReadonlySet<string> | null
+): boolean {
+  if (quien.isSuperAdmin) return false
+  if (!atribuidos && !ROLES_SOLO_LO_SUYO.includes(quien.role ?? '')) return false
+  if ([fila.setter_id, fila.closer_id, fila.cold_caller_id].includes(quien.userId)) return false
+  return !(fila.contact_id && atribuidos?.has(fila.contact_id))
+}

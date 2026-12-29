@@ -1,3 +1,4 @@
+import { unirChatDeLaAgenda } from '@/lib/conversaciones/vinculo'
 import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 import crypto from 'crypto'
@@ -621,6 +622,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
         if (auditErr)
           console.error('[webhooks/calendly] audit_logs de reprogramación no se pudo escribir:', auditErr.message)
       }
+      await unirChatDeLaAgenda(sb, tenantId, contact.id)
       if (migratedReschedule && eventUuid && startTime) {
         await notifyCreatuagente(await getTenantConfigWithFallback(tenantId), 'cita.reprogramada', utm.utm_content, {
           idExternoEvento: eventUuid,
@@ -677,6 +679,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
       },
     })
     if (auditErr2) console.error('[webhooks/calendly] audit_logs de creación no se pudo escribir:', auditErr2.message)
+    await unirChatDeLaAgenda(sb, tenantId, contact.id)
     if (eventUuid && startTime) {
       await notifyCreatuagente(await getTenantConfigWithFallback(tenantId), 'cita.agendada', utm.utm_content, {
         idExternoEvento: eventUuid,

@@ -39,34 +39,29 @@ test('el scope del colaborador se resuelve en la capa de datos, fail-closed', ()
 
 test('contactos y agendas de la vista CRM llevan el scope sin escapatoria', () => {
   const crm = sinComentarios(leer('components/crm/ContactsAllView.tsx'))
-  // El propio colaborador filtra su tabla raíz por id; las agendas anidadas, por contact_id.
-  assert.match(crm, /\.in\('id', contactIds\)/)
-  assert.match(crm, /\.in\('contact_id', contactIds\)/)
+  // La regla de «lo mío» (esAjena) decide qué contactos y qué citas se quedan.
+  assert.match(crm, /filter\(\(c\) => !recorta \|\| mios\.has\(c\.id\)\)/)
+  assert.match(crm, /apptRes\.rows\.filter\(esMia\)/)
   const agendas = sinComentarios(leer('app/[tenant]/crm/agendas/page.tsx'))
-  assert.match(agendas, /collaboratorContactIds = contactIds \?\? \[\]/)
-  assert.match(agendas, /query = query\.in\('contact_id', collaboratorContactIds\)/)
+  assert.match(agendas, /rows\.push\(\.\.\.batch\.filter\(esMia\)\)/)
 })
 
 test('ventas y pagos llevan el scope; la venta auxiliar de agendas también', () => {
   const registro = sinComentarios(leer('app/[tenant]/ventas/registro/page.tsx'))
-  assert.match(registro, /contactIds \? salesQuery\.in\('contact_id', contactIds\) : salesQuery/)
+  assert.match(registro, /salesRes\.data as SaleWithRelations\[\]\)\.filter\(esMia\)/)
+  assert.match(registro, /deMisVentas\(cobrosRes\.rows\), cuotas: deMisVentas\(cuotasRes\.rows\)/)
   // Cobros lee por servidor: las filas salen del alcance ya acotado, y el navegador no consulta ventas por su cuenta.
   const cartera = sinComentarios(leer('app/api/[tenant]/evergreen/finanzas/control-pagos/route.ts'))
-  assert.match(cartera, /!permitidos \|\| \(v\.contact_id && permitidos\.has\(v\.contact_id\)\)/)
+  assert.match(cartera, /!esAjena\(auth, v, atribuidos\)/)
   assert.match(cartera, /VentaCartera\[\] = alcance/)
   // La puerta va antes de la primera lectura de ventas.
-  const puerta = cartera.indexOf('!contactIds && !auth.isSuperAdmin && !PERMISSIONS.canViewPaymentPipeline')
+  const puerta = cartera.indexOf('!soloLoSuyo && !auth.isSuperAdmin && !PERMISSIONS.canViewPaymentPipeline')
   assert.ok(puerta > 0 && puerta < cartera.indexOf(".from('sales')"))
   assert.match(cartera.slice(puerta, puerta + 250), /status: 403/)
   assert.doesNotMatch(sinComentarios(leer('app/[tenant]/ventas/pagos/page.tsx')), /createClient/)
   const agendas = sinComentarios(leer('app/[tenant]/crm/agendas/page.tsx'))
-  // La consulta que pinta las citas con compra: sin scope, el navegador del colaborador recibiría
-  // ventas de contactos ajenos (fuga indirecta §17/§49).
-  assert.match(
-    agendas,
-    /=== 'collaborator' \? \(\(await contactIdsDeScope\(supabase, tenantId, scopeColab\)\) \?\? \[\]\) : null/
-  )
-  assert.match(agendas, /contactIdsVentas \? q\.in\('contact_id', contactIdsVentas\) : q/)
+  // La consulta que pinta las citas con compra lleva el mismo recorte (fuga indirecta §17/§49).
+  assert.match(agendas, /as unknown as Sale\[\]\) \?\? \[\]\)\.filter\(esMia\)/)
 })
 
 // --------------------------------------------------------------------------------------------

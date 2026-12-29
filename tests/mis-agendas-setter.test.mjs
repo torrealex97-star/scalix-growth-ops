@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { makeNavFilter, pestanaVisible } from '../lib/nav.ts'
 import { categoriaDeCita, filtrarMisAgendas, resumenMisAgendas } from '../lib/dashboard/mis-agendas.ts'
 
 const ahora = new Date('2026-12-28T12:00:00Z')
@@ -90,8 +91,11 @@ test('dashboard del setter: nada de empresa ni de otros setters', () => {
 })
 
 test('setter: capta colaboradoras (búsqueda y pipeline) pero no ve Gestión ni Campañas', () => {
-  const layout = leer('app/[tenant]/marketing/afiliados/layout.tsx')
-  assert.match(layout, /sesion\?\.rol === 'setter'[\s\S]*?t\.match === '\/marketing\/afiliados\/buscar'/)
+  // Las pestañas de la sección salen de la misma regla que el menú (`usePestanas`).
+  const filtro = makeNavFilter('setter')
+  assert.ok(pestanaVisible('/marketing/afiliados/buscar', filtro))
+  assert.ok(!pestanaVisible('/marketing/afiliados/afiliados', filtro))
+  assert.ok(!pestanaVisible('/marketing/afiliados/campanas', filtro))
   const permisos = leer('lib/auth/permissions.ts')
   const bloque = permisos.slice(permisos.indexOf('const ROLE_ALLOWED_PREFIXES'))
   const setter = bloque.match(/setter: \[([\s\S]*?)\],\n  closer:/)?.[1] ?? ''

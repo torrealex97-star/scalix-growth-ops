@@ -352,7 +352,10 @@ test('colaboraciones: varias cuentas de Apify por subcuenta, rotación y token c
   assert.match(ruta, /listarCuentasApifyEjecutables/)
   assert.match(ruta, /getColabApifyActores\(cfgEnv\)/)
   assert.match(ruta, /reconciliarBusquedasColab\(sb, cfgEnv, auth\.tenantId\)/)
-  assert.match(ruta, /cuentasApify,/)
+  // A quien entra porque le han añadido la pantalla no se le mandan las cuentas.
+  // La setter capta, pero no recibe titular ni consumo de las cuentas de Apify.
+  assert.match(ruta, /ADMINISTRAN_APIFY = \['admin', 'director', 'manager', 'marketing'\]/)
+  assert.match(ruta, /cuentasApify: auth\.role && ADMINISTRAN_APIFY\.includes\(auth\.role\) \? cuentasApify : \[\]/)
   assert.match(ruta, /configurado = cuentasApify\.some/)
   assert.match(ruta, /conecta una cuenta de Apify o añade el API Token/)
   assert.match(ruta, /crearBusquedaColaborador\([\s\S]*?cuentasRes\.cuentas/)

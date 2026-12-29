@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { resolverScopeColaborador } from '@/lib/collaborators/scope'
 import { useSesion, useTenant, useTenantId } from '@/lib/tenant-context'
+import { usePestanas } from '@/lib/hooks/usePestanas'
 import { RouteTabs, type RouteTab } from '@/components/os/RouteTabs'
 
 const TABS: RouteTab[] = [
@@ -37,16 +38,20 @@ export default function CrmLayout({ children }: { children: React.ReactNode }) {
   }, [sesion, tenantId])
   const puedeSinAtribuir =
     !!sesion && !esColab && (sesion.isSuperAdmin || sesion.rol === 'admin' || sesion.rol === 'director')
-  const tabs = TABS.filter((t) => puedeSinAtribuir || t.href !== '/crm/fathom-revision').map((t) => ({
-    ...t,
-    href: `/${tenant}${t.href}`,
-  }))
+  const tabs = usePestanas(TABS)
+    .filter((t) => puedeSinAtribuir || t.href !== '/crm/fathom-revision')
+    .map((t) => ({
+      ...t,
+      href: `/${tenant}${t.href}`,
+    }))
 
   return (
     <div className="p-6 space-y-6">
-      <div className="max-w-full overflow-x-auto pb-1">
-        <RouteTabs tabs={tabs} relPathname={relPathname} />
-      </div>
+      {tabs.length > 0 && (
+        <div className="max-w-full overflow-x-auto pb-1">
+          <RouteTabs tabs={tabs} relPathname={relPathname} />
+        </div>
+      )}
       {children}
     </div>
   )

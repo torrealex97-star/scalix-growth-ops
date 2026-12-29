@@ -31,7 +31,7 @@ test('«Qué responde la gente» respeta el rango de fechas y la persona del fil
 
   assert.match(page, /<QualificationInsights\s+desde=\{range\.from \? range\.from\.toISOString\(\) : null\}/)
   assert.match(page, /hasta=\{range\.to \? range\.to\.toISOString\(\) : null\}/)
-  assert.match(page, /personId=\{personId === 'all' \? null : personId\}/)
+  assert.match(page, /personId=\{personId !== 'all' \? personId : soloLoSuyo \? sesion\.userId : null\}/)
 
   // La consulta aplica el rango y la persona, pagina completo y no corta en 2.000 filas.
   assert.match(panel, /query = query\.gte\('appointment_datetime', desde\)/)

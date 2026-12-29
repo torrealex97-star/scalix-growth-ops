@@ -30,11 +30,16 @@ const CERRADA: Partial<Record<SaleStatus, { texto: string; tono: Tono }>> = {
 }
 
 const COLUMNAS = ['Fecha', 'Contacto', 'Producto', 'Cobrado', 'Equipo', 'Estado', '']
+const COLUMNAS_SUYAS = ['Fecha', 'Contacto', 'Producto', 'Closer', 'Cobrado', 'Tu comisión', 'Estado', '']
+
+/** Lo que gana en una venta: lo ya generado y lo que falta. `futura: null`: no se pudo leer. */
+export type ComisionDeVenta = { generada: number; futura: number | null }
 
 export function SalesTable({
   sales,
   situaciones,
   origenDe,
+  comisiones,
   isAdmin = false,
   onDeleted,
 }: {
@@ -42,10 +47,14 @@ export function SalesTable({
   /** Situación de cobro por venta. `null`: no se pudieron leer los cobros, y se dice en vez de pintar 0 €. */
   situaciones: Map<string, Situacion> | null
   origenDe: (s: SaleWithRelations) => string
+  /** Solo en la vista de quien mira sus propias ventas: cambia «Equipo» por el closer y su comisión. `null`: sin leer. */
+  comisiones?: Map<string, ComisionDeVenta> | null
   isAdmin?: boolean
   onDeleted?: (saleId: string) => void
 }) {
   const tenant = useTenant()
+  const suyas = comisiones !== undefined
+  const columnas = suyas ? COLUMNAS_SUYAS : COLUMNAS
   const ficha = useFicha()
   const { visibles, restantes, mostrarMas } = useMostrarMas(sales, sales)
 
@@ -70,15 +79,16 @@ export function SalesTable({
 
   return (
     <div className="space-y-3">
-      <Tabla columnas={COLUMNAS} minimo="min-w-[980px]">
+      <Tabla columnas={columnas} minimo="min-w-[980px]">
         {!visibles.length ? (
-          <FilaVacia columnas={COLUMNAS.length}>No hay ventas con estos filtros.</FilaVacia>
+          <FilaVacia columnas={columnas.length}>No hay ventas con estos filtros.</FilaVacia>
         ) : (
           visibles.map((s) => {
             const venta = `/${tenant}/ventas/registro/${s.id}`
             const href = ficha(s.contact_id)
             const sit = situaciones?.get(s.id)
             const cerrada = CERRADA[s.status]
+            const comision = comisiones?.get(s.id) ?? { generada: 0, futura: 0 }
             return (
               <FilaFicha key={s.id} href={href ?? venta}>
                 <td className="whitespace-nowrap p-3 text-muted-foreground">{formatDate(s.sale_date)}</td>
@@ -105,6 +115,7 @@ export function SalesTable({
                   <p className="truncate font-medium">{s.products?.name || '—'}</p>
                   <p className="truncate text-xs text-muted-foreground">{s.payment_plans?.name || 'Sin plan'}</p>
                 </td>
+                {suyas && <td className="max-w-48 truncate p-3">{s.closer?.full_name || '—'}</td>}
                 <td className="w-52 p-3">
                   {sit ? (
                     <>
@@ -126,14 +137,33 @@ export function SalesTable({
                     </p>
                   )}
                 </td>
-                <td className="max-w-48 p-3 text-xs">
-                  <p className="truncate" title="Closer">
-                    C · {s.closer?.full_name || '—'}
-                  </p>
-                  <p className="truncate text-muted-foreground" title="Setter">
-                    S · {s.setter?.full_name || '—'}
-                  </p>
-                </td>
+                {suyas ? (
+                  <td className="p-3 tabular-nums">
+                    {comisiones ? (
+                      <>
+                        <p className="font-semibold">{sinDecimales(comision.generada)}</p>
+                        {comision.futura === null ? (
+                          <p className="text-xs text-muted-foreground">futura sin leer</p>
+                        ) : (
+                          comision.futura > 0 && (
+                            <p className="text-xs text-muted-foreground">+ {sinDecimales(comision.futura)} futura</p>
+                          )
+                        )}
+                      </>
+                    ) : (
+                      <span className="text-muted-foreground">Sin leer</span>
+                    )}
+                  </td>
+                ) : (
+                  <td className="max-w-48 p-3 text-xs">
+                    <p className="truncate" title="Closer">
+                      C · {s.closer?.full_name || '—'}
+                    </p>
+                    <p className="truncate text-muted-foreground" title="Setter">
+                      S · {s.setter?.full_name || '—'}
+                    </p>
+                  </td>
+                )}
                 <td className="p-3">
                   {cerrada ? (
                     <Estado tono={cerrada.tono}>{cerrada.texto}</Estado>

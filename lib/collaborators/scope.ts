@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { esAjena, ROLES_SOLO_LO_SUYO, type FilaConResponsables } from '@/lib/auth/acceso-por-propiedad'
 import { leerTodas } from '@/lib/supabase/paginate'
 
 // SCOPE DE COLABORADOR — la capa de datos, no de UI (§16, §55, §56, §57).
@@ -159,3 +160,41 @@ export async function contactIdsDeScope(
 // sales.contact_id). En clientes con select embebido, el filtro de contactos
 // va en la tabla raíz; PostgREST no permite filtrar el padre por el hijo, así
 // que para `contacts` se usa `.in('id', contactIds)`.
+
+/** Contactos de su ficha de colaboradora, o `null` si no tiene ficha activa. Un fallo de lectura da un conjunto vacío. */
+export async function contactosAtribuidos(
+  sb: SupabaseClient,
+  tenantId: string,
+  userId: string
+): Promise<ReadonlySet<string> | null> {
+  const ids = await contactIdsDeScope(sb, tenantId, await resolverScopeColaborador(sb, userId, tenantId))
+  return ids && new Set(ids)
+}
+
+type Fila = Partial<FilaConResponsables> & { contact_id?: string | null }
+
+/** Para las pantallas: `esMia(fila)` con la regla de `esAjena`. Sin sesión, nada es de nadie. */
+export async function filtroDeLoMio(
+  sb: SupabaseClient,
+  tenantId: string,
+  sesion: { userId: string; rol: string | null; isSuperAdmin: boolean } | null | undefined
+): Promise<{ esMia: (fila: Fila) => boolean; atribuidos: ReadonlySet<string> | null; recorta: boolean }> {
+  if (!sesion) return { esMia: () => false, atribuidos: null, recorta: true }
+  const atribuidos = await contactosAtribuidos(sb, tenantId, sesion.userId)
+  const quien = { userId: sesion.userId, role: sesion.rol, isSuperAdmin: sesion.isSuperAdmin }
+  return {
+    esMia: (fila) => !esAjena(quien, fila, atribuidos),
+    atribuidos,
+    recorta: !sesion.isSuperAdmin && (!!atribuidos || ROLES_SOLO_LO_SUYO.includes(sesion.rol ?? '')),
+  }
+}
+
+/** Para las rutas de UNA venta con service-role. Los demás puestos conservan la regla de cada ruta. */
+export async function esVentaAjena(
+  sb: SupabaseClient,
+  quien: { userId: string; role: string | null; isSuperAdmin: boolean; tenantId: string },
+  venta: Fila
+): Promise<boolean> {
+  if (!ROLES_SOLO_LO_SUYO.includes(quien.role ?? '') || !esAjena(quien, venta, null)) return false
+  return esAjena(quien, venta, await contactosAtribuidos(sb, quien.tenantId, quien.userId))
+}

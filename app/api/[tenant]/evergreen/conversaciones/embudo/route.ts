@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { requireTenant } from '@/lib/auth/requireTenant'
+import { ambitoDe } from '@/lib/conversaciones/asignacion'
 import { ROLES_GESTION } from '@/lib/conversaciones/acciones'
 import { CLAVE_CONFIG_AGENTE, leerConfigAgente } from '@/lib/conversaciones/config'
 import { enlacesDelGuion } from '@/lib/conversaciones/redactor'
 import {
   calcularEmbudo,
+  calcularPorCanal,
   calcularPorPublicacion,
+  periodoEmbudo,
   type FilaCitaE,
   type FilaConversacionE,
   type FilaEnlaceE,
@@ -37,9 +40,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
   if (!(ROLES_GESTION as readonly string[]).includes(rol))
     return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
 
-  const dias = Math.min(Math.max(Number(req.nextUrl.searchParams.get('dias')) || 7, 1), 90)
-  const ahora = new Date()
-  const desde = new Date(ahora.getTime() - dias * 86_400_000).toISOString()
+  const q = req.nextUrl.searchParams
+  const periodo = periodoEmbudo({ dias: q.get('dias'), desde: q.get('desde'), hasta: q.get('hasta') }, new Date())
+  const { dias, hasta: ahora } = periodo
+  const desde = periodo.desde.toISOString()
   const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
   const tenantId = sesion.tenantId
 
@@ -55,26 +59,27 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
   const listaEnlaces = enlacesDelGuion(leerConfigAgente((cfg as { value?: string } | null)?.value ?? null).guion)
   // Los comodines del enlace (_ y %) se buscan como texto literal.
   // Además de los enlaces del guion, cualquier enlace personal de setter o closer (llevan `utm_term=`).
-  const patronesEnlace =
-    listaEnlaces.length === 0
-      ? []
-      : [...listaEnlaces.map((e) => `%${escaparLike(e)}%`), `%${escaparLike('utm_term=')}%`]
+  // Y los de Calendly: es lo que el equipo pega a mano cuando la subcuenta no tiene guion configurado.
+  const patronesEnlace = [...listaEnlaces, 'utm_term=', 'calendly.com/'].map((e) => `%${escaparLike(e)}%`)
 
   const canal = req.nextUrl.searchParams.get('canal')
   let consulta = sb
     .from('conversations')
-    .select('id,contact_id,created_at,labels,assignee_id,assignee_name')
+    .select('id,contact_id,channel,created_at,labels,assignee_id,assignee_name')
     .eq('tenant_id', tenantId)
     .gte('last_message_at', desde)
   if (canal === 'instagram' || canal === 'tiktok') consulta = consulta.eq('channel', canal)
   const { data: convs, error } = await consulta.limit(TOPE_CONVERSACIONES)
   if (error) return NextResponse.json({ error: 'No se pudieron leer las conversaciones' }, { status: 500 })
-  const conversaciones = (convs ?? []) as FilaConversacionE[]
-  let parcial = conversaciones.length >= TOPE_CONVERSACIONES
+  const leidas = (convs ?? []) as FilaConversacionE[]
+  let parcial = leidas.length >= TOPE_CONVERSACIONES
+  // `de=mias` (inicio de la setter): la persona sale de la sesión, nunca de la dirección.
+  const reparto = q.get('de') === 'mias' ? ambitoDe(leidas, sesion.userId) : null
+  const conversaciones = reparto ? reparto.filas : leidas
 
   const mensajes: FilaMensajeE[] = []
   const origenes: FilaOrigenE[] = []
-  let enlaces: FilaEnlaceE[] | null = listaEnlaces.length === 0 ? null : []
+  let enlaces: FilaEnlaceE[] | null = []
   for (let i = 0; i < conversaciones.length && mensajes.length < TOPE_FILAS; i += LOTE) {
     const ids = conversaciones.slice(i, i + LOTE).map((c) => c.id)
     const [m, o, ...ls] = await Promise.all([
@@ -127,6 +132,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     }
   }
   if (mensajes.length >= TOPE_FILAS) parcial = true
+  // Sin enlace configurado y sin ninguno reconocible, no se sabe si se mandó otro: «sin dato», no 0.
+  if (listaEnlaces.length === 0 && enlaces?.length === 0) enlaces = null
 
   // Citas y ventas de los contactos vinculados; si una consulta falla, esa columna queda «sin datos».
   const contactos = [...new Set(conversaciones.map((c) => c.contact_id).filter((x): x is string => !!x))]
@@ -191,8 +198,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
   return NextResponse.json({
     periodoDias: dias,
     parcial,
-    sinEnlaceAgenda: listaEnlaces.length === 0,
+    ...(reparto ? { ambito: reparto.ambito, sinAsignar: reparto.sinAsignar } : {}),
+    sinEnlaceAgenda: listaEnlaces.length === 0 && enlaces === null,
     ...calcularEmbudo(entrada),
+    porCanal: calcularPorCanal(entrada),
     publicaciones: calcularPorPublicacion(entrada),
   })
 }

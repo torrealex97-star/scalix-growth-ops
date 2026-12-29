@@ -204,9 +204,10 @@ function SelectorEstado({
 export default function BuscarColaboracionesPage() {
   const tenant = useTenant()
   const sesion = useSesion()
-  const permitido = !!sesion?.rol && ROLES_PERMITIDOS.includes(sesion.rol)
+  const deMarketing = !!sesion?.rol && ROLES_PERMITIDOS.includes(sesion.rol)
+  // La setter y quien la tenga añadida en Usuarios la usan entera, salvo las cuentas de Apify, que gastan dinero.
+  const permitido = deMarketing || (!!sesion?.rol && sesion.rol !== 'affiliate')
   const puedeAlta = sesion?.rol === 'admin' || sesion?.rol === 'director'
-  const esSetter = sesion?.rol === 'setter'
 
   const [datos, setDatos] = useState<DatosListado | null>(null)
   const [cargando, setCargando] = useState(true)
@@ -513,19 +514,15 @@ export default function BuscarColaboracionesPage() {
             etiqueta="Más opciones"
             className="h-9 w-9 border border-border bg-card"
             acciones={[
-              ...(esSetter
-                ? []
-                : [
-                    {
-                      texto: `Cuentas de Apify (${cuentasActivas})`,
-                      onClick: () => setCuentasAbierto(true),
-                      disabled: !datos,
-                    },
-                  ]),
+              deMarketing && {
+                texto: `Cuentas de Apify (${cuentasActivas})`,
+                onClick: () => setCuentasAbierto(true),
+                disabled: !datos,
+              },
               { texto: 'Actualizar', onClick: () => void cargar(true), disabled: cargando },
             ]}
           />
-          <Button onClick={abrirNuevaBusqueda} disabled={esSetter && datos !== null && !datos.configurado}>
+          <Button onClick={abrirNuevaBusqueda} disabled={!deMarketing && datos !== null && !datos.configurado}>
             <Plus className="h-4 w-4" aria-hidden /> Nueva búsqueda
           </Button>
         </div>
@@ -547,11 +544,7 @@ export default function BuscarColaboracionesPage() {
               Sin una cuenta activa no se pueden lanzar búsquedas. El pipeline vacío no significa que no haya
               colaboradores: significa que la fuente no está conectada.
             </p>
-            {esSetter ? (
-              <p className="mt-2 text-xs text-muted-foreground">
-                La conexión la gestiona dirección: avísales para que conecten una cuenta.
-              </p>
-            ) : (
+            {deMarketing ? (
               <div className="mt-2 flex flex-wrap items-center gap-3">
                 <button
                   type="button"
@@ -568,6 +561,8 @@ export default function BuscarColaboracionesPage() {
                   Abrir Configuración → Integraciones
                 </Link>
               </div>
+            ) : (
+              <p className="mt-2 text-muted-foreground">Pide a quien administra la cuenta que la conecte.</p>
             )}
           </div>
         </div>
@@ -962,7 +957,7 @@ export default function BuscarColaboracionesPage() {
         onAltaColaborador={(alta) => (detalle ? darDeAltaColaborador(detalle, alta) : Promise.resolve(false))}
       />
 
-      {!esSetter && (
+      {deMarketing && (
         <CuentasApifyPanel
           tenant={tenant}
           open={cuentasAbierto}

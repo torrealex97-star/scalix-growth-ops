@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { PERMISSIONS, type AppRole } from '@/lib/auth/permissions'
+import { esAjena, ROLES_SOLO_LO_SUYO } from '@/lib/auth/acceso-por-propiedad'
 import { requireTenant } from '@/lib/auth/requireTenant'
-import { contactIdsDeScope, resolverScopeColaborador } from '@/lib/collaborators/scope'
+import { contactosAtribuidos } from '@/lib/collaborators/scope'
 import { businessToday, businessYm } from '@/lib/dates/business'
 import { situacionDeVenta, type VentaCartera } from '@/lib/payments/cartera'
 import { revisionVigente } from '@/lib/payments/revision-cobro'
@@ -59,10 +60,10 @@ export async function GET(_req: Request, { params }: { params: Promise<{ tenant:
   const t = auth.tenantId
 
   try {
-    // SCOPE DE COLABORADOR: solo las personas de SUS contactos atribuidos (§16).
-    const contactIds = await contactIdsDeScope(sb, t, await resolverScopeColaborador(sb, auth.userId, t))
-    // La leen quienes venden o cobran, y cada colaboradora con su alcance. Nadie más de la subcuenta.
-    if (!contactIds && !auth.isSuperAdmin && !PERMISSIONS.canViewPaymentPipeline(auth.role as AppRole)) {
+    const atribuidos = await contactosAtribuidos(sb, t, auth.userId)
+    const soloLoSuyo = !!atribuidos || ROLES_SOLO_LO_SUYO.includes(auth.role ?? '')
+    // La leen quienes llevan los cobros de todos y, solo con lo suyo, setters, closers y colaboradoras.
+    if (!soloLoSuyo && !auth.isSuperAdmin && !PERMISSIONS.canViewPaymentPipeline(auth.role as AppRole)) {
       return NextResponse.json({ error: 'Tu rol no tiene acceso a los cobros.' }, { status: 403 })
     }
 
@@ -117,8 +118,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ tenant:
     )
 
     const hoy = businessToday()
-    const permitidos = contactIds ? new Set(contactIds) : null
-    const alcance = ventas.rows.filter((v) => !permitidos || (v.contact_id && permitidos.has(v.contact_id)))
+    // Se recorta aquí y no en la pantalla: lo que llega al navegador ya se ha visto.
+    const alcance = ventas.rows.filter((v) => !esAjena(auth, v, atribuidos))
     const veTodo = auth.isSuperAdmin || VEN_TODO.includes(auth.role ?? '')
 
     const filas: VentaCartera[] = alcance
@@ -130,7 +131,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ tenant:
         const suyas = cuotasDe.get(v.id) ?? []
         const suyasNotas = notasDe.get(v.id) ?? []
         const nota = suyasNotas[0]
-        const propia = veTodo || !!permitidos || v.closer_id === auth.userId || v.setter_id === auth.userId
+        const propia = veTodo || soloLoSuyo
         const cobradoPorMes: Record<string, number> = {}
         for (const c of suyos) {
           if (!c.collected_at) continue

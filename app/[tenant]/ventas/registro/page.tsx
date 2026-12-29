@@ -10,10 +10,11 @@ import { createClient } from '@/lib/supabase/client'
 import { SelectorMes } from '@/components/collaborators/SelectorMes'
 import { useMesColaborador } from '@/components/collaborators/useMesColaborador'
 import { limitesDeMes } from '@/lib/commissions/meses'
-import { resolverScopeColaborador, contactIdsDeScope } from '@/lib/collaborators/scope'
+import { filtroDeLoMio } from '@/lib/collaborators/scope'
 import { PaymentInbox } from '@/components/sales/PaymentInbox'
 import { DeDondeVienen, VendidoEnPeriodo } from '@/components/sales/ResumenVentas'
-import { SalesTable } from '@/components/sales/SalesTable'
+import { TuComision } from '@/components/commissions/TuComision'
+import { SalesTable, type ComisionDeVenta } from '@/components/sales/SalesTable'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ChevronDown, Download, Plus, ShoppingCart } from 'lucide-react'
@@ -42,9 +43,17 @@ import { metodoDePlan } from '@/lib/metrics/agregados'
 import { situacionDeVenta, type Situacion } from '@/lib/payments/cartera'
 import type { CobroDeVenta, CuotaDeCalendario } from '@/lib/sales/cuotas-cubiertas'
 import { serieVentas } from '@/lib/sales/serie-ventas'
+import { interpretarRespuestaFuturas, type FilaFutura } from '@/lib/commissions/future-response'
+import { comisionFutura, comisionPorEstado } from '@/lib/dashboard/setter'
 import { fetchAllRows, leerTodas } from '@/lib/supabase/paginate'
 
 type CobroFila = CobroDeVenta & { sale_id: string }
+type ComisionFila = {
+  sale_id: string | null
+  commission_amount: number | string | null
+  direction: string | null
+  status: string
+}
 type CuotaFila = CuotaDeCalendario & { sale_id: string }
 
 const STATUS_LABELS: Record<SaleStatus, string> = {
@@ -89,6 +98,7 @@ export default function SalesPage() {
   // `null`: aún sin leer o ilegibles. Un hueco no es «0 € cobrados».
   const [pagos, setPagos] = useState<{ cobros: CobroFila[]; cuotas: CuotaFila[] } | null>(null)
   const [loading, setLoading] = useState(true)
+  const [falloVentas, setFalloVentas] = useState(false)
   const [isAdmin, setIsAdmin] = useState(false)
   // Canal de origen por contacto (first-touch UTM source) → contact_id -> source
   const [channelByContact, setChannelByContact] = useState<Map<string, string>>(new Map())
@@ -97,6 +107,38 @@ export default function SalesPage() {
   // Vista de colaboradora: solo lo suyo y sencillo (pagos, cuotas, reservas).
   // Se parte del rol de la sesión (ya disponible) para que ni la bandeja de pagos se monte mientras carga.
   const [esColab, setEsColab] = useState(sesion?.rol === 'affiliate')
+
+  // LA SETTER ve sus ventas y lo que gana con ellas: sin equipo ni desglose por origen.
+  const esSetter = sesion?.rol === 'setter'
+  const esCloser = sesion?.rol === 'closer' && !sesion.isSuperAdmin
+  const miId = sesion?.userId ?? ''
+  const cobraComision = (sesion?.user as { pays_commissions?: boolean } | undefined)?.pays_commissions !== false
+  // `undefined`: cargando. `null`: no se pudo leer; se dice, nunca se pinta 0.
+  const [misComisiones, setMisComisiones] = useState<ComisionFila[] | null | undefined>(undefined)
+  const [misFuturas, setMisFuturas] = useState<FilaFutura[] | null | undefined>(undefined)
+  useEffect(() => {
+    if (!esSetter || !cobraComision) return
+    const ctrl = new AbortController()
+    leerTodas(() =>
+      createClient()
+        .from('commissions')
+        .select('sale_id, commission_amount, direction, status')
+        .eq('tenant_id', tenantId)
+        .eq('user_id', miId)
+        .abortSignal(ctrl.signal)
+        .order('id')
+    ).then(({ data, error }) => {
+      if (!ctrl.signal.aborted) setMisComisiones(error ? null : ((data ?? []) as unknown as ComisionFila[]))
+    })
+    fetch(`/api/${tenant}/evergreen/commissions/future`, { signal: ctrl.signal })
+      .then((r) => r.json())
+      .then((j) => {
+        const r = interpretarRespuestaFuturas(j)
+        setMisFuturas('rows' in r ? r.rows : null)
+      })
+      .catch(() => !ctrl.signal.aborted && setMisFuturas(null))
+    return () => ctrl.abort()
+  }, [esSetter, cobraComision, miId, tenant, tenantId])
 
   // Filters
   const [search, setSearch] = useState('')
@@ -133,13 +175,8 @@ export default function SalesPage() {
     const fetchData = async () => {
       const supabase = createClient()
 
-      // SCOPE DE COLABORADOR (capa de datos): el colaborador activo solo ve las
-      // ventas de SUS contactos atribuidos — sin selector que quitar (§16). Para
-      // el resto de roles es un no-op. RLS como backstop.
-      const scopeColab = sesion
-        ? await resolverScopeColaborador(supabase, sesion.userId, tenantId)
-        : ({ tipo: 'none' } as const)
-      const contactIds = await contactIdsDeScope(supabase, tenantId, scopeColab)
+      // Setter, closer y colaboradora: solo las ventas de sus leads. El RLS es el respaldo.
+      const { esMia, atribuidos, recorta } = await filtroDeLoMio(supabase, tenantId, sesion)
 
       const salesQuery = supabase
         .from('sales')
@@ -148,10 +185,8 @@ export default function SalesPage() {
         )
         .eq('tenant_id', tenantId)
         .order('sale_date', { ascending: false })
-      const salesScoped = contactIds ? salesQuery.in('contact_id', contactIds) : salesQuery
-
       const [salesRes, usersRes, productsRes, attrRes, cobrosRes, cuotasRes] = await Promise.all([
-        salesScoped,
+        salesQuery,
         tenantUsersQuery(supabase, tenantId, '*, roles(key)').eq('is_active', true),
         supabase.from('products').select('*').eq('is_active', true).eq('tenant_id', tenantId),
         leerTodas(() =>
@@ -179,10 +214,11 @@ export default function SalesPage() {
         ),
       ])
 
+      setFalloVentas(!!salesRes.error)
       if (salesRes.error) {
         toast.error('Error al cargar ventas', { description: salesRes.error.message })
       } else {
-        setSales(salesRes.data as SaleWithRelations[])
+        setSales((salesRes.data as SaleWithRelations[]).filter(esMia))
       }
       // No se comprobaban estos errores: si RLS bloqueaba usuarios/productos para un rol no-admin,
       // los filtros de Setter/Closer/Producto se quedaban vacíos en silencio, sin avisar de nada.
@@ -191,7 +227,11 @@ export default function SalesPage() {
 
       const falloPagos = cobrosRes.error ?? cuotasRes.error
       if (falloPagos) toast.error('No se pudieron leer los cobros', { description: falloPagos })
-      setPagos(falloPagos ? null : { cobros: cobrosRes.rows, cuotas: cuotasRes.rows })
+      // Solo los pagos de esas ventas: la tabla de cuotas la lee cualquiera de la subcuenta.
+      const mias = new Set(((salesRes.data ?? []) as SaleWithRelations[]).filter(esMia).map((s) => s.id))
+      const deMisVentas = <T extends { sale_id: string }>(filas: T[]) =>
+        recorta ? filas.filter((f) => mias.has(f.sale_id)) : filas
+      setPagos(falloPagos ? null : { cobros: deMisVentas(cobrosRes.rows), cuotas: deMisVentas(cuotasRes.rows) })
 
       // Mapa canal por contacto: primero first-touch, si no el utm_source suelto
       const chMap = new Map<string, string>()
@@ -204,7 +244,8 @@ export default function SalesPage() {
         if (a.contact_id && src && !chMap.has(a.contact_id)) chMap.set(a.contact_id, src)
       }
       setChannelByContact(chMap)
-      setEsColab(scopeColab.tipo === 'collaborator' || sesion?.rol === 'affiliate')
+      // Un closer con ficha de colaboradora sigue siendo closer: conserva su pantalla.
+      setEsColab(sesion?.rol === 'affiliate' || (!!atribuidos && sesion?.rol !== 'closer' && sesion?.rol !== 'setter'))
 
       // Origen colaboradora: contact_attributions.collaborator_id manda sobre cualquier UTM.
       const colabIds = [
@@ -358,11 +399,50 @@ export default function SalesPage() {
     }
   }, [filteredSales, periodRange, situaciones])
 
+  const comisionesPorVenta = useMemo(() => {
+    if (!misComisiones) return null
+    const mapa = new Map<string, ComisionDeVenta>()
+    const de = (id: string) => {
+      const v = mapa.get(id) ?? { generada: 0, futura: misFuturas ? 0 : null }
+      mapa.set(id, v)
+      return v
+    }
+    for (const s of sales) de(s.id)
+    for (const c of misComisiones) {
+      if (!c.sale_id || c.status === 'cancelled') continue
+      de(c.sale_id).generada += Number(c.commission_amount || 0) * (c.direction === 'negative' ? -1 : 1)
+    }
+    for (const f of misFuturas ?? []) {
+      if (f.userId !== miId || f.exento) continue
+      const v = de(f.saleId)
+      v.futura = (v.futura ?? 0) + Number(f.amount)
+    }
+    return mapa
+  }, [misComisiones, misFuturas, sales, miId])
+  const miComision = useMemo(() => {
+    const ids = new Set(filteredSales.map((s) => s.id))
+    return {
+      comision: misComisiones && comisionPorEstado(misComisiones.filter((c) => c.sale_id && ids.has(c.sale_id))),
+      futura: misFuturas ? comisionFutura(misFuturas, miId, ids) : misFuturas,
+    }
+  }, [filteredSales, misComisiones, misFuturas, miId])
+
   const nombreDe = (id: string) => users.find((u) => u.id === id)?.full_name ?? '—'
   const filtrosEquipo = [closerFilter, setterFilter].filter((f) => f !== 'all')
 
   const handleExportCSV = () => {
-    const headers = ['Fecha', 'Contacto', 'Email', 'Teléfono', 'Canal', 'Plan', 'Importe', 'Setter', 'Closer', 'Estado']
+    const headers = [
+      'Fecha',
+      'Contacto',
+      'Email',
+      'Teléfono',
+      'Canal',
+      'Plan',
+      'Importe',
+      esSetter ? 'Tu comisión' : 'Setter',
+      'Closer',
+      'Estado',
+    ]
     const rows = filteredSales.map((s) => [
       formatDate(s.sale_date),
       s.contacts?.full_name ?? '',
@@ -371,19 +451,144 @@ export default function SalesPage() {
       channelOfSale(s),
       s.payment_plans?.name ?? '',
       formatCurrency(s.gross_amount),
-      s.setter?.full_name ?? '',
+      esSetter ? (comisionesPorVenta?.get(s.id)?.generada ?? '') : (s.setter?.full_name ?? ''),
       s.closer?.full_name ?? '',
       s.status,
     ])
     downloadCSV(`ventas_${periodFileTag(preset, dateFrom, dateTo)}.csv`, headers, rows)
   }
 
+  const filtros = (
+    <div className="flex flex-wrap gap-3 items-center">
+      <SearchBox
+        value={search}
+        onChange={setSearch}
+        placeholder="Nombre, email o teléfono…"
+        className="w-full sm:w-72"
+      />
+
+      {esColab ? (
+        <SelectorMes value={mesColab} onChange={setMesColab} />
+      ) : (
+        <>
+          <Select value={preset} onValueChange={(v) => elegirPeriodo(v as PeriodPreset)}>
+            <SelectTrigger className="w-full sm:w-44" aria-label="Periodo">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {PERIOD_PRESETS_STANDARD.map((p) => (
+                <SelectItem key={p} value={p}>
+                  {PERIOD_LABELS[p]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {preset === 'custom' && (
+            <DateRangeCalendarPopover
+              from={dateFrom}
+              to={dateTo}
+              onFromChange={setDateFrom}
+              onToChange={setDateTo}
+              className="w-full sm:w-72"
+            />
+          )}
+        </>
+      )}
+
+      <Select value={statusFilter} onValueChange={setStatusFilter}>
+        <SelectTrigger className="w-full sm:w-40" aria-label="Estado">
+          <SelectValue placeholder="Estado" />
+        </SelectTrigger>
+        <SelectContent className="bg-card border-border">
+          <SelectItem value="all">Todos los estados</SelectItem>
+          {Object.entries(STATUS_LABELS).map(([v, l]) => (
+            <SelectItem key={v} value={v}>
+              {l}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+
+      {!esColab && !esSetter && !esCloser && (
+        <Popover>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              className="flex h-9 w-full items-center justify-between gap-2 rounded-md border border-border bg-card px-3 text-sm shadow-sm sm:w-44"
+            >
+              <span className="truncate">
+                {filtrosEquipo.length ? filtrosEquipo.map(nombreDe).join(', ') : 'Todo el equipo'}
+              </span>
+              <ChevronDown className="h-4 w-4 shrink-0 opacity-50" aria-hidden />
+            </button>
+          </PopoverTrigger>
+          <PopoverContent align="start" className="vidrio w-64 space-y-3 rounded-xl">
+            <div className="space-y-1.5">
+              <Label className="text-xs text-muted-foreground">Closer</Label>
+              <Select value={closerFilter} onValueChange={setCloserFilter}>
+                <SelectTrigger aria-label="Closer">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todos los closers</SelectItem>
+                  {closers.map((u) => (
+                    <SelectItem key={u.id} value={u.id}>
+                      {u.full_name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs text-muted-foreground">Setter</Label>
+              <Select value={setterFilter} onValueChange={setSetterFilter}>
+                <SelectTrigger aria-label="Setter">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todos los setters</SelectItem>
+                  {setters.map((u) => (
+                    <SelectItem key={u.id} value={u.id}>
+                      {u.full_name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </PopoverContent>
+        </Popover>
+      )}
+
+      {!esColab && (
+        <Select value={productFilter} onValueChange={setProductFilter}>
+          <SelectTrigger className="w-full sm:w-44" aria-label="Producto">
+            <SelectValue placeholder="Producto" />
+          </SelectTrigger>
+          <SelectContent className="bg-card border-border">
+            <SelectItem value="all">Todos los productos</SelectItem>
+            {products.map((p) => (
+              <SelectItem key={p.id} value={p.id}>
+                {p.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
+    </div>
+  )
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Ventas</h1>
-          <p className="text-muted-foreground text-sm mt-1">Registro de todas las ventas</p>
+          <h1 className="text-2xl font-bold text-foreground">{esSetter || esCloser ? 'Mis ventas' : 'Ventas'}</h1>
+          <p className="text-muted-foreground text-sm mt-1">
+            {esSetter
+              ? 'Las ventas de tus agendas, lo cobrado y lo que ganas.'
+              : esCloser || esColab
+                ? 'Las ventas de tus leads'
+                : 'Registro de todas las ventas'}
+          </p>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" onClick={handleExportCSV}>
@@ -401,8 +606,17 @@ export default function SalesPage() {
 
       {!esColab && <PaymentInbox />}
 
+      {/* Un solo filtro, encima de todo lo que rige. */}
+      {esSetter && filtros}
+
       {!loading && sales.length > 0 && (
-        <div className={!esColab && salesByChannel.length > 0 ? 'grid gap-4 lg:grid-cols-[1.5fr_1fr]' : undefined}>
+        <div
+          className={
+            (esSetter ? cobraComision : !esColab && salesByChannel.length > 0)
+              ? 'grid gap-4 lg:grid-cols-[1.5fr_1fr]'
+              : undefined
+          }
+        >
           <VendidoEnPeriodo
             periodo={(esColab ? 'mes elegido' : PERIOD_LABELS[preset]).toLowerCase()}
             vendido={resumen.vendido}
@@ -410,127 +624,28 @@ export default function SalesPage() {
             ventas={resumen.ventas}
             serie={resumen.serie}
           />
-          {!esColab && salesByChannel.length > 0 && <DeDondeVienen canales={salesByChannel} />}
+          {esSetter && cobraComision && (
+            <section className="dashboard-card min-w-0 p-5" aria-label="Tu comisión de estas ventas">
+              {miComision.comision ? (
+                <TuComision
+                  titulo="Tu comisión de estas ventas"
+                  comision={miComision.comision}
+                  futura={miComision.futura}
+                />
+              ) : miComision.comision === null ? (
+                <p role="alert" className="text-sm text-amber-400">
+                  No se pudieron leer tus comisiones. Recarga la página.
+                </p>
+              ) : (
+                <Skeleton className="h-40" />
+              )}
+            </section>
+          )}
+          {!esColab && !esSetter && salesByChannel.length > 0 && <DeDondeVienen canales={salesByChannel} />}
         </div>
       )}
 
-      {/* Filters */}
-      <div className="flex flex-wrap gap-3 items-center">
-        <SearchBox
-          value={search}
-          onChange={setSearch}
-          placeholder="Nombre, email o teléfono…"
-          className="w-full sm:w-72"
-        />
-
-        {esColab ? (
-          <SelectorMes value={mesColab} onChange={setMesColab} />
-        ) : (
-          <>
-            <Select value={preset} onValueChange={(v) => elegirPeriodo(v as PeriodPreset)}>
-              <SelectTrigger className="w-full sm:w-44" aria-label="Periodo">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {PERIOD_PRESETS_STANDARD.map((p) => (
-                  <SelectItem key={p} value={p}>
-                    {PERIOD_LABELS[p]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {preset === 'custom' && (
-              <DateRangeCalendarPopover
-                from={dateFrom}
-                to={dateTo}
-                onFromChange={setDateFrom}
-                onToChange={setDateTo}
-                className="w-full sm:w-72"
-              />
-            )}
-          </>
-        )}
-
-        <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="w-full sm:w-40" aria-label="Estado">
-            <SelectValue placeholder="Estado" />
-          </SelectTrigger>
-          <SelectContent className="bg-card border-border">
-            <SelectItem value="all">Todos los estados</SelectItem>
-            {Object.entries(STATUS_LABELS).map(([v, l]) => (
-              <SelectItem key={v} value={v}>
-                {l}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        {!esColab && (
-          <Popover>
-            <PopoverTrigger asChild>
-              <button
-                type="button"
-                className="flex h-9 w-full items-center justify-between gap-2 rounded-md border border-border bg-card px-3 text-sm shadow-sm sm:w-44"
-              >
-                <span className="truncate">
-                  {filtrosEquipo.length ? filtrosEquipo.map(nombreDe).join(', ') : 'Todo el equipo'}
-                </span>
-                <ChevronDown className="h-4 w-4 shrink-0 opacity-50" aria-hidden />
-              </button>
-            </PopoverTrigger>
-            <PopoverContent align="start" className="vidrio w-64 space-y-3 rounded-xl">
-              <div className="space-y-1.5">
-                <Label className="text-xs text-muted-foreground">Closer</Label>
-                <Select value={closerFilter} onValueChange={setCloserFilter}>
-                  <SelectTrigger aria-label="Closer">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">Todos los closers</SelectItem>
-                    {closers.map((u) => (
-                      <SelectItem key={u.id} value={u.id}>
-                        {u.full_name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label className="text-xs text-muted-foreground">Setter</Label>
-                <Select value={setterFilter} onValueChange={setSetterFilter}>
-                  <SelectTrigger aria-label="Setter">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">Todos los setters</SelectItem>
-                    {setters.map((u) => (
-                      <SelectItem key={u.id} value={u.id}>
-                        {u.full_name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </PopoverContent>
-          </Popover>
-        )}
-
-        {!esColab && (
-          <Select value={productFilter} onValueChange={setProductFilter}>
-            <SelectTrigger className="w-full sm:w-44" aria-label="Producto">
-              <SelectValue placeholder="Producto" />
-            </SelectTrigger>
-            <SelectContent className="bg-card border-border">
-              <SelectItem value="all">Todos los productos</SelectItem>
-              {products.map((p) => (
-                <SelectItem key={p.id} value={p.id}>
-                  {p.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-      </div>
+      {!esSetter && filtros}
 
       {loading ? (
         <div className="space-y-3">
@@ -538,11 +653,20 @@ export default function SalesPage() {
             <Skeleton key={i} className="h-12" />
           ))}
         </div>
+      ) : falloVentas ? (
+        <div role="alert" className="dashboard-card flex flex-wrap items-center justify-between gap-3 p-5 text-sm">
+          <span>No se pudieron leer las ventas. No significa que no haya.</span>
+          <Button variant="outline" size="sm" onClick={() => window.location.reload()}>
+            Reintentar
+          </Button>
+        </div>
       ) : sales.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-20 text-center">
           <ShoppingCart className="w-12 h-12 text-muted-foreground mb-4" />
           <h3 className="text-lg font-medium text-foreground mb-2">No hay ventas</h3>
-          <p className="text-muted-foreground text-sm mb-4">Crea tu primera venta</p>
+          <p className="text-muted-foreground text-sm mb-4">
+            {esSetter ? 'Aquí saldrán las ventas de las personas que agendaste.' : 'Crea tu primera venta'}
+          </p>
           <Button onClick={() => router.push(`/${tenant}/ventas/registro/nueva`)}>
             <Plus className="w-4 h-4 mr-2" />
             Nueva Venta
@@ -557,6 +681,7 @@ export default function SalesPage() {
             sales={filteredSales}
             situaciones={situaciones}
             origenDe={channelOfSale}
+            comisiones={esSetter && cobraComision ? comisionesPorVenta : undefined}
             isAdmin={isAdmin}
             onDeleted={handleSaleDeleted}
           />

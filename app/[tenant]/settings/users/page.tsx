@@ -16,6 +16,7 @@ import { toast } from 'sonner'
 import {
   ROLE_LABELS,
   NAV_PAGES,
+  paginasDePersona,
   paginasPorDefectoDeRol,
   overrideDesdeSeleccion,
   departamentosComoZonas,
@@ -31,6 +32,7 @@ import { Plegado } from '@/components/marketing/graficas'
 import { SearchBox } from '@/components/ui/search-box'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { generateUniqueTrackingCode } from '@/lib/tracking'
+import { ROLES_SOLO_LO_SUYO } from '@/lib/auth/acceso-por-propiedad'
 import { necesitaTrackingCode, presetDeRol } from '@/lib/auth/role-presets'
 import { asegurarFichaColaborador } from '@/lib/collaborators/provision'
 import { buildDefaultTerms, type ContractTerms } from '@/lib/contracts/terms'
@@ -168,6 +170,7 @@ export default function UsersPage() {
   const [editAffiliatePercent, setEditAffiliatePercent] = useState('')
   const [editPhone, setEditPhone] = useState('')
   const [editDataScope, setEditDataScope] = useState<'own' | 'team'>('team')
+  const soloLoSuyo = ROLES_SOLO_LO_SUYO.includes(roles.find((r) => r.id === editRole)?.key ?? '')
   const [editBaseSalary, setEditBaseSalary] = useState('')
   const [editFijoUnlockType, setEditFijoUnlockType] = useState<'none' | 'sales' | 'revenue'>('none')
   const [editFijoThreshold, setEditFijoThreshold] = useState('')
@@ -275,7 +278,9 @@ export default function UsersPage() {
     setEditDepartamento(rolGuardado === 'manager' ? ((user.dept_overrides as string[] | null)?.[0] ?? '') : '')
     setEditPageOverrides(
       pageOv && pageOv.length
-        ? pageOv
+        ? rolGuardado
+          ? paginasDePersona(rolGuardado, pageOv)
+          : pageOv
         : deptOv.length
           ? NAV_PAGES.filter((p) => deptOv.includes(p.dept)).map((p) => p.href)
           : paginasPorDefectoDeRol(rolGuardado)
@@ -580,7 +585,7 @@ export default function UsersPage() {
         is_active: editIsActive,
         phone: editPhone || null,
         default_affiliate_commission_percent: nuevoPorcentaje,
-        data_scope: editDataScope,
+        data_scope: ROLES_SOLO_LO_SUYO.includes(newRoleKey ?? '') ? 'own' : editDataScope,
         assigned_channel: editAssignedChannel || null,
         member_status: editMemberStatus,
         pays_commissions: editPaysCommissions,
@@ -1207,7 +1212,11 @@ export default function UsersPage() {
                   </div>
                   <div className="space-y-2">
                     <Label>Visibilidad de datos</Label>
-                    <Select value={editDataScope} onValueChange={(v) => setEditDataScope(v as 'own' | 'team')}>
+                    <Select
+                      value={soloLoSuyo ? 'own' : editDataScope}
+                      disabled={soloLoSuyo}
+                      onValueChange={(v) => setEditDataScope(v as 'own' | 'team')}
+                    >
                       <SelectTrigger aria-label="Visibilidad de datos" className="bg-muted border-border">
                         <SelectValue />
                       </SelectTrigger>
@@ -1217,7 +1226,9 @@ export default function UsersPage() {
                       </SelectContent>
                     </Select>
                     <p className="text-xs text-muted-foreground">
-                      Admin y director siempre ven todo. La adscripción se controla aparte.
+                      {soloLoSuyo
+                        ? 'Setters, closers y colaboradoras ven siempre solo sus leads.'
+                        : 'Admin y director siempre ven todo. La adscripción se controla aparte.'}
                     </p>
                   </div>
                 </div>

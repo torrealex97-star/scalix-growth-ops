@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { AlertTriangle, Loader2 } from 'lucide-react'
+import { formatNumber, formatPercent } from '@/lib/utils'
 import type { Idea, VozGrupo } from '@/lib/insights/voz-cliente'
 
 // Tarjetas de «qué dicen» (clientes potenciales y clientes). Se usan en el dashboard (resumen) y en
@@ -9,14 +10,22 @@ import type { Idea, VozGrupo } from '@/lib/insights/voz-cliente'
 // dice «sin datos suficientes», nunca se pinta 0.
 
 export type RespuestaVoz = {
-  dias: number
+  desde: string
+  hasta: string
   voz: { potenciales: VozGrupo; clientes: VozGrupo }
   ideas: Idea[]
   citasVisibles: boolean
   errores: string[]
+  origen: {
+    aplicaron: number
+    porFormulario: number
+    formularios: string[]
+    preguntas: { pregunta: string; personas: number }[]
+  }
 }
 
-export function useVozCliente(tenant: string, dias = 90) {
+/** `periodo` es la consulta: `dias=90` o `desde=…&hasta=…`. */
+export function useVozCliente(tenant: string, periodo: string) {
   const [datos, setDatos] = useState<RespuestaVoz | null>(null)
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -24,7 +33,8 @@ export function useVozCliente(tenant: string, dias = 90) {
     const ac = new AbortController()
     setCargando(true)
     setError(null)
-    fetch(`/api/${tenant}/evergreen/insights/voz-cliente?dias=${dias}`, { signal: ac.signal })
+    setDatos(null)
+    fetch(`/api/${tenant}/evergreen/insights/voz-cliente?${periodo}`, { signal: ac.signal })
       .then(async (r) => {
         const j = await r.json()
         if (!r.ok) throw new Error(j.error || 'No se pudo cargar')
@@ -37,20 +47,23 @@ export function useVozCliente(tenant: string, dias = 90) {
         if (!ac.signal.aborted) setCargando(false)
       })
     return () => ac.abort()
-  }, [tenant, dias])
+  }, [tenant, periodo])
   return { datos, cargando, error }
 }
 
 const TITULOS = {
   potenciales: {
     titulo: 'Qué dicen tus clientes potenciales',
-    sub: 'Lo que escriben en el formulario y sus objeciones en la llamada de ventas',
+    sub: 'Temas que se repiten en lo que escriben en el formulario y en sus objeciones de la llamada',
   },
   clientes: {
     titulo: 'Qué dicen tus clientes',
-    sub: 'Lo que les movía y lo que temían antes de comprar',
+    sub: 'Temas que se repiten en lo que les movía y lo que temían antes de comprar',
   },
 } as const
+
+/** Con menos personas un porcentaje engaña: se dice «3 de 8». */
+const BASE_PCT = 20
 
 const ORIGEN: Record<string, string> = {
   formulario_previo: 'formulario',
@@ -76,7 +89,7 @@ export function TarjetaVoz({ g, max = 5, citas = false }: { g: VozGrupo; max?: n
                 <div className="flex justify-between gap-3">
                   <span className="text-foreground">{x.label}</span>
                   <span className="shrink-0 tabular-nums text-muted-foreground">
-                    {x.pct}% ({x.personas})
+                    {g.base < BASE_PCT ? `${x.personas} de ${g.base}` : `${formatPercent(x.pct, 0)} (${x.personas})`}
                   </span>
                 </div>
                 <div className="mt-1 h-1 overflow-hidden rounded-full bg-muted" aria-hidden>
@@ -108,7 +121,7 @@ export function TarjetaVoz({ g, max = 5, citas = false }: { g: VozGrupo; max?: n
           {g.otros.avisoClasificacion && (
             <p className="mt-1 flex items-start gap-1.5 text-xs text-amber-600 dark:text-amber-400">
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              {g.otros.pct}% ({g.otros.personas}) no encaja en ningún tema: la clasificación se queda corta.
+              {g.otros.personas} de {g.base} no encajan en ningún tema: la clasificación se queda corta.
             </p>
           )}
         </>
@@ -117,9 +130,41 @@ export function TarjetaVoz({ g, max = 5, citas = false }: { g: VozGrupo; max?: n
   )
 }
 
+const dia = (iso: string) =>
+  new Date(iso).toLocaleDateString('es-ES', {
+    timeZone: 'Europe/Madrid',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  })
+
+/** De qué formulario, pregunta y fechas salen las tarjetas. */
+export function OrigenVoz({ datos: { origen, desde, hasta, errores } }: { datos: RespuestaVoz }) {
+  const [principal, ...otras] = origen.preguntas
+  return (
+    <p className="text-xs text-muted-foreground">
+      {formatNumber(origen.aplicaron)} personas aplicaron del {dia(desde)} al {dia(hasta)}
+      {origen.porFormulario > 0 &&
+        `: ${formatNumber(origen.porFormulario)} por ${origen.formularios.map((f) => `«${f}»`).join(', ') || 'formulario'}`}
+      {origen.porFormulario > 0 &&
+        origen.aplicaron > origen.porFormulario &&
+        ` y ${formatNumber(origen.aplicaron - origen.porFormulario)} al reservar su cita`}
+      .
+      {principal && (
+        <>
+          {' '}
+          {formatNumber(principal.personas)} contestaron a «{principal.pregunta}»
+          {otras.length > 0 && ` y ${formatNumber(otras.length)} preguntas más`}.
+        </>
+      )}
+      {errores.length > 0 && ` Incompleto, no se pudo leer: ${errores.join(', ')}.`}
+    </p>
+  )
+}
+
 /** Bloque del dashboard: las dos tarjetas con su estado de carga y de error. */
-export function VozClienteDashboard({ tenant }: { tenant: string }) {
-  const { datos, cargando, error } = useVozCliente(tenant)
+export function VozClienteDashboard({ tenant, desde, hasta }: { tenant: string; desde: string; hasta: string }) {
+  const { datos, cargando, error } = useVozCliente(tenant, `desde=${desde}&hasta=${hasta}`)
   if (cargando)
     return (
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -134,9 +179,12 @@ export function VozClienteDashboard({ tenant }: { tenant: string }) {
     )
   if (!datos) return null
   return (
-    <div className="grid gap-4 md:grid-cols-2">
-      <TarjetaVoz g={datos.voz.potenciales} />
-      <TarjetaVoz g={datos.voz.clientes} />
+    <div className="space-y-2">
+      <div className="grid gap-4 md:grid-cols-2">
+        <TarjetaVoz g={datos.voz.potenciales} />
+        <TarjetaVoz g={datos.voz.clientes} />
+      </div>
+      <OrigenVoz datos={datos} />
     </div>
   )
 }

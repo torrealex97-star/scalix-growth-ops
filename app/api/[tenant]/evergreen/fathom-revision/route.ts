@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { requirePantalla } from '@/lib/auth/requirePantalla'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { accesoRevisionFathom, type SesionRevision } from '@/lib/auth/fathom-revision'
 import { getTenantConfigWithFallback } from '@/lib/config'
@@ -79,7 +80,7 @@ async function exigirAccesoRevision(session: SesionRevision): Promise<NextRespon
 // grabación.
 export async function GET(req: NextRequest, { params }: { params: Promise<{ tenant: string }> }) {
   const { tenant } = await params
-  const session = await requireTenant(tenant)
+  const session = await requirePantalla(tenant, '/crm/fathom-revision')
   if ('error' in session) return session.error
   const sinAcceso = await exigirAccesoRevision(session)
   if (sinAcceso) return sinAcceso

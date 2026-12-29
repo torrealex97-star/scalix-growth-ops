@@ -14,6 +14,7 @@ import { openSignedStorageFile } from '@/lib/storage/signed-url'
 import { CommissionInvoicePanel } from '@/components/commissions/CommissionInvoicePanel'
 import { CommissionControlCenter, type EnlacePanel } from '@/components/commissions/CommissionControlCenter'
 import { MonthRangeInputs } from '@/components/os/MonthRangeInputs'
+import { MisComisiones } from '@/components/commissions/MisComisiones'
 import { CommissionMonthlyStatement } from '@/components/commissions/CommissionMonthlyStatement'
 import { construirResumenMensual, impagosVencidos } from '@/lib/commissions/mensual'
 import { CollaboratorSalesReview } from '@/components/commissions/CollaboratorSalesReview'
@@ -86,6 +87,7 @@ export default function CommissionsPage() {
   const [selectedLinkId, setSelectedLinkId] = useState<string>('')
   const [copiedLink, setCopiedLink] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [falloComisiones, setFalloComisiones] = useState(false)
   const [currentUserRole, setCurrentUserRole] = useState('')
   const [currentUserId, setCurrentUserId] = useState('')
   // SCOPE (§55): el colaborador ve SU lane y nada más — el KPI de Setters/Closers expone
@@ -160,6 +162,7 @@ export default function CommissionsPage() {
 
     const { data, error } = await query
 
+    setFalloComisiones(!!error)
     if (error) {
       toast.error('Error al cargar comisiones')
     } else {
@@ -658,6 +661,32 @@ export default function CommissionsPage() {
     } catch {
       toast.error('No se pudo copiar el enlace')
     }
+  }
+
+  if (sesion?.rol === 'setter') {
+    return (
+      <MisComisiones
+        filas={commissions}
+        futuras={future.filter((f) => f.userId === currentUserId)}
+        errorFuturas={futureError}
+        cargando={loading}
+        fallo={falloComisiones}
+        onRecargar={fetchCommissions}
+        hrefVenta={ventaHref}
+        onReintentar={fetchFuture}
+        factura={
+          currentUserId && (
+            <CommissionInvoicePanel
+              currentUserId={currentUserId}
+              currentUserRole={currentUserRole}
+              members={members}
+              sugerencias={sugerenciasFactura}
+              nombres={nombresPersonas}
+            />
+          )
+        }
+      />
+    )
   }
 
   return (
