@@ -3,6 +3,7 @@
 // documentaba que un contacto con 2 ventas activas en la misma cohorte se contaba 2 veces.
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { readFileSync } from 'node:fs'
 import { buildCohorts } from '../lib/finance/cohortes.ts'
 
 const sale = (o = {}) => ({
@@ -72,4 +73,16 @@ test('las ventanas maduran desde fin del mes y no incorporan cobros futuros', ()
   )
   assert.deepEqual(rows[0].mature, { 30: true, 60: false, 90: false, 180: false })
   assert.equal(rows[0].collectedAt[180], 500)
+})
+
+test('la pantalla de Cohortes lee contact_id y usa buildCohorts (no cuenta filas de venta por su cuenta)', () => {
+  const page = readFileSync('app/[tenant]/finanzas/analitica/cohortes/page.tsx', 'utf8')
+  const lib = readFileSync('lib/finance/cohortes.ts', 'utf8')
+  const metrics = readFileSync('docs/METRICS.md', 'utf8')
+  assert.match(page, /contact_id/)
+  assert.match(page, /buildCohorts/)
+  assert.match(lib, /contactsPorCohorte/)
+  assert.match(lib, /row\.clients = set\.size/)
+  assert.match(metrics, /Clientes\*\*: \*\*contactos únicos\*\*[\s\S]*cohorte/)
+  assert.doesNotMatch(metrics, /OUT_OF_SCOPE_FINDING \(no corregido/)
 })
