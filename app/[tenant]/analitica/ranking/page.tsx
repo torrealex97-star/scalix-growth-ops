@@ -27,7 +27,7 @@ import { formatCurrency } from '@/lib/utils'
 import { PeriodFilterBar } from '@/components/os/PeriodFilterBar'
 import { DEFAULT_PERIOD, getPeriodRange, inPeriod, type PeriodPreset } from '@/lib/filters/period'
 import type { Target } from '@/lib/types/database'
-import { isAttended, isNoShow } from '@/lib/appointments/status'
+import { isAttended, isNoShow, isRescheduled } from '@/lib/appointments/status'
 
 type ContactRow = {
   id: string
@@ -252,6 +252,8 @@ export default function PipelinePage() {
     return appointments.filter(
       (a) =>
         (personId === 'all' || a.setter_id === personId || a.closer_id === personId) &&
+        // La reprogramada cuenta en su nueva fecha, no en la vieja (METRICS §5 ter): misma regla que Ventas.
+        !isRescheduled(a.status) &&
         inPeriod(a.appointment_datetime, range)
     )
   }, [appointments, personId, range])
@@ -398,8 +400,15 @@ export default function PipelinePage() {
     () => usersWithRoles.map((u) => ({ id: u.id, full_name: u.full_name, role: u.roles?.key ?? null })),
     [usersWithRoles]
   )
-  const closers = useMemo(() => teamRanking(filteredSales, [], usersWithRole, 'closer'), [filteredSales, usersWithRole])
-  const setters = useMemo(() => teamRanking(filteredSales, [], usersWithRole, 'setter'), [filteredSales, usersWithRole])
+  // Mismos cobros que Dashboard: la colección del periodo de las ventas del ámbito.
+  const closers = useMemo(
+    () => teamRanking(filteredSales, filteredCollections, usersWithRole, 'closer'),
+    [filteredSales, filteredCollections, usersWithRole]
+  )
+  const setters = useMemo(
+    () => teamRanking(filteredSales, filteredCollections, usersWithRole, 'setter'),
+    [filteredSales, filteredCollections, usersWithRole]
+  )
   const setterAgendas = useMemo(
     () => setterAgendaStats(filteredAppointments, usersWithRole),
     [filteredAppointments, usersWithRole]
