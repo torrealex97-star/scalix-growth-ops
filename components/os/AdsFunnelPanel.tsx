@@ -1,7 +1,11 @@
 'use client'
 
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
 import { Bar, BarChart, ResponsiveContainer } from 'recharts'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { useTenant } from '@/lib/tenant-context'
+import type { EtapaContactos } from '@/lib/ads/etapas-contactos'
 import { COLOR, DosPaneles, EjeX, EjeY, Globo, Leyenda, Rejilla } from './grafica'
 import { KPICard } from './DashboardKPICard'
 import { formatCurrency, formatNumber, formatPercent } from '@/lib/utils'
@@ -66,6 +70,8 @@ type FunnelStage = {
   cost?: string
   conversion?: string
   alert?: AlertState
+  /** Abre la lista de contactos que componen la etapa. */
+  onClick?: () => void
 }
 
 function FunnelList({ stages }: { stages: FunnelStage[] }) {
@@ -74,30 +80,48 @@ function FunnelList({ stages }: { stages: FunnelStage[] }) {
   const ancho = (v: number | null) => (v == null || !cima ? 100 : Math.max(6, (v / cima) * 100))
   return (
     <div className="funnel-chart divide-border/60 divide-y">
-      {stages.map((s, i) => (
-        <div key={s.label} className="relative flex items-center gap-3 px-3 py-3 text-sm">
-          {/* La barra vive DETRÁS de la fila: el ancho codifica el volumen, así que la reducción
+      {stages.map((s, i) => {
+        const Fila = s.onClick ? 'button' : 'div'
+        return (
+          <Fila
+            key={s.label}
+            {...(s.onClick
+              ? {
+                  type: 'button' as const,
+                  onClick: s.onClick,
+                  'aria-label': `Ver los contactos de ${s.label}`,
+                  title: `Ver los contactos de ${s.label}`,
+                }
+              : {})}
+            className={`relative flex w-full items-center gap-3 px-3 py-3 text-left text-sm ${
+              s.onClick ? 'cursor-pointer transition-colors hover:bg-muted/40' : ''
+            }`}
+          >
+            {/* La barra vive DETRÁS de la fila: el ancho codifica el volumen, así que la reducción
               entre etapas se ve de un vistazo, y las cifras siguen alineadas y legibles. */}
-          <span
-            className="funnel-bar bg-brand-500/20 pointer-events-none absolute inset-y-1 left-0 rounded-md"
-            style={{ width: `${ancho(s.value)}%`, ['--fila' as string]: String(i) }}
-            aria-hidden
-          />
-          <span className="text-muted-foreground relative w-5 text-xs tabular-nums">{i + 1}</span>
-          <span className="text-foreground relative flex-1">{s.label}</span>
-          {s.conversion && (
-            <span className="text-muted-foreground relative w-24 text-right text-xs tabular-nums">{s.conversion}</span>
-          )}
-          {s.cost && (
             <span
-              className={`relative w-20 text-right text-xs tabular-nums ${s.alert ? alertText[s.alert] : 'text-muted-foreground'}`}
-            >
-              {s.cost}
-            </span>
-          )}
-          <span className="text-foreground relative w-20 text-right font-semibold tabular-nums">{s.count}</span>
-        </div>
-      ))}
+              className="funnel-bar bg-brand-500/20 pointer-events-none absolute inset-y-1 left-0 rounded-md"
+              style={{ width: `${ancho(s.value)}%`, ['--fila' as string]: String(i) }}
+              aria-hidden
+            />
+            <span className="text-muted-foreground relative w-5 text-xs tabular-nums">{i + 1}</span>
+            <span className="text-foreground relative flex-1">{s.label}</span>
+            {s.conversion && (
+              <span className="text-muted-foreground relative w-24 text-right text-xs tabular-nums">
+                {s.conversion}
+              </span>
+            )}
+            {s.cost && (
+              <span
+                className={`relative w-20 text-right text-xs tabular-nums ${s.alert ? alertText[s.alert] : 'text-muted-foreground'}`}
+              >
+                {s.cost}
+              </span>
+            )}
+            <span className="text-foreground relative w-20 text-right font-semibold tabular-nums">{s.count}</span>
+          </Fila>
+        )
+      })}
     </div>
   )
 }
@@ -131,7 +155,59 @@ export function AdsFunnelPanel({
   /** Gasto del periodo sin campaña del catálogo; null si no se pudo medir (p. ej. «Todo el periodo»). */
   gastoSinCampana?: { spendSinCampana: number; spendTotal: number } | null
 }) {
+  const tenant = useTenant()
   const f = useMemo(() => computeAdFunnel(campaigns), [campaigns])
+  // Solo las campañas de Meta tienen personas del CRM cruzadas por UTM: las manuales no.
+  const metaIds = useMemo(() => campaigns.filter((c) => c.provider === 'meta').map((c) => c.id), [campaigns])
+  const [etapaAbierta, setEtapaAbierta] = useState<EtapaContactos | null>(null)
+  const [contactos, setContactos] = useState<
+    Array<{
+      contactId: string
+      nombre: string
+      email: string | null
+      telefono: string | null
+      fecha: string | null
+      detalle: string
+    }>
+  >([])
+  const [totalEtapa, setTotalEtapa] = useState(0)
+  const [truncado, setTruncado] = useState(false)
+  const [cargandoEtapa, setCargandoEtapa] = useState(false)
+  const [errorEtapa, setErrorEtapa] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!etapaAbierta) return
+    if (metaIds.length === 0) {
+      setContactos([])
+      setTotalEtapa(0)
+      setTruncado(false)
+      return
+    }
+    const ac = new AbortController()
+    setCargandoEtapa(true)
+    setErrorEtapa(null)
+    setContactos([])
+    const q = new URLSearchParams({ etapa: etapaAbierta, campaigns: metaIds.join(',') })
+    fetch(`/api/${tenant}/evergreen/meta/campaign-contacts?${q}`, { signal: ac.signal })
+      .then(async (r) => {
+        const j = (await r.json()) as { rows?: typeof contactos; total?: number; truncated?: boolean; error?: string }
+        if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`)
+        setContactos(j.rows ?? [])
+        setTotalEtapa(j.total ?? 0)
+        setTruncado(j.truncated === true)
+      })
+      .catch((e: unknown) => {
+        if (!ac.signal.aborted) setErrorEtapa(e instanceof Error ? e.message : 'No se pudo leer la lista')
+      })
+      .finally(() => {
+        if (!ac.signal.aborted) setCargandoEtapa(false)
+      })
+    return () => ac.abort()
+  }, [etapaAbierta, metaIds, tenant])
+  const abrirEtapa = (etapa: EtapaContactos, valor: number | null) => {
+    if (!hayMeta || !valor) return
+    setEtapaAbierta(etapa)
+  }
   // Misma regla que la pantalla Funnels: señala el paso que está por debajo de su mínimo sano
   // (página cargada ≥ 80 % de los clics, cierre ≥ 25 % de las asistencias) con muestra suficiente.
   const flojo = useMemo(() => pasoFlojoAds(f).flojo, [f])
@@ -247,8 +323,15 @@ export function AdsFunnelPanel({
       value: f.agendas,
       cost: fmtEur(f.costeAgenda),
       conversion: fmtPct(f.pctConversionVSL),
+      onClick: () => abrirEtapa('agendas', f.agendas),
     },
-    { label: 'Asistencias', count: fmtNum(f.llamadas), value: f.llamadas, conversion: fmtPct(f.pctShowUp) },
+    {
+      label: 'Asistencias',
+      count: fmtNum(f.llamadas),
+      value: f.llamadas,
+      conversion: fmtPct(f.pctShowUp),
+      onClick: () => abrirEtapa('asistencias', f.llamadas),
+    },
     {
       label: 'Cierres',
       count: fmtNum(f.cierres),
@@ -256,6 +339,7 @@ export function AdsFunnelPanel({
       cost: fmtEur(f.cpa),
       conversion: fmtPct(f.pctCierre),
       alert: costeCierreAlert,
+      onClick: () => abrirEtapa('cierres', f.cierres),
     },
   ]
 
@@ -323,6 +407,59 @@ export function AdsFunnelPanel({
           </div>
         )}
       </div>
+
+      <Dialog open={etapaAbierta !== null} onOpenChange={(open) => !open && setEtapaAbierta(null)}>
+        <DialogContent className="max-h-[80vh] max-w-2xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>
+              {etapaAbierta === 'agendas' ? 'Agendas' : etapaAbierta === 'asistencias' ? 'Asistencias' : 'Cierres'} ·{' '}
+              {fmtNum(totalEtapa || contactos.length)} contactos
+            </DialogTitle>
+          </DialogHeader>
+          <p className="text-xs text-muted-foreground">
+            Personas del CRM atribuidas a las campañas seleccionadas por UTM, las mismas que suman la etapa.
+          </p>
+          {cargandoEtapa ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">Cargando contactos…</p>
+          ) : errorEtapa ? (
+            <p role="alert" className="py-6 text-sm text-red-400">
+              No se pudo leer la lista: {errorEtapa}
+            </p>
+          ) : contactos.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">Ningún contacto en esta etapa.</p>
+          ) : (
+            <ul className="divide-border/60 divide-y">
+              {contactos.map((c, i) => (
+                <li
+                  key={`${c.contactId}-${i}`}
+                  className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm"
+                >
+                  <div className="min-w-0">
+                    <Link
+                      href={`/${tenant}/crm/contactos/${c.contactId}`}
+                      className="font-medium text-foreground hover:underline"
+                    >
+                      {c.nombre}
+                    </Link>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {[c.email, c.telefono].filter(Boolean).join(' · ') || 'Sin email ni teléfono'}
+                    </p>
+                  </div>
+                  <div className="text-right text-xs">
+                    <p className="text-muted-foreground tabular-nums">{c.fecha ? c.fecha.slice(0, 10) : '—'}</p>
+                    <p className="text-foreground">{c.detalle}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          {truncado && (
+            <p className="text-xs text-muted-foreground">
+              Se muestran {fmtNum(contactos.length)} de {fmtNum(totalEtapa)}. Acota las campañas para ver el resto.
+            </p>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {points.length > 0 && (
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">

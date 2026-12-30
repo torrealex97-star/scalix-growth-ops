@@ -94,7 +94,7 @@ type SyncTotals = {
 }
 
 // Estados de agenda que cuentan como "Llamada" (show up efectivo).
-const SHOW_STATUSES = new Set(['show', 'completed'])
+export const SHOW_STATUSES = new Set(['show', 'completed'])
 // Estados de venta que cuentan como "Cierre" (mismo criterio que attribution_funnel).
 const SALE_CLOSED_STATUSES = new Set(['active', 'partial_refund'])
 
