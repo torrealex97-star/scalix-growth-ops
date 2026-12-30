@@ -145,7 +145,10 @@ export function AdsFunnelPanel({
   )
 
   const cplAlert = targetAlert(f.cpl, targets?.target_cpl ?? null, 'max')
-  const cacAlert = targetAlert(f.cpa, targets?.target_cac ?? null, 'max')
+  // Inversión / cierres (filas de venta). NO es el CAC: el CAC canónico es gasto / clientes únicos
+  // del canal y vive en Unit Economics (docs/METRICS.md §6). El objetivo de BD `target_cac` se
+  // aplica a esta cifra, así que en pantalla se nombra por lo que mide.
+  const costeCierreAlert = targetAlert(f.cpa, targets?.target_cac ?? null, 'max')
   // El cobro se atribuye a campañas de Meta: las manuales no entran en ninguno de los dos lados.
   const inversionMeta = campaigns.reduce((a, c) => a + (c.provider === 'meta' ? c.adspend || 0 : 0), 0)
   const roas = cobrado.importe === null ? null : div(cobrado.importe, inversionMeta)
@@ -184,6 +187,14 @@ export function AdsFunnelPanel({
                   ? ` Objetivo: ≥ ${formatNumber(targets.target_roas, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}x`
                   : ''
               }`,
+    },
+    {
+      label: 'Coste por cierre',
+      value: fmtEur(f.cpa),
+      alert: costeCierreAlert,
+      hint: targets?.target_cac
+        ? `Objetivo: ≤ ${fmtEur(targets.target_cac)}. Inversión / cierres; el CAC por cliente único está en Unit Economics.`
+        : 'Inversión / cierres. No es el CAC: el CAC por cliente único está en Unit Economics.',
     },
     {
       label: '% gasto sin campaña',
@@ -240,7 +251,7 @@ export function AdsFunnelPanel({
       value: f.cierres,
       cost: fmtEur(f.cpa),
       conversion: fmtPct(f.pctCierre),
-      alert: cacAlert,
+      alert: costeCierreAlert,
     },
   ]
 

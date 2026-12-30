@@ -1001,7 +1001,7 @@ export default function CampaignsPage() {
             />
           </div>
           <div>
-            <label className="text-xs text-muted-foreground">CAC de medios objetivo (máximo, €)</label>
+            <label className="text-xs text-muted-foreground">Coste por cierre objetivo (máximo, €)</label>
             <input
               type="number"
               step="0.01"
