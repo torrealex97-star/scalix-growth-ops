@@ -60,6 +60,7 @@ import {
   Sparkles,
   Type,
   Send,
+  Workflow,
 } from 'lucide-react'
 import {
   ajustesDePersona,
@@ -104,6 +105,9 @@ export const NAV_SECTIONS: NavSection[] = [
       // ventas (impresiones de Meta, visitas, leads, agendas, cierres), así que no pertenece a un
       // solo departamento.
       { label: 'Funnels', href: '/funnels', icon: Filter, roles: [...LEAD, 'marketing', 'adscripcion'] },
+      // Un solo lugar para todo lo que la app hace sola, por departamento: enlaces a las
+      // automatizaciones de conversaciones y a los toques automáticos de clientes.
+      { label: 'Automatizaciones', href: '/automatizaciones', icon: Workflow, roles: [...LEAD, 'csm'] },
       {
         label: 'Tareas',
         href: '/tasks',
@@ -473,7 +477,6 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: 'Gamificación', href: '/students/gamificacion', icon: Sparkles, roles: [...LEAD, 'csm'] },
       { label: 'Reseñas y referidos', href: '/students/resenas', icon: MessageSquare, roles: [...LEAD, 'csm'] },
       { label: 'KPIs por cohorte', href: '/students/kpis', icon: BarChart3, roles: [...LEAD, 'csm'] },
-      { label: 'Toques automáticos', href: '/students/toques', icon: Send, roles: [...LEAD, 'csm'] },
       {
         label: 'Feedback',
         href: '/students/feedback',
@@ -503,6 +506,11 @@ export const NAV_SECTIONS: NavSection[] = [
           { label: 'Proyección de caja', href: '/finanzas/analitica/proyeccion', icon: LineChart, roles: LEAD },
           { label: 'I&G (P&L)', href: '/finanzas/analitica/pnl', icon: Receipt, roles: [...LEAD, 'gestoria'] },
           { label: 'Cohortes', href: '/finanzas/analitica/cohortes', icon: CalendarRange, roles: LEAD },
+          // Ganancias REALES de los socios (% sobre Pre-Tax Profit, no comisión de venta — ver
+          // lib/finance/socios.ts y docs/MONEY.md D9). Visible por rol para dirección; un socio sin
+          // rol de dirección llega vía su propio page_overrides (Configuración > Usuarios), y el
+          // endpoint que alimenta esta pantalla comprueba aparte que sea realmente un socio.
+          { label: 'Socios', href: '/finanzas/socios', icon: Handshake, roles: LEAD },
         ],
       },
       {
@@ -544,18 +552,11 @@ export const NAV_SECTIONS: NavSection[] = [
         roles: [...LEAD, 'cobros'],
         children: [{ label: 'Recobro', href: '/finanzas/morosidad/recobro', icon: Scale, roles: [...LEAD, 'cobros'] }],
       },
-      // Ganancias REALES de los socios (% sobre Pre-Tax Profit, no comisión de venta — ver
-      // lib/finance/socios.ts y docs/MONEY.md D9). Visible por rol para dirección; un socio sin
-      // rol de dirección llega vía su propio page_overrides (Configuración > Usuarios), y el
-      // endpoint que alimenta esta pantalla comprueba aparte que sea realmente un socio.
-      { label: 'Socios', href: '/finanzas/socios', icon: Handshake, roles: LEAD },
     ],
   },
   {
     dept: 'sistema',
     items: [
-      { label: 'Sugerencias', href: '/settings/sugerencias', icon: Lightbulb, roles: ['admin', 'director'] },
-      { label: 'Actividad', href: '/actividad', icon: Activity, roles: ['admin', 'director'] },
       // Auditoría baja de primer nivel a Configuración: es la única trazabilidad de quién tocó un
       // dato financiero (no se borra), pero es una pantalla de consulta puntual y solo para
       // admin/director — no merecía un hueco permanente en la navegación principal.
@@ -575,7 +576,6 @@ export const NAV_SECTIONS: NavSection[] = [
           { label: 'Productos', href: '/settings/products', icon: Package, roles: ['admin'] },
           { label: 'Reglas Comisión', href: '/settings/commission-rules', icon: Percent, roles: ['admin'] },
           { label: 'Usuarios', href: '/settings/users', icon: UserCog, roles: ['admin'] },
-          { label: 'Socios', href: '/settings/socios', icon: Handshake, roles: ['admin', 'director'] },
           { label: 'Tramos', href: '/settings/tramos', icon: Layers, roles: ['admin'] },
           {
             label: 'Plantillas de contratos',
@@ -595,6 +595,8 @@ export const NAV_SECTIONS: NavSection[] = [
           },
           { label: 'Formularios KPI', href: '/kpi/templates', icon: FileText, roles: ['admin', 'director'] },
           { label: 'Auditoría', href: '/audit', icon: Shield, roles: ['admin', 'director'] },
+          { label: 'Actividad', href: '/actividad', icon: Activity, roles: ['admin', 'director'] },
+          { label: 'Sugerencias', href: '/settings/sugerencias', icon: Lightbulb, roles: ['admin', 'director'] },
         ],
       },
     ],

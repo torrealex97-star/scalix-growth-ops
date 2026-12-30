@@ -6,7 +6,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { sinDecimales } from '@/components/cobros/tabla'
 import { lastNMonths, monthLabel } from '@/lib/analytics'
 import { cn, formatCurrency, formatPercent } from '@/lib/utils'
-import { useTenant } from '@/lib/tenant-context'
+import { useSesion, useTenant } from '@/lib/tenant-context'
+import Link from 'next/link'
 
 type RepartoSocio = { id: string; name: string; profitPercent: number; amount: number }
 type RepartoCompleto = { ym: string; preTaxProfit: number; totalPercent: number; socios: RepartoSocio[] }
@@ -24,6 +25,8 @@ function nowYm() {
 // de los demás.
 export default function SociosGananciasPage() {
   const tenant = useTenant()
+  const sesion = useSesion()
+  const puedeGestionar = sesion?.rol === 'admin' || sesion?.rol === 'director'
   const [ym, setYm] = useState(nowYm())
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -70,20 +73,30 @@ export default function SociosGananciasPage() {
             Cuánto toca a cada socio del beneficio del mes. No son comisiones de venta.
           </p>
         </div>
-        <label className="flex items-center gap-2 text-sm">
-          <span className="text-muted-foreground">Mes</span>
-          <select
-            value={ym}
-            onChange={(e) => setYm(e.target.value)}
-            className="bg-card border border-border rounded-lg px-3 py-1.5 text-foreground focus:outline-none focus:border-brand-500"
-          >
-            {monthOptions.map((m) => (
-              <option key={m} value={m}>
-                {monthLabel(m)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="flex items-center gap-3">
+          {puedeGestionar && (
+            <Link
+              href={`/${tenant}/settings/socios`}
+              className="inline-flex h-9 items-center rounded-lg border border-border bg-card px-3 text-sm text-foreground transition-colors hover:border-brand-500/60"
+            >
+              Gestionar socios
+            </Link>
+          )}
+          <label className="flex items-center gap-2 text-sm">
+            <span className="text-muted-foreground">Mes</span>
+            <select
+              value={ym}
+              onChange={(e) => setYm(e.target.value)}
+              className="bg-card border border-border rounded-lg px-3 py-1.5 text-foreground focus:outline-none focus:border-brand-500"
+            >
+              {monthOptions.map((m) => (
+                <option key={m} value={m}>
+                  {monthLabel(m)}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
       </div>
 
       {loading ? (
@@ -96,7 +109,7 @@ export default function SociosGananciasPage() {
         <div className="dashboard-card p-6 text-sm text-red-400">{error}</div>
       ) : !data || data.socios.length === 0 ? (
         <div className="dashboard-card p-6 text-sm text-muted-foreground">
-          No hay socios activos configurados. Añádelos en Configuración → Socios.
+          No hay socios activos configurados. Añádelos con «Gestionar socios».
         </div>
       ) : (
         <>
