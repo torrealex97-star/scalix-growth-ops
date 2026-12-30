@@ -2,6 +2,7 @@
 
 import { CitasSinMarcar } from '@/components/metrics/CitasSinMarcar'
 import { mayorFuga, type Fuga, type PasoEmbudo } from '@/lib/metrics/embudo-ventas'
+import { pasoFlojoComercial } from '@/lib/funnels/paso-flojo'
 import type { ResultadoAgendas } from '@/lib/metrics/resultado-agendas'
 import { formatNumber, formatPercent } from '@/lib/utils'
 
@@ -14,6 +15,11 @@ const FUGA: Record<Fuga, (n: string, pct: string) => string> = {
 /** Barras a escala: el largo es la cifra. A la derecha, qué pasó con cada agenda; las cinco partes suman el total. */
 export function EmbudoVentas({ pasos, resultado: r }: { pasos: PasoEmbudo[]; resultado: ResultadoAgendas }) {
   const fuga = mayorFuga(r)
+  // Misma regla que Funnels: señala el cierre cuando queda por debajo de su mínimo sano (25 %).
+  const flojo = pasoFlojoComercial({
+    asistencias: pasos.find((p) => p.clave === 'asistieron')?.valor ?? 0,
+    ventas: pasos.find((p) => p.clave === 'ventas')?.valor ?? 0,
+  }).flojo
   return (
     <section className="dashboard-card" aria-labelledby="embudo-comercial">
       <div className="grid lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
@@ -24,6 +30,18 @@ export function EmbudoVentas({ pasos, resultado: r }: { pasos: PasoEmbudo[]; res
           <p className="mt-1 text-sm text-muted-foreground">
             {fuga ? FUGA[fuga.clave](formatNumber(fuga.n), formatPercent(fuga.pct, 0)) : 'De la agenda a la venta.'}
           </p>
+          {flojo && (
+            <div
+              role="status"
+              className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300"
+            >
+              <span className="font-semibold">
+                Mira primero la llamada: compran {Math.round(flojo.tasa)} de cada 100 que asisten.
+              </span>{' '}
+              El mínimo sano es {formatPercent(flojo.minimo, 0)}. Son {formatNumber(flojo.perdidos)} asistencias sin
+              compra.
+            </div>
+          )}
           <ol className="mt-5 space-y-4">
             {pasos.map((p, i) => (
               <li key={p.clave}>

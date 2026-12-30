@@ -11,34 +11,97 @@ export const MINIMO_CIERRE = 25
 const MUESTRA_CLICS = 100
 const MUESTRA_LLAMADAS = 20
 
-export type PasoFlojo = { paso: 'visitas' | 'ventas'; tasa: number; minimo: number; perdidos: number }
+export type SenalPasoFlojo<P extends string = string> = {
+  paso: P
+  tasa: number
+  minimo: number
+  perdidos: number
+}
+export type PasoFlojo = SenalPasoFlojo<'visitas' | 'ventas'>
+
+type Candidato<P extends string> = {
+  paso: P
+  parte: number
+  base: number
+  minimo: number
+  /** Con menos base que esta, el porcentaje es ruido y el paso no se juzga. */
+  muestraMinima: number
+  /** El paso no se puede juzgar (dato ausente, fuente caída o cohorte aún inmadura). */
+  bloqueado?: boolean
+}
+
+/** El candidato que está más lejos de su mínimo, entre los que tienen muestra suficiente. */
+export function pasoMasFlojo<P extends string>(
+  candidatos: Candidato<P>[]
+): { flojo: SenalPasoFlojo<P> | null; juzgados: number } {
+  const flojos: SenalPasoFlojo<P>[] = []
+  let juzgados = 0
+  for (const c of candidatos) {
+    if (c.bloqueado || c.base < c.muestraMinima) continue
+    juzgados += 1
+    const tasa = (c.parte / c.base) * 100
+    if (tasa < c.minimo) flojos.push({ paso: c.paso, tasa, minimo: c.minimo, perdidos: c.base - c.parte })
+  }
+  flojos.sort((a, b) => a.tasa / a.minimo - b.tasa / b.minimo)
+  return { flojo: flojos[0] ?? null, juzgados }
+}
 
 export function pasoFlojo(
   stages: StageResult[],
   cohorte: Cohorte | null
-): { flojo: PasoFlojo | null; /** Cuántos pasos se han podido juzgar. */ juzgados: number } {
-  const candidatos: PasoFlojo[] = []
-  let juzgados = 0
+): { flojo: PasoFlojo | null; juzgados: number } {
   const valor = (id: string) => {
     const s = stages.find((x) => x.stage.id === id)
     return s && isUsable(s.count) ? s.count.value : null
   }
-  const juzgar = (paso: PasoFlojo['paso'], parte: number, base: number, minimo: number) => {
-    juzgados += 1
-    const tasa = (parte / base) * 100
-    if (tasa < minimo) candidatos.push({ paso, tasa, minimo, perdidos: base - parte })
-  }
-
   const clics = valor('clics')
   const visitas = valor('visitas')
-  if (clics !== null && visitas !== null && clics >= MUESTRA_CLICS)
-    juzgar('visitas', visitas, clics, MINIMO_CARGA_PAGINA)
-  // Con leads recientes las ventas aún están por llegar: juzgarlas ahora sería una falsa alarma.
-  if (cohorte && !cohorte.enMaduracion && cohorte.conAsistencia >= MUESTRA_LLAMADAS)
-    juzgar('ventas', cohorte.conVenta, cohorte.conAsistencia, MINIMO_CIERRE)
+  return pasoMasFlojo<'visitas' | 'ventas'>([
+    {
+      paso: 'visitas',
+      parte: visitas ?? 0,
+      base: clics ?? 0,
+      minimo: MINIMO_CARGA_PAGINA,
+      muestraMinima: MUESTRA_CLICS,
+      bloqueado: clics === null || visitas === null,
+    },
+    // Con leads recientes las ventas aún están por llegar: juzgarlas ahora sería una falsa alarma.
+    {
+      paso: 'ventas',
+      parte: cohorte?.conVenta ?? 0,
+      base: cohorte?.conAsistencia ?? 0,
+      minimo: MINIMO_CIERRE,
+      muestraMinima: MUESTRA_LLAMADAS,
+      bloqueado: !cohorte || cohorte.enMaduracion,
+    },
+  ])
+}
 
-  candidatos.sort((a, b) => a.tasa / a.minimo - b.tasa / b.minimo)
-  return { flojo: candidatos[0] ?? null, juzgados }
+/** Embudo de Ads: misma regla, con las cifras que ya calcula `computeAdFunnel`. */
+export function pasoFlojoAds(f: { linkClicks: number; visitas: number; llamadas: number; cierres: number }): {
+  flojo: SenalPasoFlojo<'visitas' | 'cierre'> | null
+  juzgados: number
+} {
+  return pasoMasFlojo<'visitas' | 'cierre'>([
+    {
+      paso: 'visitas',
+      parte: f.visitas,
+      base: f.linkClicks,
+      minimo: MINIMO_CARGA_PAGINA,
+      muestraMinima: MUESTRA_CLICS,
+    },
+    { paso: 'cierre', parte: f.cierres, base: f.llamadas, minimo: MINIMO_CIERRE, muestraMinima: MUESTRA_LLAMADAS },
+  ])
+}
+
+/** Embudo comercial (Agendadas → Asistencias → Cierres): el cierre frente a su mínimo. */
+export function pasoFlojoComercial(e: { asistencias: number; ventas: number }): {
+  flojo: SenalPasoFlojo<'cierre'> | null
+  juzgados: number
+} {
+  return pasoMasFlojo<'cierre'>([
+    { paso: 'cierre', parte: e.ventas, base: e.asistencias, minimo: MINIMO_CIERRE, muestraMinima: MUESTRA_LLAMADAS },
+  ])
 }
 
 /** Etapas del tramo de tráfico (visitas y clics) que se pudieron leer, y las que no. */
