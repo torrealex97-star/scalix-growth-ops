@@ -96,6 +96,8 @@ export type RevenueAttributionResult = {
     adAttributed: number
     sales: number
     salesAttributed: number
+    /** Ventas de la cohorte sin campaña resuelta (sin UTM/señal o sin match en el catálogo). */
+    salesSinCampana: number
     cashCollected: number
     cashAttributed: number
     /** Desglose del hueco por causa para la nota de cobertura de las pantallas. */
@@ -375,6 +377,7 @@ export function buildRevenueAttribution(
       })
   )
   let salesAttributed = 0
+  let salesSinCampana = 0
   let cashAttributed = 0
   let totalCash = 0
   let revenueAttributed = 0
@@ -384,7 +387,12 @@ export function buildRevenueAttribution(
     const cash = cobrado.get(sale.id) ?? 0
     totalCash += cash
     const appointment = appointmentForSale(sale, appointmentIndex)
-    if (!appointment) continue
+    if (!appointment) {
+      // Venta de la cohorte sin cita enlazable: tampoco tiene campaña atribuida.
+      salesSinCampana += 1
+      continue
+    }
+    if (!attributionByAppointment.get(appointment.id)?.campaign.resolved) salesSinCampana += 1
     const rows = getRows(appointment)
     const person = sale.contact_id
       ? `c:${sale.contact_id}`
@@ -478,6 +486,7 @@ export function buildRevenueAttribution(
       ).length,
       sales: validSales.length,
       salesAttributed,
+      salesSinCampana,
       cashCollected: totalCash,
       cashAttributed,
       estados,

@@ -6,7 +6,7 @@ import { COLOR, DosPaneles, EjeX, EjeY, Globo, Leyenda, Rejilla } from './grafic
 import { KPICard } from './DashboardKPICard'
 import { formatCurrency, formatNumber, formatPercent } from '@/lib/utils'
 import type { Campaign } from '@/lib/types/database'
-import { computeAdFunnel, div, perCampaign } from '@/lib/ads/funnel'
+import { computeAdFunnel, div, pctSinAtribuir, perCampaign } from '@/lib/ads/funnel'
 import type { CobradoAtribuido } from '@/lib/hooks/useCobradoAtribuido'
 
 const fmtNum = (n: number) => formatNumber(n)
@@ -122,10 +122,13 @@ export function AdsFunnelPanel({
   campaigns,
   targets,
   cobrado,
+  gastoSinCampana = null,
 }: {
   campaigns: Campaign[]
   targets?: CampaignTargets | null
   cobrado: CobradoAtribuido
+  /** Gasto del periodo sin campaña del catálogo; null si no se pudo medir (p. ej. «Todo el periodo»). */
+  gastoSinCampana?: { spendSinCampana: number; spendTotal: number } | null
 }) {
   const f = useMemo(() => computeAdFunnel(campaigns), [campaigns])
   // Diferencia de unidad: el CRM cuenta contactos únicos y Meta reporta sus propios leads. Se declara
@@ -147,6 +150,14 @@ export function AdsFunnelPanel({
   const inversionMeta = campaigns.reduce((a, c) => a + (c.provider === 'meta' ? c.adspend || 0 : 0), 0)
   const roas = cobrado.importe === null ? null : div(cobrado.importe, inversionMeta)
   const roasAlert = targetAlert(roas, targets?.target_roas ?? null, 'min')
+  // Cobertura de atribución: se declara junto al ROAS y al CAC para distinguir falta de atribución
+  // de mal rendimiento. Sin muestra (o sin periodo activo) queda «—», nunca un 0 inventado.
+  const pctGastoSinCampana = gastoSinCampana
+    ? pctSinAtribuir(gastoSinCampana.spendSinCampana, gastoSinCampana.spendTotal)
+    : null
+  const pctVentasSinCampana = cobrado.coverage
+    ? pctSinAtribuir(cobrado.coverage.salesSinCampana, cobrado.coverage.sales)
+    : null
 
   const heroStats: HeroStat[] = [
     { label: 'Inversión', value: fmtEur(f.inversion) },
@@ -171,6 +182,20 @@ export function AdsFunnelPanel({
                   ? ` Objetivo: ≥ ${formatNumber(targets.target_roas, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}x`
                   : ''
               }`,
+    },
+    {
+      label: '% gasto sin campaña',
+      value: fmtPct(pctGastoSinCampana),
+      hint: gastoSinCampana
+        ? `${fmtEur(gastoSinCampana.spendSinCampana)} de ${fmtEur(gastoSinCampana.spendTotal)} de inversión del periodo sin campaña en el catálogo`
+        : 'Sin muestra: se calcula con un periodo activo',
+    },
+    {
+      label: '% ventas sin UTM o campaña',
+      value: fmtPct(pctVentasSinCampana),
+      hint: cobrado.coverage
+        ? `${fmtNum(cobrado.coverage.salesSinCampana)} de ${fmtNum(cobrado.coverage.sales)} ventas del periodo sin campaña atribuida`
+        : 'Sin muestra en este periodo',
     },
   ]
 

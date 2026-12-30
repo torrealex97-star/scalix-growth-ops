@@ -50,6 +50,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
       leadsCrm: number
     }
     const byCampaign: Record<string, RangeAgg> = {}
+    let spendTotal = 0
     const PAGE = 1000
     let offset = 0
     for (let guard = 0; guard < 200; guard++) {
@@ -75,6 +76,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
           leadsCrm: 0,
         }
         acc.spend += Number(r.spend) || 0
+        spendTotal += Number(r.spend) || 0
         acc.impressions += Number(r.impressions) || 0
         acc.clicks += Number(r.clicks) || 0
         acc.leads += Number(r.leads) || 0
@@ -137,7 +139,13 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     const leadsCrm = leadsCrmPorCampana(contactos, atribRes.rows, campanasMeta)
     for (const cid of Object.keys(byCampaign)) byCampaign[cid].leadsCrm = leadsCrm[cid]?.total ?? 0
 
-    return NextResponse.json({ ok: true, byCampaign, activeAccountIds })
+    // Gasto del periodo que no se puede asignar a ninguna campaña del catálogo (id de campaña
+    // desconocido o vacío). Se declara junto al ROAS para separar falta de atribución de mal retorno.
+    const idsConocidas = new Set(campanasMeta.map((c) => c.id))
+    let spendSinCampana = 0
+    for (const [cid, agg] of Object.entries(byCampaign)) if (!idsConocidas.has(cid)) spendSinCampana += agg.spend
+
+    return NextResponse.json({ ok: true, byCampaign, activeAccountIds, spendTotal, spendSinCampana })
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : String(err) }, { status: 500 })
   }
