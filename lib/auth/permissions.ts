@@ -143,7 +143,15 @@ const DEPARTMENT_PREFIXES: Record<Department, string[]> = {
   // con ningún prefijo, así que el filtro la escondía del sidebar para TODOS los roles. Se llegaba
   // solo por la tarjeta de la rejilla de Configuración, que no pasa por este filtro — por eso no se
   // notó. Lo detectó el test de tests/funnels-section.test.mjs.
-  sistema: ['/actividad', '/audit', '/settings', '/contratos/equipo', '/contratos/plantillas', '/kpi'],
+  sistema: [
+    '/actividad',
+    '/audit',
+    '/settings',
+    '/contratos/equipo',
+    '/contratos/plantillas',
+    '/kpi',
+    '/automatizaciones',
+  ],
 }
 
 // Catálogo de páginas navegables agrupadas por departamento. Es la fuente para el selector de
@@ -221,6 +229,7 @@ export const NAV_PAGES: { href: string; label: string; dept: Department }[] = [
   { href: '/contratos/equipo', label: 'Contratos de equipo (confidencial)', dept: 'sistema' },
   { href: '/contratos/plantillas', label: 'Plantillas de contratos', dept: 'sistema' },
   { href: '/actividad', label: 'Actividad', dept: 'sistema' },
+  { href: '/automatizaciones', label: 'Automatizaciones', dept: 'sistema' },
   { href: '/audit', label: 'Auditoría', dept: 'sistema' },
   { href: '/settings', label: 'Configuración', dept: 'sistema' },
   { href: '/settings/data-health', label: 'Data Health', dept: 'sistema' },
@@ -476,6 +485,7 @@ const ROLE_ALLOWED_PREFIXES: Partial<Record<AppRole, string[]>> = {
   ],
   csm: [
     '/students',
+    '/automatizaciones',
     '/students/atencion',
     '/students/calidad',
     '/students/gamificacion',

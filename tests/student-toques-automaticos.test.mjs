@@ -121,8 +121,11 @@ test('P7-bis cableado: cron existente, API autorizada, pantalla y plantillas edi
   assert.match(page, /Toques automáticos/)
   assert.match(page, /Activar en general/)
   assert.match(page, /Por cliente/)
+  // Toques automáticos salió del menú departamental: se llega desde el lugar único de Automatizaciones.
   const nav = await leer('lib/nav.ts')
-  assert.match(nav, /href: '\/students\/toques'/)
+  assert.match(nav, /href: '\/automatizaciones'/)
+  const automatizaciones = await leer('app/[tenant]/automatizaciones/page.tsx')
+  assert.match(automatizaciones, /\/students\/toques/)
   const servidor = await leer('lib/students/toques-servidor.ts')
   assert.match(servidor, /reclamarToque/)
   assert.match(servidor, /status: 'sending'/)
