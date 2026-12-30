@@ -25,6 +25,9 @@ export type RevenueSale = {
   status: string
   reservation_completed_at: string | null
   payment_plan_method: string | null
+  /** Solo en ventas del periodo: campaña del contacto y toque vigente, para atribuir sin cita. */
+  contacts?: { campaign_id?: string | null } | null
+  contactAttribution?: Record<string, unknown> | null
 }
 
 export type RevenueCollection = InternalCollectionRow & { sale_id: string }
@@ -98,6 +101,10 @@ export type RevenueAttributionResult = {
     salesAttributed: number
     /** Ventas de la cohorte sin campaña resuelta (sin UTM/señal o sin match en el catálogo). */
     salesSinCampana: number
+    /** TODAS las ventas del periodo (con cita o sin ella): denominador del % sin UTM o campaña. */
+    salesPeriodo: number
+    /** Ventas del periodo sin campaña resuelta (sin cita enlazable decide el contacto). */
+    salesPeriodoSinCampana: number
     cashCollected: number
     cashAttributed: number
     /** Desglose del hueco por causa para la nota de cobertura de las pantallas. */
@@ -213,6 +220,11 @@ export function buildRevenueAttribution(
   input: {
     appointments: RevenueAppointment[]
     sales: RevenueSale[]
+    /**
+     * Todas las ventas cuyo `sale_date` cae en el periodo, aunque no tengan cita enlazable. Si no
+     * se pasa, se usan las de `sales` (compatibilidad con lectores que no cargan el periodo).
+     */
+    periodSales?: RevenueSale[]
     collections: RevenueCollection[]
     refunds: RevenueRefund[]
     stripePayments: StripePaymentRow[]
@@ -263,6 +275,29 @@ export function buildRevenueAttribution(
     const rows = appointmentIndex.byContact.get(appointment.contact_id) ?? []
     rows.push(appointment)
     appointmentIndex.byContact.set(appointment.contact_id, rows)
+  }
+  // % de ventas sin UTM o campaña sobre el periodo COMPLETO: una venta sin cita enlazable suele
+  // ser de las menos atribuidas y antes quedaba fuera del denominador. Si no tiene cita, decide
+  // el contacto (toque vigente y campaign_id) con el mismo resolver.
+  const ventasPeriodo = (input.periodSales ?? input.sales).filter((sale) =>
+    cuentaComoVenta({
+      status: sale.status,
+      payment_plan_method: sale.payment_plan_method,
+      reservation_completed_at: sale.reservation_completed_at,
+    })
+  )
+  let salesPeriodoSinCampana = 0
+  for (const sale of ventasPeriodo) {
+    const cita = appointmentForSale(sale, appointmentIndex)
+    if (cita) {
+      if (!attributionByAppointment.get(cita.id)?.campaign.resolved) salesPeriodoSinCampana += 1
+      continue
+    }
+    const attrib = resolveMetaAttribution(
+      { contacts: sale.contacts ?? null, contactAttribution: sale.contactAttribution ?? null },
+      input.catalog
+    )
+    if (!attrib.campaign.resolved) salesPeriodoSinCampana += 1
   }
   const campaignRows = new Map<string, RevenueAttributionRow>()
   const adRows = new Map<string, RevenueAttributionRow>()
@@ -487,6 +522,8 @@ export function buildRevenueAttribution(
       sales: validSales.length,
       salesAttributed,
       salesSinCampana,
+      salesPeriodo: ventasPeriodo.length,
+      salesPeriodoSinCampana,
       cashCollected: totalCash,
       cashAttributed,
       estados,
