@@ -34,7 +34,12 @@ const COLS: { key: keyof DailyFunnelRow; label: string; fmt: (r: DailyFunnelRow)
   { key: 'visitas', label: 'Visitas a la página', fmt: (r) => fmtNum(r.visitas) },
   { key: 'pctCarga', label: '% clic → visita', fmt: (r) => fmtPct(r.pctCarga), hint: 'Visitas / clics salientes' },
   { key: 'costeVisita', label: 'Coste por visita', fmt: (r) => fmtEur(r.costeVisita) },
-  { key: 'registros', label: 'Registros', fmt: (r) => fmtNum(r.registros) },
+  {
+    key: 'registros',
+    label: 'Registros',
+    fmt: (r) => fmtNum(r.registros),
+    hint: 'Contactos únicos del CRM cruzados por UTM (misma unidad que el embudo de Ads)',
+  },
   { key: 'costeRegistro', label: 'Coste por registro', fmt: (r) => fmtEur(r.costeRegistro) },
   { key: 'tasaRegistro', label: '% visita → lead', fmt: (r) => fmtPct(r.tasaRegistro), hint: 'Registros / visitas' },
   { key: 'agendas', label: 'Agendas', fmt: (r) => fmtNum(r.agendas) },
@@ -90,6 +95,9 @@ export function DailyMetricsPanel({ from, to }: { from?: string | null; to?: str
 
   const total = useMemo(() => (rows.length ? sumDailyRows(rows) : null), [rows])
   const chartData = useMemo(() => rows.map((r) => ({ ...r, short: shortDate(r.date) })), [rows])
+  // Diferencia de unidad: el CRM cuenta contactos únicos y Meta declara sus propios registros.
+  // Se declara en pantalla cuando no cuadran; nunca se esconde ni se promedia una cifra con la otra.
+  const noCuadranRegistros = !!total && total.registros !== total.registrosMeta
 
   const exportCSV = () => {
     const headers = ['Fecha', ...COLS.map((c) => c.label)]
@@ -149,6 +157,17 @@ export function DailyMetricsPanel({ from, to }: { from?: string | null; to?: str
           </button>
         </div>
       </div>
+
+      {noCuadranRegistros && total && (
+        <div
+          role="status"
+          className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
+        >
+          Los registros no cuadran: el CRM tiene {fmtNum(total.registros)} contactos únicos y Meta reporta{' '}
+          {fmtNum(total.registrosMeta)} (diferencia de {fmtNum(Math.abs(total.registros - total.registrosMeta))}). El
+          resumen diario usa los del CRM; si la brecha es grande, revisa los UTM.
+        </div>
+      )}
 
       {/* Gráficos diarios */}
       {chartData.length > 0 && (

@@ -4,6 +4,9 @@ import { createClient } from '@supabase/supabase-js'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { parseAccountIds } from '@/lib/meta/accounts'
+import { leadDate } from '@/lib/analytics'
+import { leadsCrmPorCampana, type AtribucionMeta, type CampanaMeta } from '@/lib/ads/leads-crm'
+import { fetchAllRows } from '@/lib/supabase/paginate'
 import { deriveDailyRow, isPaidSource, type DailyFunnelInput, type DailyFunnelRow } from '@/lib/ads/funnel'
 
 export const runtime = 'nodejs'
@@ -40,11 +43,18 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     const cfg = await getTenantConfigWithFallback(t.tenantId)
     const activeAccountIds = parseAccountIds(cfg.META_AD_ACCOUNT_ID)
 
-    // Nombre de cada campaña (para el filtro "contiene" sobre la serie diaria).
-    const { data: campRows } = await sb.from('campaigns').select('id, name').eq('tenant_id', t.tenantId)
-    const nameById = new Map<string, string>(
-      (campRows || []).map((c: { id: string; name: string | null }) => [c.id, (c.name || '').toLowerCase()])
-    )
+    // Nombre de cada campaña (para el filtro "contiene" sobre la serie diaria) y datos para el
+    // cruce de leads del CRM; solo cuentan las campañas de las cuentas seleccionadas.
+    const { data: campRows } = await sb
+      .from('campaigns')
+      .select('id, name, external_id, account_id')
+      .eq('tenant_id', t.tenantId)
+      .eq('provider', 'meta')
+    const campanasActivas = (campRows || []).filter(
+      (c: { account_id: string | null }) =>
+        activeAccountIds.length === 0 || (!!c.account_id && activeAccountIds.includes(c.account_id))
+    ) as Array<{ id: string; name: string | null; external_id: string | null }>
+    const nameById = new Map<string, string>(campanasActivas.map((c) => [c.id, (c.name || '').toLowerCase()]))
     const campaignMatch = (name: string | undefined) => !campaignQ || (name || '').includes(campaignQ)
 
     // 1) Métricas de ads por día (campaign_daily). select('*') para tolerar bases sin las
@@ -55,7 +65,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
       reach: number
       clicsSalientes: number
       visitas: number
-      registros: number
+      registrosMeta: number
     }
     const adByDate = new Map<string, AdAgg>()
     const PAGE = 1000
@@ -79,14 +89,14 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
           reach: 0,
           clicsSalientes: 0,
           visitas: 0,
-          registros: 0,
+          registrosMeta: 0,
         }
         acc.spend += Number(r.spend) || 0
         acc.impressions += Number(r.impressions) || 0
         acc.reach += Number(r.reach) || 0
         acc.clicsSalientes += Number(r.link_clicks) || 0
         acc.visitas += Number(r.landing_views) || 0
-        acc.registros += Number(r.leads) || 0
+        acc.registrosMeta += Number(r.leads) || 0
         adByDate.set(date, acc)
       }
       if (rows.length < PAGE) break
@@ -123,10 +133,58 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
       offset += PAGE
     }
 
-    // 3) Unión de fechas → fila diaria con métricas derivadas, ordenadas por fecha ascendente.
+    // 3) Leads del CRM por día: contactos únicos cruzados por UTM contra las campañas Meta
+    //    elegidas. `registros` usa esta unidad (igual que el embudo de Ads); los registros que
+    //    declara Meta se conservan aparte en `registrosMeta` para declarar la brecha sin mezclarlas.
+    const [contactosRes, atribRes] = await Promise.all([
+      fetchAllRows<{
+        id: string
+        created_at: string | null
+        first_seen_at: string | null
+        first_contact_at: string | null
+      }>(() =>
+        sb
+          .from('contacts')
+          .select('id, created_at, first_seen_at, first_contact_at')
+          .eq('tenant_id', t.tenantId)
+          .order('id')
+      ),
+      fetchAllRows<AtribucionMeta & Record<string, unknown>>(() =>
+        sb
+          .from('contact_attributions')
+          .select(
+            'contact_id, utm_source, utm_campaign, first_utm_source, first_utm_campaign, last_utm_source, last_utm_campaign'
+          )
+          .eq('tenant_id', t.tenantId)
+          .order('id')
+      ),
+    ])
+    const falloCrm = [contactosRes, atribRes].find((r) => r.error || r.truncated)
+    if (falloCrm)
+      return NextResponse.json({ error: falloCrm.error ?? 'Lectura incompleta de leads del CRM' }, { status: 500 })
+
+    const campanasCruce: CampanaMeta[] = campanasActivas
+      .filter((c) => campaignMatch((c.name || '').toLowerCase()))
+      .map((c) => ({ id: c.id, externalId: c.external_id, name: c.name }))
+    const dentro = (d: string) => (!from || d >= from) && (!to || d <= to)
+    const contactosRango = contactosRes.rows.flatMap((c) => {
+      const d = leadDate(c).slice(0, 10)
+      if (d && !dentro(d)) return []
+      return [{ id: String(c.id), date: d }]
+    })
+    const leads = leadsCrmPorCampana(contactosRango, atribRes.rows, campanasCruce)
+    const leadsCrmByDate = new Map<string, number>()
+    for (const camp of Object.values(leads)) {
+      for (const [date, n] of Object.entries(camp.byDate)) {
+        leadsCrmByDate.set(date, (leadsCrmByDate.get(date) || 0) + n)
+      }
+    }
+
+    // 4) Unión de fechas → fila diaria con métricas derivadas, ordenadas por fecha ascendente.
     const dateSet = new Set<string>()
     adByDate.forEach((_v, k) => dateSet.add(k))
     apptByDate.forEach((_v, k) => dateSet.add(k))
+    leadsCrmByDate.forEach((_v, k) => dateSet.add(k))
     const dates = Array.from(dateSet).sort()
     const rows: DailyFunnelRow[] = dates.map((date) => {
       const a = adByDate.get(date)
@@ -137,7 +195,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
         alcance: a?.reach || 0,
         clicsSalientes: a?.clicsSalientes || 0,
         visitas: a?.visitas || 0,
-        registros: a?.registros || 0,
+        registros: leadsCrmByDate.get(date) || 0,
+        registrosMeta: a?.registrosMeta || 0,
         agendas: apptByDate.get(date) || 0,
       }
       return deriveDailyRow(input)
