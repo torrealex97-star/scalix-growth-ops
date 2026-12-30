@@ -210,6 +210,12 @@ export function sumDailyRows(rows: DailyFunnelInput[]): DailyFunnelRow {
   return deriveDailyRow(t)
 }
 
+/** Parte sobre total en %; null si no hay muestra (un hueco no es un cero). */
+export function pctSinAtribuir(parte: number, total: number): number | null {
+  if (!(total > 0)) return null
+  return (parte / total) * 100
+}
+
 // Fuentes UTM que consideramos "tráfico pago" (Meta) al contar agendas por día.
 const PAID_UTM_SOURCES = new Set([
   'facebook',

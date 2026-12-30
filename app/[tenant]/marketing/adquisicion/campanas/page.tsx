@@ -148,6 +148,8 @@ export default function CampaignsPage() {
     return raw ? raw.split(',').filter(Boolean) : []
   })
   const [rangeMap, setRangeMap] = useState<Record<string, RangeMetrics> | null>(null)
+  // Gasto del periodo sin campaña del catálogo (para declarar cobertura junto a ROAS/CAC).
+  const [spendScope, setSpendScope] = useState<{ spendSinCampana: number; spendTotal: number } | null>(null)
   const [role, setRole] = useState<string | null>(null)
   const [syncing, setSyncing] = useState(false)
   const [syncingDaily, setSyncingDaily] = useState(false)
@@ -234,6 +236,7 @@ export default function CampaignsPage() {
   useEffect(() => {
     if (periodPreset === 'all' || !rangeFrom || !rangeTo) {
       setRangeMap(null)
+      setSpendScope(null)
       return
     }
     let active = true
@@ -241,9 +244,19 @@ export default function CampaignsPage() {
       try {
         const res = await fetch(`/api/${tenant}/evergreen/meta/spend-range?from=${rangeFrom}&to=${rangeTo}`)
         const json = await res.json()
-        if (active) setRangeMap(res.ok ? (json.byCampaign ?? {}) : {})
+        if (active) {
+          setRangeMap(res.ok ? (json.byCampaign ?? {}) : {})
+          setSpendScope(
+            res.ok
+              ? { spendSinCampana: Number(json.spendSinCampana) || 0, spendTotal: Number(json.spendTotal) || 0 }
+              : null
+          )
+        }
       } catch {
-        if (active) setRangeMap({})
+        if (active) {
+          setRangeMap({})
+          setSpendScope(null)
+        }
       }
     })()
     return () => {
@@ -474,7 +487,13 @@ export default function CampaignsPage() {
           `/api/${tenant}/evergreen/meta/spend-range?from=${businessToday(range.from)}&to=${businessToday(range.to)}`
         )
         const j = await r.json()
-        if (r.ok) setRangeMap(j.byCampaign ?? {})
+        if (r.ok) {
+          setRangeMap(j.byCampaign ?? {})
+          setSpendScope({
+            spendSinCampana: Number(j.spendSinCampana) || 0,
+            spendTotal: Number(j.spendTotal) || 0,
+          })
+        }
       }
     } catch (e) {
       toast.error('No se pudo sincronizar el gasto diario', { description: e instanceof Error ? e.message : undefined })
@@ -929,7 +948,12 @@ export default function CampaignsPage() {
               }
             >
               <div className="space-y-4 p-4">
-                <AdsFunnelPanel campaigns={itemsConResultado} targets={targets} cobrado={cobrado} />
+                <AdsFunnelPanel
+                  campaigns={itemsConResultado}
+                  targets={targets}
+                  cobrado={cobrado}
+                  gastoSinCampana={spendScope}
+                />
                 <DetalleAnuncios
                   filas={filasVisibles}
                   contabilizada={(c) => !!accountingIds[`campaign:${c.id}`]}
