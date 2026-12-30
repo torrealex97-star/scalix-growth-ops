@@ -146,14 +146,14 @@ del embudo, no la asistencia del equipo.
 - **% cobrado a Nd**: `Σ gross_amount` de `collections` con
   `status = 'collected'` y `collected_at − sale_date ≤ N días`, dividido entre
   "Contratado" de esa cohorte.
-- **Fuente**: `app/[tenant]/finanzas/analitica/cohortes/page.tsx`
-  (`buildCohorts`).
-- **OUT_OF_SCOPE_FINDING (no corregido en Fase 5)**: la columna "Clientes"
-  cuenta filas de venta, no contactos únicos — si un contacto tiene 2+ ventas
-  en el mismo mes de cohorte, se cuenta 2 veces. Mismo tipo de bug que se
-  corrigió en Unit Economics (sección 6), pero aquí solo afecta a una columna
-  informativa, no a un ratio de negocio (CAC/LTV), por lo que se deja
-  documentado en vez de tocarlo fuera del alcance pedido.
+- **Clientes**: **contactos únicos** (`contact_id` distinto) con al menos una
+  venta activa en el mes de la cohorte — no filas de venta. Un contacto con
+  2+ ventas activas en el mismo mes cuenta como 1 cliente (misma regla que
+  Unit Economics, sección 6). Una venta sin `contact_id` suma a "Contratado"
+  pero no a "Clientes".
+- **Fuente**: `lib/finance/cohortes.ts` (`buildCohorts`), que consume
+  `app/[tenant]/finanzas/analitica/cohortes/page.tsx`. Prueba en
+  `tests/cohortes.test.mjs`.
 
 ## 8. MER / ROAS
 
