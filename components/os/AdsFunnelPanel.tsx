@@ -7,6 +7,7 @@ import { KPICard } from './DashboardKPICard'
 import { formatCurrency, formatNumber, formatPercent } from '@/lib/utils'
 import type { Campaign } from '@/lib/types/database'
 import { computeAdFunnel, div, pctSinAtribuir, perCampaign } from '@/lib/ads/funnel'
+import { pasoFlojoAds } from '@/lib/funnels/paso-flojo'
 import type { CobradoAtribuido } from '@/lib/hooks/useCobradoAtribuido'
 
 const fmtNum = (n: number) => formatNumber(n)
@@ -131,6 +132,9 @@ export function AdsFunnelPanel({
   gastoSinCampana?: { spendSinCampana: number; spendTotal: number } | null
 }) {
   const f = useMemo(() => computeAdFunnel(campaigns), [campaigns])
+  // Misma regla que la pantalla Funnels: señala el paso que está por debajo de su mínimo sano
+  // (página cargada ≥ 80 % de los clics, cierre ≥ 25 % de las asistencias) con muestra suficiente.
+  const flojo = useMemo(() => pasoFlojoAds(f).flojo, [f])
   // Diferencia de unidad: el CRM cuenta contactos únicos y Meta reporta sus propios leads. Se declara
   // en pantalla cuando no cuadran; nunca se esconde ni se promedia una cifra con la otra.
   const hayMeta = campaigns.some((c) => c.provider === 'meta')
@@ -272,6 +276,30 @@ export function AdsFunnelPanel({
           Los leads no cuadran: el CRM tiene {fmtNum(f.leads)} contactos únicos y Meta reporta {fmtNum(f.leadsMeta)}{' '}
           (diferencia de {fmtNum(Math.abs(f.leads - f.leadsMeta))}). El embudo usa los del CRM; si la brecha es grande,
           revisa los UTM.
+        </div>
+      )}
+
+      {flojo && (
+        <div
+          role="status"
+          className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
+        >
+          {flojo.paso === 'visitas' ? (
+            <>
+              <span className="font-semibold">
+                Mira primero la página: de cada 100 clics, {Math.round(100 - flojo.tasa)} no llegan a verla.
+              </span>{' '}
+              {fmtPct(flojo.tasa)} de los clics cargan la página; el mínimo sano es {fmtPct(flojo.minimo)}. Son{' '}
+              {fmtNum(flojo.perdidos)} clics que se pierden.
+            </>
+          ) : (
+            <>
+              <span className="font-semibold">
+                Mira primero la llamada: compran {Math.round(flojo.tasa)} de cada 100 que asisten.
+              </span>{' '}
+              El mínimo sano es {fmtPct(flojo.minimo)}. Son {fmtNum(flojo.perdidos)} asistencias sin compra.
+            </>
+          )}
         </div>
       )}
 

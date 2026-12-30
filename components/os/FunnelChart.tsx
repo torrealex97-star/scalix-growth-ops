@@ -25,6 +25,7 @@ import { AlertTriangle, Loader2, Settings2 } from 'lucide-react'
 import type { FunnelResult, StageResult } from '@/lib/funnels/compute'
 import { isUsable, STATUS_LABELS } from '@/lib/funnels/types'
 import { ANCHO_LEGIBLE, anchos } from '@/lib/funnels/geometria'
+import { pasoFlojo } from '@/lib/funnels/paso-flojo'
 import { formatNumber, formatPercent } from '@/lib/utils'
 
 type FunnelChartState = 'loading' | 'not_connected' | 'error' | 'ok'
@@ -102,6 +103,8 @@ export function FunnelChart({ result, state = 'ok', message, onStageClick, tabla
   const comparables = conv.filter((c): c is number => c != null)
   const minConv = comparables.length >= 2 ? Math.min(...comparables) : null
   const iFuga = minConv == null ? -1 : conv.findIndex((c) => c === minConv)
+  // Misma regla que Funnels: avisa del paso por debajo de su mínimo sano cuando hay muestra.
+  const flojo = pasoFlojo(stages, null).flojo
   // Dos tramos cuando el embudo mezcla tráfico (eventos) y personas: la unidad cambia y se dice.
   const hayDosTramos =
     stages.some((s) => s.stage.counts === 'eventos') && stages.some((s) => s.stage.counts === 'personas')
@@ -117,6 +120,19 @@ export function FunnelChart({ result, state = 'ok', message, onStageClick, tabla
           </span>
         ) : null}
       </div>
+
+      {flojo?.paso === 'visitas' && (
+        <div
+          role="status"
+          className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300"
+        >
+          <span className="font-semibold">
+            Mira primero la página: de cada 100 clics, {Math.round(100 - flojo.tasa)} no llegan a verla.
+          </span>{' '}
+          {fmtPct(flojo.tasa)} de los clics cargan la página; el mínimo sano es {fmtPct(flojo.minimo)}. Son{' '}
+          {fmt(flojo.perdidos)} clics que se pierden.
+        </div>
+      )}
 
       {sinNingunDato ? (
         <p className="text-muted-foreground mt-4 text-sm">
