@@ -53,6 +53,9 @@ import { useTipoNegocio } from '@/lib/hooks/useTipoNegocio'
 import { countryISOForPhone, regionForISO } from '@/lib/phone'
 import { metodoDePlan } from '@/lib/metrics/agregados'
 import { canonicalizeAppointments } from '@/lib/canonical/dedup'
+import { canonicalCash, type StripePaymentRow } from '@/lib/canonical/cash'
+import { entradasCashDelPeriodo } from '@/lib/dashboard/finanzas-periodo'
+import type { CollectionRow } from '@/lib/analytics'
 import { buildPeriodFunnel } from '@/lib/metrics/period-funnel'
 import { useSesion, useTenantId, useTenant } from '@/lib/tenant-context'
 import EmbudoColaboradora from '@/components/analitica/EmbudoColaboradora'
@@ -99,11 +102,13 @@ type MetricsContactRow = {
 }
 
 type MetricsCollectionRow = {
+  id: string
   sale_id: string
   status: string
   gross_amount: number
   commissionable_amount: number
   collected_at: string
+  payment_reference: string | null
 }
 
 type PersonRow = {
@@ -230,6 +235,7 @@ function VentasMetricasCompleta() {
   const [appointments, setAppointments] = useState<MetricsAppointmentRow[]>([])
   const [sales, setSales] = useState<MetricsSaleRow[]>([])
   const [collections, setCollections] = useState<MetricsCollectionRow[]>([])
+  const [stripePagos, setStripePagos] = useState<StripePaymentRow[]>([])
   const [people, setPeople] = useState<PersonRow[]>([])
   const [contacts, setContacts] = useState<MetricsContactRow[]>([])
   const [targets, setTargets] = useState<TargetComparable[]>([])
@@ -250,7 +256,7 @@ function VentasMetricasCompleta() {
       const supabase = createClient()
       // Setter y closer miden solo sus leads: con las citas de todos y sus ventas, las tasas saldrían falsas.
       const { esMia, atribuidos, recorta } = await filtroDeLoMio(supabase, tenantId, sesion)
-      const [apptRes, salesRes, collRes, usersRes, contactsRes, targetsRes] = await Promise.all([
+      const [apptRes, salesRes, collRes, stripeRes, usersRes, contactsRes, targetsRes] = await Promise.all([
         fetchAllRows(() =>
           supabase
             .from('appointments')
@@ -274,9 +280,21 @@ function VentasMetricasCompleta() {
         fetchAllRows(() =>
           supabase
             .from('collections')
-            .select('sale_id, status, gross_amount, commissionable_amount, collected_at', { count: 'exact' })
+            .select('id, sale_id, status, gross_amount, commissionable_amount, collected_at, payment_reference', {
+              count: 'exact',
+            })
             .eq('tenant_id', tenantId)
             .order('id')
+        ),
+        // Fuente primaria del cash (espejo de Stripe), la misma que usan Dashboard y Unit Economics.
+        fetchAllRows<StripePaymentRow>(() =>
+          supabase
+            .from('stripe_payments')
+            .select(
+              'payment_id, charge_id, amount, refunded_amount, refunded_at, currency, fx_rate_to_eur, status, paid_at, customer_email'
+            )
+            .eq('tenant_id', tenantId)
+            .order('payment_id')
         ),
         fetchAllRows(() =>
           supabase
@@ -301,7 +319,10 @@ function VentasMetricasCompleta() {
           .eq('is_active', true),
       ])
       if (!mounted) return
-      if ([apptRes, salesRes, collRes, usersRes, contactsRes].some((r) => r.error || r.truncated) || targetsRes.error) {
+      if (
+        [apptRes, salesRes, collRes, stripeRes, usersRes, contactsRes].some((r) => r.error || r.truncated) ||
+        targetsRes.error
+      ) {
         setLoadError(true)
         setLoading(false)
         return
@@ -339,6 +360,7 @@ function VentasMetricasCompleta() {
       setCollections(
         ((collRes.rows as MetricsCollectionRow[] | null) || []).filter((c) => !recorta || idsVentas.has(c.sale_id))
       )
+      setStripePagos((stripeRes.rows as StripePaymentRow[] | null) || [])
       // Solo roles que realmente aparecen como closer_id/setter_id en agendas/ventas:
       // el selector mezclaba a TODO el equipo (csm, editor, manager...) con los cierres/agendas
       // reales, lo que ensuciaba el desglose por persona (bug: "en closer solo debe estar los
@@ -436,6 +458,19 @@ function VentasMetricasCompleta() {
     [collections, personId, personSales, range]
   )
 
+  // Cash Collected con la MISMA fuente que Dashboard y Unit Economics (MONEY §2): espejo de Stripe
+  // como primario, cobros internos sin contraparte, dedup por referencia y devoluciones restadas.
+  const cashDelPeriodo = useMemo(() => {
+    const inputs = entradasCashDelPeriodo({
+      collections: collections as unknown as CollectionRow[],
+      stripePayments: stripePagos,
+      scopedSaleIds: new Set(personSales.map((s) => s.id)),
+      range,
+      sinFiltroPersona: personId === 'all',
+    })
+    return canonicalCash(inputs.stripe, inputs.internal, [], inputs.devoluciones)
+  }, [collections, stripePagos, personSales, range, personId])
+
   const metrics = useMemo(() => {
     const salesCalls = monthAppointments
     const period = buildPeriodFunnel([], salesCalls, monthSales, false, range)
@@ -455,7 +490,7 @@ function VentasMetricasCompleta() {
     const closes = closedSales.length
     const closedValue = closedSales.reduce((acc, s) => acc + num(s.gross_amount), 0)
 
-    const cobrado = monthCollections.reduce((acc, c) => acc + num(c.gross_amount), 0)
+    const cobrado = cashDelPeriodo.net
 
     const refunds = personSales.filter(
       (s) => inPeriod(s.sale_date, range) && REFUND_SALE_STATUSES.includes(s.status)
@@ -478,7 +513,7 @@ function VentasMetricasCompleta() {
       refunds,
       seguimientos,
     }
-  }, [monthAppointments, monthSales, monthCollections, personSales, range])
+  }, [monthAppointments, monthSales, cashDelPeriodo, personSales, range])
 
   // Tasas del periodo inmediatamente anterior, con la misma persona y la misma regla única
   // (buildPeriodFunnel). "Todo" no tiene periodo anterior: no se compara contra nada.
@@ -624,6 +659,18 @@ function VentasMetricasCompleta() {
     () => (hayPeriodoAnterior ? personContacts.filter((c) => inPeriod(leadDate(c), prevRange)) : []),
     [personContacts, prevRange, hayPeriodoAnterior]
   )
+  const cashPrevio = useMemo(() => {
+    if (!hayPeriodoAnterior) return null
+    const inputs = entradasCashDelPeriodo({
+      collections: collections as unknown as CollectionRow[],
+      stripePayments: stripePagos,
+      scopedSaleIds: new Set(personSales.map((s) => s.id)),
+      range: prevRange,
+      sinFiltroPersona: personId === 'all',
+    })
+    return canonicalCash(inputs.stripe, inputs.internal, [], inputs.devoluciones)
+  }, [hayPeriodoAnterior, collections, stripePagos, personSales, prevRange, personId])
+
   const kpisVenta = useMemo(
     () =>
       medirKpisVenta({
@@ -854,7 +901,7 @@ function VentasMetricasCompleta() {
               title="Cash Collected"
               value={sinDecimales(metrics.cobrado)}
               description="Incluye cuotas de ventas anteriores"
-              {...previoDe(metrics.cobrado, totalesPrevios?.cash, sinDecimales)}
+              {...previoDe(metrics.cobrado, cashPrevio?.net, sinDecimales)}
             />
           </dl>
 
