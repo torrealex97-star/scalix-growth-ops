@@ -155,9 +155,11 @@ export function AdsFunnelPanel({
   const pctGastoSinCampana = gastoSinCampana
     ? pctSinAtribuir(gastoSinCampana.spendSinCampana, gastoSinCampana.spendTotal)
     : null
-  const pctVentasSinCampana = cobrado.coverage
-    ? pctSinAtribuir(cobrado.coverage.salesSinCampana, cobrado.coverage.sales)
-    : null
+  // Sobre TODAS las ventas del periodo (con cita o sin ella), no solo sobre la cohorte de agendas.
+  const pctVentasSinCampana =
+    cobrado.coverage && cobrado.coverage.salesPeriodo != null && cobrado.coverage.salesPeriodoSinCampana != null
+      ? pctSinAtribuir(cobrado.coverage.salesPeriodoSinCampana, cobrado.coverage.salesPeriodo)
+      : null
 
   const heroStats: HeroStat[] = [
     { label: 'Inversión', value: fmtEur(f.inversion) },
@@ -193,9 +195,10 @@ export function AdsFunnelPanel({
     {
       label: '% ventas sin UTM o campaña',
       value: fmtPct(pctVentasSinCampana),
-      hint: cobrado.coverage
-        ? `${fmtNum(cobrado.coverage.salesSinCampana)} de ${fmtNum(cobrado.coverage.sales)} ventas del periodo sin campaña atribuida`
-        : 'Sin muestra en este periodo',
+      hint:
+        cobrado.coverage && cobrado.coverage.salesPeriodo != null && cobrado.coverage.salesPeriodoSinCampana != null
+          ? `${fmtNum(cobrado.coverage.salesPeriodoSinCampana)} de ${fmtNum(cobrado.coverage.salesPeriodo)} ventas del periodo sin campaña atribuida`
+          : 'Sin muestra en este periodo',
     },
   ]
 

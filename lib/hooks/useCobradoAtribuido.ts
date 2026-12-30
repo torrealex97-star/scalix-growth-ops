@@ -7,8 +7,17 @@ export type CobradoAtribuido = {
   estado: 'cargando' | 'ok' | 'error'
   importe: number | null
   filas: ResultadoCampana[] | null
-  /** Cobertura de atribución de la cohorte: ventas totales y ventas sin campaña resuelta. */
-  coverage: { sales: number; salesSinCampana: number } | null
+  /**
+   * Cobertura de atribución: la cohorte (sales/salesSinCampana) y TODAS las ventas del periodo
+   * (salesPeriodo/salesPeriodoSinCampana), que es el denominador del % sin UTM o campaña. Null si
+   * la respuesta no trae el dato: nunca un 0 inventado.
+   */
+  coverage: {
+    sales: number
+    salesSinCampana: number
+    salesPeriodo: number | null
+    salesPeriodoSinCampana: number | null
+  } | null
 }
 
 /**
@@ -47,14 +56,24 @@ export function useCobradoAtribuido(
         const datos = (await r.json()) as {
           summary: { cashCollected: number }
           campaigns: ResultadoCampana[]
-          coverage?: { sales: number; salesSinCampana: number }
+          coverage?: {
+            sales: number
+            salesSinCampana: number
+            salesPeriodo?: number
+            salesPeriodoSinCampana?: number
+          }
         }
         setCobrado({
           estado: 'ok',
           importe: datos.summary.cashCollected,
           filas: datos.campaigns,
           coverage: datos.coverage
-            ? { sales: datos.coverage.sales ?? 0, salesSinCampana: datos.coverage.salesSinCampana ?? 0 }
+            ? {
+                sales: datos.coverage.sales ?? 0,
+                salesSinCampana: datos.coverage.salesSinCampana ?? 0,
+                salesPeriodo: datos.coverage.salesPeriodo ?? null,
+                salesPeriodoSinCampana: datos.coverage.salesPeriodoSinCampana ?? null,
+              }
             : null,
         })
       })

@@ -27,7 +27,7 @@ const chunks = <T>(values: T[]) => {
 
 async function rowsByIds(
   sb: SupabaseClient,
-  table: 'sales' | 'collections' | 'refunds' | 'stripe_payments' | 'contact_attributions',
+  table: 'sales' | 'collections' | 'refunds' | 'stripe_payments' | 'contact_attributions' | 'contacts',
   select: string,
   tenantId: string,
   column: string,
@@ -236,6 +236,71 @@ export async function cargarAtribucion(
     payment_plan_method: metodoDePlan(sale),
   })) as RevenueSale[]
 
+  // Ventas del periodo COMPLETO (tengan o no cita enlazable) para el % de ventas sin UTM o
+  // campaña: las ventas sin cita suelen ser las menos atribuidas y antes quedaban fuera del
+  // denominador. Solo con rango: sin periodo no hay «ventas del periodo» que medir.
+  let periodSales: RevenueSale[] | undefined
+  if (from && to) {
+    const periodo = await fetchAllRows<AnyRow>(
+      () =>
+        sb
+          .from('sales')
+          .select(
+            'id,appointment_id,contact_id,sale_date,gross_amount,status,reservation_completed_at,payment_plans(method)'
+          )
+          .eq('tenant_id', tenantId)
+          .gte('sale_date', from)
+          .lte('sale_date', to)
+          .order('id') as unknown as RangeQuery<AnyRow>
+    )
+    if (periodo.error || periodo.truncated) {
+      throw new LecturaIncompleta(periodo.error ?? 'La lectura de ventas del periodo quedó incompleta.')
+    }
+    const contactosPeriodo = [
+      ...new Set(
+        periodo.rows.map((row) => row.contact_id).filter((id): id is string => typeof id === 'string' && id.length > 0)
+      ),
+    ]
+    const conocidos = new Set(allContactIds)
+    const faltan = contactosPeriodo.filter((id) => !conocidos.has(id))
+    // Toque vigente de esos contactos, con el mismo criterio que arriba (is_primary y desempate por id).
+    if (faltan.length > 0) {
+      const extra = await rowsByIds(
+        sb,
+        'contact_attributions',
+        'id,contact_id,utm_source,utm_campaign,utm_content,is_primary,collaborator_id',
+        tenantId,
+        'contact_id',
+        faltan
+      )
+      for (const row of extra) {
+        const contactId = String(row.contact_id)
+        const previa = attrByContact.get(contactId)
+        const esPrimaria = row.is_primary === true
+        if (
+          !previa ||
+          (esPrimaria && previa.is_primary !== true) ||
+          (esPrimaria === (previa.is_primary === true) && String(row.id) > String(previa.id))
+        ) {
+          attrByContact.set(contactId, row)
+        }
+      }
+    }
+    const filasContacto = await rowsByIds(sb, 'contacts', 'id,campaign_id', tenantId, 'id', contactosPeriodo)
+    const campanaDeContacto = new Map(
+      filasContacto.map((row) => [String(row.id), (row.campaign_id as string | null) ?? null])
+    )
+    periodSales = periodo.rows.map((sale) => {
+      const contactId = typeof sale.contact_id === 'string' ? sale.contact_id : ''
+      return {
+        ...sale,
+        payment_plan_method: metodoDePlan(sale),
+        contacts: contactId ? { campaign_id: campanaDeContacto.get(contactId) ?? null } : null,
+        contactAttribution: contactId ? (attrByContact.get(contactId) ?? null) : null,
+      }
+    }) as RevenueSale[]
+  }
+
   const collections = includeCash
     ? await rowsByIds(
         sb,
@@ -294,6 +359,7 @@ export async function cargarAtribucion(
     {
       appointments,
       sales,
+      periodSales,
       collections: collections as RevenueCollection[],
       refunds: refunds as RevenueRefund[],
       stripePayments: stripePayments as StripePaymentRow[],
