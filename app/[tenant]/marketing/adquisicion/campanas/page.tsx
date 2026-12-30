@@ -231,6 +231,17 @@ export default function CampaignsPage() {
   const rangeFrom = useMemo(() => (range.from ? businessToday(range.from) : null), [range.from])
   const rangeTo = useMemo(() => (range.to ? businessToday(range.to) : null), [range.to])
 
+  // Ámbito del gasto que se pide a spend-range: la cuenta y las campañas seleccionadas en la
+  // pantalla, las mismas que ve el embudo de Ads. Antes se pedía el gasto global de todas las
+  // cuentas activas aunque el ROAS estuviera filtrado, y los dos números no hablaban del mismo ámbito.
+  const spendParams = useMemo(() => {
+    const p = new URLSearchParams()
+    if (accountFilter !== 'all') p.set('account', accountFilter)
+    if (selectedCampaignIds.length > 0) p.set('campaigns', selectedCampaignIds.join(','))
+    const qs = p.toString()
+    return qs ? `&${qs}` : ''
+  }, [accountFilter, selectedCampaignIds])
+
   // Gasto REAL del periodo (campaign_daily). Solo cuando hay un periodo activo (no "Todo").
   // Cuando no hay periodo, mostramos el total histórico (adspend de la campaña) como siempre.
   useEffect(() => {
@@ -242,7 +253,9 @@ export default function CampaignsPage() {
     let active = true
     ;(async () => {
       try {
-        const res = await fetch(`/api/${tenant}/evergreen/meta/spend-range?from=${rangeFrom}&to=${rangeTo}`)
+        const res = await fetch(
+          `/api/${tenant}/evergreen/meta/spend-range?from=${rangeFrom}&to=${rangeTo}${spendParams}`
+        )
         const json = await res.json()
         if (active) {
           setRangeMap(res.ok ? (json.byCampaign ?? {}) : {})
@@ -262,7 +275,7 @@ export default function CampaignsPage() {
     return () => {
       active = false
     }
-  }, [periodPreset, rangeFrom, rangeTo, tenant])
+  }, [periodPreset, rangeFrom, rangeTo, tenant, spendParams])
 
   // ¿Tenemos serie diaria para este rango? Si aún no se ha sincronizado (mapa vacío), caemos al
   // comportamiento anterior (filtro por fecha de inicio) para no dejar la página en blanco.
@@ -484,7 +497,7 @@ export default function CampaignsPage() {
       // Si hay un periodo activo, recarga el mapa de gasto del rango.
       if (periodPreset !== 'all' && range.from && range.to) {
         const r = await fetch(
-          `/api/${tenant}/evergreen/meta/spend-range?from=${businessToday(range.from)}&to=${businessToday(range.to)}`
+          `/api/${tenant}/evergreen/meta/spend-range?from=${businessToday(range.from)}&to=${businessToday(range.to)}${spendParams}`
         )
         const j = await r.json()
         if (r.ok) {

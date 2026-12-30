@@ -5,11 +5,14 @@ import { getTenantConfigWithFallback } from '@/lib/config'
 import { parseAccountIds } from '@/lib/meta/accounts'
 import { leadDate } from '@/lib/analytics'
 import { leadsCrmPorCampana, type AtribucionMeta, type CampanaMeta } from '@/lib/ads/leads-crm'
+import { totalesDeGastoSegunAmbito } from '@/lib/ads/spend-scope'
 import { fetchAllRows } from '@/lib/supabase/paginate'
 
 export const runtime = 'nodejs'
 
 const ALLOWED_ROLES = ['super_admin', 'admin', 'director', 'manager', 'marketing', 'adscripcion']
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+const MAX_CAMPANAS = 200
 
 // Agrega el gasto DIARIO (campaign_daily) por campaña dentro de un rango [from, to].
 // Devuelve un mapa campaignId → { spend, impressions, clicks, leads } para que la página de
@@ -28,11 +31,24 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
 
     const from = req.nextUrl.searchParams.get('from')
     const to = req.nextUrl.searchParams.get('to')
+    // Ámbito del embudo de Ads: cuenta y campañas seleccionadas en la pantalla. Sin esto, el gasto
+    // total y el gasto sin campaña salían de todas las cuentas activas aunque el ROAS estuviera filtrado.
+    const account = req.nextUrl.searchParams.get('account')?.trim() || null
+    const campanasParam = (req.nextUrl.searchParams.get('campaigns') ?? '')
+      .split(',')
+      .map((value) => value.trim())
+      .filter((value) => value.length > 0)
     // La selección hecha en Configuración es la fuente de verdad para toda la app. La tabla conserva
     // históricos de cuentas que estuvieron conectadas antes; filtrar solo por tenant mezclaba esas
     // cuentas antiguas en el dashboard aunque ya no estuvieran seleccionadas.
     const cfg = await getTenantConfigWithFallback(t.tenantId)
     const activeAccountIds = parseAccountIds(cfg.META_AD_ACCOUNT_ID)
+    if (account && activeAccountIds.length > 0 && !activeAccountIds.includes(account)) {
+      return NextResponse.json({ error: 'Cuenta publicitaria no activa en esta subcuenta' }, { status: 400 })
+    }
+    if (campanasParam.length > MAX_CAMPANAS || campanasParam.some((value) => !UUID.test(value))) {
+      return NextResponse.json({ error: 'Campañas no válidas' }, { status: 400 })
+    }
 
     // Paginación defensiva por si hay muchas filas (campañas × días). Se reconstruye la query
     // en cada página (los builders de supabase-js no se reutilizan tras await).
@@ -50,13 +66,14 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
       leadsCrm: number
     }
     const byCampaign: Record<string, RangeAgg> = {}
-    let spendTotal = 0
     const PAGE = 1000
     let offset = 0
     for (let guard = 0; guard < 200; guard++) {
       // select('*') para tolerar bases sin las columnas nuevas hasta que se aplique la migración.
       let q = sb.from('campaign_daily').select('*').eq('tenant_id', t.tenantId)
       if (activeAccountIds.length > 0) q = q.in('account_id', activeAccountIds)
+      // La cuenta elegida en la pantalla acota la lectura: el ámbito es el del embudo, no el global.
+      if (account) q = q.eq('account_id', account)
       if (from) q = q.gte('date', from)
       if (to) q = q.lte('date', to)
       const { data, error } = await q.range(offset, offset + PAGE - 1)
@@ -76,7 +93,6 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
           leadsCrm: 0,
         }
         acc.spend += Number(r.spend) || 0
-        spendTotal += Number(r.spend) || 0
         acc.impressions += Number(r.impressions) || 0
         acc.clicks += Number(r.clicks) || 0
         acc.leads += Number(r.leads) || 0
@@ -139,11 +155,15 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
     const leadsCrm = leadsCrmPorCampana(contactos, atribRes.rows, campanasMeta)
     for (const cid of Object.keys(byCampaign)) byCampaign[cid].leadsCrm = leadsCrm[cid]?.total ?? 0
 
-    // Gasto del periodo que no se puede asignar a ninguna campaña del catálogo (id de campaña
-    // desconocido o vacío). Se declara junto al ROAS para separar falta de atribución de mal retorno.
+    // Gasto total y gasto sin campaña del MISMO ámbito que ve el embudo: cuenta elegida (ya
+    // acotada en la query) y campañas seleccionadas. Se declara junto al ROAS para separar falta
+    // de atribución de mal retorno sin mezclar el gasto global con un ROAS filtrado.
     const idsConocidas = new Set(campanasMeta.map((c) => c.id))
-    let spendSinCampana = 0
-    for (const [cid, agg] of Object.entries(byCampaign)) if (!idsConocidas.has(cid)) spendSinCampana += agg.spend
+    const { spendTotal, spendSinCampana } = totalesDeGastoSegunAmbito(
+      byCampaign,
+      idsConocidas,
+      campanasParam.length > 0 ? new Set(campanasParam) : null
+    )
 
     return NextResponse.json({ ok: true, byCampaign, activeAccountIds, spendTotal, spendSinCampana })
   } catch (err) {
