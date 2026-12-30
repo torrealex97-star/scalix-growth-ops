@@ -3,6 +3,9 @@ import { createClient } from '@supabase/supabase-js'
 import { requireTenant } from '@/lib/auth/requireTenant'
 import { getTenantConfigWithFallback } from '@/lib/config'
 import { parseAccountIds } from '@/lib/meta/accounts'
+import { leadDate } from '@/lib/analytics'
+import { leadsCrmPorCampana, type AtribucionMeta, type CampanaMeta } from '@/lib/ads/leads-crm'
+import { fetchAllRows } from '@/lib/supabase/paginate'
 
 export const runtime = 'nodejs'
 
@@ -44,6 +47,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
       reach: number
       link_clicks: number
       landing_views: number
+      leadsCrm: number
     }
     const byCampaign: Record<string, RangeAgg> = {}
     const PAGE = 1000
@@ -68,6 +72,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
           reach: 0,
           link_clicks: 0,
           landing_views: 0,
+          leadsCrm: 0,
         }
         acc.spend += Number(r.spend) || 0
         acc.impressions += Number(r.impressions) || 0
@@ -81,6 +86,56 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
       if (rows.length < PAGE) break
       offset += PAGE
     }
+
+    // Leads del CRM del periodo: contactos únicos atribuidos por UTM a las campañas Meta
+    // seleccionadas. Es la misma unidad que `funnel_leads` del embudo de Ads, pero acotada al
+    // rango pedido (antes el embudo mostraba el acumulado histórico aunque hubiera periodo).
+    const [campanasRes, contactosRes, atribRes] = await Promise.all([
+      fetchAllRows<{ id: string; external_id: string | null; name: string | null; account_id: string | null }>(() =>
+        sb
+          .from('campaigns')
+          .select('id, external_id, name, account_id')
+          .eq('tenant_id', t.tenantId)
+          .eq('provider', 'meta')
+          .order('id')
+      ),
+      fetchAllRows<{
+        id: string
+        created_at: string | null
+        first_seen_at: string | null
+        first_contact_at: string | null
+      }>(() =>
+        sb
+          .from('contacts')
+          .select('id, created_at, first_seen_at, first_contact_at')
+          .eq('tenant_id', t.tenantId)
+          .order('id')
+      ),
+      fetchAllRows<AtribucionMeta & Record<string, unknown>>(() =>
+        sb
+          .from('contact_attributions')
+          .select(
+            'contact_id, utm_source, utm_campaign, first_utm_source, first_utm_campaign, last_utm_source, last_utm_campaign'
+          )
+          .eq('tenant_id', t.tenantId)
+          .order('id')
+      ),
+    ])
+    const fallo = [campanasRes, contactosRes, atribRes].find((r) => r.error || r.truncated)
+    if (fallo)
+      return NextResponse.json({ error: fallo.error ?? 'Lectura incompleta de leads del CRM' }, { status: 500 })
+
+    const campanasMeta: CampanaMeta[] = campanasRes.rows
+      .filter((c) => activeAccountIds.length === 0 || (!!c.account_id && activeAccountIds.includes(c.account_id)))
+      .map((c) => ({ id: String(c.id), externalId: c.external_id, name: c.name }))
+    const dentro = (d: string) => (!from || d >= from) && (!to || d <= to)
+    const contactos = contactosRes.rows.flatMap((c) => {
+      const d = leadDate(c).slice(0, 10)
+      if (d && !dentro(d)) return []
+      return [{ id: String(c.id), date: d }]
+    })
+    const leadsCrm = leadsCrmPorCampana(contactos, atribRes.rows, campanasMeta)
+    for (const cid of Object.keys(byCampaign)) byCampaign[cid].leadsCrm = leadsCrm[cid]?.total ?? 0
 
     return NextResponse.json({ ok: true, byCampaign, activeAccountIds })
   } catch (err) {

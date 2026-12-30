@@ -43,6 +43,8 @@ type RangeMetrics = {
   reach: number
   link_clicks: number
   landing_views: number
+  // Contactos únicos del CRM atribuidos a la campaña dentro del rango (misma unidad que funnel_leads).
+  leadsCrm: number
 }
 
 const CHANNELS = [
@@ -304,6 +306,9 @@ export default function CampaignsPage() {
         impressions: d.impressions,
         clicks: d.clicks,
         meta_leads: d.leads,
+        // Los leads del embudo también mandan en el periodo: sin esto se quedaba el acumulado
+        // histórico de funnel_leads mientras gasto y agendas sí cambiaban de rango.
+        funnel_leads: d.leadsCrm ?? 0,
         leads_generated: d.leads,
         reach: d.reach,
         link_clicks: d.link_clicks,
@@ -906,7 +911,10 @@ export default function CampaignsPage() {
               ]}
             />
 
-            <DailyMetricsPanel from={rangeFrom} to={rangeTo} />
+            <DailyMetricsPanel
+              from={rangeFrom ?? (launchDate ? businessToday(new Date(launchDate)) : null)}
+              to={rangeTo ?? businessToday(new Date())}
+            />
 
             <Plegado
               titulo="Detalle de los anuncios"

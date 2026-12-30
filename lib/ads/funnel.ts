@@ -149,7 +149,8 @@ export type DailyFunnelInput = {
   alcance: number
   clicsSalientes: number // clics en el enlace (inline_link_clicks)
   visitas: number // visitas a la página de destino (landing_page_view)
-  registros: number // registros completados (leads Meta)
+  registros: number // contactos únicos del CRM cruzados por UTM (misma unidad que el embudo de Ads)
+  registrosMeta: number // lo que reporta Meta; se conserva aparte para declarar la diferencia
   agendas: number // agendas de tráfico pago
 }
 
@@ -191,9 +192,20 @@ export function sumDailyRows(rows: DailyFunnelInput[]): DailyFunnelRow {
       clicsSalientes: a.clicsSalientes + r.clicsSalientes,
       visitas: a.visitas + r.visitas,
       registros: a.registros + r.registros,
+      registrosMeta: a.registrosMeta + r.registrosMeta,
       agendas: a.agendas + r.agendas,
     }),
-    { date: 'Total', inversion: 0, impresiones: 0, alcance: 0, clicsSalientes: 0, visitas: 0, registros: 0, agendas: 0 }
+    {
+      date: 'Total',
+      inversion: 0,
+      impresiones: 0,
+      alcance: 0,
+      clicsSalientes: 0,
+      visitas: 0,
+      registros: 0,
+      registrosMeta: 0,
+      agendas: 0,
+    }
   )
   return deriveDailyRow(t)
 }
