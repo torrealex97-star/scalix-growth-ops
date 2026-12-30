@@ -200,3 +200,5 @@ del embudo, no la asistencia del equipo.
 En Negocio/Ventas de Unit Economics y en el dashboard principal: **promedio del primer pago confirmado de cada venta nueva del periodo**, usando `promedioPrimerPago` en `lib/finance/nuevo-vs-recurrente.ts`. Se consulta el historial completo de cobros internos vinculados por `sale_id`, se elige una sola transacción inicial por venta y se excluyen cuotas posteriores y ventas antiguas. Solo ventas activas, sin reservas abiertas. No se sustituyen importes faltantes por cero: si falta identificar el primer pago de alguna venta, se muestra `—`. Esta aclaración del usuario sustituye la interpretación anterior de cash total del periodo dividido por ventas.
 
 Coste por venta = inversión / ventas; se distingue de CAC (clientes únicos, §6). El bloque Asistencia usa la §5 ter.
+
+En el embudo de Ads esa cifra se llama **Coste por cierre** (inversión / cierres) y tiene tarjeta propia junto a ROAS. No se llama CAC: el CAC de medios (gasto / clientes únicos del canal, §6) sigue en Unit Economics. El campo `campaign_targets.target_cac` guarda el objetivo de esa tarjeta.
