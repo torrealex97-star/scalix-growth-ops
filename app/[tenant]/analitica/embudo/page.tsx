@@ -8,8 +8,6 @@ import { Skeleton } from '@/components/ui/skeleton'
 
 import { fetchAllRows } from '@/lib/supabase/paginate'
 
-import { QualificationInsights } from '@/components/os/QualificationInsights'
-
 import { useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { ROLES_SOLO_LO_SUYO } from '@/lib/auth/acceso-por-propiedad'
@@ -27,7 +25,7 @@ import {
   type FormatoSerie,
   type MetricaEvolucion,
 } from '@/lib/metrics/evolucion-ventas'
-import { TrendChart } from '@/components/os/TrendChart'
+import dynamic from 'next/dynamic'
 import {
   DEFAULT_PERIOD,
   getPeriodRange,
@@ -62,6 +60,17 @@ import EmbudoColaboradora from '@/components/analitica/EmbudoColaboradora'
 import { AnotacionesInspector } from '@/components/metrics/AnotacionesInspector'
 import type { TrendAnnotation } from '@/components/os/TrendChart'
 import type { Annotation } from '@/app/api/[tenant]/evergreen/anotaciones/route'
+
+// Gráfica y panel de cualificación (recharts): se cargan al abrirse la sección, no en el JS
+// inicial de la página. El esqueleto reserva el alto para evitar salto de diseño.
+const TrendChart = dynamic(() => import('@/components/os/TrendChart').then((m) => m.TrendChart), {
+  ssr: false,
+  loading: () => <Skeleton className="h-72 w-full" />,
+})
+const QualificationInsights = dynamic(
+  () => import('@/components/os/QualificationInsights').then((m) => m.QualificationInsights),
+  { ssr: false, loading: () => <Skeleton className="h-48 w-full" /> }
+)
 
 type MetricsAppointmentRow = {
   id: string
