@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import dynamic from 'next/dynamic'
 import { Skeleton } from '@/components/ui/skeleton'
 import { createClient } from '@/lib/supabase/client'
 import { Radio, Plus, RefreshCw } from 'lucide-react'
@@ -16,12 +17,8 @@ import { PeriodFilterBar } from '@/components/os/PeriodFilterBar'
 import { getPeriodRange, inPeriod, PERIOD_LABELS, type PeriodPreset } from '@/lib/filters/period'
 import { useUrlFilters } from '@/lib/filters/use-url-filters'
 import { readEnum } from '@/lib/filters/url-state'
-import { AdsFunnelPanel, type CampaignTargets } from '@/components/os/AdsFunnelPanel'
+import type { CampaignTargets } from '@/components/os/AdsFunnelPanel'
 import { businessToday } from '@/lib/dates/business'
-import { DailyMetricsPanel } from '@/components/os/DailyMetricsPanel'
-import { AdsTable } from '@/components/os/AdsTable'
-import { MetaAdsView } from '@/components/os/MetaAdsView'
-import { RevenueAttributionView } from '@/components/os/RevenueAttributionView'
 import { MultiSelect } from '@/components/ui/multi-select'
 import { useSesion, useTenant, useTenantId } from '@/lib/tenant-context'
 import { useCuentasMetaActivas } from '@/lib/meta/use-cuentas-activas'
@@ -31,6 +28,29 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 
 // Valores por defecto de los filtros: cuando uno está en su valor por defecto NO se escribe en la
 // URL, así el enlace limpio sigue siendo limpio.
+// Paneles con gráficas (recharts) y vistas pesadas: se cargan al abrirse la sección, no en el
+// JS inicial de la página. El esqueleto reserva el alto para que no haya salto de diseño.
+const AdsFunnelPanel = dynamic(() => import('@/components/os/AdsFunnelPanel').then((m) => m.AdsFunnelPanel), {
+  ssr: false,
+  loading: () => <Skeleton className="h-[520px] w-full" />,
+})
+const DailyMetricsPanel = dynamic(() => import('@/components/os/DailyMetricsPanel').then((m) => m.DailyMetricsPanel), {
+  ssr: false,
+  loading: () => <Skeleton className="h-72 w-full" />,
+})
+const AdsTable = dynamic(() => import('@/components/os/AdsTable').then((m) => m.AdsTable), {
+  ssr: false,
+  loading: () => <Skeleton className="h-80 w-full" />,
+})
+const MetaAdsView = dynamic(() => import('@/components/os/MetaAdsView').then((m) => m.MetaAdsView), {
+  ssr: false,
+  loading: () => <Skeleton className="h-64 w-full" />,
+})
+const RevenueAttributionView = dynamic(
+  () => import('@/components/os/RevenueAttributionView').then((m) => m.RevenueAttributionView),
+  { ssr: false, loading: () => <Skeleton className="h-64 w-full" /> }
+)
+
 const FILTROS_POR_DEFECTO = { period: DEFAULT_PERIOD, account: 'all', channel: 'all' }
 const PRESETS_VALIDOS = Object.keys(PERIOD_LABELS) as PeriodPreset[]
 
