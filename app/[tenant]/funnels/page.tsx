@@ -21,6 +21,8 @@ import type { FunnelResult } from '@/lib/funnels/compute'
 import type { Cohorte } from '@/lib/funnels/cohorte'
 import type { Conciliacion } from '@/lib/tracking/conciliacion'
 import { pasoFlojo, tramoTrafico } from '@/lib/funnels/paso-flojo'
+import { compararEtapas, type ComparacionEtapa } from '@/lib/funnels/comparacion'
+import { getPreviousPeriodRange } from '@/lib/filters/period'
 import { formatNumber, formatPercent } from '@/lib/utils'
 import { DateRangeCalendarPopover } from '@/components/ui/calendar-popover'
 
@@ -69,6 +71,26 @@ function daysAgoIso(days: number) {
   return d.toISOString().slice(0, 10)
 }
 
+/** Mismo tramo, justo antes: el periodo con el que se compara cada etapa. */
+function rangoAnterior(from: string, to: string): { from: string; to: string } | null {
+  const prev = getPreviousPeriodRange({ from: new Date(`${from}T00:00:00Z`), to: new Date(`${to}T23:59:59.999Z`) })
+  if (!prev.from || !prev.to) return null
+  return { from: prev.from.toISOString().slice(0, 10), to: prev.to.toISOString().slice(0, 10) }
+}
+
+/** Texto de la variación de una etapa frente al periodo anterior. Nunca inventa un porcentaje. */
+function textoComparacion(c: ComparacionEtapa | undefined): { texto: string; clase: string } | null {
+  if (!c) return null
+  if (c.estado === 'sin_datos') return { texto: 'sin datos antes', clase: 'text-muted-foreground' }
+  if (c.estado === 'muestra_corta')
+    return { texto: `muestra corta (${num(c.previo)} antes)`, clase: 'text-muted-foreground' }
+  const signo = c.deltaPct > 0 ? '+' : ''
+  return {
+    texto: `${signo}${formatPercent(c.deltaPct, 1)} vs ${num(c.previo)} antes`,
+    clase: c.deltaPct > 0 ? 'text-emerald-400' : c.deltaPct < 0 ? 'text-red-400' : 'text-muted-foreground',
+  }
+}
+
 export default function FunnelsPage() {
   const tenant = useTenant()
   const sesion = useSesion()
@@ -78,6 +100,8 @@ export default function FunnelsPage() {
   const [from, setFrom] = useState(daysAgoIso(29))
   const [to, setTo] = useState(todayIso())
   const [data, setData] = useState<FunnelResponse | null>(null)
+  // Mismo funnel en el tramo anterior. null = no hay con qué comparar (o no se pudo leer).
+  const [prevData, setPrevData] = useState<FunnelResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -87,15 +111,24 @@ export default function FunnelsPage() {
     async (signal?: AbortSignal) => {
       setLoading(true)
       setError(null)
+      const prev = rangoAnterior(from, to)
+      const url = (f: string, t: string) => `/api/${tenant}/evergreen/funnels?family=${family}&from=${f}&to=${t}`
       try {
-        const r = await fetch(`/api/${tenant}/evergreen/funnels?family=${family}&from=${from}&to=${to}`, { signal })
+        const [r, rPrev] = await Promise.all([
+          fetch(url(from, to), { signal }),
+          // El periodo anterior es una comparación: si falla, la foto actual sigue viéndose.
+          prev ? fetch(url(prev.from, prev.to), { signal }).catch(() => null) : Promise.resolve(null),
+        ])
         const j = await r.json()
         if (!r.ok) throw new Error(j.error || 'No se pudo cargar el funnel')
         setData(j as FunnelResponse)
+        const jPrev = rPrev && rPrev.ok ? await rPrev.json().catch(() => null) : null
+        setPrevData(jPrev && Array.isArray(jPrev.stages) ? (jPrev as FunnelResponse) : null)
       } catch (e) {
         if (signal?.aborted) return
         setError(e instanceof Error ? e.message : 'Error de conexión')
         setData(null)
+        setPrevData(null)
       }
       setLoading(false)
     },
@@ -121,6 +154,7 @@ export default function FunnelsPage() {
   }, [tenant, family])
 
   const cohorte = data?.cohorte && data.cohorte.leads > 0 ? data.cohorte : null
+  const comparacion = data && prevData ? compararEtapas(data.stages, prevData.stages) : null
   const { flojo, juzgados } = data ? pasoFlojo(data.stages, cohorte) : { flojo: null, juzgados: 0 }
   const trafico = data ? tramoTrafico(data.stages) : { legibles: [], huecos: [] }
   const etapasTrafico: EtapaCinta[] = trafico.legibles.map((s, i) => {
@@ -398,6 +432,13 @@ export default function FunnelsPage() {
                   <td className="p-3 font-medium text-foreground">{s.stage.label}</td>
                   <td className={`p-3 tabular-nums ${style.text}`}>
                     {s.count.value === null ? '—' : num(s.count.value)}
+                    {comparacion &&
+                      (() => {
+                        const c = textoComparacion(comparacion[s.stage.id])
+                        return c ? (
+                          <p className={`mt-0.5 text-xs font-normal tabular-nums ${c.clase}`}>{c.texto}</p>
+                        ) : null
+                      })()}
                   </td>
                   <td className="p-3 tabular-nums text-muted-foreground">
                     {s.costPerUnit === null ? '—' : costeMedio(s.costPerUnit)}
