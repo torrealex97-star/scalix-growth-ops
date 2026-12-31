@@ -33,7 +33,7 @@ export function ResumenCampanas({ filas, estado }: { filas: FilaCampana[]; estad
       <div className="grid gap-4 lg:grid-cols-[1.05fr_1fr]">
         <Tarjeta
           titulo="Por cada euro, cuánto ha vuelto"
-          nota={`${sinDecimales(t.gasto)} gastados · ${sinDecimales(t.cobrado)} cobrados`}
+          nota={`${sinDecimales(t.gasto)} gastados · ${sinDecimales(t.cobrado)} cobrados · ${sinDecimales(t.facturado)} facturados`}
         >
           <CuantoHaVuelto filas={filas} />
         </Tarjeta>

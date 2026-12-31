@@ -47,6 +47,7 @@ test('la atribución devuelve lo cobrado y lo facturado de las mismas ventas', (
   assert.equal(r.summary.bookedRevenue, 1000)
   assert.equal(r.summary.cashCollected, 250)
   assert.equal(r.summary.cashRoas, 0.5) // 250 / 500
+  assert.equal(r.campaigns[0].bookedRevenue, 1000) // por campaña, para la tabla y el resumen
 })
 
 test('las tres pantallas leen lo facturado de la misma lectura', () => {
@@ -61,4 +62,17 @@ test('las tres pantallas leen lo facturado de la misma lectura', () => {
   assert.match(ue, /facturadoDeCierres/)
   assert.match(ue, /roasFacturado/)
   assert.doesNotMatch(ue, /Ya no usa lo facturado/)
+})
+
+test('el resumen y la tabla de Campañas enseñan el retorno cobrado y el facturado', () => {
+  const retorno = readFileSync('lib/marketing/retorno.ts', 'utf8')
+  assert.match(retorno, /'bookedRevenue'/)
+  assert.match(retorno, /retornoFacturado: r && entre\(r\.bookedRevenue \?\? 0, gasto\)/)
+  assert.match(retorno, /t\.facturado \+= f\.resultado\?\.bookedRevenue/)
+  const graficas = readFileSync('components/marketing/graficas.tsx', 'utf8')
+  assert.match(graficas, /Facturado: \{f\.retornoFacturado === null \? '—' : porEuro\(f\.retornoFacturado\)\}/)
+  const resumen = readFileSync('components/marketing/ResumenCampanas.tsx', 'utf8')
+  assert.match(resumen, /facturados/)
+  const tabla = readFileSync('components/marketing/TablaCampanas.tsx', 'utf8')
+  assert.match(tabla, /Facturado: \{f\.retornoFacturado === null \? '—' : porEuro\(f\.retornoFacturado\)\}/)
 })

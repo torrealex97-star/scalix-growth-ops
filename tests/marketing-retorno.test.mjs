@@ -18,31 +18,36 @@ const res = (campaignId, extra = {}) => ({
   shows: 2,
   noShows: 1,
   sales: 1,
+  bookedRevenue: 500,
   cashCollected: 300,
   ...extra,
 })
 
-test('cada campaña lleva lo que costó y lo que trajo', () => {
+test('cada campaña lleva lo que costó y lo que trajo, cobrado y facturado', () => {
   const [f] = filasCampanas([camp('a')], [], [res('a')])
   assert.equal(f.porAsistida, 50)
-  assert.equal(f.retorno, 3)
+  assert.equal(f.retorno, 3) // 300 cobrados / 100 de gasto
+  assert.equal(f.retornoFacturado, 5) // 500 facturados / 100 de gasto
 })
 
 test('sin Atribución leída, los resultados son desconocidos, no cero', () => {
   const [f] = filasCampanas([camp('a')], [], null)
   assert.equal(f.resultado, null)
   assert.equal(f.retorno, null)
+  assert.equal(f.retornoFacturado, null)
 })
 
 test('una campaña de Meta que gasta y no trae nada sí es un cero de verdad', () => {
   const [f] = filasCampanas([camp('a')], [], [])
   assert.equal(f.retorno, 0)
+  assert.equal(f.retornoFacturado, 0)
   assert.equal(f.porAsistida, null)
 })
 
 test('una campaña manual no se cruza: guion, y sus leads son los apuntados a mano', () => {
   const [f] = filasCampanas([camp('m', { provider: null, meta_leads: 0, leads_generated: 7 })], [], [res('a')])
   assert.equal(f.resultado, null)
+  assert.equal(f.retornoFacturado, null)
   assert.equal(f.leads, 7)
   assert.equal(totalesMeta([f]).gasto, 0, 'su gasto no se mezcla con llamadas que no se le pueden atribuir')
 })
@@ -55,8 +60,9 @@ test('una campaña sin gasto en el periodo que trajo agendas entra, y la suma es
   )
   assert.equal(filas[1].gasto, 0)
   assert.equal(filas[1].retorno, null)
+  assert.equal(filas[1].retornoFacturado, null)
   const t = totalesMeta(filas)
-  assert.deepEqual([t.cobrado, t.gasto, t.asistieron], [600, 100, 4])
+  assert.deepEqual([t.cobrado, t.facturado, t.gasto, t.asistieron], [600, 1000, 100, 4])
 })
 
 test('el color del retorno respeta el objetivo que hayan puesto', () => {

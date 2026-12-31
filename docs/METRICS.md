@@ -159,7 +159,9 @@ del embudo, no la asistencia del equipo.
 
 - **ROAS** se muestra con las dos lecturas, siempre juntas: **con lo cobrado** (lo cobrado hasta hoy / inversión) y **con
   lo facturado** (importe contratado de las ventas / la misma inversión). El objetivo de ROAS se compara solo con lo cobrado.
-  - **Ads** (Campañas): solo las ventas atribuidas a las campañas de Meta / la inversión en anuncios.
+  - **Ads** (Campañas y embudo de Ads): solo las ventas atribuidas a las campañas de Meta / la inversión en anuncios.
+    El resumen «Por cada euro, cuánto ha vuelto» y la columna «Vuelve por cada €» de la tabla de Campañas muestran
+    también lo facturado por cada euro, debajo del valor principal (que sigue siendo lo cobrado).
   - **Marketing** (Unit Economics): los cierres de contactos con campaña / toda la inversión en marketing.
   - **Negocio** (MER en Unit Economics): todo el negocio (incluye ventas sin atribuir) / toda la inversión del negocio.
   - La inversión es, en los tres ámbitos, el gasto publicitario de Meta (decisión de producto, 2026-12-31).
