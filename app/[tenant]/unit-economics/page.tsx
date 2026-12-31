@@ -1109,11 +1109,7 @@ export default function UnitEconomicsPage() {
                   <KPICard
                     compact
                     title="MER"
-                    value={
-                      loading || totals.mer === null
-                        ? '—'
-                        : `${formatNumber(totals.mer, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}x`
-                    }
+                    value={loading ? '—' : fmtX(totals.mer)}
                     loading={loading}
                     description={`${
                       cash.bySource.stripe > 0 && cash.bySource.internal > 0
@@ -1378,11 +1374,7 @@ export default function UnitEconomicsPage() {
                       <KPICard
                         compact
                         title="ROAS"
-                        value={
-                          loading || marketingFunnel.roas === null
-                            ? '—'
-                            : `${formatNumber(marketingFunnel.roas, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}x`
-                        }
+                        value={loading ? '—' : fmtX(marketingFunnel.roas)}
                         loading={loading}
                         ayuda={`Cobrado: ${formatCurrency(marketingFunnel.cobradoDeCierres)} (${fmtX(marketingFunnel.roas)}) · Facturado: ${formatCurrency(marketingFunnel.facturadoDeCierres)} (${fmtX(marketingFunnel.roasFacturado)}). Cierres atribuidos / toda la inversión en marketing.`}
                       />

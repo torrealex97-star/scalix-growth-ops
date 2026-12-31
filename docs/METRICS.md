@@ -157,8 +157,10 @@ del embudo, no la asistencia del equipo.
 
 ## 8. MER / ROAS
 
-- **ROAS** se muestra con las dos lecturas, siempre juntas: **con lo cobrado** (lo cobrado hasta hoy / inversión) y **con
-  lo facturado** (importe contratado de las ventas / la misma inversión). El objetivo de ROAS se compara solo con lo cobrado.
+- **ROAS** tiene dos lecturas: **con lo cobrado** (lo cobrado hasta hoy / inversión) y **con lo facturado** (importe
+  contratado de las ventas / la misma inversión). Las tarjetas de Ads, Marketing y Negocio (MER) muestran las dos
+  juntas; el objetivo de ROAS se compara solo con lo cobrado. Las tablas de detalle (Atribución y la tabla por canal
+  de Unit Economics) siguen mostrando solo lo cobrado y lo dicen en la cabecera.
   - **Ads** (Campañas y embudo de Ads): solo las ventas atribuidas a las campañas de Meta / la inversión en anuncios.
     El resumen «Por cada euro, cuánto ha vuelto» y la columna «Vuelve por cada €» de la tabla de Campañas muestran
     también lo facturado por cada euro, debajo del valor principal (que sigue siendo lo cobrado).
