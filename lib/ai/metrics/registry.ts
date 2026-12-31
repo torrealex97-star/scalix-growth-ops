@@ -112,10 +112,12 @@ const METRIC_REGISTRY: Record<string, MetricDefinition> = {
   },
   roas: {
     name: 'ROAS (con lo cobrado)',
-    definition: 'Euros COBRADOS por cada euro invertido en anuncios. No usa lo facturado.',
+    definition:
+      'Euros COBRADOS por cada euro invertido en anuncios. Lo facturado es otra lectura: importe contratado / la misma inversión.',
     formula: 'cobrado hasta hoy de las ventas atribuidas a las campañas / inversión de esas campañas',
     source: 'collections, stripe_payments, refunds, campaign_daily',
-    notes: 'Una venta a plazos solo suma lo ya pagado. «ROAS según Meta» es otra cifra: la que declara Meta.',
+    notes:
+      'Una venta a plazos solo suma lo ya pagado. Las tarjetas de Ads, Marketing y Negocio enseñan también el ROAS con lo facturado; el objetivo de ROAS se compara solo con lo cobrado. «ROAS según Meta» es otra cifra: la que declara Meta.',
   },
   ltv: {
     name: 'Facturación por cliente',
