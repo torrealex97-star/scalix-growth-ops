@@ -17,6 +17,8 @@ import type { CobradoAtribuido } from '@/lib/hooks/useCobradoAtribuido'
 const fmtNum = (n: number) => formatNumber(n)
 const fmtEur = (n: number | null) => (n === null ? '—' : formatCurrency(n))
 const fmtPct = (n: number | null) => formatPercent(n, 1)
+const fmtX = (n: number | null) =>
+  n === null ? '—' : `${formatNumber(n, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}x`
 
 // Nombre corto de campaña para los ejes de los gráficos.
 const short = (name: string) => (name.length > 11 ? `${name.slice(0, 10)}…` : name)
@@ -231,7 +233,10 @@ export function AdsFunnelPanel({
   const costeCierreAlert = targetAlert(f.cpa, targets?.target_cac ?? null, 'max')
   // El cobro se atribuye a campañas de Meta: las manuales no entran en ninguno de los dos lados.
   const inversionMeta = campaigns.reduce((a, c) => a + (c.provider === 'meta' ? c.adspend || 0 : 0), 0)
+  // Ámbito Ads: solo lo atribuido a las campañas de Meta, sobre la inversión en anuncios. El objetivo
+  // se compara con lo cobrado; lo facturado se enseña al lado (docs/METRICS.md §8).
   const roas = cobrado.importe === null ? null : div(cobrado.importe, inversionMeta)
+  const roasFacturado = cobrado.facturado === null ? null : div(cobrado.facturado, inversionMeta)
   const roasAlert = targetAlert(roas, targets?.target_roas ?? null, 'min')
   // Cobertura de atribución: se declara junto al ROAS y al CAC para distinguir falta de atribución
   // de mal rendimiento. Sin muestra (o sin periodo activo) queda «—», nunca un 0 inventado.
@@ -255,17 +260,15 @@ export function AdsFunnelPanel({
     },
     {
       label: 'ROAS',
-      value: roas !== null ? `${formatNumber(roas, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}x` : '—',
+      value: fmtX(roas),
       alert: roasAlert,
       hint:
         cobrado.estado === 'error'
-          ? 'No se pudo leer lo cobrado. Recarga la página.'
+          ? 'No se pudo leer lo cobrado ni lo facturado. Recarga la página.'
           : cobrado.estado === 'cargando'
-            ? 'Calculando lo cobrado…'
-            : `Cobrado: ${fmtEur(cobrado.importe)}. Ya no usa lo facturado.${
-                targets?.target_roas
-                  ? ` Objetivo: ≥ ${formatNumber(targets.target_roas, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}x`
-                  : ''
+            ? 'Calculando lo cobrado y lo facturado…'
+            : `Cobrado: ${fmtEur(cobrado.importe)} (${fmtX(roas)}) · Facturado: ${fmtEur(cobrado.facturado)} (${fmtX(roasFacturado)}). Ambos sobre la inversión en anuncios.${
+                targets?.target_roas ? ` Objetivo (con lo cobrado): ≥ ${fmtX(targets.target_roas)}` : ''
               }`,
     },
     {

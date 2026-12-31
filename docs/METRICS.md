@@ -157,7 +157,12 @@ del embudo, no la asistencia del equipo.
 
 ## 8. MER / ROAS
 
-- **ROAS** = lo cobrado hasta hoy de las ventas atribuidas / inversión. Nunca lo facturado (ficha M-05, 2026-12-24).
+- **ROAS** se muestra con las dos lecturas, siempre juntas: **con lo cobrado** (lo cobrado hasta hoy / inversión) y **con
+  lo facturado** (importe contratado de las ventas / la misma inversión). El objetivo de ROAS se compara solo con lo cobrado.
+  - **Ads** (Campañas): solo las ventas atribuidas a las campañas de Meta / la inversión en anuncios.
+  - **Marketing** (Unit Economics): los cierres de contactos con campaña / toda la inversión en marketing.
+  - **Negocio** (MER en Unit Economics): todo el negocio (incluye ventas sin atribuir) / toda la inversión del negocio.
+  - La inversión es, en los tres ámbitos, el gasto publicitario de Meta (decisión de producto, 2026-12-31).
 - **Lo cobrado de cada venta** sale solo de `lib/canonical/cobrado-por-venta.ts`: neto de devoluciones y sin contar dos
   veces un pago que está en Stripe y en cobros internos.
 - **Campañas, Atribución y el asistente** comparten `lib/meta/revenue-attribution-load.ts`: agendas del periodo,
