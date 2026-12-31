@@ -1,6 +1,6 @@
 'use client'
 
-import { useId, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { TONO, sinDecimales, type Tono } from '@/components/cobros/tabla'
 import { formatNumber, formatPercent } from '@/lib/utils'
@@ -321,7 +321,11 @@ export function QuienTraeDinero({ personas, onAbrir }: { personas: FilaPersona[]
   )
 }
 
-/** Bloque plegado: título, resumen a la derecha y el contenido al abrir. */
+/**
+ * Bloque plegado: título, resumen a la derecha y el contenido al abrir.
+ * Botón con estado propio (aria-expanded + hidden) en vez de <details>/<summary>: un clic o toque
+ * siempre alterna, sin depender del comportamiento nativo de summary.
+ */
 export function Plegado({
   titulo,
   resumen,
@@ -336,17 +340,34 @@ export function Plegado({
   abierto?: boolean
   id?: string
 }) {
+  const [abiertoAhora, setAbiertoAhora] = useState(!!abierto)
+  const autoId = useId().replace(/:/g, '')
+  const panelId = `${id ?? 'plegado'}-${autoId}`
+  // Si el padre pide abrirlo después de montar (p. ej. al llegar un resultado), se abre.
+  useEffect(() => {
+    if (abierto) setAbiertoAhora(true)
+  }, [abierto])
   return (
-    <details id={id} open={abierto} className="group scroll-mt-24 rounded-xl border border-border">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 py-3 text-sm hover:bg-card/60 [&::-webkit-details-marker]:hidden">
-        <h2 className="font-medium text-foreground">{titulo}</h2>
+    <section id={id} className="scroll-mt-24 rounded-xl border border-border">
+      <button
+        type="button"
+        aria-expanded={abiertoAhora}
+        aria-controls={panelId}
+        onClick={() => setAbiertoAhora((v) => !v)}
+        className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl px-4 py-3 text-left text-sm hover:bg-card/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50"
+      >
+        <span role="heading" aria-level={2} className="text-sm font-medium text-foreground">
+          {titulo}
+        </span>
         <span className="flex items-center gap-2 text-xs text-muted-foreground">
           {resumen}
-          <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" aria-hidden />
+          <ChevronDown className={`h-4 w-4 transition-transform ${abiertoAhora ? 'rotate-180' : ''}`} aria-hidden />
         </span>
-      </summary>
-      <div className="border-t border-border">{children}</div>
-    </details>
+      </button>
+      <div id={panelId} hidden={!abiertoAhora} className="border-t border-border">
+        {children}
+      </div>
+    </section>
   )
 }
 
