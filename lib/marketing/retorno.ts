@@ -2,7 +2,8 @@ import type { RevenueAttributionRow } from '@/lib/meta/revenue-attribution'
 import type { Campaign } from '@/lib/types/database'
 
 // Une cada campaña con lo que trajo (Atribución) en el mismo periodo. No define métricas: agendas, asistencias,
-// ventas y cobrado llegan ya calculados de lib/meta/revenue-attribution, y el retorno es cobrado / gasto (docs/METRICS.md §8).
+// ventas, cobrado y facturado llegan ya calculados de lib/meta/revenue-attribution. El retorno es cobrado / gasto y
+// el retorno facturado, importe contratado / gasto (docs/METRICS.md §8).
 
 export type ResultadoCampana = Pick<
   RevenueAttributionRow,
@@ -11,6 +12,7 @@ export type ResultadoCampana = Pick<
   | 'shows'
   | 'noShows'
   | 'sales'
+  | 'bookedRevenue'
   | 'cashCollected'
   | 'peopleBooked'
   | 'peopleShows'
@@ -25,7 +27,10 @@ export type FilaCampana = {
   /** `null`: no se puede saber (campaña que no es de Meta, o Atribución sin leer). No es un cero. */
   resultado: Omit<ResultadoCampana, 'campaignId'> | null
   porAsistida: number | null
+  /** Lo cobrado / gasto. El objetivo de ROAS se compara con este. */
   retorno: number | null
+  /** Lo facturado (importe contratado de las ventas) / gasto. */
+  retornoFacturado: number | null
 }
 
 const SIN_RESULTADO = {
@@ -33,6 +38,7 @@ const SIN_RESULTADO = {
   shows: 0,
   noShows: 0,
   sales: 0,
+  bookedRevenue: 0,
   cashCollected: 0,
   peopleBooked: 0,
   peopleShows: 0,
@@ -80,6 +86,7 @@ export function filasCampanas(
           shows: r.shows,
           noShows: r.noShows,
           sales: r.sales,
+          bookedRevenue: r.bookedRevenue ?? 0,
           cashCollected: r.cashCollected,
           peopleBooked: r.peopleBooked ?? r.booked,
           peopleShows: r.peopleShows ?? r.shows,
@@ -87,6 +94,7 @@ export function filasCampanas(
         },
         porAsistida: r && gasto > 0 ? entre(gasto, r.shows) : null,
         retorno: r && entre(r.cashCollected, gasto),
+        retornoFacturado: r && entre(r.bookedRevenue ?? 0, gasto),
       }
     })
     .sort((a, b) => b.gasto - a.gasto || (b.resultado?.cashCollected ?? 0) - (a.resultado?.cashCollected ?? 0))
@@ -94,7 +102,7 @@ export function filasCampanas(
 
 /** Solo Meta: es lo único cuyo gasto, llamadas y cobros se pueden poner en la misma cuenta. */
 export function totalesMeta(filas: FilaCampana[]) {
-  const t = { gasto: 0, leads: 0, agendas: 0, asistieron: 0, noShows: 0, ventas: 0, cobrado: 0 }
+  const t = { gasto: 0, leads: 0, agendas: 0, asistieron: 0, noShows: 0, ventas: 0, cobrado: 0, facturado: 0 }
   for (const f of filas) {
     if (!f.esMeta) continue
     t.gasto += f.gasto
@@ -104,6 +112,7 @@ export function totalesMeta(filas: FilaCampana[]) {
     t.noShows += f.resultado?.noShows ?? 0
     t.ventas += f.resultado?.sales ?? 0
     t.cobrado += f.resultado?.cashCollected ?? 0
+    t.facturado += f.resultado?.bookedRevenue ?? 0
   }
   return t
 }

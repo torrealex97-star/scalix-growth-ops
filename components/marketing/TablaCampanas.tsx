@@ -117,7 +117,12 @@ export function TablaCampanas({
               f.retorno === null ? (
                 <span className="text-muted-foreground">Sin gasto</span>
               ) : (
-                <Estado tono={tonoRetorno(f.retorno, objetivoRoas)}>{porEuro(f.retorno)}</Estado>
+                <>
+                  <Estado tono={tonoRetorno(f.retorno, objetivoRoas)}>{porEuro(f.retorno)}</Estado>
+                  <span className="mt-0.5 block whitespace-nowrap text-xs text-muted-foreground">
+                    Facturado: {f.retornoFacturado === null ? '—' : porEuro(f.retornoFacturado)}
+                  </span>
+                </>
               )
             )}
             <td className="p-3 text-right">

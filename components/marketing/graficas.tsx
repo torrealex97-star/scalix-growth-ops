@@ -62,11 +62,12 @@ export function CuantoHaVuelto({ filas }: { filas: FilaCampana[] }) {
       <ul className="mt-4 space-y-2.5">
         {vistas.map((f) => {
           const cobrado = Math.max(0, f.resultado!.cashCollected)
+          const facturado = Math.max(0, f.resultado!.bookedRevenue ?? 0)
           return (
             <li
               key={f.campana.id}
-              className="grid grid-cols-[minmax(0,7rem)_1fr_3.5rem] items-center gap-3 text-sm sm:grid-cols-[minmax(0,10rem)_1fr_4rem]"
-              title={`${f.campana.name}: ${sinDecimales(f.gasto)} gastados, ${sinDecimales(cobrado)} cobrados`}
+              className="grid grid-cols-[minmax(0,7rem)_1fr_5rem] items-center gap-3 text-sm sm:grid-cols-[minmax(0,10rem)_1fr_6.5rem]"
+              title={`${f.campana.name}: ${sinDecimales(f.gasto)} gastados, ${sinDecimales(cobrado)} cobrados, ${sinDecimales(facturado)} facturados`}
             >
               <span className="truncate">{f.campana.name}</span>
               <span className="relative block h-[18px]" aria-hidden>
@@ -92,15 +93,20 @@ export function CuantoHaVuelto({ filas }: { filas: FilaCampana[] }) {
                   />
                 )}
               </span>
-              <span className="text-right font-semibold tabular-nums">
+              <span className="text-right tabular-nums">
                 {f.retorno === null ? (
-                  <span className="font-normal text-muted-foreground">Sin gasto</span>
+                  <span className="font-semibold text-muted-foreground">Sin gasto</span>
                 ) : (
-                  porEuro(f.retorno)
+                  <>
+                    <span className="block font-semibold">{porEuro(f.retorno)}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      Facturado: {f.retornoFacturado === null ? '—' : porEuro(f.retornoFacturado)}
+                    </span>
+                  </>
                 )}
               </span>
               <span className="sr-only">
-                {sinDecimales(f.gasto)} gastados, {sinDecimales(cobrado)} cobrados
+                {sinDecimales(f.gasto)} gastados, {sinDecimales(cobrado)} cobrados, {sinDecimales(facturado)} facturados
               </span>
             </li>
           )

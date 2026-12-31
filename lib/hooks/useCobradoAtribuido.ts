@@ -6,6 +6,8 @@ import type { ResultadoCampana } from '@/lib/marketing/retorno'
 export type CobradoAtribuido = {
   estado: 'cargando' | 'ok' | 'error'
   importe: number | null
+  /** Importe contratado de esas mismas ventas atribuidas (lo facturado). */
+  facturado: number | null
   filas: ResultadoCampana[] | null
   /**
    * Cobertura de atribución: la cohorte (sales/salesSinCampana) y TODAS las ventas del periodo
@@ -21,8 +23,9 @@ export type CobradoAtribuido = {
 }
 
 /**
- * Lo cobrado, hasta hoy, de las ventas que trajeron esas campañas. Es la misma lectura que Atribución: el ROAS
- * de las dos pantallas sale del mismo importe (ficha M-05). `filas`: el reparto por campaña de ese mismo importe.
+ * Lo cobrado, hasta hoy, y lo facturado (importe contratado) de las ventas que trajeron esas campañas. Es la misma
+ * lectura que Atribución: el ROAS de las dos pantallas sale de los mismos importes (docs/METRICS.md §8).
+ * `filas`: el reparto por campaña de ese mismo cobro.
  */
 export function useCobradoAtribuido(
   tenant: string,
@@ -34,6 +37,7 @@ export function useCobradoAtribuido(
   const [cobrado, setCobrado] = useState<CobradoAtribuido>({
     estado: 'cargando',
     importe: null,
+    facturado: null,
     filas: null,
     coverage: null,
   })
@@ -42,19 +46,19 @@ export function useCobradoAtribuido(
   useEffect(() => {
     if (!activo) return
     if (!ids) {
-      setCobrado({ estado: 'ok', importe: 0, filas: [], coverage: null })
+      setCobrado({ estado: 'ok', importe: 0, facturado: 0, filas: [], coverage: null })
       return
     }
     const cancelar = new AbortController()
     const params = new URLSearchParams({ campaigns: ids })
     if (desde) params.set('from', desde)
     if (hasta) params.set('to', hasta)
-    setCobrado({ estado: 'cargando', importe: null, filas: null, coverage: null })
+    setCobrado({ estado: 'cargando', importe: null, facturado: null, filas: null, coverage: null })
     fetch(`/api/${tenant}/evergreen/meta/revenue-attribution?${params}`, { signal: cancelar.signal })
       .then(async (r) => {
         if (!r.ok) throw new Error('lectura')
         const datos = (await r.json()) as {
-          summary: { cashCollected: number }
+          summary: { cashCollected: number; bookedRevenue?: number }
           campaigns: ResultadoCampana[]
           coverage?: {
             sales: number
@@ -66,6 +70,8 @@ export function useCobradoAtribuido(
         setCobrado({
           estado: 'ok',
           importe: datos.summary.cashCollected,
+          // Un hueco no es un cero: si la ruta no trae lo facturado, queda null.
+          facturado: typeof datos.summary.bookedRevenue === 'number' ? datos.summary.bookedRevenue : null,
           filas: datos.campaigns,
           coverage: datos.coverage
             ? {
@@ -78,7 +84,8 @@ export function useCobradoAtribuido(
         })
       })
       .catch(() => {
-        if (!cancelar.signal.aborted) setCobrado({ estado: 'error', importe: null, filas: null, coverage: null })
+        if (!cancelar.signal.aborted)
+          setCobrado({ estado: 'error', importe: null, facturado: null, filas: null, coverage: null })
       })
     return () => cancelar.abort()
   }, [tenant, ids, desde, hasta, activo])

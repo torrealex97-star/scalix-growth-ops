@@ -225,6 +225,9 @@ function FiltrosAtribucion({
   )
 }
 
+const fmtX = (n: number | null) =>
+  n === null ? '—' : `${formatNumber(n, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}x`
+
 type MarketingFunnel = {
   impressions: number
   clicks: number
@@ -241,7 +244,10 @@ type MarketingFunnel = {
   dealsClosed: number
   convertLsc: number | null
   cobradoDeCierres: number
+  /** Importe contratado de esos mismos cierres atribuidos (lo facturado). */
+  facturadoDeCierres: number
   roas: number | null
+  roasFacturado: number | null
   pipeValue: number
 }
 
@@ -270,6 +276,7 @@ function buildMarketingFunnel(
   )
   const dealsClosed = attributedSales.length
   const cobradoDeCierres = attributedSales.reduce((a, s) => a + (cobradoDe.get(s.id) ?? 0), 0)
+  const facturadoDeCierres = attributedSales.reduce((a, s) => a + num(s.gross_amount), 0)
 
   const pipeValue = appointments
     .filter((a) => a.contact_id && contactHasCampaign.has(a.contact_id))
@@ -291,7 +298,9 @@ function buildMarketingFunnel(
     dealsClosed,
     convertLsc: safeDiv(dealsClosed * 100, salesCallsBooked),
     cobradoDeCierres,
+    facturadoDeCierres,
     roas: safeDiv(cobradoDeCierres, adspend),
+    roasFacturado: safeDiv(facturadoDeCierres, adspend),
     pipeValue,
   }
 }
@@ -617,10 +626,21 @@ export default function UnitEconomicsPage() {
     const totalGross = activeSales.reduce((a, s) => a + num(s.gross_amount), 0)
 
     const mer = totalAdspend ? totalCashCollected / totalAdspend : null
+    // MER con lo facturado: todo lo contratado en el negocio / toda la inversión (gasto publicitario).
+    const merFacturado = totalAdspend ? totalGross / totalAdspend : null
     const cacGlobal = totalCustomers ? totalAdspend / totalCustomers : null
     const facturacionPorCliente = totalCustomers ? totalGross / totalCustomers : null
 
-    return { totalAdspend, totalCashCollected, totalCustomers, mer, cacGlobal, facturacionPorCliente }
+    return {
+      totalAdspend,
+      totalCashCollected,
+      totalGross,
+      totalCustomers,
+      mer,
+      merFacturado,
+      cacGlobal,
+      facturacionPorCliente,
+    }
   }, [campanasParaTotales, ventasVisibles, cash])
 
   // Clientes recurrentes: personas con 2+ ventas activas en todo el histórico. Es una retención
@@ -1089,19 +1109,15 @@ export default function UnitEconomicsPage() {
                   <KPICard
                     compact
                     title="MER"
-                    value={
-                      loading || totals.mer === null
-                        ? '—'
-                        : `${formatNumber(totals.mer, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}x`
-                    }
+                    value={loading ? '—' : fmtX(totals.mer)}
                     loading={loading}
-                    description={
+                    description={`${
                       cash.bySource.stripe > 0 && cash.bySource.internal > 0
-                        ? `Cash Collected: Stripe ${formatCurrency(cash.bySource.stripe)} + interno ${formatCurrency(cash.bySource.internal)} / ad spend`
+                        ? `Cobrado (Stripe ${formatCurrency(cash.bySource.stripe)} + interno ${formatCurrency(cash.bySource.internal)}): ${fmtX(totals.mer)}`
                         : cash.bySource.stripe > 0
-                          ? 'Cash Collected de Stripe / ad spend'
-                          : 'Cash Collected de cobros internos / ad spend'
-                    }
+                          ? `Cobrado (Stripe): ${fmtX(totals.mer)}`
+                          : `Cobrado (cobros internos): ${fmtX(totals.mer)}`
+                    } · Facturado: ${fmtX(totals.merFacturado)}. Todo el negocio / ad spend.`}
                     target={kpiObjetivos('mer', totals.mer, 'ratio') ?? undefined}
                   />
                   <KPICard
@@ -1358,13 +1374,9 @@ export default function UnitEconomicsPage() {
                       <KPICard
                         compact
                         title="ROAS"
-                        value={
-                          loading || marketingFunnel.roas === null
-                            ? '—'
-                            : `${formatNumber(marketingFunnel.roas, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}x`
-                        }
+                        value={loading ? '—' : fmtX(marketingFunnel.roas)}
                         loading={loading}
-                        ayuda="Cobrado de los cierres atribuidos / gasto. Ya no usa lo facturado."
+                        ayuda={`Cobrado: ${formatCurrency(marketingFunnel.cobradoDeCierres)} (${fmtX(marketingFunnel.roas)}) · Facturado: ${formatCurrency(marketingFunnel.facturadoDeCierres)} (${fmtX(marketingFunnel.roasFacturado)}). Cierres atribuidos / toda la inversión en marketing.`}
                       />
                       <KPICard
                         compact
